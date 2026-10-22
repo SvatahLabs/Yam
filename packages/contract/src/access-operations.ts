@@ -67,6 +67,14 @@ const statusOutput = z.object({
   you: z.object({ kind: z.enum(["person", "agent", "unattributed"]), label: z.string() }),
   stopped: z.boolean(),
   watched: z.boolean(),
+  /**
+   * Each screen session's person (CC-16; CA-D04) — an agent's own, every one
+   * for a person: whether their keyboard and mouse can be told from Yam's
+   * there, why not, and until when agent input waits for them.
+   */
+  presence: z
+    .array(z.object({ session: z.string(), detectable: z.boolean(), reason: z.string().optional(), lastAt: z.string().optional(), pausedUntil: z.string().optional() }))
+    .optional(),
   grants: z.array(grantSchema),
   requests: z.array(accessRequestSchema),
 });

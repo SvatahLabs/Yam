@@ -46,6 +46,7 @@ import {
   type DisplayGuardSet,
   type DisplayRefusal,
   type DisplayOpen,
+  type DisplayPresence,
   type InputPlan,
   type InputRun,
   type PointAnswer,
@@ -53,7 +54,7 @@ import {
   type WindowPlan,
 } from "@svatah/yam-surface";
 import { FrameRefused, takeFrame } from "./capture.js";
-import { OUTCOME_CODES, type DisplayDriver, type WindowChange, type WindowStatus } from "./driver.js";
+import { OUTCOME_CODES, PHYSICAL_GRACE_MS, type DisplayDriver, type PhysicalInput, type PhysicalWatch, type WindowChange, type WindowStatus } from "./driver.js";
 import { MacDriver, holderOf } from "./drivers/macos.js";
 import { X11Driver } from "./drivers/x11.js";
 import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, toDisplay, toFrame, windowAt, type FrameRecord } from "./frames.js";
@@ -115,7 +116,14 @@ export interface DisplaySurfaceOptions {
   readonly driver?: DriverFactory;
   /** The process's environment, for `DISPLAY`; a test hands in its own. */
   readonly env?: NodeJS.ProcessEnv;
+  /** The clock a person's pause is judged by; a test hands in its own. */
+  readonly now?: () => number;
 }
+
+/** Why agent input was refused while a person used this computer (CC-16; CA-D04): said to the agent, to pass on. */
+export const PERSON_WORDS = "Someone at this computer is using its keyboard or mouse. Nothing was sent; try again once they have stopped for 3 seconds.";
+/** Where a driver has no way to tell a person's input from Yam's (CA-D04): the row then says "not detectable here". */
+export const CANNOT_TELL = "This screen cannot tell a person's input from Yam's";
 
 /** How long a screen may take to settle after a batch (design §12.5), and how far apart its two looks are. */
 /** A button held across calls is let go after this long with no call (CA-K11; the owner, 2026-10-17). */
@@ -151,8 +159,18 @@ export class DisplaySurface implements AgentSurface {
   private readonly rate = new EventRate();
   /** The broker's bound on a held button, kept as well as the helper's so a helper that stopped answering is let go too (CA-K11). */
   private heldClock: NodeJS.Timeout | undefined;
+  /** Whether a person's hand can be told apart here, as the driver answered when the session opened (CA-D04). */
+  private watch: PhysicalWatch = { watching: false, reason: CANNOT_TELL };
+  /** When a person last used the keyboard or pointer, and when the pause for it ends, which the broker is told of (CC-16). */
+  private lastPhysical: number | undefined;
+  private pauseClock: NodeJS.Timeout | undefined;
+  private onPresence: ((presence: DisplayPresence) => void) | undefined;
 
   constructor(private readonly options: DisplaySurfaceOptions = {}) {}
+
+  private now(): number {
+    return (this.options.now ?? Date.now)();
+  }
 
   capabilities(): Capabilities {
     return { ...DISPLAY_CAPABILITIES };
@@ -187,6 +205,58 @@ export class DisplaySurface implements AgentSurface {
     }
     this.driver = driver;
     this.display = display;
+    /*
+     * A person's hand wins (CC-16; CA-D04): the helper stops a batch at their
+     * first event and refuses one in the grace after the last; the surface
+     * hears of each, to refuse before asking the helper at all and to let go
+     * of a button held across calls. A driver that cannot tell them apart —
+     * Xvfb, a guest without Input Monitoring — is not a session that cannot
+     * open: it says why, and every view says "not detectable here".
+     */
+    this.onPresence = options.onPresence;
+    this.watch =
+      driver.watchPhysical === undefined
+        ? { watching: false, reason: CANNOT_TELL }
+        : await driver.watchPhysical((input) => this.physical(input)).catch((error: unknown) => ({ watching: false as const, reason: error instanceof Error ? error.message : String(error) }));
+    this.onPresence?.(this.presence());
+  }
+
+  /**
+   * A person used the keyboard or pointer (CC-16): agent input pauses until
+   * PHYSICAL_GRACE_MS after the last of it, and a button an agent holds across
+   * calls is let go now (CA-K11), not at the agent's next call. The views are
+   * told as a pause starts and as it ends, not at every event.
+   */
+  private physical(input: PhysicalInput): void {
+    const was = this.presence().pausedUntil !== undefined;
+    // The later of the helper's time and this one's: a report sent up to 100 ms late does not shorten the pause.
+    this.lastPhysical = Math.max(input.at, this.now(), this.lastPhysical ?? 0);
+    void this.letGo("person");
+    clearTimeout(this.pauseClock);
+    this.pauseClock = setTimeout(() => {
+      this.pauseClock = undefined;
+      this.onPresence?.(this.presence());
+    }, PHYSICAL_GRACE_MS);
+    this.pauseClock.unref?.();
+    if (!was) this.onPresence?.(this.presence());
+  }
+
+  /** Whether a person's hand can be told apart here, and whether agent input waits for one now (CA-D04). */
+  presence(): DisplayPresence {
+    const until = this.lastPhysical === undefined ? undefined : this.lastPhysical + PHYSICAL_GRACE_MS;
+    return {
+      detectable: this.watch.watching,
+      ...(this.watch.watching ? {} : { reason: this.watch.reason }),
+      ...(this.lastPhysical === undefined ? {} : { lastAt: this.lastPhysical }),
+      ...(until !== undefined && until > this.now() ? { pausedUntil: until } : {}),
+    };
+  }
+
+  /** What a refusal for a person says (CC-16): wait for them to let go, until when, in words to pass on. */
+  private forPerson(): { readonly next: { readonly kind: "wait-for-release" }; readonly details: Record<string, unknown> } {
+    // The helper may refuse for an event the surface has not heard of yet: the grace from now, then.
+    const until = this.presence().pausedUntil ?? this.now() + PHYSICAL_GRACE_MS;
+    return { next: { kind: "wait-for-release" }, details: { kind: "person", until: new Date(until).toISOString() } };
   }
 
   private ready(): DisplayDriver {
@@ -235,6 +305,8 @@ export class DisplaySurface implements AgentSurface {
     const driver = this.driver;
     this.driver = undefined;
     clearTimeout(this.heldClock);
+    clearTimeout(this.pauseClock);
+    this.onPresence = undefined;
     // Its helper's standard input closes: it lets go of everything it holds, and ends (§8).
     await driver?.close();
   }
@@ -331,6 +403,21 @@ export class DisplaySurface implements AgentSurface {
   async input(request: InputRequest, options: { signal?: AbortSignal; guard?: DisplayGuardSet; screenshotPath?: string } = {}): Promise<InputRun> {
     const driver = this.ready();
     const guard = options.guard ?? NOTHING;
+    /*
+     * A person used this computer within the grace (CC-16; CA-D04): refused
+     * here, before the helper is asked — nothing is sent, and what an agent
+     * holds was let go at their first event.
+     */
+    if (this.presence().pausedUntil !== undefined) {
+      await this.letGo("person");
+      const { next, details } = this.forPerson();
+      return {
+        outcomes: request.events.map((event, index) =>
+          index === 0 ? { index, type: event.type, status: "refused" as const, code: OUTCOME_CODES.person, reason: PERSON_WORDS, next, details } : { index, type: event.type, status: "not-run" as const },
+        ),
+        verified: false,
+      };
+    }
     const monitors = await driver.monitors();
     const frame = this.frameFor(request.frame, monitors);
     if ("stale" in frame) {
@@ -344,7 +431,11 @@ export class DisplaySurface implements AgentSurface {
         verified: false,
       };
     }
-    const ran = await runInput(driver, request.events, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS }, options.signal);
+    const run = await runInput(driver, request.events, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS }, options.signal);
+    // The helper's own refusal for a person, mid-batch or in the grace (CC-16): what to do next, and until when, as the surface's says.
+    const ran = run.outcomes.some((one) => one.code === OUTCOME_CODES.person)
+      ? { ...run, outcomes: run.outcomes.map((one) => (one.code === OUTCOME_CODES.person ? { ...this.forPerson(), ...one, reason: one.reason ?? PERSON_WORDS } : one)) }
+      : run;
     /*
      * A refusal or a failure lets go of a held button at its origin before
      * the surface answers, the driver's own or one it never saw — the rate,

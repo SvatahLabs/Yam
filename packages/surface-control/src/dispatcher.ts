@@ -1,4 +1,4 @@
-import type { AgentSurface, DisplayGuardSet, DisplayRefusal, InputHit } from "@svatah/yam-surface";
+import type { AgentSurface, DisplayGuardSet, DisplayPresence, DisplayRefusal, InputHit } from "@svatah/yam-surface";
 import type { InputEvent, InputResult, PointRequest, WindowRequest } from "@svatah/yam-schema";
 import type { ReadKind, CheckSubject, Ref, ActArgs } from "@svatah/yam-schema";
 import { SurfaceError, UnsupportedError } from "@svatah/yam-surface";
@@ -74,6 +74,8 @@ export interface DispatchContext {
   display?: {
     readonly stateDir: string;
     readonly onStillHeld?: (session: string, held: { readonly keys: readonly string[]; readonly buttons: readonly string[] }) => void;
+    /** Who to tell whether a person's hand can be told apart, and when agent input pauses for one and resumes (CC-16; CA-D04). */
+    readonly onPresence?: (session: string, presence: DisplayPresence) => void;
   };
 }
 
@@ -479,6 +481,7 @@ export async function dispatchConnect(
         stateDir: shared.stateDir,
         ...(input.displayOpen!.principals === undefined ? {} : { principals: input.displayOpen!.principals }),
         ...(shared.onStillHeld === undefined ? {} : { onStillHeld: (held) => shared.onStillHeld!(sessionId, held) }),
+        ...(shared.onPresence === undefined ? {} : { onPresence: (presence) => shared.onPresence!(sessionId, presence) }),
       });
     } else await surface.open({
       ...(input.url === undefined ? {} : { baseUrl: input.url }),

@@ -147,7 +147,8 @@ public class GeneratedClient {
       "input.starting",
       "input.dispatched",
       "screenshot.taken",
-      "display.held"
+      "display.held",
+      "display.person"
   );
 
   private final String url;

@@ -23,7 +23,7 @@ import type {
   SurfaceKind,
   WindowRequest,
 } from "@svatah/yam-schema";
-import type { ClipboardAnswer, DisplayGuardSet, DisplayOpen, InputPlan, InputRun, PointAnswer, WindowAnswer, WindowPlan } from "./display.js";
+import type { ClipboardAnswer, DisplayGuardSet, DisplayOpen, DisplayPresence, InputPlan, InputRun, PointAnswer, WindowAnswer, WindowPlan } from "./display.js";
 
 /**
  * The agent surface (LLD §2.1, REQ-SURF-1).
@@ -170,6 +170,12 @@ export interface AgentSurface {
    * exists (X11).
    */
   osHolder?(): { readonly program: string; readonly isYam: boolean } | undefined;
+  /**
+   * Optional: whether a person's own keyboard and pointer can be told apart
+   * on a display session, and whether agent input is paused for them now
+   * (CC-16; CA-D04), for the broker's person views to say.
+   */
+  presence?(): DisplayPresence;
   /**
    * Optional: the holder of a button held across calls called again, so its
    * idle time starts again (CA-K11). The broker says so for the holder's own

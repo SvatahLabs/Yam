@@ -100,6 +100,8 @@ export const ACCESS_EVENT_KINDS = [
   "screenshot.taken",
   /** What a screen helper held may still be down: nothing could let go of it (computer-control design §8). */
   "display.held",
+  /** Whether a person's hand can be told apart on a screen session, and a pause for one as it starts and ends (CC-16; CA-D04). */
+  "display.person",
 ] as const;
 export type AccessEventKind = (typeof ACCESS_EVENT_KINDS)[number];
 

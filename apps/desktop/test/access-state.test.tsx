@@ -467,6 +467,28 @@ describe("what may still be held, on the chip (W3B-105)", () => {
 });
 
 /*
+ * CC-16; CA-D04: a person's hand wins. While someone at the computer uses its
+ * keyboard or mouse the chip in both windows says agents are paused for them,
+ * from the broker's `display.person` as the pause starts, and lets it go as
+ * it ends.
+ */
+describe("a person at the computer, on the chip (CC-16; CA-D04)", () => {
+  for (const [where, mount] of [["the small window", () => mountSmall(access())], ["the main window", () => mountShell(access())]] as const) {
+    it(`${where}: the chip says paused while someone uses this computer, with Stop, and not after`, async () => {
+      const one = await mount();
+      await waitFor(() => expect(one.container.querySelector("#access-chip")?.getAttribute("aria-label")).toBe("Access: 1 agent connected"));
+      const now = Date.now();
+      one.fire({ kind: "display.person", session: "s_display", detectable: true, lastAt: new Date(now).toISOString(), pausedUntil: new Date(now + 3_000).toISOString(), at: new Date(now).toISOString() });
+      await waitFor(() => expect(one.container.querySelector("#access-chip")?.getAttribute("aria-label"), "the chip said nothing of the person").toBe("Access: Paused: someone is using this computer"));
+      expect(one.container.querySelector("#access-chip")?.getAttribute("data-chip")).toBe("paused");
+      expect(one.container.querySelector("#access-chip-stop")).not.toBeNull();
+      one.fire({ kind: "display.person", session: "s_display", detectable: true, lastAt: new Date(now).toISOString(), at: new Date().toISOString() });
+      await waitFor(() => expect(one.container.querySelector("#access-chip")?.getAttribute("aria-label")).toBe("Access: 1 agent connected"));
+    });
+  }
+});
+
+/*
  * W3B-43: a confirmation that makes an agent able to drive Yam reached no
  * window, so the request panel's Allow stayed live for ten seconds — until the
  * fifteen-second read — though the broker already refused it. The window folds

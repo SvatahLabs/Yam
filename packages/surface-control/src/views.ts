@@ -13,6 +13,7 @@
  * through `access_status`; it never sees another agent's requests, or yours.
  */
 import type { ServerResponse } from "node:http";
+import type { DisplayPresence } from "@svatah/yam-surface";
 
 /** The kinds of event the broker's stream carries (design §16.4). */
 export const ACCESS_EVENT_KINDS = [
@@ -32,8 +33,26 @@ export const ACCESS_EVENT_KINDS = [
   "screenshot.taken",
   /** What a helper held may still be down: nothing could let go of it (computer-control design §8). */
   "display.held",
+  /** Whether a person's hand can be told apart on a screen session, and a pause for one as it starts and ends (CC-16; CA-D04). */
+  "display.person",
 ] as const;
 export type AccessEventKind = (typeof ACCESS_EVENT_KINDS)[number] | "access.snapshot";
+
+/**
+ * A screen session's person, as a view reads it (CC-16; CA-D04): whether
+ * their keyboard and mouse can be told from Yam's here and, where not, why;
+ * and while agent input waits for them, until when. Times as the rest of the
+ * stream gives them.
+ */
+export function presenceRow(session: string, presence: DisplayPresence): Record<string, unknown> {
+  return {
+    session,
+    detectable: presence.detectable,
+    ...(presence.reason === undefined ? {} : { reason: presence.reason }),
+    ...(presence.lastAt === undefined ? {} : { lastAt: new Date(presence.lastAt).toISOString() }),
+    ...(presence.pausedUntil === undefined ? {} : { pausedUntil: new Date(presence.pausedUntil).toISOString() }),
+  };
+}
 
 /** How often a person view's stream says it is still there (W3A-85). */
 export const VIEW_HEARTBEAT_MS = 10_000;

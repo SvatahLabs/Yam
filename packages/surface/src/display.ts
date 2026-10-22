@@ -177,6 +177,23 @@ export interface DisplayOpen {
   readonly principals?: readonly string[];
   /** Told when what a helper held may still be down, because nothing could let go of it (§8). */
   readonly onStillHeld?: (held: { readonly keys: readonly string[]; readonly buttons: readonly string[] }) => void;
+  /** Told when whether a person's hand can be told apart is known, and when a pause for one starts and ends (CC-16; CA-D04). */
+  readonly onPresence?: (presence: DisplayPresence) => void;
+}
+
+/**
+ * A person at the computer (CC-16; CA-D04): whether their keyboard and
+ * pointer can be told from Yam's here — and why not, in a person's words,
+ * where they cannot (Xvfb; a guest without Input Monitoring) — and, while
+ * agent input is paused for them, until when. Times in ms since the epoch.
+ */
+export interface DisplayPresence {
+  readonly detectable: boolean;
+  readonly reason?: string;
+  /** When the person last used the keyboard or pointer, as far as this session heard. */
+  readonly lastAt?: number;
+  /** Set while agent input is refused for them: PHYSICAL_GRACE_MS after their last event. */
+  readonly pausedUntil?: number;
 }
 
 /**

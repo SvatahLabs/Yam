@@ -25,7 +25,24 @@ import { Sources, dotted, plural } from "../load.js";
 import { actionsForScreen } from "../registry.js";
 import type { Pill, Screen, ScreenParams, ScreenStateBase } from "../types.js";
 import type { ServiceEventLike } from "../service.js";
-import { HIDDEN_CHARACTERS, agentName, hasHidden, heldName, heldWords, letGoWords, lifetimeWords, originWords, said, stillHeldSentence, visibleScope, whileStopped, whyOf, type SaidAsk } from "./access-words.js";
+import {
+  HIDDEN_CHARACTERS,
+  PERSON_PAUSED,
+  agentName,
+  hasHidden,
+  heldName,
+  heldWords,
+  letGoWords,
+  lifetimeWords,
+  originWords,
+  presenceWords,
+  said,
+  stillHeldSentence,
+  visibleScope,
+  whileStopped,
+  whyOf,
+  type SaidAsk,
+} from "./access-words.js";
 import { foldName } from "./names.js";
 
 export interface AccessRequestRow {
@@ -258,6 +275,13 @@ export interface AccessState extends ScreenStateBase {
    * down from `keys` and `buttons`.
    */
   readonly stillHeld?: ReadonlyArray<{ readonly session: string; readonly words: string; readonly at: string; readonly keys?: readonly string[]; readonly buttons?: readonly string[] }>;
+  /**
+   * A person at the computer, by screen session (CC-16; CA-D04): whether
+   * their keyboard and mouse can be told from Yam's there — `words` says so,
+   * and why not — and, while agent input waits for them, until when (ms). The
+   * chip says "Paused: someone is using this computer" until then.
+   */
+  readonly presence?: ReadonlyArray<{ readonly session: string; readonly detectable: boolean; readonly words: string; readonly pausedUntil?: number }>;
   /**
    * The other copies of Yam on this computer that this view follows and could
    * not read (W2U-09): what that means for what waits, in a sentence, and
@@ -1182,6 +1206,7 @@ const accessScreen: Screen<AccessState> = {
       yamDrivers,
       ...(inputOf(status["input"]) === undefined ? {} : { input: inputOf(status["input"])! }),
       ...(list(status["stillHeld"]).length === 0 ? {} : { stillHeld: list(status["stillHeld"]).map(stillHeldRow) }),
+      ...(list(status["presence"]).length === 0 ? {} : { presence: list(status["presence"]).map(presenceRow) }),
       ...(unreached === undefined ? {} : { unreached }),
       // What Yam may control and with whom (D12): a person's only, from the status a person is given.
       // A broker that sent none (one older than D12) has none to draw.
@@ -1204,6 +1229,26 @@ function stillHeldRow(one: Raw): { session: string; words: string; at: string; k
   const keys = strings(one["keys"]);
   const buttons = strings(one["buttons"]);
   return { session: text(one["session"]), words: stillHeldSentence(keys, buttons), at: text(one["at"]), keys, buttons };
+}
+
+/** A screen session's person, as the broker says it (CA-D04): its words, and a pause's end. */
+function presenceRow(one: Raw): { session: string; detectable: boolean; words: string; pausedUntil?: number } {
+  const detectable = one["detectable"] === true;
+  const until = typeof one["pausedUntil"] === "string" ? Date.parse(one["pausedUntil"]) : Number.NaN;
+  return { session: text(one["session"]), detectable, words: presenceWords(detectable, text(one["reason"])), ...(Number.isNaN(until) ? {} : { pausedUntil: until }) };
+}
+
+/** A person's rows with a session's replaced: one row a session, the latest the broker said. */
+function withPresence(state: AccessState, raw: Raw): AccessState {
+  const row = presenceRow(raw);
+  if (row.session === "") return state;
+  return { ...state, presence: [...(state.presence ?? []).filter((one) => one.session !== row.session), row] };
+}
+
+/** The latest end of a pause for a person that has not ended by `now` (CC-16), if any. */
+export function pausedUntil(state: AccessState | undefined, now: number = Date.now()): number | undefined {
+  const ends = (state?.presence ?? []).map((one) => one.pausedUntil ?? 0).filter((until) => until > now);
+  return ends.length === 0 ? undefined : Math.max(...ends);
 }
 
 /**
@@ -1267,7 +1312,9 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
       const waiting = list(event["requests"])
         .filter((one) => one["status"] === undefined || one["status"] === "pending")
         .map((one) => requestRow(one, labelOf, [], stoppedIn(state.stop, state.agents), pairedIn(state.agents)));
-      return { ...state, requests: waiting, selected: state.selected ?? waiting[0]?.id };
+      const presence = list(event["presence"]);
+      const told = presence.reduce((each, one) => withPresence(each, one), state);
+      return { ...told, requests: waiting, selected: state.selected ?? waiting[0]?.id };
     }
     case "access.requested": {
       const request = (event["request"] ?? {}) as Raw;
@@ -1446,6 +1493,9 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
       const row = stillHeldRow(event as Raw);
       return { ...state, stillHeld: [...(state.stillHeld ?? []).filter((one) => one.session !== row.session), row] };
     }
+    // A person at the computer, as a screen session opens and as a pause for them starts and ends (CC-16; CA-D04).
+    case "display.person":
+      return fromAnotherCopy(event) ? state : withPresence(state, event as Raw);
     case "control.changed": {
       const target = text(event["target"]);
       if (target === "" || event["released"] === undefined) return state;
@@ -1464,7 +1514,7 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
 /** How long the chip says "controlling" after a batch of input (design §16.2). */
 export const INPUT_SHOWN_MS = 10_000;
 
-export type ChipKind = "none" | "agents" | "requests" | "controlling" | "stopped" | "unchecked" | "held";
+export type ChipKind = "none" | "agents" | "requests" | "controlling" | "stopped" | "unchecked" | "held" | "paused";
 
 /**
  * Which state the chip is in. "Controlling" is an agent holding a target: the
@@ -1504,6 +1554,14 @@ export function chipOf(
   const stillDown = stillHeldChip(state);
   if (state.stop.global) return { kind: "stopped", words: stillDown === undefined ? "Agents stopped" : `Agents stopped · ${stillDown}`, count: connected.length };
   if (stillDown !== undefined) return { kind: "held", words: stillDown, count: connected.length };
+  /*
+   * A person's hand wins (CC-16; CA-D04): while someone at the computer uses
+   * its keyboard or mouse, agent input waits, and the chip says so over an
+   * agent using the screen — until three seconds after their last event,
+   * which `until` gives a renderer to draw it again then.
+   */
+  const paused = pausedUntil(state, now);
+  if (paused !== undefined) return { kind: "paused", words: PERSON_PAUSED, count: connected.length, until: paused };
   /*
    * Input sent to the screen in the last ten seconds (design §16.2; CA-K05):
    * a display session holds nothing, so an agent clicking and typing on the

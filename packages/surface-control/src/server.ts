@@ -82,7 +82,7 @@ import { withoutSecrets } from "./redaction.js";
 import { confirmedConfigurations, forgetKnown, forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
 import { allowRefusedFor, asRead, codeSigner, executableLabel, realPathOf } from "./known-programs.js";
 import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
-import { PersonViews } from "./views.js";
+import { PersonViews, presenceRow } from "./views.js";
 import { AuditBudget, AuditLog, auditArgs, inputAuditEvents } from "./audit.js";
 import { YamIdentity } from "./display-access.js";
 import { registerBroker, registeredBrokers, registryDir } from "./registry.js";
@@ -541,7 +541,21 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       views.broadcast("display.held", { session, keys: held.keys, buttons: held.buttons, at });
       record("access", { event: "display.held", session, keys: held.keys, buttons: held.buttons });
     },
+    /*
+     * A person's hand wins (CC-16; CA-D04): as a session opens, whether their
+     * keyboard and mouse can be told from Yam's here, and why not; then each
+     * pause for them as it starts and as it ends — the chip, the cockpit and
+     * `yam access watch` say "paused: someone is using this computer".
+     */
+    onPresence: (session, presence) => views.broadcast("display.person", presenceRow(session, presence)),
   };
+  /** Every display session's person, as the status and a view's first event carry it (CA-D04). */
+  const presenceNow = (whose: (entry: NonNullable<ReturnType<typeof sessions.get>>) => boolean = () => true): Array<Record<string, unknown>> =>
+    sessions.list().flatMap((row) => {
+      const entry = sessions.get(row.sessionId);
+      const presence = entry !== undefined && whose(entry) ? entry.surface.presence?.() : undefined;
+      return presence === undefined ? [] : [presenceRow(row.sessionId, presence)];
+    });
   /** What the broker started for sessions, by pid and start: not Yam's, though Yam started the broker. */
   const launchedForSessions = async (): Promise<Array<{ pid: number; start?: string }>> => {
     const out: Array<{ pid: number; start?: string }> = [...principals.launchedAll()];
@@ -960,6 +974,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       shares: shares.list(),
       // What may still be down, by session, because nothing could let go of it (design §8).
       stillHeld: [...stillHeld].filter(([session]) => sessions.get(session) !== undefined).map(([session, held]) => ({ session, ...held })),
+      // Whether a person's hand can be told apart on each screen session, and a pause for one (CC-16; CA-D04).
+      presence: presenceNow(),
       ...(lastInput !== undefined && (options.now ?? Date.now)() - Date.parse(lastInput.at) < 10_000 ? { input: lastInput } : {}),
       // What Yam may control, and which programs it knows (D12): drawn on Access.
       controls: controlsNow(),
@@ -1255,7 +1271,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
               }
             : {}),
           watched: views.live() > 0,
-          ...(everything ? await forAPerson() : {}),
+          /*
+           * An agent's own screen sessions' person (CC-16; CA-D04): whether its
+           * input waits for someone at the computer now, and where that cannot
+           * be told. A person's status has every session's.
+           */
+          ...(everything ? await forAPerson() : { presence: presenceNow((entry) => entry.owner?.id === ownerOf(connection).id) }),
           grants,
           /*
            * An agent's own, as it may read them (design §7.3): what a batch
@@ -1997,7 +2018,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           views.open(
             response,
             connection.principal.channel ?? "terminal",
-            { requests: requests.list({ status: "pending" }) },
+            { requests: requests.list({ status: "pending" }), presence: presenceNow() },
             asked === "cockpit" ? "cockpit" : "watch",
             connection.principal.process?.pid,
           );

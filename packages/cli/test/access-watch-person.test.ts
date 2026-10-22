@@ -1,0 +1,129 @@
+/**
+ * `yam access watch` says a person's hand wins (CC-16; CA-D04): a pause for
+ * someone at the computer as it starts and ends, and a screen session where a
+ * person's input cannot be told from Yam's — "not detectable here", with why
+ * — from the first event of a copy that was already so, and as it opens.
+ * A copy of the test's own streams the broker's events; nothing reaches a
+ * screen, and this file's broker has its own state and registries.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { discoverBroker, registerBroker } from "@svatah/yam-surface-control";
+import { connectToBroker } from "../src/commands/surface-control.js";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const CLI = join(HERE, "..", "dist", "bin.js");
+const RUN_IN_PTY = join(HERE, "..", "..", "surface-control", "test", "fixtures", "run-in-pty.py");
+const io = { out: () => undefined, err: () => undefined };
+
+let root = "";
+let state = "";
+let registry = "";
+let before: string | undefined;
+let stopBefore: string | undefined;
+const views: ChildProcessWithoutNullStreams[] = [];
+
+beforeAll(async () => {
+  before = process.env["YAM_BROKER_STATE_DIR"];
+  root = mkdtempSync(join(tmpdir(), "yam-watch-person-"));
+  state = join(root, "state");
+  registry = join(root, "registry");
+  process.env["YAM_BROKER_STATE_DIR"] = state;
+  stopBefore = process.env["YAM_STOP_REGISTRY"];
+  process.env["YAM_STOP_REGISTRY"] = join(root, "stop-registry");
+  // This file's own broker, which the watch is a person view of.
+  await connectToBroker(io, { registry });
+}, 60_000);
+
+afterAll(() => {
+  for (const one of views) one.kill("SIGKILL");
+  const running = discoverBroker(state);
+  if (running !== undefined) {
+    try {
+      process.kill(running.pid, "SIGTERM");
+    } catch {
+      // Gone already.
+    }
+  }
+  if (before === undefined) delete process.env["YAM_BROKER_STATE_DIR"];
+  else process.env["YAM_BROKER_STATE_DIR"] = before;
+  if (stopBefore === undefined) delete process.env["YAM_STOP_REGISTRY"];
+  else process.env["YAM_STOP_REGISTRY"] = stopBefore;
+  rmSync(root, { recursive: true, force: true });
+});
+
+async function watching(): Promise<{ output: () => string; press: (key: string) => void; seen: (text: string, after?: number) => Promise<void> }> {
+  const child = spawn("python3", ["-I", RUN_IN_PTY, process.execPath, CLI, "access", "watch", "--registry", registry], { env: process.env, stdio: "pipe" });
+  views.push(child);
+  let out = "";
+  child.stdout.on("data", (chunk) => (out += String(chunk)));
+  child.stderr.on("data", (chunk) => (out += String(chunk)));
+  const seen = async (text: string, after = 0): Promise<void> => {
+    const until = Date.now() + 20_000;
+    while (!out.slice(after).includes(text)) {
+      if (Date.now() > until) throw new Error(`yam access watch never showed "${text}":\n${out}`);
+      await new Promise((done) => setTimeout(done, 50));
+    }
+  };
+  await seen("Watching for requests");
+  return { output: () => out.replace(/\r\n/g, "\n"), press: (key) => child.stdin.write(key), seen };
+}
+
+
+async function copyWithPerson(events: ReadonlyArray<Record<string, unknown>>): Promise<{ port: number; close: () => Promise<void> }> {
+  const copy = createServer((request, response) => {
+    const send = (body: unknown): void => {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify(body));
+    };
+    if (request.method === "POST" && request.url === "/hello") return send({ connection: "copy", principal: { kind: "person", channel: "terminal", label: "You (terminal)" } });
+    if (request.url?.startsWith("/access/events") === true) {
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      // Already so when the watch opened: a screen that cannot tell (Xvfb).
+      response.write(`data: ${JSON.stringify({ kind: "access.snapshot", requests: [], presence: [{ session: "s_xvfb", detectable: false, reason: "This screen is a virtual one (Xvfb): it has no keyboard or mouse of its own to tell apart." }] })}\n\n`);
+      events.forEach((event, at) => setTimeout(() => response.write(`data: ${JSON.stringify({ ...event, at: new Date().toISOString() })}\n\n`), 1000 * (at + 1)));
+      return undefined;
+    }
+    if (request.url === "/access/agents") return send({ agents: [] });
+    return send({ ok: true });
+  });
+  const port = await new Promise<number>((done) => copy.listen(0, "127.0.0.1", () => done((copy.address() as { port: number }).port)));
+  return {
+    port,
+    close: async () => {
+      copy.closeAllConnections();
+      await new Promise<void>((done) => copy.close(() => done()));
+    },
+  };
+}
+
+describe("yam access watch says a person's hand wins (CC-16; CA-D04)", () => {
+  it.runIf(process.platform !== "win32")("says not detectable here with why, then paused as a pause starts and agents may go on as it ends", async () => {
+    const now = Date.now();
+    const copy = await copyWithPerson([
+      { kind: "display.person", session: "s_2", detectable: false, reason: "This screen cannot tell a person's input from Yam's" },
+      { kind: "display.person", session: "s_1", detectable: true, lastAt: new Date(now).toISOString(), pausedUntil: new Date(now + 600_000).toISOString() },
+      { kind: "display.person", session: "s_1", detectable: true, lastAt: new Date(now).toISOString() },
+    ]);
+    const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-copy-person", stateDir: join(root, "copy-person"), startedAt: new Date().toISOString() }, registry);
+    try {
+      const view = await watching();
+      await view.seen("Agents may use the screen again");
+      const lines = view.output().split("\n");
+      expect(lines.some((one) => one.startsWith("Not detectable here: this screen is a virtual one (Xvfb)"))).toBe(true);
+      expect(lines.some((one) => one.startsWith("Not detectable here: this screen cannot tell a person's input from Yam's."))).toBe(true);
+      const paused = lines.findIndex((one) => one.startsWith("Paused: someone is using this computer."));
+      const resumed = lines.findIndex((one) => one.startsWith("Agents may use the screen again: nobody has used the keyboard or mouse for 3 seconds."));
+      expect(paused).toBeGreaterThanOrEqual(0);
+      expect(resumed).toBeGreaterThan(paused);
+    } finally {
+      unregister();
+      await copy.close();
+    }
+  }, 120_000);
+});

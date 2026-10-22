@@ -104,10 +104,11 @@ export const inputOutcomeSchema = z
      * What would change the answer, as a refusal's `next` says it (design
      * §7.3): `screenshot` when the screen changed under the point, or there is
      * no screenshot to point into yet — a refusal that offers a fresh one
-     * (CC-08).
+     * (CC-08); `wait-for-release` when a person at the computer is using its
+     * keyboard or pointer, and agent input waits for them to stop (CC-16).
      */
-    next: z.object({ kind: z.enum(["screenshot"]) }).strict().optional(),
-    /** What the refusal is about, so a view offers the right fix (design §7.3): `{ kind: "frame" }` for a stale point. */
+    next: z.object({ kind: z.enum(["screenshot", "wait-for-release"]) }).strict().optional(),
+    /** What the refusal is about, so a view offers the right fix (design §7.3): `{ kind: "frame" }` for a stale point, `{ kind: "person", until }` for a person's hand. */
     details: z.record(z.unknown()).optional(),
   })
   .strict();

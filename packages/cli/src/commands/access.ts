@@ -23,7 +23,20 @@ const KNOWN_WORDS: Readonly<Record<"allow" | "ask" | "deny", string>> = {
   ask: "Ask",
   deny: "Deny — may not use this computer",
 };
-import { HIDDEN_CHARACTERS, INPUT_SHOWN_MS, agentName, hasHidden, said, stillHeldSentence, unpairedMark, visibleScope, whileStopped } from "@svatah/yam-screens";
+import {
+  HIDDEN_CHARACTERS,
+  INPUT_SHOWN_MS,
+  PERSON_PAUSED_SENTENCE,
+  PERSON_RESUMED,
+  agentName,
+  hasHidden,
+  presenceWords,
+  said,
+  stillHeldSentence,
+  unpairedMark,
+  visibleScope,
+  whileStopped,
+} from "@svatah/yam-screens";
 import { EXIT, boolOption, stringOption, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import {
   accessBroker,
@@ -406,6 +419,7 @@ export function accessSentence(name: string, status: number, body: unknown): str
         answer["stopped"] === true ? "Agents are stopped." : "Agents are not stopped.",
         answer["watched"] === true ? "A person is watching." : "Nobody is watching: an agent that needs a person is refused at once.",
         `${String(((answer["grants"] ?? []) as unknown[]).length)} grants, ${String(requests.length)} requests.`,
+        ...personLines((answer["presence"] ?? []) as PresenceRow[]),
         ...((answer["brokers"] ?? []) as Array<{ pid: number; stateDir: string; canonical: boolean; thisOne?: boolean }>).map(
           (one) =>
             `Broker ${String(one.pid)}${one.thisOne === true ? " (this one)" : ""}: ${one.stateDir}` +
@@ -416,6 +430,24 @@ export function accessSentence(name: string, status: number, body: unknown): str
     default:
       return JSON.stringify(body, null, 2);
   }
+}
+
+/** A screen session's person, as the broker says it (CC-16; CA-D04). */
+interface PresenceRow {
+  readonly session?: string;
+  readonly detectable?: boolean;
+  readonly reason?: string;
+  readonly pausedUntil?: string;
+}
+
+/**
+ * What a person reads of a screen session's person (CC-16; CA-D04), as the
+ * chip and Access say it: a pause while someone uses this computer, and a
+ * screen where that cannot be told — "not detectable here", with why.
+ */
+function personLines(rows: readonly PresenceRow[], now: number = Date.now()): string[] {
+  const paused = rows.some((one) => one.pausedUntil !== undefined && Date.parse(one.pausedUntil) > now);
+  return [...(paused ? [PERSON_PAUSED_SENTENCE] : []), ...rows.filter((one) => one.detectable !== true).map((one) => presenceWords(false, one.reason ?? ""))];
 }
 
 /** What a request asks for, as the broker keeps it. */
@@ -969,6 +1001,8 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
   const silent = new Set<string>();
   /** When each agent last sent input to the screen, by copy and agent: said when it starts, not at every batch (CA-K05). */
   const inputAt = new Map<string, number>();
+  /** The screen sessions a pause for a person was said of, by copy and session: their end is said too (CC-16). */
+  const pausedFor = new Set<string>();
   const listen = async (broker: BrokerAddress, response: Response | undefined): Promise<void> => {
     if (response === undefined || !response.ok || response.body === null) return;
     const decoder = new TextDecoder();
@@ -1001,7 +1035,21 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
         buffer = buffer.slice(at + 2);
         const data = block.split("\n").find((line) => line.startsWith("data: "))?.slice(6);
         if (data === undefined) continue;
-        const event = JSON.parse(data) as { kind: string; request?: Waiting; requests?: Waiting[]; by?: string; agent?: string; applications?: string[]; keys?: string[]; buttons?: string[] };
+        const event = JSON.parse(data) as {
+          kind: string;
+          request?: Waiting;
+          requests?: Waiting[];
+          by?: string;
+          agent?: string;
+          applications?: string[];
+          keys?: string[];
+          buttons?: string[];
+          session?: string;
+          detectable?: boolean;
+          reason?: string;
+          pausedUntil?: string;
+          presence?: PresenceRow[];
+        };
         if (json) io.out(JSON.stringify({ broker: broker.url, ...event }));
         /*
          * What the chip says on the other views (design §16.2; CA-K05): an
@@ -1036,6 +1084,21 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
         }
         if (!json && event.kind === "display.held") {
           io.out(stillHeldSentence(event.keys ?? [], event.buttons ?? []));
+        }
+        /*
+         * A person's hand wins (CC-16; CA-D04): a pause for someone at the
+         * computer as it starts, and as it ends; a screen session where that
+         * cannot be told, as it opens — and both for what was so before this
+         * watched, from the first event.
+         */
+        if (!json && event.kind === "access.snapshot") for (const line of personLines(event.presence ?? [])) io.out(line);
+        if (!json && event.kind === "display.person") {
+          const key = `${broker.url}\u0000${event.session ?? ""}`;
+          if (event.pausedUntil !== undefined) {
+            pausedFor.add(key);
+            io.out(PERSON_PAUSED_SENTENCE);
+          } else if (pausedFor.delete(key)) io.out(PERSON_RESUMED);
+          else if (event.detectable !== true) io.out(presenceWords(false, event.reason ?? ""));
         }
         // Whether a paired agent asked is read as the request arrives, before it is shown (W2-30).
         if (event.kind === "access.snapshot") {

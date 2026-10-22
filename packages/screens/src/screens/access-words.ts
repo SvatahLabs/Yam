@@ -364,6 +364,25 @@ export function letGoWords(keys: readonly string[], buttons: readonly string[]):
   return `press and let go of ${heldNames(keys, buttons).length > 1 ? "each" : "it"}`;
 }
 
+/**
+ * A person's hand wins (CC-16; CA-D04): what the chip, Access, the cockpit
+ * and `yam access watch` say while agent input waits for someone at the
+ * computer, and of a screen where a person's input cannot be told from Yam's.
+ */
+export const PERSON_PAUSED = "Paused: someone is using this computer";
+export const PERSON_PAUSED_SENTENCE = `${PERSON_PAUSED}. Agents' clicks and keys wait until 3 seconds after the keyboard and mouse are left alone.`;
+export const PERSON_WINS = "Your keyboard and mouse win: an agent's clicks and keys wait while you use them.";
+export const PERSON_RESUMED = "Agents may use the screen again: nobody has used the keyboard or mouse for 3 seconds.";
+
+/** A screen session's row on whether a person's input can be told apart (CA-D04): said with why where it cannot. */
+export function presenceWords(detectable: boolean, reason: string): string {
+  if (detectable) return PERSON_WINS;
+  const said = reason.trim().replace(/[.\s]+$/, "");
+  // Said inside the sentence: "This screen …" reads "this screen …"; "Xvfb …" and "X11 …" stay as they are.
+  const why = /^[A-Z][a-z]/.test(said) ? `${said.charAt(0).toLowerCase()}${said.slice(1)}` : said;
+  return `Not detectable here: ${why === "" ? "this screen cannot tell your keyboard and mouse from Yam's" : why}. An agent's clicks and keys do not wait for you on it; Stop still stops them.`;
+}
+
 /** The whole sentence Access, the cockpit and `yam access watch` say of what may still be held down (design §8). */
 export function stillHeldSentence(keys: readonly string[], buttons: readonly string[]): string {
   const held = heldWords(keys, buttons);

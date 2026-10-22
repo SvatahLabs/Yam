@@ -36,6 +36,8 @@ import {
   scopePieces,
   visibleScope,
   whileStopped,
+  pausedUntil,
+  PERSON_PAUSED_SENTENCE,
   type AccessRequestRow,
   type AccessState,
   type AccessSwitch,
@@ -701,8 +703,10 @@ const CHIP_CLASS: Record<ChipKind, string> = {
   unchecked: "sv-access-chip sv-access-chip-ask",
   // A key an agent's helper could not let go of is the person's to let go (W3B-105): a warning, with Stop.
   held: "sv-access-chip sv-access-chip-ask",
+  // A person at the computer has the screen (CC-16; CA-D04): agents wait, as on a hold, with Stop.
+  paused: "sv-access-chip sv-access-chip-live",
 };
-const DOT: Record<ChipKind, string> = { none: "neutral", agents: "pass", requests: "abort", controlling: "info", stopped: "fail", unchecked: "abort", held: "abort" };
+const DOT: Record<ChipKind, string> = { none: "neutral", agents: "pass", requests: "abort", controlling: "info", stopped: "fail", unchecked: "abort", held: "abort", paused: "info" };
 
 /**
  * `text` cut to the longest that `fits`, "…" last — at a word's end when one
@@ -1150,6 +1154,22 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             {one.words}
           </div>
         ))}
+        {/*
+         * A person's hand wins (CC-16; CA-D04): while it does, said as the chip says it; and on a screen where it
+         * cannot be told apart — Xvfb, a guest without Input Monitoring — "not detectable here", with why.
+         */}
+        {pausedUntil(state) === undefined ? null : (
+          <div className="sv-access-warn" id="access-person-paused" role="status">
+            {PERSON_PAUSED_SENTENCE}
+          </div>
+        )}
+        {(state.presence ?? [])
+          .filter((one) => !one.detectable)
+          .map((one) => (
+            <div key={one.session} className="sv-access-warn" id={`access-person-${one.session}`} role="note">
+              {one.words}
+            </div>
+          ))}
 
         <Section id="access-requests-section" title="Waiting for you" note={state.requests.length === 0 ? "nothing" : `${state.requests.length}`}>
           {/* A copy of Yam this view could not read, said rather than passed over (W2U-09): where and why are a hover away. */}

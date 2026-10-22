@@ -40,7 +40,7 @@ type AccessEvent = Parameters<typeof applyAccessEvent>[1];
  * the ten seconds it says so for (the wave 3b verification).
  */
 export const isAccessKind = (kind: string): boolean =>
-  kind.startsWith("access.") || kind.startsWith("agent.") || kind === "control.changed" || kind === "input.dispatched" || kind === "display.held";
+  kind.startsWith("access.") || kind.startsWith("agent.") || kind === "control.changed" || kind === "input.dispatched" || kind === "display.held" || kind === "display.person";
 
 /**
  * The events that change more than they say — a new agent's grants, what a

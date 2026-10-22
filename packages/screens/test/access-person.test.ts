@@ -1,0 +1,72 @@
+/**
+ * A person's hand wins, as the views say it (CC-16; CA-D04): while someone at
+ * the computer uses its keyboard or mouse, the chip says "Paused: someone is
+ * using this computer" until three seconds after their last event; and a
+ * screen session where a person's input cannot be told from Yam's says "not
+ * detectable here", with why — from the status as a view loads it, and from
+ * the broker's `display.person` events as they come.
+ */
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { PERSON_PAUSED, applyAccessEvent, chipOf, fakeService, pausedUntil, presenceWords, screenById, type AccessState, type FakeResponses } from "../src/index.js";
+
+const FIXTURE = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "access-person.json"), "utf8")) as {
+  status: Record<string, unknown>;
+  agents: unknown;
+  os: unknown;
+};
+
+const load = async (access?: FakeResponses["access"]): Promise<AccessState> => (await screenById("access").load(fakeService(access === undefined ? {} : { access }))) as AccessState;
+
+const AT = Date.parse("2026-10-18T12:00:00.000Z");
+const iso = (ms: number): string => new Date(ms).toISOString();
+const XVFB = "This screen is a virtual one (Xvfb): it has no keyboard or mouse of its own to tell apart.";
+
+describe("a person's hand wins, on the chip and on Access (CC-16; CA-D04)", () => {
+  it("says paused while a person uses the computer, over an agent using the screen, until three seconds after their last event", async () => {
+    const quiet = await load({ status: { ...FIXTURE.status, holds: [], requests: [] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    const using = applyAccessEvent(quiet, { kind: "input.dispatched", session: "s_display", by: "Claude Code (MCP)", agent: "a_claude", applications: ["gedit"], at: iso(AT) });
+    const paused = applyAccessEvent(using, { kind: "display.person", session: "s_display", detectable: true, lastAt: iso(AT + 500), pausedUntil: iso(AT + 3_500) });
+    expect(chipOf(paused, AT + 1_000)).toMatchObject({ kind: "paused", words: PERSON_PAUSED, until: AT + 3_500 });
+    expect(PERSON_PAUSED).toBe("Paused: someone is using this computer");
+    expect(pausedUntil(paused, AT + 1_000)).toBe(AT + 3_500);
+    // Past the grace it is over, though no event said so yet: the agent is using the screen again.
+    expect(chipOf(paused, AT + 3_600).kind).toBe("controlling");
+    const resumed = applyAccessEvent(paused, { kind: "display.person", session: "s_display", detectable: true, lastAt: iso(AT + 500) });
+    expect(chipOf(resumed, AT + 1_000).kind).toBe("controlling");
+    expect(resumed.presence).toEqual([{ session: "s_display", detectable: true, words: presenceWords(true, "") }]);
+  });
+
+  it("does not let another copy's person pause this copy's chip", async () => {
+    const quiet = await load({ status: { ...FIXTURE.status, holds: [], requests: [] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    const there = applyAccessEvent(quiet, { kind: "display.person", session: "s_there", detectable: true, pausedUntil: iso(AT + 3_000), elsewhere: true, broker: "http://127.0.0.1:1" });
+    expect(there.presence).toBeUndefined();
+  });
+
+  it("says not detectable here, with why, for a screen that cannot tell a person's input from Yam's — from the status and from an event", async () => {
+    const loaded = await load({
+      status: { ...FIXTURE.status, presence: [{ session: "s_1", detectable: false, reason: XVFB }, { session: "s_2", detectable: true }] },
+      agents: FIXTURE.agents,
+      os: FIXTURE.os,
+    });
+    expect(loaded.presence?.map((one) => [one.session, one.detectable])).toEqual([
+      ["s_1", false],
+      ["s_2", true],
+    ]);
+    expect(loaded.presence![0]!.words).toBe(
+      "Not detectable here: this screen is a virtual one (Xvfb): it has no keyboard or mouse of its own to tell apart. An agent's clicks and keys do not wait for you on it; Stop still stops them.",
+    );
+    const opened = applyAccessEvent(loaded, { kind: "display.person", session: "s_3", detectable: false, reason: "This screen cannot tell a person's input from Yam's" });
+    expect(opened.presence?.find((one) => one.session === "s_3")?.words).toMatch(/^Not detectable here: this screen cannot tell a person's input from Yam's\. /);
+    // Nobody is paused by a screen that cannot tell.
+    expect(chipOf(opened, AT).kind).not.toBe("paused");
+  });
+
+  it("takes a person's pause from a view's first event, for a view opened during one", async () => {
+    const quiet = await load({ status: { ...FIXTURE.status, holds: [], requests: [] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    const first = applyAccessEvent(quiet, { kind: "access.snapshot", requests: [], presence: [{ session: "s_display", detectable: true, pausedUntil: iso(AT + 2_000) }] });
+    expect(chipOf(first, AT)).toMatchObject({ kind: "paused", words: PERSON_PAUSED });
+  });
+});

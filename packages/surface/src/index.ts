@@ -13,7 +13,7 @@
 
 export type { ObservedEvent } from "./surface.js";
 export { executableFingerprint, FINGERPRINT_SPAN } from "./fingerprint.js";
-export type { AppMatcher, ClipboardAnswer, DisplayAnswer, DisplayGuardSet, DisplayOpen, DisplayRefusal, Exclusions, HitElement, InputHit, InputPlan, InputRun, PlannedApplication, PointAnswer, WindowAnswer, WindowPlan } from "./display.js";
+export type { AppMatcher, ClipboardAnswer, DisplayAnswer, DisplayGuardSet, DisplayOpen, DisplayPresence, DisplayRefusal, Exclusions, HitElement, InputHit, InputPlan, InputRun, PlannedApplication, PointAnswer, WindowAnswer, WindowPlan } from "./display.js";
 export type {
   AgentSurface,
   SurfaceMethod,

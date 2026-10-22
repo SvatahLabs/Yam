@@ -21,6 +21,8 @@ import {
   NEEDS_PROJECT,
   relative,
   visibleScope,
+  pausedUntil,
+  PERSON_PAUSED_SENTENCE,
   type SaidAsk,
   adapterWords,
   ago,
@@ -1412,6 +1414,19 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
         ...(state.stillHeld ?? []).flatMap((held) =>
           wrapped(held.words, 36).map((one, at) => ({ key: `held-${held.session}-${at}`, inert: true as const, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "fail" as const } : {}) })] })),
         ),
+        /*
+         * A person's hand wins (CC-16; CA-D04): agents wait while someone uses
+         * this computer, said as the chip says it; and a screen where that
+         * cannot be told apart is "not detectable here", with why.
+         */
+        ...(pausedUntil(state) === undefined
+          ? []
+          : wrapped(PERSON_PAUSED_SENTENCE, 36).map((one, at) => ({ key: `person-paused-${at}`, inert: true as const, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "abort" as const } : {}) })] }))),
+        ...(state.presence ?? [])
+          .filter((one) => !one.detectable)
+          .flatMap((one) =>
+            wrapped(one.words, 36).map((line, at) => ({ key: `person-${one.session}-${at}`, inert: true as const, cells: [text(line, { grow: true, ...(at === 0 ? { tone: "abort" as const } : {}) })] })),
+          ),
         // A copy of Yam this view could not read, said where its requests would be (W2U-09), never passed over.
         ...(state.unreached === undefined
           ? []

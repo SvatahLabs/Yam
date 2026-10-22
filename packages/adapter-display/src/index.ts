@@ -1,4 +1,4 @@
-export { DisplaySurface, createDisplaySurface, DISPLAY_CAPABILITIES, HELD_IDLE_MS, SETTLE_GAP_MS, SETTLE_MAX_MS, type DisplaySurfaceOptions, type DriverFactory } from "./surface.js";
+export { DisplaySurface, createDisplaySurface, DISPLAY_CAPABILITIES, CANNOT_TELL, HELD_IDLE_MS, PERSON_WORDS, SETTLE_GAP_MS, SETTLE_MAX_MS, type DisplaySurfaceOptions, type DriverFactory } from "./surface.js";
 export { registerDisplayAdapter, DISPLAY_ADAPTER } from "./register.js";
 export { displayReadiness, type DisplayReadinessOptions } from "./readiness.js";
 export { NOT_ON_THIS_COMPUTER } from "./words.js";
