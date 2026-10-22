@@ -467,7 +467,9 @@ func handle(_ command: [String: Any], _ answer: @escaping ([String: Any]) -> Voi
       border = (width, colour(spec["colour"], 0xf2c200))
       frame = (box[0] - width, box[1] - width, box[2] + 2 * width, box[3] + 2 * width)
     }
-    let made = OracleWindow(contentRect: cocoaRect(frame.x, frame.y, frame.width, frame.height), styleMask: [.borderless], backing: .buffered, defer: false)
+    // A bare window, unless asked for a title bar: macOS lets AX move and resize only a window that a person could.
+    let style: NSWindow.StyleMask = command["titled"] as? Bool == true ? [.titled, .resizable] : [.borderless]
+    let made = OracleWindow(contentRect: cocoaRect(frame.x, frame.y, frame.width, frame.height), styleMask: style, backing: .buffered, defer: false)
     made.isReleasedWhenClosed = false
     made.hasShadow = false
     made.acceptsMouseMovedEvents = true

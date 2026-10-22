@@ -196,7 +196,14 @@ const why = {
 };
 
 /** A bench on this Mac's session: the macOS driver and three oracles, `in`, `out` and a person. */
-export async function macBench(options: MacBenchOptions = {}): Promise<DriverBench & { readonly state: string; readonly mac: MacDriver; readonly oracles: MacOracle[] }> {
+export async function macBench(options: MacBenchOptions = {}): Promise<
+  DriverBench & {
+    readonly state: string;
+    readonly mac: MacDriver;
+    readonly oracles: MacOracle[];
+    open(app: "in" | "out" | "unattributed" | "spoof", box: Box, options?: BenchWindowOptions & { titled?: boolean }): Promise<BenchWindow>;
+  }
+> {
   const binary = options.oracle ?? oracleBinary();
   const state = mkdtempSync(join(tmpdir(), "yam-macos-bench-"));
   mkdirSync(join(state, "access"), { recursive: true, mode: 0o700 });
@@ -230,7 +237,7 @@ export async function macBench(options: MacBenchOptions = {}): Promise<DriverBen
     state,
     oracles,
     apps,
-    async open(app: "in" | "out" | "unattributed" | "spoof", box: Box, options: BenchWindowOptions = {}): Promise<BenchWindow> {
+    async open(app: "in" | "out" | "unattributed" | "spoof", box: Box, options: BenchWindowOptions & { titled?: boolean } = {}): Promise<BenchWindow> {
       if (app === "unattributed") throw new BenchCannot(why.unattributed);
       if (options.inside !== undefined) throw new BenchCannot(why.inside);
       if (options.decorated === true) throw new BenchCannot(why.decorated);
@@ -243,6 +250,8 @@ export async function macBench(options: MacBenchOptions = {}): Promise<DriverBen
         title: app,
         ...(app === "spoof" ? { title: "in", claims: { processName: apps.in.name ?? "yam-oracle" } } : {}),
         ...(options.border === undefined ? {} : { border: options.border }),
+        // A window with a title bar, which a person (and AX) can move and resize; the cases' are bare.
+        ...(options.titled === true ? { titled: true } : {}),
         ...(options.hole === undefined ? {} : { hole: [options.hole.x - box.x, options.hole.y - box.y, options.hole.width, options.hole.height] }),
       });
       owner.set(answer.id, oracle);

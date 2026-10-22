@@ -25,8 +25,8 @@ describe.skipIf(!here.ready)(`windows through AX on macOS (CA-D06)${here.ready ?
     const bench = await macBench({ oracle });
     try {
       const guard = (pid: number): GuardSet => ({ view: {}, pointer: {}, keyboard: {}, excluded: {}, windows: { pids: [pid] } });
-      const mine = await bench.open("in", { x: 200, y: 200, width: 400, height: 300 });
-      const theirs = await bench.open("out", { x: 700, y: 200, width: 300, height: 200 });
+      const mine = await bench.open("in", { x: 200, y: 200, width: 400, height: 300 }, { titled: true });
+      const theirs = await bench.open("out", { x: 700, y: 200, width: 300, height: 200 }, { titled: true });
       await bench.settle();
       const moved = await bench.mac.changeWindow(mine.id, { action: "move", to: { x: 260, y: 240 } }, guard(bench.apps.in.pid));
       const resized = await bench.mac.changeWindow(mine.id, { action: "resize", size: { width: 500, height: 320 } }, guard(bench.apps.in.pid));
