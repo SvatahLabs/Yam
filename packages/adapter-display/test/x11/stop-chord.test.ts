@@ -15,7 +15,7 @@
  * runs again.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -182,5 +182,61 @@ describe.skipIf(!here.ready)(`the stop chord${here.ready ? "" : ` — skipped: $
     note(`chord under another program's keyboard grab\t${JSON.stringify(result)}`);
     expect(result.fired).toBe(false);
     expect(result.stoppedByYamStop).toBe(true);
+  }, 60_000);
+
+  /*
+   * W3B-69: the helper's own chord wrote the stop into its own broker's state
+   * alone and signalled that state's helpers only, against §8's "every state
+   * the registry names": with two brokers, the chord stopped one. It reads
+   * the registry `yam stop` reads, itself, with no broker asked.
+   */
+  it("stops every broker state the stop registry names, and their helpers let go, with no broker asked (W3B-69)", async () => {
+    const bench = await x11Bench({ display });
+    const root = mkdtempSync(join(tmpdir(), "yam-chord-two-brokers-"));
+    cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+    const [stateA, stateB, registry] = [join(root, "a"), join(root, "b"), join(root, "registry")];
+    mkdirSync(registry, { recursive: true });
+    // Two brokers' records, as each registers: this process stands for both, so both are running.
+    for (const [n, stateDir] of [[1, stateA], [2, stateB]] as const) {
+      writeFileSync(join(registry, `${String(process.pid)}-${String(n)}.json`), JSON.stringify({ pid: process.pid, url: "http://127.0.0.1:1", token: "t", stateDir, startedAt: new Date().toISOString() }));
+    }
+    const chordHolder = new X11Driver({ display, stateDir: stateA, registry });
+    const other = new X11Driver({ display, stateDir: stateB });
+    try {
+      const window = await bench.open("in", { x: 100, y: 100, width: 400, height: 300 });
+      await bench.focus(window);
+      expect((await chordHolder.grabStop(() => undefined)).registered).toBe(true);
+      const running = other.run({ events: [{ type: "keyDown", keysym: "Shift_L" }, { type: "wait", durationMs: 6_000 }, { type: "type", text: "after" }], guard: GUARD });
+      await waitFor("Shift down", () => serverPressed(display).keys.length > 0, 3_000);
+      await bench.clients[2]!.ask({ op: "chord", keys: CHORD, holdMs: 30 });
+      await waitFor("the stop in the other broker's state", () => existsSync(join(stateB, "access", "stop.json")), 2_000);
+      expect(JSON.parse(readFileSync(join(stateA, "access", "stop.json"), "utf8"))).toMatchObject({ global: true, by: "The stop keys (Ctrl+Alt+Shift+Escape)" });
+      expect(JSON.parse(readFileSync(join(stateB, "access", "stop.json"), "utf8"))).toMatchObject({ global: true, by: "The stop keys (Ctrl+Alt+Shift+Escape)" });
+      const outcomes = await running;
+      note(`chord with two brokers in the registry\t${JSON.stringify(outcomes.map((one) => one.code ?? one.status))}`);
+      expect(outcomes[1]).toMatchObject({ status: "refused", code: "ACCESS_STOPPED" });
+      expect(outcomes[2]!.status).toBe("not-run");
+      await waitFor("nothing down", nothingDown, 2_000);
+    } finally {
+      await other.close();
+      await chordHolder.close();
+      await bench.dispose();
+    }
+  }, 60_000);
+
+  /* W3B-84 F5: a stop stops agents, never the person (design §8); the broker says with each batch whose it is. */
+  it("a stop of everyone on disk refuses an agent's batch and runs the person's", async () => {
+    const bench = await x11Bench({ display });
+    try {
+      const window = await bench.open("in", { x: 100, y: 100, width: 400, height: 300 });
+      mkdirSync(join(bench.state, "access"), { recursive: true });
+      writeFileSync(join(bench.state, "access", "stop.json"), JSON.stringify({ schemaVersion: 1, global: true, agents: [], by: "yam stop", at: new Date().toISOString() }));
+      const move = [{ type: "move" as const, at: { x: window.box.x + 20, y: window.box.y + 20 } }];
+      expect((await bench.x11.run({ events: move, guard: GUARD }))[0]).toMatchObject({ status: "refused", code: "ACCESS_STOPPED" });
+      expect((await bench.x11.run({ events: move, guard: GUARD, person: true }))[0]!.status).toBe("succeeded");
+      expect((await bench.x11.run({ events: move, guard: GUARD }))[0]).toMatchObject({ status: "refused", code: "ACCESS_STOPPED" });
+    } finally {
+      await bench.dispose();
+    }
   }, 60_000);
 });

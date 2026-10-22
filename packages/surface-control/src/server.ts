@@ -259,6 +259,8 @@ export const CONNECTION_HEADER = "x-yam-connection";
  * one, for a grant a person makes and for an approval (W2U-71).
  */
 const YAM_GRANT_MAX_MS = 60 * 60_000;
+/** How long a stopped call's own answer, event by event, is waited for before it is said to be unknown (§8; W3B-84 F8). */
+const STOPPED_ANSWER_WAIT_MS = 250;
 const YAM_FOR_AN_HOUR = "A grant that names Yam lasts an hour at most, unless it is to a paired agent. Give --until 1h or less, or pair the agent.";
 
 /** Every operation, by name, so adding one to the catalogue is one line here. */
@@ -2197,17 +2199,27 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
          * before it is written is the caller gone: listened for as the call
          * arrived, above.
          */
+        /*
+         * A stop, unlike a caller gone, waits a moment for the call's own
+         * answer (W3B-84 F8): a helper says event by event what ran before the
+         * stop, what it refused and what never ran, about 10 ms after it, and
+         * an answer at the abort itself put "unknown" in place of that.
+         */
         const cancelled = new Promise<Record<string, unknown>>((done) =>
-          call.signal.addEventListener("abort", () =>
-            done(
-              failedEnvelope(
-                makeRequestId(),
-                typeof args["session"] === "string" ? args["session"] : undefined,
-                "OUTCOME_UNKNOWN",
-                response.destroyed ? "The caller went away while this was running; whether it took effect is unknown." : "Agents were stopped while this was running; whether it took effect is unknown.",
-              ),
-            ),
-          ),
+          call.signal.addEventListener("abort", () => {
+            const gone = response.destroyed;
+            const unknown = (): void =>
+              done(
+                failedEnvelope(
+                  makeRequestId(),
+                  typeof args["session"] === "string" ? args["session"] : undefined,
+                  "OUTCOME_UNKNOWN",
+                  gone ? "The caller went away while this was running; whether it took effect is unknown." : "Agents were stopped while this was running; whether it took effect is unknown.",
+                ),
+              );
+            if (gone) unknown();
+            else setTimeout(unknown, STOPPED_ANSWER_WAIT_MS).unref();
+          }),
         );
         /*
          * Input about to be sent (CA-D05): the mark on the screen is up before

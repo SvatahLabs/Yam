@@ -54,12 +54,13 @@ import {
   type WindowPlan,
 } from "@svatah/yam-surface";
 import { FrameRefused, takeFrame } from "./capture.js";
-import { OUTCOME_CODES, PHYSICAL_GRACE_MS, type DisplayDriver, type PhysicalInput, type PhysicalWatch, type WindowChange, type WindowStatus } from "./driver.js";
+import { OUTCOME_CODES, PHYSICAL_GRACE_MS, type DisplayDriver, type PhysicalInput, type PhysicalWatch, type StopChord, type WindowChange, type WindowStatus } from "./driver.js";
 import { MacDriver, holderOf } from "./drivers/macos.js";
 import { X11Driver } from "./drivers/x11.js";
 import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, toDisplay, toFrame, windowAt, type FrameRecord } from "./frames.js";
 import { EventRate, placePoint, planBatch, runInput } from "./resolve.js";
 import { NOTHING, covers, revealable, type Refusal } from "./scope.js";
+import { stopRegistryDir } from "./stop-registry.js";
 import type { Box, Monitor, ProcessIdentity, WindowInfo } from "./types.js";
 import { NOT_ON_THIS_COMPUTER } from "./words.js";
 
@@ -108,8 +109,12 @@ function applicationName(owner: ProcessIdentity | undefined): string | undefined
 /** What a display session does instead of an element's action. */
 const POINT_AND_TYPE = "A session on the whole screen has no elements to act on: point, click and type with input, and look with a screenshot.";
 
-/** How a session's driver is made: the X11 driver on Linux; a test hands in a fake. */
-export type DriverFactory = (options: DisplayOpen & { readonly display: string }) => DisplayDriver;
+/**
+ * How a session's driver is made: the X11 driver on Linux; a test hands in a
+ * fake. `registry` is the stop registry its own chord stops every broker
+ * state of (design §8; W3B-69).
+ */
+export type DriverFactory = (options: DisplayOpen & { readonly display: string; readonly registry?: string }) => DisplayDriver;
 
 export interface DisplaySurfaceOptions {
   readonly platform?: NodeJS.Platform;
@@ -139,6 +144,7 @@ const x11Driver: DriverFactory = (options) =>
     display: options.display,
     stateDir: options.stateDir,
     ...(options.principals === undefined ? {} : { principals: options.principals }),
+    ...(options.registry === undefined ? {} : { registry: options.registry }),
     ...(options.onStillHeld === undefined ? {} : { onStillHeld: options.onStillHeld }),
   });
 
@@ -165,6 +171,8 @@ export class DisplaySurface implements AgentSurface {
   private lastPhysical: number | undefined;
   private pauseClock: NodeJS.Timeout | undefined;
   private onPresence: ((presence: DisplayPresence) => void) | undefined;
+  /** The stop chord as the driver registered it, or why not (design §8; W3B-84 F6): `stopChord()`. */
+  private chord: StopChord | undefined;
 
   constructor(private readonly options: DisplaySurfaceOptions = {}) {}
 
@@ -193,12 +201,19 @@ export class DisplaySurface implements AgentSurface {
       display = options.id === "primary" ? env["DISPLAY"] : options.id;
       if (display === undefined || display === "") throw new SessionError("There is no screen to reach here: no display is set for Yam.");
     }
-    const driver = (this.options.driver ?? (platform === "darwin" ? macDriver : x11Driver))({ ...options, display });
+    // The registry `yam stop` reads, for the helper's own chord to stop every broker it names (W3B-69).
+    const registry = platform === "linux" ? stopRegistryDir(this.options.env ?? process.env, platform) : undefined;
+    const driver = (this.options.driver ?? (platform === "darwin" ? macDriver : x11Driver))({ ...options, display, ...(registry === undefined ? {} : { registry }) });
     try {
       // Started now, so a screen that cannot be reached is said as the session opens, not at its first call.
       await driver.monitors();
-      // The stop chord, where the driver can register it (§8): it writes the stop itself, with the broker busy or gone.
-      await driver.grabStop?.(() => undefined);
+      /*
+       * The stop chord, where the driver can register it (§8): it writes the
+       * stop itself, with the broker busy or gone. Its answer is kept, and the
+       * helper notes it in its record (W3B-84 F6): it was thrown away, so a
+       * chord another program held was told to nobody.
+       */
+      this.chord = await driver.grabStop?.(() => undefined);
     } catch (error) {
       await driver.close().catch(() => undefined);
       throw new SessionError(error instanceof Error ? error.message : String(error));
@@ -239,6 +254,11 @@ export class DisplaySurface implements AgentSurface {
     }, PHYSICAL_GRACE_MS);
     this.pauseClock.unref?.();
     if (!was) this.onPresence?.(this.presence());
+  }
+
+  /** Whether this session's helper holds the stop chord, and why not when it does not (design §8; W3B-84 F6); nothing where the driver has none. */
+  stopChord(): StopChord | undefined {
+    return this.chord;
   }
 
   /** Whether a person's hand can be told apart here, and whether agent input waits for one now (CA-D04). */
@@ -398,9 +418,10 @@ export class DisplaySurface implements AgentSurface {
    * Run a batch (design §12.1): resolved against its frame and the guard set
    * the broker made, then run in order, each event checked again where it is
    * injected. With `screenshot`, the screen is let settle and a fresh frame
-   * comes back with the result (§12.5).
+   * comes back with the result (§12.5). `person`: the broker says the batch
+   * is the person's, which a stop on disk does not refuse (design §8; W3B-84).
    */
-  async input(request: InputRequest, options: { signal?: AbortSignal; guard?: DisplayGuardSet; screenshotPath?: string } = {}): Promise<InputRun> {
+  async input(request: InputRequest, options: { signal?: AbortSignal; guard?: DisplayGuardSet; screenshotPath?: string; person?: boolean } = {}): Promise<InputRun> {
     const driver = this.ready();
     const guard = options.guard ?? NOTHING;
     /*
@@ -431,7 +452,7 @@ export class DisplaySurface implements AgentSurface {
         verified: false,
       };
     }
-    const run = await runInput(driver, request.events, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS }, options.signal);
+    const run = await runInput(driver, request.events, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS, ...(options.person === true ? { person: true } : {}) }, options.signal);
     // The helper's own refusal for a person, mid-batch or in the grace (CC-16): what to do next, and until when, as the surface's says.
     const ran = run.outcomes.some((one) => one.code === OUTCOME_CODES.person)
       ? { ...run, outcomes: run.outcomes.map((one) => (one.code === OUTCOME_CODES.person ? { ...this.forPerson(), ...one, reason: one.reason ?? PERSON_WORDS } : one)) }

@@ -78,8 +78,19 @@ export async function stopEveryAgent(door: ServiceDoor, fetchImpl: Fetch = fetch
   return { ok: answer.status === 200, ms: performance.now() - started };
 }
 
-/** Tell the Access screen whether the chord is registered, and why not (design §8). */
-export async function reportChord(door: ServiceDoor, registered: boolean, fetchImpl: Fetch = fetch): Promise<void> {
+/**
+ * Tell the Access screen whether the chord is registered, and why not (design §8).
+ *
+ * On X11, Yam's own screen helper holds the same chord while an agent's
+ * session on the screen is open (`XGrabKey`), and there the keys still stop
+ * agents: it was blamed on "another application" (W3B-84 F6). Which program
+ * holds a grab is not something X says, so both are named.
+ */
+export async function reportChord(door: ServiceDoor, registered: boolean, fetchImpl: Fetch = fetch, platform: NodeJS.Platform = process.platform): Promise<void> {
+  const taken =
+    platform === "linux"
+      ? "another program, or Yam's own screen helper while an agent uses the screen, already uses it; if it is Yam's helper, the keys still stop agents, and the other ways to stop always work"
+      : "another application or the desktop already uses it; the other ways to stop still work";
   await callService(
     door,
     "POST",
@@ -87,7 +98,7 @@ export async function reportChord(door: ServiceDoor, registered: boolean, fetchI
     {
       keys: STOP_CHORD_SHOWN,
       registered,
-      ...(registered ? {} : { reason: "another application or the desktop already uses it; the other ways to stop still work" }),
+      ...(registered ? {} : { reason: taken }),
     },
     fetchImpl,
   );

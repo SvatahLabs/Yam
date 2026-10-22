@@ -274,3 +274,21 @@ describe.skipIf(!LIVE)("the macOS driver, live in a guest", () => {
     }
   }, 30_000);
 });
+
+/* W3B-84 F5: a stop stops agents, never the person (design §8); the broker says with each batch whose it is. */
+describe("the macOS helper is told a batch is the person's, and a stop on disk does not refuse it", () => {
+  it("says so only for the person's batch, and the helper reads it before the stop on disk", async () => {
+    const helper = fake();
+    const driver = new MacDriver({ osascript: helper.osascript, script: "yam", stateDir: helper.state });
+    const guard = { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {} };
+    try {
+      await driver.run({ events: [{ type: "wait", durationMs: 1 }], guard }).catch(() => undefined);
+      await driver.run({ events: [{ type: "wait", durationMs: 1 }], guard, person: true }).catch(() => undefined);
+    } finally {
+      await driver.close();
+    }
+    expect(helper.log().filter((one) => one["op"] === "run").map((one) => one["person"] ?? null)).toEqual([null, true]);
+    expect(MACOS_HELPER).toMatch(/function stoppedByFile\(\) \{\n {2}if \(BATCH_PERSON\[0\]\) return false;/);
+    expect(MACOS_HELPER).toMatch(/BATCH_PERSON\[0\] = request\.person === true;\n {2}if \(STOP\.why !== null && !stoppedByFile\(\)\) STOP\.why = null;/);
+  });
+});

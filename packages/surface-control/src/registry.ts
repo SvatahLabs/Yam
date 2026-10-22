@@ -58,7 +58,11 @@ export function testRegistryDir(env: NodeJS.ProcessEnv = process.env): string | 
   return dir.startsWith(`${root}${sep}`) ? dir : undefined;
 }
 
-/** The registry: beside the canonical state, wherever any broker's state is — or a test's own (`testRegistryDir`). */
+/**
+ * The registry: beside the canonical state, wherever any broker's state is — or a test's own (`testRegistryDir`).
+ * The X11 screen helper's own chord reads it by the same rule, from `@svatah/yam-adapter-display`'s
+ * `stopRegistryDir`, which cannot import this (W3B-69): a change here is a change there.
+ */
 export function registryDir(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): string {
   return testRegistryDir(env) ?? join(canonicalStateDir(platform), "brokers");
 }

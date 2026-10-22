@@ -562,6 +562,22 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   own Stop button took a few milliseconds: the app's main process sent the
   stop only when it next woke for something else. It now sends it straight
   away, and so does the tray's Stop, which took the same path (W3B-83).
+- **On Linux, the stop chord a screen session holds stops every copy of
+  Yam.** With an agent using the screen, Yam's screen helper holds
+  Ctrl+Alt+Shift+Esc itself, so the keys work with the app closed and Yam
+  busy; pressed, they stopped only the copy of Yam that helper belonged to,
+  where `yam stop`, the watch's and the cockpit's `^x` stop them all. The
+  helper now stops every copy `yam stop` finds, by itself (W3B-69).
+- **Telling the truth about the stop keys, and about who is stopped.** When
+  the app could not take Ctrl+Alt+Shift+Esc on Linux, it blamed "another
+  application" even when Yam's own screen helper held them, and there they
+  still stop agents; it now says either may hold them, and the helper's own
+  words say the same of the app. The helper also keeps whether it holds the
+  keys where Yam can read it. A stop of everyone stops agents, not you: the
+  screen helper no longer refuses your own input from the app during one. And
+  a batch a stop cut short says event by event what ran, what was refused
+  and what never ran, where it said only that the outcome was unknown
+  (W3B-84).
 - **Allowing an agent to see your screen no longer lets it click and type
   there.** Approving the request to open the screen also granted the pointer
   and the keyboard on everything on it; it now grants what the request said.

@@ -48,7 +48,7 @@ import {
 
 /** Every adapter the factory was asked for, and every call that reached a display surface. */
 const made: string[] = [];
-const called: Array<{ method: string; guard?: DisplayGuardSet; events?: unknown; why?: string }> = [];
+const called: Array<{ method: string; guard?: DisplayGuardSet; events?: unknown; why?: string; person?: boolean }> = [];
 
 const EDITOR = { pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "gedit", ancestors: ["200@t200", "1@t1"] };
 const TERMINAL = { pid: 300, start: "t300", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["300@t300", "1@t1"] };
@@ -117,8 +117,8 @@ function displaySurface(): AgentSurface {
       });
       return { frame: "f_1", display, applications, events };
     },
-    input: async (request: { events: unknown }, options: { guard?: DisplayGuardSet; signal?: AbortSignal }) => {
-      note("input", { events: request.events, ...(options.guard === undefined ? {} : { guard: options.guard }) });
+    input: async (request: { events: unknown }, options: { guard?: DisplayGuardSet; signal?: AbortSignal; person?: boolean }) => {
+      note("input", { events: request.events, ...(options.guard === undefined ? {} : { guard: options.guard }), ...(options.person === true ? { person: true } : {}) });
       // Slow enough that a second call arrives while the first runs (one agent, one queue); a cancelled one ends at once.
       if (slowInput > 0) {
         await new Promise<void>((done) => {
@@ -135,6 +135,13 @@ function displaySurface(): AgentSurface {
       const last = events.at(-1)?.type;
       if (last === "down") down = true;
       else if (down && last !== "move" && last !== "wait") down = false;
+      // A helper stopped mid-batch says event by event what ran (§8): here, the first ran and the rest did not.
+      if (options.signal?.aborted === true) {
+        return {
+          outcomes: events.map((one, index) => (index === 0 ? { index, type: one.type, status: "succeeded" as const, application: "gedit" } : index === 1 ? { index, type: one.type, status: "refused" as const, code: "ACCESS_STOPPED", reason: "Agents were stopped by a person. Nothing more was sent." } : { index, type: one.type, status: "not-run" as const })),
+          verified: false as const,
+        };
+      }
       return { outcomes: events.map((one, index) => ({ index, type: one.type, status: "succeeded" as const, application: "gedit" })), verified: false as const };
     },
   } as unknown as AgentSurface;
@@ -285,6 +292,21 @@ describe("what a display call needs, and nothing reaches the display without it 
     expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
     expect(made).toEqual(["display"]);
     expect(reached("openDisplay")).toHaveLength(1);
+  });
+
+  it("tells the display a batch is the person's only for the person on the app, whatever a caller says (W3B-84 F5)", async () => {
+    // A stop of everyone on disk stops agents, never the person (§8): the helper is told whose a batch is, and only the decision point says.
+    const send = async (who: "the person on the app" | "the person's terminal"): Promise<unknown> => {
+      const one = PRINCIPALS[who]();
+      const opened = (await callBroker(one, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      const answer = (await callBroker(one, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }], person: true })) as Answer;
+      expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+      return reached("input")[0]?.person;
+    };
+    expect(await send("the person on the app")).toBe(true);
+    expect(await send("the person's terminal")).toBeUndefined();
   });
 
   it("refuses input without a grant: the batch is resolved, decided, and never reaches the display", async () => {
@@ -890,6 +912,29 @@ describe("what a display call needs, and nothing reaches the display without it 
    * agent's host was killed: nothing told the broker until the agent's record
    * lapsed.
    */
+  it("answers a batch a stop cut short event by event, not as unknown (W3B-84 F8)", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      slowInput = 5_000;
+      const running = callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 1, y: 1 } }, { type: "type", text: "a" }, { type: "click", at: { x: 2, y: 2 } }] }) as Promise<Answer>;
+      await new Promise((resolved) => setTimeout(resolved, 300));
+      await accessBroker(me(), "POST", "/access/stop", {});
+      const answer = (await running) as Answer & { result?: { outcomes?: Array<{ status: string; code?: string }> } };
+      expect(JSON.stringify(answer)).not.toContain("OUTCOME_UNKNOWN");
+      expect(JSON.stringify(answer)).toContain("ACCESS_STOPPED");
+      expect(JSON.stringify(answer)).toContain("not-run");
+    } finally {
+      slowInput = 0;
+      await accessBroker(me(), "POST", "/access/resume", {});
+      done();
+      await revokeAll();
+    }
+  });
+
   it("cancels a batch whose caller went away, rather than running it to its end", async () => {
     await revokeAll();
     const done = await watching();

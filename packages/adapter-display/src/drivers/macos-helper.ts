@@ -643,8 +643,12 @@ function releaseAll(keep) {
 // ── the stop (design §8) ─────────────────────────────────────────────────
 
 var STOP = { why: null };
+// Whether the batch running, or the last one, is the person's, as the broker says with it (design §8: a stop stops
+// agents, never the person; W3B-84). The stop file then does not refuse it; a signal still stops what runs as it lands.
+var BATCH_PERSON = [false];
 function stopPath() { return CONFIG.state ? CONFIG.state + '/access/stop.json' : null; }
 function stoppedByFile() {
+  if (BATCH_PERSON[0]) return false;
   var path = stopPath();
   if (path === null) return false;
   var attrs = FM.attributesOfItemAtPathError($(path), null);
@@ -1097,6 +1101,7 @@ function runBatch(request) {
   CONTROL.cancel = false;
   RUNNING[0] = request.id;
   BATCH.since = now();
+  BATCH_PERSON[0] = request.person === true;
   if (STOP.why !== null && !stoppedByFile()) STOP.why = null;
   var outcomes = [], failed = null;
   var carried = HOLD.idle !== null ? DRAGS.filter(function (one) { return PRESSED_BUTTONS.indexOf(one.button) >= 0; }).map(function (one) { return one.button; }) : [];

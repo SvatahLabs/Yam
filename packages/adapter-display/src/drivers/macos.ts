@@ -465,7 +465,7 @@ export class MacDriver implements DisplayDriver {
     signal?.addEventListener("abort", cancel, { once: true });
     helper.current = 0;
     try {
-      const answer = await helper.send({ op: "run", events: batch.events, guard: batch.guard, typingDelayMs: batch.typingDelayMs ?? 8, ...(batch.hold === undefined ? {} : { hold: batch.hold }) }, run);
+      const answer = await helper.send({ op: "run", events: batch.events, guard: batch.guard, typingDelayMs: batch.typingDelayMs ?? 8, ...(batch.hold === undefined ? {} : { hold: batch.hold }), ...(batch.person === true ? { person: true } : {}) }, run);
       if (answer["ok"] !== true) return gone(String(answer["message"] ?? "The screen helper refused the batch."));
       const held = Array.isArray(answer["held"]) ? (answer["held"] as Array<{ button: PointerButtonName; origin: { x: number; y: number } }>)[0] : undefined;
       this.holding = held === undefined || helper.exited ? undefined : { button: held.button, origin: { x: held.origin.x, y: held.origin.y } };

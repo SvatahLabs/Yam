@@ -1335,6 +1335,8 @@ export async function dispatchInput(
     holder?: string;
     deadlineMs?: number;
     guard?: DisplayGuardSet;
+    /** Set by the decision point alone, for the person's own batch on the app (§8; W3B-84 F5). */
+    person?: boolean;
   },
 ): Promise<Record<string, unknown>> {
   const requestId = makeRequestId();
@@ -1360,7 +1362,7 @@ export async function dispatchInput(
     // The evidence beside the result is the broker's, never the agent's (design §15): kept in the event and the steps below.
     const { hits, ...result } = await entry.surface.input(
       { ...(input.frame === undefined ? {} : { frame: input.frame }), events: input.events, ...(input.screenshot === undefined ? {} : { screenshot: input.screenshot }) },
-      { ...(input.guard === undefined ? {} : { guard: input.guard }), ...(ctx.signal === undefined ? {} : { signal: ctx.signal }), ...(path === undefined ? {} : { screenshotPath: path }) },
+      { ...(input.guard === undefined ? {} : { guard: input.guard }), ...(ctx.signal === undefined ? {} : { signal: ctx.signal }), ...(path === undefined ? {} : { screenshotPath: path }), ...(input.person === true ? { person: true } : {}) },
     );
     const hitOf = (index: number): InputHit | undefined => hits?.find((one) => one.index === index);
     if (path !== undefined && result.frame !== undefined) store.seal(path);

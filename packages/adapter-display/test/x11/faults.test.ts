@@ -26,14 +26,14 @@
  * helper's.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { DRIVER_CASES, Mismatch, runCase } from "../../src/conformance.js";
-import { X11Driver, endHelpersStillHolding, findPython } from "../../src/drivers/x11.js";
+import { X11Driver, endHelpersStillHolding, findPython, releaseLeftPressed } from "../../src/drivers/x11.js";
 import { X11_HELPER } from "../../src/drivers/x11-helper.js";
 import { serverPressed, startOf, x11Bench, x11Here, xEnv } from "./bench.js";
 
@@ -369,6 +369,52 @@ describe.skipIf(!here.ready)(`fault injection on the real helper${here.ready ? "
       }
     } finally {
       owner?.kill("SIGKILL");
+      spawnSync("xdotool", ["keyup", "Shift_L", "mouseup", "1"], { env: { ...process.env, DISPLAY: display } });
+      await waitFor("nothing down after letting go by hand", nothingDown, 4_000);
+      await bench.dispose();
+    }
+  }, 60_000);
+
+  /*
+   * W3A-30, as it was found: the helper and its owner die together — an
+   * out-of-memory kill, a crash of the process group — so the helper is not
+   * there to let go when its standard input closes, nor the owner to start a
+   * replacement. What the helper noted pressed is let go of by the broker as
+   * it starts (`releaseLeftPressed`), with nothing else of Yam's running. The
+   * wave 3b verification's F9: no test reached this.
+   */
+  it("the helper and its owner killed together: the next broker's start lets go of what the helper noted, by name (W3A-30)", async () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-x11-died-together-"));
+    cleanups.push(() => rmSync(state, { recursive: true, force: true }));
+    const bench = await x11Bench({ display });
+    let owner: ReturnType<typeof spawn> | undefined;
+    let helper: number | undefined;
+    try {
+      const window = await bench.open("in", { x: 100, y: 100, width: 400, height: 300 });
+      await bench.focus(window);
+      const box = JSON.stringify([window.box.x, window.box.y, window.box.width, window.box.height]);
+      owner = spawn(process.execPath, [join(HERE, "owner.mjs"), "--display", display, "--state", state, "--box", box], { env: { ...process.env, DISPLAY: display }, stdio: ["ignore", "pipe", "pipe"] });
+      const lines = createInterface({ input: owner.stdout! });
+      helper = (await new Promise<{ helper: number }>((done) => lines.once("line", (line) => done(JSON.parse(line) as { helper: number })))).helper;
+      await waitFor("Shift and button 1 down", down);
+      expect(readdirSync(join(state, "x11-pressed")), "the helper noted nothing before it pressed").toContain(`${String(helper)}.json`);
+      // Together, as a crash of the process group: neither lets go, nor starts anything.
+      process.kill(helper, "SIGKILL");
+      owner.kill("SIGKILL");
+      await waitFor("the helper and its owner gone", () => !alive(helper) && !alive(owner?.pid), 4_000);
+      // Another client is connected (the bench's), so the server keeps the dead helper's presses (W3A-29).
+      await new Promise((done) => setTimeout(done, 500));
+      expect(down(), "the server let go by itself: this shows nothing").toBe(true);
+      const started = Date.now();
+      const released = await releaseLeftPressed({ stateDir: state, display });
+      const took = await waitFor("nothing down", nothingDown, 2_000).catch(() => undefined);
+      note(`fault helper and owner killed together, the broker's start release\t${JSON.stringify(released)}\t${took === undefined ? "still down 2000 ms after it" : `${String(Date.now() - started)} ms to nothing down`}\tload ${loadNow()}`);
+      expect(took, "still down after the broker's start release").toBeDefined();
+      expect(released).toEqual([{ pid: helper, names: expect.arrayContaining(["Shift_L", "button 1"]) as unknown as string[] }]);
+      expect(existsSync(join(state, "x11-pressed", `${String(helper)}.json`)), "the note was left after it was let go of").toBe(false);
+    } finally {
+      owner?.kill("SIGKILL");
+      if (helper !== undefined && alive(helper)) process.kill(helper, "SIGKILL");
       spawnSync("xdotool", ["keyup", "Shift_L", "mouseup", "1"], { env: { ...process.env, DISPLAY: display } });
       await waitFor("nothing down after letting go by hand", nothingDown, 4_000);
       await bench.dispose();

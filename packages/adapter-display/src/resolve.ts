@@ -386,7 +386,7 @@ export function refusedOutcomes(events: readonly InputEvent[], refusal: Refusal)
 export async function runInput(
   driver: DisplayDriver,
   events: readonly InputEvent[],
-  ctx: ResolveContext & { readonly rate?: EventRate; readonly holdMs?: number },
+  ctx: ResolveContext & { readonly rate?: EventRate; readonly holdMs?: number; readonly person?: boolean },
   signal?: AbortSignal,
 ): Promise<InputRun> {
   if (ctx.rate !== undefined && !ctx.rate.take(events.length)) {
@@ -397,7 +397,8 @@ export async function runInput(
   if ("refused" in resolved) return { outcomes: refusedOutcomes(events, resolved.refused), verified: false };
   const looked = await lookUnder(driver, resolved.batch.events);
   // A button the batch's `down` leaves down stays down for the next call, bounded (CA-K11; design §12.1).
-  const outcomes = await driver.run(ctx.holdMs === undefined ? resolved.batch : { ...resolved.batch, hold: { idleMs: ctx.holdMs } }, signal);
+  const batch = { ...resolved.batch, ...(ctx.holdMs === undefined ? {} : { hold: { idleMs: ctx.holdMs } }), ...(ctx.person === true ? { person: true } : {}) };
+  const outcomes = await driver.run(batch, signal);
   const pointer = await driver.pointer().catch(() => undefined);
   const cursor = pointer === undefined ? undefined : ctx.frame === undefined ? pointer : toFrame(ctx.frame.frame, pointer);
   return { outcomes, verified: false, ...(cursor === undefined ? {} : { cursor }), hits: hitsOf(outcomes, looked, ctx.frame?.frame.id) };

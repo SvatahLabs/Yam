@@ -1475,7 +1475,13 @@ async function admitDisplay(
     spent: decided.spent,
   });
   // The frame the batch was decided against: a point resolves there, and nowhere else (§5.1's hash names it).
-  const admitted = { ...args, ...(plan.frame === undefined ? {} : { frame: plan.frame }), guard };
+  /*
+   * The person's own batch, from the app (§8; W3B-84 F5): a stop of everyone
+   * on disk stops agents, never the person, so the helper is told whose it is.
+   * Only the broker says so: a caller's `person` was taken out above.
+   */
+  const person = connection.principal.kind === "person" && connection.principal.channel === "app";
+  const admitted = { ...args, ...(plan.frame === undefined ? {} : { frame: plan.frame }), guard, ...(person ? { person: true } : {}) };
   return decided.access === undefined ? { args: admitted, audit } : { args: admitted, access: decided.access, audit };
 }
 
@@ -1488,7 +1494,7 @@ export async function admit(
 ): Promise<Admission> {
   const principal: Principal = connection.principal;
   // What only the broker hands the dispatcher — the guard set, how a display opens — never comes from a caller.
-  const { guard: _guard, displayOpen: _displayOpen, ...clean } = args;
+  const { guard: _guard, displayOpen: _displayOpen, person: _person, ...clean } = args;
   args = clean;
   const session = sessionOf(args);
 

@@ -74,6 +74,9 @@ STATE = CONFIG.get("state")
 # Who the helper acts for — the agent's connection, its configuration, its paired record — so a stop naming any of them
 # stops it (design §8); the broker names them all.
 PRINCIPALS = CONFIG.get("principals") or ([CONFIG["principal"]] if CONFIG.get("principal") else [])
+# The stop registry, as yam stop reads it: the chord stops every broker state it names, not only this helper's (design
+# §8; W3B-69). Read by the helper itself, so the chord holds with every broker hung.
+REGISTRY = CONFIG.get("registry")
 LINGER = float(CONFIG.get("lingerMs", 0)) / 1000.0
 MAX_EVENTS = 50
 MAX_HOLD_MS = 10000
@@ -1703,10 +1706,17 @@ wake_r, wake_w = os.pipe()
 os.set_blocking(wake_w, False)
 signal.set_wakeup_fd(wake_w)
 
-def stop_path():
-    return os.path.join(STATE, "access", "stop.json") if STATE else None
+# Whether the batch running, or the last one, is the person's, as the broker says with it (design §8: a stop stops
+# agents, never the person; W3B-84). The stop file then does not refuse it; a signal still stops what runs as it lands.
+BATCH_PERSON = [False]
+
+def stop_path(state=None):
+    state = STATE if state is None else state
+    return os.path.join(state, "access", "stop.json") if state else None
 
 def stopped_by_file():
+    if BATCH_PERSON[0]:
+        return False
     path = stop_path()
     if path is None:
         return False
@@ -1729,9 +1739,9 @@ def stopped_by_file():
         return True
     return any(one in (state.get("agents") or []) for one in PRINCIPALS)
 
-def write_stop(by):
+def write_stop(by, state=None):
     """Widen the stop on disk as writeStop does: never narrow it."""
-    path = stop_path()
+    path = stop_path(state)
     if path is None:
         return False
     folder = os.path.dirname(path)
@@ -1758,10 +1768,11 @@ def write_stop(by):
     os.rename(tmp, path)
     return True
 
-def signal_helpers():
-    if STATE is None:
+def signal_helpers(state=None):
+    state = STATE if state is None else state
+    if not state:
         return []
-    folder = os.path.join(STATE, "helpers")
+    folder = os.path.join(state, "helpers")
     signalled = []
     try:
         names = os.listdir(folder)
@@ -1800,6 +1811,45 @@ def signal_helpers():
             pass
     return signalled
 
+def plain_json(path):
+    """A file's JSON, opened only if it is a plain file: never a pipe a stop could hang on (W2U-38)."""
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0))
+    with os.fdopen(fd) as f:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("not a plain file")
+        return json.load(f)
+
+def registered_states():
+    """Every broker state the stop registry names whose broker is still running, as yam stop finds them (design §8;
+    W3B-69): read here, asked of no broker. A record that cannot be read is passed over; the registry is never changed."""
+    if not REGISTRY:
+        return []
+    try:
+        names = sorted(os.listdir(REGISTRY))
+    except OSError:
+        return []
+    states = []
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        try:
+            entry = plain_json(os.path.join(REGISTRY, name))
+        except (OSError, ValueError):
+            continue
+        pid = entry.get("pid") if isinstance(entry, dict) else None
+        state = entry.get("stateDir") if isinstance(entry, dict) else None
+        if not isinstance(pid, int) or pid <= 0 or not isinstance(state, str) or not state:
+            continue
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            continue  # a broker that is gone: its state is stopped by nobody, as yam stop leaves it
+        except OSError:
+            pass
+        if state not in states:
+            states.append(state)
+    return states
+
 ESCAPE_KC = x11.XKeysymToKeycode(dpy, x11.XStringToKeysym(b"Escape"))
 CHORD_MASK = 4 | 8 | 1  # Control, Mod1 (Alt), Shift
 LOCKS = [0, 2, 16, 2 | 16]  # none, Caps Lock, Num Lock (Mod2), both
@@ -1814,10 +1864,27 @@ def grab_stop():
         for extra in LOCKS:
             x11.XUngrabKey(dpy, ESCAPE_KC, CHORD_MASK | extra, root)
         x11.XSync(dpy, 0)
-        CHORD["registered"], CHORD["reason"] = False, "Another program already uses Ctrl+Alt+Shift+Escape, so it does not stop agents here. Stop them from Yam or with yam stop."
+        CHORD["registered"], CHORD["reason"] = False, "Another program already uses Ctrl+Alt+Shift+Escape, so Yam's screen helper could not take it. If that program is the Yam app, the keys still stop agents; otherwise stop them from Yam or with yam stop."
     else:
         CHORD["registered"], CHORD["reason"] = True, None
+    note_chord()
     return dict(CHORD)
+
+def note_chord():
+    """The chord's registration, in this helper's record (W3B-84 F6): what a view reads to say who holds the keys, and
+    whether they stop agents, rather than blaming another program for Yam's own helper."""
+    if RECORD is None:
+        return
+    try:
+        record = plain_json(RECORD)
+        record["chord"] = {"registered": CHORD["registered"], "reason": CHORD["reason"]} if CHORD["reason"] else {"registered": CHORD["registered"]}
+        tmp = "%s.%d.tmp" % (RECORD, int(time.time() * 1000))
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(json.dumps(record) + "\n")
+        os.rename(tmp, RECORD)
+    except (OSError, ValueError):
+        pass  # a record that cannot be rewritten still signals; only the note of the chord is lost
 
 # ── a person's hand (CC-16; CA-D04) ─────────────────────────────────────────
 # XInput 2 raw events whose source is not an XTEST device are a person's: XTEST is how this helper, and any other
@@ -1990,9 +2057,23 @@ def on_chord():
     # lets go at its origin (§12.1); no Escape of the helper's own, as the person's chord holds Escape (W3B-68).
     let_go_of_drag(escape=False)
     released = release_all()
-    wrote = write_stop("The stop keys (Ctrl+Alt+Shift+Escape)")
+    by = "The stop keys (Ctrl+Alt+Shift+Escape)"
+    wrote = write_stop(by)
     others = signal_helpers()
-    say({"event": "stop-chord", "wrote": wrote, "signalled": others, "released": released, "at": time.time()})
+    # Then every other state the registry names, each written and its helpers signalled, as yam stop does (W3B-69):
+    # with two brokers the chord stopped only its own. One that will not take the stop stops none of the rest (W1B-11).
+    own = os.path.realpath(STATE) if STATE else None
+    states = []
+    for state in registered_states():
+        if os.path.realpath(state) == own:
+            continue
+        try:
+            if write_stop(by, state):
+                states.append(state)
+        except (OSError, ValueError):
+            pass
+        others += signal_helpers(state)
+    say({"event": "stop-chord", "wrote": wrote, "states": states, "signalled": others, "released": released, "at": time.time()})
 
 # ── standard input, read between events ─────────────────────────────────────
 
@@ -2810,6 +2891,7 @@ def run_batch(request):
     CONTROL["cancel"] = False  # an unnamed cancel is for the batch it lands in; a named one waits for its run
     RUNNING[0] = request.get("id")
     PHYSICAL["seen"] = False  # a person's hand from now on stops this batch; before it, the grace period judges (CC-16)
+    BATCH_PERSON[0] = request.get("person") is True
     if STOP["why"] is not None and not stopped_by_file():
         STOP["why"] = None  # a signal stops the batch it lands in; the file says whether agents are still stopped
     outcomes = []

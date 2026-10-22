@@ -70,6 +70,12 @@ export interface X11DriverOptions {
   readonly principal?: string;
   /** Every name a stop of that agent may give it: its connection, its configuration, its paired record. */
   readonly principals?: readonly string[];
+  /**
+   * The stop registry, as `yam stop` reads it (design §8; W3B-69): the
+   * helper's own chord writes the stop into every broker state it names and
+   * signals their helpers, not only its own, with no broker asked.
+   */
+  readonly registry?: string;
   readonly python?: readonly string[];
   readonly watchdogMs?: number;
   /** Tests: how long the helper stays connected after letting go on its standard input closing. */
@@ -237,6 +243,7 @@ export class X11Driver implements DisplayDriver {
         ...(this.options.stateDir === undefined ? {} : { state: this.options.stateDir }),
         ...(this.options.principal === undefined ? {} : { principal: this.options.principal }),
         ...(this.options.principals === undefined ? {} : { principals: this.options.principals }),
+        ...(this.options.registry === undefined ? {} : { registry: this.options.registry }),
         ...(this.options.lingerMs === undefined ? {} : { lingerMs: this.options.lingerMs }),
       };
       const child = spawn(python, ["-I", "-c", helperProgram(this.options.script ?? X11_HELPER), JSON.stringify(config)], {
@@ -402,7 +409,7 @@ export class X11Driver implements DisplayDriver {
     signal?.addEventListener("abort", cancel, { once: true });
     helper.current = 0;
     try {
-      const answer = await helper.send({ op: "run", events: batch.events, guard: batch.guard, typingDelayMs: batch.typingDelayMs ?? 8, ...(batch.hold === undefined ? {} : { hold: batch.hold }) }, run);
+      const answer = await helper.send({ op: "run", events: batch.events, guard: batch.guard, typingDelayMs: batch.typingDelayMs ?? 8, ...(batch.hold === undefined ? {} : { hold: batch.hold }), ...(batch.person === true ? { person: true } : {}) }, run);
       if (answer["ok"] !== true) return gone(String(answer["message"] ?? "The display helper refused the batch."));
       /*
        * A batch that runs settles what is held: the helper says, as it

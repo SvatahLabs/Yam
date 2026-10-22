@@ -115,6 +115,12 @@ export interface DriverBatch {
    * ends (CC-05).
    */
   readonly hold?: { readonly idleMs: number };
+  /**
+   * The batch is the person's, as the broker says (design §8: a stop stops
+   * agents, never the person; W3B-84): the stop file does not refuse it. A
+   * stop's signal still stops whatever runs as it lands.
+   */
+  readonly person?: boolean;
 }
 
 /** A mouse button a batch left down for the next call (CA-K11). */
