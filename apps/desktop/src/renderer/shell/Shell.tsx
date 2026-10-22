@@ -131,6 +131,31 @@ export interface ShellProps {
 
 type Showing = ScreenId;
 
+/**
+ * How tall what is pinned at the top is, where the app is a page that scrolls
+ * (W3B-24): the top bar, which the dock sits under, and the dock. Each wraps
+ * onto more lines as the window narrows, so no stated height is theirs. Kept
+ * on the page, as `--topbar-now` and `--dock-now`, for the dock's place and
+ * for how far the page keeps what it scrolls to — a focused control, a
+ * section — below them, never under them.
+ */
+const measured =
+  (name: string) =>
+  (element: HTMLElement | null): (() => void) | undefined => {
+    if (element === null || typeof ResizeObserver === "undefined") return undefined;
+    const page = document.documentElement;
+    const set = (): void => page.style.setProperty(name, `${String(element.offsetHeight)}px`);
+    set();
+    const observer = new ResizeObserver(set);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      page.style.removeProperty(name);
+    };
+  };
+const measureTopBar = measured("--topbar-now");
+const measureDock = measured("--dock-now");
+
 export function Shell(props: ShellProps): React.JSX.Element {
   // Surfaces opens by default (SF-02, SF-16, T14): the app's first screen is
   // "connect to something", not a project's flows.
@@ -916,7 +941,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
   return (
     <div className="sv-app">
       {/* ── top bar ───────────────────────────────────────────────────────── */}
-      <header className="sv-topbar">
+      <header className="sv-topbar" ref={measureTopBar}>
         <span className="sv-brand">
           <span className="sv-brand-mark" aria-hidden="true" />
           Yam
@@ -1018,7 +1043,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         answers.
       */}
       {access === undefined || showing === "access" ? null : (
-        <div className="sv-request-dock">
+        <div className="sv-request-dock" ref={measureDock}>
           <RequestPanel state={access} panelRef={panelRef} onAction={(id, args) => void runAction(id, args)} />
         </div>
       )}

@@ -149,8 +149,28 @@ export function measure(options) {
       if (at === document.body || at === document.documentElement) continue;
       if (scrolls(at) || hides(at)) part = intersect(part, at.getBoundingClientRect());
     }
-    return part === undefined ? undefined : intersect(part, viewport);
+    part = part === undefined ? undefined : intersect(part, viewport);
+    // What scrolls under a band pinned across it is covered by intent (W3B-24): only what is below or above the band shows.
+    for (const band of pinned) {
+      if (part === undefined) break;
+      if (band.contains(element) || element.contains(band)) continue;
+      const over = band.getBoundingClientRect();
+      if (over.left > part.left || over.right < part.right) continue;
+      if (over.top <= part.top && over.bottom > part.top) part = over.bottom >= part.bottom ? undefined : { ...part, top: over.bottom };
+      else if (over.bottom >= part.bottom && over.top < part.bottom) part = { ...part, bottom: over.top };
+    }
+    return part;
   };
+
+  /*
+   * What is pinned over the page where the app is a page that scrolls (W3B-24;
+   * the owner, 2026-10-18): the top bar and a docked request, sticky at the
+   * reflow sizes. Like a modal, each covers what scrolls under it by intent,
+   * so what is under one is not drawn over it: a band cuts the part of a box
+   * that shows, where it spans the box's width; one that covers only some of
+   * it still crosses it.
+   */
+  const pinned = Array.from(document.querySelectorAll("body *")).filter((one) => getComputedStyle(one).position === "sticky");
 
   /** Is the element inside a modal layer, which by intent covers what is under it? @param {Element} element */
   const layerOf = (element) => {

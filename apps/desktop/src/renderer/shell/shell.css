@@ -1319,6 +1319,27 @@ body {
   .sv-request-panel {
     max-height: 70vh;
   }
+  /*
+   * And they stay there as the page scrolls, with the top bar and its Stop
+   * (W3B-24; the owner, 2026-10-18): End took both out of sight on every long
+   * screen. Pinned, they cost the page about 82 of its 400 px at 200 %, and a
+   * waiting request what it shows. The dock sits under the bar, whose height
+   * the shell measures: it wraps. And what the page scrolls to — a section,
+   * a focused control — stops below them, not under them.
+   */
+  html {
+    scroll-padding-top: calc(var(--topbar-now, 0px) + var(--dock-now, 0px));
+  }
+  .sv-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+  }
+  .sv-request-dock {
+    position: sticky;
+    top: var(--topbar-now, var(--topbar-h));
+    z-index: 2;
+  }
 }
 
 @media (max-width: 820px) {

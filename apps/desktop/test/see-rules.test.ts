@@ -78,6 +78,30 @@ describe("the geometry pass", () => {
     ).toContain("overlap");
   });
 
+  /*
+   * W3B-24: where the app is a page that scrolls, the top bar and a docked
+   * request are pinned, and what scrolls under them is covered by intent, as
+   * under a modal. A band across the whole of what it covers hides it; one
+   * across only some of it still crosses it.
+   */
+  const scrolledUnder = (width: string): string => `<div style="height:2000px">
+      <header style="position:sticky;top:0;height:60px;width:${width};background:#fff;z-index:2"><button>Stop</button> <span>Project: fixtures</span></header>
+      <div style="height:400px"></div>
+      <p id="under">Yam could not reach this desktop's accessibility service.</p>
+    </div>`;
+  it("overlap: not what scrolls under a band pinned across it (W3B-24)", async () => {
+    await page.setContent(`<!doctype html><html><head>${STYLE}</head><body>${scrolledUnder("100%")}</body></html>`);
+    await page.evaluate(() => window.scrollTo(0, document.getElementById("under")!.offsetTop - 30));
+    const seen = (await page.evaluate(measure, { tolerance: 1 })) as Seen;
+    expect(seen.violations.filter((one) => one.rule === "overlap")).toEqual([]);
+  });
+  it("overlap: still what a pinned band covers only some of (W3B-24)", async () => {
+    await page.setContent(`<!doctype html><html><head>${STYLE}</head><body>${scrolledUnder("200px")}</body></html>`);
+    await page.evaluate(() => window.scrollTo(0, document.getElementById("under")!.offsetTop - 30));
+    const seen = (await page.evaluate(measure, { tolerance: 1 })) as Seen;
+    expect(seen.violations.map((one) => one.rule)).toContain("overlap");
+  });
+
   it("clip: a label cut by a box that hides its overflow", async () => {
     expect(await rulesOn(`<div id="cell" style="width:80px;overflow:hidden;white-space:nowrap">Revoke what it may do for Claude Code</div>`)).toContain("clip");
   });

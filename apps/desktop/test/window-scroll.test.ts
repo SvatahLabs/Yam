@@ -27,13 +27,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser } from "@playwright/test";
 import { bridgeScript, buildRenderer, settle, startHost, type SeeHost } from "./see/host.js";
 import { open } from "./see/run.js";
-import { SEE_NOW, SEE_SIZES, SEE_STATES, sizesOf } from "./see/states.js";
+import { FIRST_USE_SIZES, SEE_NOW, SEE_SIZES, SEE_STATES, sizesOf } from "./see/states.js";
 
 let renderer: ReturnType<typeof buildRenderer>;
 let host: SeeHost;
 let browser: Browser;
 const scrolled: string[] = [];
 const empty: string[] = [];
+const lost: string[] = [];
 
 beforeAll(async () => {
   renderer = buildRenderer();
@@ -63,6 +64,36 @@ beforeAll(async () => {
       await context.close();
     }),
   );
+  /*
+   * Where the app is a page that scrolls (W2U-13's reflow sizes: 1280×800 at
+   * 200 % is a 640×400 page), End took the chip's Stop out of sight, and on
+   * Session a waiting request's answers with it (W3B-24). The owner
+   * (2026-10-18): the top bar and the dock stay pinned there. So each state
+   * drawn at that size is scrolled to its end, and Stop or Resume, and every
+   * answer in the dock, must be in the window.
+   */
+  for (const size of FIRST_USE_SIZES.filter((one) => one.width < 820 || one.height < 600)) {
+    const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, colorScheme: "light", deviceScaleFactor: size.scale ?? 1, reducedMotion: "reduce" });
+    await context.addInitScript(bridgeScript());
+    const page = await context.newPage();
+    await page.clock.setFixedTime(new Date(SEE_NOW));
+    for (const state of SEE_STATES.filter((one) => one.small !== true && one.failedToOpen === undefined && sizesOf(one).includes(size))) {
+      await open(page, host, state, "light");
+      await page.evaluate(() => window.scrollTo(0, document.scrollingElement!.scrollHeight));
+      await settle(page);
+      const out = await page.evaluate(() =>
+        Array.from(document.querySelectorAll<HTMLElement>("#access-chip-stop, #access-chip-resume, .sv-request-dock button"))
+          .filter((one) => one.getClientRects().length > 0)
+          .filter((one) => {
+            const box = one.getBoundingClientRect();
+            return box.top < 0 || box.bottom > window.innerHeight;
+          })
+          .map((one) => `${one.id || one.textContent?.trim() || "a button"} at y ${String(Math.round(one.getBoundingClientRect().top))}`),
+      );
+      if (out.length > 0) lost.push(`${state.name} at ${size.name}, scrolled to its end: ${out.join(", ")} out of sight`);
+    }
+    await context.close();
+  }
   // The window a project did not open in, at every size the pass draws it at.
   for (const state of SEE_STATES.filter((one) => one.failedToOpen !== undefined)) {
     for (const size of sizesOf(state)) {
@@ -95,6 +126,10 @@ afterAll(async () => {
 describe("the window (W2U-13)", () => {
   it("has nothing to scroll where the app is a window: the top bar and the chip's Stop stay at its top", () => {
     expect(scrolled).toEqual([]);
+  });
+
+  it("keeps the chip's Stop and a docked request's answers in sight where the app is a page that scrolls (W3B-24)", () => {
+    expect(lost).toEqual([]);
   });
 
   it("scrolls no further than what it draws where a project did not open (W3A-69)", () => {
