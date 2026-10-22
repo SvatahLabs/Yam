@@ -973,12 +973,18 @@ function typeText(text, guard, delayMs) {
   if (heldByOthers()) throw new Refused('KEY_HELD', 'Someone is holding a modifier key, which would change what is typed. Nothing was typed.', { typed: 0 });
   if (PRESSED_KEYS.some(function (kc) { return FLAG[kc] !== undefined; })) throw new Refused('KEY_HELD', 'A modifier key this agent pressed is still down, which would change what is typed. Nothing was typed.', { typed: 0 });
   var typed = 0;
-  for (var n = 0; n < pieces.length; n++) {
-    try { checkpoint(); } catch (e) { if (e instanceof Refused) e.extra.typed = typed; throw e; }
-    var pid = checkKeys(guard, typed);
-    postText(pid, pieces[n]);
-    typed += Array.from(pieces[n]).length;
-    if (delayMs) pause(delayMs);
+  // A refusal at a check, or in the wait between characters (most of a slow batch), says how much was typed first.
+  try {
+    for (var n = 0; n < pieces.length; n++) {
+      checkpoint();
+      var pid = checkKeys(guard, typed);
+      postText(pid, pieces[n]);
+      typed += Array.from(pieces[n]).length;
+      if (delayMs) pause(delayMs);
+    }
+  } catch (e) {
+    if (e instanceof Refused && e.extra.typed === undefined) e.extra.typed = typed;
+    throw e;
   }
   return typed;
 }
