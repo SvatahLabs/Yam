@@ -241,6 +241,44 @@ function refusal(code: string, message: string, session?: string): Record<string
   };
 }
 
+/*
+ * An access request's id, as the broker makes it (`ar_` and random hex), and
+ * nothing else: the link below is built from text the broker answered with,
+ * so anything that could add a path, a query or a fragment is refused rather
+ * than escaped.
+ */
+const REQUEST_ID = /^ar_[0-9a-f]{8,64}$/;
+
+/**
+ * The link a URL-mode elicitation shows the person (PA-18, design §7.5): Yam's
+ * own address for the request, which opens its approval in the app. It names
+ * the request and carries no authority — no broker token, no key, no answer —
+ * so whoever opens it, the person's answer still comes from a person view.
+ * `undefined` for anything that is not a request id.
+ */
+export function approvalLink(request: string): string | undefined {
+  return REQUEST_ID.test(request) ? `yam://access/requests/${request}` : undefined;
+}
+
+/**
+ * The request a tool's answer leaves waiting on the person, if any: a
+ * refusal's `details.accessRequest`, a `wait-for-person` next step, or the
+ * request `access_request` made. One a person already answered, or that
+ * expired, is nobody's to open.
+ */
+function waitingRequest(value: unknown): string | undefined {
+  type Named = { id?: unknown; status?: unknown } | undefined;
+  const answer = value as {
+    request?: Named;
+    error?: { details?: { accessRequest?: Named }; next?: { kind?: unknown; request?: unknown } };
+  } | null;
+  if (answer === null || typeof answer !== "object") return undefined;
+  const next = answer.error?.next;
+  const named: Named = answer.error?.details?.accessRequest ?? (next?.kind === "wait-for-person" ? { id: next.request } : answer.request);
+  if (named === undefined || (named.status !== undefined && named.status !== "pending")) return undefined;
+  return typeof named.id === "string" ? named.id : undefined;
+}
+
 /** A screenshot larger than this is kept on disk and named, not returned inline. */
 const INLINE_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -363,6 +401,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     _meta?: { progressToken?: string | number };
     /* The client's cancellation of this call (`notifications/cancelled`). */
     signal?: AbortSignal;
+    /* The tool call's own id, which a request to the client is sent alongside (PA-18). */
+    requestId?: string | number;
     sendNotification: (notification: { method: "notifications/progress"; params: { progressToken: string | number; progress: number; message?: string } }) => Promise<void>;
   }>();
   const registerTool = server.registerTool.bind(server) as (...args: unknown[]) => unknown;
@@ -390,6 +430,44 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     } finally {
       clearInterval(timer);
     }
+  };
+
+  /*
+   * Consent the protocol can carry (PA-18, design §7.5; CA-D08). When an
+   * answer leaves a request waiting on the person and the client declared
+   * URL-mode elicitation (2025-11-25), the client is shown a link that opens
+   * Yam's approval in the app — once per request, so a call refused again
+   * does not ask again.
+   *
+   * Only URL mode, never a form: a form is answered by the client, and the
+   * client is the agent's. Whatever the client answers — accept, decline,
+   * cancel, an error, nothing — is not read: "accept" means only that the
+   * person was willing to open the link, and the broker's decision, from a
+   * person view, stays the only answer. Sent beside the tool call, so it
+   * reaches an HTTP client on that call's stream, and not awaited, so the
+   * call's own answer is not held back by the client's.
+   */
+  const offered = new Set<string>();
+  const offerApproval = (value: unknown): void => {
+    const request = waitingRequest(value);
+    if (request === undefined || offered.has(request)) return;
+    const url = approvalLink(request);
+    if (url === undefined || server.server.getClientCapabilities()?.elicitation?.url === undefined) return;
+    offered.add(request);
+    const call = asked.getStore()?.requestId;
+    void server.server
+      .elicitInput(
+        {
+          mode: "url",
+          elicitationId: request,
+          url,
+          message:
+            `Yam is asking the person at this computer to approve request ${request}. ` +
+            "The link opens it in Yam, where the person answers; nothing chosen here answers it.",
+        },
+        call === undefined ? {} : { relatedRequestId: call },
+      )
+      .catch(() => undefined);
   };
 
   /* ── surface session management via surface-control ─────────────────────── */
@@ -629,6 +707,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
    * else is unaffected.
    */
   const text = (value: unknown) => {
+    // Every tool's answer passes here, so every request it leaves waiting is offered (PA-18).
+    offerApproval(value);
     const status = (value as { status?: unknown } | null)?.status;
     const failed = status === "failed" || status === "refused";
     return {

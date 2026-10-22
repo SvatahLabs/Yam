@@ -133,6 +133,49 @@ client answers counts as the person's answer: Yam never asks the agent's own
 client to consent. An agent has at most three requests waiting, however often
 it reconnects.
 
+#### A link to the request, where the client can show one
+
+A client that declares URL-mode elicitation (`capabilities.elicitation.url`,
+protocol 2025-11-25) is shown, once per request, a link that opens the request
+in Yam: `yam://access/requests/<request id>`. The link names the request and
+nothing else — no broker token, no key, no query — so it carries no authority:
+the person answers in Yam, from a person view, and the request id in the link,
+taken to Yam by the agent's process or a script, answers nothing (`yam access
+approve` from a script is refused: only a person can). What the client answers
+to the elicitation is not read; *accept* means only that the person was willing
+to open the link. Yam never sends a form elicitation for consent, because the
+client fills a form in, and a client without URL mode — form mode only, or no
+elicitation at all — is asked nothing and gets the refusal described above.
+
+The `yam://` address is the desktop app's to open, on its Access screen. Where
+nothing on the machine opens it, the link opens nothing, and the refusal's
+sentence still says how to answer.
+
+#### When the protocol pin moves to 2026-07-28
+
+The server is pinned to protocol 2025-11-25 (`PINNED_PROTOCOL_VERSION` in
+`packages/mcp/src/http.ts`). The 2026-07-28 revision replaces requests a
+server sends its client in the middle of a call with multi-round-trip calls:
+a tool call answers `resultType: "input_required"` with `inputRequests` and a
+`requestState`, and the client calls again with the answers and that state.
+This is written down here and not built. When the pin moves:
+
+- A call that today waits up to 25 seconds for the person, then is refused
+  `wait-for-person`, answers `input_required` instead, with the URL-mode input
+  request (the same `yam://access/requests/<id>` link) and a `requestState`.
+  The client's call again, with that state, is what the waiting call becomes;
+  the broker's decision still decides it.
+- The `requestState` Yam issues is signed by the broker, bound to the
+  principal and the operation it was made for, and expires with the request.
+  One presented by another agent, for another operation, altered, or late is
+  refused; a state never grants by being presented — it only says which
+  request to look up again.
+- No `inputRequests` entry is ever a form for consent, and nothing a client
+  sends back in its answers counts as the person's: the person still answers
+  in Yam.
+- The URL elicitation sent beside a call, as today, is no longer needed for a
+  client on the new revision; a client that negotiates 2025-11-25 keeps it.
+
 ### A paired agent keeps its name
 
 Unpaired, an agent is the name its client gives — which any client can give.
