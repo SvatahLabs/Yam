@@ -1061,13 +1061,16 @@ function capture(request) {
       before = table(false);
       png = captureTo(folder, 'display', ['-D' + monitor.index]);
       if (png === null) return { ok: false, error: 'capture', message: 'macOS did not give an image of the screen.' };
-      // A window above the applications that covers most of the display paints only part of it (the Dock's): its shape
-      // is where it paints, from a capture of it alone.
+      // A window above the applications that covers most of the display paints only part of it (the Dock's), and a
+      // window the frame shows may paint only part of its box (a transparent part shows what is below): the shape of
+      // each is where it paints, from a capture of it alone.
       overlays = {};
+      var shown = request.revealed || [];
       before.forEach(function (row) {
-        if (row.layer <= 0 || !row.owner) return;
+        if (!row.owner) return;
         var area = row.bounds.width * row.bounds.height, display = monitor.bounds.width * monitor.bounds.height;
-        if (area < display / 4) return;
+        var overlay = row.layer > 0 && area >= display / 4;
+        if (!overlay && shown.indexOf(row.id) < 0) return;
         var alone = captureTo(folder, 'window-' + row.id, ['-o', '-l' + row.id]);
         if (alone !== null) overlays[row.id] = alone;
       });

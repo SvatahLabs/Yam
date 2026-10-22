@@ -280,6 +280,24 @@ describe("masking's other cases (design §11.4)", () => {
     await expect(takeFrame(from(false), {}, GUARD)).rejects.toBeInstanceOf(FrameRefused);
   });
 
+  it("names the windows the frame shows to a source that reads shapes from the capture, so one with a transparent part paints only its part", async () => {
+    const box = { x: 0, y: 0, width: 400, height: 300 };
+    const listed = [window("0xo", OTHER, box), window("0xe", IN_SCOPE, box)];
+    const asked: Array<readonly string[] | undefined> = [];
+    const from = (shapesFromCapture: boolean): FrameSource => ({
+      monitors: async () => [{ id: "primary", name: "Screen 0", bounds: box, scaleFactor: 1 }],
+      windows: async () => listed,
+      capture: async (_monitor, options) => {
+        asked.push(options?.revealed);
+        return { image: { width: 400, height: 300, data: Buffer.alloc(400 * 300 * 4) }, windows: listed };
+      },
+      shapesFromCapture,
+    });
+    await takeFrame(from(true), {}, GUARD);
+    await takeFrame(from(false), {}, GUARD);
+    expect(asked).toEqual([["0xe"], undefined]);
+  });
+
   /* The masked list (W3A-13): the masked area, not its windows. */
   const masks = (image: RawImage): boolean[] => {
     const at: boolean[] = [];

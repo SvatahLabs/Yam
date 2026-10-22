@@ -17,19 +17,24 @@ import { displayConfiguration, makeFrame, planFrame, type FrameRecord } from "./
 import { frameMasked, maskImage } from "./mask.js";
 import { encodePng } from "./png.js";
 import { cropImage, scaleImage } from "./scale.js";
-import type { GuardSet } from "./scope.js";
+import { revealable, type GuardSet } from "./scope.js";
 import type { Box, Monitor, RawImage, WindowInfo } from "./types.js";
 
 /** What a driver gives the pipeline: its monitors, its window table, and a capture under its grab. */
 export interface FrameSource {
   monitors(): Promise<Monitor[]>;
   windows(): Promise<WindowInfo[]>;
-  /** The whole monitor, and the window table as it was read under the same grab. */
-  capture(monitor: string): Promise<{ readonly image: RawImage; readonly windows: readonly WindowInfo[] }>;
+  /**
+   * The whole monitor, and the window table as it was read under the same grab.
+   * `revealed` names the windows the frame will show, from the listing before:
+   * a source that reads shapes from the capture reads where each paints.
+   */
+  capture(monitor: string, options?: { readonly revealed?: readonly string[] }): Promise<{ readonly image: RawImage; readonly windows: readonly WindowInfo[] }>;
   /**
    * Whether a window's shape is read from the capture's own pixels (macOS: what
-   * an overlay paints), so the listing before it can never have one, and the
-   * two tables are compared without it.
+   * an overlay paints, and what a window the frame shows paints), so the
+   * listing before it can never have one, and the two tables are compared
+   * without it.
    */
   readonly shapesFromCapture?: boolean;
 }
@@ -105,7 +110,14 @@ export async function takeFrame(
   for (let attempt = 1; attempt <= retries + 1; attempt += 1) {
     const before = await source.windows();
     await options.betweenListingAndGrab?.(attempt);
-    const { image, windows } = await source.capture(monitor.id);
+    /*
+     * The windows the frame shows, for a source whose table cannot say where a
+     * window paints: macOS lists a window with a transparent part as its whole
+     * box, and another application's window showed through it (the guest's
+     * shape-mask case).
+     */
+    const revealed = before.filter((one) => one.visible && revealable(one, guard) === undefined).map((one) => one.id);
+    const { image, windows } = await source.capture(monitor.id, source.shapesFromCapture === true ? { revealed } : undefined);
     if (!sameTable(before, windows, { withoutShapes: source.shapesFromCapture === true })) continue;
     const masked = maskImage(image, { x: m.x, y: m.y }, windows, guard);
     const cropped = region === monitor.bounds ? masked.image : cropImage(masked.image, region.x - m.x, region.y - m.y, region.width, region.height);

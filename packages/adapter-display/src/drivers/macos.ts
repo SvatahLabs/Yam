@@ -312,8 +312,8 @@ export class MacDriver implements DisplayDriver {
    * Nothing of the display is kept: the helper reads each file and deletes it
    * at once, from a folder only this account can open (D8).
    */
-  async capture(monitor = "primary"): Promise<{ image: RawImage; windows: WindowInfo[] }> {
-    const answer = await this.ask({ op: "capture", monitor });
+  async capture(monitor = "primary", options: { readonly revealed?: readonly string[] } = {}): Promise<{ image: RawImage; windows: WindowInfo[] }> {
+    const answer = await this.ask({ op: "capture", monitor, ...(options.revealed === undefined ? {} : { revealed: options.revealed }) });
     const bounds = answer["bounds"] as Box;
     const scale = Number(answer["scaleFactor"] ?? 1);
     const image = toPoints(decodePng(Buffer.from(String(answer["png"]), "base64")), bounds.width, bounds.height, scale);
