@@ -69,6 +69,12 @@ export interface ProcessTable {
   ownsConnection(pid: number, clientPort: number, serverPort: number): Promise<boolean | undefined>;
   /** The process listening on a loopback TCP port, when the OS says (design §10.2). */
   listenerOf?(port: number): Promise<number | undefined>;
+  /**
+   * The program a process runs, as the system maps it, where `read` cannot
+   * say (macOS without the developer tools' python3): Yam's own listener is
+   * still known as Yam's (W4-17).
+   */
+  executableOf?(pid: number): Promise<string | undefined>;
 }
 
 /** The chain from a process up to the first one the table cannot read, nearest first. */
@@ -607,6 +613,12 @@ export const darwinProcessTable: ProcessTable = {
     const out = await run("/usr/sbin/lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fp"]);
     const pid = /^p(\d+)$/m.exec(out ?? "")?.[1];
     return pid === undefined ? undefined : Number(pid);
+  },
+  // Its first mapped text file is the program, by the path the kernel holds, not what the process says of itself.
+  async executableOf(pid: number): Promise<string | undefined> {
+    const out = await run("/usr/sbin/lsof", ["-a", "-p", String(pid), "-d", "txt", "-Fn"]);
+    const path = /^n(\/.*)$/m.exec(out ?? "")?.[1];
+    return path;
   },
 };
 

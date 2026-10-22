@@ -9,6 +9,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **An agent can no longer attach to Yam's own window on a Mac without the
+  developer tools.** Yam refuses an attach to the debugging port its own
+  process serves. On a Mac without the Command Line Tools, Yam could not
+  read which program served it, so the attach went through when the
+  developer setting was on. Yam now asks macOS which program the port's
+  process runs (W4-17).
 - **A cockpit or `yam access watch` inside tmux is kept from agents in the
   terminal that shows it.** Yam excluded the terminal a view runs in by
   following its processes upward, which inside tmux or GNU screen stops at the

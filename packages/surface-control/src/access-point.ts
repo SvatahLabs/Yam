@@ -363,6 +363,11 @@ async function exclusionOf(check: Check, table: ProcessTable): Promise<string | 
      */
     const facts = await table.read(pid);
     if (facts !== undefined && isYamProcess(facts)) return YAM_EXCLUDED;
+    // Where the table cannot say what it runs, the system's mapping can: an attach to Yam's renderer went through on a Mac without the developer tools (W4-17).
+    if ((facts === undefined || facts.executable === "") && table.executableOf !== undefined) {
+      const executable = await table.executableOf(pid);
+      if (executable !== undefined && isYamProcess({ ...(facts ?? { pid, command: [] }), executable } as ProcessFacts)) return YAM_EXCLUDED;
+    }
   }
   return undefined;
 }

@@ -93,14 +93,17 @@ const TREE = [
   proc(200, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
   proc(300, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
   proc(500, 1, { session: 500, terminal: 0, stdinTerminal: false, stdoutTerminal: false, executable: "/Applications/Yam.app/Contents/MacOS/Yam" }),
+  // Yam Test as a Mac without the developer tools' python3 reads it: no executable, its command split at spaces (W4-17).
+  proc(600, 1, { session: 600, terminal: 0, stdinTerminal: false, stdoutTerminal: false, executable: "", command: ["/Applications/Yam", "Test.app/Contents/MacOS/Yam", "Test"] }),
 ];
 const byPid = new Map(TREE.map((one) => [one.pid, one]));
 const table: ProcessTable = {
   verifies: true,
   read: async (pid) => byPid.get(pid),
   ownsConnection: async (pid) => byPid.has(pid),
-  // Yam's process serves a debugging port, 9333.
-  listenerOf: async (port) => (port === 9333 ? 500 : undefined),
+  // Yam's process serves a debugging port, 9333; Yam Test, read without python3, 9444.
+  listenerOf: async (port) => (port === 9333 ? 500 : port === 9444 ? 600 : undefined),
+  executableOf: async (pid) => (pid === 600 ? "/Applications/Yam Test.app/Contents/MacOS/Yam Test" : undefined),
 };
 
 let clock = 1_000_000;
@@ -474,6 +477,12 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
     expect(await drivers()).toEqual([]);
 
     for (const session of [notes, byName, byPort]) await op(person(), "close", { session });
+  });
+
+  it("refuses an attach to Yam's renderer where the table cannot say what Yam's process runs, by what the system maps (W4-17)", async () => {
+    const refused = await op(agent(100, "attaches"), "connect", { attach: "http://127.0.0.1:9444" });
+    expect(refused.status, JSON.stringify(refused)).toBe("refused");
+    expect(refused.error?.details?.kind).toBe("excluded");
   });
 
   /*
