@@ -75,7 +75,8 @@ describe("yam access os is the doctor's answer (PA-12, CA-U06)", () => {
       const doctor = spawnSync(process.execPath, [CLI, "surface", "doctor", "--adapter", adapter, "--json"], { encoding: "utf8", timeout: 60_000 });
       return (JSON.parse(doctor.stdout) as { checks: SurfaceCheck[] }).checks.filter((one) => adapter === ADAPTER || one.adapter === adapter);
     });
-    const expected = accessOsRows(checks);
+    // Automation is the doctor's alone: it scripts System Events to know, and Access never scripts anything (W2-01, W3B-01).
+    const expected = accessOsRows(checks).filter((one) => one.check !== "ax/automation");
     expect(expected.length, "the doctor had no permission row on this platform").toBeGreaterThan(0);
     expect(broker.map(shape)).toEqual(expected.map(shape));
     expect(broker.map((one) => one.check)).toEqual(expected.map((one) => one.check));
