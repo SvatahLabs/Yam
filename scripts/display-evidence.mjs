@@ -5,6 +5,7 @@
  *
  *   node scripts/display-evidence.mjs --summary <none.json> --summary <openbox.json>
  *        [--scenarios <display-scenarios.tsv>] --where "<what ran it>"
+ *        [--macos <macos-console.txt> --macos-where "<the guest that ran it>"]
  *        [--out docs/spec/computer-control/evidence/display.json]
  *
  * Each `--summary` is what `scripts/display-conformance.mjs --summary` wrote
@@ -15,9 +16,13 @@
  *
  * Linux X11 is *validated* only when every run's cases passed, under a window
  * manager and without one, and nothing was skipped that the suite needs; it
- * is otherwise *failed* or *not run*, with the counts. macOS and Windows are
- * *not available*, with the adapter's own sentence for them. Nothing here is
- * typed in: the counts are the runs', the sentence is the product's.
+ * is otherwise *failed* or *not run*, with the counts. macOS (CA-D02) is
+ * *validated* when its suite's run, in a macOS guest that a person granted
+ * (`--macos`, vitest's own console; `--macos-where` says which guest), passed
+ * every case it ran; *failed* with the counts when it did not, and *not run*
+ * when no run is given. Windows is *not available*, with the adapter's own
+ * sentence for it. Nothing here is typed in: the counts are the runs', the
+ * sentence is the product's.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -31,7 +36,13 @@ const option = (name) => all(name)[0];
 const summaries = all("--summary").map((path) => ({ path, ...JSON.parse(readFileSync(path, "utf8")) }));
 const scenariosPath = option("--scenarios");
 const where = option("--where");
+const macosPath = option("--macos");
+const macosWhere = option("--macos-where");
 const out = resolve(ROOT, option("--out") ?? join("docs", "spec", "computer-control", "evidence", "display.json"));
+if ((macosPath === undefined) !== (macosWhere === undefined)) {
+  process.stderr.write("Give --macos and --macos-where together: the macOS row says which guest ran it.\n");
+  process.exit(2);
+}
 if (summaries.length === 0 || where === undefined) {
   process.stderr.write("Give at least one --summary and --where: the rows say what ran them.\n");
   process.exit(2);
@@ -91,13 +102,29 @@ const linux = {
     (both ? "" : "; not run both under a window manager and without one"),
   ranAt: runs.map((one) => one.ranAt).sort().at(-1),
 };
+/*
+ * macOS from vitest's console: its last "Tests" line, "Tests  1 failed | 94
+ * passed | 3 skipped (98)". The cases that inject skip on a Mac that is not a
+ * virtual machine, so a run with none passed is not run, not validated.
+ */
+const macos = (() => {
+  if (macosPath === undefined) return { platform: "macOS", status: "not run", evidence: "The macOS suite runs in a macOS guest a person granted (CA-D02), and no run of it was given." };
+  const line = readFileSync(macosPath, "utf8").split("\n").filter((one) => /^\s*Tests\s/.test(one)).at(-1) ?? "";
+  const count = (word) => Number(new RegExp(`(\\d+) ${word}`).exec(line)?.[1] ?? 0);
+  const [passed, failed, skipped] = [count("passed"), count("failed"), count("skipped")];
+  return {
+    platform: "macOS",
+    status: passed > 0 && failed === 0 ? "validated" : passed > 0 || failed > 0 ? "failed" : "not run",
+    evidence: `${macosWhere} — the macOS suite: ${String(passed)} passed, ${String(failed)} failed, ${String(skipped)} skipped`,
+  };
+})();
 const blocked = (platform, more = "") => ({ platform, status: "not available", evidence: `${NOT_ON_THIS_COMPUTER}${more}` });
 
 const body = {
   schemaVersion: "1.0.0",
   derivedBy: "node scripts/display-evidence.mjs",
   // Wayland is not X11: a session there has no X server for the driver (CC-20, a later wave).
-  rows: [linux, blocked("linux (Wayland)", " On Linux, the whole screen is X11's for now."), blocked("macOS"), blocked("Windows")],
+  rows: [linux, blocked("linux (Wayland)", " On Linux, the whole screen is X11's for now."), macos, blocked("Windows")],
 };
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, `${JSON.stringify(body, null, 2)}\n`);
