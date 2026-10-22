@@ -29,7 +29,7 @@
  * the index. The first is what a person would write, and the rest are the
  * honest fallbacks for an element that has nothing to be called.
  */
-import { REDACTED_VALUE, type ElementDescription } from "@svatah/yam-schema";
+import { REDACTED_VALUE, pageChordOf, type ElementDescription } from "@svatah/yam-schema";
 import type { TrajectoryLine } from "./capture.js";
 
 /** A step drafted from one or more calls. */
@@ -506,7 +506,20 @@ function draftForInput(
       const said = repeat > 1 ? `${quoted(keys)} pressed ${String(repeat)} times` : `keys ${quoted(keys)}`;
       return { ...step, why: `${said}${where}: one Press step says one key or shortcut; write a Press step for each` };
     }
-    return { ...step, sentence: sentenceForAct("press", { key: keys.trim() }, undefined)! };
+    if (!inPage) return { ...step, sentence: sentenceForAct("press", { key: keys.trim() }, undefined)! };
+    /*
+     * A key pressed in a page was written by the name the agent sent, an X
+     * keysym or an alias (`Return`, `BackSpace`, `ctrl+s`), which a web
+     * replay's keyboard does not know (W3B-64). It is written by the name a
+     * page's keyboard presses for it, as the viewport pressed it; a key a
+     * page's keyboard has not (`F13`, a media key) is a line to write, not a
+     * step its replay would refuse.
+     */
+    const pageKey = pageChordOf(keys);
+    if (pageKey === undefined) {
+      return { ...step, why: `the key ${quoted(keys.trim())}: a page's keyboard has no such key, so a web replay could not press it; write this step by what it was for` };
+    }
+    return { ...step, sentence: sentenceForAct("press", { key: pageKey }, undefined)! };
   }
   if (type === "type") {
     return { ...step, why: `typing${where}: what was typed was withheld (SF-15) and nothing says what it went into; write it with an input` };

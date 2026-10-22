@@ -19,13 +19,15 @@
  * page's keyboard does not have.
  *
  * The key names are the display adapter's (§12.2: X keysyms, and the aliases
- * agents send), mapped to the names a page's keyboard uses. An adapter may not
- * import another, so the table is written here; the command line's tests hold
- * it to the display adapter's, name for name.
+ * agents send), mapped to the names a page's keyboard uses by the schema's
+ * `PAGE_KEYS`, which the trajectory compiler writes a promoted page key by too
+ * (W3B-64); the command line's tests hold it to the display adapter's, name
+ * for name.
  */
 import { randomBytes } from "node:crypto";
 import type { Page } from "playwright";
 import type { DisplayPoint, Frame, FrameRequest, InputEvent, InputOutcome, InputRequest, InputResult } from "@svatah/yam-schema";
+import { PAGE_KEYS } from "@svatah/yam-schema";
 import { DataError, UnsupportedError, type HitElement, type InputHit, type InputRun } from "@svatah/yam-surface";
 import { elementAtPointScript, type RawHit } from "./page-script.js";
 
@@ -44,42 +46,6 @@ const SETTLE_MAX_MS = 1_000;
 const HIT_TEST_MS = 1_000;
 
 /* ── key names ──────────────────────────────────────────────────────────── */
-
-const FUNCTION_KEYS = Array.from({ length: 24 }, (_, i) => `F${String(i + 1)}`);
-/** The function keys a page's keyboard has: F1 to F12. */
-const PAGE_FUNCTION_KEYS = new Set(FUNCTION_KEYS.slice(0, 12));
-
-/**
- * Every name the display's table knows (its keysyms and its aliases, matched
- * without regard to case), as the key a page's keyboard presses for it.
- * `null`: a key the display knows and a page's keyboard does not have.
- */
-const PAGE_KEYS: Readonly<Record<string, string | null>> = {
-  // Keysyms (design §12.2).
-  return: "Enter", tab: "Tab", escape: "Escape", backspace: "Backspace", delete: "Delete", insert: "Insert",
-  home: "Home", end: "End", page_up: "PageUp", page_down: "PageDown",
-  left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown", space: "Space",
-  print: "PrintScreen", pause: "Pause", scroll_lock: "ScrollLock", menu: "ContextMenu", caps_lock: "CapsLock", num_lock: "NumLock",
-  shift_l: "Shift", shift_r: "ShiftRight", control_l: "Control", control_r: "ControlRight", alt_l: "Alt", alt_r: "AltRight",
-  super_l: "Meta", super_r: "MetaRight",
-  // X's Meta is Alt on a PC keyboard, as the display's table has it (`modifierOf`).
-  meta_l: "Alt", meta_r: "AltRight",
-  minus: "-", equal: "=", bracketleft: "[", bracketright: "]", backslash: "\\", semicolon: ";", apostrophe: "'", grave: "`",
-  comma: ",", period: ".", slash: "/", exclam: "!", at: "@", numbersign: "#", dollar: "$", percent: "%", asciicircum: "^",
-  ampersand: "&", asterisk: "*", parenleft: "(", parenright: ")", underscore: "_", plus: "+", braceleft: "{", braceright: "}",
-  bar: "|", colon: ":", quotedbl: '"', less: "<", greater: ">", question: "?", asciitilde: "~",
-  ...Object.fromEntries(FUNCTION_KEYS.map((one) => [one.toLowerCase(), PAGE_FUNCTION_KEYS.has(one) ? one : null])),
-  kp_0: "Numpad0", kp_1: "Numpad1", kp_2: "Numpad2", kp_3: "Numpad3", kp_4: "Numpad4", kp_5: "Numpad5", kp_6: "Numpad6",
-  kp_7: "Numpad7", kp_8: "Numpad8", kp_9: "Numpad9", kp_add: "NumpadAdd", kp_subtract: "NumpadSubtract", kp_multiply: "NumpadMultiply",
-  kp_divide: "NumpadDivide", kp_decimal: "NumpadDecimal", kp_enter: "NumpadEnter", kp_equal: "NumpadEqual",
-  // The aliases agents send (design §12.2).
-  enter: "Enter", esc: "Escape", del: "Delete", ins: "Insert",
-  arrowup: "ArrowUp", arrowdown: "ArrowDown", arrowleft: "ArrowLeft", arrowright: "ArrowRight",
-  pgup: "PageUp", pageup: "PageUp", pgdn: "PageDown", pagedown: "PageDown", spacebar: "Space",
-  capslock: "CapsLock", numlock: "NumLock", printscreen: "PrintScreen", prtsc: "PrintScreen",
-  shift: "Shift", ctrl: "Control", control: "Control", alt: "Alt", option: "Alt", opt: "Alt",
-  super: "Meta", cmd: "Meta", command: "Meta", meta: "Meta", win: "Meta", windows: "Meta",
-};
 
 /**
  * The keys of an unshifted character, by the physical key a page's keyboard

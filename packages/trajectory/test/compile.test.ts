@@ -372,6 +372,31 @@ describe("events on the screen become steps, never points (CC-13, CC-21)", () =>
     expect(compiled.proposal.flow).toContain('"Tab" pressed 3 times in chrome: one Press step says one key or shortcut');
   });
 
+  /*
+   * W3B-64's open part: a key pressed in a page was promoted by the name the
+   * agent sent, an X keysym or an alias (`Return`, `BackSpace`, `ctrl+s`),
+   * which a web replay's keyboard does not know. A page's key is written by
+   * the name a page's keyboard presses for it, and a key a page's keyboard
+   * does not have is a line to write, not a step its replay refuses.
+   */
+  it("writes a key pressed in a page by the page keyboard's name, and one a page has not as a line to write", () => {
+    const page = (seq: number, keys: string): TrajectoryLine => ({ ...input(seq, { type: "key", keys }), url: "https://example.test/form" }) as TrajectoryLine;
+    const compiled = compileTrajectory(
+      [page(1, "Return"), page(2, "BackSpace"), page(3, "ctrl+s"), page(4, "Page_Up"), page(5, "KP_Enter"), page(6, "shift+Tab"), page(7, "F13"), page(8, "XF86AudioMute")],
+      { now: "2026-10-14T00:00:00.000Z", storyName: "Page keys" },
+    );
+    expect(compiled.proposal.story?.steps.map((one) => one.text)).toEqual([
+      'Press "Enter"',
+      'Press "Backspace"',
+      'Press "Control+s"',
+      'Press "PageUp"',
+      'Press "NumpadEnter"',
+      'Press "Shift+Tab"',
+    ]);
+    expect(compiled.proposal.flow).toContain('the key "F13": a page\'s keyboard has no such key');
+    expect(compiled.proposal.flow).toContain('the key "XF86AudioMute": a page\'s keyboard has no such key');
+  });
+
   it("says a failed event failed, and folds nothing into the step before", () => {
     const compiled = compileTrajectory(
       [

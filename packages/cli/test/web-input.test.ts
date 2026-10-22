@@ -384,8 +384,8 @@ describe("pixels become steps in a page (scenario 7 on the web; CC-21, CA-K10)",
 });
 
 /*
- * The page's key table is written in the web adapter, because an adapter may
- * not import another; this holds it to the display's, name for name (design
+ * The page's key table is written in the schema (W3B-64), because an adapter
+ * may not import another; this holds it to the display's, name for name (design
  * §12.2), so an agent's key name means the same key on the screen and in a
  * page — or, for a key a page's keyboard does not have, is refused in words.
  */
