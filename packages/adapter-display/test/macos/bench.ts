@@ -304,12 +304,16 @@ export async function macBench(options: MacBenchOptions = {}): Promise<DriverBen
     async pressed() {
       const keys = new Set<string>();
       const buttons = new Set<number>();
+      const seen: Record<string, unknown>[] = [];
       for (const oracle of oracles) {
-        const down = await oracle.ask<{ keys: string[]; buttons: number[] }>({ op: "pressed" });
+        const down = await oracle.ask<{ keys: string[]; buttons: number[]; seen?: Record<string, unknown> }>({ op: "pressed" });
         for (const key of down.keys) keys.add(key);
         for (const button of down.buttons) buttons.add(button);
+        if (down.seen !== undefined && Object.keys(down.seen).length > 0) seen.push(down.seen);
       }
-      return { keys: [...keys].sort(), buttons: [...buttons].sort() };
+      // Which state said so, carried into the failure's message by printing the whole answer.
+      const answer = { keys: [...keys].sort(), buttons: [...buttons].sort() };
+      return seen.length === 0 ? answer : Object.assign(answer, { seen });
     },
     async settle() {
       await new Promise((done) => setTimeout(done, 60));

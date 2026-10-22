@@ -333,6 +333,10 @@ func delivered(_ event: NSEvent, to window: OracleWindow) {
 
 /** What this application received pressed, kept as it is delivered, whichever window (or none) it reaches. */
 func track(_ event: NSEvent) {
+  if [.keyDown, .keyUp, .flagsChanged].contains(event.type) {
+    KEY_LOG.append("\(event.type == .flagsChanged ? "flags" : event.type == .keyDown ? "down" : "up") \(keyName(event.keyCode)) 0x\(String(event.modifierFlags.rawValue, radix: 16))")
+    if KEY_LOG.count > 12 { KEY_LOG.removeFirst() }
+  }
   switch event.type {
   case .keyDown: DOWN_KEYS.insert(keyName(event.keyCode))
   case .keyUp: DOWN_KEYS.remove(keyName(event.keyCode))
@@ -360,16 +364,26 @@ func takeFocus(_ window: OracleWindow) {
 
 // ── what is down, by anyone ──
 
+/** The last keys this application received, for a case that finds one still down to say how it got there. */
+var KEY_LOG: [String] = []
+
 func pressed() -> [String: Any] {
   var keys = DOWN_KEYS
   var buttons = DOWN_BUTTONS
-  for state in [CGEventSourceStateID.hidSystemState, .combinedSessionState] {
-    for code in 0..<128 where CGEventSource.keyState(state, key: CGKeyCode(code)) { keys.insert(keyName(UInt16(code))) }
+  // Which of the three says a key is down, when one does: what this application received, the HID system, the session.
+  var seen: [String: Any] = [:]
+  if !DOWN_KEYS.isEmpty { seen["received"] = DOWN_KEYS.sorted() }
+  for (name, state) in [("hid", CGEventSourceStateID.hidSystemState), ("session", .combinedSessionState)] {
+    var here = Set<String>()
+    for code in 0..<128 where CGEventSource.keyState(state, key: CGKeyCode(code)) { here.insert(keyName(UInt16(code))) }
     for (raw, x) in [(0, 1), (1, 3), (2, 2), (3, 8), (4, 9)] where CGEventSource.buttonState(state, button: CGMouseButton(rawValue: UInt32(raw))!) {
       buttons.insert(x)
     }
+    if !here.isEmpty { seen[name] = here.sorted(); seen["\(name) flags"] = "0x" + String(CGEventSource.flagsState(state).rawValue, radix: 16) }
+    keys.formUnion(here)
   }
-  return ["keys": keys.sorted(), "buttons": buttons.sorted()]
+  if !keys.isEmpty { seen["last keys"] = KEY_LOG }
+  return ["keys": keys.sorted(), "buttons": buttons.sorted(), "seen": seen]
 }
 
 // ── a person: events at the HID tap, unstamped, from a process that is not the driver's ──
@@ -467,6 +481,8 @@ func handle(_ command: [String: Any], _ answer: @escaping ([String: Any]) -> Voi
     made.setFrame(cocoaRect(frame.x, frame.y, frame.width, frame.height), display: true)
     made.orderFrontRegardless()
     made.makeFirstResponder(paint)
+    // Its tracking area now, not at the next layout: a move straight after the open is the first case's.
+    paint.updateTrackingAreas()
     let id = String(made.windowNumber)
     WINDOWS[id] = made
     LOG[id] = []
