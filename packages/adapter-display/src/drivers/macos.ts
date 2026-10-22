@@ -294,6 +294,9 @@ export class MacDriver implements DisplayDriver {
     return (await this.ask({ op: "monitors" }))["monitors"] as Monitor[];
   }
 
+  /** An overlay's shape is what it paints in the capture, so the listing before a capture has none (§11.4). */
+  readonly shapesFromCapture = true;
+
   async windows(): Promise<WindowInfo[]> {
     return (await this.ask({ op: "windows" }))["windows"] as WindowInfo[];
   }

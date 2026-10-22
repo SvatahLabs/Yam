@@ -26,6 +26,12 @@ export interface FrameSource {
   windows(): Promise<WindowInfo[]>;
   /** The whole monitor, and the window table as it was read under the same grab. */
   capture(monitor: string): Promise<{ readonly image: RawImage; readonly windows: readonly WindowInfo[] }>;
+  /**
+   * Whether a window's shape is read from the capture's own pixels (macOS: what
+   * an overlay paints), so the listing before it can never have one, and the
+   * two tables are compared without it.
+   */
+  readonly shapesFromCapture?: boolean;
 }
 
 /** How many more times a capture is taken when the table changed (design §11.4). */
@@ -50,7 +56,7 @@ export interface TakenFrame {
 }
 
 /** Whether two window tables are the same: the same windows, owners, places, shapes, windows inside them and order. */
-export function sameTable(a: readonly WindowInfo[], b: readonly WindowInfo[]): boolean {
+export function sameTable(a: readonly WindowInfo[], b: readonly WindowInfo[], options: { readonly withoutShapes?: boolean } = {}): boolean {
   if (a.length !== b.length) return false;
   const key = (one: WindowInfo): string =>
     JSON.stringify([
@@ -64,7 +70,7 @@ export function sameTable(a: readonly WindowInfo[], b: readonly WindowInfo[]): b
       box(one.bounds),
       one.frameBounds === undefined ? "" : box(one.frameBounds),
       one.transientFor ?? "",
-      one.shape === undefined ? "" : one.shape.map(box),
+      one.shape === undefined || options.withoutShapes === true ? "" : one.shape.map(box),
       (one.embedded ?? []).map((inner) => [inner.id, box(inner.box), inner.owner?.pid ?? -1, inner.owner?.start ?? "", inner.opaque]),
     ]);
   return a.every((one, index) => key(one) === key(b[index]!));
@@ -100,7 +106,7 @@ export async function takeFrame(
     const before = await source.windows();
     await options.betweenListingAndGrab?.(attempt);
     const { image, windows } = await source.capture(monitor.id);
-    if (!sameTable(before, windows)) continue;
+    if (!sameTable(before, windows, { withoutShapes: source.shapesFromCapture === true })) continue;
     const masked = maskImage(image, { x: m.x, y: m.y }, windows, guard);
     const cropped = region === monitor.bounds ? masked.image : cropImage(masked.image, region.x - m.x, region.y - m.y, region.width, region.height);
     const plan = planFrame(region, { ...(request.maxLongEdge === undefined ? {} : { maxLongEdge: request.maxLongEdge }), ...(request.maxPixels === undefined ? {} : { maxPixels: request.maxPixels }) });

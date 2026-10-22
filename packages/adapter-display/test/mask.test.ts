@@ -263,6 +263,23 @@ describe("masking's other cases (design §11.4)", () => {
     expect(sameTable(plain, [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { shape: [{ x: 0, y: 0, width: 400, height: 100 }] })])).toBe(false);
   });
 
+  it("compares without shapes for a source that reads them from the capture's pixels, as macOS does an overlay's, and still sees a moved window", async () => {
+    const box = { x: 0, y: 0, width: 400, height: 300 };
+    const listed = [window("0xe", IN_SCOPE, box)];
+    const painted = [window("0xe", IN_SCOPE, box, { shape: [{ x: 0, y: 0, width: 400, height: 100 }] })];
+    expect(sameTable(listed, painted, { withoutShapes: true })).toBe(true);
+    expect(sameTable(listed, [window("0xe", IN_SCOPE, { ...box, x: 1 })], { withoutShapes: true })).toBe(false);
+    const image = { width: 400, height: 300, data: Buffer.alloc(400 * 300 * 4) };
+    const from = (shapesFromCapture: boolean): FrameSource => ({
+      monitors: async () => [{ id: "primary", name: "Screen 0", bounds: box, scaleFactor: 1 }],
+      windows: async () => listed,
+      capture: async () => ({ image, windows: painted }),
+      shapesFromCapture,
+    });
+    expect((await takeFrame(from(true), {}, GUARD)).attempts).toBe(1);
+    await expect(takeFrame(from(false), {}, GUARD)).rejects.toBeInstanceOf(FrameRefused);
+  });
+
   /* The masked list (W3A-13): the masked area, not its windows. */
   const masks = (image: RawImage): boolean[] => {
     const at: boolean[] = [];
