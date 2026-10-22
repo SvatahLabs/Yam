@@ -1,5 +1,5 @@
-import type { AgentSurface, DisplayGuardSet, InputHit } from "@svatah/yam-surface";
-import type { InputEvent, InputResult } from "@svatah/yam-schema";
+import type { AgentSurface, DisplayGuardSet, DisplayRefusal, InputHit } from "@svatah/yam-surface";
+import type { InputEvent, InputResult, PointRequest, WindowRequest } from "@svatah/yam-schema";
 import type { ReadKind, CheckSubject, Ref, ActArgs } from "@svatah/yam-schema";
 import { SurfaceError, UnsupportedError } from "@svatah/yam-surface";
 import { ACTION_FORMS, REDACTED_VALUE } from "@svatah/yam-schema";
@@ -1364,6 +1364,119 @@ export async function dispatchInput(
     return maybeRedact(ctx, envelope, input.session);
   } catch (err) {
     mutation.end("failed");
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
+  }
+}
+
+/**
+ * A display operation's answer as an envelope (CA-D06): its result, or its
+ * refusal with the contract's code — a driver's own (OUT_OF_SCOPE,
+ * NO_WINDOW_MANAGER, NOT_TAKEN, …) stays in `details.outcome`, as a batch's
+ * does. A window that did not take a change refused it; a clipboard that
+ * read back something else failed its check.
+ */
+function displayEnvelope(requestId: string, session: string, answer: { result: unknown } | { refused: DisplayRefusal }, elapsed: number): Record<string, unknown> {
+  if ("result" in answer) return successEnvelope(requestId, session, answer.result, elapsed);
+  const { status, code: own, message, next, details } = answer.refused;
+  const known = new Set<ErrorCode>(["PERMISSION_REQUIRED", "STALE_REFERENCE", "INVALID_ARGUMENT", "CONTROL_BUSY", "ACCESS_STOPPED", "TIMEOUT", "UNSUPPORTED_OPERATION", "CHECK_FAILED"]);
+  const byOwn: Readonly<Record<string, ErrorCode>> = { OUT_OF_SCOPE: "PERMISSION_REQUIRED", EXCLUDED: "PERMISSION_REQUIRED", UNATTRIBUTABLE: "PERMISSION_REQUIRED" };
+  const code: ErrorCode = known.has(own as ErrorCode) ? (own as ErrorCode) : (byOwn[own] ?? (status === "failed" ? "CHECK_FAILED" : "UNSUPPORTED_OPERATION"));
+  const extra = { ...(details ?? {}), ...(code === own ? {} : { outcome: own }) };
+  const envelope = (status === "failed" ? failedEnvelope(requestId, session, code, message) : refusedEnvelope(requestId, session, code, message, extra)) as Record<string, unknown> & { error: Record<string, unknown> };
+  return { ...envelope, error: { ...envelope.error, ...(status === "failed" ? { details: extra } : {}), ...(next === undefined ? {} : { next, retryable: true }) }, timing: { totalMs: elapsed } };
+}
+
+/** Whether a session reaches the display's own clipboard, windows and points: a display session, which the decision point has admitted. */
+function displayOperationRefusal(requestId: string, session: string, entry: { adapter: string; targetId?: string; surface: AgentSurface }, has: boolean, guard: DisplayGuardSet | undefined, permissions: readonly string[], nothing: string): Record<string, unknown> | undefined {
+  if (!isDisplay(entry) || !has) {
+    // CC-12's native half is not built (CA-D06): a native application's session has no clipboard, windows or points of its own here.
+    return refusedEnvelope(requestId, session, "UNSUPPORTED_OPERATION", `Only a session on the whole screen has this: connect with display "primary". ${nothing}`, { adapter: entry.adapter });
+  }
+  if (guard === undefined) {
+    return refusedEnvelope(requestId, session, "PERMISSION_REQUIRED", `The screen is reached only through Yam's decision point. ${nothing}`, { kind: "grant", permissions: [...permissions] });
+  }
+  return osRefusal(requestId, session, entry, permissions, nothing);
+}
+
+/**
+ * The clipboard of a display session (design §14.1; CC-10, CA-D06): read,
+ * or replaced and read back, as the guard set the decision point made says
+ * — `clipboard.read` and `clipboard.write` apart. What the call declared
+ * secret never comes back in a read.
+ */
+export async function dispatchClipboard(
+  ctx: DispatchContext,
+  input: { session: string; action: "read" | "write"; text?: string; secrets?: readonly string[]; holder?: string; deadlineMs?: number; guard?: DisplayGuardSet },
+): Promise<Record<string, unknown>> {
+  const requestId = makeRequestId();
+  const start = Date.now();
+  declare(ctx, input.session, input.secrets);
+  const entry = ctx.sessions.get(input.session);
+  if (!entry) return sessionNotFound(requestId, input.session);
+  const permission = input.action === "write" ? "clipboard.write" : "clipboard.read";
+  const nothing = input.action === "write" ? "Nothing was changed." : "Nothing was read.";
+  const refused = displayOperationRefusal(requestId, input.session, entry, typeof entry.surface.clipboard === "function", input.guard, [permission], nothing);
+  if (refused !== undefined) return refused;
+  if (input.action === "write" && typeof input.text !== "string") return refusedEnvelope(requestId, input.session, "INVALID_ARGUMENT", "A write needs the text the clipboard is to hold. Nothing was changed.");
+  if (input.action !== "read" && input.action !== "write") return refusedEnvelope(requestId, input.session, "INVALID_ARGUMENT", "The clipboard is read or written. Nothing was done.");
+  const begun = input.action === "write" ? await beginMutation(ctx, input, requestId, "clipboard") : { mutation: { end: (): void => undefined } };
+  if ("refusal" in begun) return begun.refusal;
+  try {
+    const answer = await entry.surface.clipboard!(input.action === "write" ? { action: "write", text: input.text! } : { action: "read" }, { guard: input.guard!, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) });
+    begun.mutation.end("result" in answer ? "succeeded" : "failed");
+    return maybeRedact(ctx, displayEnvelope(requestId, input.session, answer, Date.now() - start), input.session);
+  } catch (err) {
+    begun.mutation.end("failed");
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
+  }
+}
+
+/**
+ * A window of a display session (design §14.1; CC-11, CA-D06): one change,
+ * only to a window whose application the guard set's `windows` covers, read
+ * back, and refused in words when it did not take.
+ */
+export async function dispatchWindow(
+  ctx: DispatchContext,
+  input: WindowRequest & { session: string; holder?: string; deadlineMs?: number; guard?: DisplayGuardSet },
+): Promise<Record<string, unknown>> {
+  const requestId = makeRequestId();
+  const start = Date.now();
+  const entry = ctx.sessions.get(input.session);
+  if (!entry) return sessionNotFound(requestId, input.session);
+  const refused = displayOperationRefusal(requestId, input.session, entry, typeof entry.surface.manageWindow === "function", input.guard, ["window.manage"], "Nothing was changed.");
+  if (refused !== undefined) return refused;
+  const begun = await beginMutation(ctx, input, requestId, "window");
+  if ("refusal" in begun) return begun.refusal;
+  try {
+    const { session: _session, holder: _holder, deadlineMs: _deadline, guard, ...request } = input;
+    const answer = await entry.surface.manageWindow!(request, { guard: guard!, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) });
+    begun.mutation.end("result" in answer ? "succeeded" : "failed");
+    return maybeRedact(ctx, displayEnvelope(requestId, input.session, answer, Date.now() - start), input.session);
+  } catch (err) {
+    begun.mutation.end("failed");
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
+  }
+}
+
+/**
+ * What is at a point of a display session's frame (design §14.1, §15;
+ * CA-D06): named only where the guard set's `view` shows that window.
+ */
+export async function dispatchPoint(
+  ctx: DispatchContext,
+  input: PointRequest & { session: string; guard?: DisplayGuardSet },
+): Promise<Record<string, unknown>> {
+  const requestId = makeRequestId();
+  const start = Date.now();
+  const entry = ctx.sessions.get(input.session);
+  if (!entry) return sessionNotFound(requestId, input.session);
+  const refused = displayOperationRefusal(requestId, input.session, entry, typeof entry.surface.point === "function", input.guard, ["screen.view"], "Nothing was looked at.");
+  if (refused !== undefined) return refused;
+  try {
+    const answer = await entry.surface.point!({ at: input.at, ...(input.frame === undefined ? {} : { frame: input.frame }) }, { guard: input.guard! });
+    return maybeRedact(ctx, displayEnvelope(requestId, input.session, answer, Date.now() - start), input.session);
+  } catch (err) {
     return handleError(ctx, requestId, input.session, err, Date.now() - start);
   }
 }

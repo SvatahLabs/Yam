@@ -788,6 +788,38 @@ export function openApiDocument(version: string): Record<string, unknown> {
         },
       },
       /*
+       * The clipboard, a window and what is at a point on a display session
+       * (computer-control design §14.1; CA-D06): catalogue operations the
+       * service routes like every other, decided at the broker.
+       */
+      "/sessions/{session}/clipboard": {
+        post: {
+          summary: "Read the clipboard's text on a display session, or replace it and read it back (clipboard.read and clipboard.write, granted apart)",
+          security: bearer,
+          parameters: [{ name: "session", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The text read, or the text written and read back", ...json({ type: "object" }) } },
+        },
+      },
+      "/sessions/{session}/window": {
+        post: {
+          summary: "Focus, move, resize, minimise, maximise, restore or close a window on a display session (window.manage on its application), read back",
+          security: bearer,
+          parameters: [{ name: "session", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The window as the window system reads it back", ...json({ type: "object" }) } },
+        },
+      },
+      "/sessions/{session}/point": {
+        post: {
+          summary: "Which application, window and element are at a point of a display session's screenshot (screen.view; only windows it shows are named)",
+          security: bearer,
+          parameters: [{ name: "session", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "What is at the point, or that it is not shared", ...json({ type: "object" }) } },
+        },
+      },
+      /*
        * Not a catalogue operation: the operation above answers with where the
        * broker wrote a file, and this is the picture itself, for a client that
        * draws it (T15). It is not in the catalogue because the CLI and MCP each

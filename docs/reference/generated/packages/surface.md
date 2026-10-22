@@ -44,13 +44,16 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `checkResultSchema` | variable | `checkResultSchema: z.ZodObject<` |  |
 | `CheckSubject` | typealias | `type CheckSubject = z.infer<typeof checkSubjectSchema>;` |  |
 | `clearAdapters` | function | `export function clearAdapters(): void` | Drop every registration. For tests and for the REPL's session teardown. |
+| `ClipboardAnswer` | typealias | `export type ClipboardAnswer = DisplayAnswer<ClipboardResult>;` |  |
 | `cookiesFor` | function | `export function cookiesFor(url: string, cookies: readonly StoredCookie[]): Record<string, string>` |  |
 | `createSurface` | function | `export async function createSurface(config: Config): Promise<AgentSurface>` | Build the surface the configuration selects (LLD §2.4). |
 | `DataError` | class | `export class DataError extends SurfaceError` | A value was missing or of the wrong type (type validation, `{data.*}` lookups). |
 | `DEFAULT_PAGE_WAIT_MS` | variable | `DEFAULT_PAGE_WAIT_MS = 10_000` | How long a page wait waits when the caller does not say. |
 | `DialogError` | class | `export class DialogError extends SurfaceError` | A dialog was expected and absent, unexpected and present, or could not be handled. |
+| `DisplayAnswer` | typealias | `export type DisplayAnswer<T> = { readonly result: T } \| { readonly refused: DisplayRefusal };` | What a display operation answers the broker: its result, or why not. |
 | `DisplayGuardSet` | interface | `export interface DisplayGuardSet` | What the driver checks every event against (design §12.4), sent with each |
 | `DisplayOpen` | interface | `export interface DisplayOpen` | What a display session is opened with, by the broker (design §6, §8). |
+| `DisplayRefusal` | interface | `export interface DisplayRefusal` | A refusal or a failure of a display operation that is not a batch |
 | `ElementDescription` | typealias | `type ElementDescription = z.infer<typeof elementDescriptionSchema>;` |  |
 | `elementDescriptionSchema` | variable | `elementDescriptionSchema: z.ZodObject<` | What `describe(ref)` returns: everything candidate synthesis and fingerprinting |
 | `estimateTokens` | function | `export function estimateTokens(text: string): number` | A rough token estimate for `Snapshot.tokensEstimate`, used to keep grounding |
@@ -89,6 +92,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `PageWaitOptions` | interface | `export interface PageWaitOptions` |  |
 | `PermissionError` | class | `export class PermissionError extends SessionError {}` | A permission this platform grants per program has not been granted to the |
 | `PlannedApplication` | interface | `export interface PlannedApplication` | A process that owns something a batch would touch, as the window system and the OS say who it is. |
+| `PointAnswer` | typealias | `export type PointAnswer = DisplayAnswer<PointResult>;` |  |
 | `Predicate` | typealias | `type Predicate = z.infer<typeof predicateSchema>;` |  |
 | `processIdsOf` | function | `export async function processIdsOf(` | The process ids of this executable, right now. |
 | `quitApplication` | function | `export async function quitApplication(` | Stop it: the graceful route, then a signal, then a harder one. |
@@ -140,3 +144,5 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `UnsupportedError` | class | `export class UnsupportedError extends SurfaceError` | This adapter cannot do this at all — not now, not after a wait (SF-11). |
 | `waitFor` | function | `export async function waitFor(` | Wait for a condition, and say how long it took. |
 | `waitForPage` | function | `export async function waitForPage(` |  |
+| `WindowAnswer` | typealias | `export type WindowAnswer = DisplayAnswer<WindowResult>;` |  |
+| `WindowPlan` | interface | `export interface WindowPlan` | The window a `window` operation would change, resolved before anything is |

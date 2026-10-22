@@ -96,13 +96,16 @@ public class GeneratedClient {
       "POST /sessions",
       "POST /sessions/{session}/act",
       "POST /sessions/{session}/check",
+      "POST /sessions/{session}/clipboard",
       "POST /sessions/{session}/control",
       "POST /sessions/{session}/describe",
       "POST /sessions/{session}/input",
+      "POST /sessions/{session}/point",
       "POST /sessions/{session}/read",
       "POST /sessions/{session}/request",
       "POST /sessions/{session}/screenshot",
       "POST /sessions/{session}/snapshot",
+      "POST /sessions/{session}/window",
       "POST /surface/{session}/snapshot",
       "POST /trajectory/compile",
       "PUT /api/{name}",
@@ -555,6 +558,11 @@ public class GeneratedClient {
     return call("post", "/sessions/" + segment(session) + "/check", body, "application/json");
   }
 
+  /** {@code POST /sessions/{session}/clipboard} — Read the clipboard's text on a display session, or replace it and read it back (clipboard.read and clipboard.write, granted apart) */
+  public String postSessionsBySessionClipboard(String session, String body) {
+    return call("post", "/sessions/" + segment(session) + "/clipboard", body, "application/json");
+  }
+
   /** {@code POST /sessions/{session}/control} — Take, release or report who holds a target (T16, SF-13) */
   public String postSessionsBySessionControl(String session, String body) {
     return call("post", "/sessions/" + segment(session) + "/control", body, "application/json");
@@ -568,6 +576,11 @@ public class GeneratedClient {
   /** {@code POST /sessions/{session}/input} — Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch), or inside a web page (through the page's own mouse and keyboard) */
   public String postSessionsBySessionInput(String session, String body) {
     return call("post", "/sessions/" + segment(session) + "/input", body, "application/json");
+  }
+
+  /** {@code POST /sessions/{session}/point} — Which application, window and element are at a point of a display session's screenshot (screen.view; only windows it shows are named) */
+  public String postSessionsBySessionPoint(String session, String body) {
+    return call("post", "/sessions/" + segment(session) + "/point", body, "application/json");
   }
 
   /** {@code POST /sessions/{session}/read} — Read a value from the surface (SF-11) */
@@ -588,6 +601,11 @@ public class GeneratedClient {
   /** {@code POST /sessions/{session}/snapshot} — A semantic snapshot of the surface (SF-10) */
   public String postSessionsBySessionSnapshot(String session, String body) {
     return call("post", "/sessions/" + segment(session) + "/snapshot", body, "application/json");
+  }
+
+  /** {@code POST /sessions/{session}/window} — Focus, move, resize, minimise, maximise, restore or close a window on a display session (window.manage on its application), read back */
+  public String postSessionsBySessionWindow(String session, String body) {
+    return call("post", "/sessions/" + segment(session) + "/window", body, "application/json");
   }
 
   /** {@code POST /surface/{session}/snapshot} — The driven session's snapshot, for the picker and the explorer */

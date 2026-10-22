@@ -90,13 +90,16 @@ ENDPOINTS = [
     {"id": "postSessions", "verb": "post", "path": "/sessions"},
     {"id": "postSessionsBySessionAct", "verb": "post", "path": "/sessions/{session}/act"},
     {"id": "postSessionsBySessionCheck", "verb": "post", "path": "/sessions/{session}/check"},
+    {"id": "postSessionsBySessionClipboard", "verb": "post", "path": "/sessions/{session}/clipboard"},
     {"id": "postSessionsBySessionControl", "verb": "post", "path": "/sessions/{session}/control"},
     {"id": "postSessionsBySessionDescribe", "verb": "post", "path": "/sessions/{session}/describe"},
     {"id": "postSessionsBySessionInput", "verb": "post", "path": "/sessions/{session}/input"},
+    {"id": "postSessionsBySessionPoint", "verb": "post", "path": "/sessions/{session}/point"},
     {"id": "postSessionsBySessionRead", "verb": "post", "path": "/sessions/{session}/read"},
     {"id": "postSessionsBySessionRequest", "verb": "post", "path": "/sessions/{session}/request"},
     {"id": "postSessionsBySessionScreenshot", "verb": "post", "path": "/sessions/{session}/screenshot"},
     {"id": "postSessionsBySessionSnapshot", "verb": "post", "path": "/sessions/{session}/snapshot"},
+    {"id": "postSessionsBySessionWindow", "verb": "post", "path": "/sessions/{session}/window"},
     {"id": "postSurfaceBySessionSnapshot", "verb": "post", "path": "/surface/{session}/snapshot"},
     {"id": "postTrajectoryCompile", "verb": "post", "path": "/trajectory/compile"},
     {"id": "putApiByName", "verb": "put", "path": "/api/{name}"},
@@ -439,6 +442,10 @@ class GeneratedClient:
         """`POST /sessions/{session}/check` — Check a predicate against the surface (SF-11)"""
         return self._call("post", f"/sessions/{session}/check", body=body)
 
+    def post_sessions_by_session_clipboard(self, session, body: Any = None) -> Any:
+        """`POST /sessions/{session}/clipboard` — Read the clipboard's text on a display session, or replace it and read it back (clipboard.read and clipboard.write, granted apart)"""
+        return self._call("post", f"/sessions/{session}/clipboard", body=body)
+
     def post_sessions_by_session_control(self, session, body: Any = None) -> Any:
         """`POST /sessions/{session}/control` — Take, release or report who holds a target (T16, SF-13)"""
         return self._call("post", f"/sessions/{session}/control", body=body)
@@ -450,6 +457,10 @@ class GeneratedClient:
     def post_sessions_by_session_input(self, session, body: Any = None) -> Any:
         """`POST /sessions/{session}/input` — Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch), or inside a web page (through the page's own mouse and keyboard)"""
         return self._call("post", f"/sessions/{session}/input", body=body)
+
+    def post_sessions_by_session_point(self, session, body: Any = None) -> Any:
+        """`POST /sessions/{session}/point` — Which application, window and element are at a point of a display session's screenshot (screen.view; only windows it shows are named)"""
+        return self._call("post", f"/sessions/{session}/point", body=body)
 
     def post_sessions_by_session_read(self, session, body: Any = None) -> Any:
         """`POST /sessions/{session}/read` — Read a value from the surface (SF-11)"""
@@ -466,6 +477,10 @@ class GeneratedClient:
     def post_sessions_by_session_snapshot(self, session, body: Any = None) -> Any:
         """`POST /sessions/{session}/snapshot` — A semantic snapshot of the surface (SF-10)"""
         return self._call("post", f"/sessions/{session}/snapshot", body=body)
+
+    def post_sessions_by_session_window(self, session, body: Any = None) -> Any:
+        """`POST /sessions/{session}/window` — Focus, move, resize, minimise, maximise, restore or close a window on a display session (window.manage on its application), read back"""
+        return self._call("post", f"/sessions/{session}/window", body=body)
 
     def post_surface_by_session_snapshot(self, session, body: Any = None) -> Any:
         """`POST /surface/{session}/snapshot` — The driven session's snapshot, for the picker and the explorer"""

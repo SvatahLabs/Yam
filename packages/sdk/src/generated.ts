@@ -89,13 +89,16 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
   { id: "postSessions", verb: "post", path: "/sessions", summary: "Connect to a target and open a surface session (SF-04)" },
   { id: "postSessionsBySessionAct", verb: "post", path: "/sessions/{session}/act", summary: "Perform a validated action on the surface (SF-11)" },
   { id: "postSessionsBySessionCheck", verb: "post", path: "/sessions/{session}/check", summary: "Check a predicate against the surface (SF-11)" },
+  { id: "postSessionsBySessionClipboard", verb: "post", path: "/sessions/{session}/clipboard", summary: "Read the clipboard's text on a display session, or replace it and read it back (clipboard.read and clipboard.write, granted apart)" },
   { id: "postSessionsBySessionControl", verb: "post", path: "/sessions/{session}/control", summary: "Take, release or report who holds a target (T16, SF-13)" },
   { id: "postSessionsBySessionDescribe", verb: "post", path: "/sessions/{session}/describe", summary: "Describe a specific element on the surface (SF-10)" },
   { id: "postSessionsBySessionInput", verb: "post", path: "/sessions/{session}/input", summary: "Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch), or inside a web page (through the page's own mouse and keyboard)" },
+  { id: "postSessionsBySessionPoint", verb: "post", path: "/sessions/{session}/point", summary: "Which application, window and element are at a point of a display session's screenshot (screen.view; only windows it shows are named)" },
   { id: "postSessionsBySessionRead", verb: "post", path: "/sessions/{session}/read", summary: "Read a value from the surface (SF-11)" },
   { id: "postSessionsBySessionRequest", verb: "post", path: "/sessions/{session}/request", summary: "Send an HTTP request on an HTTP surface (T15, SF-04)" },
   { id: "postSessionsBySessionScreenshot", verb: "post", path: "/sessions/{session}/screenshot", summary: "Take a screenshot of the current surface (SF-11)" },
   { id: "postSessionsBySessionSnapshot", verb: "post", path: "/sessions/{session}/snapshot", summary: "A semantic snapshot of the surface (SF-10)" },
+  { id: "postSessionsBySessionWindow", verb: "post", path: "/sessions/{session}/window", summary: "Focus, move, resize, minimise, maximise, restore or close a window on a display session (window.manage on its application), read back" },
   { id: "postSurfaceBySessionSnapshot", verb: "post", path: "/surface/{session}/snapshot", summary: "The driven session's snapshot, for the picker and the explorer" },
   { id: "postTrajectoryCompile", verb: "post", path: "/trajectory/compile", summary: "Compile a captured trajectory into proposals/<date>/" },
   { id: "putApiByName", verb: "put", path: "/api/{name}", summary: "Save a named request into the file that declares its name" },
@@ -500,6 +503,11 @@ export class GeneratedClient {
     return await this.call("post", `/sessions/${encodeURIComponent(session)}/check`, { body, });
   }
 
+  /** `POST /sessions/{session}/clipboard` — Read the clipboard's text on a display session, or replace it and read it back (clipboard.read and clipboard.write, granted apart) */
+  async postSessionsBySessionClipboard(session: string, body?: unknown): Promise<unknown> {
+    return await this.call("post", `/sessions/${encodeURIComponent(session)}/clipboard`, { body, });
+  }
+
   /** `POST /sessions/{session}/control` — Take, release or report who holds a target (T16, SF-13) */
   async postSessionsBySessionControl(session: string, body?: unknown): Promise<unknown> {
     return await this.call("post", `/sessions/${encodeURIComponent(session)}/control`, { body, });
@@ -513,6 +521,11 @@ export class GeneratedClient {
   /** `POST /sessions/{session}/input` — Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch), or inside a web page (through the page's own mouse and keyboard) */
   async postSessionsBySessionInput(session: string, body?: unknown): Promise<unknown> {
     return await this.call("post", `/sessions/${encodeURIComponent(session)}/input`, { body, });
+  }
+
+  /** `POST /sessions/{session}/point` — Which application, window and element are at a point of a display session's screenshot (screen.view; only windows it shows are named) */
+  async postSessionsBySessionPoint(session: string, body?: unknown): Promise<unknown> {
+    return await this.call("post", `/sessions/${encodeURIComponent(session)}/point`, { body, });
   }
 
   /** `POST /sessions/{session}/read` — Read a value from the surface (SF-11) */
@@ -533,6 +546,11 @@ export class GeneratedClient {
   /** `POST /sessions/{session}/snapshot` — A semantic snapshot of the surface (SF-10) */
   async postSessionsBySessionSnapshot(session: string, body?: unknown): Promise<unknown> {
     return await this.call("post", `/sessions/${encodeURIComponent(session)}/snapshot`, { body, });
+  }
+
+  /** `POST /sessions/{session}/window` — Focus, move, resize, minimise, maximise, restore or close a window on a display session (window.manage on its application), read back */
+  async postSessionsBySessionWindow(session: string, body?: unknown): Promise<unknown> {
+    return await this.call("post", `/sessions/${encodeURIComponent(session)}/window`, { body, });
   }
 
   /** `POST /surface/{session}/snapshot` — The driven session's snapshot, for the picker and the explorer */

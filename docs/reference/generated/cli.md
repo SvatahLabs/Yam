@@ -821,6 +821,56 @@ Point, click, scroll, press keys and type on the whole screen, or inside a web p
 Exit codes: 0 ok · 1 failed
 ```
 
+### `yam surface clipboard`
+
+```text
+yam surface clipboard --session <id> --action read|write [--text <text> | --input <file.json>] [--json]
+
+Read the clipboard's text on a display session, or replace it and read it back. Reading and writing are allowed apart.
+
+  --session <id>       the session
+  --action read|write  read what is there, or replace it
+  --text <text>        the text to write
+  --input <file.json>  the text to write, as {"text": ...}, or - for stdin
+  --json               one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 1 failed
+```
+
+### `yam surface window`
+
+```text
+yam surface window --session <id> --action <action> (--window <id> | --at x,y) [--to x,y] [--size WxH] [--json]
+
+Focus, move, resize, minimise, maximise, restore or close a window of an application the person has allowed. Each change is read back, and refused in words when it did not take.
+
+  --session <id>     the session
+  --action <action>  focus, move, resize, minimize, maximize, restore or close
+  --window <id>      the window, as the display snapshot names it
+  --at x,y           or the window at this point of the latest screenshot
+  --frame <id>       the screenshot the point is in
+  --to x,y           where to move it
+  --size WxH         the size to give it
+  --json             one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 1 failed
+```
+
+### `yam surface point`
+
+```text
+yam surface point --session <id> --at x,y [--frame <id>] [--json]
+
+Say which application, window and element are at a point of the latest screenshot, where the person lets the agent see that window.
+
+  --session <id>  the session
+  --at x,y        the point
+  --frame <id>    the screenshot the point is in
+  --json          one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 1 failed
+```
+
 ### `yam surface snapshot`
 
 ```text

@@ -756,6 +756,60 @@ function operationFor(
       };
     }
 
+    case "clipboard": {
+      /*
+       * The clipboard of a display session (design §14.1; CA-D06): read, or
+       * written from `--text` or `--input` ({"text": …}, a file or stdin, so
+       * text with quotes or newlines survives the shell).
+       */
+      const action = stringOption(args, "action");
+      if (action !== "read" && action !== "write") throw new Error("`yam surface clipboard` needs --action read or --action write.");
+      const fromFile = action === "write" && stringOption(args, "text") === undefined ? (inputFor(args) as { text?: unknown } | undefined)?.text : undefined;
+      const text = stringOption(args, "text") ?? (typeof fromFile === "string" ? fromFile : undefined);
+      if (action === "write" && text === undefined) throw new Error("`yam surface clipboard --action write` needs --text <text>, or --input <file.json> with {\"text\": …}.");
+      return {
+        operation: "clipboard",
+        args: defined({
+          session,
+          action,
+          text: action === "write" ? text : undefined,
+          idempotencyKey: stringOption(args, "idempotency-key"),
+          holder: stringOption(args, "holder") ?? CLI_HOLDER,
+          secrets: stringOptions(args, "secret").length === 0 ? undefined : stringOptions(args, "secret"),
+        }),
+      };
+    }
+
+    case "window": {
+      // One window of a display session, by its id or a point on it (design §14.1; CA-D06).
+      const action = stringOption(args, "action");
+      if (action === undefined) throw new Error("`yam surface window` needs --action focus, move, resize, minimize, maximize, restore or close.");
+      const at = pairOption(args, "at", ",");
+      const to = pairOption(args, "to", ",");
+      const size = pairOption(args, "size", "x");
+      return {
+        operation: "window",
+        args: defined({
+          session,
+          action,
+          window: stringOption(args, "window"),
+          at: at === undefined ? undefined : { x: at[0], y: at[1] },
+          frame: stringOption(args, "frame"),
+          to: to === undefined ? undefined : { x: to[0], y: to[1] },
+          size: size === undefined ? undefined : { width: size[0], height: size[1] },
+          idempotencyKey: stringOption(args, "idempotency-key"),
+          holder: stringOption(args, "holder") ?? CLI_HOLDER,
+        }),
+      };
+    }
+
+    case "point": {
+      // What is at a point of a screenshot (design §14.1, §15; CA-D06).
+      const at = pairOption(args, "at", ",");
+      if (at === undefined) throw new Error("`yam surface point` needs --at x,y: a point in the screenshot.");
+      return { operation: "point", args: defined({ session, at: { x: at[0], y: at[1] }, frame: stringOption(args, "frame") }) };
+    }
+
     default:
       throw new Error(`Unknown surface subcommand "${sub}".`);
   }
@@ -783,6 +837,18 @@ function launchFor(args: ParsedArgs): Record<string, unknown> | undefined {
   if (input === undefined) return undefined;
   const nested = input["launch"];
   return (nested === undefined ? input : nested) as Record<string, unknown>;
+}
+
+/** Two whole numbers from one flag — `--at 10,20`, `--size 800x600` — or nothing when the flag is absent. */
+function pairOption(args: ParsedArgs, name: string, separator: string): [number, number] | undefined {
+  const raw = stringOption(args, name);
+  if (raw === undefined) return undefined;
+  const parts = raw.split(separator).map((one) => one.trim());
+  const numbers = parts.map(Number);
+  if (parts.length !== 2 || parts.some((one) => one === "") || !numbers.every((one) => Number.isInteger(one))) {
+    throw new Error(`--${name} is two whole numbers, as ${separator === "x" ? "800x600" : "10,20"}; it was "${raw}".`);
+  }
+  return [numbers[0]!, numbers[1]!];
 }
 
 /** `--input <file>` or `--input -`, parsed; read here because the file is here. */

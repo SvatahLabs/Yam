@@ -77,6 +77,8 @@ describe("tools by profile (design §14.2; CA-K06)", () => {
     expect(names).toContain("access_status");
     expect(names).toContain("access_request");
     expect(names).not.toContain("surface_input");
+    // CA-D06: the clipboard, windows and what is at a point are the computer profile's too.
+    for (const tool of ["surface_clipboard", "surface_window", "surface_point"]) expect(names).not.toContain(tool);
     expect(names.filter((one) => one.startsWith("computer_"))).toEqual([]);
   }, 120_000);
 
@@ -98,6 +100,12 @@ describe("tools by profile (design §14.2; CA-K06)", () => {
       }
       expect(tool.description, tool.name).toBeTruthy();
     }
+    // CA-D06: the clipboard and windows change things; a point only looks.
+    const byName = new Map(tools.map((one) => [one.name, one]));
+    expect(byName.get("surface_clipboard")?.annotations).toMatchObject({ destructiveHint: true, readOnlyHint: false });
+    expect(byName.get("surface_window")?.annotations).toMatchObject({ readOnlyHint: false });
+    expect(byName.get("surface_point")?.annotations).toMatchObject({ readOnlyHint: true });
+    for (const tool of ["surface_clipboard", "surface_window", "surface_point"]) expect(byName.get(tool)?.description, tool).toBeTruthy();
     // The three that only look.
     expect(COMPUTER_TOOLS.filter((one) => one.readOnly).map((one) => one.name).sort()).toEqual(["computer_cursor_position", "computer_screenshot", "computer_zoom"]);
   }, 120_000);

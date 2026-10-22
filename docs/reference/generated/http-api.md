@@ -56,6 +56,9 @@ OpenAPI 3.1.0, service version 0.2.0. The document itself is `openApiDocument()`
 | `POST` | `/sessions/{session}/request` | Send an HTTP request on an HTTP surface (T15, SF-04) |
 | `POST` | `/sessions/{session}/screenshot` | Take a screenshot of the current surface (SF-11) |
 | `POST` | `/sessions/{session}/input` | Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch), or inside a web page (through the page's own mouse and keyboard) |
+| `POST` | `/sessions/{session}/clipboard` | Read the clipboard's text on a display session, or replace it and read it back (clipboard.read and clipboard.write, granted apart) |
+| `POST` | `/sessions/{session}/window` | Focus, move, resize, minimise, maximise, restore or close a window on a display session (window.manage on its application), read back |
+| `POST` | `/sessions/{session}/point` | Which application, window and element are at a point of a display session's screenshot (screen.view; only windows it shows are named) |
 | `GET` | `/sessions/{session}/screenshot.png` | A picture of the surface, as PNG bytes, for the desktop's preview |
 | `GET` | `/events` | The event stream (WebSocket) |
 | `GET` | `/events/sse` | The event stream (server-sent events) |

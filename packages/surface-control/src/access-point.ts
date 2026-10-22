@@ -23,7 +23,7 @@ import type { AgentSurface } from "@svatah/yam-surface";
 import type { BrokerOperation } from "./server.js";
 import { makeRequestId, refusedEnvelope } from "./envelope.js";
 import { DISPLAY_ADAPTER } from "./dispatcher.js";
-import { inputRequestSchema } from "@svatah/yam-schema";
+import { inputRequestSchema, windowRequestSchema } from "@svatah/yam-schema";
 import type { DisplayGuardSet, InputPlan } from "@svatah/yam-surface";
 import {
   NOT_SHARED_WINDOW,
@@ -129,7 +129,8 @@ export const STOPPED_MESSAGE = "Agents were stopped by a person. Nothing was don
 
 /** An agent's operations a stop refuses: everything that acts, as against looking (design §8; see progress). */
 function actsWhileStopped(operation: BrokerOperation, args: Record<string, unknown>): boolean {
-  return operation === "connect" || operation === "act" || operation === "request" || operation === "input" || (operation === "control" && args["action"] === "take");
+  // The clipboard and a window are acted on as input is (CA-D06): a stop refuses a read of the clipboard too, as it holds what a person copied.
+  return operation === "connect" || operation === "act" || operation === "request" || operation === "input" || operation === "clipboard" || operation === "window" || (operation === "control" && args["action"] === "take");
 }
 
 /**
@@ -721,6 +722,13 @@ export function previewOf(check: Check): string {
     case "input.pointer":
     case "input.keyboard":
       return `use ${check.target}`;
+    // The clipboard is the computer's, not a display's (CA-D06): its words name no display.
+    case "clipboard.read":
+      return "read what is on your clipboard";
+    case "clipboard.write":
+      return "replace what is on your clipboard";
+    case "window.manage":
+      return `move, resize, minimise or close windows of ${check.target}`;
     case "file.upload":
       return `put files from ${check.target} into a page`;
     case "project.run":
@@ -992,7 +1000,7 @@ function asDeny(decision: Decision): Extract<Decision, { effect: "deny" }> {
  */
 export function reachesTheDisplay(ctx: Pick<AccessPointContext, "sessions">, operation: BrokerOperation, args: Record<string, unknown>): boolean {
   if (operation === "connect") return args["display"] !== undefined || args["adapter"] === DISPLAY_ADAPTER;
-  if (operation === "input" || operation === "screenshot" || operation === "snapshot") {
+  if (operation === "input" || operation === "screenshot" || operation === "snapshot" || operation === "clipboard" || operation === "window" || operation === "point") {
     const session = sessionOf(args);
     return isDisplaySession(session === undefined ? undefined : ctx.sessions.get(session));
   }
@@ -1297,6 +1305,75 @@ async function admitDisplay(
     const admitted = { ...args, guard: await guardOf(ctx, connection, display, once) };
     return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
   }
+  if (operation === "point") {
+    // What is at a point is what a screenshot shows there (§14.1): `screen.view`, and the guard set's `view` decides what is named.
+    const answered = await decideAsking(ctx, connection, { permission: "screen.view", target: displayTarget(display), display }, operation, args);
+    if ("refused" in answered) return { refused: answered.refused };
+    const agent = ctx.principals.agentOf(connection);
+    const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
+    const admitted = { ...args, guard: await guardOf(ctx, connection, display, once) };
+    return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
+  }
+  if (operation === "clipboard") {
+    /*
+     * The clipboard (§14.1; CA-D06): `clipboard.read` to read it and
+     * `clipboard.write` to replace it, asked for and granted apart, and the
+     * Clipboard switch decides both (D12). The guard set carries what was
+     * allowed, as a batch's clipboard chords are carried.
+     */
+    const permission: Permission = args["action"] === "write" ? "clipboard.write" : "clipboard.read";
+    const answered = await decideAsking(ctx, connection, { permission, target: displayTarget(display), display }, operation, args);
+    if ("refused" in answered) return { refused: answered.refused };
+    const agent = ctx.principals.agentOf(connection);
+    const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
+    const guard = await guardOf(ctx, connection, display, { ...once, allowed: permission === "clipboard.read" ? { clipboardRead: true } : { clipboardWrite: true } });
+    const admitted = { ...args, guard };
+    return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
+  }
+  if (operation === "window") {
+    /*
+     * A window (§14.1; CC-11, CA-D06): resolved first to the application
+     * that owns it, then `window.manage` decided on that application as a
+     * batch's applications are — Yam's own and what is never driven refused
+     * whatever a grant says, a sensitive one only by a grant naming it — and
+     * the Windows switch decides it (D12). The guard set's `windows` is
+     * checked again where the change is sent.
+     */
+    const parsed = windowRequestSchema.safeParse({
+      action: args["action"],
+      ...(args["window"] === undefined ? {} : { window: args["window"] }),
+      ...(args["at"] === undefined ? {} : { at: args["at"] }),
+      ...(args["frame"] === undefined ? {} : { frame: args["frame"] }),
+      ...(args["to"] === undefined ? {} : { to: args["to"] }),
+      ...(args["size"] === undefined ? {} : { size: args["size"] }),
+    });
+    if (!parsed.success) {
+      return { refused: refusedEnvelope(makeRequestId(), session, "INVALID_ARGUMENT", "A window change is an action — focus, move, resize, minimize, maximize, restore or close — and the window, by its id or a point on it. Nothing was changed.") };
+    }
+    if (entry.surface.resolveWindow === undefined) {
+      return { refused: refusedEnvelope(makeRequestId(), session, "UNSUPPORTED_OPERATION", "Windows cannot be arranged in this session. Nothing was changed.") };
+    }
+    const plan = await entry.surface.resolveWindow(parsed.data);
+    if (plan.refused !== undefined) {
+      const { code, message, next, details } = plan.refused;
+      const known = ["INVALID_ARGUMENT", "STALE_REFERENCE"] as const;
+      const as = (known as readonly string[]).includes(code) ? (code as (typeof known)[number]) : "INVALID_ARGUMENT";
+      const envelope = refusedEnvelope(makeRequestId(), session, as, message, details) as { error: Record<string, unknown> } & Record<string, unknown>;
+      return { refused: { ...envelope, error: { ...envelope.error, ...(next === undefined ? {} : { next, retryable: true }) } } };
+    }
+    if (plan.application === undefined) {
+      return { refused: refusedEnvelope(makeRequestId(), session, "PERMISSION_REQUIRED", "Yam cannot tell which application that window belongs to, so it changed nothing.", { kind: "excluded" }) };
+    }
+    const yam = ctx.yam ?? new YamIdentity(ctx.stateDir);
+    if (plan.application.executable !== undefined && looksLikeYamApp(plan.application.executable)) yam.learn(plan.application.executable);
+    const [app] = judgeApplications({ display, applications: [plan.application], events: [] }, yam, (await ctx.launchedForSessions?.()) ?? [], ctx.platform);
+    const answered = await decideAsking(ctx, connection, applicationCheck("window.manage", app!, display), operation, args);
+    if ("refused" in answered) return { refused: answered.refused };
+    const agent = ctx.principals.agentOf(connection);
+    const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
+    const admitted = { ...args, guard: await guardOf(ctx, connection, display, once) };
+    return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
+  }
   // input: resolved first (§12.1), every check decided as one, asked about once.
   const parsed = inputRequestSchema.safeParse({
     ...(args["frame"] === undefined ? {} : { frame: args["frame"] }),
@@ -1404,7 +1481,7 @@ export async function admit(
    */
   const onTheApp = principal.kind === "person" && principal.channel === "app";
   const entry = session === undefined ? undefined : ctx.sessions.get(session);
-  if (stop?.global === true && !onTheApp && (operation === "act" || operation === "request" || operation === "input") && touchesTheDisplay(entry)) {
+  if (stop?.global === true && !onTheApp && (operation === "act" || operation === "request" || operation === "input" || operation === "clipboard" || operation === "window") && touchesTheDisplay(entry)) {
     return { refused: stoppedRefusal(session), ...stopAudit };
   }
   /*

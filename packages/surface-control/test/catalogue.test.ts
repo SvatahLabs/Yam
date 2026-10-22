@@ -12,12 +12,13 @@ import {
 } from "@svatah/yam-contract";
 
 describe("OPERATIONS catalogue", () => {
-  it("has exactly 15 operations", () => {
+  it("has exactly 18 operations", () => {
     // Eleven through wave 2; T15 adds `request` so an HTTP surface can be driven
     // at all, T16 adds `control` so a person and an agent can hand over, and T17
     // adds `events` so a session can be promoted into a proposal. Computer
-    // control adds `input` (CA-K01, design §12.1): 15.
-    expect(OPERATIONS).toHaveLength(15);
+    // control adds `input` (CA-K01, design §12.1), and `clipboard`, `window`
+    // and `point` (CA-D06, design §14.1): 18.
+    expect(OPERATIONS).toHaveLength(18);
   });
 
   it("every operation has unique name, subcommand, toolName, and service path", () => {

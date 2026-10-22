@@ -33,7 +33,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `DEFAULT_MAX_LONG_EDGE` | variable | `DEFAULT_MAX_LONG_EDGE = 1568` | The `computer` profile's defaults (design §11.2). |
 | `DEFAULT_MAX_PIXELS` | variable | `DEFAULT_MAX_PIXELS = 1_150_000` |  |
 | `DISPLAY_ADAPTER` | variable | `DISPLAY_ADAPTER = "display"` |  |
-| `DISPLAY_CAPABILITIES` | variable | `DISPLAY_CAPABILITIES: Capabilities ` | What a display session offers: pointing and keys, a screenshot, and which |
+| `DISPLAY_CAPABILITIES` | variable | `DISPLAY_CAPABILITIES: Capabilities ` | What a display session offers: pointing and keys, a screenshot, which |
 | `displayConfiguration` | function | `export function displayConfiguration(monitors: readonly Monitor[]): string` | The display configuration a frame belongs to (design §11.3): every |
 | `DisplayDriver` | interface | `export interface DisplayDriver extends FrameSource` |  |
 | `DisplayPoint` | interface | `export interface DisplayPoint` | A point in display units. |

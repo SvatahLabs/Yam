@@ -43,7 +43,7 @@ import { lintPlan, renderPlan } from "@svatah/yam-compiler";
 import { TrajectoryWriter } from "@svatah/yam-trajectory";
 
 import type { ElementDescription, ReadKind, Ref } from "@svatah/yam-schema";
-import { INPUT_EVENTS_MAX, SURFACE_ACTIONS, inputEventSchema } from "@svatah/yam-schema";
+import { CLIPBOARD_TEXT_MAX, INPUT_EVENTS_MAX, SURFACE_ACTIONS, WINDOW_ACTIONS, displayPointSchema, inputEventSchema } from "@svatah/yam-schema";
 import { registerComputerTools } from "./computer.js";
 import { formatDiagnostic } from "@svatah/yam-spec";
 import {
@@ -1783,6 +1783,91 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         rmSync(path, { force: true });
         return { ...answered, content: [...answered.content, { type: "image" as const, data: bytes.toString("base64"), mimeType: "image/png" }] };
       },
+    );
+    /*
+     * The P1 operations (design §14.1; CA-D06): the clipboard, a window and
+     * what is at a point, each decided by the broker as every call is —
+     * `clipboard.read` and `clipboard.write` apart, `window.manage` on the
+     * window's application, `screen.view` for a point.
+     */
+    server.registerTool(
+      "surface_clipboard",
+      {
+        title: "Read or replace the clipboard",
+        description:
+          "Read the text on the clipboard of a display session from surface_connect {display: \"primary\"}, or replace it and read it back. " +
+          "Reading and writing are allowed apart: the person may let you copy into the clipboard without letting you see what they copied. " +
+          "To paste what you wrote, press the paste keys with surface_input.",
+        annotations: { title: "Read or replace the clipboard", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+        inputSchema: {
+          session: z.string().min(1).describe("A display session from surface_connect"),
+          action: z.enum(["read", "write"]).describe("read the clipboard's text, or write text to it"),
+          text: z.string().max(CLIPBOARD_TEXT_MAX).optional().describe("A write: the text the clipboard is to hold"),
+          secrets: z.array(z.string().min(1)).optional().describe("Values that must never be echoed or recorded, such as a password"),
+          intent: OPTIONAL_INTENT,
+        },
+      },
+      async ({ session, action, text: written, secrets }) =>
+        text(
+          await call("clipboard", {
+            session,
+            action,
+            ...(written === undefined ? {} : { text: written }),
+            ...(secrets === undefined ? {} : { secrets }),
+            holder: holderName(),
+          }),
+        ),
+    );
+    server.registerTool(
+      "surface_window",
+      {
+        title: "Arrange a window",
+        description:
+          "Focus, move, resize, minimize, maximize, restore or close one window of a display session, named by the id the session's snapshot gives it " +
+          "or by a point on it in a screenshot (`at`, in the frame's pixels; `frame` names which, the latest by default). `to` (a move) and `size` " +
+          "(a resize) are in the same pixels. Yam reads the window back and says so when the change did not take: some windows cannot be resized, " +
+          "and some ask before they close.",
+        annotations: { title: "Arrange a window", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+        inputSchema: {
+          session: z.string().min(1).describe("A display session from surface_connect"),
+          action: z.enum(WINDOW_ACTIONS).describe("What to do to the window"),
+          window: z.string().min(1).max(64).optional().describe("The window's id, as the snapshot gives it"),
+          at: displayPointSchema.optional().describe("Or a point on the window in the screenshot"),
+          frame: z.string().min(1).optional().describe("The screenshot the points and sizes are in, by its frame id"),
+          to: z.object({ x: z.number().int(), y: z.number().int() }).optional().describe("A move: the window's new top-left"),
+          size: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }).optional().describe("A resize: the window's new size"),
+          intent: OPTIONAL_INTENT,
+        },
+      },
+      async ({ session, action, window, at, frame, to, size }) =>
+        text(
+          await call("window", {
+            session,
+            action,
+            ...(window === undefined ? {} : { window }),
+            ...(at === undefined ? {} : { at }),
+            ...(frame === undefined ? {} : { frame }),
+            ...(to === undefined ? {} : { to }),
+            ...(size === undefined ? {} : { size }),
+            holder: holderName(),
+          }),
+        ),
+    );
+    server.registerTool(
+      "surface_point",
+      {
+        title: "What is at a point",
+        description:
+          "Say which application, window and element are at a point of a display session's screenshot (`at`, in the frame's pixels; `frame` names which, " +
+          "the latest by default). A window you were not allowed to see answers shared: false and nothing else.",
+        annotations: { title: "What is at a point", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        inputSchema: {
+          session: z.string().min(1).describe("A display session from surface_connect"),
+          at: displayPointSchema.describe("The point in the screenshot"),
+          frame: z.string().min(1).optional().describe("The screenshot the point is in, by its frame id"),
+        },
+      },
+      async ({ session, at, frame }) => text(await call("point", { session, at, ...(frame === undefined ? {} : { frame }) })),
     );
     registerComputerTools(server, { call, text, holder: holderName });
   }

@@ -37,6 +37,9 @@ import {
   dispatchRead,
   dispatchScreenshot,
   dispatchInput,
+  dispatchClipboard,
+  dispatchWindow,
+  dispatchPoint,
   dispatchSessions,
   dispatchSnapshot,
   dispatchTargets,
@@ -108,7 +111,10 @@ export type BrokerOperation =
   | "events"
   | "request"
   | "screenshot"
-  | "input";
+  | "input"
+  | "clipboard"
+  | "window"
+  | "point";
 
 /**
  * The configuration a paired agent is given (PA-16, design §16.5): the server
@@ -272,6 +278,9 @@ const DISPATCH: Record<BrokerOperation, DispatchFn> = {
   request: (context, args) => dispatchRequest(context, args as never),
   screenshot: (context, args) => dispatchScreenshot(context, args as never),
   input: (context, args) => dispatchInput(context, args as never),
+  clipboard: (context, args) => dispatchClipboard(context, args as never),
+  window: (context, args) => dispatchWindow(context, args as never),
+  point: (context, args) => dispatchPoint(context, args as never),
 };
 
 /** Read a whole request body, refusing one that is implausibly large. */

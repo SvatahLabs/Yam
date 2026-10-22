@@ -34,6 +34,8 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `CLI_EXIT_CODES` | variable | `CLI_EXIT_CODES ` |  |
 | `CliFlag` | interface | `export interface CliFlag` |  |
 | `CLIPBOARD_CHORDS` | variable | `CLIPBOARD_CHORDS ` | Chords that read or write the clipboard (design §12.1): they need |
+| `clipboardInputSchema` | variable | `clipboardInputSchema = z.object(` | The clipboard of a display session (design §14.1; CC-10, CA-D06): read, or |
+| `clipboardOutputSchema` | variable | `clipboardOutputSchema = resultEnvelopeSchema.extend({ result: clipboardResultSchema })` |  |
 | `closeInputSchema` | variable | `closeInputSchema = z.object(` |  |
 | `closeOutputSchema` | variable | `closeOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `COMPUTER_TOOLS` | variable | `COMPUTER_TOOLS: readonly ComputerTool[] = [` |  |
@@ -99,6 +101,8 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `PERMISSIONS` | variable | `PERMISSIONS = [` |  |
 | `permissionSchema` | variable | `permissionSchema = z.enum(PERMISSION_NAMES as [Permission, ...Permission[]])` |  |
 | `PermissionScope` | typealias | `export type PermissionScope ` | What a permission's scope names. |
+| `pointInputSchema` | variable | `pointInputSchema = z.object(` | What is at a point of a display session's frame (design §14.1, §15; |
+| `pointOutputSchema` | variable | `pointOutputSchema = resultEnvelopeSchema.extend({ result: pointResultSchema })` |  |
 | `Principal` | typealias | `export type Principal = z.infer<typeof principalSchema>;` |  |
 | `principalSchema` | variable | `principalSchema = z.object(` | Who is asking (design §3.1). `id` is per connection and unguessable. |
 | `readInputSchema` | variable | `readInputSchema = z.object(` |  |
@@ -119,7 +123,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `snapshotOutputSchema` | variable | `snapshotOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `STOP_CHORD` | variable | `STOP_CHORD = "ctrl+alt+shift+Escape"` | The stop chord (design §8): every agent stops when a person presses it. The |
 | `SURFACE_CLI_SUBCOMMANDS` | variable | `SURFACE_CLI_SUBCOMMANDS = OPERATIONS.map((op) => op.cli.subcommand)` |  |
-| `SURFACE_TOOL_NAMES` | variable | `SURFACE_TOOL_NAMES = operationsInProfile("surface").map((op) => op.mcp.toolName)` | The `surface` profile's tools: what every MCP server lists. `surface_input` |
+| `SURFACE_TOOL_NAMES` | variable | `SURFACE_TOOL_NAMES = operationsInProfile("surface").map((op) => op.mcp.toolName)` | The `surface` profile's tools: what every MCP server lists. `surface_input`, |
 | `SWITCH_STATES` | variable | `SWITCH_STATES = ["off", "ask", "allowed"] as const` | A switch: *Off* is a deny no grant overrides; *Ask* is the grants and the defaults as they are; *Allowed* lets the programs you allow use it without asking. |
 | `SWITCH_WORDS` | variable | `SWITCH_WORDS: Readonly<Record<SwitchState, { readonly label: string; readonly sentence: string }>> ` | What each state means, in a person's words. |
 | `SwitchState` | typealias | `export type SwitchState = (typeof SWITCH_STATES)[number];` |  |
@@ -127,3 +131,5 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `targetsInputSchema` | variable | `targetsInputSchema = z.object(` |  |
 | `targetsOutputSchema` | variable | `targetsOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE ` | What `*` means in an application scope, said in full wherever `*` is offered |
+| `windowInputSchema` | variable | `windowInputSchema = z.object(` | A window of a display session (design §14.1; CC-11, CA-D06): focused, |
+| `windowOutputSchema` | variable | `windowOutputSchema = resultEnvelopeSchema.extend({ result: windowResultSchema })` |  |

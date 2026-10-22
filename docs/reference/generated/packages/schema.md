@@ -72,6 +72,11 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `checkResultSchema` | variable | `checkResultSchema = z` |  |
 | `CheckSubject` | typealias | `export type CheckSubject = z.infer<typeof checkSubjectSchema>;` |  |
 | `checkSubjectSchema` | variable | `checkSubjectSchema = z.enum(["ref", "page", "dialog"])` |  |
+| `CLIPBOARD_TEXT_MAX` | variable | `CLIPBOARD_TEXT_MAX = 100_000` | The most text one clipboard write carries, and one read answers (CA-D06). |
+| `ClipboardRequest` | typealias | `export type ClipboardRequest = z.infer<typeof clipboardRequestSchema>;` |  |
+| `clipboardRequestSchema` | variable | `clipboardRequestSchema = z.discriminatedUnion("action", [` | The clipboard of a display session (design §14.1; CC-10, CA-D06): its text |
+| `ClipboardResult` | typealias | `export type ClipboardResult = z.infer<typeof clipboardResultSchema>;` |  |
+| `clipboardResultSchema` | variable | `clipboardResultSchema = z` |  |
 | `COMPILER_TIERS` | variable | `COMPILER_TIERS = [0, 1, 2, 3] as const` |  |
 | `Config` | typealias | `export type Config = z.infer<typeof configSchema>;` |  |
 | `configSchema` | variable | `configSchema = z` |  |
@@ -151,6 +156,10 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `POINT_KEYS` | variable | `POINT_KEYS: ReadonlySet<string> = new Set([` | The keys whose value is a place when it is a pair of numbers. |
 | `PointerButton` | typealias | `export type PointerButton = z.infer<typeof pointerButtonSchema>;` |  |
 | `pointerButtonSchema` | variable | `pointerButtonSchema = z.enum(["left", "right", "middle"])` |  |
+| `PointRequest` | typealias | `export type PointRequest = z.infer<typeof pointRequestSchema>;` |  |
+| `pointRequestSchema` | variable | `pointRequestSchema = z.object({ at: displayPointSchema, frame: z.string().min(1).optional() }).strict()` | What is at a point of a frame (design §14.1, §15; CA-D06): the application, |
+| `PointResult` | typealias | `export type PointResult = z.infer<typeof pointResultSchema>;` |  |
+| `pointResultSchema` | variable | `pointResultSchema = z` |  |
 | `Predicate` | typealias | `export type Predicate = z.infer<typeof predicateSchema>;` |  |
 | `PREDICATE_KINDS` | variable | `PREDICATE_KINDS = [` | Every predicate kind, in LLD §3.2 order. |
 | `predicateSchema` | variable | `predicateSchema = z.union([` |  |
@@ -229,3 +238,12 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `valueRefSchema` | variable | `valueRefSchema: z.ZodType<ValueRef> = z.lazy(() =>` |  |
 | `WEB_CANDIDATE_KINDS` | variable | `WEB_CANDIDATE_KINDS = [` | Web candidate kinds. |
 | `WEBMCP_CANDIDATE_KIND` | variable | `WEBMCP_CANDIDATE_KIND = "webmcp" as const` | A tool the page declared through WebMCP; preferred over locators at replay (REQ-ADP-9). |
+| `WINDOW_ACTIONS` | variable | `WINDOW_ACTIONS = ["focus", "move", "resize", "minimize", "maximize", "restore", "close"] as const` | What may be done to a window (design §14.1; CC-11, CA-D06). |
+| `WindowAction` | typealias | `export type WindowAction = z.infer<typeof windowActionSchema>;` |  |
+| `windowActionSchema` | variable | `windowActionSchema = z.enum(WINDOW_ACTIONS)` |  |
+| `WindowRequest` | typealias | `export type WindowRequest = z.infer<typeof windowRequestSchema>;` |  |
+| `windowRequestSchema` | variable | `windowRequestSchema = z` | One window, changed and read back (CA-D06): named by its id as the display |
+| `WindowResult` | typealias | `export type WindowResult = z.infer<typeof windowResultSchema>;` |  |
+| `windowResultSchema` | variable | `windowResultSchema = z` |  |
+| `WindowState` | typealias | `export type WindowState = z.infer<typeof windowStateSchema>;` |  |
+| `windowStateSchema` | variable | `windowStateSchema = z.enum(["normal", "minimized", "maximized", "closed"])` |  |

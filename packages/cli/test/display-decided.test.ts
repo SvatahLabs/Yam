@@ -111,6 +111,39 @@ describe("the command line and the service, through the decision point (CA-K05)"
   });
 
   /*
+   * CA-D06: the clipboard, a window and what is at a point reach the broker
+   * from the command line, each on the session it names; on a session nobody
+   * opened that is "no such session", never "not available". A pair the
+   * person mistyped is refused before anything is sent.
+   */
+  it.each([
+    ["surface", "clipboard", "--session", "s_anything", "--action", "read", "--json"],
+    ["surface", "clipboard", "--session", "s_anything", "--action", "write", "--text", "hello", "--json"],
+    ["surface", "window", "--session", "s_anything", "--action", "move", "--window", "0x1", "--to", "10,20", "--json"],
+    ["surface", "window", "--session", "s_anything", "--action", "resize", "--at", "5,5", "--size", "800x600", "--json"],
+    ["surface", "point", "--session", "s_anything", "--at", "10,20", "--json"],
+  ])("reaches the broker: yam %s %s %s %s %s %s", (...args) => {
+    const { code, answer } = run(args, process.env);
+    expect(answer.status, JSON.stringify(answer)).toBe("failed");
+    expect(answer.error?.code).toBe("SESSION_NOT_FOUND");
+    expect(answer.error?.message).not.toMatch(NOT_YET);
+    expect(code).not.toBe(0);
+  });
+
+  it("refuses a size or a point that is not two whole numbers before asking the broker", () => {
+    const before = operations().length;
+    for (const args of [
+      ["surface", "window", "--session", "s_anything", "--action", "resize", "--window", "0x1", "--size", "800,600", "--json"],
+      ["surface", "point", "--session", "s_anything", "--at", "ten,20", "--json"],
+    ]) {
+      const ran = spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env: process.env, timeout: 60_000 });
+      expect(ran.status).not.toBe(0);
+      expect(`${ran.stdout}${ran.stderr}`).toMatch(/is two whole numbers/);
+    }
+    expect(operations().length).toBe(before);
+  });
+
+  /*
    * A grant that names scripts (design §3.5: an unattributed script reaches
    * the display only where one does), unattended for the display this broker
    * reaches and an hour, so no person view is needed: the connect is decided

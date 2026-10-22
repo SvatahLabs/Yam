@@ -468,6 +468,8 @@ export function guardFor(ctx: GuardContext): DisplayGuardSet {
     view: matcher("screen.view"),
     pointer: matcher("input.pointer"),
     keyboard: matcher("input.keyboard"),
+    // `window.manage` (CA-D06): whose windows the `window` operation may change.
+    windows: matcher("window.manage"),
     excluded: {
       ...ctx.yam.exclusions(ctx.except),
       names: [...never],

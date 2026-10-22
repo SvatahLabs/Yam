@@ -138,6 +138,9 @@ export function auditArgs(operation: string, args: Record<string, unknown>, opti
       ? { printable: true, length: 1, secret: secrets.length > 0, ...(options.typedText === true && secrets.length === 0 ? { text: pressed } : {}) }
       : scrub(pressed);
   }
+  // A clipboard write's text as typed text is kept, its length unless typed text is on; a window by its id (CA-D06).
+  if (operation === "clipboard" && typeof args["text"] === "string") out["typed"] = typed(args["text"]);
+  if (operation === "window" && typeof args["window"] === "string") out["window"] = scrub(args["window"]);
   if (operation === "connect" && typeof args["launch"] === "object" && args["launch"] !== null) {
     const launch = args["launch"] as { path?: unknown; args?: unknown };
     if (typeof launch.path === "string") out["program"] = scrub(launch.path);
