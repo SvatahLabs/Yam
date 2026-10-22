@@ -418,6 +418,12 @@ function RequestBody(props: { readonly request: AccessRequestRow; readonly idPre
           </div>
         </>
       )}
+      {/* What a sensitive application it would touch allows: Yam's warning, said once here, never as a line of what it would do (W3B-54). */}
+      {(request.risks ?? []).map((one, at) => (
+        <div key={at} className="sv-request-risk" data-risk={at}>
+          {one}
+        </div>
+      ))}
       {everything === undefined ? null : <div className="sv-request-risk">{everything}</div>}
     </>
   );

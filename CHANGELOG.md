@@ -504,6 +504,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   typing, what you copied for a paste, the reserved shortcuts for those. A
   request to see the whole screen says it sees everything on it, not "these
   windows" (W3B-103).
+- **A batch's risk is said once, as Yam's warning.** A batch that would
+  touch a terminal, a browser or another application Yam asks about by name
+  drew that application's risk as the first line of "It would", in the type
+  of what the agent would do, and then said it again in other words. A
+  request now carries its risks apart from its lines, and the app and the
+  cockpit say each once, as a warning (W3B-54).
 - **A request's list of asks ends on a whole line in the main window too.**
   At 200 % and at 1100×732 it ended through the middle of an ask, as the small
   window's did before; and in the small window, what you just allowed ended on

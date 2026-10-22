@@ -189,6 +189,8 @@ function requestRows(request: AccessRequestRow, width: number, why: string | und
   if (request.hidden !== undefined) rows.push(...wrap(request.hidden, width).map((text): OverlayRow => ({ text, kind: "warn" })));
   rows.push(...wrap(request.why, width).map((text): OverlayRow => ({ text, kind: "said" })));
   if (request.reason !== undefined) rows.push(...wrap(`in its own words: "${request.reason}"`, width).map((text): OverlayRow => ({ text, kind: "said" })));
+  // What a sensitive application it would touch allows: Yam's warning, said once here and never as a line of what it would do (W3B-54).
+  for (const risk of request.risks ?? []) rows.push(...wrap(risk, width).map((text): OverlayRow => ({ text, kind: "warn" })));
   const everything = everythingSentence(request);
   if (everything !== undefined) rows.push(...wrap(everything, width).map((text): OverlayRow => ({ text, kind: "warn" })));
   // While its agent is stopped, what an answer does then: last, above the keys that answer (design §8; W2U-12).

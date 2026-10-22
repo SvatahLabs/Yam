@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { actionsForScreen, applyAccessEvent, chipOf, fakeService, screenById, stillHeldSentence, wordsFindings, type AccessState, type FakeResponses } from "../src/index.js";
+import { actionsForScreen, applyAccessEvent, chipOf, everythingSentence, fakeService, screenById, stillHeldSentence, wordsFindings, type AccessState, type FakeResponses } from "../src/index.js";
 
 const FIXTURE = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "access-person.json"), "utf8"),
@@ -1525,6 +1525,36 @@ describe("why a batch's request matters (W3B-54)", () => {
       ["ar_paste", "It reads or pastes what you last copied."],
       ["ar_look", "It sees everything on your screen, every window on it."],
     ]);
+  });
+
+  /*
+   * And its risk drawn twice: the broker says a sensitive application's risk
+   * first, among the batch's lines, so every view drew it as the first "It
+   * would" line — the agent's content — and the everything sentence said it
+   * again. The request carries its risks apart from its lines, said once.
+   */
+  it("carries a sensitive application's risk apart from what it would do, and says it once", async () => {
+    const risk = "xterm runs commands as you: allowing it allows everything you can do.";
+    const browser = "Firefox can open local files and addresses, and a drop puts a file into a page.";
+    const state = await load({
+      status: {
+        ...FIXTURE.status,
+        requests: [
+          { ...pending, id: "ar_paste", asks: bundle("xterm"), preview: [risk, "press ctrl+v in xterm"] },
+          { ...pending, id: "ar_drop", asks: [...bundle("xterm"), ...bundle("Firefox")], preview: [risk, browser, "drag in xterm", "drag in Firefox"] },
+          { ...pending, id: "ar_type", asks: bundle("gedit"), preview: ["type into gedit: “holds your passwords.”"] },
+        ],
+      },
+      agents: FIXTURE.agents,
+      os: FIXTURE.os,
+    });
+    expect(state.requests.map((one) => [one.id, one.risks, one.would])).toEqual([
+      ["ar_paste", [risk], ["press ctrl+v in xterm"]],
+      ["ar_drop", [risk, browser], ["drag in xterm", "drag in Firefox"]],
+      ["ar_type", undefined, ["type into gedit: “holds your passwords.”"]],
+    ]);
+    // The terminal's risk says everything already; the everything sentence does not say it again.
+    expect(everythingSentence(state.requests[0]!)).toBeUndefined();
   });
 });
 

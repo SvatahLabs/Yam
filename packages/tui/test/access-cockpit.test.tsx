@@ -2307,3 +2307,32 @@ describe("C confirms the configuration of the row the cursor marks (W3B-107)", (
     expect(plain(one.frame())).not.toContain("cfg_");
   });
 });
+
+/*
+ * W3B-54's rest (the look checker, wave 3b's verification, L10): the broker
+ * says a sensitive application's risk first among a batch's lines, and the
+ * overlay drew it as the first "it would" line, then said the risk again in
+ * other words. The request carries its risks apart: said once, as a warning.
+ */
+describe("a batch's risk is said once, and not as what it would do (W3B-54)", () => {
+  it("draws the terminal's risk once, under no 'it would'", async () => {
+    const risk = "xterm runs commands as you: allowing it allows everything you can do.";
+    const paste = {
+      id: "ar_paste",
+      principal: "p_cursor",
+      batch: "sha256:5f1c",
+      asks: ["screen.view", "input.pointer", "input.keyboard"].map((permission) => ({ permission, scope: ["xterm"] })),
+      preview: [risk, "press ctrl+v in xterm"],
+      risk: "high",
+      status: "pending",
+      expiresAt: "2026-09-09T18:59:00.000Z",
+    };
+    const shown = await cockpit("session", { ...QUIET, requests: [paste] }, { columns: 120, rows: 40 });
+    await shown.press("\u000f");
+    const overlay = squash(overlayOf(shown.frame()).join("\n"));
+    expect(overlay.split(squash(risk)).length - 1, "the risk was drawn more than once").toBe(1);
+    expect(overlay).not.toContain(squash(`it would · ${risk}`));
+    expect(overlay).toContain(squash("it would · press ctrl+v in xterm"));
+    expect(overlay, "the everything sentence said the risk again").not.toContain(squash("A shell, a terminal or an interpreter runs anything you can"));
+  });
+});

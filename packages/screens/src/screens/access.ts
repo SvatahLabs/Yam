@@ -78,6 +78,13 @@ export interface AccessRequestRow {
    * every view says these lines whole, as part of what is read before Allow.
    */
   readonly would?: readonly string[];
+  /**
+   * For a batch that would touch an application Yam asks about by name — a
+   * terminal, a browser, a password manager — what that application allows,
+   * one sentence each: Yam's own warning, not a line of what the batch would
+   * do, so every view says it once, as a warning (design §7.1, §10.2; W3B-54).
+   */
+  readonly risks?: readonly string[];
   /** Why the riskiest ask matters, in the second person. */
   readonly why: string;
   readonly preview: readonly string[];
@@ -542,6 +549,34 @@ function doneBy(line: string): string | undefined {
   return undefined;
 }
 
+/**
+ * How the broker ends a sensitive application's risk, said before a batch's
+ * lines (surface-control's `RISK` in display-access.ts, design §7.1, §10.2):
+ * the application's name, then one of these.
+ */
+const RISK_ENDINGS = [
+  "runs commands as you: allowing it allows everything you can do.",
+  "runs programs and code as you: allowing it allows everything you can do.",
+  "can open local files and addresses, and a drop puts a file into a page.",
+  "holds your passwords.",
+  "changes how your computer is set up.",
+  "starts programs and searches your computer.",
+  "is one Yam asks about by name.",
+] as const;
+
+/**
+ * A batch's lines, its risks apart (W3B-54): the broker says each sensitive
+ * application's risk first, among the lines of what the batch would do, and
+ * every view drew it as the first "It would" line — the agent's content, in
+ * its type — and then said the risk again in other words. A risk is a line
+ * before the first of what the batch does, ending as the broker ends one.
+ */
+function risksApart(lines: readonly string[]): { readonly risks: readonly string[]; readonly would: readonly string[] } {
+  let at = 0;
+  while (at < lines.length && RISK_ENDINGS.some((ending) => lines[at]!.endsWith(` ${ending}`))) at += 1;
+  return { risks: lines.slice(0, at), would: lines.slice(at) };
+}
+
 /** Why the whole screen matters: everything on it, not "these windows" (W3B-103). */
 const WHOLE_SCREEN_WHY = "It sees everything on your screen, every window on it.";
 
@@ -579,7 +614,7 @@ function requestRow(
   const named = agentName(agent, labels);
   const whileStop = stopped(text(raw["principal"]), named.name, typeof raw["agent"] === "string" && raw["agent"] !== "" ? raw["agent"] : undefined);
   // A batch of input says what it would do; any other request's preview is its one ask again, said above.
-  const would = permissions.some((one) => one.startsWith("input.") || one.startsWith("clipboard.")) ? strings(raw["preview"]) : [];
+  const { risks, would } = permissions.some((one) => one.startsWith("input.") || one.startsWith("clipboard.")) ? risksApart(strings(raw["preview"])) : { risks: [], would: [] };
   return {
     id: text(raw["id"]),
     agent,
@@ -588,6 +623,7 @@ function requestRow(
     principal: text(raw["principal"]),
     said: saidAsks,
     ...(would.length === 0 ? {} : { would }),
+    ...(risks.length === 0 ? {} : { risks }),
     why: wholeScreen ? WHOLE_SCREEN_WHY : whyOf(riskiest),
     ...(raw["elsewhere"] === true ? { elsewhere: true } : {}),
     ...(typeof raw["broker"] === "string" && raw["broker"] !== "" ? { broker: raw["broker"] } : {}),
@@ -603,7 +639,7 @@ function requestRow(
     // By the call's hash the broker keeps on the request (W2U-11), never by what it asks for.
     allowOnce: typeof raw["batch"] === "string" && raw["batch"] !== "",
     ...(whileStop === undefined ? {} : { stopped: whileStop }),
-    ...(saidAsks.some((one) => hasHidden(one.scope)) || would.some(hasHidden) ? { hidden: HIDDEN_CHARACTERS } : {}),
+    ...(saidAsks.some((one) => hasHidden(one.scope)) || would.some(hasHidden) || risks.some(hasHidden) ? { hidden: HIDDEN_CHARACTERS } : {}),
   };
 }
 
@@ -1626,6 +1662,8 @@ export function chipOf(
  * own tools. Never written to imply otherwise.
  */
 export function everythingSentence(request: AccessRequestRow): string | undefined {
+  // A batch's own risk says it already, of the application by name: once is enough (W3B-54).
+  if (request.risks?.some((one) => one.endsWith("allowing it allows everything you can do.")) === true) return undefined;
   const asked = [...request.asks, ...request.preview].join(" ").toLowerCase();
   if (/\b(bash|zsh|sh|fish|pwsh|powershell|cmd|python3?|node|ruby|perl|osascript|terminal|iterm2?|konsole|gnome-terminal|xterm|alacritty|kitty|wezterm)\b/.test(asked)) {
     return "A shell, a terminal or an interpreter runs anything you can: allowing it allows everything you can do.";

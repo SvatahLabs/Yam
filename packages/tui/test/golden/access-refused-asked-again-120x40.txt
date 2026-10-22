@@ -13,16 +13,16 @@
 │                             │┃ The screen     Ask       See the windows ▓ ┃│               press shortcuts your      │
 │                             │┃                          on your screen. ▓ ┃│               computer keeps for        │
 │                             │┃ The pointer    Ask       Move and click  ▓ ┃│               itself                    │
-│                             │┃                          your pointer.   ▓ ┃│ it would      xterm runs commands as    │
-│                             │┃ The keyboard   Ask       Type, press     ▓ ┃│               you: allowing it allows   │
-│                             │┃                          keys, and press ▓ ┃│               everything you can do.    │
-│                             │┃                          the shortcuts   ▓ ┃│               press super in xterm      │
-│                             │┃                          your computer   ▓ ┃│               press keys your computer  │
-│                             │┃                          keeps for       ▓ ┃│               keeps for itself          │
-│                             │┃                          itself.         ▓ ┃│ why           high risk: It presses     │
-│                             │┃ The clipboard  Ask       Read what you   ▓ ┃│               shortcuts your computer   │
-│                             │┃                          copied, and     ░ ┃│               keeps for itself, such    │
-│                             │┃                          copy over it.   ░ ┃│               as opening a launcher.    │
+│                             │┃                          your pointer.   ▓ ┃│ it would      press super in xterm      │
+│                             │┃ The keyboard   Ask       Type, press     ▓ ┃│               press keys your computer  │
+│                             │┃                          keys, and press ▓ ┃│               keeps for itself          │
+│                             │┃                          the shortcuts   ▓ ┃│ why           high risk: It presses     │
+│                             │┃                          your computer   ▓ ┃│               shortcuts your computer   │
+│                             │┃                          keeps for       ▓ ┃│               keeps for itself, such    │
+│                             │┃                          itself.         ▓ ┃│               as opening a launcher.    │
+│                             │┃ The clipboard  Ask       Read what you   ▓ ┃│               xterm runs commands as    │
+│                             │┃                          copied, and     ░ ┃│               you: allowing it allows   │
+│                             │┃                          copy over it.   ░ ┃│               everything you can do.    │
 │                             │┃ Windows        Ask       Move, resize,   ░ ┃│ goes away     in 10 minutes             │
 │                             │┃                          minimise and    ░ ┃│                                         │
 │                             │┃                          close windows.  ░ ┃│                                         │

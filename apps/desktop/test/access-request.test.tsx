@@ -682,3 +682,33 @@ describe("Access that could not be checked keeps Stop on the chip (W2U-24)", () 
     expect(pressed).toEqual(["access.stop"]);
   });
 });
+
+/*
+ * W3B-54's rest (the look checker, wave 3b's verification, L10): the broker
+ * says a sensitive application's risk first among a batch's lines, and the
+ * panel drew it as the first "It would" line, in the agent's content's type,
+ * then said the risk again in other words. Drawn once now, as a warning.
+ */
+describe("a batch's risk, said once and not as what it would do (W3B-54)", () => {
+  it("draws the terminal's risk once, as a warning, outside It would", async () => {
+    const risk = "xterm runs commands as you: allowing it allows everything you can do.";
+    const you = { kind: "person", label: "You (Yam)", channel: "app" };
+    const request = {
+      id: "ar_paste",
+      principal: "p_cursor",
+      batch: "sha256:5f1c",
+      asks: ["screen.view", "input.pointer", "input.keyboard"].map((permission) => ({ permission, scope: ["xterm"] })),
+      preview: [risk, "press ctrl+v in xterm"],
+      risk: "high",
+      status: "pending",
+      expiresAt: "2026-12-09T18:59:00.000Z",
+    };
+    const state = await load({ status: { you, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [request] }, agents: { agents: [] }, os: { permissions: [] } });
+    const { container } = render(<RequestPanel state={state} onAction={() => undefined} />);
+    const text = container.textContent ?? "";
+    expect(text.split(risk).length - 1, "the risk was drawn more than once").toBe(1);
+    expect(container.querySelector("[id$='-would']")?.textContent ?? "").not.toContain(risk);
+    expect(container.querySelector("[data-risk='0']")?.textContent).toBe(risk);
+    expect(text, "the everything sentence said the risk again").not.toContain("A shell, a terminal or an interpreter runs anything you can");
+  });
+});
