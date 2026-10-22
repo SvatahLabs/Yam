@@ -26,6 +26,7 @@
  * accessibility tree exposes almost nothing to either.
  */
 import { app, nativeTheme, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, shell } from "electron";
+import { linkInArguments, requestOfLink } from "./links.js";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -772,6 +773,28 @@ Object.assign(process.env, testBuildBroker(app.getName(), app.getPath("userData"
   }
 }
 
+/*
+ * Yam's approval link (PA-18; CA-D08): an MCP client shows the person
+ * `yam://access/requests/<id>`, and opening it brings Yam forward, where Access
+ * shows the request and the person answers. It answers nothing itself. macOS
+ * hands the link over as `open-url`, before or after the app is ready; Linux
+ * starts the app with it as an argument. The packaged app declares the scheme
+ * (forge.config.ts); nothing here registers it at run time, so a test run
+ * leaves the system's handlers alone.
+ */
+let linkWaiting = false;
+const openLink = (link: string): void => {
+  const request = requestOfLink(link);
+  debug("app.link", { request: request ?? "ignored" });
+  if (request === undefined) return;
+  if (app.isReady()) showMainWindow();
+  else linkWaiting = true;
+};
+app.on("open-url", (event, link) => {
+  event.preventDefault();
+  openLink(link);
+});
+
 void app.whenReady().then(() => {
   debug = openDebugLog(app.getPath("userData"));
   debug("app.ready", {
@@ -791,6 +814,9 @@ void app.whenReady().then(() => {
   }
 
   createWindow();
+  const linked = linkInArguments(process.argv);
+  if (linked !== undefined) openLink(linked);
+  else if (linkWaiting) debug("app.link", { opened: "at start" });
 
   const project = process.env["YAM_APP_SMOKE"];
   if (project !== undefined && project !== "") {

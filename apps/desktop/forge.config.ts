@@ -258,6 +258,12 @@ const config: ForgeConfig = {
     name: productName,
     appBundleId: testBuild ? "com.svatah.yam.test" : "com.svatah.yam",
     /*
+     * Yam's approval link, `yam://access/requests/<id>` (PA-18; CA-D08), in
+     * Info.plist's URL types, so macOS hands it to the installed app. Not the
+     * test build's: two apps claiming one scheme, and the system picks.
+     */
+    ...(testBuild ? {} : { protocols: [{ name: productName, schemes: ["yam"] }] }),
+    /*
      * The app's own icon (TV-A08, TV-20).
      *
      * There was none, so every packaged build shipped Electron's default — the
@@ -379,6 +385,8 @@ const config: ForgeConfig = {
           productName,
           bin: productName,
           icon: `${appIcon}.png`,
+          // The same link on Linux (CA-D08): the desktop entry handles the scheme.
+          ...(testBuild ? {} : { mimeType: ["x-scheme-handler/yam"] }),
         },
       },
       ["linux"],
