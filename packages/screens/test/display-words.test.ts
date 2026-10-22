@@ -24,4 +24,11 @@ describe("the whole screen, in words (CA-K01)", () => {
     expect(missing).not.toMatch(/version|libXRes|X Resource/);
     expect(notReadyWords({ ...row, reason: "There is no display to reach here: DISPLAY is not set." }, "darwin")).toBe("Not on this kind of computer.");
   });
+
+  it("on macOS, says the app holds it, or which permission it needs, in a person's words (CA-D02)", () => {
+    const mac = { adapter: "display", registered: true, platform: ["linux", "darwin"] };
+    const terminal = notReadyWords({ ...mac, reason: "macOS holds Terminal to the permissions below, not Yam: its permissions would let every program it starts point, type and see the screen, so Yam refuses computer control here." }, "darwin");
+    expect(terminal).toBe("Only from the Yam app: open it, and use the whole screen from there.");
+    expect(notReadyWords({ ...mac, reason: "Yam does not have Screen Recording, so Yam cannot take a screenshot here." }, "darwin")).toBe("Needs the Yam app to have Accessibility and Screen Recording: yam surface doctor says which.");
+  });
 });

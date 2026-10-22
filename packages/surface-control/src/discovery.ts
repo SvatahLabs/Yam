@@ -51,8 +51,8 @@ const ADAPTER_PLATFORMS: Record<string, string[]> = {
   http: ["darwin", "linux", "win32"],
   process: ["darwin", "linux"],
   atspi: ["linux"],
-  // Linux X11 first (wave 3a); macOS and Windows drivers are wave 4 (CA-D01–CA-D03).
-  display: ["linux"],
+  // Linux X11 (wave 3a) and macOS (CA-D02); Windows waits for CA-D03.
+  display: ["linux", "darwin"],
 };
 
 const ADAPTER_KINDS: Record<string, "browser" | "http" | "native" | "process" | "display"> = {
@@ -81,9 +81,10 @@ const ADAPTER_PREREQUISITES: Record<string, string[]> = {
   ],
   process: ["expect(1), or a python3 with its pty module"],
   display: [
-    "an X11 display",
-    "the X server's XTEST and X Resource extensions, and libXRes",
-    "python3 with ctypes in a system location",
+    "Linux: an X11 display",
+    "Linux: the X server's XTEST and X Resource extensions, and libXRes",
+    "Linux: python3 with ctypes in a system location",
+    "macOS: the Yam app holding Accessibility and Screen Recording (System Settings > Privacy & Security)",
   ],
   http: [],
 };

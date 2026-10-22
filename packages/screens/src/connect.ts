@@ -130,10 +130,14 @@ export function notReadyWords(row: { readonly adapter: string; readonly register
      * The whole screen (CA-K05): on a computer Yam has no driver for, it says
      * so; on Linux, what is missing is the X server's or this computer's —
      * readiness rows name extensions and libraries, which are not a person's
-     * words — so the line says where to see which.
+     * words — so the line says where to see which. On macOS (CA-D02) it is
+     * the program macOS holds to the permissions, or one of them.
      */
     case "display":
-      return /this kind of computer/i.test(row.reason ?? "") ? "Not on this kind of computer yet." : "Needs something this computer does not have yet: yam surface doctor says what.";
+      if (/this kind of computer/i.test(row.reason ?? "")) return "Not on this kind of computer yet.";
+      if (/macOS holds .* not Yam/i.test(row.reason ?? "")) return "Only from the Yam app: open it, and use the whole screen from there.";
+      if (/Accessibility|Screen Recording/i.test(row.reason ?? "")) return "Needs the Yam app to have Accessibility and Screen Recording: yam surface doctor says which.";
+      return "Needs something this computer does not have yet: yam surface doctor says what.";
     default:
       return "Needs something this computer does not have yet.";
   }
