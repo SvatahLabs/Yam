@@ -268,12 +268,31 @@ function boundsOf(w) {
   var x = Math.floor(Number(b.X || 0)), y = Math.floor(Number(b.Y || 0));
   return { x: x, y: y, width: Math.ceil(Number(b.X || 0) + Number(b.Width || 0)) - x, height: Math.ceil(Number(b.Y || 0) + Number(b.Height || 0)) - y };
 }
+/*
+ * Yam's own mark on the screen while an agent drives it (CA-D05): a window over
+ * the whole display that asks to be kept out of captures (sharing state none).
+ * Listed, it would be Yam's, masked, and black out the frame it is kept out
+ * of. Only the Yam app this helper answers to, by pid: another program's
+ * window that asks the same is listed, and masked, as any other.
+ */
+var MARK_OWNER = { known: false, pid: null };
+function markOwner() {
+  if (!MARK_OWNER.known) {
+    var them = responsible();
+    MARK_OWNER.pid = them !== null && /\/(?:Yam|Yam[-_ ]Test)\.app\//i.test(them.executable || '') ? them.pid : null;
+    MARK_OWNER.known = true;
+  }
+  return MARK_OWNER.pid;
+}
+function isYamsMark(w) {
+  return Number(w.kCGWindowSharingState) === 0 && markOwner() !== null && Number(w.kCGWindowOwnerPID) === markOwner();
+}
 function table(withTitles) {
   var rows = [];
   cgList().forEach(function (w) {
     var alpha = Number(w.kCGWindowAlpha === undefined ? 1 : w.kCGWindowAlpha);
     var box = boundsOf(w);
-    if (alpha <= 0 || box.width <= 0 || box.height <= 0) return;
+    if (alpha <= 0 || box.width <= 0 || box.height <= 0 || isYamsMark(w)) return;
     var layer = Number(w.kCGWindowLayer || 0);
     var row = { id: String(Number(w.kCGWindowNumber)), owner: identity(Number(w.kCGWindowOwnerPID)), bounds: box, overrideRedirect: layer !== 0, opaque: alpha >= 1, visible: true, layer: layer };
     if (withTitles && w.kCGWindowName) row.title = String(w.kCGWindowName);
