@@ -307,6 +307,12 @@ describe("what the audit never keeps (design §9)", () => {
  * one a key, not the length of the key's name, which says which key it was.
  */
 describe("an input batch's keys in the audit (PA-13)", () => {
+  it("keeps a key under Option as its length, by every name the display takes for Option: `opt` too", () => {
+    for (const keys of ["opt+s", "Opt+e", "option+s"]) {
+      const events = inputAuditEvents({ events: [{ type: "key", keys }], secrets: ["\u00df"] }, [{ index: 0, status: "succeeded", application: "TextEdit" }]);
+      expect(events[0]?.["keys"], keys).toEqual({ printable: true, length: 1, secret: true });
+    }
+  });
   it("keeps keysyms that type a character as their length, one a key, declared or not", () => {
     const outcomes = [0, 1, 2, 3, 4].map((index) => ({ index, status: "succeeded", application: "gedit" }));
     for (const secrets of [undefined, ["4821!"]]) {

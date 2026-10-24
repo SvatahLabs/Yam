@@ -193,9 +193,10 @@ const TYPING_KEYSYM =
  * Modifiers under which a key still types a character: Shift, and Alt, Option
  * or AltGr, which type a layout's second set — by every name the display
  * driver reads them by: `Shift_L`, `Alt_R`, `Meta_L` (an Alt there) and Caps
- * Lock (W3B-39's second re-check: `Shift_L+p` typed P and was kept by name).
+ * Lock (W3B-39's second re-check: `Shift_L+p` typed P and was kept by name),
+ * and `opt`, which the display takes for Option as it takes `option`.
  */
-const TYPING_MODIFIER = /^(?:shift|alt|option|altgr|altgraph|shift_[lr]|alt_[lr]|meta_[lr]|caps_lock|capslock)$/i;
+const TYPING_MODIFIER = /^(?:shift|alt|option|opt|altgr|altgraph|shift_[lr]|alt_[lr]|meta_[lr]|caps_lock|capslock)$/i;
 
 /** What a withheld secret reads as. */
 const WITHHELD = "[secret]";

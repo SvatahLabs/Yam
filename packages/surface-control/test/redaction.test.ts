@@ -199,6 +199,20 @@ describe("a secret pressed key by key by its X keysym names (PA-13)", () => {
       expect(withholdSecrets({ key }, { secrets: ["p@ss-4821!"] })?.["key"], key).toBe(key);
     }
   });
+
+  /*
+   * The display takes `opt` for Option (Alt_L), as it takes `option` and `alt`,
+   * and Option with a letter types a character on macOS (ß, é, ©): `opt+s`
+   * was kept by name, in the audit and the session's steps, declared or not.
+   */
+  it("withholds a key under Option by every name the display takes for it, `opt` as `option`", () => {
+    for (const key of ["opt+s", "Opt+e", "OPT+3", "shift+opt+k", "opt+shift+k", "option+s"]) {
+      expect(withholdSecrets({ key }, { secrets: ["p@ss-4821!"] })?.["key"], key).toBe("[REDACTED]");
+    }
+    for (const key of ["ctrl+opt+t", "cmd+opt+Escape", "opt+Return"]) {
+      expect(withholdSecrets({ key }, { secrets: ["p@ss-4821!"] })?.["key"], key).toBe(key);
+    }
+  });
 });
 
 /*
