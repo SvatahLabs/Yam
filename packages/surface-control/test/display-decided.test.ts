@@ -375,6 +375,7 @@ describe("what a display call needs, and nothing reaches the display without it 
     const response = await openAccessEvents(me(), stop.signal, "watch");
     expect(response.status).toBe(200);
     const kinds: string[] = [];
+    const events: Array<{ kind: string; agent?: string; paired?: boolean }> = [];
     const reader = response.body!.getReader();
     const decoder = new TextDecoder();
     let buffered = "";
@@ -386,7 +387,10 @@ describe("what a display call needs, and nothing reaches the display without it 
         for (let end = buffered.indexOf("\n\n"); end >= 0; end = buffered.indexOf("\n\n")) {
           const data = buffered.slice(0, end).split("\n").find((line) => line.startsWith("data: "));
           buffered = buffered.slice(end + 2);
-          if (data !== undefined) kinds.push((JSON.parse(data.slice(6)) as { kind: string }).kind);
+          if (data === undefined) continue;
+          const event = JSON.parse(data.slice(6)) as { kind: string; agent?: string; paired?: boolean };
+          kinds.push(event.kind);
+          events.push(event);
         }
       }
     })();
@@ -402,6 +406,8 @@ describe("what a display call needs, and nothing reaches the display without it 
       await settle();
       const input = kinds.filter((kind) => kind.startsWith("input."));
       expect(input).toEqual(["input.starting", "input.dispatched"]);
+      // Whether the agent was paired travels with it: the mark on the screen says so from these (W4-21).
+      for (const event of events.filter((one) => one.kind.startsWith("input."))) expect(event, event.kind).toMatchObject({ agent: expect.any(String), paired: false });
       await revokeAll();
       kinds.length = 0;
       const refused = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;

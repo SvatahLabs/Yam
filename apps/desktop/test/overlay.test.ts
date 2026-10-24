@@ -20,6 +20,21 @@ describe("the mark on the screen (CA-D05)", () => {
     expect(overlayAgent({ kind: "screenshot.taken", by: "Claude" })).toBeUndefined();
   });
 
+  /*
+   * The name a client gives itself is any name: one nobody paired calling
+   * itself "Claude Code" or "Yam" had the always-on-top mark say so, unmarked,
+   * where the chip, Access and `yam access watch` say "(not paired)" (W4-21).
+   */
+  it("marks an agent nobody paired, as the chip does, and names a person's own input as theirs", () => {
+    expect(overlayAgent({ kind: "input.starting", by: "Claude Code (MCP) · ~/proj", agent: "a_1" })).toBe("Claude Code (not paired)");
+    expect(overlayAgent({ kind: "input.dispatched", by: "Yam (MCP) · ~/proj", agent: "a_2", paired: false })).toBe("Yam (not paired)");
+    expect(overlayAgent({ kind: "input.starting", by: "Claude Code (MCP) · ~/proj", agent: "a_3", paired: true })).toBe("Claude Code");
+    expect(overlayAgent({ kind: "input.starting", by: "an agent (MCP) · ~/proj", agent: "a_4" })).toBe("An agent (not paired)");
+    expect(overlayAgent({ kind: "input.starting", by: "You (Yam)" })).toBe("You");
+    expect(overlayWords("You")).toMatch(/^You are using this screen\. .+ stops it\.$/);
+    expect(overlayWords("Claude Code (not paired)")).toMatch(/^Claude Code \(not paired\) is using this screen\. /);
+  });
+
   it("says who and how to stop it in plain words", () => {
     const words = overlayWords("Claude");
     expect(words).toMatch(/^Claude is using this screen\. .+ stops it\.$/);

@@ -537,7 +537,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    */
   const stillHeld = new Map<string, { keys: readonly string[]; buttons: readonly string[]; at: string }>();
   /** The last batch of input that reached the screen: a view loaded within ten seconds of it draws "controlling" (§16.2). */
-  let lastInput: { session: string; by: string; agent?: string; applications: readonly string[]; at: string } | undefined;
+  let lastInput: { session: string; by: string; agent?: string; paired?: boolean; applications: readonly string[]; at: string } | undefined;
   context.display = {
     stateDir,
     onStillHeld: (session, held) => {
@@ -2191,6 +2191,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
          * waiting for it — its outcome is then unknown, and said so.
          */
         const owner = principals.agentOf(connection)?.id;
+        /*
+         * Whether the agent was paired goes with its input, as with its requests:
+         * the mark on the screen named a client nobody paired by the name it gave
+         * itself, unmarked (W4-21).
+         */
+        const ownedBy = owner === undefined ? {} : { agent: owner, paired: principals.agentOf(connection)?.paired !== undefined };
         if (owner !== undefined) running.set(owner, (running.get(owner) ?? new Set()).add(call));
         /*
          * A caller that goes away mid-call cancels it (design §8): a batch
@@ -2233,7 +2239,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           views.broadcast("input.starting", {
             session: String(args["session"]),
             by: connection.principal.label,
-            ...(owner === undefined ? {} : { agent: owner }),
+            ...ownedBy,
             at: new Date((options.now ?? Date.now)()).toISOString(),
           });
         }
@@ -2291,7 +2297,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
             lastInput = {
               session: String(args["session"]),
               by: connection.principal.label,
-              ...(owner === undefined ? {} : { agent: owner }),
+              ...ownedBy,
               applications: [...new Set(outcomes.filter((one) => one.status === "succeeded" && one.application !== undefined).map((one) => one.application!))],
               at: new Date((options.now ?? Date.now)()).toISOString(),
             };

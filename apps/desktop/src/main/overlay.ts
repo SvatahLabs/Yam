@@ -81,17 +81,23 @@ export async function compositorRuns(env: NodeJS.ProcessEnv = process.env, ask: 
 /**
  * The agent a batch of input comes from, by the name it is shown by: from the
  * event the broker sends before it runs, so the mark is up as it starts, and
- * the one after it, which keeps it up.
+ * the one after it, which keeps it up. An agent nobody paired is marked so, as
+ * on the chip, in Access and in `yam access watch`: the name is the one it
+ * gave itself, which may be any name (W4-21). A person's own input, "You
+ * (terminal)" or "You (Yam)", is "You".
  */
 export function overlayAgent(event: { readonly kind: string; readonly [key: string]: unknown }): string | undefined {
   if (event.kind !== "input.starting" && event.kind !== "input.dispatched") return undefined;
   const label = typeof event["by"] === "string" && event["by"] !== "" ? event["by"] : "An agent";
-  return (label.split(" · ")[0] ?? label).replace(/\s*\((MCP|mcp)\)$/, "").trim() || "An agent";
+  const name = (label.split(" · ")[0] ?? label).replace(/\s*\((MCP|mcp)\)$/, "").trim();
+  if (event["agent"] === undefined && /^You \(/.test(name)) return "You";
+  const shown = name === "" || name === "an agent" ? "An agent" : name;
+  return event["agent"] !== undefined && event["paired"] !== true ? `${shown} (not paired)` : shown;
 }
 
 /** What the mark says. */
 export function overlayWords(agent: string): string {
-  return `${agent} is using this screen. ${STOP_CHORD_SHOWN} stops it.`;
+  return `${agent} ${agent === "You" ? "are" : "is"} using this screen. ${STOP_CHORD_SHOWN} stops it.`;
 }
 
 const escape = (text: string): string => text.replace(/[&<>"']/g, (one) => `&#${String(one.charCodeAt(0))};`);
