@@ -155,4 +155,23 @@ describe("a batch's words, with what an agent wrote in it (W3B-38)", () => {
     expect(said).toContain("pressed ctrl+]0;PWNED[2K in gedit[1A");
     expect(said).toContain("typed “one⏎two31m”");
   });
+
+  /*
+   * The batches were drawn, and the rest was not (wave 4's verification,
+   * re-checking W3B-38): a grant's scope is what an agent asked for, and the
+   * log's "refused until" line names an agent by its label, and both reached
+   * the terminal with their escapes (W4-28).
+   */
+  it("prints no control character in a grant's scope, an agent's label or the log's refusal line", () => {
+    const ESC = "\u001b]0;PWNED\u0007\u001b[2K";
+    const controls = (said: string): string[] => [...said].filter((one) => one !== "\n" && /\p{Cc}/u.test(one));
+    const grants = accessSentence("grants", 200, { grants: [{ id: "g_1", principal: "p_x", permission: "window.manage", scope: [`gedit${ESC}`], effect: "allow", lifetime: { kind: "once" }, origin: "approval" }] });
+    expect(controls(grants)).toEqual([]);
+    expect(grants).toContain("window.manage gedit]0;PWNED[2K");
+    const log = accessSentence("log", 200, { entries: [{ kind: "operation", principal: { label: `agent ${ESC} (MCP)` }, detail: { event: "audit.limited", writer: "w", until: "t" } }] });
+    expect(controls(log)).toEqual([]);
+    expect(log).toContain("Yam refused agent ]0;PWNED[2K (MCP) until t");
+    const agents = accessSentence("agents", 200, { agents: [{ id: "a_1", label: `agent ${ESC} (MCP)`, connected: true, transport: "stdio", verified: false }] });
+    expect(controls(agents)).toEqual([]);
+  });
 });

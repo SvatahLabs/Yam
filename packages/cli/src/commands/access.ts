@@ -295,7 +295,7 @@ export function accessSentence(name: string, status: number, body: unknown): str
             ]),
         ...entries
           .filter((one) => one.detail?.["event"] === "audit.limited")
-          .map((one) => `Yam refused ${one.principal?.label ?? String(one.detail?.["writer"])} until ${String(one.detail?.["until"])}: it did more than the log keeps a record of.`),
+          .map((one) => drawn(`Yam refused ${one.principal?.label ?? String(one.detail?.["writer"])} until ${String(one.detail?.["until"])}: it did more than the log keeps a record of.`)),
       ];
       const head =
         answer["verified"] === undefined
@@ -311,8 +311,9 @@ export function accessSentence(name: string, status: number, body: unknown): str
       if (grants.length === 0) return "No agent may do anything beyond the defaults. yam access grant allows one.";
       // What a configuration's flags allow, held as *ask* until a person confirms it (D10; W3B-55, L17).
       const held = (one: (typeof grants)[number]): boolean => one.origin === "launch" && one.effect === "ask" && one.reason !== undefined;
+      // A scope is what an agent asked for, drawn and not obeyed (W4-28).
       return grants
-        .map((one) => `${one.id}  ${one.principal}  ${one.effect} ${one.permission} ${one.scope.join(",")}  ${one.lifetime.kind === "until" ? `until ${one.lifetime.until ?? ""}` : one.lifetime.kind}  (${one.origin})${held(one) ? ` — asked about until a person confirms this agent's configuration: yam access agents names it, yam access confirm <configuration> confirms it.` : ""}`)
+        .map((one) => drawn(`${one.id}  ${one.principal}  ${one.effect} ${one.permission} ${one.scope.join(",")}  ${one.lifetime.kind === "until" ? `until ${one.lifetime.until ?? ""}` : one.lifetime.kind}  (${one.origin})${held(one) ? ` — asked about until a person confirms this agent's configuration: yam access agents names it, yam access confirm <configuration> confirms it.` : ""}`))
         .join("\n");
     }
     case "grant":
@@ -323,7 +324,7 @@ export function accessSentence(name: string, status: number, body: unknown): str
       const agents = (answer["agents"] ?? []) as Array<{ id: string; label: string; connected: boolean; transport: string; verified: boolean; configuration?: string }>;
       if (agents.length === 0) return "No agent is connected. Connect one from Yam, or start an MCP server.";
       return agents
-        .map((one) => `${one.id}  ${one.label}  ${one.transport}  ${one.connected ? "connected" : "gone"}  ${one.verified ? "verified" : "unverified"}${one.configuration === undefined ? "" : `  ${one.configuration}`}`)
+        .map((one) => drawn(`${one.id}  ${one.label}  ${one.transport}  ${one.connected ? "connected" : "gone"}  ${one.verified ? "verified" : "unverified"}${one.configuration === undefined ? "" : `  ${one.configuration}`}`))
         .join("\n");
     }
     case "share":
