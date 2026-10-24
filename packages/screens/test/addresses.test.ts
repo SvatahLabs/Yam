@@ -132,6 +132,21 @@ describe("an address's password and tokens are never drawn (W2U-54)", () => {
     expect(details).toContain(kept.map((one) => `${one}=v`).join("&"));
   });
 
+  /*
+   * And in the plural, or a secret word numbered on its own (wave 4's
+   * verification, re-checking W3B-27): `tokens`, `api_keys`, `passwords`,
+   * `secrets`, `accesstokens` and `pin2` matched no word and no ending, and
+   * were kept (W4-26).
+   */
+  it("a secret word in the plural, or numbered on its own, still names a secret", () => {
+    const keys = ["tokens", "api_keys", "passwords", "secrets", "accesstokens", "pin2", "apiKeys", "privatekeys", "authtokens2"];
+    const kept = ["keywords", "authors", "postcodes", "monkeys", "hotkeys", "passports", "bypasses", "spins", "pages2", "items"];
+    const url = `http://127.0.0.1:59999/callback?${[...keys.map((one, at) => `${one}=PLURAL_${String(at)}_X`), ...kept.map((one) => `${one}=v`)].join("&")}`;
+    const details = failureWords(`page.goto: net::ERR_CONNECTION_REFUSED at ${url}`).details;
+    expect(keys.filter((_, at) => details.includes(`PLURAL_${String(at)}_X`)), "kept, though each names a secret").toEqual([]);
+    expect(details).toContain(kept.map((one) => `${one}=v`).join("&"));
+  });
+
   it("a session's problem and its last action show the broker's words without them", () => {
     const problem = problemFor("CONNECT_FAILED", REFUSED) ?? problemFor("TIMEOUT", REFUSED);
     expect(problem?.message).not.toMatch(SECRET);

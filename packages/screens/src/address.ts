@@ -84,10 +84,12 @@ const SECRET_WORDS: ReadonlySet<string> = new Set([
  * subscription key, which the first list missed (W3B-27's re-check). And
  * each numbered — `apikey2`, `pwd2`, `authtoken1` were kept — a second
  * factor's recovery, backup or unlock code, a private or HMAC key, and a
- * user's or a card's PIN (its second re-check).
+ * user's or a card's PIN (its second re-check). And each in the plural, and
+ * a secret word numbered on its own: `tokens`, `api_keys`, `accesstokens`,
+ * `pin2` were kept (W4-26).
  */
 const SECRET_ENDINGS =
-  /(?:token|secret|password|passwd|passphrase|signature|credentials?|sessionid|sessid|pwd|otp|(?:api|private|priv|hmac|secret|access|auth|session|signing|master|client|encryption|license|app|account|shared|subscription)key|(?:auth|oauth|verification|reset|mfa|otp|pass|access|sms|security|recovery|backup|twofactor|tfa|2fa|unlock)code|(?:db|user|admin|root|login)pass|(?:user|login|card|sim)pin|(?:url|hmac|request|req)sig)\d*$/;
+  /(?:token|secret|password|passwd|passphrase|signature|credentials?|sessionid|sessid|pwd|otp|(?:api|private|priv|hmac|secret|access|auth|session|signing|master|client|encryption|license|app|account|shared|subscription)key|(?:auth|oauth|verification|reset|mfa|otp|pass|access|sms|security|recovery|backup|twofactor|tfa|2fa|unlock)code|(?:db|user|admin|root|login)pass|(?:user|login|card|sim)pin|(?:url|hmac|request|req)sig)s?\d*$/;
 
 /** Whether a query or fragment key names a secret, by its words. */
 export function secretKey(name: string): boolean {
@@ -102,7 +104,7 @@ export function secretKey(name: string): boolean {
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter((one) => one !== "");
-  return words.some((one) => SECRET_WORDS.has(one) || SECRET_ENDINGS.test(one)) || SECRET_WORDS.has(words.join(""));
+  return words.some((one) => SECRET_WORDS.has(one) || SECRET_WORDS.has(one.replace(/s?\d*$/, "")) || SECRET_ENDINGS.test(one)) || SECRET_WORDS.has(words.join(""));
 }
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
