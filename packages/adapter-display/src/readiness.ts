@@ -6,10 +6,10 @@
  * On Linux X11 the rows are the X server's own answers, asked by the helper
  * (CA-K04): the display, XTEST, the X Resource extension and python3. On
  * macOS they are the helper's (CA-D02): the permissions, the program macOS
- * holds to them, Secure Event Input. Windows is a later wave (CA-D03), and
- * says so in a person's words. In this version the adapter is not available anywhere —
- * no one may open a display session (CA-K01) — and the rows still say what
- * this computer has.
+ * holds to them, Secure Event Input. Windows has no driver until CA-D03, and
+ * its rows say so in a person's words. A display session opens as a person's
+ * grants allow (CA-K05); the rows say what this computer has, whether or not
+ * one is open.
  */
 import { platform as hostPlatform } from "node:os";
 import type { AdapterProbeAnswer } from "@svatah/yam-surface";

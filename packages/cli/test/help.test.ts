@@ -93,7 +93,13 @@ describe("per-command help (REQ-CLI-4)", () => {
       return named && !/in this version|no one may open|no adapter has it/i.test(row) ? [] : [`docs/agent-surface.md ${capability}:${row}`];
     });
     const STALE = /in this version|later wave|no one (?:may|can) open/i;
-    const comments = ["packages/contract/src/catalogue.ts", "packages/cli/src/adapters.ts", "packages/cli/src/commands/surface-control.ts"].flatMap((file) =>
+    const comments = [
+      "packages/contract/src/catalogue.ts",
+      "packages/cli/src/adapters.ts",
+      "packages/cli/src/commands/surface-control.ts",
+      "packages/adapter-display/src/readiness.ts",
+      "packages/adapter-display/src/words.ts",
+    ].flatMap((file) =>
       readFileSync(join(ROOT, file), "utf8").split("\n").flatMap((line, at) => (STALE.test(line) ? [`${file}:${String(at + 1)}: ${line.trim()}`] : [])),
     );
     expect([...rows, ...comments]).toEqual([]);
