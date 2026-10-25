@@ -729,6 +729,8 @@ export function previewOf(check: Check): string {
     case "app.drive":
     case "input.pointer":
     case "input.keyboard":
+      // The whole screen by its words, never its key (the wave 4 verification).
+      if (check.target.startsWith("display:")) return `use ${screenWords(check.target)}`;
       return `use ${check.target}`;
     // The clipboard is the computer's, not a display's (CA-D06): its words name no display.
     case "clipboard.read":
@@ -738,6 +740,7 @@ export function previewOf(check: Check): string {
     case "window.manage":
       // One the agent may not see, as it reads its own request (W4-24).
       if (check.target === NOT_SHARED_WINDOW) return `move, resize, minimise or close ${NOT_SHARED_WINDOW}`;
+      if (check.target.startsWith("display:")) return `move, resize, minimise or close windows on ${screenWords(check.target)}`;
       return `move, resize, minimise or close windows of ${check.target}`;
     case "file.upload":
       return `put files from ${check.target} into a page`;
@@ -747,9 +750,21 @@ export function previewOf(check: Check): string {
       return `change the flows of ${check.target}`;
     default: {
       const sentence = permissionByName(check.permission)?.sentence ?? check.permission;
-      return `${sentence.charAt(0).toLowerCase()}${sentence.slice(1).replace(/\.$/, "")}: ${check.target}`;
+      const said = `${sentence.charAt(0).toLowerCase()}${sentence.slice(1).replace(/\.$/, "")}`;
+      // The person's own screen goes without saying; another is named, never keyed (the wave 4 verification).
+      if (check.target.startsWith("display:")) {
+        const screen = screenWords(check.target);
+        return screen === "your screen" ? said : `${said}, on ${screen}`;
+      }
+      return `${said}: ${check.target}`;
     }
   }
+}
+
+/** A display target in a person's words: "your screen", or "the screen named :98". */
+function screenWords(target: string): string {
+  const id = target.trim().slice("display:".length);
+  return id === "primary" || id === "" ? "your screen" : `the screen named ${id}`;
 }
 
 /**

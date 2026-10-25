@@ -17,7 +17,7 @@
 │ it would · read what is on your clipboard                                    │
 │          · move, resize, minimise or close windows of TextEdit               │
 │          · press shortcuts your operating system keeps for itself, such as   │
-│            opening a launcher: display:primary                               │
+│            opening a launcher                                                │
 │ It types and presses keys in these apps.                                     │
 │ o once  t until it disconnects  A always  n deny  v view  esc                │
 └──────────────────────────────────────────────────────────────────────────────┘
