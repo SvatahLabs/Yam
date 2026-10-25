@@ -29,7 +29,7 @@ import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { X11Driver } from "../../src/drivers/x11.js";
+import { X11Driver, releaseLeftPressed } from "../../src/drivers/x11.js";
 import type { DriverEvent } from "../../src/driver.js";
 import { serverPressed, x11Here, xEnv } from "./bench.js";
 
@@ -404,6 +404,69 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
         expect(serverPressed(display), "nothing is left down").toEqual({ keys: [], buttons: [] });
       }, 60_000);
     }
+
+    it("its helper hung (SIGSTOP): the replacement lets go of each in the order it went down, no drop", async () => {
+      await sleep(500);
+      await clearSeen();
+      raw.clear();
+      const driver = new X11Driver({ display, stateDir: newState() });
+      let hung: number | undefined;
+      try {
+        await driver.start();
+        const running = driver.run({ events: later(), guard: GUARD });
+        await waitFor("the drag over the drop zone", async () => (await seen()).some((one) => one.type === "dragenter"));
+        await sleep(600);
+        hung = driver.pid!;
+        process.kill(hung, "SIGSTOP");
+        const outcomes = await running;
+        expect(outcomes.some((one) => one.status === "failed"), JSON.stringify(outcomes)).toBe(true);
+      } finally {
+        try {
+          if (hung !== undefined) process.kill(hung, "SIGCONT");
+        } catch {
+          // Ended by the watchdog, as it should be.
+        }
+        await driver.close();
+      }
+      await sleep(300);
+      const got = await seen();
+      note(`drop middle after hung\tpage ${JSON.stringify(got)}; pointer ${JSON.stringify(pointerNow())} (origin ${JSON.stringify(src)}, drop zone ${JSON.stringify(dst)}); raw ${JSON.stringify(raw.events)}; load ${load()}`);
+      expect(got.some((one) => one.type === "dragenter"), "the drag reached the drop zone before its helper hung").toBe(true);
+      expect(got.filter((one) => one.type === "drop"), "no HTML5 drop").toEqual([]);
+      const ended = got.find((one) => one.type === "dragend");
+      expect(ended === undefined || (Math.abs(ended.x - src.x) <= 2 && Math.abs(ended.y - src.y) <= 2), `the drag ended at its origin ${JSON.stringify(src)}, not at ${JSON.stringify(ended)}`).toBe(true);
+      expect(serverPressed(display), "nothing is left down").toEqual({ keys: [], buttons: [] });
+    }, 60_000);
+
+    it("its helper and owner killed together: what the helper noted is let go of in the order it went down, no drop", async () => {
+      await sleep(500);
+      await clearSeen();
+      raw.clear();
+      const state = newState();
+      const owner = spawn(process.execPath, [join(HERE, "owner.mjs"), "--display", display, "--state", state, "--events", JSON.stringify(later())], { env: xEnv(display), stdio: ["ignore", "pipe", "inherit"] });
+      let helper: number | undefined;
+      try {
+        const lines = createInterface({ input: owner.stdout! });
+        helper = await new Promise<number>((done) => lines.once("line", (line) => done((JSON.parse(line) as { helper: number }).helper)));
+        await waitFor("the drag over the drop zone", async () => (await seen()).some((one) => one.type === "dragenter"));
+        await sleep(600);
+        process.kill(helper, "SIGKILL");
+        owner.kill("SIGKILL");
+        await sleep(100);
+        const released = await releaseLeftPressed({ stateDir: state, display });
+        expect(released.flatMap((one) => one.names), JSON.stringify(released)).toEqual(expect.arrayContaining(["button 1", "button 2"]));
+      } finally {
+        owner.kill("SIGKILL");
+      }
+      await sleep(300);
+      const got = await seen();
+      note(`drop middle after both killed\tpage ${JSON.stringify(got)}; pointer ${JSON.stringify(pointerNow())} (origin ${JSON.stringify(src)}, drop zone ${JSON.stringify(dst)}); raw ${JSON.stringify(raw.events)}; load ${load()}`);
+      expect(got.some((one) => one.type === "dragenter"), "the drag reached the drop zone before its helper died").toBe(true);
+      expect(got.filter((one) => one.type === "drop"), "no HTML5 drop").toEqual([]);
+      const ended = got.find((one) => one.type === "dragend");
+      expect(ended === undefined || (Math.abs(ended.x - src.x) <= 2 && Math.abs(ended.y - src.y) <= 2), `the drag ended at its origin ${JSON.stringify(src)}, not at ${JSON.stringify(ended)}`).toBe(true);
+      expect(serverPressed(display), "nothing is left down").toEqual({ keys: [], buttons: [] });
+    }, 60_000);
   });
 
   /*

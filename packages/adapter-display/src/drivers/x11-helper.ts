@@ -235,7 +235,9 @@ def release_noted():
         if left.get("display") != display_name:
             continue
         origins = dict((str(one.get("button")), one.get("origin")) for one in (left.get("drags") or []) if isinstance(one, dict))
-        for b in reversed(left.get("buttons") or []):
+        # In the order each went down, as a stopped drag lets go (W3B-68): the last pressed first let a button pressed on
+        # the drop zone go there while the first's drag was under way, a drop.
+        for b in left.get("buttons") or []:
             back_to(origins.get(str(b)))
             xtst.XTestFakeButtonEvent(dpy, int(b), 0, 0)
         for kc in reversed(left.get("keys") or []):
@@ -266,7 +268,9 @@ if CONFIG.get("releaseOnly") is not None and xtst is not None:
     # A replacement, started only to let go of what a hung or dead helper held (design §8).
     held = CONFIG["releaseOnly"]
     origins = held.get("origins") or {}
-    for b in reversed(held.get("buttons") or []):
+    # In the order each went down, as a stopped drag lets go (W3B-68): the last pressed first let a button pressed on the
+    # drop zone go there while the first's drag was under way, and Chromium dropped (found by wave 4's verification).
+    for b in held.get("buttons") or []:
         back_to(origins.get(str(b)))
         xtst.XTestFakeButtonEvent(dpy, int(b), 0, 0)
     for kc in reversed(held.get("keys") or []):
@@ -1558,7 +1562,8 @@ def note_pressed():
                 pass
             return
         os.makedirs(os.path.dirname(note), mode=0o700, exist_ok=True)
-        keys, buttons = sorted(set(PRESSED_KEYS)), sorted(set(PRESSED_BUTTONS))
+        # The buttons in the order they went down, for whoever lets go for this helper to keep it (W3B-68).
+        keys, buttons = sorted(set(PRESSED_KEYS)), list(dict.fromkeys(PRESSED_BUTTONS))
         body = {"pid": os.getpid(), "start": MY_START, "display": display_name, "keys": keys, "buttons": buttons,
                 "names": [key_name(kc) for kc in keys] + ["button %d" % b for b in buttons],
                 # Where each button went down, so whoever lets go for this helper does it there (W3B-68's residual).
