@@ -502,7 +502,7 @@ function Discovery(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
               <span className="sv-kind-name">The whole screen</span>
               <Pill tone="pass" label="for agents" />
               <span className="sv-muted">
-                An agent you connect with the computer profile can see and use it, application by application, as you allow it on Access.
+                Turn on “It may ask to use this computer” under Connect an agent, then allow each application on Access.
               </span>
             </li>
           ) : null}

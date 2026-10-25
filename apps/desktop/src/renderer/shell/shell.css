@@ -1639,6 +1639,26 @@ body {
   align-items: center;
   gap: 4px 12px;
 }
+/*
+ * Where the pane is narrow, what each kind says goes under its name and pill,
+ * across the pane (W4-143): beside a 12rem name and its pill, the whole
+ * screen's sentence had 112 px at 1100×760 and took eight lines, its first
+ * cut at the scroll edge in the macOS guest.
+ */
+.sv-kind-list {
+  container-type: inline-size;
+}
+@container (width < 640px) {
+  .sv-kind-list li {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .sv-kind-list li > .sv-muted {
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+}
 .sv-kind-name {
   font-weight: 500;
 }
