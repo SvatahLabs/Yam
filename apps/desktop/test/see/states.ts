@@ -1065,6 +1065,8 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "small-batch-macos", kind: "request", screen: "small", responses: project({ access: wave4("batchMacos") }), small: true },
   { name: "small-macos-paused", kind: "one", screen: "small", responses: project({ access: wave4("macPaused") }), small: true, shows: ['#access-chip[data-chip="paused"]'] },
   { name: "small-macos-held", kind: "error", screen: "small", responses: project({ access: wave4("macStillHeld") }), small: true, shows: ['#access-chip[data-chip="held"]'] },
+  /* Three asks under a held notice on X11 (W4-22): the chip took the asks' room, and the box was 73 px, under four lines. */
+  { name: "small-asks-wave-4-held", kind: "request", screen: "small", responses: project({ access: wave4("asksWave4Held") }), small: true },
   /* Before any project: the window when the service did not open. */
   {
     name: "welcome-failed",

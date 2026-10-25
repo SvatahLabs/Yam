@@ -1206,8 +1206,11 @@
  * which who asks filled, and at 380×300 and 380×254 not one ask was in sight
  * while Allow waited for them to be read. Why Allow waits is one line here,
  * and the window's own line gives way while a request waits, so this fits.
+ * Four lines are six ems at the stylesheet's line height of 1.5 (W4-22): five
+ * and a half ems let the box end a line short where a long app name wrapped
+ * under three asks and a held key's chip, 73 px at 380×254.
  */
-.sv-small .sv-request-panel > .sv-request-body { min-height: 5.5em; }
+.sv-small .sv-request-panel > .sv-request-body { min-height: 6em; }
 /*
  * While more of what is asked is below, a shade along the box's foot says so:
  * the window draws no scroll bar until it is scrolled, and a line half under
