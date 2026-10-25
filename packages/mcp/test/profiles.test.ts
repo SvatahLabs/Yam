@@ -163,8 +163,9 @@ describe("tools by profile (design §14.2; CA-K06)", () => {
    */
   it("says on every tool that clicks that the desktop may pass the click on a moment later, to the window under the point then (W3B-59)", async () => {
     const tools = (await (await overStdio(["--profile", "computer"])).listTools()).tools;
-    const clicking = [...COMPUTER_TOOLS.filter((one) => one.maps === "input.click" || one.maps === "input.drag").map((one) => one.name), "surface_input"];
-    expect(clicking).toHaveLength(7);
+    // And the press that holds the button across calls (input.down, wave 4): openbox passes it on as it does a click (the wave 4 verification).
+    const clicking = [...COMPUTER_TOOLS.filter((one) => one.maps === "input.click" || one.maps === "input.drag" || one.maps === "input.down").map((one) => one.name), "surface_input"];
+    expect(clicking).toHaveLength(8);
     for (const name of clicking) {
       expect(tools.find((one) => one.name === name)?.description ?? "", name).toMatch(/a moment later, to whatever window is under the point then/);
     }
