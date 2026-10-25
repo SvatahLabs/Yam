@@ -50,8 +50,10 @@ function surface(kind: "display" | "native"): AgentSurface {
         { pid: 300, start: "t300", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["300@t300"] },
         // GNOME's terminal at the far right: its process name, as /proc/<pid>/comm gives it, is cut to 15 characters.
         { pid: 301, start: "t301", executable: "/usr/libexec/gnome-terminal-server", name: "gnome-terminal-", ancestors: ["301@t301"] },
+        // And at the very edge a terminal started as Debian's `x-terminal-emulator`: its process is named for the link it was started by, cut to 15 characters.
+        { pid: 302, start: "t302", executable: "/usr/bin/xterm", name: "x-terminal-emul", ancestors: ["302@t302"] },
       ],
-      events: [{ index: 0, type: "click", pointer: ((x) => (x < 640 ? 0 : x < 1100 ? 1 : 2))(request.events[0]?.at?.x ?? 0), needs: [] }],
+      events: [{ index: 0, type: "click", pointer: ((x) => (x < 640 ? 0 : x < 1100 ? 1 : x < 1250 ? 2 : 3))(request.events[0]?.at?.x ?? 0), needs: [] }],
     }),
     input: async () => {
       reached.push("input");
@@ -82,6 +84,8 @@ const TREE = [
   proc(90, 1, { executable: "/usr/bin/an-agent-host", session: 90, ...off }),
   proc(100, 90, { session: 90, ...off }),
   proc(101, 90, { session: 90, ...off }),
+  // Another server beside it, for a nested server's case once 101 has asked as often as a minute allows.
+  proc(104, 90, { session: 90, ...off }),
 ];
 const byPid = new Map(TREE.map((one) => [one.pid, one]));
 const table: ProcessTable = { verifies: true, read: async (pid) => byPid.get(pid), ownsConnection: async (pid) => byPid.has(pid) };
@@ -289,6 +293,46 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
     for (const [executable, name] of shipped) expect(linuxApplication({ executable, name }).category, name).toBe("terminals");
     const star = { grants: ["input.keyboard=*"] };
     expect(capPolicy({ grants: shipped.map(([, name]) => `input.keyboard=${name}`) }, star).grants).toEqual([]);
+  });
+
+  /*
+   * And by the names Debian's alternatives give them (the wave 4
+   * verification's re-check of W3B-35, rx11): a terminal started as
+   * `x-terminal-emulator` — openbox's menu, i3's `i3-sensible-terminal`, and
+   * every terminal whose package links the alternative to its executable —
+   * has a process named `x-terminal-emul`, and a browser started as
+   * `x-www-browser` one named so. Neither name was in the sensitive set, so a
+   * parent's `*` handed on a nested server's grant naming it, and the grant
+   * named the terminal: live on X11, xterm by that link answered to it.
+   */
+  it("knows a terminal and a browser by the names Debian's alternatives start them by, and a parent's '*' hands neither on", () => {
+    for (const name of ["x-terminal-emul", "x-terminal-emulator"]) expect(linuxApplication({ executable: "/usr/bin/zutty", name }).category, name).toBe("terminals");
+    for (const name of ["x-www-browser", "gnome-www-brows"]) expect(linuxApplication({ executable: "/usr/lib/an-unlisted-browser", name }).category, name).toBe("browsers");
+    const star = { grants: ["input.pointer=*", "input.keyboard=*", "screen.view=*"] };
+    const nested = ["input.pointer=x-terminal-emul", "input.keyboard=x-terminal-emulator", "screen.view=x-www-browser", "input.pointer=gnome-www-browser", "input.pointer=gnome-www-brows", "input.pointer=gedit"];
+    expect(capPolicy({ grants: nested }, star).grants).toEqual(["input.pointer=gedit"]);
+  });
+
+  it("refuses a nested server's click on a terminal named by the alternative it was started by, under its parent's confirmed '*'", async () => {
+    const star = { grants: ["input.pointer=*", "input.keyboard=*", "screen.view=*"] };
+    const watch = new AbortController();
+    holdView(await openAccessEvents(person(), watch.signal, "watch"));
+    try {
+      const parent = agent(star);
+      const id = (((await accessBroker(parent, "GET", "/access")).body as { you: { id: string } }).you.id);
+      await accessBroker(person(), "POST", "/access/confirmations", { configuration: await configurationOf(id) });
+      const nested = agent({ grants: ["input.pointer=x-terminal-emul", "screen.view=*"] }, 104);
+      const opened = (await callBroker(nested, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reached.length = 0;
+      const clicked = (await callBroker(nested, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 1260, y: 100 } }] })) as Answer;
+      expect(clicked.status, JSON.stringify(clicked)).not.toBe("succeeded");
+      expect(reached).not.toContain("input");
+      await goodbyeBroker(nested);
+      await goodbyeBroker(parent);
+    } finally {
+      watch.abort();
+    }
   });
 
   it("refuses a nested server's click on GNOME Terminal named by its process's cut name, under its parent's confirmed '*'", async () => {

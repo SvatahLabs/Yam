@@ -330,6 +330,13 @@ export const LINUX_APPLICATIONS: readonly LinuxApplication[] = [
   { name: "Hyper", executables: ["hyper"], category: "terminals" },
   { name: "Rio", executables: ["rio"], category: "terminals" },
   { name: "Contour", executables: ["contour"], category: "terminals" },
+  /*
+   * Whatever terminal Debian's alternative names (openbox's menu and i3's
+   * `i3-sensible-terminal` start it): a process started by a link is named
+   * for the link, cut to 15 characters, whatever its executable (the wave 4
+   * verification's re-check of W3B-35).
+   */
+  { name: "x-terminal-emulator", executables: ["x-terminal-emulator", "x-terminal-emul"], category: "terminals" },
   // Programs that run code: editors with terminals, IDEs, file managers that open programs.
   { name: "Visual Studio Code", executables: ["code", "code-oss", "codium", "vscodium"], category: "runs code" },
   { name: "Cursor", executables: ["cursor"], category: "runs code" },
@@ -345,6 +352,8 @@ export const LINUX_APPLICATIONS: readonly LinuxApplication[] = [
   { name: "Chrome", executables: ["chrome", "google-chrome", "google-chrome-stable"], category: "browsers" },
   { name: "Chromium", executables: ["chromium", "chromium-browser", "headless_shell", "chrome-headless-shell"], category: "browsers" },
   { name: "Firefox", executables: ["firefox", "firefox-esr", "firefox-bin"], category: "browsers" },
+  // And whatever browser Debian's alternatives name, by the name its process gets from the link (the same re-check).
+  { name: "x-www-browser", executables: ["x-www-browser", "gnome-www-browser", "gnome-www-brows"], category: "browsers" },
   { name: "Edge", executables: ["msedge", "microsoft-edge", "microsoft-edge-stable"], category: "browsers" },
   { name: "Brave", executables: ["brave", "brave-browser"], category: "browsers" },
   { name: "Epiphany", executables: ["epiphany", "epiphany-browser"], category: "browsers" },
