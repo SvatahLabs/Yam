@@ -37,7 +37,7 @@ import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection }
 import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
 import { linkInArguments, requestOfLink } from "./links.js";
-import { compositorRuns, markBounds, markShower, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, overlayHow, overlayWords } from "./overlay.js";
+import { compositorRuns, markBounds, markShower, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, overlayHow, overlayWords, type OverlayHow } from "./overlay.js";
 import {
   STOP_CHORD,
   callService,
@@ -381,11 +381,21 @@ function openSmallWindow(): void {
 let overlay: BrowserWindow | undefined;
 let overlayTimer: ReturnType<typeof setTimeout> | undefined;
 let overlayShow: ((words: string, shown: () => void) => void) | undefined;
+/*
+ * Whether the mark can be shown here, as last asked (W4-53): said to the
+ * window beside its preferences, as the notification state is, so Access
+ * says why there is none. `overlayHow` had the words and nothing showed them.
+ */
+let markKnown: OverlayHow | undefined;
+const markHere = async (): Promise<OverlayHow> => {
+  markKnown = overlayHow(process.platform, process.platform === "linux" ? await compositorRuns() : false);
+  return markKnown;
+};
 function markScreen(agent: string): void {
   const up = overlay !== undefined && !overlay.isDestroyed() && overlay.isVisible();
-  const compositing = process.platform === "linux" && !up ? compositorRuns() : Promise.resolve(true);
-  void compositing.then((runs) => {
-    if (overlayHow(process.platform, runs).shown) drawMark(agent);
+  const how = up ? Promise.resolve<OverlayHow>({ shown: true }) : markHere();
+  void how.then((one) => {
+    if (one.shown) drawMark(agent);
   });
 }
 function drawMark(agent: string): void {
@@ -736,7 +746,13 @@ ipcMain.handle("app:pickFile", async (_event, kind: unknown) => {
 ipcMain.handle("app:preferences", (_event, next: unknown) => {
   if (next !== undefined && next !== null) {
     // The notification state is the system's, never the window's to set (W2-36).
-    const { notifications: _ignored, notificationReason: _alsoIgnored, linked: _linkIgnored, ...chosen } = next as Partial<Preferences> & { notifications?: unknown; notificationReason?: unknown; linked?: unknown };
+    const { notifications: _ignored, notificationReason: _alsoIgnored, linked: _linkIgnored, mark: _markIgnored, markReason: _markReasonIgnored, ...chosen } = next as Partial<Preferences> & {
+      notifications?: unknown;
+      notificationReason?: unknown;
+      linked?: unknown;
+      mark?: unknown;
+      markReason?: unknown;
+    };
     preferences = { ...preferences, ...chosen };
     writePreferences(preferencesPath(app.getPath("userData")), preferences);
     applyTheme();
@@ -755,6 +771,8 @@ ipcMain.handle("app:preferences", (_event, next: unknown) => {
     ...(notifications.reason === undefined ? {} : { notificationReason: notifications.reason }),
     // Read-only too: the request the last approval link named (W4-63).
     ...(linked === undefined ? {} : { linked }),
+    // And whether the mark on the screen can be shown here, and why not (W4-53).
+    ...(markKnown === undefined ? {} : markKnown.shown ? { mark: "on" } : { mark: "off", markReason: markKnown.why }),
   };
 });
 
@@ -879,6 +897,8 @@ void app.whenReady().then(() => {
   }
 
   createWindow();
+  // Whether the mark can be shown here, known before an agent first works (W4-53).
+  void markHere().catch(() => undefined);
   const linkedAtStart = linkInArguments(process.argv);
   if (linkedAtStart !== undefined) openLink(linkedAtStart);
   else if (linked !== undefined) debug("app.link", { opened: "at start" });

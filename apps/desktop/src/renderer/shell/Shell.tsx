@@ -204,6 +204,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
   const [paletteOpen, setPaletteOpen] = useState(false);
   /* Whether a request's notification reaches the person, as the main process last heard from the system (W2-36). */
   const [notifying, setNotifying] = useState<"on" | "off" | "unknown" | undefined>(undefined);
+  // Why Yam shows no mark on the screen here, as the main process says it (W4-53).
+  const [noMark, setNoMark] = useState<string | undefined>(undefined);
   /** An action waiting on something it declared it `needs` (TV-06). */
   const [asking, setAsking] = useState<
     { action: string; field: string; label: string; placeholder?: string } | undefined
@@ -258,7 +260,9 @@ export function Shell(props: ShellProps): React.JSX.Element {
     void bridge()
       .preferences()
       .then((preferences) => {
-        if (current) setNotifying(preferences.notifications);
+        if (!current) return;
+        setNotifying(preferences.notifications);
+        setNoMark(preferences.mark === "off" ? (preferences.markReason ?? "") : undefined);
       })
       .catch(() => undefined);
     return () => {
@@ -921,7 +925,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         return <ImportInspector state={state as ImportState} {...shared} />;
       case "access":
         if (checking()) return <AccessCheckingInspector />;
-        return <AccessInspector state={state as AccessState} {...shared} requestRef={inspectorRequestRef} {...(notifying === undefined ? {} : { notifications: notifying })} />;
+        return <AccessInspector state={state as AccessState} {...shared} requestRef={inspectorRequestRef} {...(notifying === undefined ? {} : { notifications: notifying })} {...(noMark === undefined ? {} : { noMark })} />;
       case "settings":
         return <SettingsInspector state={state as SettingsState} {...shared} />;
       default:

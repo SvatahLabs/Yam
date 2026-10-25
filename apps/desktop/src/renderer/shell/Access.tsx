@@ -1559,6 +1559,12 @@ function viewsWords(views: AccessState["views"]): string {
 export function AccessInspector(
   props: ScreenProps<AccessState> & {
     readonly notifications?: "on" | "off" | "unknown";
+    /**
+     * Why Yam shows no mark on the screen here, as the main process says it
+     * (W4-53): on X11 with no compositor it cannot keep one out of the agent's
+     * screenshots, and nothing said there would be none.
+     */
+    readonly noMark?: string;
     /** Where ⌘⇧A puts focus on Access, which draws no docked panel: the request itself, never one of its answers (W2U-45). */
     readonly requestRef?: React.RefObject<HTMLDivElement | null>;
   },
@@ -1645,6 +1651,14 @@ export function AccessInspector(
                         : props.notifications === "off"
                           ? "off: turn them on for Yam in System Settings, Notifications, or you will see a request only in Yam"
                           : "not known: Yam asks the first time a request arrives",
+                  },
+                ]),
+            ...(props.noMark === undefined
+              ? []
+              : [
+                  {
+                    key: "Mark on the screen",
+                    value: <span id="access-you-mark">{props.noMark === "" ? "none on this desktop" : props.noMark}</span>,
                   },
                 ]),
           ]}

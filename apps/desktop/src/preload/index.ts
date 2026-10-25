@@ -41,6 +41,13 @@ export interface Preferences {
    * shows that request on Access.
    */
   readonly linked?: { readonly request: string; readonly count: number };
+  /**
+   * Whether Yam shows its mark on the screen while an agent works, and why
+   * not where it shows none (W4-53): on X11 with no compositor it cannot keep
+   * one out of the agent's screenshots. Read-only: the main process's to say.
+   */
+  readonly mark?: "on" | "off";
+  readonly markReason?: string;
 }
 
 export interface AppBridge {

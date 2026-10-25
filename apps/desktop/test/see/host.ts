@@ -207,6 +207,8 @@ export function bridgeScript(): string {
       ? { url: location.origin + "/s/" + state, token: "see", project: "/Users/person/Library/Application Support/Yam/workspace", projectless: true, adopted: false }
       : { url: location.origin + "/s/" + state, token: "see", project: "/Users/person/Projects/yam/evals/fixtures", adopted: false };
     const prefs = { theme, window: { width: innerWidth, height: innerHeight }, recentProjects: JSON.parse(hash.get("recents") || "[]") };
+    // No mark on the screen here, and why, as the main process says it beside the preferences (W4-53).
+    if (hash.get("noMark")) Object.assign(prefs, { mark: "off", markReason: hash.get("noMark") });
     // What the renderer asked of the bridge, for a test to read (CA-X05's actions).
     const calls = [];
     Object.defineProperty(window, "__bridgeCalls", { value: calls });

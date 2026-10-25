@@ -25,6 +25,9 @@ export interface Preferences {
   readonly notificationReason?: string;
   /** The request the last approval link named, and how many have been opened (W4-63). Read-only: the main process's to say. */
   readonly linked?: { readonly request: string; readonly count: number };
+  /** Whether Yam shows its mark on the screen while an agent works, and why not (W4-53). Read-only: the main process's to say. */
+  readonly mark?: "on" | "off";
+  readonly markReason?: string;
 }
 
 export interface AppBridge {

@@ -16,6 +16,7 @@ import { join, resolve } from "node:path";
 import type { FakeResponses } from "@svatah/yam-screens";
 import type { Page } from "@playwright/test";
 import { Answered, settle } from "./host.js";
+import { overlayHow } from "../../src/main/overlay.js";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..");
 const read = (path: string): Record<string, unknown> => JSON.parse(readFileSync(join(ROOT, path), "utf8")) as Record<string, unknown>;
@@ -413,6 +414,11 @@ export interface SeeState {
    * to settle.
    */
   readonly unanswered?: string;
+  /**
+   * Why the main process shows no mark on the screen here (W4-53), as it says
+   * it beside the preferences: X11 with no compositor.
+   */
+  readonly noMark?: string;
   /**
    * What a person must find drawn in this state (W3A-45): a control whose
    * absence is the defect, which no measure of what is drawn can see. The
@@ -847,6 +853,20 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "access-batch-macos", kind: "request", screen: "access", responses: project({ access: wave4("batchMacos") }), shows: ["#inspector-request-would"], reach: async (page) => goTo(page, "access") },
   { name: "access-x11-xvfb", kind: "error", screen: "access", responses: project({ access: wave4("x11Xvfb") }), shows: ['[id^="access-person-"]'], reach: async (page) => goTo(page, "access") },
   { name: "access-x11-no-xinput", kind: "error", screen: "access", responses: project({ access: wave4("x11NoXInput") }), shows: ['[id^="access-person-"]'], reach: async (page) => goTo(page, "access") },
+  /*
+   * X11 with no compositor, an agent at the screen (W4-53): Yam shows no mark,
+   * as it cannot keep one out of the agent's screenshots, and Access said
+   * nothing of it. The words are the main process's own.
+   */
+  {
+    name: "access-x11-no-mark",
+    kind: "one",
+    screen: "access",
+    responses: project({ access: linux3b("controlling") }),
+    noMark: (overlayHow("linux", false) as { why: string }).why,
+    shows: ["#access-you-mark"],
+    reach: async (page) => goTo(page, "access"),
+  },
   {
     name: "session-macos",
     kind: "empty",

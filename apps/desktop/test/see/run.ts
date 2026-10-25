@@ -36,6 +36,7 @@ export async function open(page: Page, host: SeeHost, state: SeeState, theme: st
     ...(state.failedToOpen === undefined ? {} : { failed: state.failedToOpen }),
     ...(state.firstRun === undefined ? {} : { firstRun: "1", recents: JSON.stringify(state.firstRun.recents) }),
     ...(state.unanswered === undefined ? {} : { unanswered: state.unanswered }),
+    ...(state.noMark === undefined ? {} : { noMark: state.noMark }),
   });
   await page.goto(`${host.origin}/?state=${encodeURIComponent(state.name)}${state.small === true ? "&small=1" : ""}#${hash.toString()}`);
   if (state.small === true) {
