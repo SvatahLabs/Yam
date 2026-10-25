@@ -137,7 +137,48 @@ describe("the mark on the screen (CA-D05)", () => {
       expect(covers(display, pixel), `the pixel at ${String(pixel.x)},${String(pixel.y)} is on the display`).toBe(false);
       for (const platform of ["darwin", "win32"] as const) expect(markBounds(display, platform)).toEqual(display);
     }
-    expect(main).toContain("markBounds(screen.getPrimaryDisplay().bounds, process.platform)");
+    expect(main).toContain("markBounds(screen.getPrimaryDisplay().bounds, process.platform, screen.getAllDisplays().map((one) => one.bounds))");
+  });
+
+  /*
+   * A pixel above and left of the display is another display's where one sits
+   * up and to the left (the revert round, re-checking W4-82): that display's
+   * bottom-right corner took a person's click for the mark. The pixel that
+   * takes input is on no display, wherever the others are; the drawn
+   * display's own top-left is the person's whatever the arrangement.
+   */
+  it("keeps the pixel that takes input on X11 off every display, wherever the others are (W4-114)", () => {
+    type Box = { x: number; y: number; width: number; height: number };
+    const on = (box: Box, x: number, y: number): boolean => x >= box.x && y >= box.y && x < box.x + box.width && y < box.y + box.height;
+    const covers = (outer: Box, inner: Box): boolean => outer.x <= inner.x && outer.y <= inner.y && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height;
+    const primary = { x: 0, y: 0, width: 1920, height: 1080 };
+    const arrangements: Record<string, Box[]> = {
+      alone: [],
+      "left and taller, bottoms aligned (the repro)": [{ x: -2560, y: -360, width: 2560, height: 1440 }],
+      "up and to the left": [{ x: -1920, y: -1080, width: 1920, height: 1080 }],
+      above: [{ x: 0, y: -1080, width: 1920, height: 1080 }],
+      left: [{ x: -1920, y: 0, width: 1920, height: 1080 }],
+      "left and above": [{ x: -1920, y: 0, width: 1920, height: 1080 }, { x: 0, y: -1080, width: 1920, height: 1080 }],
+      "up-left and above": [{ x: -1920, y: -1080, width: 1920, height: 1080 }, { x: 0, y: -1080, width: 1920, height: 1080 }],
+      "up-left and left": [{ x: -1920, y: -1080, width: 1920, height: 1080 }, { x: -1920, y: 0, width: 1920, height: 1080 }],
+      right: [{ x: 1920, y: 0, width: 2560, height: 1440 }],
+    };
+    for (const [name, others] of Object.entries(arrangements)) {
+      const displays = [primary, ...others];
+      const mark = markBounds(primary, "linux", displays);
+      expect(covers(mark, primary), `${name}: ${JSON.stringify(mark)}`).toBe(true);
+      const where = displays.find((one) => on(one, mark.x, mark.y));
+      expect(where, `${name}: the pixel at ${String(mark.x)},${String(mark.y)} is a person's, on ${JSON.stringify(where)}`).toBeUndefined();
+      expect(markBounds(primary, "darwin", displays)).toEqual(primary);
+    }
+    // Another display drawn, in its own coordinates: one to the right of the primary.
+    const second = { x: 1920, y: 0, width: 2560, height: 1440 };
+    const mark = markBounds(second, "linux", [primary, second]);
+    expect(covers(mark, second)).toBe(true);
+    expect([primary, second].some((one) => on(one, mark.x, mark.y)), JSON.stringify(mark)).toBe(false);
+    // Displays on all three sides of the corner leave no pixel beside it off them: the one above and left, never the display's own.
+    const boxed = markBounds(primary, "linux", [primary, ...arrangements["up-left and above"]!, ...arrangements["left"]!]);
+    expect({ x: boxed.x, y: boxed.y }).toEqual({ x: -1, y: -1 });
   });
 
   /*

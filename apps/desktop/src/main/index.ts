@@ -402,7 +402,7 @@ function drawMark(agent: string): void {
   const words = overlayWords(agent);
   if (overlay === undefined || overlay.isDestroyed()) {
     overlay = new BrowserWindow({
-      ...markBounds(screen.getPrimaryDisplay().bounds, process.platform),
+      ...markBounds(screen.getPrimaryDisplay().bounds, process.platform, screen.getAllDisplays().map((one) => one.bounds)),
       title: OVERLAY_TITLE,
       transparent: true,
       frame: false,

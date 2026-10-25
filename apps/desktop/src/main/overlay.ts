@@ -141,10 +141,19 @@ export type MarkBounds = { readonly x: number; readonly y: number; readonly widt
  * the mark starts a pixel above and left of the display, and that pixel is off
  * it: at the display's own corner it took a person's click, and refused an
  * agent's (W4-82). The helper samples only what is on the screen of it.
+ *
+ * And off every other display (W4-114): with one up and to the left, the pixel
+ * above and left was that display's bottom-right corner, and took a person's
+ * click there. So the mark starts a pixel above, or a pixel left, where that
+ * pixel is on no display. With a display on each of the three sides of the
+ * corner none is, and it starts above and left, as it did: another display's
+ * corner, never this one's.
  */
-export function markBounds(display: MarkBounds, platform: NodeJS.Platform): MarkBounds {
+export function markBounds(display: MarkBounds, platform: NodeJS.Platform, displays: readonly MarkBounds[] = [display]): MarkBounds {
   if (platform !== "linux") return display;
-  return { x: display.x - 1, y: display.y - 1, width: display.width + 1, height: display.height + 1 };
+  const onOne = (x: number, y: number): boolean => displays.some((one) => x >= one.x && y >= one.y && x < one.x + one.width && y < one.y + one.height);
+  const [left, up] = ([[1, 1], [0, 1], [1, 0]] as const).find(([dx, dy]) => !onOne(display.x - dx, display.y - dy)) ?? [1, 1];
+  return { x: display.x - left, y: display.y - up, width: display.width + left, height: display.height + up };
 }
 
 const escape = (text: string): string => text.replace(/[&<>"']/g, (one) => `&#${String(one.charCodeAt(0))};`);
