@@ -160,14 +160,11 @@ export function plistCategory(plist: unknown): SensitiveCategory | undefined {
   return undefined;
 }
 
-/** The dynamic loader run as a program runs whatever program it is handed. */
-const LOADER = /^ld(-linux[\w.-]*|-musl[\w.-]*|64)?\.so(\.\d+)*$/i;
-
 const fileName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
-/** Whether a name or path runs whatever code it is handed. */
+/** Whether a name or path runs whatever code it is handed: an interpreter, a shell or the dynamic loader run as a program. */
 function runsCode(path: string): boolean {
-  return runsAnyCode(path) || LOADER.test(fileName(path));
+  return runsAnyCode(path);
 }
 
 /** The first bytes of a plain file, opened so that nothing can make the read wait. */

@@ -831,10 +831,18 @@ export const INTERPRETER_EXECUTABLE = /^(node|nodejs|npx|npm|pnpm|yarn|bun|deno|
 export const SHELL_EXECUTABLE =
   /^(sh|bash|dash|ash|zsh|ksh|mksh|oksh|csh|tcsh|fish|nu|elvish|xonsh|busybox|pwsh|powershell|cmd|ruby\d*(\.\d+)?|perl\d*(\.\d+)*|php\d*(\.\d+)?|lua(jit|\d+(\.\d+)?)?|tclsh\d*(\.\d+)?|wish\d*(\.\d+)?|osascript|rscript|java|javaw|pypy\d*(\.\d+)?|gjs|julia|dotnet|node-?\d+|uvx?|pipx|bunx|pnpx|tsx|ts-node|python\d*(\.\d+)?[tdw]|pythonw|env)(\.exe)?$/i;
 
-/** Whether an executable, by its path or its file name, runs whatever code it is handed: an interpreter or a shell. */
+/**
+ * The dynamic loader run as a program (`ld-linux-x86-64.so.2 /usr/bin/node …`):
+ * it runs whatever program it is handed, so it is never *Allow* either (the
+ * wave 4 verification's re-check of W3B-41; an application was judged so
+ * already, W3B-112).
+ */
+export const LOADER_EXECUTABLE = /^ld(-linux[\w.-]*|-musl[\w.-]*|64)?\.so(\.\d+)*$/i;
+
+/** Whether an executable, by its path or its file name, runs whatever code it is handed: an interpreter, a shell or the dynamic loader. */
 export function runsAnyCode(executable: string): boolean {
   const file = fileName(executable.trim());
-  return INTERPRETER_EXECUTABLE.test(file) || SHELL_EXECUTABLE.test(file);
+  return INTERPRETER_EXECUTABLE.test(file) || SHELL_EXECUTABLE.test(file) || LOADER_EXECUTABLE.test(file);
 }
 
 /**

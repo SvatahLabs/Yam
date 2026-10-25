@@ -171,7 +171,7 @@ beforeAll(async () => {
    * npm-installed agent is) and its MCP server (150).
    */
   interpreters = realpathSync(mkdtempSync(join(tmpdir(), "yam-controls-interpreters-")));
-  for (const one of ["node", "bash", "python3.12", "java", "pypy3", "gjs", "node-22", "uvx", "uv", "pipx", "bunx", "pnpx", "tsx", "python3.13t", "pythonw", "env"]) writeFileSync(join(interpreters, one), "#!/bin/sh\n", { mode: 0o755 });
+  for (const one of ["node", "bash", "python3.12", "java", "pypy3", "gjs", "node-22", "uvx", "uv", "pipx", "bunx", "pnpx", "tsx", "python3.13t", "pythonw", "env", "ld-linux-x86-64.so.2", "ld-musl-aarch64.so.1"]) writeFileSync(join(interpreters, one), "#!/bin/sh\n", { mode: 0o755 });
   byPid.set(140, proc(140, 1, { executable: join(interpreters, "node"), command: ["node", "/opt/agents/some-other-agent.js"], session: 140, terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
   byPid.set(150, proc(150, 140, { session: 140, terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
   token = generateToken();
@@ -603,6 +603,8 @@ describe("known programs (D12)", () => {
     // And the ones a first list missed (W3B-41's re-check, check-broker): a JVM runs any jar, PyPy and GNOME's gjs any script, and Fedora's node is node-22 behind a link.
     // And the package runners an MCP server is started by, which a configuration's chain keeps — `uvx mcp-server-…` is python under uvx, so allowing uvx allowed every such server — Python's free-threaded and windowed builds and env (the wave 3b verification's second re-check of W3B-41, check2-broker).
     const runners = ["uvx", "uv", "pipx", "bunx", "pnpx", "tsx", "python3.13t", "pythonw", "env"].map((one) => join(interpreters, one));
+    // And the dynamic loader run as a program, which runs whatever program it is handed (classify.ts says so of an application; the wave 4 verification's re-check of W3B-41, rx11-pol).
+    runners.push(join(interpreters, "ld-linux-x86-64.so.2"), join(interpreters, "ld-musl-aarch64.so.1"));
     for (const program of [node, join(interpreters, "bash"), join(interpreters, "python3.12"), join(interpreters, "java"), join(interpreters, "pypy3"), join(interpreters, "gjs"), join(interpreters, "node-22"), ...runners]) {
       const refused = await known({ program, effect: "allow" });
       expect(refused.status, `${program}: ${JSON.stringify(refused.body)}`).toBe(400);
