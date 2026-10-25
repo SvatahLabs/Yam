@@ -102,6 +102,37 @@ describe("the small window shows what a request asks before it offers Allow (W3B
         const held = (await page.locator("#request-panel-unread").count()) > 0;
         if (held && !(await whole(page, "#request-panel-unread"))) found.push(`${at}: why Allow waits is cut (W3B-25)`);
         /*
+         * Why Allow waits says what is still unseen, each by what it is (W4-64):
+         * "4 more asks below" was said where one ask and three lines of what a
+         * batch would do were below it, and a person scrolled for asks that
+         * were not there. Unseen is what the hook counts: its end below what
+         * shows, nothing having been scrolled yet.
+         */
+        if (held) {
+          const unseen = await page.evaluate(() => {
+            const list = document.querySelector<HTMLElement>("#request-panel-wants")!;
+            let bottom = window.innerHeight;
+            for (let at = list.parentElement; at !== null; at = at.parentElement) {
+              const style = getComputedStyle(at);
+              if (/(auto|scroll|hidden|clip)/.test(`${style.overflowX} ${style.overflowY}`)) bottom = Math.min(bottom, at.getBoundingClientRect().bottom);
+            }
+            const below = (selector: string): number => [...document.querySelectorAll<HTMLElement>(selector)].filter((one) => one.getBoundingClientRect().bottom > bottom + 1).length;
+            const note = document.querySelector<HTMLElement>("#request-panel-unread")!;
+            return { asks: below("#request-panel-wants li[data-ask]"), lines: below("#request-panel-would li[data-ask]"), said: note.textContent ?? "", title: note.title };
+          });
+          for (const words of [unseen.said, unseen.title]) {
+            const count = (pattern: RegExp): number => Number(pattern.exec(words)?.[1] ?? 0);
+            const said = { asks: count(/(\d+) more asks?\b/), lines: count(/(\d+) more lines?\b/) };
+            if (said.asks !== unseen.asks || said.lines !== unseen.lines) found.push(`${at}: "${words}" with ${String(unseen.asks)} asks and ${String(unseen.lines)} lines of what it would do below (W4-64)`);
+          }
+          // And in one line, where what is asked keeps its room (W3B-49): the whole sentence is a hover away.
+          const lines = await page.evaluate(() => {
+            const note = document.querySelector<HTMLElement>("#request-panel-unread")!;
+            return Math.round(note.getBoundingClientRect().height / (parseFloat(getComputedStyle(note).lineHeight) || 18));
+          });
+          if (lines > 1) found.push(`${at}: "${unseen.said}" takes ${String(lines)} lines (W3B-49)`);
+        }
+        /*
          * No line of text half under the box's foot where the request arrives
          * (W3B-98): what scrolls ends between two lines, so the last one in
          * sight is whole and the shade says more is below. "1 more waiting on

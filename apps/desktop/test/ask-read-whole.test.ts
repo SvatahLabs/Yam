@@ -72,7 +72,8 @@ describe("a request is allowed only once each ask has been on screen (W3A-20)", 
     const { page, fake } = await open("read-whole-forty", asking("ar_forty", FORTY));
     const allow = page.locator("#request-panel-allow-disconnect");
     await expect.poll(async () => await allow.isDisabled(), { message: "Allow is live with asks never on screen" }).toBe(true);
-    expect(await page.locator("#request-panel-unread").innerText()).toMatch(/asks? below/);
+    // What is below, each by what it is (W4-64): the asks, then the lines of what it would do.
+    expect(await page.locator("#request-panel-unread").innerText()).toMatch(/\d+ more asks? (and \d+ more lines? of what it would do )?below/);
     expect(await page.locator("#request-panel-deny").isEnabled()).toBe(true);
     await allow.click({ force: true });
     await page.waitForTimeout(200);

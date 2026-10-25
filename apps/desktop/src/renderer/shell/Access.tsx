@@ -229,7 +229,14 @@ function useArrivalGuard(id: string): () => boolean {
  * scrolling they are. Keyed by the request, its copy of Yam and its id: one
  * that takes another's place is read afresh, from its start.
  */
-function useAsksRead(key: string, total: number): { readonly listRef: (list: HTMLElement | null) => void; readonly unread: number } {
+/** What of a request has not been on screen yet: its asks, and the lines of what a batch would do (W4-64). */
+interface Unread {
+  readonly asks: number;
+  readonly lines: number;
+}
+
+function useAsksRead(key: string, said: number, would: number): { readonly listRef: (list: HTMLElement | null) => void; readonly unread: Unread } {
+  const total = said + would;
   const [list, setList] = useState<HTMLElement | null>(null);
   const [read, setRead] = useState<{ readonly key: string; readonly asks: ReadonlySet<number> }>({ key, asks: new Set() });
   const shown = useRef("");
@@ -270,11 +277,25 @@ function useAsksRead(key: string, total: number): { readonly listRef: (list: HTM
     };
   }, [list, key, total]);
   const asks = read.key === key ? read.asks : new Set<number>();
-  return { listRef: setList, unread: Math.max(0, total - asks.size) };
+  // Each counted by what it is (W4-64): the asks come first, then what it would do, numbered on from them.
+  const seenAsks = [...asks].filter((one) => one < said).length;
+  return { listRef: setList, unread: { asks: Math.max(0, said - seenAsks), lines: Math.max(0, would - (asks.size - seenAsks)) } };
 }
 
 /** A request's identity where it is shown: its copy of Yam and its id there (W2U-10). */
 const requestKey = (request: AccessRequestRow | undefined): string => (request === undefined ? "" : `${request.broker ?? ""}\u0000${request.id}`);
+
+/**
+ * What is still to read, each by what it is (W4-64): "4 more asks below" was
+ * said where one ask and three lines of what a batch would do were below it,
+ * and a person scrolled for asks that were not there. Short, in the small
+ * window's one line, where "It would" heads the lines it counts.
+ */
+function unreadWords(unread: Unread, short = false): string {
+  const asks = unread.asks === 0 ? undefined : unread.asks === 1 ? "1 more ask" : `${String(unread.asks)} more asks`;
+  const lines = unread.lines === 0 ? undefined : `${String(unread.lines)} more ${unread.lines === 1 ? "line" : "lines"}${short ? "" : " of what it would do"}`;
+  return [asks, lines].filter((one) => one !== undefined).join(" and ");
+}
 
 function Decisions(props: {
   readonly prefix: string;
@@ -283,8 +304,8 @@ function Decisions(props: {
   readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
   /** The answers must stay in sight: the panel's, not the inspector's, which a person scrolls to read. */
   readonly inView?: boolean;
-  /** How many of its asks have not been on screen: every Allow waits for them, and says so (W3A-20). No is never held back. */
-  readonly unread?: number;
+  /** What of it has not been on screen, its asks and what it would do: every Allow waits for them, and says so (W3A-20; W4-64). No is never held back. */
+  readonly unread?: Unread;
   /** In the small window, where why Allow waits is said in one line, so what is asked keeps its room (W3B-49). */
   readonly small?: boolean;
 }): React.JSX.Element {
@@ -304,7 +325,8 @@ function Decisions(props: {
    */
   const paired = request.paired !== undefined;
   // A click inside the guard is no answer at all: nothing runs, and nothing says it did.
-  const unread = props.unread ?? 0;
+  const toRead = props.unread ?? { asks: 0, lines: 0 };
+  const unread = toRead.asks + toRead.lines;
   const decide = (id: string, args: Record<string, unknown>) => (): void => {
     if (guarded()) return;
     // An allow waits until every ask has been on screen, whatever pressed it (W3A-20).
@@ -314,14 +336,14 @@ function Decisions(props: {
   };
   const why = inert ? (state.you.reason ?? "Answer from a terminal.") : undefined;
   // What a person allows is what they read (W3A-20): said beside the answers it holds, as the cockpit says it.
-  const left = unread === 1 ? "1 more ask" : `${String(unread)} more asks`;
+  const left = unreadWords(toRead);
   /*
    * In the small window it is one line (W3B-49): three lines of it, under
    * two rows of answers, left what is asked a box one line tall at 380×254,
    * where not one ask was in sight — and the third line was cut by the
    * panel's edge (W3B-25). The whole sentence is a hover away on each Allow.
    */
-  const unreadLine = unread === 0 ? undefined : props.small === true ? `Read the rest to allow it: ${left} below.` : undefined;
+  const unreadLine = unread === 0 ? undefined : props.small === true ? `Read the rest to allow it: ${unreadWords(toRead, true)} below.` : undefined;
   const unreadWhy = unread === 0 ? undefined : `Read the whole request before allowing it: ${left} below. Scroll what it asks to its end.`;
   const holdWhy = why ?? unreadWhy;
   /*
@@ -534,10 +556,10 @@ export function RequestPanel(props: {
 }): React.JSX.Element | null {
   const request = props.state.requests[0];
   // Which of its asks have been on screen (W3A-20): before anything returns, as a hook must be.
-  const { listRef, unread } = useAsksRead(requestKey(request), (request?.said.length ?? 0) + (request?.would?.length ?? 0));
+  const { listRef, unread } = useAsksRead(requestKey(request), request?.said.length ?? 0, request?.would?.length ?? 0);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   // In the main window too (W3B-108): at 200 % its asks ended through the middle of a line, as the small window's did before W3B-98.
-  useWholeLinesAtFoot(bodyRef, request !== undefined, `${requestKey(request)}\u0000${String(props.state.requests.length)}\u0000${String(unread > 0)}\u0000${String(props.small === true)}`);
+  useWholeLinesAtFoot(bodyRef, request !== undefined, `${requestKey(request)}\u0000${String(props.state.requests.length)}\u0000${String(unread.asks + unread.lines > 0)}\u0000${String(props.small === true)}`);
   if (request === undefined) return <JustAllowed state={props.state} onAction={props.onAction} />;
   const first = request.said[0];
   /*
@@ -1572,7 +1594,7 @@ export function AccessInspector(
   const { state } = props;
   const request = chosenRequest(state, props.params);
   // Which of its asks have been on screen (W3A-20): before anything returns, as a hook must be.
-  const { listRef, unread } = useAsksRead(requestKey(request), (request?.said.length ?? 0) + (request?.would?.length ?? 0));
+  const { listRef, unread } = useAsksRead(requestKey(request), request?.said.length ?? 0, request?.would?.length ?? 0);
   /*
    * Access that did not load is not Access with nothing in it (W2-26): no
    * "nothing is waiting", no "nothing decided" — the model's sentence, which
