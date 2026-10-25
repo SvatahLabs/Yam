@@ -36,7 +36,7 @@ import { DEBUGGING_SWITCHES, debuggingAllowed, debuggingRefusal, developerSettin
 import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
 import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
-import { linkInArguments, requestOfLink } from "./links.js";
+import { linkInArguments, oneCopy, requestOfLink } from "./links.js";
 import { compositorRuns, markBounds, markShower, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, overlayHow, overlayWords, type OverlayHow } from "./overlay.js";
 import {
   STOP_CHORD,
@@ -878,7 +878,32 @@ app.on("open-url", (event, link) => {
   openLink(link);
 });
 
+/*
+ * One copy of Yam on its profile (W4-84): on Linux the desktop opens an
+ * approval link by starting the app again with it, and that was a second copy,
+ * with a window of its own, while the one the person had open never heard of
+ * the link. A later copy hands what it was started with to the first, before
+ * it opens anything, and quits; the first opens the link and comes forward.
+ * The lock is the profile's, so every run on a profile of its own (the
+ * packaged tests, the smoke check, the screenshots, the gates) is a first
+ * copy. A packaged app only: it is what the link starts (the scheme is the
+ * packaged app's, forge.config.ts), and a run from source is named "Yam" as
+ * the person's own app is, so it shares that profile and would quit into it.
+ */
+const firstCopy =
+  !app.isPackaged ||
+  oneCopy(
+    { lock: () => app.requestSingleInstanceLock(), onSecond: (listener) => app.on("second-instance", (_event, argv) => listener(argv)), exit: (code) => app.exit(code) },
+    {
+      open: openLink,
+      show: () => {
+        if (app.isReady()) showMainWindow();
+      },
+    },
+  );
+
 void app.whenReady().then(() => {
+  if (!firstCopy) return;
   debug = openDebugLog(app.getPath("userData"));
   debug("app.ready", {
     packaged: app.isPackaged,

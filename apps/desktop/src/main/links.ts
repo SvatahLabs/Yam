@@ -27,3 +27,37 @@ export function requestOfLink(link: string): string | undefined {
 export function linkInArguments(argv: readonly string[]): string | undefined {
   return argv.find((one) => one.startsWith("yam://"));
 }
+
+/** What `oneCopy` needs of Electron's app: its profile's lock, a later copy's arguments, and a way out. */
+export type OneCopyApp = {
+  /** `app.requestSingleInstanceLock()`: true for the first copy on this profile. */
+  readonly lock: () => boolean;
+  /** `second-instance`: the arguments a later copy on this profile was started with. */
+  readonly onSecond: (listener: (argv: readonly string[]) => void) => void;
+  /** `app.exit`: at once, with nothing opened. */
+  readonly exit: (code: number) => void;
+};
+
+/**
+ * One copy of Yam on its profile (W4-84). On Linux the desktop opens an
+ * approval link by starting the app again with the link as an argument (the
+ * package declares `x-scheme-handler/yam`): with no lock, that was a second copy with a window
+ * of its own beside the one the person had open, which never heard of the
+ * link. The lock is per profile (Electron's user-data directory), so a run on
+ * a profile of its own is a first copy. A later copy hands its arguments to
+ * the first and quits before it opens anything; the first opens a link among
+ * them, and comes forward either way, as an app started again does. True for
+ * the copy that goes on.
+ */
+export function oneCopy(app: OneCopyApp, then: { readonly open: (link: string) => void; readonly show: () => void }): boolean {
+  if (!app.lock()) {
+    app.exit(0);
+    return false;
+  }
+  app.onSecond((argv) => {
+    const link = linkInArguments(argv);
+    if (link !== undefined) then.open(link);
+    then.show();
+  });
+  return true;
+}

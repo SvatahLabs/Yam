@@ -1181,6 +1181,17 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
     adoptable && !adoptInRow ? <Fragment key="adopt">{adoptButton}</Fragment> : null,
   ].filter((one) => one !== null);
   const chosen = chosenRequest(state, props.params);
+  /*
+   * A request chosen from outside the table — an approval link (W4-63,
+   * W4-84) — is chosen in sight: its row was chosen below the fold at
+   * 1100×760, where nobody saw it. Nearest, so a row already in sight, as a
+   * clicked one is, does not move.
+   */
+  const chosenKey = chosen === undefined ? "" : requestKey(chosen);
+  useEffect(() => {
+    if (props.params.selected === undefined || chosenKey === "") return;
+    document.querySelector<HTMLElement>('#access-requests tr[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [props.params.selected, chosenKey]);
   return (
     <>
       <Toolbar state={state} actions={toolbar} onAction={props.onAction} />
