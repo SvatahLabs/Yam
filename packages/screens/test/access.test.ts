@@ -1646,6 +1646,19 @@ describe("what may still be held says each only of more than one (W3B-104)", () 
   it("the same key named twice is one: it", () => {
     expect(stillHeldSentence(["Shift_L", "Shift_R"], [])).toMatch(/Press and let go of it\.$/);
   });
+
+  /*
+   * Two keys the words cannot name were one "a key", and "it" (wave 4's
+   * verification, re-checking W3B-104): the person let go of one and the other
+   * stayed down. And a Mac's helper names Command and Option as the keys they
+   * are, where X11's names said "the Super key" and "Alt" (W4-45).
+   */
+  it("counts the keys it cannot name, and names a Mac's Command and Option", () => {
+    expect(stillHeldSentence(["F13", "Hyper_L"], [])).toBe("2 keys may still be held down: an agent's screen helper could not let go. Press and let go of each.");
+    expect(stillHeldSentence(["Shift_L", "key 105", "key 106"], [])).toMatch(/^Shift and 2 keys may still be held down: .* Press and let go of each\.$/);
+    expect(stillHeldSentence(["key 105"], [])).toMatch(/^A key may still be held down: .* Press and let go of it\.$/);
+    expect(stillHeldSentence(["Command_L", "Option_R"], [])).toMatch(/^Command and Option may still be held down: .* Press and let go of each\.$/);
+  });
 });
 
 /*

@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { MACOS_HELPER } from "../src/drivers/macos-helper.js";
 
 type Posted = { type?: number; flags?: number };
-type HelperFns = { fakeKey: (pid: number, kc: number, down: boolean) => void; fakeButton: (button: number, down: boolean, x: number, y: number) => void; releaseAll: (keep?: number[]) => void };
+type HelperFns = { fakeKey: (pid: number, kc: number, down: boolean) => void; fakeButton: (button: number, down: boolean, x: number, y: number) => void; releaseAll: (keep?: number[]) => void; keyName: (kc: number) => string };
 
 function helperRecording(): { helper: HelperFns; posted: Posted[] } {
   const posted: Posted[] = [];
@@ -37,7 +37,7 @@ function helperRecording(): { helper: HelperFns; posted: Posted[] } {
   };
   const bridge = new Proxy(function () {}, { get: (_target, key) => calls[key as string] ?? inert, apply: () => inert });
   const objc = { import() {}, bindFunction() {}, registerSubclass() {}, deepUnwrap: () => [], unwrap: () => undefined, castRefToObject: () => inert };
-  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { fakeKey: fakeKey, fakeButton: fakeButton, releaseAll: releaseAll };`) as (bridge: unknown, objc: unknown, ref: () => unknown[]) => HelperFns;
+  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { fakeKey: fakeKey, fakeButton: fakeButton, releaseAll: releaseAll, keyName: keyName };`) as (bridge: unknown, objc: unknown, ref: () => unknown[]) => HelperFns;
   return { helper: make(bridge, objc, () => []), posted };
 }
 
@@ -77,5 +77,18 @@ describe("macOS's held modifiers are settled after a click that carried them (wa
     posted.length = 0;
     helper.releaseAll();
     expect(posted.at(-1)).toEqual({ type: FLAGS_CHANGED, flags: 0 });
+  });
+});
+
+/*
+ * What a helper that could not let go reports it held is what the person is
+ * told to press and let go of (design §8). The helper named a Mac's Command
+ * and Option by X11's names, Super_L and Alt_L, and the person was told "the
+ * Super key and Alt", which no Mac keyboard has (W4-45).
+ */
+describe("a Mac's held modifiers are named as the keys a Mac has (W4-45)", () => {
+  it("names Command and Option as themselves, and Shift and Control as before", () => {
+    const { helper } = helperRecording();
+    expect([55, 54, 58, 61, 56, 59].map((kc) => helper.keyName(kc))).toEqual(["Command_L", "Command_R", "Option_L", "Option_R", "Shift_L", "Control_L"]);
   });
 });

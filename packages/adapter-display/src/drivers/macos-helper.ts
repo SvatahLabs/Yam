@@ -440,7 +440,8 @@ var SHIFTED = { exclam: '1', at: '2', numbersign: '3', dollar: '4', percent: '5'
 var SHIFTED_CHARS = { '!': '1', '@': '2', '#': '3', '$': '4', '%': '5', '^': '6', '&': '7', '*': '8', '(': '9', ')': '0', '_': '-', '+': '=', '{': '[', '}': ']', '|': '\\', ':': ';', '"': "'", '<': ',', '>': '.', '?': '/', '~': '\x60' };
 // The device-independent flag and the side's own bit, as a person's keyboard sets them.
 var FLAG = { 56: 0x20002, 60: 0x20004, 59: 0x40001, 62: 0x42000, 58: 0x80020, 61: 0x80040, 55: 0x100008, 54: 0x100010 };
-var MODIFIER_NAMES = { 56: 'Shift_L', 60: 'Shift_R', 59: 'Control_L', 62: 'Control_R', 58: 'Alt_L', 61: 'Alt_R', 55: 'Super_L', 54: 'Super_R' };
+// What a key held is reported as, and the person told to let go of: a Mac's Command and Option by those names, not X11's Super and Alt (W4-45).
+var MODIFIER_NAMES = { 56: 'Shift_L', 60: 'Shift_R', 59: 'Control_L', 62: 'Control_R', 58: 'Option_L', 61: 'Option_R', 55: 'Command_L', 54: 'Command_R' };
 var ALL_MODIFIERS = 0x20000 | 0x40000 | 0x80000 | 0x100000;
 var SHIFT_KC = 56, ESCAPE_KC = 53;
 

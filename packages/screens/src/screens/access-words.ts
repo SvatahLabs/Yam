@@ -336,6 +336,10 @@ const KEY_WORDS: Readonly<Record<string, string>> = {
   meta_r: "Alt",
   super_l: "the Super key",
   super_r: "the Super key",
+  command_l: "Command",
+  command_r: "Command",
+  option_l: "Option",
+  option_r: "Option",
   iso_level3_shift: "AltGr",
   caps_lock: "Caps Lock",
   return: "Enter",
@@ -361,7 +365,8 @@ export function heldWords(keys: readonly string[], buttons: readonly string[]): 
 
 /** What to do about it: let go of "it", or of "each" where more than one thing is down (W3B-104: "each" was said of Shift alone). */
 export function letGoWords(keys: readonly string[], buttons: readonly string[]): string {
-  return `press and let go of ${heldNames(keys, buttons).length > 1 ? "each" : "it"}`;
+  const names = heldNames(keys, buttons);
+  return `press and let go of ${names.length > 1 || names.some((one) => /^\d+ keys$/.test(one)) ? "each" : "it"}`;
 }
 
 /**
@@ -391,8 +396,12 @@ export function stillHeldSentence(keys: readonly string[], buttons: readonly str
 }
 
 function heldNames(keys: readonly string[], buttons: readonly string[]): string[] {
+  const named = keys.map((one) => KEY_WORDS[one.toLowerCase()] ?? (/^[a-z0-9]$/i.test(one) ? `the ${one.toUpperCase()} key` : undefined));
+  // Keys the words cannot name are counted, not one "a key": two of them were "it", and one stayed down (W4-45).
+  const unnamed = new Set(keys.filter((_, at) => named[at] === undefined)).size;
   const names = [
-    ...keys.map((one) => KEY_WORDS[one.toLowerCase()] ?? (/^[a-z0-9]$/i.test(one) ? `the ${one.toUpperCase()} key` : "a key")),
+    ...named.filter((one) => one !== undefined),
+    ...(unnamed === 0 ? [] : [unnamed === 1 ? "a key" : `${String(unnamed)} keys`]),
     ...buttons.map((one) => {
       const number = one.replace(/^button\s*/i, "");
       return BUTTON_WORDS[number] ?? (["4", "5", "6", "7"].includes(number) ? "the scroll wheel" : "a mouse button");
