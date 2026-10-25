@@ -32,7 +32,7 @@
 import { boolOption, stringOption, EXIT, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import { describeRuntime, resolveNodeRuntime, SUPPORTED_NODE_MAJOR } from "@svatah/yam-service/runtime";
 import { fileURLToPath } from "node:url";
-import { probeAdapter } from "@svatah/yam-surface-control";
+import { checkAdapterReadiness, probeAdapter } from "@svatah/yam-surface-control";
 
 export interface SurfaceCheck {
   readonly adapter: string;
@@ -82,14 +82,14 @@ export const ADAPTERS = ["playwright", "bidi", "ax", "uia", "atspi", "process", 
 /** The adapters whose own checks follow their `reachable` line. */
 const DEEPER_CHECKS = new Set(["ax", "uia", "display"]);
 
-/** Whether an adapter is simply for another operating system. */
-function forAnotherPlatform(adapter: string): boolean {
-  if (adapter === "ax") return process.platform !== "darwin";
-  if (adapter === "uia") return process.platform !== "win32";
-  if (adapter === "atspi") return process.platform !== "linux";
-  if (adapter === "display") return process.platform !== "linux";
-  if (adapter === "process") return process.platform === "win32";
-  return false;
+/**
+ * Whether an adapter is simply for another operating system, by discovery's
+ * table of the platforms each is for: a list of its own here called the
+ * screen Linux's alone after wave 4 drove it on macOS (W4-86).
+ */
+export function forAnotherPlatform(adapter: string, platform: NodeJS.Platform = process.platform): boolean {
+  const platforms = checkAdapterReadiness(adapter, [adapter]).platform;
+  return platforms.length > 0 && !platforms.includes(platform);
 }
 
 export async function surfaceDoctorCommand(

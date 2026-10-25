@@ -16,7 +16,8 @@ import { describe, expect, it } from "vitest";
 import { EXIT } from "@svatah/yam-bindings-cli";
 import { listAdapters } from "@svatah/yam-surface";
 import { main, registerAllAdapters } from "../src/index.js";
-import { ADAPTERS } from "../src/commands/surface-doctor.js";
+import { checkAdapterReadiness } from "@svatah/yam-surface-control";
+import { ADAPTERS, forAnotherPlatform } from "../src/commands/surface-doctor.js";
 
 async function cli(...argv: string[]): Promise<{ code: number; out: string; err: string }> {
   let out = "";
@@ -79,6 +80,22 @@ describe("surface doctor asks about every adapter (native-feedback D7)", () => {
      */
     registerAllAdapters();
     expect([...ADAPTERS].sort()).toEqual([...listAdapters()].sort());
+  });
+
+  /*
+   * On a Mac whose screen was not ready, the doctor skipped the display
+   * adapter as "for another platform", though wave 4 drives the screen on
+   * macOS (scenario 8's doctor, run from Terminal; W4-86). Which platforms an
+   * adapter is for is discovery's table, and the doctor answers by it.
+   */
+  it("skips an adapter as for another platform only where discovery says so (W4-86)", () => {
+    expect(forAnotherPlatform("display", "darwin")).toBe(false);
+    for (const adapter of ADAPTERS) {
+      const platforms = checkAdapterReadiness(adapter, [adapter]).platform;
+      for (const platform of ["darwin", "linux", "win32"] as const) {
+        expect(forAnotherPlatform(adapter, platform), `${adapter} on ${platform}`).toBe(platforms.length > 0 && !platforms.includes(platform));
+      }
+    }
   });
 
   it("does not fail a machine for the servers it has not started", async () => {
