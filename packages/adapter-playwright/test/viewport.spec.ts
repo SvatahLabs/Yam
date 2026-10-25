@@ -42,6 +42,31 @@ async function recordedButChromiums(surface: PlaywrightSurface): Promise<Recorde
   return (await recorded(surface)).filter((one) => !(one.type === "mousemove" && one.clientX === 0 && one.clientY === 0 && one.button === 0 && !one.shift && !one.ctrl && !one.alt));
 }
 
+/*
+ * What the adapter sends through the page's own mouse and keyboard from now
+ * on, by method: what a refusal is read for, besides the page's record. That
+ * record cannot tell Chromium's own mousemove at (0, 0) from one a refusal
+ * sent, so a refusal that moved the pointer there before it answered passed
+ * (the wave 4 verification's revert round of W4-29).
+ */
+type Devices = Record<"mouse" | "keyboard", Record<string, unknown>>;
+function sentThrough(surface: PlaywrightSurface): () => string[] {
+  const page = (surface as unknown as { page(): Devices }).page();
+  const sent: string[] = [];
+  for (const device of ["mouse", "keyboard"] as const) {
+    const each = page[device];
+    for (const method of Object.getOwnPropertyNames(Object.getPrototypeOf(each))) {
+      const original = each[method];
+      if (method === "constructor" || typeof original !== "function") continue;
+      each[method] = (...args: unknown[]): unknown => {
+        sent.push(`${device}.${method}`);
+        return (original as (...args: unknown[]) => unknown).apply(each, args);
+      };
+    }
+  }
+  return () => sent;
+}
+
 test.describe("a page's frame is its viewport (design §11.1)", () => {
   test("a screenshot answers a frame at the viewport's top-left, in CSS pixels, sized as the image is", async ({ openSurface }) => {
     const surface = await openSurface("own", "/oracle");
@@ -198,10 +223,12 @@ test.describe("what a page refuses, before anything is sent", () => {
       const surface = await openSurface("own", "/oracle");
       await surface.screenshotFrame(shot());
       await forget(surface);
+      const sent = sentThrough(surface);
       const ran = await surface.input({ events: [{ type: "click", at: { x: 100, y: 100 } }, ...events] });
       expect(ran.outcomes[0]).toEqual({ index: 0, type: "click", status: "not-run" });
       expect(ran.outcomes[1]).toMatchObject({ index: 1, status: "refused", code });
       expect(ran.outcomes[1]?.reason).toMatch(says);
+      expect(sent(), "nothing moved, pressed or typed").toEqual([]);
       expect(await recorded(surface)).toEqual([]);
     });
   }
@@ -209,10 +236,16 @@ test.describe("what a page refuses, before anything is sent", () => {
   test("a point before any screenshot is refused with a screenshot as the next step", async ({ openSurface }) => {
     const surface = await openSurface("own", "/oracle");
     await forget(surface);
+    const sent = sentThrough(surface);
     const ran = await surface.input({ events: [{ type: "click", at: { x: 100, y: 100 } }] });
     expect(ran.outcomes[0]).toMatchObject({ status: "refused", code: "STALE_REFERENCE", next: { kind: "screenshot" } });
     expect(ran.outcomes[0]?.reason).toBe("There is no screenshot to point into yet. Take a screenshot, then point into it. Nothing was sent.");
+    expect(sent(), "nothing moved, pressed or typed").toEqual([]);
     expect(await recordedButChromiums(surface)).toEqual([]);
+    // And the watch sees what a batch that runs sends.
+    await surface.screenshotFrame(shot());
+    expect((await surface.input({ events: [{ type: "click", at: { x: 100, y: 100 } }] })).outcomes[0]?.status).toBe("succeeded");
+    expect(sent()).toContain("mouse.move");
   });
 
   test("a frame of a viewport since resized is refused, and a frame no one took is too", async ({ openSurface }) => {
