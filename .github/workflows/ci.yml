@@ -827,13 +827,17 @@ jobs:
       # a window; `openbox`, a reparenting window manager with EWMH; `xdotool`,
       # a second client that moves and maps windows; `xinput`, what is down on
       # every device; `x11-utils` for xdpyinfo, xprop and xwininfo; and
-      # `x11-xserver-utils` for xmodmap. Whether ubuntu-latest carries
-      # libxres1 already is not known here, so it is installed explicitly.
+      # `x11-xserver-utils` for xmodmap; `xclip`, the other program that
+      # copies and pastes in the clipboard's cases; and `xcompmgr`, the
+      # compositor the mark's case runs under. Without the last two those
+      # cases were skipped, in both modes (W4-81). Whether ubuntu-latest
+      # carries libxres1 already is not known here, so it is installed
+      # explicitly.
       - name: The X server and its clients
         timeout-minutes: 10
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb libxres1 openbox xdotool xinput x11-utils x11-xserver-utils
+          sudo apt-get install -y xvfb libxres1 openbox xdotool xinput x11-utils x11-xserver-utils xclip xcompmgr
 
       - name: Build the workspace
         run: pnpm -r build

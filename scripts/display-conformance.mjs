@@ -18,6 +18,9 @@
  * - an X server answering, with the XTEST and X Resource extensions;
  * - libXRes (Debian and Ubuntu: libxres1), python3 in a system location;
  * - xinput and xdotool, which the oracle reads and lets go with;
+ * - xclip or xsel, the other program in the clipboard's cases, and xcompmgr,
+ *   the compositor the mark's case runs under: without them those cases
+ *   were skipped and the run passed (W4-81);
  * - with `--wm openbox`, a window manager that says so
  *   (`_NET_SUPPORTING_WM_CHECK`); with `--wm none`, that there is none.
  *
@@ -70,6 +73,8 @@ if (missing.length === 0) {
   if (run("sh", ["-c", "ls /usr/lib/*/libXRes.so.1 /usr/lib/libXRes.so.1 2>/dev/null"]).stdout.trim() === "") missing.push("libXRes.so.1 (Debian and Ubuntu: libxres1)");
   if (!["/usr/bin/python3", "/usr/local/bin/python3", "/bin/python3"].some((one) => existsSync(one))) missing.push("python3 in /usr/bin, /usr/local/bin or /bin");
   for (const tool of ["xinput", "xdotool", "xmodmap"]) if (!have(tool)) missing.push(`${tool} (the oracle reads what is down, and lets go, with it)`);
+  if (!have("xclip") && !have("xsel")) missing.push("xclip or xsel (the other program that copies and pastes in the clipboard's cases)");
+  if (!have("xcompmgr")) missing.push("xcompmgr (the compositor the mark's case runs under)");
   if (wm !== undefined) {
     const check = run("xprop", ["-root", "_NET_SUPPORTING_WM_CHECK"], { DISPLAY: display });
     const running = /window id/.test(check.stdout);

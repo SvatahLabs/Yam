@@ -279,6 +279,30 @@ describe("the CI workflow (T0.2, T13.2)", () => {
     expect(script).not.toMatch(/pnpm -r test|pnpm test\b|playwright test/);
   });
 
+  /*
+   * The job installed no clipboard program and no compositor, so the X11
+   * suite skipped the clipboard's three cases (CC-10: xclip or xsel is the
+   * other program that pastes) and the mark's (PA-19: xcompmgr) in every run,
+   * in both modes, while the support matrix counted the run as X11's
+   * validation; and display-conformance.mjs, which names what a host lacks
+   * before it runs, did not ask for them (wave 4's verification; W4-81).
+   */
+  it("installs what an X11 case is skipped without, and the conformance script asks for it (W4-81)", () => {
+    const installed = githubCommands("display-conformance-x11")
+      .flatMap((run) => [...run.matchAll(/apt-get install -y ([^\n]+)/g)])
+      .flatMap((one) => one[1]!.trim().split(/\s+/));
+    const checks = readFileSync(fromRoot("scripts", "display-conformance.mjs"), "utf8");
+    const suite = (file: string): string => readFileSync(fromRoot("packages", "adapter-display", "test", "x11", file), "utf8");
+    for (const one of [
+      { programs: ["xclip", "xsel"], pkg: "xclip", file: "clipboard-window.test.ts" },
+      { programs: ["xcompmgr"], pkg: "xcompmgr", file: "overlay.test.ts" },
+    ]) {
+      expect(one.programs.some((program) => suite(one.file).includes(program)), `${one.file} looks for ${one.programs.join(" or ")}`).toBe(true);
+      expect(installed, "the job's apt-get install").toContain(one.pkg);
+      expect(one.programs.some((program) => checks.includes(`"${program}"`)), `display-conformance.mjs asks for ${one.programs.join(" or ")}`).toBe(true);
+    }
+  });
+
   it("runs the Appium subset through its script on an emulator (T4.2)", () => {
     const steps = github.jobs["appium-emulator"]!.steps;
     const emulator = steps.find((step) => (step.uses ?? "").startsWith("reactivecircus/android-emulator-runner@"));
