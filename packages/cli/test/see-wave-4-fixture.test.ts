@@ -158,8 +158,8 @@ async function build(): Promise<Raw> {
     macStillHeld: view(
       quiet({
         holds: [SCREEN_HOLD],
-        stillHeld: [{ session: "s_display", keys: ["56"], buttons: ["1"], at: AT }],
-        recent: [{ at: AT, kind: "access", detail: { event: "display.held", session: "s_display", keys: ["56"], buttons: ["1"] } }],
+        stillHeld: [{ session: "s_display", keys: ["Shift_L"], buttons: ["1"], at: AT }],
+        recent: [{ at: AT, kind: "access", detail: { event: "display.held", session: "s_display", keys: ["Shift_L"], buttons: ["1"] } }],
       }),
       os(ready),
     ),
@@ -233,6 +233,26 @@ describe("the see passes' wave 4 states (W4-39)", () => {
       const said = presenceWords(false, reason);
       expect(drawnFindings(said).map((one) => `${one.rule} "${one.match}"`), said).toEqual([]);
     }
+  });
+
+  /*
+   * A key still held on macOS, as the helper names it (W4-62): the state
+   * held "56", a bare keycode no helper sends since W4-45 named each key
+   * pressed (`keyName`), so every view said "a key" where a person pressed
+   * Shift. Read from the helper's names, so the state says what it says.
+   */
+  it("hold a macOS key by the name the helper gives it", async () => {
+    const mac = readFileSync(join(ROOT, "packages", "adapter-display", "src", "drivers", "macos-helper.ts"), "utf8");
+    const names = /^var MODIFIER_NAMES = (\{[^}\n]*\});$/m.exec(mac)?.[1];
+    expect(names).toBeDefined();
+    const named = Object.values(new Function(`return ${names!};`)() as Record<string, string>);
+    const status = ((await build())["macStillHeld"] as Raw)["status"] as Raw;
+    const held = [
+      ...(status["stillHeld"] as { keys: string[] }[]).flatMap((one) => one.keys),
+      ...(status["recent"] as { detail: { keys?: string[] } }[]).flatMap((one) => one.detail.keys ?? []),
+    ];
+    expect(held.length).toBeGreaterThan(0);
+    for (const key of held) expect(named, key).toContain(key);
   });
 
   it("are what the code says now", async () => {

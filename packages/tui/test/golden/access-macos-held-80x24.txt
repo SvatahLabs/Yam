@@ -2,7 +2,7 @@
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 2 connected       │┃ 2 What agents may do · 0                     ┃
-│ Claude Code     controlling  │┃ ▌A key and the left mouse button may         ┃
+│ Claude Code     controlling  │┃ ▌Shift and the left mouse button may         ┃
 │ cursor          connected    │┃ still be held down: an agent's               ┃
 │                              │┃ screen helper could not let go.              ┃
 │                              │┃ Press and let go of each.                    ┃
@@ -16,7 +16,7 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │
-│ just now        Yam            could not let go of a… press and let go of e… │
+│ just now        Yam            could not let go of S… press and let go of e… │
 │                                                                              │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘

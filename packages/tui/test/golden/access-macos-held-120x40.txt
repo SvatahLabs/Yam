@@ -1,8 +1,8 @@
- yam Access        ● A key and the left mouse button may be held down: press and let go of each · ^x stop  live  120×40
+ yam Access        ● Shift and the left mouse button may be held down: press and let go of each · ^x stop  live  120×40
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 2 connected      │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │
-│ Claude Code    controlling  │┃ ▌A key and the left mouse button may       ┃│ who answers   you, in Yam               │
+│ Claude Code    controlling  │┃ ▌Shift and the left mouse button may       ┃│ who answers   you, in Yam               │
 │ cursor         connected    │┃ still be held down: an agent's             ┃│ also shows in Yam's window              │
 │                             │┃ screen helper could not let go.            ┃│ THIS COMPUTER'S PERMISSIONS             │
 │                             │┃ Press and let go of each.                  ┃│ Accessibility    allowed, for Yam       │
@@ -33,7 +33,7 @@
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │
-│ just now        Yam            could not let go of a key and the left mouse button for an ag… press and let go of e… │
+│ just now        Yam            could not let go of Shift and the left mouse button for an ag… press and let go of e… │
 │                                                                                                                      │
 │                                                                                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

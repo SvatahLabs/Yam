@@ -1,4 +1,4 @@
- yam Session       ● A key and the left mouse button may be held down: press and let go of each · ^x stop  live  120×40
+ yam Session       ● Shift and the left mouse button may be held down: press and let go of each · ^x stop  live  120×40
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌───────────────────────────────────┐
 │ 1 Can connect to             │┃ 2 Sessions                                      ┃│ 3 Selected                        │

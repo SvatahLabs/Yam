@@ -969,7 +969,7 @@
             "event": "display.held",
             "session": "s_display",
             "keys": [
-              "56"
+              "Shift_L"
             ],
             "buttons": [
               "1"
@@ -984,7 +984,7 @@
         {
           "session": "s_display",
           "keys": [
-            "56"
+            "Shift_L"
           ],
           "buttons": [
             "1"
