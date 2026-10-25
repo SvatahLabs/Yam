@@ -1674,7 +1674,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "description": "Name one target. A URL launches a browser, `attach` joins one that is already running by its DevTools endpoint, `app` drives an application that is already running, by process name, and `display` is the whole screen, which no one may open in this version. The broker refuses two at once.",
+                "description": "Name one target. A URL launches a browser, `attach` joins one that is already running by its DevTools endpoint, `app` drives an application that is already running, by process name, and `display` is the whole screen, primary or a display id such as :99, which a person must allow seeing. The broker refuses two at once.",
                 "properties": {
                   "url": {
                     "type": "string"

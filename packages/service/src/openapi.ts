@@ -657,7 +657,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
               "Name one target. A URL launches a browser, `attach` joins one that is " +
               "already running by its DevTools endpoint, `app` drives an application " +
               "that is already running, by process name, and `display` is the whole screen, " +
-              "which no one may open in this version. The broker refuses two at once.",
+              "primary or a display id such as :99, which a person must allow seeing. The broker refuses two at once.",
             properties: {
               /*
                * `app` and `attach` were absent, so the generated clients had no

@@ -714,3 +714,19 @@ describe("the config's decision deadline (P5-F4, LLD §13.5)", () => {
     expect(record.responses["409"]!.description).toMatch(/already open/i);
   });
 });
+
+/*
+ * W3B-58 (reach, wave 3b's verification) said nowhere that the whole screen is
+ * not available in this version, in `yam surface input --help` and
+ * `surface_connect`. The service's own document still said `display` "is the
+ * whole screen, which no one may open in this version" — what the app's
+ * generated client and anyone reading /openapi.json read (the wave 4
+ * verification's re-check of W3B-58).
+ */
+describe("the whole screen in the service's document (W3B-58)", () => {
+  it("says nowhere that it is not available in this version", () => {
+    const text = JSON.stringify(openApiDocument("0.2.0"));
+    expect(text).not.toMatch(/in this version/i);
+    expect(text).not.toMatch(/no one may open/i);
+  });
+});
