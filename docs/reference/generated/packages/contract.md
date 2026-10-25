@@ -20,6 +20,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `accessRequestSchema` | variable | `accessRequestSchema = z.object(` |  |
 | `actInputSchema` | variable | `actInputSchema = z.object(` |  |
 | `actOutputSchema` | variable | `actOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `applicationSentence` | function | `export function applicationSentence(name: string, application: string \| undefined): string \| undefined` | A permission's sentence about one application (design §7.3; W4-20), where |
 | `CAPABILITIES` | variable | `CAPABILITIES = ["screen", "pointer", "keyboard", "clipboard", "windows", "programs", "apps"] as const` | The capabilities Access has a switch for (D12, the owner's decision of |
 | `capabilitiesInputSchema` | variable | `capabilitiesInputSchema = z.object(` |  |
 | `capabilitiesOutputSchema` | variable | `capabilitiesOutputSchema = resultEnvelopeSchema.extend(` |  |
@@ -74,6 +75,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `linuxApplication` | function | `export function linuxApplication(owner: { readonly executable?: string; readonly name?: string }):` | What a process is as an application on Linux X11: the names a scope may name |
 | `LinuxApplication` | interface | `export interface LinuxApplication` | How an application is known on Linux X11 (design §4, §10.2; CA-K05). |
 | `linuxNamesFor` | function | `export function linuxNamesFor(entry: string): string[]` | Every executable name a person's name for an application stands for on Linux, lower case: what a scope entry matches. |
+| `LOADER_EXECUTABLE` | variable | `LOADER_EXECUTABLE = /^ld(-linux[\w.-]*\|-musl[\w.-]*\|64)?\.so(\.\d+)*$/i` | The dynamic loader run as a program (`ld-linux-x86-64.so.2 /usr/bin/node …`): |
 | `macApplication` | function | `export function macApplication(owner: { readonly executable?: string; readonly name?: string; readonly bundle?: string }):` | What a process is as an application on macOS: the names a scope may name it |
 | `MacApplication` | interface | `export interface MacApplication` | How an application is known on macOS (design §4, §10.2; CA-D02). |
 | `macNamesFor` | function | `export function macNamesFor(entry: string): string[]` | Every name a person's name, a bundle identifier or an executable name stands for on macOS, lower case: what a scope entry matches. |
@@ -112,7 +114,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `ResultEnvelope` | typealias | `export type ResultEnvelope = z.infer<typeof resultEnvelopeSchema>;` |  |
 | `resultEnvelopeSchema` | variable | `resultEnvelopeSchema = z.object(` |  |
 | `RUNS_CODE_NOT_ALLOWED` | variable | `RUNS_CODE_NOT_ALLOWED ` | Why a program that runs whatever code it is handed is never *Allow* (D12): |
-| `runsAnyCode` | function | `export function runsAnyCode(executable: string): boolean` | Whether an executable, by its path or its file name, runs whatever code it is handed: an interpreter or a shell. |
+| `runsAnyCode` | function | `export function runsAnyCode(executable: string): boolean` | Whether an executable, by its path or its file name, runs whatever code it is handed: an interpreter, a shell or the dynamic loader. |
 | `screenshotInputSchema` | variable | `screenshotInputSchema = z.object(` |  |
 | `screenshotOutputSchema` | variable | `screenshotOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `SENSITIVE_APPLICATIONS` | variable | `SENSITIVE_APPLICATIONS = [` | Covered only by a grant that names the application; no wildcard reaches them. |
@@ -131,5 +133,6 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `targetsInputSchema` | variable | `targetsInputSchema = z.object(` |  |
 | `targetsOutputSchema` | variable | `targetsOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE ` | What `*` means in an application scope, said in full wherever `*` is offered |
+| `WINDOW_YOU_MAY_NOT_USE` | variable | `WINDOW_YOU_MAY_NOT_USE = "a window you may not use"` | What a refusal says in place of an application it may not name (design §7.3). |
 | `windowInputSchema` | variable | `windowInputSchema = z.object(` | A window of a display session (design §14.1; CC-11, CA-D06): focused, |
 | `windowOutputSchema` | variable | `windowOutputSchema = resultEnvelopeSchema.extend({ result: windowResultSchema })` |  |
