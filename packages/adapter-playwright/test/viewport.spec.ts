@@ -209,8 +209,11 @@ test.describe("what a page refuses, before anything is sent", () => {
   test("a frame of a viewport since resized is refused, and a frame no one took is too", async ({ openSurface }) => {
     const surface = await openSurface("own", "/oracle");
     const frame = await surface.screenshotFrame(shot());
+    // Each refusal is read back on its own: the resize's own mousemove is forgotten below, and must not hide what this one sent.
+    await forget(surface);
     const unknown = await surface.input({ frame: "vf_nothing", events: [{ type: "click", at: { x: 100, y: 100 } }] });
     expect(unknown.outcomes[0]).toMatchObject({ status: "refused", code: "STALE_REFERENCE", next: { kind: "screenshot" } });
+    expect(await recorded(surface)).toEqual([]);
     // The viewport changes size under the frame.
     await (surface as unknown as { page(): { setViewportSize(size: { width: number; height: number }): Promise<void> } }).page().setViewportSize({ width: 1000, height: 700 });
     await forget(surface);
