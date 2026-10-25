@@ -317,6 +317,23 @@ describe("the status bar is one line, whatever is in it", () => {
   });
 
   /*
+   * W4-61: the held chip at 80 columns lost its instruction's end, `^x stop`
+   * and the size. It says itself in fewer words, whole; and where even the
+   * last of them is too long, its words are cut and never its key.
+   */
+  it("says the chip in fewer words, whole, and never cuts its key (W4-61)", () => {
+    const long = "● A key and the left mouse button may be held down: press and let go of each · ^x stop";
+    const instead = ["● A key and the left mouse button may be held down: press and let go · ^x stop", "● A key and a button may be held down: press and let go · ^x stop"];
+    const line = (width: number): string => draw(<StatusBar width={width} left={["yam", "Session"]} right={[long, `${width}×24`]} shorten={{ item: long, parts: [], instead }} />, width, 3)[0] ?? "";
+    expect(line(80)).toBe(" yam   ● A key and a button may be held down: press and let go · ^x stop  80×24");
+    // Where the whole of it fits beside no title, it is said whole: the rail under the line names the screen.
+    expect(line(100)).toBe(" yam ● A key and the left mouse button may be held down: press and let go of each · ^x stop  100×24");
+    // Too narrow for any of them whole: the last is cut before its key, which stays, as does the size.
+    expect(line(60)).toContain("● A key and a button may be held… · ^x stop  60×24");
+    expect(columnsOf(line(60))).toBeLessThanOrEqual(60);
+  });
+
+  /*
    * W3A-50: the bar counted UTF-16 units, and a terminal gives a wide
    * character two columns: "通义灵码 (MCP)" using Microsoft Excel made the line
    * four columns wider than the terminal, and Ink cut the size off its end.

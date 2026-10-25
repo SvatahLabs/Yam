@@ -1,4 +1,4 @@
- yam ● A key and the left mouse button may be held down: press and let go of ea…
+ yam   ● A key and a button may be held down: press and let go · ^x stop  80×24
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 2 connected       │┃ 2 What agents may do · 0                     ┃

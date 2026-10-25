@@ -1290,14 +1290,29 @@ export function pausedUntil(state: AccessState | undefined, now: number = Date.n
 /**
  * What may still be down, on the chip (W3B-105; the owner, 2026-10-18): what,
  * and the way to let go, for every session at once. Access says the rest.
+ *
+ * Then the same in fewer words, each whole (W4-61): at 80 columns the
+ * cockpit's status line cut "…press and let go of ea…" and dropped "^x stop".
+ * Without "of each", then with what is held counted rather than named — what
+ * it is, Access says in full.
  */
-function stillHeldChip(state: AccessState): string | undefined {
+function stillHeldChips(state: AccessState): string[] | undefined {
   const rows = state.stillHeld ?? [];
   const keys = rows.flatMap((one) => one.keys ?? []);
   const buttons = rows.flatMap((one) => one.buttons ?? []);
   if (keys.length === 0 && buttons.length === 0) return undefined;
   const held = heldWords(keys, buttons);
-  return `${held.charAt(0).toUpperCase()}${held.slice(1)} may be held down: ${letGoWords(keys, buttons)}`;
+  const named = `${held.charAt(0).toUpperCase()}${held.slice(1)}`;
+  const keyCount = new Set(keys).size;
+  const buttonCount = new Set(buttons).size;
+  const keysSaid = keyCount === 1 ? "a key" : `${String(keyCount)} keys`;
+  const buttonsSaid = (alone: boolean): string => (buttonCount === 1 ? (alone ? "a mouse button" : "a button") : `${String(buttonCount)} ${alone ? "mouse buttons" : "buttons"}`);
+  const counted = keyCount > 0 && buttonCount > 0 ? `${keysSaid} and ${buttonsSaid(false)}` : keyCount > 0 ? keysSaid : buttonsSaid(true);
+  return [
+    `${named} may be held down: ${letGoWords(keys, buttons)}`,
+    `${named} may be held down: press and let go`,
+    `${counted.charAt(0).toUpperCase()}${counted.slice(1)} may be held down: press and let go`,
+  ];
 }
 
 /** The counts under the screen's title: who is connected, what waits, what is given, and a stop — and no agents when nobody could list them (W3A-56). */
@@ -1592,7 +1607,7 @@ export type ChipKind = "none" | "agents" | "requests" | "controlling" | "stopped
 export function chipOf(
   state: AccessState | undefined,
   now: number = Date.now(),
-): { kind: ChipKind; words: string; count: number; agent?: string; target?: string; until?: number } {
+): { kind: ChipKind; words: string; count: number; agent?: string; target?: string; until?: number; shorter?: readonly string[] } {
   if (state === undefined) return { kind: "unchecked", words: "Checking access…", count: 0 };
   const connected = state.agents.filter((one) => one.connected);
   /*
@@ -1600,9 +1615,13 @@ export function chipOf(
    * person's to let go, and the chip is where they look: said over everything
    * but a stop, and beside a stop, which keeps Resume.
    */
-  const stillDown = stillHeldChip(state);
-  if (state.stop.global) return { kind: "stopped", words: stillDown === undefined ? "Agents stopped" : `Agents stopped · ${stillDown}`, count: connected.length };
-  if (stillDown !== undefined) return { kind: "held", words: stillDown, count: connected.length };
+  // And the same in fewer words, each whole, for a line too narrow for them (W4-61).
+  const [stillDown, ...shorter] = stillHeldChips(state) ?? [];
+  if (state.stop.global)
+    return stillDown === undefined
+      ? { kind: "stopped", words: "Agents stopped", count: connected.length }
+      : { kind: "stopped", words: `Agents stopped · ${stillDown}`, count: connected.length, shorter: shorter.map((one) => `Agents stopped · ${one}`) };
+  if (stillDown !== undefined) return { kind: "held", words: stillDown, count: connected.length, shorter };
   /*
    * A person's hand wins (CC-16; CA-D04): while someone at the computer uses
    * its keyboard or mouse, agent input waits, and the chip says so over an

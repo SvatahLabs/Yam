@@ -370,6 +370,22 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
   }
 
   /*
+   * W4-61: at 80x24 the status line drew "● A key and the left mouse button
+   * may be held down: press and let go of ea…" and nothing after it — the
+   * instruction cut, and `^x stop` and the size gone. The stop key is never
+   * dropped, and what the chip says is said whole, in fewer words.
+   */
+  it("keeps the stop key, the size and the whole instruction while something may be held, at 80x24 (W4-61)", async () => {
+    for (const screen of ["session", "access"] as const) {
+      const [status = ""] = (await frameOf(screen, 80, 24, wave4("macStillHeld"))).split("\n");
+      expect(status, screen).toContain("· ^x stop");
+      expect(status.trimEnd(), screen).toMatch(/80×24$/);
+      expect(status, screen).toContain("may be held down: press and let go");
+      expect(status, screen).not.toContain("…");
+    }
+  });
+
+  /*
    * W3B-113: see.test.ts holds wave 3b's frames to what they say by reading
    * their files, and a file outlives the case that drew it — taking a state out
    * of WAVE_3B left its golden on disk, still saying its thing, and nothing

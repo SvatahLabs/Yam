@@ -996,7 +996,8 @@ describe("the cockpit draws what wave 4 added (W4-39)", () => {
       { what: "the chip while a person's hand pauses agents", frame: `chip-paused-${size}`, says: "Paused: someone is using this computer" },
       { what: "a person's hand not detectable on macOS", frame: `access-macos-no-input-monitoring-${size}`, says: "Not detectable here" },
       { what: "a person's hand not detectable on Xvfb", frame: `access-x11-xvfb-${size}`, says: "Not detectable here" },
-      { what: "the chip while a button may be held", frame: `chip-held-${size}`, says: "the left mouse button may be held down" },
+      // At 80 columns the chip counts what is held, whole, rather than cut naming it (W4-61).
+      { what: "the chip while a button may be held", frame: `chip-held-${size}`, says: "may be held down: press and let go" },
       { what: "the clipboard, window and system-shortcut asks", frame: `request-asks-wave-4-${size}`, says: "read what you last copied" },
       { what: "a batch that pastes and opens a launcher", frame: `request-batch-macos-${size}`, says: "paste what you last copied" },
     ]),

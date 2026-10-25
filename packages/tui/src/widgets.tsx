@@ -386,7 +386,17 @@ export function StatusBar(props: {
    * when dropping was not enough (W2U-52): the agent's own name in the chip,
    * then what it is using. Never the key and its word, never the size.
    */
-  readonly shorten?: { readonly item: string; readonly parts: readonly string[] };
+  readonly shorten?: {
+    readonly item: string;
+    readonly parts: readonly string[];
+    /**
+     * The same item in fewer words, each whole, first to last (W4-61): tried
+     * when nothing above made the line fit, and the last is cut before its key
+     * rather than lose it. At 80 columns the held chip's instruction was cut
+     * mid-word and `^x stop` and the size fell off the line's end.
+     */
+    readonly instead?: readonly string[];
+  };
 }): React.JSX.Element {
   const name = props.left[0] ?? "";
   let items = [...props.right];
@@ -454,6 +464,26 @@ export function StatusBar(props: {
   if (props.shorten !== undefined && columnsOf(shown) < title) {
     right = shortenedFor(columnsOf(shown)).join("  ");
     shown = leftFor(right);
+  }
+  // Still wider than the terminal with no title at all: the item says itself in fewer words, whole (W4-61).
+  const fits = (): boolean => columnsOf(name) + (shown === "" ? 0 : columnsOf(shown) + 1) + columnsOf(right) + 3 <= props.width;
+  let current = props.shorten?.item;
+  const instead = props.shorten?.instead ?? [];
+  const put = (words: string): void => {
+    items = items.map((one) => (one === current ? words : one));
+    current = words;
+    right = items.join("  ");
+    shown = leftFor(right);
+  };
+  for (const one of instead) {
+    if (fits() || current === undefined) break;
+    put(one);
+  }
+  if (!fits() && current !== undefined && instead.length > 0) {
+    // The last of them still too long: its words are cut, never the key after its last " · ".
+    const key = current.lastIndexOf(" · ");
+    const room = props.width - columnsOf(name) - 3 - (columnsOf(right) - columnsOf(current));
+    put(key === -1 ? shortened(current, room) : `${shortened(current.slice(0, key), room - columnsOf(current.slice(key)))}${current.slice(key)}`);
   }
   const gap = Math.max(1, props.width - columnsOf(name) - (shown === "" ? 0 : columnsOf(shown) + 1) - columnsOf(right) - 2);
   return (

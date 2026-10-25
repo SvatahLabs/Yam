@@ -1253,14 +1253,9 @@ export function App(props: AppProps): React.JSX.Element {
    * nothing — a stop needs no answer from the broker, and `^x` makes one.
    */
   const chip = chipOf(access);
-  const chipText =
-    chip.kind === "none"
-      ? undefined
-      : chip.kind === "stopped"
-        ? `● ${chip.words} · R on Access resumes`
-        : chip.kind === "requests"
-          ? `● ${chip.words} · ^o`
-          : `● ${chip.words} · ^x stop`;
+  const chipLine = (words: string): string =>
+    chip.kind === "stopped" ? `● ${words} · R on Access resumes` : chip.kind === "requests" ? `● ${words} · ^o` : `● ${words} · ^x stop`;
+  const chipText = chip.kind === "none" ? undefined : chipLine(chip.words);
   const request = overlay === undefined ? undefined : access?.requests.find((one) => isThe(one, overlay));
 
   /*
@@ -1437,7 +1432,7 @@ export function App(props: AppProps): React.JSX.Element {
          * And when that is not enough, the agent's own name, then what it is
          * using, shortened — never `^x stop` (W2U-52): an agent names itself.
          */
-        shorten={chipText === undefined ? undefined : { item: chipText, parts: [chip.agent ?? "", chip.target ?? ""] }}
+        shorten={chipText === undefined ? undefined : { item: chipText, parts: [chip.agent ?? "", chip.target ?? ""], instead: (chip.shorter ?? []).map(chipLine) }}
       />
 
       <RailStrip

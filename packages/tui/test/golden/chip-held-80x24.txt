@@ -1,4 +1,4 @@
- yam ● A key and the left mouse button may be held down: press and let go of ea…
+ yam   ● A key and a button may be held down: press and let go · ^x stop  80×24
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  ›
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Can connect to            │┃ 2 Sessions                                    ┃
