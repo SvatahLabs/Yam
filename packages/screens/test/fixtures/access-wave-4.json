@@ -310,7 +310,7 @@
           "enables": [
             "computer control: macOS's permissions belong to Yam, not a terminal"
           ],
-          "fix": "Open the Yam app and use computer control from it; with no session open, Access offers to move the broker under the app (yam access adopt-broker).",
+          "fix": "Open the Yam app and use computer control from it; with no session open, Access offers to bring this copy of Yam under the app (yam access adopt-broker).",
           "canRequest": false,
           "check": "display/holder"
         },

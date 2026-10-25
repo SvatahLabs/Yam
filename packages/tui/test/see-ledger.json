@@ -1,6 +1,4 @@
 {
  "$comment": "What the cockpit pass found in the frames as wave 2 left them (computer-experiment 559ff10), and has not yet been fixed. Only shrinks; empty at the wave 2U head.",
- "findings": [
-  "access-macos-not-yam-120x40 · words:retired-term · \"broker\""
- ]
+ "findings": []
 }

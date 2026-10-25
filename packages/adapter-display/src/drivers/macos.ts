@@ -697,7 +697,7 @@ export async function macReadiness(options: { readonly stateDir?: string; readon
             "holder",
             false,
             `macOS holds ${holder} to the permissions below, not Yam: its permissions would let every program it starts point, type and see the screen, so Yam refuses computer control here.`,
-            "Open the Yam app and use computer control from it; with no session open, Access offers to move the broker under the app (yam access adopt-broker).",
+            "Open the Yam app and use computer control from it; with no session open, Access offers to bring this copy of Yam under the app (yam access adopt-broker).",
           ),
     ),
     given(

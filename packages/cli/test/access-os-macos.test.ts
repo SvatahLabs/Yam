@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { macReadiness } from "@svatah/yam-adapter-display";
+import { wordsFindings } from "@svatah/yam-screens";
 import { accessOsRows, type SurfaceCheck } from "../src/commands/surface-doctor.js";
 
 const dirs: string[] = [];
@@ -77,6 +78,19 @@ describe("macOS's rows, one check each (W2-01, W3B-01)", () => {
       ["display/input-monitoring", "granted", held],
       ["display/secure-input", "denied", undefined],
     ]);
+  });
+
+  /*
+   * W4-58: what to do about a terminal holding them said "Access offers to
+   * move the broker under the app": a word the glossary retired. Access's
+   * offer is "Bring this copy of Yam under the app".
+   */
+  it("says what to do about a terminal holding them in a person's words (W4-58)", async () => {
+    const terminal = { pid: 11, executable: "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal", name: "Terminal" };
+    const answer = await macReadiness({ osascript: helperSaying({ accessibility: true, screenRecording: true, inputMonitoring: true, secureInput: false, responsible: terminal }) });
+    const fix = (answer.checks ?? []).find((one) => one.name === "holder")?.fix ?? "";
+    expect(wordsFindings(fix).map((one) => `${one.rule} "${one.match}"`)).toEqual([]);
+    expect(fix).toMatch(/Access offers to bring this copy of Yam under the app/);
   });
 
   it("lists no row twice: the helper's Accessibility and Screen Recording are not rows of their own", async () => {

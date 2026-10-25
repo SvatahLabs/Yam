@@ -17,9 +17,9 @@
 │                             │┃                                            ┃│                  use computer control   │
 │                             │┃                                            ┃│                  from it; with no       │
 │                             │┃                                            ┃│                  session open, Access   │
-│                             │┃                                            ┃│                  offers to move the     │
-│                             │┃                                            ┃│                  broker under the app   │
-│                             │┃                                            ┃│                  (yam access            │
+│                             │┃                                            ┃│                  offers to bring this   │
+│                             │┃                                            ┃│                  copy of Yam under the  │
+│                             │┃                                            ┃│                  app (yam access        │
 │                             │┃                                            ┃│                  adopt-broker).         │
 │                             │┃                                            ┃│ Input Monitoring allowed, for Terminal  │
 │                             │┃                                            ┃│                  (not Yam)              │
