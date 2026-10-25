@@ -234,8 +234,8 @@ export async function record(options: RecordSessionOptions): Promise<RecordRepor
   }
   /*
    * Nor is the whole screen: a display session points at pixels, not elements,
-   * and a flow keeps no coordinate (computer-control CC-13, CA-K07). No one can
-   * open one in this version; a recorder handed one refuses it by name.
+   * and a flow keeps no coordinate (computer-control CC-13, CA-K07). One opens
+   * as a person's grants allow; a recorder handed one refuses it by name.
    */
   if (surface.kind === "display") {
     throw new DataError(
