@@ -76,4 +76,12 @@ describe.skipIf(python === undefined)("what the X11 helper says of characters ty
       expect(typed).toBe(3);
     }
   });
+
+  it("says one character typed as one (W4-140)", () => {
+    const [one] = refusals([1]);
+    for (const [reason, typed] of one!) {
+      expect(reason).toMatch(/ Typed 1 character first\.$/);
+      expect(typed).toBe(1);
+    }
+  });
 });

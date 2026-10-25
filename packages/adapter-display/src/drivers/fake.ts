@@ -929,11 +929,13 @@ export class FakeDriver implements DisplayDriver {
   protected checkKeys(index: number, type: string, guard: GuardSet, typed?: number): void {
     const extra = typed === undefined ? {} : { typed };
     // How much of a text went before the refusal, once any did: at its first character, nothing of characters (W4-121).
-    const said = (reason: string): string => (typed === undefined || typed === 0 ? reason : `${reason} Typed ${String(typed)} characters first.`);
+    // One character is said as one (W4-140).
+    const first = `Typed ${String(typed)} ${typed === 1 ? "character" : "characters"} first.`;
+    const said = (reason: string): string => (typed === undefined || typed === 0 ? reason : `${reason} ${first}`);
     // First, as the macOS helper's `checkKeys` asks it: while a password field keeps the keys, no key is sent anywhere.
     if (this.screen.secureInput) {
       const why = "A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam typed";
-      throw new Stop(refused(index, type, OUTCOME_CODES.secureInput, typed ? `${why} no more. Typed ${String(typed)} characters first.` : `${why} nothing.`, extra));
+      throw new Stop(refused(index, type, OUTCOME_CODES.secureInput, typed ? `${why} no more. ${first}` : `${why} nothing.`, extra));
     }
     if (this.screen.grabs.keyboard !== undefined) {
       throw new Stop(refused(index, type, OUTCOME_CODES.grabbed, "Another program is holding the keyboard, so Yam cannot tell where a key would go.", extra));

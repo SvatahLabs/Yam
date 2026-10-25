@@ -775,6 +775,14 @@ describe("the macOS helper's words when a password field keeps the keys (W4-106)
     expect(reasonOf(() => helper.checkKeys({ keyboard: { names: ["notes"] }, excluded: {} }, 0))).toBe("No application window has the keyboard.");
     expect(reasonOf(() => helper.checkKeys({ keyboard: { names: ["notes"] }, excluded: {} }, 3))).toBe("No application window has the keyboard. Typed 3 characters first.");
   });
+
+  it("says one character typed as one (W4-140)", () => {
+    expect(refusal(1).reason).toMatch(/so Yam typed no more\. Typed 1 character first\.$/);
+    const helper = helperUnderStandIn();
+    expect(reasonOf(() => helper.judge(mail, { names: ["notes"] }, {}, undefined, 1))).toMatch(/ Typed 1 character first\.$/);
+    helper.set({ secureInput: () => undefined, focusPid: () => null, identity: () => mail });
+    expect(reasonOf(() => helper.checkKeys({ keyboard: { names: ["notes"] }, excluded: {} }, 1))).toBe("No application window has the keyboard. Typed 1 character first.");
+  });
 });
 
 const GUEST = process.platform === "darwin" && (process.env["YAM_MACOS_GUEST"] === "1" || process.env["YAM_MACOS_LIVE"] === "1") && hostIsGuest();

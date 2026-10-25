@@ -265,4 +265,23 @@ describe("what reaches the driver", () => {
     const nobody = await driver.run({ events: [{ type: "type", text: "hello" }], guard: ctx.guard });
     expect(nobody[0]).toMatchObject({ status: "refused", typed: 0, reason: "No application window has the keyboard." });
   });
+
+  // One character typed is said as one (W4-140).
+  it("a text refused after its first character says it typed 1 character", async () => {
+    const { screen, driver, ctx, editor, mail } = setup();
+    screen.focus = editor;
+    screen.onDeliver = (event) => {
+      if (event.window === editor && event.kind === "key-press") screen.focus = mail;
+    };
+    const one = await driver.run({ events: [{ type: "type", text: "hello" }], guard: ctx.guard });
+    expect(one[0]).toMatchObject({ status: "refused", typed: 1, reason: "That window belongs to an application you were not allowed to use. Typed 1 character first." });
+    screen.focus = editor;
+    screen.onDeliver = (event) => {
+      if (event.window === editor && event.kind === "key-press") screen.secureInput = true;
+    };
+    const kept = await driver.run({ events: [{ type: "type", text: "hello" }], guard: ctx.guard });
+    expect(kept[0]).toMatchObject({ status: "refused", typed: 1 });
+    expect((kept[0] as { reason?: string }).reason).toMatch(/so Yam typed no more\. Typed 1 character first\.$/);
+    screen.onDeliver = undefined;
+  });
 });

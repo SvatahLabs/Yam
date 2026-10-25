@@ -872,20 +872,24 @@ function pause(ms) {
 
 // ── the checks, next to the injection ─────────────────────────────────────
 
+// How much of a text went before a refusal: one character is said as one (W4-140).
+function typedFirst(typed) {
+  return 'Typed ' + typed + (typed === 1 ? ' character' : ' characters') + ' first.';
+}
 function judge(owner, matcher, rule, sensitive, typed, carrying) {
   var why = covers(owner, matcher, rule, sensitive);
   if (why === null) return;
   if (carrying) throw new Refused(WHY[why][0], HELD_FOR[why].replace('%s', carrying));
   var extra = typed === undefined ? {} : { typed: typed };
   // With nothing typed yet, nothing is said of characters typed (W4-121).
-  throw new Refused(WHY[why][0], typed ? WHY[why][1] + ' Typed ' + typed + ' characters first.' : WHY[why][1], extra);
+  throw new Refused(WHY[why][0], typed ? WHY[why][1] + ' ' + typedFirst(typed) : WHY[why][1], extra);
 }
 function secureInput(typed, carrying) {
   if (!$.IsSecureEventInputEnabled()) return;
   var extra = typed === undefined ? {} : { typed: typed };
   var reason = carrying
     ? 'A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam pressed nothing for that ' + carrying + '. Nothing was sent.'
-    : typed ? 'A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam typed no more. Typed ' + typed + ' characters first.'
+    : typed ? 'A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam typed no more. ' + typedFirst(typed)
       : 'A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam typed nothing.';
   throw new Refused('SECURE_INPUT', reason, extra);
 }
@@ -916,7 +920,7 @@ function checkKeys(guard, typed, carrying) {
         : 'Yam cannot tell which window has the keyboard, so it pressed nothing for that ' + carrying + '. Nothing was sent.');
     }
     var reason = pid === null ? 'No application window has the keyboard.' : 'Yam cannot tell which window has the keyboard.';
-    if (typed) reason += ' Typed ' + typed + ' characters first.';
+    if (typed) reason += ' ' + typedFirst(typed);
     throw new Refused(pid === null ? 'OUT_OF_SCOPE' : 'UNATTRIBUTABLE', reason, extra);
   }
   judge(identity(pid), guard.keyboard || {}, guard.excluded || {}, guard.sensitive, typed, carrying);

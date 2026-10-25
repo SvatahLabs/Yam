@@ -1236,7 +1236,7 @@ def judge(windows, owners, matcher, rule, typed=None, carrying=None, sensitive=N
             if carrying is not None:
                 raise Refused(WHY[why][0], HELD_FOR[why] % carrying)
             # With nothing typed yet, nothing is said of characters typed (W4-139, as W4-121 on macOS).
-            reason = WHY[why][1] + " Typed %d characters first." % typed if typed else WHY[why][1]
+            reason = WHY[why][1] + " Typed %d %s first." % (typed, "character" if typed == 1 else "characters") if typed else WHY[why][1]
             raise Refused(WHY[why][0], reason, **extra)
 
 def check_pointer(x, y, guard, expect, past=None):
@@ -1313,7 +1313,7 @@ def check_keys(guard, typed=None, at=None, carrying=None):
             raise Refused("OUT_OF_SCOPE" if target is None else "UNATTRIBUTABLE", reason)
         reason = "No application window has the keyboard." if target is None else "Yam cannot tell which window has the keyboard."
         if typed:
-            reason += " Typed %d characters first." % typed
+            reason += " Typed %d %s first." % (typed, "character" if typed == 1 else "characters")
         raise Refused("OUT_OF_SCOPE" if target is None else "UNATTRIBUTABLE", reason, **extra)
     windows, receiver = target
     judge(windows, Owners(), guard.get("keyboard") or {}, guard.get("excluded") or {}, typed, carrying, guard.get("sensitive"))
@@ -1429,7 +1429,7 @@ def check_claimed_keys(codes, at=None, carrying=None, typed=None):
             else:
                 reason = "Another program has claimed %s for itself, so it would get that key and the application would not. Nothing was sent." % what
                 if typed:
-                    reason = reason[: -len("Nothing was sent.")] + "Typed %d characters first." % typed
+                    reason = reason[: -len("Nothing was sent.")] + "Typed %d %s first." % (typed, "character" if typed == 1 else "characters")
             raise Refused("HELD_BY_ANOTHER_PROGRAM", reason, **extra)
         state |= mod_bit(kc)
 
