@@ -287,8 +287,17 @@ export function isPrintableKey(key: unknown): key is string {
    * `Cyrillic_a` and `U00FC` each type a letter, and were kept by name.
    */
   const types = [...last].length === 1 || TYPING_CODE.test(last) || TYPING_KEYSYM.test(last) || !NAMED_KEY.test(last);
-  return types && parts.slice(0, -1).every((one) => TYPING_MODIFIER.test(one));
+  /*
+   * And a key stays one that types unless a modifier that makes a shortcut is
+   * held with it: under one no driver knows, the key may be typed as itself.
+   * The AX adapter dropped such a modifier, so `x+hunter2` typed hunter2, and
+   * it was kept by name (the wave 4 verification's revert round of W4-25).
+   */
+  return types && !parts.slice(0, -1).some((one) => SHORTCUT_MODIFIER.test(one) && !TYPING_MODIFIER.test(one));
 }
+
+/** The modifiers under which a key makes a shortcut, by every name a driver reads them by: Control, Command, Super and Hyper. */
+const SHORTCUT_MODIFIER = /^(?:ctrl|control|control_[lr]|cmd|command|meta|super|super_[lr]|win|windows|hyper|hyper_[lr])$/i;
 
 /** The keys that type no character, by any name a driver takes: what a step may keep by name. */
 const NAMED_KEY =

@@ -14,6 +14,7 @@ import {
   DataError,
   LocateError,
   PermissionError,
+  ScriptError,
   SessionError,
   TimeoutError,
   UnsupportedError,
@@ -348,6 +349,22 @@ describe("act (LLD §7.5)", () => {
     expect(keyChord("cmd+Enter")).toEqual({ text: "Enter", code: 36, using: ["command down"] });
     expect(keyChord("a")).toEqual({ text: "a", using: [] });
     expect(keyChord("shift+Tab")).toEqual({ text: "Tab", code: 48, using: ["shift down"] });
+  });
+
+  /*
+   * A chord with a modifier the adapter does not know is refused, not typed
+   * as its key (design §12.2: an unknown name is refused before anything is
+   * sent). `keyChord` dropped a part it did not know, so `fn+s` typed s,
+   * `lalt+s` typed s and `x+hunter2` typed hunter2, while the record kept each
+   * by name as a shortcut (the wave 4 verification's revert round of W4-25).
+   */
+  it("refuses a chord with a modifier it does not know, before anything is sent", async () => {
+    for (const key of ["fn+s", "x+hunter2", "lalt+s", "super+c", "cmd+fn+s"]) expect(() => keyChord(key), key).toThrow(ScriptError);
+    const { surface, bridge } = await open({ screen: "explorer" });
+    const [ref] = await surface.locate({ by: "automationId", value: "explorer-intent", score: 1 });
+    const before = bridge.commands.length;
+    await expect(surface.act("press", ref, { key: "x+hunter2" })).rejects.toThrow('"x" is not a modifier the AX adapter knows');
+    expect(bridge.commands.slice(before), "nothing focused, nothing typed").toEqual([]);
   });
 
   it("says plainly that a desktop application has no navigation", async () => {

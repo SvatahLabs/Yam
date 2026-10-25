@@ -313,6 +313,12 @@ describe("an input batch's keys in the audit (PA-13)", () => {
       expect(events[0]?.["keys"], keys).toEqual({ printable: true, length: 1, secret: true });
     }
   });
+  it("keeps a key under a modifier no driver knows as its length, not by name (the revert round of W4-25)", () => {
+    for (const keys of ["fn+s", "lalt+s", "x+s"]) {
+      const events = inputAuditEvents({ events: [{ type: "key", keys }], secrets: ["s"] }, [{ index: 0, status: "succeeded", application: "TextEdit" }]);
+      expect(events[0]?.["keys"], keys).toEqual({ printable: true, length: 1, secret: true });
+    }
+  });
   it("keeps keysyms that type a character as their length, one a key, declared or not", () => {
     const outcomes = [0, 1, 2, 3, 4].map((index) => ({ index, status: "succeeded", application: "gedit" }));
     for (const secrets of [undefined, ["4821!"]]) {

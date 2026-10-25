@@ -213,6 +213,23 @@ describe("a secret pressed key by key by its X keysym names (PA-13)", () => {
       expect(withholdSecrets({ key }, { secrets: ["p@ss-4821!"] })?.["key"], key).toBe(key);
     }
   });
+
+  /*
+   * Only a modifier that makes a shortcut keeps a key by name: under one no
+   * driver knows, a key may be typed as itself. The AX adapter dropped such a
+   * modifier and typed the key — `x+hunter2` typed hunter2 — while the
+   * session's steps kept `x+hunter2`, `fn+s` and `lalt+s` by name (the wave 4
+   * verification's revert round of W4-25).
+   */
+  it("withholds a key under a modifier no driver knows, as a key that may type", () => {
+    for (const key of ["fn+s", "Fn+e", "x+hunter2", "lalt+s", "shift+fn+k", "fn+shift+k"]) {
+      expect(withholdSecrets({ key }, { secrets: ["p@ss-4821!"] })?.["key"], key).toBe("[REDACTED]");
+      expect(withholdSecrets({ key }, {})?.["key"], `${key}, nothing declared`).toBe("[REDACTED]");
+    }
+    for (const key of ["ctrl+s", "Control_L+v", "cmd+s", "command+a", "meta+v", "super+c", "win+r", "Super_L+e", "hyper+k", "fn+Return"]) {
+      expect(withholdSecrets({ key }, { secrets: ["p@ss-4821!"] })?.["key"], key).toBe(key);
+    }
+  });
 });
 
 /*

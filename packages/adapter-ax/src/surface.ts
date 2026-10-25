@@ -933,9 +933,9 @@ export class AxSurface implements AgentSurface {
         );
 
       case "press": {
+        // The chord first: one this adapter cannot press is refused before anything is focused.
+        const chord = keyChord(str("key"));
         if (ref !== undefined) await bridge.perform({ kind: "focus", path: need(ref).path });
-        const key = str("key");
-        const chord = keyChord(key);
         if (chord.code !== undefined) {
           await bridge.perform({
             kind: "keycode",
@@ -1560,6 +1560,11 @@ function boxInside(
  * Named keys are key *codes* because `keystroke "Enter"` types the word; the
  * codes are macOS's virtual key codes, which are layout-independent for the
  * keys that matter here. Modifiers are the `using` list.
+ *
+ * A modifier this adapter does not know is refused, as an unknown key name is
+ * (design §12.2): it was dropped, so `fn+s` typed s and `x+hunter2` typed
+ * hunter2, while the session's steps kept each by name as a shortcut (the
+ * wave 4 verification's revert round of W4-25).
  */
 export function keyChord(key: string): { text: string; code?: number; using: string[] } {
   const parts = key.split("+").map((part) => part.trim());
@@ -1567,7 +1572,14 @@ export function keyChord(key: string): { text: string; code?: number; using: str
   const using: string[] = [];
   for (const part of parts) {
     const modifier = MODIFIERS[part.toLowerCase()];
-    if (modifier !== undefined) using.push(modifier);
+    if (modifier === undefined) {
+      throw new ScriptError(
+        `"${part}" is not a modifier the AX adapter knows: it presses Command (cmd, command, meta), Control (ctrl, control), ` +
+          "Option (alt, option) and Shift (shift). Nothing was sent.",
+        { adapter: "ax" },
+      );
+    }
+    using.push(modifier);
   }
   const code = KEY_CODES[last.toLowerCase()];
   return code === undefined ? { text: last, using } : { text: last, code, using };
