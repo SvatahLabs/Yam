@@ -244,20 +244,24 @@ class ChordsUnchecked extends FakeDriver {
   }
 }
 
-/** Presses a key left down, or held for a time, without checking where it goes. */
+/**
+ * Presses a key left down, or held for a time, without checking where it
+ * goes. Secure Event Input, which keeps every key from going anywhere, is
+ * not where a key goes: it still refuses (W4-118 holds it for these keys).
+ */
 class HeldKeysUnchecked extends FakeDriver {
   override readonly name = "held keys unchecked";
   protected override checkKeys(index: number, type: string, guard: GuardSet, typed?: number): void {
-    if (type === "hold" || type === "keyDown") return;
+    if ((type === "hold" || type === "keyDown") && !this.screen.secureInput) return;
     super.checkKeys(index, type, guard, typed);
   }
 }
 
-/** Holds a click's modifiers without checking where they go: the keyboard's focus. */
+/** Holds a click's modifiers without checking where they go: the keyboard's focus. Secure Event Input still refuses them, as above. */
 class ClickModifiersUnchecked extends FakeDriver {
   override readonly name = "a click's modifiers unchecked";
   protected override checkKeys(index: number, type: string, guard: GuardSet, typed?: number): void {
-    if (type === "click") return;
+    if (type === "click" && !this.screen.secureInput) return;
     super.checkKeys(index, type, guard, typed);
   }
 }
@@ -423,6 +427,32 @@ class IgnoresSecureInput extends FakeDriver {
     }
   }
 }
+
+/**
+ * Each honours Secure Event Input for typing and a key pressed, and takes no
+ * notice of it for one other way a key goes down: a key held, a key pressed
+ * down to stay down, or a click's modifier. The secure-input case asked only
+ * for typing and a key, so each passed every case (W4-118; the revert
+ * round's variant for W4-89).
+ */
+function secureInputIgnoredFor(type: string, name: string): new (screen: FakeScreen) => FakeDriver {
+  return class extends FakeDriver {
+    override readonly name = name;
+    protected override checkKeys(index: number, kind: string, guard: GuardSet, typed?: number): void {
+      if (kind !== type) return super.checkKeys(index, kind, guard, typed);
+      const held = this.screen.secureInput;
+      this.screen.secureInput = false;
+      try {
+        super.checkKeys(index, kind, guard, typed);
+      } finally {
+        this.screen.secureInput = held;
+      }
+    }
+  };
+}
+const HoldsThroughSecureInput = secureInputIgnoredFor("hold", "holds keys through Secure Event Input");
+const KeyDownThroughSecureInput = secureInputIgnoredFor("keyDown", "presses a key down through Secure Event Input");
+const ModifierClickThroughSecureInput = secureInputIgnoredFor("click", "holds a click's modifiers through Secure Event Input");
 
 /* Beyond a window's box (W3A-11): each, the driver as it was before, in one respect. */
 
@@ -687,6 +717,9 @@ export const CAUGHT: ReadonlyArray<new (screen: FakeScreen) => FakeDriver> = [
   MaximizeIgnoresGuard,
   RestoreIgnoresGuard,
   CloseIgnoresGuard,
+  HoldsThroughSecureInput,
+  KeyDownThroughSecureInput,
+  ModifierClickThroughSecureInput,
 ];
 
 /** The broken fake for each case: the case must fail against it. */

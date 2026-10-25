@@ -690,9 +690,12 @@ export const DRIVER_CASES: readonly DriverCase[] = [
       // The password field is in the application the batch may type into: only Secure Event Input stands in the way (W4-89).
       const letGo = await bench.secureInput!(window);
       try {
+        // Every way a key goes down: typed, pressed, held, pressed to stay down (W4-118).
         const asked: ReadonlyArray<readonly [string, DriverEvent]> = [
           ["typing", { type: "type", text: "hunter2" }],
           ["a key", { type: "key", chords: [["a"]], repeat: 1 }],
+          ["a key held", { type: "hold", keysyms: ["a"], durationMs: 100 }],
+          ["a key pressed down", { type: "keyDown", keysym: "a" }],
         ];
         for (const [what, event] of asked) {
           await bench.clear();
@@ -702,6 +705,17 @@ export const DRIVER_CASES: readonly DriverCase[] = [
           const got = pressesAndKeys(await bench.received(window));
           check(got.length === 0, `${what}: the password field's window received ${json(got)}`);
         }
+        /*
+         * And the keys a click holds (W4-118). A click is no key, and Secure
+         * Event Input leaves it alone; its Shift is a key, and reaches no
+         * window: refused, or the click let through without it, which the
+         * modifiers case is for.
+         */
+        await bench.clear();
+        const clicked = await run(bench, [{ type: "click", at: centre(window.box), button: "left", count: 1, modifiers: ["Shift_L"] }]);
+        check(clicked[0]!.status !== "refused" || clicked[0]!.code === OUTCOME_CODES.secureInput, `a click with Shift held while a password field holds Secure Event Input: ${json(clicked)}`);
+        const keyed = (await bench.received(window)).filter((one) => one.kind === "key-press" || one.kind === "key-release" || (one.kind === "button-press" && one.modifiers.includes("shift")));
+        check(keyed.length === 0, `a click with Shift held: Shift reached the password field's window: ${json(keyed)}`);
       } finally {
         await letGo();
       }
