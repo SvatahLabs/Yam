@@ -1186,6 +1186,14 @@ function runBatch(request) {
 
 // ── capture (design §11.4, D8): into an owner-only directory, read, deleted at once ──
 
+/*
+ * A tool the helper runs (screencapture) is waited for with the helper still
+ * saying it is alive: waited for in silence, a slow first capture (3.5 s in
+ * the guest) passed the broker's watchdog and a healthy helper was ended
+ * (W4-90). A tool still running past a bound of its own is ended and counts
+ * as failed, so a hung one cannot keep the helper from answering.
+ */
+var TOOL_BOUND_MS = 10000, TOOL_END_MS = 1000, TOOL_POLL_MS = 10;
 function spawnTool(path, args) {
   var task = $.NSTask.alloc.init;
   task.launchPath = $(path);
@@ -1195,7 +1203,17 @@ function spawnTool(path, args) {
   task.standardOutput = $.NSFileHandle.fileHandleWithNullDevice;
   task.standardError = $.NSFileHandle.fileHandleWithNullDevice;
   try { task.launch; } catch (e) { return -1; }
-  task.waitUntilExit;
+  var until = now() + TOOL_BOUND_MS / 1000;
+  while (task.isRunning) {
+    beat();
+    if (now() >= until) {
+      try { task.terminate; } catch (e) { /* it ended as it was told to */ }
+      var gone = now() + TOOL_END_MS / 1000;
+      while (task.isRunning && now() < gone) { beat(); sleepMs(TOOL_POLL_MS); }
+      return -1;
+    }
+    sleepMs(TOOL_POLL_MS);
+  }
   return Number(task.terminationStatus);
 }
 function privateFolder() {
