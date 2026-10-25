@@ -120,3 +120,19 @@ describe("a broken fake that stays broken however its timers fall (W3B-87)", () 
     expect(outcomes.map((one) => one.status)).toEqual(["succeeded", "refused"]);
   }, 20_000);
 });
+
+describe("release-on-stop stops a hold once it has begun, not at a time (W3B-12)", () => {
+  it("catches a hold deaf to a stop whose batch starts late, as on a loaded machine", async () => {
+    const one = DRIVER_CASES.find((each) => each.id === "release-on-stop")!;
+    const Deaf = CAUGHT.find((Make) => new Make(undefined as never).name === "a hold deaf to a stop")!;
+    // The same deaf hold, its batch begun 600 ms after it was sent: a stop sent at a time from the start meets the
+    // batch before its hold, is refused there, and the deaf driver passes (wave 3b's Linux leg).
+    class LateDeaf extends Deaf {
+      override run(batch: Parameters<FakeDriver["run"]>[0], signal?: AbortSignal): ReturnType<FakeDriver["run"]> {
+        return new Promise((done) => setTimeout(done, 600)).then(() => super.run(batch, signal));
+      }
+    }
+    const failed = await runCase(async () => fakeBench((screen) => new LateDeaf(screen)), one).then(() => undefined, (error: unknown) => error);
+    expect(failed, "a hold deaf to a stop passed release-on-stop when its batch began late").toBeInstanceOf(Mismatch);
+  }, 30_000);
+});
