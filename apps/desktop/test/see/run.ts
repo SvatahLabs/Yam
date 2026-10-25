@@ -12,6 +12,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "@playwright/test";
+import { chipOf, fakeService, screenById, type AccessState } from "@svatah/yam-screens";
 import { bridgeScript, buildRenderer, settle, startHost, type SeeHost } from "./host.js";
 import { findingsOf, type SeeFinding } from "./findings.js";
 
@@ -93,6 +94,71 @@ async function missingOf(page: Page, state: SeeState, at: string): Promise<Array
   return missing;
 }
 
+/**
+ * What the state's model says, and the page does not (W4-44; W3B-50, the
+ * app's half): the pass asked whether a state drew a selector, never what it
+ * said there. A batch's last "It would" line dropped, the chip saying "1 agent
+ * connected" while an agent controlled the screen, and the held notice
+ * without its keys all passed it. The model is read from the state's own
+ * answers, as the window reads them, and three things are held to it: every
+ * line a batch would do, the chip's words, and what may still be held.
+ */
+const MODELS = new Map<string, Promise<AccessState | undefined>>();
+function modelOf(state: SeeState): Promise<AccessState | undefined> {
+  let model = MODELS.get(state.name);
+  if (model === undefined) {
+    model =
+      state.responses.access === undefined
+        ? Promise.resolve(undefined)
+        : Promise.race([
+            (screenById("access").load(fakeService(state.responses) as never, {}) as Promise<AccessState>).catch(() => undefined),
+            // A state still checking is never answered (access-checking): it has no model to hold the page to.
+            new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 2_000)),
+          ]);
+    MODELS.set(state.name, model);
+  }
+  return model;
+}
+
+async function saysOf(page: Page, state: SeeState, at: string): Promise<Array<Omit<SeeFinding, "seen"> & { at: string }>> {
+  const model = await modelOf(state);
+  if (model === undefined || model.error !== undefined) return [];
+  const found: Array<Omit<SeeFinding, "seen"> & { at: string }> = [];
+  const say = (what: string, detail: string): void => {
+    found.push({ key: `${state.name} · says · ${what}`, state: state.name, rule: "says", detail, at });
+  };
+  // Every line a batch would do (CA-K05): as many as the request has, in the panel and in the inspector.
+  const first = model.requests[0];
+  for (const where of ["#request-panel-would", "#inspector-request-would"]) {
+    if ((await page.locator(where).count()) === 0 || first?.would === undefined) continue;
+    const drawn = await page.locator(`${where} li`).count();
+    if (drawn !== first.would.length) say(where, `${where} draws ${String(drawn)} of the ${String(first.would.length)} lines the batch would do`);
+  }
+  // The chip's words, as the model says them: whole to a screen reader, and fitted, never other words, on the screen (W3A-47).
+  if ((await page.locator("#access-chip").count()) > 0) {
+    const chip = chipOf(model, Date.parse(SEE_NOW));
+    const label = (await page.locator("#access-chip").getAttribute("aria-label")) ?? "";
+    const shown = (await page.locator("#access-chip .sv-access-chip-words").innerText()).trim();
+    let from = 0;
+    const pieces = shown.split("…").map((one) => one.trim()).filter((one) => one !== "");
+    const fitted = pieces.every((piece) => {
+      const at = chip.words.indexOf(piece, from);
+      if (at < 0) return false;
+      from = at + piece.length;
+      return true;
+    });
+    if (label !== `Access: ${chip.words}` || !fitted) say("#access-chip", `the chip says "${shown}" (to a screen reader "${label}"); the model says "${chip.words}"`);
+  }
+  // What may still be held down, and how to let go: the model's words, each session's (W3B-105).
+  for (const one of model.stillHeld ?? []) {
+    const where = `#access-held-${one.session}`;
+    if ((await page.locator(where).count()) === 0) continue;
+    const drawn = (await page.locator(where).innerText()).replace(/\s+/g, " ").trim();
+    if (drawn !== one.words) say(where, `${where} says "${drawn}"; the model says "${one.words}"`);
+  }
+  return found;
+}
+
 export async function seeAll(options: { shots?: string; only?: (name: string) => boolean } = {}): Promise<SeeReport> {
   const renderer = buildRenderer();
   const host = await startHost(renderer.dir);
@@ -120,7 +186,7 @@ export async function seeAll(options: { shots?: string; only?: (name: string) =>
           const at = `${size.name} ${theme}`;
           for (const state of here) {
             await open(page, host, state, theme);
-            for (const finding of [...(await findingsOf(page, state.name, at)), ...(await missingOf(page, state, at))]) {
+            for (const finding of [...(await findingsOf(page, state.name, at)), ...(await missingOf(page, state, at)), ...(await saysOf(page, state, at))]) {
               const known = byKey.get(finding.key);
               if (known === undefined) byKey.set(finding.key, { key: finding.key, state: finding.state, rule: finding.rule, detail: finding.detail, seen: [finding.at] });
               else if (!known.seen.includes(finding.at)) known.seen.push(finding.at);
