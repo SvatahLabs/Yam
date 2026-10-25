@@ -132,6 +132,21 @@ export function markShower(window: MarkWindow): (words: string, shown: () => voi
   };
 }
 
+/** A rectangle in the desktop's coordinates, as Electron gives a display's bounds. */
+export type MarkBounds = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+
+/**
+ * Where the mark's window goes over a display. On X11, Electron makes a window
+ * click-through with an input shape of one pixel at its top-left, so on Linux
+ * the mark starts a pixel above and left of the display, and that pixel is off
+ * it: at the display's own corner it took a person's click, and refused an
+ * agent's (W4-82). The helper samples only what is on the screen of it.
+ */
+export function markBounds(display: MarkBounds, platform: NodeJS.Platform): MarkBounds {
+  if (platform !== "linux") return display;
+  return { x: display.x - 1, y: display.y - 1, width: display.width + 1, height: display.height + 1 };
+}
+
 const escape = (text: string): string => text.replace(/[&<>"']/g, (one) => `&#${String(one.charCodeAt(0))};`);
 
 /**

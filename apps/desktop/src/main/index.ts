@@ -37,7 +37,7 @@ import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection }
 import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
 import { linkInArguments, requestOfLink } from "./links.js";
-import { compositorRuns, markShower, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, overlayHow, overlayWords } from "./overlay.js";
+import { compositorRuns, markBounds, markShower, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, overlayHow, overlayWords } from "./overlay.js";
 import {
   STOP_CHORD,
   callService,
@@ -391,9 +391,8 @@ function markScreen(agent: string): void {
 function drawMark(agent: string): void {
   const words = overlayWords(agent);
   if (overlay === undefined || overlay.isDestroyed()) {
-    const { bounds } = screen.getPrimaryDisplay();
     overlay = new BrowserWindow({
-      ...bounds,
+      ...markBounds(screen.getPrimaryDisplay().bounds, process.platform),
       title: OVERLAY_TITLE,
       transparent: true,
       frame: false,

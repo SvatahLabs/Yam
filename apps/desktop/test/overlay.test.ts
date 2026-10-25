@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { wordsFindings } from "@svatah/yam-screens";
-import { compositorRuns, markShower, OVERLAY_TITLE, overlayAgent, overlayHow, overlayPage, overlayWords, type CompositorAsk, type MarkWindow } from "../src/main/overlay.js";
+import { compositorRuns, markBounds, markShower, OVERLAY_TITLE, overlayAgent, overlayHow, overlayPage, overlayWords, type CompositorAsk, type MarkWindow } from "../src/main/overlay.js";
 
 const main = readFileSync(join(import.meta.dirname, "..", "src", "main", "index.ts"), "utf8");
 const shower = readFileSync(join(import.meta.dirname, "..", "src", "main", "overlay.ts"), "utf8");
@@ -93,6 +93,28 @@ describe("the mark on the screen (CA-D05)", () => {
   it("is drawn click-through, unfocused, kept out of capture, and shown without taking the keyboard", () => {
     for (const call of ["setContentProtection(true)", "setIgnoreMouseEvents(true)", "focusable: false", "javascript: false", "markShower(overlay)"]) expect(main).toContain(call);
     expect(shower).toContain("window.showInactive()");
+  });
+
+  /*
+   * Electron's click-through on X11 is an input shape of one pixel, the
+   * window's top-left, and the mark's top-left was the display's: while an
+   * agent drove, a person's click on that corner (GNOME's Activities) reached
+   * nothing, and an agent's was refused as "something else is at that point",
+   * which no new screenshot changes (wave 4's verification, the packaged app
+   * under xcompmgr; W4-82). On Linux the mark starts a pixel above and left
+   * of the display, so that pixel is off it.
+   */
+  it("keeps the one pixel that takes input on X11 off the display, and asks for a window over all of it (W4-82)", () => {
+    const covers = (outer: { x: number; y: number; width: number; height: number }, inner: typeof outer): boolean =>
+      outer.x <= inner.x && outer.y <= inner.y && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height;
+    for (const display of [{ x: 0, y: 0, width: 1280, height: 800 }, { x: 1920, y: 0, width: 2560, height: 1440 }]) {
+      const linux = markBounds(display, "linux");
+      expect(covers(linux, display), JSON.stringify(linux)).toBe(true);
+      const pixel = { x: linux.x, y: linux.y, width: 1, height: 1 };
+      expect(covers(display, pixel), `the pixel at ${String(pixel.x)},${String(pixel.y)} is on the display`).toBe(false);
+      for (const platform of ["darwin", "win32"] as const) expect(markBounds(display, platform)).toEqual(display);
+    }
+    expect(main).toContain("markBounds(screen.getPrimaryDisplay().bounds, process.platform)");
   });
 
   /*
