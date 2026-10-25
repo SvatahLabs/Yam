@@ -1,0 +1,24 @@
+ yam Access      ● Claude Code is using the whole screen · ^x stop  live  80×24
+‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ 1 Agents · 2 connected       │┃ 2 What agents may do · 0                     ┃
+│ Claude Code     controlling  │┃ No agent may do anything beyond what Yam     ┃
+│ cursor          connected    │┃ allows by itself. Run yam access grant to    ┃
+│                              │┃ allow one.                                   ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+└──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                     │
+│ Nothing has been decided yet. Requests and your answers appear here; run yam │
+│ access log for the full record.                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+ 3 You has no room at this width · press 3 to open it below
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

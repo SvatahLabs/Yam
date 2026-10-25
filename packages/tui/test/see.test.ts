@@ -986,6 +986,33 @@ describe("Access's switches and known programs (D12)", () => {
  * golden below must exist and say its thing; the keys are swept at the
  * goldens' sizes and the least, and held to every finding the sweep makes.
  */
+/*
+ * What wave 4 added that a person sees in the cockpit (contract step 15;
+ * W4-39), from `access-wave-4.json`: no frame drew any of it.
+ */
+describe("the cockpit draws what wave 4 added (W4-39)", () => {
+  const WAVE_4: ReadonlyArray<{ what: string; frame: string; says: string }> = [
+    ...(["80x24", "120x40"] as const).flatMap((size) => [
+      { what: "the chip while a person's hand pauses agents", frame: `chip-paused-${size}`, says: "Paused: someone is using this computer" },
+      { what: "a person's hand not detectable on macOS", frame: `access-macos-no-input-monitoring-${size}`, says: "Not detectable here" },
+      { what: "a person's hand not detectable on Xvfb", frame: `access-x11-xvfb-${size}`, says: "Not detectable here" },
+      { what: "the chip while a button may be held", frame: `chip-held-${size}`, says: "the left mouse button may be held down" },
+      { what: "the clipboard, window and system-shortcut asks", frame: `request-asks-wave-4-${size}`, says: "read what you last copied" },
+      { what: "a batch that pastes and opens a launcher", frame: `request-batch-macos-${size}`, says: "paste what you last copied" },
+    ]),
+    { what: "macOS's readiness rows", frame: "access-macos-ready-120x40", says: "Input Monitoring" },
+    { what: "macOS's rows held by a terminal, and how to move under the app", frame: "access-macos-not-yam-120x40", says: "Terminal" },
+    { what: "a password field holding the keyboard", frame: "access-macos-secure-input-120x40", says: "Secure typing" },
+  ];
+  it("has a golden frame for each, which says it", () => {
+    const missing = WAVE_4.filter((one) => {
+      const file = join(GOLDEN, `${one.frame}.txt`);
+      return !existsSync(file) || !readFileSync(file, "utf8").replace(/[\s│┃]+/g, " ").includes(one.says);
+    }).map((one) => `${one.frame}: ${one.what} ("${one.says}")`);
+    expect(missing, "no golden frame draws these").toEqual([]);
+  });
+});
+
 describe("the cockpit draws what wave 3b added (W3B-50)", () => {
   const STEP_15: ReadonlyArray<{ what: string; frame: string; says: string }> = [
     ...(["80x24", "120x40"] as const).flatMap((size) => [

@@ -49,6 +49,29 @@ const linux3b = (name: string): NonNullable<FakeResponses["access"]> => {
   return { status: one.status, agents: one.agents, os: one.os };
 };
 
+/*
+ * What wave 4 draws (contract step 15; W4-39), as the code says it
+ * (`access-wave-4.json`, built and held by packages/cli's
+ * see-wave-4-fixture test): macOS's readiness rows — ready, held by a
+ * terminal with the offer to move the broker under the app, Input Monitoring
+ * off and a person's hand not detectable, a password field holding the
+ * keyboard — a person's hand pausing agents, a button and a key a helper may
+ * still hold, the clipboard, window and system-shortcut asks, a batch that
+ * pastes and opens a launcher, and Linux's screens where a hand cannot be
+ * told. No state drew any of it.
+ */
+const WAVE_4 = read("packages/screens/test/fixtures/access-wave-4.json") as Record<string, { status: Raw; agents: Raw; os: Raw }> & { targets: Record<string, Raw> };
+const wave4 = (name: string): NonNullable<FakeResponses["access"]> => {
+  const one = WAVE_4[name];
+  if (one === undefined || name === "targets") throw new Error(`access-wave-4.json has no ${name}`);
+  return { status: one.status, agents: one.agents, os: one.os };
+};
+/** A broker's `GET /targets` on macOS with the whole screen's entry as wave 4 answers it: ready, or held by a terminal. */
+const targetsDarwin = (display: Raw): Raw => {
+  const result = TARGETS["result"] as Raw;
+  return { ...TARGETS, result: { ...result, adapters: (result["adapters"] as Raw[]).map((one) => (one["adapter"] === "display" ? display : one)) } };
+};
+
 /** The clock every state is drawn at: a few minutes after the fixtures' requests. */
 export const SEE_NOW = "2026-09-09T18:45:00.000Z";
 
@@ -436,6 +459,13 @@ export const connect = async (page: Page): Promise<void> => {
   await settle(page);
 };
 
+/** Access, scrolled to the permissions of this computer, below the fold. */
+const toOs = async (page: Page): Promise<void> => {
+  await goTo(page, "access");
+  await page.locator("#access-os-section").scrollIntoViewIfNeeded();
+  await settle(page);
+};
+
 export const SEE_STATES: readonly SeeState[] = [
   /* Session */
   { name: "session-empty", kind: "empty", screen: "session", responses: project() },
@@ -786,6 +816,50 @@ export const SEE_STATES: readonly SeeState[] = [
       await settle(page);
     },
   },
+  /* What wave 4 draws (W4-39). */
+  { name: "access-macos-ready", kind: "one", screen: "access", responses: project({ access: wave4("macReady") }), shows: ["#access-os-section"], reach: toOs },
+  { name: "access-macos-not-yam", kind: "error", screen: "access", responses: project({ access: wave4("macHeldByTerminal") }), shows: ["#access-os-section", "#action-access-adopt-broker"], reach: toOs },
+  { name: "access-macos-no-input-monitoring", kind: "error", screen: "access", responses: project({ access: wave4("macNoInputMonitoring") }), shows: ['[id^="access-person-"]'], reach: async (page) => goTo(page, "access") },
+  { name: "access-macos-no-input-monitoring-rows", kind: "error", screen: "access", responses: project({ access: wave4("macNoInputMonitoring") }), shows: ["#access-os-section"], reach: toOs },
+  { name: "access-macos-secure-input", kind: "error", screen: "access", responses: project({ access: wave4("macSecureInput") }), shows: ["#access-os-section"], reach: toOs },
+  { name: "session-macos-paused", kind: "one", screen: "session", responses: project({ access: wave4("macPaused") }), shows: ['#access-chip[data-chip="paused"]'] },
+  { name: "access-macos-paused", kind: "one", screen: "access", responses: project({ access: wave4("macPaused") }), shows: ["#access-person-paused"], reach: async (page) => goTo(page, "access") },
+  { name: "session-macos-held", kind: "error", screen: "session", responses: project({ access: wave4("macStillHeld") }), shows: ['#access-chip[data-chip="held"]'] },
+  { name: "access-macos-held", kind: "error", screen: "access", responses: project({ access: wave4("macStillHeld") }), shows: ['[id^="access-held-"]'], reach: async (page) => goTo(page, "access") },
+  { name: "session-asks-wave-4", kind: "request", screen: "session", responses: project({ access: wave4("asksWave4") }), shows: ["#request-panel-would"] },
+  { name: "access-asks-wave-4", kind: "request", screen: "access", responses: project({ access: wave4("asksWave4") }), shows: ["#inspector-request-would"], reach: async (page) => goTo(page, "access") },
+  { name: "session-batch-macos", kind: "request", screen: "session", responses: project({ access: wave4("batchMacos") }), shows: ["#request-panel-would"] },
+  { name: "access-batch-macos", kind: "request", screen: "access", responses: project({ access: wave4("batchMacos") }), shows: ["#inspector-request-would"], reach: async (page) => goTo(page, "access") },
+  { name: "access-x11-xvfb", kind: "error", screen: "access", responses: project({ access: wave4("x11Xvfb") }), shows: ['[id^="access-person-"]'], reach: async (page) => goTo(page, "access") },
+  { name: "access-x11-no-xinput", kind: "error", screen: "access", responses: project({ access: wave4("x11NoXInput") }), shows: ['[id^="access-person-"]'], reach: async (page) => goTo(page, "access") },
+  {
+    name: "session-macos",
+    kind: "empty",
+    screen: "session",
+    responses: project({ surface: { ...SURFACE_EMPTY, targets: targetsDarwin(WAVE_4.targets["ready"]!) } }),
+    shows: ["#surfaces-ready-display"],
+    reach: async (page) => {
+      const line = page.locator("#surfaces-ready-display");
+      if ((await line.count()) > 0) await line.scrollIntoViewIfNeeded();
+      await settle(page);
+    },
+  },
+  {
+    name: "session-macos-not-yam",
+    kind: "error",
+    screen: "session",
+    responses: project({ surface: { ...SURFACE_EMPTY, targets: targetsDarwin(WAVE_4.targets["heldByTerminal"]!) } }),
+    shows: ["#surfaces-other-ways"],
+    reach: async (page) => {
+      // A person opens what is not ready, to read why the whole screen is not.
+      const summary = page.locator("#surfaces-other-ways-summary");
+      if ((await summary.count()) > 0) {
+        await summary.click();
+        await page.locator("#surfaces-other-ways").scrollIntoViewIfNeeded();
+      }
+      await settle(page);
+    },
+  },
   /* The project's screens */
   {
     name: "flows",
@@ -986,6 +1060,11 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "small-batch-linux", kind: "request", screen: "small", responses: project({ access: linux3b("batch") }), small: true },
   { name: "small-controlling", kind: "one", screen: "small", responses: project({ access: linux3b("controlling") }), small: true, shows: ['#access-chip[data-chip="controlling"]'] },
   { name: "small-still-held", kind: "error", screen: "small", responses: project({ access: linux3b("stillHeld") }), small: true },
+  /* Wave 4's in the small window (W4-39, W4-22): the asks with no app to name, a batch, a pause and what may be held. */
+  { name: "small-asks-wave-4", kind: "request", screen: "small", responses: project({ access: wave4("asksWave4") }), small: true },
+  { name: "small-batch-macos", kind: "request", screen: "small", responses: project({ access: wave4("batchMacos") }), small: true },
+  { name: "small-macos-paused", kind: "one", screen: "small", responses: project({ access: wave4("macPaused") }), small: true, shows: ['#access-chip[data-chip="paused"]'] },
+  { name: "small-macos-held", kind: "error", screen: "small", responses: project({ access: wave4("macStillHeld") }), small: true, shows: ['#access-chip[data-chip="held"]'] },
   /* Before any project: the window when the service did not open. */
   {
     name: "welcome-failed",

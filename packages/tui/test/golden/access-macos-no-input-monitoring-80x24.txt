@@ -1,0 +1,24 @@
+ yam Access      ● Claude Code is using the whole screen · ^x stop  live  80×24
+‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ 1 Agents · 2 connected       │┃ 2 What agents may do · 0                     ┃
+│ Claude Code     controlling  │┃ ▌Not detectable here: yam does not           ┃
+│ cursor          connected    │┃ have Input Monitoring: a person's            ┃
+│                              │┃ hand is not detectable here, and             ┃
+│                              │┃ does not pause an agent. Turn on Yam         ┃
+│                              │┃ in System Settings → Privacy &               ┃
+│                              │┃ Security → Input Monitoring. An              ┃
+│                              │┃ agent's clicks and keys do not wait          ┃
+│                              │┃ for you on it; Stop still stops              ┃
+│                              │┃ them.                                        ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+└──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                     │
+│ Nothing has been decided yet. Requests and your answers appear here; run yam │
+│ access log for the full record.                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+ 3 You has no room at this width · press 3 to open it below
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

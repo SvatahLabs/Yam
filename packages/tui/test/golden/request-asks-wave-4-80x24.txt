@@ -1,0 +1,24 @@
+ yam Session       ● 1 request waiting · ^o  Nothing connected yet  live  80×24
+ s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  ›
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ 1 Can connect to            │┃ 2 Sessions                                    ┃
+│ A page          unknown   ▓ │┃ no session open · press c to connect          ┃
+│ An app on this  unknown   ░ │┃ something                                     ┃
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 4 Ways to connect                                                            │
+│ unknown · Yam could not ask · press r to check again                         │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Request from Claude Code · high risk                                         │
+│ wants to · read what you last copied                                         │
+│          · move, resize and close the windows of TextEdit                    │
+│          · press shortcuts your computer keeps for itself                    │
+│ it would · read what is on your clipboard                                    │
+│          · move, resize, minimise or close windows of TextEdit               │
+│          · press shortcuts your operating system keeps for itself, such as   │
+│            opening a launcher: display:primary                               │
+│ It types and presses keys in these apps.                                     │
+│ o once  t until it disconnects  A always  n deny  v view  esc                │
+└──────────────────────────────────────────────────────────────────────────────┘
+esc back to the screen  ^x stop every agent

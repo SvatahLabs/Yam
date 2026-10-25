@@ -1,0 +1,40 @@
+ yam Access        ● A key and the left mouse button may be held down: press and let go of each · ^x stop  live  120×40
+‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
+│ 1 Agents · 2 connected      │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │
+│ Claude Code    controlling  │┃ ▌A key and the left mouse button may       ┃│ who answers   you, in Yam               │
+│ cursor         connected    │┃ still be held down: an agent's             ┃│ also shows in Yam's window              │
+│                             │┃ screen helper could not let go.            ┃│ THIS COMPUTER'S PERMISSIONS             │
+│                             │┃ Press and let go of each.                  ┃│ Accessibility    allowed, for Yam       │
+│                             │┃                                            ┃│ Automation       allowed, for Yam       │
+│                             │┃                                            ┃│ Screen Recording allowed, for Yam       │
+│                             │┃                                            ┃│ Held by Yam      allowed                │
+│                             │┃                                            ┃│ Input Monitoring allowed                │
+│                             │┃                                            ┃│ Secure typing    allowed                │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                                                             │
+│ just now        Yam            could not let go of a key and the left mouse button for an ag… press and let go of e… │
+│                                                                                                                      │
+│                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r take back the permission  q quit

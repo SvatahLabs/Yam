@@ -1,0 +1,40 @@
+ yam Access  yam-fixtures                               ● Claude Code is using the whole screen · ^x stop  live  120×40
+‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
+│ 1 Agents · 2 connected      │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │
+│ Claude Code    controlling  │┃ No agent may do anything beyond what Yam   ┃│ who answers   you, in Yam               │
+│ cursor         connected    │┃ allows by itself. Run yam access grant to  ┃│ also shows in Yam's window              │
+│                             │┃ allow one.                                 ┃│ THIS COMPUTER'S PERMISSIONS             │
+│                             │┃                                            ┃│ Accessibility    allowed, for Yam       │
+│                             │┃                                            ┃│ Automation       allowed, for Yam       │
+│                             │┃                                            ┃│ Screen Recording allowed, for Yam       │
+│                             │┃                                            ┃│ Held by Yam      allowed                │
+│                             │┃                                            ┃│ Input Monitoring allowed                │
+│                             │┃                                            ┃│ Secure typing    not known              │
+│                             │┃                                            ┃│                  Close the password     │
+│                             │┃                                            ┃│                  field, or the program  │
+│                             │┃                                            ┃│                  holding it; in         │
+│                             │┃                                            ┃│                  Terminal, turn off     │
+│                             │┃                                            ┃│                  Secure Keyboard        │
+│                             │┃                                            ┃│                  Entry.                 │
+│                             │┃                                            ┃│ c Check this computer's permissions     │
+│                             │┃                                            ┃│   again                                 │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                                                             │
+│ Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.         │
+│                                                                                                                      │
+│                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r take back the permission  q quit

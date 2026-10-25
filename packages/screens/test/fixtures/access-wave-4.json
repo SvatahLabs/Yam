@@ -1,0 +1,1961 @@
+{
+  "$comment": "What wave 4 draws (contract step 15; W4-39), built by packages/cli/test/see-wave-4-fixture.test.ts from the code that says it: macOS's rows from macReadiness (a fake osascript's hello) and accessOsRows, requests from previewOf, batchPreview and batchAsks; the person and agents of access-person.json. `targets` is the display adapter's entry in GET /targets on macOS, ready and held by a terminal.",
+  "macReady": {
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 4121,
+          "stateDir": "<home>/Library/Application Support/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:00:00.000Z",
+          "startedBy": "Yam.app 0.2.0",
+          "thisOne": true
+        },
+        {
+          "pid": 5022,
+          "stateDir": "/tmp/agent-state",
+          "canonical": false,
+          "startedAt": "2026-09-09T18:20:00.000Z",
+          "startedBy": "@svatah/yam 0.2.0"
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 0
+      },
+      "holds": [],
+      "shares": [],
+      "recent": [],
+      "yamDrivers": [],
+      "grants": [],
+      "requests": []
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "a_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "paired",
+          "verified": false,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:00:00.000Z"
+        },
+        {
+          "id": "p_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:02:00.000Z",
+          "configuration": "cfg_claude"
+        },
+        {
+          "id": "p_cursor",
+          "label": "cursor (MCP)",
+          "connected": true,
+          "transport": "http",
+          "verified": false,
+          "paired": false,
+          "holder": "cursor (MCP)",
+          "since": "2026-09-09T18:10:00.000Z",
+          "configuration": "cfg_cursor"
+        }
+      ]
+    },
+    "os": {
+      "platform": "darwin",
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "reading and pressing controls in other applications",
+            "pointing and typing in them"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+          "check": "ax/accessibility"
+        },
+        {
+          "permission": "Automation",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "pressing controls through System Events"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+          "check": "ax/automation"
+        },
+        {
+          "permission": "Screen Recording",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "screenshots of other applications"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+          "check": "ax/screen-recording"
+        },
+        {
+          "permission": "Held by Yam",
+          "state": "granted",
+          "enables": [
+            "computer control: macOS's permissions belong to Yam, not a terminal"
+          ],
+          "canRequest": false,
+          "check": "display/holder"
+        },
+        {
+          "permission": "Input Monitoring",
+          "state": "granted",
+          "enables": [
+            "telling your hand from an agent's, so touching the keyboard pauses it"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+          "check": "display/input-monitoring"
+        },
+        {
+          "permission": "Secure typing",
+          "state": "granted",
+          "enables": [
+            "typing, while no password field holds the keyboard"
+          ],
+          "canRequest": false,
+          "check": "display/secure-input"
+        }
+      ]
+    }
+  },
+  "macHeldByTerminal": {
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 4121,
+          "stateDir": "<home>/Library/Application Support/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:00:00.000Z",
+          "startedBy": "Yam.app 0.2.0",
+          "thisOne": true
+        },
+        {
+          "pid": 5022,
+          "stateDir": "/tmp/agent-state",
+          "canonical": false,
+          "startedAt": "2026-09-09T18:20:00.000Z",
+          "startedBy": "@svatah/yam 0.2.0"
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 0
+      },
+      "holds": [],
+      "shares": [],
+      "recent": [],
+      "yamDrivers": [],
+      "grants": [],
+      "requests": []
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "a_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "paired",
+          "verified": false,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:00:00.000Z"
+        },
+        {
+          "id": "p_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:02:00.000Z",
+          "configuration": "cfg_claude"
+        },
+        {
+          "id": "p_cursor",
+          "label": "cursor (MCP)",
+          "connected": true,
+          "transport": "http",
+          "verified": false,
+          "paired": false,
+          "holder": "cursor (MCP)",
+          "since": "2026-09-09T18:10:00.000Z",
+          "configuration": "cfg_cursor"
+        }
+      ]
+    },
+    "os": {
+      "platform": "darwin",
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "granted",
+          "holder": {
+            "program": "Terminal",
+            "path": "/System/Applications/Utilities/Terminal.app",
+            "isYam": false
+          },
+          "enables": [
+            "reading and pressing controls in other applications",
+            "pointing and typing in them"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+          "check": "ax/accessibility"
+        },
+        {
+          "permission": "Automation",
+          "state": "granted",
+          "holder": {
+            "program": "Terminal",
+            "path": "/System/Applications/Utilities/Terminal.app",
+            "isYam": false
+          },
+          "enables": [
+            "pressing controls through System Events"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+          "check": "ax/automation"
+        },
+        {
+          "permission": "Screen Recording",
+          "state": "granted",
+          "holder": {
+            "program": "Terminal",
+            "path": "/System/Applications/Utilities/Terminal.app",
+            "isYam": false
+          },
+          "enables": [
+            "screenshots of other applications"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+          "check": "ax/screen-recording"
+        },
+        {
+          "permission": "Held by Yam",
+          "state": "unknown",
+          "enables": [
+            "computer control: macOS's permissions belong to Yam, not a terminal"
+          ],
+          "fix": "Open the Yam app and use computer control from it; with no session open, Access offers to move the broker under the app (yam access adopt-broker).",
+          "canRequest": false,
+          "check": "display/holder"
+        },
+        {
+          "permission": "Input Monitoring",
+          "state": "granted",
+          "enables": [
+            "telling your hand from an agent's, so touching the keyboard pauses it"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+          "check": "display/input-monitoring"
+        },
+        {
+          "permission": "Secure typing",
+          "state": "granted",
+          "enables": [
+            "typing, while no password field holds the keyboard"
+          ],
+          "canRequest": false,
+          "check": "display/secure-input"
+        }
+      ]
+    }
+  },
+  "macNoInputMonitoring": {
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 4121,
+          "stateDir": "<home>/Library/Application Support/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:00:00.000Z",
+          "startedBy": "Yam.app 0.2.0",
+          "thisOne": true
+        },
+        {
+          "pid": 5022,
+          "stateDir": "/tmp/agent-state",
+          "canonical": false,
+          "startedAt": "2026-09-09T18:20:00.000Z",
+          "startedBy": "@svatah/yam 0.2.0"
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 0
+      },
+      "holds": [
+        {
+          "target": "display:primary",
+          "holder": "Claude Code (MCP)",
+          "label": "the whole screen",
+          "kind": "display",
+          "adapter": "display"
+        }
+      ],
+      "shares": [],
+      "recent": [],
+      "yamDrivers": [],
+      "grants": [],
+      "requests": [],
+      "presence": [
+        {
+          "session": "s_display",
+          "detectable": false,
+          "reason": "Yam does not have Input Monitoring: a person's hand is not detectable here, and does not pause an agent. Turn on Yam in System Settings → Privacy & Security → Input Monitoring."
+        }
+      ]
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "a_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "paired",
+          "verified": false,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:00:00.000Z"
+        },
+        {
+          "id": "p_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:02:00.000Z",
+          "configuration": "cfg_claude"
+        },
+        {
+          "id": "p_cursor",
+          "label": "cursor (MCP)",
+          "connected": true,
+          "transport": "http",
+          "verified": false,
+          "paired": false,
+          "holder": "cursor (MCP)",
+          "since": "2026-09-09T18:10:00.000Z",
+          "configuration": "cfg_cursor"
+        }
+      ]
+    },
+    "os": {
+      "platform": "darwin",
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "reading and pressing controls in other applications",
+            "pointing and typing in them"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+          "check": "ax/accessibility"
+        },
+        {
+          "permission": "Automation",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "pressing controls through System Events"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+          "check": "ax/automation"
+        },
+        {
+          "permission": "Screen Recording",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "screenshots of other applications"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+          "check": "ax/screen-recording"
+        },
+        {
+          "permission": "Held by Yam",
+          "state": "granted",
+          "enables": [
+            "computer control: macOS's permissions belong to Yam, not a terminal"
+          ],
+          "canRequest": false,
+          "check": "display/holder"
+        },
+        {
+          "permission": "Input Monitoring",
+          "state": "denied",
+          "enables": [
+            "telling your hand from an agent's, so touching the keyboard pauses it"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+          "check": "display/input-monitoring"
+        },
+        {
+          "permission": "Secure typing",
+          "state": "granted",
+          "enables": [
+            "typing, while no password field holds the keyboard"
+          ],
+          "canRequest": false,
+          "check": "display/secure-input"
+        }
+      ]
+    }
+  },
+  "macSecureInput": {
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 4121,
+          "stateDir": "<home>/Library/Application Support/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:00:00.000Z",
+          "startedBy": "Yam.app 0.2.0",
+          "thisOne": true
+        },
+        {
+          "pid": 5022,
+          "stateDir": "/tmp/agent-state",
+          "canonical": false,
+          "startedAt": "2026-09-09T18:20:00.000Z",
+          "startedBy": "@svatah/yam 0.2.0"
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 0
+      },
+      "holds": [
+        {
+          "target": "display:primary",
+          "holder": "Claude Code (MCP)",
+          "label": "the whole screen",
+          "kind": "display",
+          "adapter": "display"
+        }
+      ],
+      "shares": [],
+      "recent": [],
+      "yamDrivers": [],
+      "grants": [],
+      "requests": []
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "a_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "paired",
+          "verified": false,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:00:00.000Z"
+        },
+        {
+          "id": "p_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:02:00.000Z",
+          "configuration": "cfg_claude"
+        },
+        {
+          "id": "p_cursor",
+          "label": "cursor (MCP)",
+          "connected": true,
+          "transport": "http",
+          "verified": false,
+          "paired": false,
+          "holder": "cursor (MCP)",
+          "since": "2026-09-09T18:10:00.000Z",
+          "configuration": "cfg_cursor"
+        }
+      ]
+    },
+    "os": {
+      "platform": "darwin",
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "reading and pressing controls in other applications",
+            "pointing and typing in them"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+          "check": "ax/accessibility"
+        },
+        {
+          "permission": "Automation",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "pressing controls through System Events"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+          "check": "ax/automation"
+        },
+        {
+          "permission": "Screen Recording",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "screenshots of other applications"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+          "check": "ax/screen-recording"
+        },
+        {
+          "permission": "Held by Yam",
+          "state": "granted",
+          "enables": [
+            "computer control: macOS's permissions belong to Yam, not a terminal"
+          ],
+          "canRequest": false,
+          "check": "display/holder"
+        },
+        {
+          "permission": "Input Monitoring",
+          "state": "granted",
+          "enables": [
+            "telling your hand from an agent's, so touching the keyboard pauses it"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+          "check": "display/input-monitoring"
+        },
+        {
+          "permission": "Secure typing",
+          "state": "unknown",
+          "enables": [
+            "typing, while no password field holds the keyboard"
+          ],
+          "fix": "Close the password field, or the program holding it; in Terminal, turn off Secure Keyboard Entry.",
+          "canRequest": false,
+          "check": "display/secure-input"
+        }
+      ]
+    }
+  },
+  "macPaused": {
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 4121,
+          "stateDir": "<home>/Library/Application Support/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:00:00.000Z",
+          "startedBy": "Yam.app 0.2.0",
+          "thisOne": true
+        },
+        {
+          "pid": 5022,
+          "stateDir": "/tmp/agent-state",
+          "canonical": false,
+          "startedAt": "2026-09-09T18:20:00.000Z",
+          "startedBy": "@svatah/yam 0.2.0"
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 0
+      },
+      "holds": [
+        {
+          "target": "display:primary",
+          "holder": "Claude Code (MCP)",
+          "label": "the whole screen",
+          "kind": "display",
+          "adapter": "display"
+        }
+      ],
+      "shares": [],
+      "recent": [],
+      "yamDrivers": [],
+      "grants": [],
+      "requests": [],
+      "presence": [
+        {
+          "session": "s_display",
+          "detectable": true,
+          "lastAt": "2026-09-09T18:44:59.000Z",
+          "pausedUntil": "2026-09-09T18:45:02.000Z"
+        }
+      ]
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "a_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "paired",
+          "verified": false,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:00:00.000Z"
+        },
+        {
+          "id": "p_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:02:00.000Z",
+          "configuration": "cfg_claude"
+        },
+        {
+          "id": "p_cursor",
+          "label": "cursor (MCP)",
+          "connected": true,
+          "transport": "http",
+          "verified": false,
+          "paired": false,
+          "holder": "cursor (MCP)",
+          "since": "2026-09-09T18:10:00.000Z",
+          "configuration": "cfg_cursor"
+        }
+      ]
+    },
+    "os": {
+      "platform": "darwin",
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "reading and pressing controls in other applications",
+            "pointing and typing in them"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+          "check": "ax/accessibility"
+        },
+        {
+          "permission": "Automation",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "pressing controls through System Events"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+          "check": "ax/automation"
+        },
+        {
+          "permission": "Screen Recording",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "screenshots of other applications"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+          "check": "ax/screen-recording"
+        },
+        {
+          "permission": "Held by Yam",
+          "state": "granted",
+          "enables": [
+            "computer control: macOS's permissions belong to Yam, not a terminal"
+          ],
+          "canRequest": false,
+          "check": "display/holder"
+        },
+        {
+          "permission": "Input Monitoring",
+          "state": "granted",
+          "enables": [
+            "telling your hand from an agent's, so touching the keyboard pauses it"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+          "check": "display/input-monitoring"
+        },
+        {
+          "permission": "Secure typing",
+          "state": "granted",
+          "enables": [
+            "typing, while no password field holds the keyboard"
+          ],
+          "canRequest": false,
+          "check": "display/secure-input"
+        }
+      ]
+    }
+  },
+  "macStillHeld": {
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 4121,
+          "stateDir": "<home>/Library/Application Support/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:00:00.000Z",
+          "startedBy": "Yam.app 0.2.0",
+          "thisOne": true
+        },
+        {
+          "pid": 5022,
+          "stateDir": "/tmp/agent-state",
+          "canonical": false,
+          "startedAt": "2026-09-09T18:20:00.000Z",
+          "startedBy": "@svatah/yam 0.2.0"
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 0
+      },
+      "holds": [
+        {
+          "target": "display:primary",
+          "holder": "Claude Code (MCP)",
+          "label": "the whole screen",
+          "kind": "display",
+          "adapter": "display"
+        }
+      ],
+      "shares": [],
+      "recent": [
+        {
+          "at": "2026-09-09T18:44:56.000Z",
+          "kind": "access",
+          "detail": {
+            "event": "display.held",
+            "session": "s_display",
+            "keys": [
+              "56"
+            ],
+            "buttons": [
+              "1"
+            ]
+          }
+        }
+      ],
+      "yamDrivers": [],
+      "grants": [],
+      "requests": [],
+      "stillHeld": [
+        {
+          "session": "s_display",
+          "keys": [
+            "56"
+          ],
+          "buttons": [
+            "1"
+          ],
+          "at": "2026-09-09T18:44:56.000Z"
+        }
+      ]
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "a_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "paired",
+          "verified": false,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:00:00.000Z"
+        },
+        {
+          "id": "p_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:02:00.000Z",
+          "configuration": "cfg_claude"
+        },
+        {
+          "id": "p_cursor",
+          "label": "cursor (MCP)",
+          "connected": true,
+          "transport": "http",
+          "verified": false,
+          "paired": false,
+          "holder": "cursor (MCP)",
+          "since": "2026-09-09T18:10:00.000Z",
+          "configuration": "cfg_cursor"
+        }
+      ]
+    },
+    "os": {
+      "platform": "darwin",
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "reading and pressing controls in other applications",
+            "pointing and typing in them"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+          "check": "ax/accessibility"
+        },
+        {
+          "permission": "Automation",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "pressing controls through System Events"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+          "check": "ax/automation"
+        },
+        {
+          "permission": "Screen Recording",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "screenshots of other applications"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+          "check": "ax/screen-recording"
+        },
+        {
+          "permission": "Held by Yam",
+          "state": "granted",
+          "enables": [
+            "computer control: macOS's permissions belong to Yam, not a terminal"
+          ],
+          "canRequest": false,
+          "check": "display/holder"
+        },
+        {
+          "permission": "Input Monitoring",
+          "state": "granted",
+          "enables": [
+            "telling your hand from an agent's, so touching the keyboard pauses it"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+          "check": "display/input-monitoring"
+        },
+        {
+          "permission": "Secure typing",
+          "state": "granted",
+          "enables": [
+            "typing, while no password field holds the keyboard"
+          ],
+          "canRequest": false,
+          "check": "display/secure-input"
+        }
+      ]
+    }
+  },
+  "asksWave4": {
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 4121,
+          "stateDir": "<home>/Library/Application Support/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:00:00.000Z",
+          "startedBy": "Yam.app 0.2.0",
+          "thisOne": true
+        },
+        {
+          "pid": 5022,
+          "stateDir": "/tmp/agent-state",
+          "canonical": false,
+          "startedAt": "2026-09-09T18:20:00.000Z",
+          "startedBy": "@svatah/yam 0.2.0"
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 0
+      },
+      "holds": [],
+      "shares": [],
+      "recent": [],
+      "yamDrivers": [],
+      "grants": [],
+      "requests": [
+        {
+          "id": "ar_4a01",
+          "principal": "p_claude",
+          "agent": "a_claude",
+          "asks": [
+            {
+              "permission": "clipboard.read",
+              "scope": [
+                "display:primary"
+              ]
+            },
+            {
+              "permission": "window.manage",
+              "scope": [
+                "TextEdit"
+              ]
+            },
+            {
+              "permission": "input.system",
+              "scope": [
+                "display:primary"
+              ]
+            }
+          ],
+          "batch": "sha256:ar_4a01444444444444444444444444444444444444444444444444444444444",
+          "preview": [
+            "read what is on your clipboard",
+            "move, resize, minimise or close windows of TextEdit",
+            "press shortcuts your operating system keeps for itself, such as opening a launcher: display:primary"
+          ],
+          "risk": "high",
+          "status": "pending",
+          "createdAt": "2026-09-09T18:41:30.000Z",
+          "expiresAt": "2026-09-09T18:51:30.000Z"
+        }
+      ]
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "a_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "paired",
+          "verified": false,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:00:00.000Z"
+        },
+        {
+          "id": "p_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:02:00.000Z",
+          "configuration": "cfg_claude"
+        },
+        {
+          "id": "p_cursor",
+          "label": "cursor (MCP)",
+          "connected": true,
+          "transport": "http",
+          "verified": false,
+          "paired": false,
+          "holder": "cursor (MCP)",
+          "since": "2026-09-09T18:10:00.000Z",
+          "configuration": "cfg_cursor"
+        }
+      ]
+    },
+    "os": {
+      "platform": "darwin",
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "reading and pressing controls in other applications",
+            "pointing and typing in them"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+          "check": "ax/accessibility"
+        },
+        {
+          "permission": "Automation",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "pressing controls through System Events"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+          "check": "ax/automation"
+        },
+        {
+          "permission": "Screen Recording",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "screenshots of other applications"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+          "check": "ax/screen-recording"
+        },
+        {
+          "permission": "Held by Yam",
+          "state": "granted",
+          "enables": [
+            "computer control: macOS's permissions belong to Yam, not a terminal"
+          ],
+          "canRequest": false,
+          "check": "display/holder"
+        },
+        {
+          "permission": "Input Monitoring",
+          "state": "granted",
+          "enables": [
+            "telling your hand from an agent's, so touching the keyboard pauses it"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+          "check": "display/input-monitoring"
+        },
+        {
+          "permission": "Secure typing",
+          "state": "granted",
+          "enables": [
+            "typing, while no password field holds the keyboard"
+          ],
+          "canRequest": false,
+          "check": "display/secure-input"
+        }
+      ]
+    }
+  },
+  "batchMacos": {
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 4121,
+          "stateDir": "<home>/Library/Application Support/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:00:00.000Z",
+          "startedBy": "Yam.app 0.2.0",
+          "thisOne": true
+        },
+        {
+          "pid": 5022,
+          "stateDir": "/tmp/agent-state",
+          "canonical": false,
+          "startedAt": "2026-09-09T18:20:00.000Z",
+          "startedBy": "@svatah/yam 0.2.0"
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 0
+      },
+      "holds": [],
+      "shares": [],
+      "recent": [],
+      "yamDrivers": [],
+      "grants": [],
+      "requests": [
+        {
+          "id": "ar_4b01",
+          "principal": "p_claude",
+          "agent": "a_claude",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "TextEdit"
+              ]
+            },
+            {
+              "permission": "input.pointer",
+              "scope": [
+                "TextEdit"
+              ]
+            },
+            {
+              "permission": "input.keyboard",
+              "scope": [
+                "TextEdit"
+              ]
+            },
+            {
+              "permission": "clipboard.read",
+              "scope": [
+                "display:primary"
+              ]
+            },
+            {
+              "permission": "input.system",
+              "scope": [
+                "display:primary"
+              ]
+            }
+          ],
+          "batch": "sha256:4b01bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "preview": [
+            "click in TextEdit",
+            "press cmd+v in TextEdit",
+            "paste what you last copied",
+            "press cmd+space in TextEdit",
+            "press keys your computer keeps for itself",
+            "type into TextEdit: “Meeting notes”"
+          ],
+          "risk": "high",
+          "status": "pending",
+          "createdAt": "2026-09-09T18:41:30.000Z",
+          "expiresAt": "2026-09-09T18:51:30.000Z"
+        }
+      ]
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "a_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "paired",
+          "verified": false,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:00:00.000Z"
+        },
+        {
+          "id": "p_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:02:00.000Z",
+          "configuration": "cfg_claude"
+        },
+        {
+          "id": "p_cursor",
+          "label": "cursor (MCP)",
+          "connected": true,
+          "transport": "http",
+          "verified": false,
+          "paired": false,
+          "holder": "cursor (MCP)",
+          "since": "2026-09-09T18:10:00.000Z",
+          "configuration": "cfg_cursor"
+        }
+      ]
+    },
+    "os": {
+      "platform": "darwin",
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "reading and pressing controls in other applications",
+            "pointing and typing in them"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+          "check": "ax/accessibility"
+        },
+        {
+          "permission": "Automation",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "pressing controls through System Events"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+          "check": "ax/automation"
+        },
+        {
+          "permission": "Screen Recording",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "screenshots of other applications"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+          "check": "ax/screen-recording"
+        },
+        {
+          "permission": "Held by Yam",
+          "state": "granted",
+          "enables": [
+            "computer control: macOS's permissions belong to Yam, not a terminal"
+          ],
+          "canRequest": false,
+          "check": "display/holder"
+        },
+        {
+          "permission": "Input Monitoring",
+          "state": "granted",
+          "enables": [
+            "telling your hand from an agent's, so touching the keyboard pauses it"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+          "check": "display/input-monitoring"
+        },
+        {
+          "permission": "Secure typing",
+          "state": "granted",
+          "enables": [
+            "typing, while no password field holds the keyboard"
+          ],
+          "canRequest": false,
+          "check": "display/secure-input"
+        }
+      ]
+    }
+  },
+  "asksWave4Held": {
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 4121,
+          "stateDir": "<home>/Library/Application Support/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:00:00.000Z",
+          "startedBy": "Yam.app 0.2.0",
+          "thisOne": true
+        },
+        {
+          "pid": 5022,
+          "stateDir": "/tmp/agent-state",
+          "canonical": false,
+          "startedAt": "2026-09-09T18:20:00.000Z",
+          "startedBy": "@svatah/yam 0.2.0"
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 0
+      },
+      "holds": [
+        {
+          "target": "display::99",
+          "holder": "Claude Code (MCP)",
+          "label": "the whole screen",
+          "kind": "display",
+          "adapter": "display"
+        }
+      ],
+      "shares": [],
+      "recent": [],
+      "yamDrivers": [],
+      "grants": [],
+      "requests": [
+        {
+          "id": "ar_4a02",
+          "principal": "p_claude",
+          "agent": "a_claude",
+          "asks": [
+            {
+              "permission": "clipboard.read",
+              "scope": [
+                "display:primary"
+              ]
+            },
+            {
+              "permission": "window.manage",
+              "scope": [
+                "gnome-terminal-server"
+              ]
+            },
+            {
+              "permission": "input.system",
+              "scope": [
+                "display:primary"
+              ]
+            }
+          ],
+          "batch": "sha256:ar_4a02444444444444444444444444444444444444444444444444444444444",
+          "preview": [
+            "read what is on your clipboard",
+            "move, resize, minimise or close windows of gnome-terminal-server",
+            "press shortcuts your operating system keeps for itself, such as opening a launcher: display:primary"
+          ],
+          "risk": "high",
+          "status": "pending",
+          "createdAt": "2026-09-09T18:41:30.000Z",
+          "expiresAt": "2026-09-09T18:51:30.000Z"
+        }
+      ],
+      "stillHeld": [
+        {
+          "session": "s_display",
+          "keys": [
+            "Shift_L",
+            "Control_R"
+          ],
+          "buttons": [
+            "1"
+          ],
+          "at": "2026-09-09T18:44:56.000Z"
+        }
+      ]
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "a_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "paired",
+          "verified": false,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:00:00.000Z"
+        },
+        {
+          "id": "p_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:02:00.000Z",
+          "configuration": "cfg_claude"
+        },
+        {
+          "id": "p_cursor",
+          "label": "cursor (MCP)",
+          "connected": true,
+          "transport": "http",
+          "verified": false,
+          "paired": false,
+          "holder": "cursor (MCP)",
+          "since": "2026-09-09T18:10:00.000Z",
+          "configuration": "cfg_cursor"
+        }
+      ]
+    },
+    "os": {
+      "platform": "darwin",
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "reading and pressing controls in other applications",
+            "pointing and typing in them"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+          "check": "ax/accessibility"
+        },
+        {
+          "permission": "Automation",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "pressing controls through System Events"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+          "check": "ax/automation"
+        },
+        {
+          "permission": "Screen Recording",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "screenshots of other applications"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+          "check": "ax/screen-recording"
+        },
+        {
+          "permission": "Held by Yam",
+          "state": "granted",
+          "enables": [
+            "computer control: macOS's permissions belong to Yam, not a terminal"
+          ],
+          "canRequest": false,
+          "check": "display/holder"
+        },
+        {
+          "permission": "Input Monitoring",
+          "state": "granted",
+          "enables": [
+            "telling your hand from an agent's, so touching the keyboard pauses it"
+          ],
+          "canRequest": false,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+          "check": "display/input-monitoring"
+        },
+        {
+          "permission": "Secure typing",
+          "state": "granted",
+          "enables": [
+            "typing, while no password field holds the keyboard"
+          ],
+          "canRequest": false,
+          "check": "display/secure-input"
+        }
+      ]
+    }
+  },
+  "x11Xvfb": {
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 4121,
+          "stateDir": "<home>/Library/Application Support/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:00:00.000Z",
+          "startedBy": "Yam.app 0.2.0",
+          "thisOne": true
+        },
+        {
+          "pid": 5022,
+          "stateDir": "/tmp/agent-state",
+          "canonical": false,
+          "startedAt": "2026-09-09T18:20:00.000Z",
+          "startedBy": "@svatah/yam 0.2.0"
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 0
+      },
+      "holds": [
+        {
+          "target": "display::99",
+          "holder": "Claude Code (MCP)",
+          "label": "the whole screen",
+          "kind": "display",
+          "adapter": "display"
+        }
+      ],
+      "shares": [],
+      "recent": [],
+      "yamDrivers": [],
+      "grants": [],
+      "requests": [],
+      "presence": [
+        {
+          "session": "s_display",
+          "detectable": false,
+          "reason": "This X server (Xvfb) has no keyboard or pointer of its own, so a person's hand is not detectable here."
+        }
+      ]
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "a_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "paired",
+          "verified": false,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:00:00.000Z"
+        },
+        {
+          "id": "p_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:02:00.000Z",
+          "configuration": "cfg_claude"
+        },
+        {
+          "id": "p_cursor",
+          "label": "cursor (MCP)",
+          "connected": true,
+          "transport": "http",
+          "verified": false,
+          "paired": false,
+          "holder": "cursor (MCP)",
+          "since": "2026-09-09T18:10:00.000Z",
+          "configuration": "cfg_cursor"
+        }
+      ]
+    },
+    "os": {
+      "platform": "darwin",
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "pointing and typing in other applications"
+          ],
+          "canRequest": false
+        },
+        {
+          "permission": "Screen Recording",
+          "state": "denied",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "screenshots of other applications"
+          ],
+          "fix": "Turn on Screen Recording for Yam in System Settings.",
+          "canRequest": true,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+        }
+      ]
+    }
+  },
+  "x11NoXInput": {
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 4121,
+          "stateDir": "<home>/Library/Application Support/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:00:00.000Z",
+          "startedBy": "Yam.app 0.2.0",
+          "thisOne": true
+        },
+        {
+          "pid": 5022,
+          "stateDir": "/tmp/agent-state",
+          "canonical": false,
+          "startedAt": "2026-09-09T18:20:00.000Z",
+          "startedBy": "@svatah/yam 0.2.0"
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 0
+      },
+      "holds": [
+        {
+          "target": "display::99",
+          "holder": "Claude Code (MCP)",
+          "label": "the whole screen",
+          "kind": "display",
+          "adapter": "display"
+        }
+      ],
+      "shares": [],
+      "recent": [],
+      "yamDrivers": [],
+      "grants": [],
+      "requests": [],
+      "presence": [
+        {
+          "session": "s_display",
+          "detectable": false,
+          "reason": "The XInput client library (libXi.so.6) is not installed, so a person's hand on the keyboard or mouse is not detectable here."
+        }
+      ]
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "a_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "paired",
+          "verified": false,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:00:00.000Z"
+        },
+        {
+          "id": "p_claude",
+          "label": "Claude Code (MCP)",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": true,
+          "agent": "a_claude",
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:02:00.000Z",
+          "configuration": "cfg_claude"
+        },
+        {
+          "id": "p_cursor",
+          "label": "cursor (MCP)",
+          "connected": true,
+          "transport": "http",
+          "verified": false,
+          "paired": false,
+          "holder": "cursor (MCP)",
+          "since": "2026-09-09T18:10:00.000Z",
+          "configuration": "cfg_cursor"
+        }
+      ]
+    },
+    "os": {
+      "platform": "darwin",
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "pointing and typing in other applications"
+          ],
+          "canRequest": false
+        },
+        {
+          "permission": "Screen Recording",
+          "state": "denied",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
+          "enables": [
+            "screenshots of other applications"
+          ],
+          "fix": "Turn on Screen Recording for Yam in System Settings.",
+          "canRequest": true,
+          "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+        }
+      ]
+    }
+  },
+  "targets": {
+    "ready": {
+      "adapter": "display",
+      "registered": true,
+      "available": true,
+      "platform": [
+        "linux",
+        "darwin"
+      ],
+      "prerequisites": [
+        "Linux: an X11 display",
+        "Linux: the X server's XTEST and X Resource extensions, and libXRes",
+        "Linux: python3 with ctypes in a system location",
+        "macOS: the Yam app holding Accessibility and Screen Recording (System Settings > Privacy & Security)"
+      ],
+      "probe": {
+        "present": true
+      }
+    },
+    "heldByTerminal": {
+      "adapter": "display",
+      "registered": true,
+      "available": false,
+      "platform": [
+        "linux",
+        "darwin"
+      ],
+      "reason": "macOS holds Terminal to the permissions below, not Yam: its permissions would let every program it starts point, type and see the screen, so Yam refuses computer control here.",
+      "prerequisites": [
+        "Linux: an X11 display",
+        "Linux: the X server's XTEST and X Resource extensions, and libXRes",
+        "Linux: python3 with ctypes in a system location",
+        "macOS: the Yam app holding Accessibility and Screen Recording (System Settings > Privacy & Security)"
+      ],
+      "probe": {
+        "present": false,
+        "reason": "macOS holds Terminal to the permissions below, not Yam: its permissions would let every program it starts point, type and see the screen, so Yam refuses computer control here."
+      }
+    }
+  }
+}

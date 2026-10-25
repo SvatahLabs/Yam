@@ -1,0 +1,40 @@
+ yam Access  yam-fixtures                               ● Claude Code is using the whole screen · ^x stop  live  120×40
+‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
+│ 1 Agents · 2 connected      │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │
+│ Claude Code    controlling  │┃ ▌Not detectable here: yam does not         ┃│ who answers   you, in Yam               │
+│ cursor         connected    │┃ have Input Monitoring: a person's          ┃│ also shows in Yam's window              │
+│                             │┃ hand is not detectable here, and           ┃│ THIS COMPUTER'S PERMISSIONS             │
+│                             │┃ does not pause an agent. Turn on Yam       ┃│ Accessibility    allowed, for Yam       │
+│                             │┃ in System Settings → Privacy &             ┃│ Automation       allowed, for Yam       │
+│                             │┃ Security → Input Monitoring. An            ┃│ Screen Recording allowed, for Yam       │
+│                             │┃ agent's clicks and keys do not wait        ┃│ Held by Yam      allowed                │
+│                             │┃ for you on it; Stop still stops            ┃│ Input Monitoring not allowed            │
+│                             │┃ them.                                      ┃│ Secure typing    allowed                │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                                                             │
+│ Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.         │
+│                                                                                                                      │
+│                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r take back the permission  q quit

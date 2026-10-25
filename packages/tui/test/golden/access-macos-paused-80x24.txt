@@ -1,0 +1,24 @@
+ yam Access     ● Paused: someone is using this computer · ^x stop  live  80×24
+‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ 1 Agents · 2 connected       │┃ 2 What agents may do · 0                     ┃
+│ Claude Code     controlling  │┃ ▌Paused: someone is using this               ┃
+│ cursor          connected    │┃ computer. Agents' clicks and keys            ┃
+│                              │┃ wait until 3 seconds after the               ┃
+│                              │┃ keyboard and mouse are left alone.           ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+└──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                     │
+│ Nothing has been decided yet. Requests and your answers appear here; run yam │
+│ access log for the full record.                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+ 3 You has no room at this width · press 3 to open it below
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

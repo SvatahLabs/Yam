@@ -227,6 +227,41 @@ const WAVE_3B: ReadonlyArray<[string, ScreenId, FakeResponses, ServiceEventLike?
   ["access-refused-asked-again", "access", linux3b("refusedAskedAgain")],
   ["session-ways-linux", "session", { ...FIXTURES, surface: { ...(FIXTURES as { surface?: object }).surface, targets: TARGETS_LINUX } } as FakeResponses],
 ];
+/*
+ * What wave 4 draws (contract step 15; W4-39; `access-wave-4.json`, built by
+ * packages/cli's see-wave-4-fixture test from the code that says it, and the
+ * app's see pass draws the same): no frame drew macOS's readiness rows, the
+ * offer to move the broker under the app, a person's hand pausing agents or
+ * not detectable, what may be held on macOS, the clipboard, window and
+ * system-shortcut asks, or the whole screen's line on macOS. Moved back four
+ * minutes, as wave 3b's are.
+ */
+const WAVE_4_FILE = JSON.parse(readFileSync(join(HERE, "..", "..", "screens", "test", "fixtures", "access-wave-4.json"), "utf8")) as Record<string, { status: Record<string, unknown>; agents: unknown; os: unknown }> & { targets: Record<string, Record<string, unknown>> };
+const wave4 = (name: string): FakeResponses => {
+  const one = movedBy(WAVE_4_FILE[name], FOUR_MINUTES_BACK) as { status: Record<string, unknown>; agents: unknown; os: unknown };
+  return { ...FIXTURES, access: { status: one.status, agents: one.agents, os: one.os } };
+};
+const askedOf = (name: string): ServiceEventLike => ({ kind: "access.requested", request: ((wave4(name).access as { status: { requests: Array<Record<string, unknown>> } }).status.requests).at(-1) });
+const waysDarwin = (display: Record<string, unknown>): FakeResponses => {
+  const targets = TARGETS_DARWIN as { result: { adapters: Array<Record<string, unknown>> } };
+  return { ...FIXTURES, surface: { ...(FIXTURES as { surface?: object }).surface, targets: { ...targets, result: { ...targets.result, adapters: targets.result.adapters.map((one) => (one["adapter"] === "display" ? display : one)) } } } } as FakeResponses;
+};
+const WAVE_4: ReadonlyArray<[string, ScreenId, FakeResponses, ServiceEventLike?]> = [
+  ["access-macos-ready", "access", wave4("macReady")],
+  ["access-macos-not-yam", "access", wave4("macHeldByTerminal")],
+  ["access-macos-no-input-monitoring", "access", wave4("macNoInputMonitoring")],
+  ["access-macos-secure-input", "access", wave4("macSecureInput")],
+  ["chip-paused", "session", wave4("macPaused")],
+  ["access-macos-paused", "access", wave4("macPaused")],
+  ["chip-held", "session", wave4("macStillHeld")],
+  ["access-macos-held", "access", wave4("macStillHeld")],
+  ["request-asks-wave-4", "session", wave4("asksWave4"), askedOf("asksWave4")],
+  ["request-batch-macos", "session", wave4("batchMacos"), askedOf("batchMacos")],
+  ["access-x11-xvfb", "access", wave4("x11Xvfb")],
+  ["access-x11-no-xinput", "access", wave4("x11NoXInput")],
+  ["session-ways-macos", "session", waysDarwin(WAVE_4_FILE.targets["ready"]!)],
+  ["session-ways-macos-not-yam", "session", waysDarwin(WAVE_4_FILE.targets["heldByTerminal"]!)],
+];
 const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readonly [number, number]; fixtures: FakeResponses; event?: ServiceEventLike; connection?: { url: string; project: string }; params?: Record<string, string>; now?: string }> = [
   ...SIZES.map(([columns, rows]) => ({ name: `access-person-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(PERSON.status) })),
   ...CHIPS.map(([kind, fixtures]) => ({ name: `chip-${kind}-120x40`, screen: "session" as ScreenId, size: [120, 40] as const, fixtures })),
@@ -239,6 +274,9 @@ const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readon
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `session-record-no-project-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: NOT_A_PROJECT, params: { mode: "record" } })),
   { name: "session-record-120x40", screen: "session" as ScreenId, size: [120, 40] as const, fixtures: FIXTURES, params: { mode: "record" } },
   ...WAVE_3B.flatMap(([name, screen, fixtures, event]) =>
+    ([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `${name}-${columns}x${rows}`, screen, size: [columns, rows] as const, fixtures, ...(event === undefined ? {} : { event }), now: "2026-09-09T18:41:00.000Z" })),
+  ),
+  ...WAVE_4.flatMap(([name, screen, fixtures, event]) =>
     ([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `${name}-${columns}x${rows}`, screen, size: [columns, rows] as const, fixtures, ...(event === undefined ? {} : { event }), now: "2026-09-09T18:41:00.000Z" })),
   ),
   ...([[80, 24], [120, 40], [200, 50]] as const).map(([columns, rows]) => ({ name: `session-ways-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: { ...FIXTURES, surface: { ...(FIXTURES as { surface?: object }).surface, targets: TARGETS_DARWIN } } as FakeResponses })),

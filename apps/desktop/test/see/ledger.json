@@ -1,4 +1,16 @@
 {
   "$comment": "What the geometry pass and the words check found on the app as wave 2 left it (computer-experiment 559ff10), and has not yet been fixed. Only shrinks; empty at the wave 2U head.",
-  "findings": []
+  "findings": [
+    "access-asks-wave-4 · word-per-line · #access-os th \"Given to\"",
+    "access-batch-macos · word-per-line · #access-os th \"Given to\"",
+    "access-macos-held · word-per-line · #access-os th \"Given to\"",
+    "access-macos-no-input-monitoring · word-per-line · #access-os th \"Given to\"",
+    "access-macos-no-input-monitoring-rows · word-per-line · #access-os th \"Given to\"",
+    "access-macos-not-yam · words:retired-term · \"broker\"",
+    "access-macos-paused · word-per-line · #access-os th \"Given to\"",
+    "access-macos-ready · word-per-line · #access-os th \"Given to\"",
+    "access-macos-secure-input · word-per-line · #access-os th \"Given to\"",
+    "access-x11-no-xinput · words:x11-term · \"XInput\"",
+    "access-x11-xvfb · words:x11-term · \"X server\""
+  ]
 }
