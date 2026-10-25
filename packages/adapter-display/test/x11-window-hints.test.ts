@@ -33,16 +33,18 @@ function sizes(cases: ReadonlyArray<[number, number, readonly number[] | null]>)
   return JSON.parse(run.stdout) as Array<[number, number]>;
 }
 
-/** WM_NORMAL_HINTS as the X server holds it: 18 longs, the flags first. */
-function hints(flags: number, min: [number, number], max: [number, number]): number[] {
+/** WM_NORMAL_HINTS as the X server holds it: 18 longs, the flags first, the base size at 15 and 16. */
+function hints(flags: number, min: [number, number], max: [number, number], base: [number, number] = [0, 0]): number[] {
   const all = new Array<number>(18).fill(0);
   all[0] = flags;
   [all[5], all[6], all[7], all[8]] = [min[0], min[1], max[0], max[1]];
+  [all[15], all[16]] = base;
   return all;
 }
 
 const P_MIN = 16;
 const P_MAX = 32;
+const P_BASE = 256;
 
 describe.skipIf(python === undefined)("the size a window may be given where no window manager runs (W4-72)", () => {
   it("keeps a fixed-size window its size: smallest and largest the same", () => {
@@ -79,6 +81,28 @@ describe.skipIf(python === undefined)("the size a window may be given where no w
       [400, 300],
       [400, 300],
       [400, 300],
+    ]);
+  });
+
+  /*
+   * W4-116. ICCCM 4.1.2.3: where an application gives a base size and no
+   * smallest, the base size stands in for the smallest. A dialog fixed at
+   * its base size, with a largest the same and no smallest, was let shrink to
+   * any size.
+   */
+  it("takes the base size for the smallest where the application gives a base size and no smallest (W4-116)", () => {
+    expect(sizes([
+      [100, 100, hints(P_BASE | P_MAX, [0, 0], [300, 200], [300, 200])],
+      [100, 900, hints(P_BASE, [0, 0], [0, 0], [200, 150])],
+      // A smallest given is the smallest, whatever the base size.
+      [100, 100, hints(P_BASE | P_MIN, [120, 110], [0, 0], [300, 200])],
+      // A base size its flag does not set is no hint.
+      [100, 100, hints(P_MAX, [0, 0], [300, 200], [300, 200])],
+    ])).toEqual([
+      [300, 200],
+      [200, 900],
+      [120, 110],
+      [100, 100],
     ]);
   });
 });

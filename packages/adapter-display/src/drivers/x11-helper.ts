@@ -2439,12 +2439,15 @@ def to_wm(window, message, values):
 def allowed_size(width, height, hints):
     """The size a window manager gives a window asked to be width x height (ICCCM 4.1.2.3; W4-72): no smaller than the
     smallest and no larger than the largest its application's WM_NORMAL_HINTS give, each only where its flag says it is
-    set (PMinSize 16, PMaxSize 32; a largest of 0 is none). A fixed-size dialog's are the same, and it keeps its size."""
+    set (PMinSize 16, PMaxSize 32; a largest of 0 is none). A fixed-size dialog's are the same, and it keeps its size.
+    With no smallest, the base size stands in for it where one is set (PBaseSize 256), as ICCCM says (W4-116)."""
     if not hints or len(hints) < 9:
         return width, height
     flags = hints[0]
     if flags & 16:
         width, height = max(width, hints[5]), max(height, hints[6])
+    elif flags & 256 and len(hints) >= 17:
+        width, height = max(width, hints[15]), max(height, hints[16])
     if flags & 32:
         width = min(width, hints[7]) if hints[7] > 0 else width
         height = min(height, hints[8]) if hints[8] > 0 else height
