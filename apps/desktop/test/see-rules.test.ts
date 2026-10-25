@@ -418,6 +418,32 @@ describe("the words check", () => {
     }
     expect(rules("xdpyinfo -queryExtensions | grep XTEST", { code: true })).toEqual([]);
   });
+  /*
+   * macOS's own names (W4-xx): wave 4's contract puts a macOS internal name —
+   * kTCCServiceAccessibility, then CGDirectDisplayID — into one of its states'
+   * strings and expects the passes to fail, and no rule knew any of them: the
+   * app's pass and the cockpit's drew both and found nothing. A person reads
+   * Accessibility, Screen Recording, the main display.
+   */
+  it("macos-term: a name from inside macOS (W4-39's mutation)", () => {
+    for (const said of [
+      "pointing and typing, as kTCCServiceAccessibility allows",
+      "Yam cannot watch CGDirectDisplayID 1 for a person's hand",
+      "CGEventPost was refused",
+      "CGPreflightListenEventAccess said no",
+      "AXIsProcessTrusted is false",
+      "its AXRole is AXButton",
+      "NSEvent's monitor did not start",
+      "the TCC database says no",
+      "SecureEventInput is on",
+      "IOHIDCheckAccess denied it",
+    ]) {
+      expect(rules(said), said).toContain("macos-term");
+    }
+    for (const said of ["Accessibility", "Screen Recording", "Input Monitoring", "Secure typing", "Held by Yam", "the main display", "Display 2", "A password field has asked macOS to keep every key from other programs (Secure Event Input)", "AX-17", "CGI scripts", "NSFW"]) {
+      expect(rules(said).filter((one) => one === "macos-term"), said).toEqual([]);
+    }
+  });
   it("package-name: an adapter's or a package's own name (W3A-08)", () => {
     for (const said of ["The whole screen (adapter-display)", "@svatah/yam-adapter-display is not installed", "from @svatah/yam-screens"]) {
       expect(rules(said), said).toContain("package-name");

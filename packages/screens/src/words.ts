@@ -91,6 +91,20 @@ export const WORDS_RULES: readonly WordsRule[] = [
   },
   {
     /*
+     * macOS's own names (wave 4's verification): its contract puts
+     * kTCCServiceAccessibility, then CGDirectDisplayID, into a state's string
+     * and expects the passes to fail, and no rule knew them. The privacy
+     * database and its services, Core Graphics' and the accessibility API's
+     * calls and attributes, AppKit's classes and the HID calls the helper
+     * makes. A person reads Accessibility, Screen Recording, Input Monitoring.
+     */
+    id: "macos-term",
+    what: "a name from inside macOS (kTCCServiceAccessibility, CGDirectDisplayID, AXIsProcessTrusted)",
+    inCommands: false,
+    pattern: /\bkTCC\w*|\bTCC\b|\bCG(?:[A-Z][a-z]+){2,}\w*|\bAX(?:[A-Z][a-z]+)+\b|\bNS(?:[A-Z][a-z]+)+\b|\bSecureEventInput\b|\bIOHID\w*/,
+  },
+  {
+    /*
      * An adapter's or a package's own name (W3A-08): "adapter-display" in a
      * sentence passed, because the retired-term rule leaves a word joined to
      * another by a dash alone, and adapter-name lists names, not packages. A
