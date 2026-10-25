@@ -176,6 +176,35 @@ describe("no claim the product does not keep (T20)", () => {
   });
 });
 
+/*
+ * Two pages kept what the whole screen was before it shipped (wave 4's
+ * verification; W4-83): the display adapter's README said no one may open a
+ * display session and that macOS was a later wave, after wave 3b put the
+ * display behind the decision point and wave 4 validated macOS in the support
+ * matrix; docs/ci.md said the X11 suite was not a CI leg, after wave 3b made
+ * it one.
+ */
+describe("the whole screen is where the matrix and the workflow put it (W4-83)", () => {
+  const read = (path: string): string => readFileSync(fromRoot(path), "utf8");
+
+  it("the display adapter's README calls no validated platform a later wave, and says the display is reachable", () => {
+    const readme = read("packages/adapter-display/README.md");
+    const validated = [...read("docs/reference/generated/support-matrix.md").matchAll(/^\| (macOS|Windows|linux \(X11\)) \| \*\*validated\*\* \|/gm)].map((one) => one[1]!);
+    expect(validated).toContain("macOS");
+    for (const platform of validated.filter((one) => one !== "linux (X11)")) {
+      expect(readme, platform).toMatch(new RegExp(`\\b${platform}\\b`));
+      expect(readme, platform).not.toMatch(new RegExp(`${platform}[^.]*(later wave|not yet|cannot control the whole screen)`));
+    }
+    expect(readme).not.toMatch(/not reachable in this version/i);
+    expect(readme).toMatch(/support-matrix\.md/);
+  });
+
+  it("docs/ci.md does not call the X11 suite something else than the leg the workflow runs", () => {
+    expect(read(".github/workflows/ci.yml")).toMatch(/^ {2}display-conformance-x11:$/m);
+    expect(read("docs/ci.md")).not.toMatch(/not a CI leg|until it is a leg/i);
+  });
+});
+
 describe("the copied commands are the ones that ran (T20, SF-20)", () => {
   const coveragePath = fromRoot("docs/spec/surface-first/evidence/wave-4/coverage.json");
 

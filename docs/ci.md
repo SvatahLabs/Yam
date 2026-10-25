@@ -241,11 +241,13 @@ throwaway profile with a broker of its own.
 `pnpm self` is the same run with `--update`, which refreshes the committed
 reports and is for a person, not for CI.
 
-### The X11 display suite — by hand, until it is a leg
+### The X11 display suite — its own leg, and by hand
 
-The display driver's suite (computer control, wave 3a) is not a CI leg yet:
-CA-K08 makes it one, in wave 3b. It places windows, moves the pointer and
-presses keys across a whole X server, so it does not run in the workspace
+The display driver's suite (computer control, wave 3a) runs in a CI leg of
+its own, `display-conformance-x11` (CA-K08): two Xvfb servers, the suite with
+no window manager and under openbox, and scenarios 3 and 13. It places
+windows, moves the pointer and presses keys across a whole X server, so it
+does not run in the workspace
 job's `pnpm -r test`, where one `xvfb-run` server is shared with every other
 package's windows: there its files are skipped, saying so, and only the
 readiness checks run (on servers of their own where they need one).
