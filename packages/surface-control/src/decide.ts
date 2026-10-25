@@ -20,7 +20,7 @@
 import { realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, normalize, sep } from "node:path";
 import type { Capability, ErrorNext, Grant, KnownEffect, Permission, Principal, SwitchState } from "@svatah/yam-contract";
-import { CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, LINUX_APPLICATIONS, PERMISSION_NAMES, SENSITIVE_APPLICATIONS, capabilityOf, permissionByName, runsAnyCode } from "@svatah/yam-contract";
+import { CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, LINUX_APPLICATIONS, PERMISSION_NAMES, SENSITIVE_APPLICATIONS, capabilityOf, macApplication, permissionByName, runsAnyCode } from "@svatah/yam-contract";
 import {
   APP_REFUSAL,
   ATTACH_REFUSAL,
@@ -658,6 +658,15 @@ export function terminalName(target: string): boolean {
   const category = sensitiveCategoryOf(target);
   if (category === "terminals" || category === "runs code") return true;
   const wanted = target.trim().toLowerCase().replace(/^exe:/, "");
+  /*
+   * And on macOS by what a grant there names an application by — its bundle
+   * identifier or its executable, as `macNamesFor` covers it (CA-D02):
+   * dev.warp.warp-stable is Warp and com.microsoft.vscode is Visual Studio
+   * Code, whose last parts name neither (the wave 4 verification's re-check of
+   * W3B-56).
+   */
+  const mac = macApplication({ bundle: wanted.replace(/^bundle:/, ""), executable: wanted, name: wanted }).category;
+  if (mac === "terminals" || mac === "runs code") return true;
   return runsAnyCode((wanted.split(/[\\/]/).pop() ?? wanted).replace(/\.app$/, ""));
 }
 

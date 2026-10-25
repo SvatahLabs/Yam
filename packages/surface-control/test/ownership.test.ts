@@ -29,6 +29,7 @@ import {
 } from "../src/index.js";
 import { confirmAgent } from "./fixtures/confirm.js";
 import { holdView } from "./fixtures/hold-view.js";
+import { macApplication } from "@svatah/yam-contract";
 import { scopeCovers } from "../src/decide.js";
 
 /**
@@ -973,6 +974,45 @@ describe("the terminal views' answers while an agent may type into a terminal (W
       await goodbyeBroker(asker);
       byPid.delete(31);
       byPid.delete(322);
+    }
+  });
+
+  /*
+   * And on macOS, by what a grant there names an application by (CA-D02): its
+   * bundle identifier or its executable, which `macNamesFor` covers it by. A
+   * grant of input.keyboard on dev.warp.warp-stable covers Warp; the views
+   * stayed live, because only the name and the Linux lists were read (the
+   * wave 4 verification's re-check of W3B-56).
+   */
+  it("counts a grant naming a macOS terminal or editor by its bundle identifier or executable as typing into a terminal", async () => {
+    clock += 61_000;
+    byPid.set(33, proc(33, 10, { group: 33, foreground: 33 }));
+    const commandLine = () => ({ url: broker.url, token, instance: `command-line-${(n += 1)}`, hello: { kind: "person" as const, channel: "terminal" as const, transport: "cli" as const, pid: 33 } });
+    byPid.set(323, proc(323, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
+    const asker = await ready(agent(323, "types-on-a-mac"));
+    const typists = async (): Promise<unknown> => ((await accessBroker(commandLine(), "GET", "/access")).body as { terminalTypists?: unknown }).terminalTypists;
+    // What such a grant covers on macOS: Warp, by its bundle identifier.
+    const warp = macApplication({ bundle: "dev.warp.Warp-Stable", executable: "/Applications/Warp.app/Contents/MacOS/stable", name: "stable" });
+    expect(warp.category).toBe("terminals");
+    expect(scopeCovers("input.keyboard", "dev.warp.warp-stable", { permission: "input.keyboard", target: warp.name, display: "primary", application: { names: warp.names, sensitive: "terminals" } })).toBe(true);
+    const watch = new AbortController();
+    holdView(await openAccessEvents(person(), watch.signal, "watch"));
+    try {
+      const asked = (await accessBroker(asker, "POST", "/access/requests", { asks: [{ permission: "program.start", scope: ["uptime"] }], reason: "the terminal views on macOS" })).body as { request?: { id: string } };
+      expect(asked.request, JSON.stringify(asked)).toBeDefined();
+      const waiting = asked.request!.id;
+      for (const scope of ["dev.warp.warp-stable", "org.alacritty", "com.microsoft.vscode", "code - insiders", "com.todesktop.230313mzl4w4u92", "com.apple.scripteditor2"]) {
+        const granted = (await accessBroker(commandLine(), "POST", "/access/grants", { permission: "input.keyboard", scope: [scope], agent: "*", until: "15m" })).body as { grant: { id: string } };
+        expect(await typists(), scope).toEqual(["every agent"]);
+        expect((await accessBroker(person(), "POST", `/access/requests/${waiting}/approve`, { until: "disconnect" })).status, scope).toBe(403);
+        expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${granted.grant.id}`)).status).toBe(200);
+      }
+      expect((await accessBroker(person(), "POST", `/access/requests/${waiting}/deny`, {})).status).toBe(200);
+    } finally {
+      watch.abort();
+      await goodbyeBroker(asker);
+      byPid.delete(33);
+      byPid.delete(323);
     }
   });
 });
