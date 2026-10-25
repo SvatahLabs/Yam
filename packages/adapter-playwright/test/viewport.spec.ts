@@ -33,6 +33,15 @@ async function forget(surface: PlaywrightSurface): Promise<void> {
   await surface.act("evaluate", undefined, { expression: "window.oracle.clear()" });
 }
 
+/*
+ * What the page received, but Chromium's own mousemove at (0, 0): right after
+ * a load, forgetting can come before it does (2 of 25 and 4 of 60 on Linux at
+ * 75cfc02d). A refused batch here points at (100, 100), so what it sent stays.
+ */
+async function recordedButChromiums(surface: PlaywrightSurface): Promise<Recorded[]> {
+  return (await recorded(surface)).filter((one) => !(one.type === "mousemove" && one.clientX === 0 && one.clientY === 0 && one.button === 0 && !one.shift && !one.ctrl && !one.alt));
+}
+
 test.describe("a page's frame is its viewport (design §11.1)", () => {
   test("a screenshot answers a frame at the viewport's top-left, in CSS pixels, sized as the image is", async ({ openSurface }) => {
     const surface = await openSurface("own", "/oracle");
@@ -203,7 +212,7 @@ test.describe("what a page refuses, before anything is sent", () => {
     const ran = await surface.input({ events: [{ type: "click", at: { x: 100, y: 100 } }] });
     expect(ran.outcomes[0]).toMatchObject({ status: "refused", code: "STALE_REFERENCE", next: { kind: "screenshot" } });
     expect(ran.outcomes[0]?.reason).toBe("There is no screenshot to point into yet. Take a screenshot, then point into it. Nothing was sent.");
-    expect(await recorded(surface)).toEqual([]);
+    expect(await recordedButChromiums(surface)).toEqual([]);
   });
 
   test("a frame of a viewport since resized is refused, and a frame no one took is too", async ({ openSurface }) => {
