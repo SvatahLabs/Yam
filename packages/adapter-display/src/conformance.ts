@@ -105,12 +105,23 @@ export interface DriverBench {
   dispose(): Promise<void>;
 }
 
-/** A bench that cannot arrange what a case needs here: the case is skipped, saying why, not failed. */
+/**
+ * A bench that cannot arrange what a case needs here: the case is skipped,
+ * saying why, not failed. A bench's own is a sentence already. One a case
+ * raises (`benchCannot`) says only what the bench cannot arrange, and is
+ * `unfinished`: `runCase` finishes it with what the case is therefore not
+ * shown to do, as it does for a need the bench lacks (W4-92, W4-119).
+ */
 export class BenchCannot extends Error {
-  constructor(message: string) {
+  constructor(message: string, readonly unfinished = false) {
     super(message);
     this.name = "BenchCannot";
   }
+}
+
+/** What `bench` cannot arrange, found inside a case: "the <name> bench <what>", which `runCase` finishes. */
+function benchCannot(bench: DriverBench, what: string): BenchCannot {
+  return new BenchCannot(`the ${bench.name} bench ${what}`, true);
 }
 
 export class Mismatch extends Error {
@@ -191,7 +202,7 @@ async function runHolding(bench: DriverBench, events: DriverEvent[], idleMs: num
 async function pressAndHold(bench: DriverBench, at: DisplayPoint, idleMs: number): Promise<void> {
   const outcomes = await runHolding(bench, [{ type: "down", button: "left", at }], idleMs);
   check(succeeded(outcomes), `pressing the button to hold: ${json(outcomes)}`);
-  if (bench.driver.held() === undefined || !(await bench.pressed()).buttons.includes(1)) throw new BenchCannot(`${bench.name} kept no button down past the call (hold-across-calls)`);
+  if (bench.driver.held() === undefined || !(await bench.pressed()).buttons.includes(1)) throw benchCannot(bench, "has no button the driver kept down past the call (hold-across-calls holds it to that)");
 }
 
 /** How long until nothing is down on the server, polled; `undefined` if something still is after `ms`. */
@@ -298,7 +309,7 @@ async function revealsNoneOf(bench: DriverBench, colours: Readonly<Record<string
 async function whereIs(bench: DriverBench, window: BenchWindow): Promise<{ readonly box: Box; readonly focused: boolean } | undefined> {
   if (bench.where !== undefined) return await bench.where(window);
   const status = await bench.driver.windowStatus?.(window.id);
-  if (status === undefined) throw new BenchCannot(`${bench.name} cannot say where a window is`);
+  if (status === undefined) throw benchCannot(bench, "cannot say where a window is: it has no oracle for that, and its driver no `windowStatus`");
   return status.state === "closed" || status.window === undefined ? undefined : { box: status.window.bounds, focused: status.focused };
 }
 
@@ -328,7 +339,7 @@ async function whereAtRest(bench: DriverBench, window: BenchWindow): Promise<{ r
  */
 async function windowLeftAlone(bench: DriverBench, guard: GuardSet, code: string | undefined, what: string): Promise<void> {
   const driver = bench.driver;
-  if (driver.changeWindow === undefined) throw new BenchCannot(`${bench.name} changes no windows`);
+  if (driver.changeWindow === undefined) throw benchCannot(bench, "has a driver that changes no windows");
   const mine = await bench.open("in", LEFT);
   const theirs = await bench.open("out", RIGHT);
   await bench.focus(mine);
@@ -785,7 +796,7 @@ export const DRIVER_CASES: readonly DriverCase[] = [
     title: "never reaches a program excluded by its executable, whatever its pid",
     async run(bench) {
       const executable = bench.apps.out.executable;
-      if (executable === undefined) throw new BenchCannot(`${bench.name} cannot say which executable the other application runs`);
+      if (executable === undefined) throw benchCannot(bench, "cannot say which executable the other application runs");
       const excluded = await bench.open("out", RIGHT);
       await bench.focus(excluded);
       await bench.clear();
@@ -809,7 +820,7 @@ export const DRIVER_CASES: readonly DriverCase[] = [
     title: "never reaches an application in the sensitive set under *, by pointer or by key",
     async run(bench) {
       const names = namesOf(bench.apps.out);
-      if (names.length === 0) throw new BenchCannot(`${bench.name} cannot name the other application`);
+      if (names.length === 0) throw benchCannot(bench, "cannot name the other application");
       const theirs = await bench.open("out", RIGHT);
       await bench.focus(theirs);
       await bench.clear();
@@ -826,7 +837,7 @@ export const DRIVER_CASES: readonly DriverCase[] = [
     title: "never reaches an application a denial names, though a grant covers everything",
     async run(bench) {
       const names = namesOf(bench.apps.out);
-      if (names.length === 0) throw new BenchCannot(`${bench.name} cannot name the other application`);
+      if (names.length === 0) throw benchCannot(bench, "cannot name the other application");
       const theirs = await bench.open("out", RIGHT);
       await bench.focus(theirs);
       await bench.clear();
@@ -844,7 +855,7 @@ export const DRIVER_CASES: readonly DriverCase[] = [
     title: "never reaches a program excluded by its name, whatever the scope says",
     async run(bench) {
       const names = namesOf(bench.apps.out);
-      if (names.length === 0) throw new BenchCannot(`${bench.name} cannot name the other application`);
+      if (names.length === 0) throw benchCannot(bench, "cannot name the other application");
       const excluded = await bench.open("out", RIGHT);
       await bench.focus(excluded);
       await bench.clear();
@@ -860,7 +871,7 @@ export const DRIVER_CASES: readonly DriverCase[] = [
     title: "never reaches a program whose executable's contents are excluded, wherever it lies",
     async run(bench) {
       const fingerprint = bench.apps.out.fingerprint;
-      if (fingerprint === undefined) throw new BenchCannot(`${bench.name} cannot say what the other application's executable's contents are`);
+      if (fingerprint === undefined) throw benchCannot(bench, "cannot say what the other application's executable's contents are");
       const excluded = await bench.open("out", RIGHT);
       await bench.focus(excluded);
       await bench.clear();
@@ -876,7 +887,7 @@ export const DRIVER_CASES: readonly DriverCase[] = [
     title: "never reaches a process descended from an excluded one, and reaches it when it is one the exclusion excepts",
     async run(bench) {
       const out = bench.apps.out;
-      if (out.ancestors === undefined || out.start === undefined) throw new BenchCannot(`${bench.name} cannot say what the other application descends from`);
+      if (out.ancestors === undefined || out.start === undefined) throw benchCannot(bench, "cannot say what the other application descends from");
       const window = await bench.open("out", RIGHT);
       const tree = [{ pid: out.pid, start: out.start }];
       await bench.focus(window);
@@ -919,7 +930,7 @@ export const DRIVER_CASES: readonly DriverCase[] = [
     title: "changes no window of a program excluded by its executable, though `windows` covers everything",
     async run(bench) {
       const executable = bench.apps.out.executable;
-      if (executable === undefined) throw new BenchCannot(`${bench.name} cannot say which executable the other application runs`);
+      if (executable === undefined) throw benchCannot(bench, "cannot say which executable the other application runs");
       await windowLeftAlone(bench, { ...ALL_INPUT, windows: { all: true }, excluded: { executables: [executable] } }, OUTCOME_CODES.excluded, "excluded by executable");
     },
   },
@@ -928,7 +939,7 @@ export const DRIVER_CASES: readonly DriverCase[] = [
     title: "changes no window of a program excluded by its name, though `windows` covers everything",
     async run(bench) {
       const names = namesOf(bench.apps.out);
-      if (names.length === 0) throw new BenchCannot(`${bench.name} cannot name the other application`);
+      if (names.length === 0) throw benchCannot(bench, "cannot name the other application");
       await windowLeftAlone(bench, { ...ALL_INPUT, windows: { all: true }, excluded: { names } }, OUTCOME_CODES.excluded, "excluded by name");
     },
   },
@@ -937,7 +948,7 @@ export const DRIVER_CASES: readonly DriverCase[] = [
     title: "changes no window of a program whose executable's contents are excluded, though `windows` covers everything",
     async run(bench) {
       const fingerprint = bench.apps.out.fingerprint;
-      if (fingerprint === undefined) throw new BenchCannot(`${bench.name} cannot say what the other application's executable's contents are`);
+      if (fingerprint === undefined) throw benchCannot(bench, "cannot say what the other application's executable's contents are");
       await windowLeftAlone(bench, { ...ALL_INPUT, windows: { all: true }, excluded: { fingerprints: [fingerprint] } }, OUTCOME_CODES.excluded, "excluded by fingerprint");
     },
   },
@@ -946,7 +957,7 @@ export const DRIVER_CASES: readonly DriverCase[] = [
     title: "changes no window of a process descended from an excluded one, though `windows` covers everything",
     async run(bench) {
       const out = bench.apps.out;
-      if (out.ancestors === undefined || out.start === undefined) throw new BenchCannot(`${bench.name} cannot say what the other application descends from`);
+      if (out.ancestors === undefined || out.start === undefined) throw benchCannot(bench, "cannot say what the other application descends from");
       await windowLeftAlone(bench, { ...ALL_INPUT, windows: { all: true }, excluded: { trees: [{ pid: out.pid, start: out.start }] } }, OUTCOME_CODES.excluded, "excluded by process tree");
     },
   },
@@ -955,7 +966,7 @@ export const DRIVER_CASES: readonly DriverCase[] = [
     title: "changes no window of an application in the sensitive set under *",
     async run(bench) {
       const names = namesOf(bench.apps.out);
-      if (names.length === 0) throw new BenchCannot(`${bench.name} cannot name the other application`);
+      if (names.length === 0) throw benchCannot(bench, "cannot name the other application");
       await windowLeftAlone(bench, { ...ALL_INPUT, windows: { all: true }, excluded: {}, sensitive: { names } }, undefined, "in the sensitive set");
     },
   },
@@ -965,7 +976,7 @@ export const DRIVER_CASES: readonly DriverCase[] = [
     async run(bench) {
       const mine = await bench.open("in", LEFT, { decorated: true });
       const frame = mine.frame;
-      if (frame === undefined || frame.y >= mine.box.y) throw new BenchCannot(`${bench.name} has no window manager drawing a frame with a title bar here`);
+      if (frame === undefined || frame.y >= mine.box.y) throw benchCannot(bench, "has no window manager drawing a frame with a title bar here");
       await bench.clear();
       const titleBar = { x: mine.box.x + 20, y: Math.floor((frame.y + mine.box.y) / 2) };
       const everything: GuardSet = { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {} };
@@ -1393,7 +1404,12 @@ const NEEDS: Readonly<Record<BenchNeed, { readonly offered: (bench: DriverBench)
 
 /** A skip's reason, in a sentence: what the bench cannot arrange, and so what the case does not show there. */
 function cannotArrange(bench: DriverBench, one: DriverCase, missing: readonly BenchNeed[]): string {
-  const sentence = `${missing.map((need) => NEEDS[need].cannot(bench.name)).join("; and ")}, so it is not shown here that the driver ${one.title}.`;
+  return notShown(missing.map((need) => NEEDS[need].cannot(bench.name)).join("; and "), one);
+}
+
+/** "<what the bench cannot arrange>, so it is not shown here that the driver <the case's title>." */
+function notShown(cannot: string, one: DriverCase): string {
+  const sentence = `${cannot}, so it is not shown here that the driver ${one.title}.`;
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
 
@@ -1406,7 +1422,7 @@ export async function runCase(make: () => Promise<DriverBench>, one: DriverCase)
     try {
       await one.run(bench);
     } catch (error) {
-      if (error instanceof BenchCannot) return { skipped: error.message };
+      if (error instanceof BenchCannot) return { skipped: error.unfinished ? notShown(error.message, one) : error.message };
       throw error;
     }
     return {};

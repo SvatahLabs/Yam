@@ -21,9 +21,11 @@
  *
  * What it cannot arrange it refuses with `BenchCannot`, saying why: what
  * macOS has none of — a window it cannot attribute, a window manager's frame,
- * a grab, a focus that follows the pointer — and what macOS has but this
- * bench has no fixture for: another application's view inside a window (a
- * save panel, ViewBridge's remote views; W4-93).
+ * a focus that follows the pointer — and what macOS has but this bench has no
+ * fixture for: another application's view inside a window (a save panel,
+ * ViewBridge's remote views; W4-93), and another program holding the pointer
+ * or the keyboard (a captured display, an event tap that swallows input;
+ * W4-119).
  *
  * In a macOS guest only, with `YAM_MACOS_LIVE=1` and `kern.hv_vmm_present` 1:
  * an injecting helper never runs on a Mac a person uses (working rule 6).
@@ -199,7 +201,10 @@ const why = {
   inside:
     "the macOS bench has no fixture that shows another application's view inside a window: macOS has such views (a save panel drawn by another process, ViewBridge's remote views), but the oracle hosts none, and a child window can only be its own application's; so it is not shown on macOS that a click or a key reaching another application's view inside an in-scope window is refused, or that a screenshot masks that view",
   decorated: "on macOS a window's title bar is drawn by its own application, in its own window: there is no window manager's frame that no application draws",
-  grab: "macOS has no grab an application can take of the pointer or the keyboard: input goes to the window under the pointer and to the active application",
+  // macOS does let a program keep the pointer or the keyboard from others — a display captured with CGDisplayCapture, an
+  // event tap that swallows what it is sent — so the reason is the bench's, not the platform's (W4-119, as W4-93).
+  grab:
+    "the macOS bench has no fixture that holds the pointer or the keyboard from other programs: macOS lets a program do that (a display captured with CGDisplayCapture, an event tap that swallows the events it is sent), but the oracle does neither; so it is not shown on macOS that the driver refuses while another program holds the pointer or the keyboard, or that the program holding it receives nothing",
   pointerRoot: "macOS has no focus that follows the pointer: the keyboard goes to the active application's key window",
 };
 

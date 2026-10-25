@@ -10,9 +10,10 @@
  * driver whose rule many cases stand on is caught by at least one.
  */
 import { describe, expect, it, vi } from "vitest";
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { DRIVER_CASES, Mismatch, onlyIn, runCase, type DriverBench, type DriverCase } from "../src/conformance.js";
-import { fakeBench, type FakeDriver, type FakeScreen } from "../src/drivers/fake.js";
+import { FakeDriver, fakeBench, type FakeScreen } from "../src/drivers/fake.js";
 import { BROKEN, CAUGHT } from "./broken-drivers.js";
 
 describe("the driver conformance suite, against the fake driver (CA-K03)", () => {
@@ -111,6 +112,68 @@ describe("a bench without what a case needs skips it in a sentence (W4-92)", () 
     const escaped = one.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     expect(answer.skipped).toMatch(new RegExp(`^The x11 bench .+, so it is not shown here that the driver ${escaped}\\.$`));
     for (const need of needs) expect(answer.skipped).not.toContain(`cannot ${need}`);
+  });
+});
+
+describe("a case that finds, once running, what its bench cannot arrange skips it in a sentence too (W4-119)", () => {
+  // A driver with one of its optional parts taken away.
+  const lacking = (driver: FakeDriver, ...parts: string[]): FakeDriver => {
+    for (const part of parts) Object.defineProperty(driver, part, { value: undefined });
+    return driver;
+  };
+  class KeepsNothing extends FakeDriver {
+    override held(): undefined {
+      return undefined;
+    }
+  }
+  // The fake bench, named as the macOS one, with one thing a case stands on taken away.
+  const crippled: ReadonlyArray<readonly [string, () => Promise<DriverBench>]> = [
+    ["no applications known but by their pids", async () => {
+      const bench = fakeBench();
+      return { ...bench, name: "macos", apps: { in: { pid: bench.apps.in.pid }, out: { pid: bench.apps.out.pid } } };
+    }],
+    ["a driver that says it keeps no button past the call", async () => ({ ...fakeBench((screen) => new KeepsNothing(screen)), name: "macos" })],
+    ["neither an oracle nor a driver saying where a window is", async () => {
+      const { where: _none, ...rest } = fakeBench((screen) => lacking(new FakeDriver(screen), "windowStatus"));
+      return { ...rest, name: "macos" };
+    }],
+    ["a driver that changes no windows", async () => ({ ...fakeBench((screen) => lacking(new FakeDriver(screen), "changeWindow")), name: "macos" })],
+    ["no window manager's frame", async () => {
+      const bench = fakeBench();
+      return { ...bench, name: "macos", open: async (app, box, options = {}) => await bench.open(app, box, { ...options, decorated: false }) };
+    }],
+  ];
+
+  it.each(crippled)("with %s, each case skipped says what the bench cannot arrange, and so what is not shown", async (_what, make) => {
+    const skipped: string[] = [];
+    for (const one of DRIVER_CASES) {
+      // A case the crippled driver fails is another test's; only what is skipped is read here.
+      const answer = await runCase(make, one).catch((error: unknown): { skipped?: string } => {
+        if (error instanceof Mismatch) return {};
+        throw error;
+      });
+      if (answer.skipped === undefined) continue;
+      const escaped = one.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      expect(answer.skipped, one.id).toMatch(new RegExp(`^The macos bench .+, so it is not shown here that the driver ${escaped}\\.$`));
+      skipped.push(one.id);
+    }
+    expect(skipped.length).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("rc-driver's variant: no fingerprint for the other application skips exclusion-by-fingerprint saying what is not shown", async () => {
+    const one = DRIVER_CASES.find((each) => each.id === "exclusion-by-fingerprint")!;
+    const make = async (): Promise<DriverBench> => {
+      const bench = fakeBench();
+      const { fingerprint: _none, ...out } = bench.apps.out;
+      return { ...bench, name: "macos", apps: { ...bench.apps, out } };
+    };
+    const answer = await runCase(make, one);
+    expect(answer.skipped).toBe("The macos bench cannot say what the other application's executable's contents are, so it is not shown here that the driver never reaches a program whose executable's contents are excluded, wherever it lies.");
+  });
+
+  it("every skip raised inside a case is made one way, so none can be raised in another form", () => {
+    const source = readFileSync(fileURLToPath(new URL("../src/conformance.ts", import.meta.url)), "utf8");
+    expect(source.match(/new BenchCannot\(/g)?.length).toBe(1);
   });
 });
 
