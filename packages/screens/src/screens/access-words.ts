@@ -358,15 +358,14 @@ const BUTTON_WORDS: Readonly<Record<string, string>> = { "1": "the left mouse bu
  * press and let go of each (of it, where there is one).
  */
 export function heldWords(keys: readonly string[], buttons: readonly string[]): string {
-  const unique = heldNames(keys, buttons);
-  if (unique.length === 0) return "nothing Yam can name";
-  return unique.length === 1 ? unique[0]! : `${unique.slice(0, -1).join(", ")} and ${unique[unique.length - 1]!}`;
+  const { names } = heldNames(keys, buttons);
+  if (names.length === 0) return "nothing Yam can name";
+  return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]!}`;
 }
 
 /** What to do about it: let go of "it", or of "each" where more than one thing is down (W3B-104: "each" was said of Shift alone). */
 export function letGoWords(keys: readonly string[], buttons: readonly string[]): string {
-  const names = heldNames(keys, buttons);
-  return `press and let go of ${names.length > 1 || names.some((one) => /^\d+ keys$/.test(one)) ? "each" : "it"}`;
+  return `press and let go of ${heldNames(keys, buttons).count > 1 ? "each" : "it"}`;
 }
 
 /**
@@ -401,17 +400,30 @@ export function stillHeldSentence(keys: readonly string[], buttons: readonly str
   return `${held.charAt(0).toUpperCase()}${held.slice(1)} may still be held down: an agent's screen helper could not let go. ${then.charAt(0).toUpperCase()}${then.slice(1)}.`;
 }
 
-function heldNames(keys: readonly string[], buttons: readonly string[]): string[] {
-  const named = keys.map((one) => KEY_WORDS[one.toLowerCase()] ?? (/^[a-z0-9]$/i.test(one) ? `the ${one.toUpperCase()} key` : undefined));
-  // Keys the words cannot name are counted, not one "a key": two of them were "it", and one stayed down (W4-45).
-  const unnamed = new Set(keys.filter((_, at) => named[at] === undefined)).size;
+/**
+ * What is down, as a person names it, and how many things that is. Keys the
+ * words cannot name are counted, not one "a key": two of them were "it", and
+ * one stayed down (W4-45). And two keys one name gives are two: both Command
+ * keys were "Command" and "it" (W4-111), as both Shift keys were.
+ */
+function heldNames(keys: readonly string[], buttons: readonly string[]): { readonly names: readonly string[]; readonly count: number } {
+  const named = new Map<string, number>();
+  let unnamed = 0;
+  for (const one of new Set(keys.map((key) => key.toLowerCase()))) {
+    const name = KEY_WORDS[one] ?? (/^[a-z0-9]$/.test(one) ? `the ${one.toUpperCase()} key` : undefined);
+    if (name === undefined) unnamed += 1;
+    else named.set(name, (named.get(name) ?? 0) + 1);
+  }
+  const pressed = new Map<string, number>();
+  for (const number of new Set(buttons.map((one) => one.replace(/^button\s*/i, "")))) {
+    const name = BUTTON_WORDS[number] ?? (["4", "5", "6", "7"].includes(number) ? "the scroll wheel" : "a mouse button");
+    // The wheel's four buttons are one wheel.
+    pressed.set(name, name === "the scroll wheel" ? 1 : (pressed.get(name) ?? 0) + 1);
+  }
   const names = [
-    ...named.filter((one) => one !== undefined),
+    ...[...named].map(([name, many]) => (many === 1 ? name : `${many === 2 ? "both" : String(many)} ${name.replace(/^the | key$/g, "")} keys`)),
     ...(unnamed === 0 ? [] : [unnamed === 1 ? "a key" : `${String(unnamed)} keys`]),
-    ...buttons.map((one) => {
-      const number = one.replace(/^button\s*/i, "");
-      return BUTTON_WORDS[number] ?? (["4", "5", "6", "7"].includes(number) ? "the scroll wheel" : "a mouse button");
-    }),
+    ...[...pressed].map(([name, many]) => (many === 1 ? name : `${String(many)} mouse buttons`)),
   ];
-  return [...new Set(names)];
+  return { names, count: [...named.values(), unnamed, ...pressed.values()].reduce((sum, one) => sum + one, 0) };
 }

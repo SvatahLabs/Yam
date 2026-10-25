@@ -1671,7 +1671,29 @@ describe("what may still be held says each only of more than one (W3B-104)", () 
     expect(state.recent.find((one) => one.summary.startsWith("could not let go"))?.outcome).toBe("press and let go of each");
   });
   it("the same key named twice is one: it", () => {
-    expect(stillHeldSentence(["Shift_L", "Shift_R"], [])).toMatch(/Press and let go of it\.$/);
+    expect(stillHeldSentence(["Shift_L", "Shift_L"], [])).toBe("Shift may still be held down: an agent's screen helper could not let go. Press and let go of it.");
+    expect(stillHeldSentence([], ["1", "button 1"])).toMatch(/^The left mouse button may still be held down: .* Press and let go of it\.$/);
+  });
+
+  /*
+   * Two keys one name gives are two keys (the revert round, re-checking W4-45):
+   * both Command keys down were "Command … Press and let go of it.", both Shift
+   * keys the same, and the person let go of one while the other stayed down.
+   * Said where the sentence is drawn: Access, Recent, the chip and the small
+   * window, `yam access watch` and `yam stop`.
+   */
+  it("says two keys of one name as two (W4-111)", async () => {
+    expect(stillHeldSentence(["Command_L", "Command_R"], [])).toBe("Both Command keys may still be held down: an agent's screen helper could not let go. Press and let go of each.");
+    expect(stillHeldSentence(["Shift_L", "Shift_R"], [])).toBe("Both Shift keys may still be held down: an agent's screen helper could not let go. Press and let go of each.");
+    expect(stillHeldSentence(["Super_L", "Super_R", "Control_L"], [])).toMatch(/^Both Super keys and Ctrl may still be held down: .* Press and let go of each\.$/);
+    expect(stillHeldSentence(["Alt_L", "Alt_R", "Meta_L"], [])).toMatch(/^3 Alt keys may still be held down: .* Press and let go of each\.$/);
+    expect(stillHeldSentence([], ["8", "9"])).toMatch(/^2 mouse buttons may still be held down: .* Press and let go of each\.$/);
+    const state = await loadHeld(["Command_L", "Command_R"], []);
+    expect(state.stillHeld![0]!.words).toBe(stillHeldSentence(["Command_L", "Command_R"], []));
+    const recent = state.recent.find((one) => one.summary.startsWith("could not let go"));
+    expect(recent?.summary).toBe("could not let go of both Command keys for an agent");
+    expect(recent?.outcome).toBe("press and let go of each");
+    expect(chipOf(state, Date.parse(AT)).words).toMatch(/^Both Command keys may be held down: press and let go of each/);
   });
 
   /*
@@ -1716,9 +1738,12 @@ describe("the chip says what may still be held, and how to let go (W3B-105)", ()
     const quiet = await load({ status: { ...FIXTURE.status, requests: [], holds: [] }, agents: FIXTURE.agents, os: FIXTURE.os });
     expect(chipOf(quiet).kind).not.toBe("held");
     const one = applyAccessEvent(quiet, { kind: "display.held", session: "s_1", keys: ["Shift_L"], buttons: [], at: AT });
-    const two = applyAccessEvent(one, { kind: "display.held", session: "s_2", keys: ["Shift_R"], buttons: ["1"], at: AT });
+    const two = applyAccessEvent(one, { kind: "display.held", session: "s_2", keys: ["Shift_L"], buttons: ["1"], at: AT });
     expect(chipOf(one).words).toBe("Shift may be held down: press and let go of it");
     expect(chipOf(two).words).toBe("Shift and the left mouse button may be held down: press and let go of each");
+    // The other Shift key, in a third session, is a second key (W4-111).
+    const three = applyAccessEvent(two, { kind: "display.held", session: "s_3", keys: ["Shift_R"], buttons: [], at: AT });
+    expect(chipOf(three).words).toBe("Both Shift keys and the left mouse button may be held down: press and let go of each");
   });
 });
 
