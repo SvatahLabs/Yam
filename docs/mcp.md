@@ -230,8 +230,11 @@ candidates and fingerprints are synthesised from.
 With `--profile computer`, the server also lists `surface_input` and the
 seventeen `computer_*` tools, which drive the whole screen the way a model
 trained on Anthropic's computer-use tool expects. Without that profile no
-server lists any of them. Linux on X11 only for now: on macOS and Windows a
-call is refused with a sentence that says so.
+server lists any of them. They work on Linux under X11 and on macOS, where
+Yam needs the Accessibility and Screen Recording permissions (see
+[Permissions on macOS](setup.md#permissions-on-macos)). On Windows, and on
+Linux under Wayland, a call is refused with a sentence that says so; the
+[support matrix](reference/generated/support-matrix.md) says what was measured.
 
 ```jsonc
 { "mcpServers": { "yam": { "command": "npx", "args": ["-y", "@svatah/yam-mcp", "--profile", "computer"] } } }

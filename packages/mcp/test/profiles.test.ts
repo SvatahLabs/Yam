@@ -178,3 +178,25 @@ describe("tools by profile (design §14.2; CA-K06)", () => {
     expect(ran.stderr).toContain('"screen" is not a tool profile');
   });
 });
+
+/*
+ * The page that lists the computer tools said they were "Linux on X11 only
+ * for now: on macOS and Windows a call is refused", after wave 4 validated
+ * macOS in the support matrix (wave 4's verification, cx11b; W4-79). It says
+ * what the generated matrix says.
+ */
+describe("where the computer tools work, as the support matrix says (W4-79)", () => {
+  it("names each platform the matrix validates, and refuses none of them", () => {
+    const page = readFileSync(join(ROOT, "docs", "mcp.md"), "utf8");
+    const start = page.indexOf("## The computer tools");
+    const section = page.slice(start, page.indexOf("\n## ", start + 1));
+    const matrix = readFileSync(join(ROOT, "docs", "reference", "generated", "support-matrix.md"), "utf8");
+    const validated = [...matrix.matchAll(/^\| (macOS|Windows|linux \(X11\)) \| \*\*validated\*\* \|/gm)].map((one) => one[1]!);
+    expect(validated).toContain("macOS");
+    for (const platform of validated) {
+      const name = platform === "linux (X11)" ? "X11" : platform;
+      expect(section, name).toContain(name);
+      expect(section, name).not.toMatch(new RegExp(`${name}[^.]*refused|refused[^.]*${name}`));
+    }
+  });
+});
