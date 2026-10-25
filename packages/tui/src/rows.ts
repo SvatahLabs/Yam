@@ -1468,7 +1468,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
           : [
               heading("sessions you shared"),
               ...state.shares.flatMap((one, at) => [
-                { ...kv("a session", `shared with ${one.name}`), key: `share-${String(at)}` },
+                { ...kv("a session", `shared with ${one.name}`), key: `share-${String(at)}`, wrap: true },
                 ...(one.unpaired === undefined ? [] : [{ ...kv("", one.unpaired, "abort"), key: `share-unpaired-${String(at)}`, wrap: true }]),
               ]),
             ]),

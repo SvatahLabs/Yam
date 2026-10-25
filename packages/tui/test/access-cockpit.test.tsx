@@ -2259,6 +2259,27 @@ describe("every permission on Access and how long it lasts, whole at every size 
       });
     }
   }
+
+  /*
+   * And a session the person shared, under "sessions you shared": its row was
+   * cut at the pane's edge, "a session shared with cu…" at 60 columns (wave
+   * 4's verification, re-checking W3B-96; W4-46).
+   */
+  it("says whom a session is shared with whole, at 60×16", async () => {
+    const one = await cockpit("access", QUIET, { columns: 60, rows: 16 });
+    await one.press("2");
+    const seen: string[][] = [];
+    for (let step = 0; step < 40 && !seen.some((rows) => rows.some((row) => row.includes("a session"))); step += 1) {
+      seen.push(focused(one.frame()));
+      await one.press("j");
+    }
+    seen.push(focused(one.frame()));
+    const rows = seen.find((frame) => frame.some((row) => row.includes("a session")))!;
+    const start = rows.findIndex((row) => row.includes("a session"));
+    const block = [rows[start]!, ...rows.slice(start + 1).filter((_, at, rest) => rest.slice(0, at + 1).every((row) => /^ {2,}\S/.test(row) && !/not paired/.test(row)))];
+    expect(block.join(" ").replace(/[▐░▓]/g, " ").replace(/\s+/g, " "), plain(one.frame())).toContain("shared with cursor");
+    expect(block.filter((row) => row.includes("…")), plain(one.frame())).toEqual([]);
+  });
 });
 
 /*
