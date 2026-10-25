@@ -217,16 +217,19 @@ describe.skipIf(process.platform === "win32")("the X11 driver's owner, against a
    * left down. Whatever call finds the helper gone now says it.
    */
   it.each([
-    ["silent-after-hold", /What it held was let go of\.$/, 0],
-    ["silent-after-hold-unreleased", /What it held may still be down; the person has been told\.$/, 1],
-  ] as const)("says what became of what a helper held when it goes silent at a look after the batch, in %s (W4-105)", async (script, said, told) => {
+    ["a look", "silent-after-hold", /What it held was let go of\.$/, 0],
+    ["a look", "silent-after-hold-unreleased", /What it held may still be down; the person has been told\.$/, 1],
+    // The clipboard asked the helper itself, not as the other calls ask, so it said only the silence (W4-120).
+    ["the clipboard", "silent-after-hold", /What it held was let go of\.$/, 0],
+    ["the clipboard", "silent-after-hold-unreleased", /What it held may still be down; the person has been told\.$/, 1],
+  ] as const)("says what became of what a helper held when it goes silent at %s after the batch, in %s (W4-105)", async (call, script, said, told) => {
     const helper = fake();
     const stillHeld: unknown[] = [];
     const driver = new X11Driver({ display: ":99", python: [helper.python], script, stateDir: helper.state, watchdogMs: 300, onStillHeld: (held) => void stillHeld.push(held) });
     try {
       await driver.start();
       await driver.run({ events: [{ type: "keyDown", keysym: "Shift_L" }], guard: GUARD });
-      const answer = await driver.monitors().then(
+      const answer = await (call === "the clipboard" ? driver.clipboard({ action: "read" }) : driver.monitors()).then(
         () => "answered",
         (error: unknown) => (error instanceof Error ? error.message : String(error)),
       );

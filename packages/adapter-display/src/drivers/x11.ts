@@ -289,15 +289,19 @@ export class X11Driver implements DisplayDriver {
   }
 
   private async ask(request: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const answer = await this.answerOf(request);
+    if (answer["ok"] !== true) throw new Error(String(answer["message"] ?? answer["error"] ?? "The display helper refused."));
+    return answer;
+  }
+
+  /** The helper's answer, refusals included; a helper gone meanwhile is said with what became of what it held (W4-105, W4-120). */
+  private async answerOf(request: Record<string, unknown>): Promise<Record<string, unknown>> {
     const helper = await this.ensure();
-    let answer: Record<string, unknown>;
     try {
-      answer = await helper.send(request);
+      return await helper.send(request);
     } catch (error) {
       throw error instanceof HelperGone ? new HelperGone(await this.goneWhy(helper, error)) : error;
     }
-    if (answer["ok"] !== true) throw new Error(String(answer["message"] ?? answer["error"] ?? "The display helper refused."));
-    return answer;
   }
 
   /**
@@ -481,8 +485,7 @@ export class X11Driver implements DisplayDriver {
    * owns CLIPBOARD, else `elsewhere` (W4-75).
    */
   async clipboard(op: ClipboardOp): Promise<ClipboardState> {
-    const helper = await this.ensure();
-    const answer = await helper.send(op.action === "write" ? { op: "clipboard", action: "write", text: op.text } : { op: "clipboard", action: "read", ...(op.ownOnly === true ? { own: true } : {}) });
+    const answer = await this.answerOf(op.action === "write" ? { op: "clipboard", action: "write", text: op.text } : { op: "clipboard", action: "read", ...(op.ownOnly === true ? { own: true } : {}) });
     // Another program took the clipboard back before the helper could see itself holding it: not taken, and nobody asked (W4-75).
     if (op.action === "write" && answer["ok"] !== true && answer["error"] === "not-taken") return { elsewhere: true };
     if (answer["ok"] !== true) throw new Error(String(answer["message"] ?? answer["error"] ?? "The display helper refused."));
