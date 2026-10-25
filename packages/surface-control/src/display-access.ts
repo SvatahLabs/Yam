@@ -532,6 +532,13 @@ export function guardFor(ctx: GuardContext): DisplayGuardSet {
       for (const raw of grant.scope) {
         const entry = raw.trim();
         if (grant.effect === "deny") {
+          /*
+           * A denial of a whole display refuses that display, and nothing on
+           * another: a denial of `display:secondary` refused every window on
+           * the primary one, which the decision point allowed (the wave 4
+           * verification's revert round of W4-27).
+           */
+          if (entry.startsWith("display:") && !namesDisplay(entry, ctx.display)) continue;
           if (wildcardEntry(entry)) return {};
           if (entry.startsWith("exe:")) exceptExecutables.add(entry.slice(4));
           else for (const one of namesFor(entry)) exceptNames.add(one);

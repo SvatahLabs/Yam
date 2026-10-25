@@ -503,4 +503,23 @@ describe("a person's denial by a pattern of names (W4-27)", () => {
     const allowed = [grant("p_agent", "screen.view", ["Term*"])];
     expect(effect(AGENT, check("screen.view", "Terminal", { application: TERMINAL, display: "primary" }), live(allowed))).toBe("ask");
   });
+
+  /*
+   * A denial of a whole display refuses that display: the guard set held a
+   * denial of `display:secondary` as a denial of everything on every display,
+   * while the decision point allowed TextEdit on the primary one (the wave 4
+   * verification's revert round of W4-27).
+   */
+  it("keeps a denial of another display to that display, as the decision point and the guard set both say", () => {
+    const grants = [grant("p_agent", "input.pointer", ["*"]), grant("p_agent", "input.pointer", ["display:secondary"], { effect: "deny" })];
+    const guard = (display: string) => guardFor({ principal: AGENT, grants, personViewLive: true, display, now: Date.now(), yam: new YamIdentity(state, () => []), except: [], platform: "darwin" }).pointer;
+    expect({
+      decided: effect(AGENT, check("input.pointer", "TextEdit", { application: TEXTEDIT, display: "primary" }), live(grants)),
+      guard: guard("primary"),
+    }).toEqual({ decided: "allow", guard: { all: true } });
+    expect({
+      decided: effect(AGENT, check("input.pointer", "TextEdit", { application: TEXTEDIT, display: "secondary" }), live(grants)),
+      guard: guard("secondary"),
+    }).toEqual({ decided: "deny:grant", guard: {} });
+  });
 });
