@@ -396,7 +396,8 @@ export class MacDriver implements DisplayDriver {
    * it there, so a read names no owner; the caller reads a write back. That
    * read-back (`ownOnly`) is at the pasteboard's change count the write
    * answered: once another program has copied, the text is elsewhere, and
-   * that program is not asked for it (W4-75).
+   * that program is not asked for it (W4-75). The helper answers it from what
+   * it wrote, asking the pasteboard for no text (W4-95).
    */
   async clipboard(op: ClipboardOp): Promise<ClipboardState> {
     const own = op.action === "read" && op.ownOnly === true ? { own: this.wroteAt ?? -1 } : {};

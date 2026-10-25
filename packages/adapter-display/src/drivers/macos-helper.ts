@@ -1362,18 +1362,27 @@ function finish(code) {
  * A write replaces everything on it; the pasteboard keeps the text, not the
  * helper, so it stays after Yam is gone. The caller reads it back at the
  * change count the write answers: once another program has copied, the text
- * is elsewhere, and that program is not asked for its data (W4-75).
+ * is elsewhere, and that program is not asked for its data (W4-75). The
+ * read-back is answered from what this helper wrote at that count, as the
+ * X11 helper answers from the selection it holds: asking the pasteboard for
+ * the text after looking at the count asked a program that copied between
+ * the two for its data (W4-95).
  */
 var CONCEALED = 'org.nspasteboard.ConcealedType';
+var WROTE = null;
 function pasteboardType() { return $.NSPasteboardTypeString || $('public.utf8-plain-text'); }
 function clipboard(request) {
   var pb = $.NSPasteboard.generalPasteboard;
   if (request.action === 'write') {
     pb.clearContents;
-    pb.setStringForType($(String(request.text)), pasteboardType());
-    return { ok: true, kept: 'Until something else is copied: the pasteboard keeps it, not Yam.', changeCount: Number(pb.changeCount) };
+    var took = pb.setStringForType($(String(request.text)), pasteboardType());
+    WROTE = { changeCount: Number(pb.changeCount), text: took ? String(request.text) : null };
+    return { ok: true, kept: 'Until something else is copied: the pasteboard keeps it, not Yam.', changeCount: WROTE.changeCount };
   }
-  if (typeof request.own === 'number' && Number(pb.changeCount) !== request.own) return { ok: true, elsewhere: true };
+  if (typeof request.own === 'number') {
+    if (WROTE === null || WROTE.changeCount !== request.own || Number(pb.changeCount) !== request.own) return { ok: true, elsewhere: true };
+    return WROTE.text === null ? { ok: true } : { ok: true, text: WROTE.text };
+  }
   var types = ObjC.deepUnwrap(pb.types) || [];
   if (types.indexOf(CONCEALED) >= 0) return { ok: true, concealed: true };
   var text = pb.stringForType(pasteboardType());

@@ -229,11 +229,14 @@ function helperUnderStandIn(trusted = true): HelperFns {
 
 /*
  * The helper's clipboard under a stand-in for the bridge, with a pasteboard
- * of the test's: its change count, its text, and how often it was asked for it.
+ * of the test's: its change count, its text, how often it was asked for it,
+ * whether it takes a write, and another program copying right after the
+ * helper looks at the count.
  */
-function pasteboardUnderStandIn(changeCount: number): { clipboard: (request: Record<string, unknown>) => Record<string, unknown>; asked: () => number; copied: () => void } {
+function pasteboardUnderStandIn(changeCount: number, takes = true): { clipboard: (request: Record<string, unknown>) => Record<string, unknown>; asked: () => number; copied: () => void; copiesRightAfterTheLook: () => void } {
   let count = changeCount;
   let asked = 0;
+  let racing = false;
   const inert: unknown = new Proxy(function () {}, {
     get: (_target, key) => (key === Symbol.toPrimitive ? () => 0 : key === "isNil" ? () => true : inert),
     apply: () => inert,
@@ -241,14 +244,19 @@ function pasteboardUnderStandIn(changeCount: number): { clipboard: (request: Rec
   });
   const pasteboard = {
     get changeCount() {
-      return count;
+      const now = count;
+      if (racing) {
+        racing = false;
+        count += 1;
+      }
+      return now;
     },
     get clearContents() {
       count += 1;
       return 0;
     },
     types: [],
-    setStringForType: () => true,
+    setStringForType: () => takes,
     stringForType: () => {
       asked += 1;
       return { isNil: () => false, js: "theirs" };
@@ -257,7 +265,7 @@ function pasteboardUnderStandIn(changeCount: number): { clipboard: (request: Rec
   const bridge = new Proxy(function () {}, { get: (_target, key) => (key === "NSPasteboard" ? { generalPasteboard: pasteboard } : inert), apply: () => inert });
   const objc = { import() {}, bindFunction() {}, registerSubclass() {}, deepUnwrap: (value: unknown) => value, unwrap: () => undefined, castRefToObject: () => inert };
   const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { clipboard: clipboard };`) as (bridge: unknown, objc: unknown, ref: () => unknown[]) => { clipboard: (request: Record<string, unknown>) => Record<string, unknown> };
-  return { ...make(bridge, objc, () => []), asked: () => asked, copied: () => (count += 1) };
+  return { ...make(bridge, objc, () => []), asked: () => asked, copied: () => (count += 1), copiesRightAfterTheLook: () => (racing = true) };
 }
 
 describe("the macOS helper's pasteboard (CA-D06)", () => {
@@ -265,12 +273,41 @@ describe("the macOS helper's pasteboard (CA-D06)", () => {
     const pasteboard = pasteboardUnderStandIn(6);
     const wrote = pasteboard.clipboard({ action: "write", text: "copied by an agent" });
     expect(wrote).toMatchObject({ ok: true, changeCount: 7 });
-    expect(pasteboard.clipboard({ action: "read", own: 7 })).toEqual({ ok: true, text: "theirs" });
-    expect(pasteboard.asked()).toBe(1);
+    expect(pasteboard.clipboard({ action: "read", own: 7 })).toEqual({ ok: true, text: "copied by an agent" });
     pasteboard.copied();
     expect(pasteboard.clipboard({ action: "read", own: 7 })).toEqual({ ok: true, elsewhere: true });
-    expect(pasteboard.asked(), "the program that copied since was asked for its text").toBe(1);
+    expect(pasteboard.asked(), "the program that copied since was asked for its text").toBe(0);
     expect(pasteboard.clipboard({ action: "read" })).toEqual({ ok: true, text: "theirs" });
+    expect(pasteboard.asked()).toBe(1);
+  });
+
+  /*
+   * W4-95. The read-back looked at the change count and then asked the
+   * pasteboard for its text, so a program that copied between the two was
+   * asked for its data: g2's lazy provider, once in seven raced writes. The
+   * helper answers a read-back from what it wrote at that count, as the X11
+   * helper answers from the selection it holds, and asks the pasteboard for
+   * no text at all.
+   */
+  it("answers a write's read-back from what it wrote, so a program that copies between the look and the answer is asked for nothing (W4-95)", () => {
+    const pasteboard = pasteboardUnderStandIn(6);
+    pasteboard.clipboard({ action: "write", text: "copied by an agent" });
+    pasteboard.copiesRightAfterTheLook();
+    expect(pasteboard.clipboard({ action: "read", own: 7 })).toEqual({ ok: true, text: "copied by an agent" });
+    expect(pasteboard.asked(), "the program that copied after the look was asked for its text").toBe(0);
+  });
+
+  it("reads back no text when the pasteboard did not take the write (W4-95)", () => {
+    const pasteboard = pasteboardUnderStandIn(6, false);
+    pasteboard.clipboard({ action: "write", text: "copied by an agent" });
+    expect(pasteboard.clipboard({ action: "read", own: 7 })).toEqual({ ok: true });
+    expect(pasteboard.asked()).toBe(0);
+  });
+
+  it("says a read-back at a count it did not write is elsewhere, asking for nothing (W4-95)", () => {
+    const pasteboard = pasteboardUnderStandIn(7);
+    expect(pasteboard.clipboard({ action: "read", own: 7 })).toEqual({ ok: true, elsewhere: true });
+    expect(pasteboard.asked()).toBe(0);
   });
 });
 
