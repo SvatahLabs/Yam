@@ -274,6 +274,12 @@ describe("the keyboard", () => {
     expect(sendKeysFor("cmd+Enter")).toBe("^{ENTER}");
   });
 
+  it("refuses a modifier it does not know, rather than typing the key alone (W4-127's twin)", () => {
+    // Dropped, `fn+s` typed s and `x+hunter2` typed hunter2, while the session's steps kept each as a shortcut.
+    for (const key of ["fn+s", "x+hunter2", "lalt+s", "hyper+Enter"]) expect(() => sendKeysFor(key), key).toThrow(/is not a modifier .*Nothing was sent\./);
+    expect(sendKeysFor("Alt+Shift+Tab")).toBe("%+{TAB}");
+  });
+
   it("escapes SendKeys's own syntax, so a password does not send a chord", () => {
     /*
      * `+^%~(){}[]` are `SendKeys` notation. A value containing `%` would send an

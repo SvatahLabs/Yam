@@ -650,8 +650,10 @@ export class UiaSurface implements AgentSurface {
         );
 
       case "press": {
+        // The chord first: one this adapter cannot press is refused before anything is focused.
+        const keys = sendKeysFor(str("key"));
         if (ref !== undefined) await bridge.perform({ kind: "focus", path: need(ref).path });
-        await bridge.perform({ kind: "keys", text: sendKeysFor(str("key")) });
+        await bridge.perform({ kind: "keys", text: keys });
         await this.refresh();
         return { ok: true };
       }
@@ -1088,13 +1090,25 @@ export class UiaSurface implements AgentSurface {
  * `SendKeys` is the only keyboard Windows gives a script without P/Invoke, and
  * its notation is its own: `{ENTER}` for a named key, `^` `%` `+` for control,
  * alt and shift. A key name that is not in the table is sent as a character,
- * which is right for `a` and wrong for nothing else the IR produces.
+ * which is right for `a` and wrong for nothing else the IR produces. A
+ * modifier that is not in its table is refused: dropped, `fn+s` typed s while
+ * the session's steps kept it as a shortcut (W4-127, as in the AX adapter).
  */
 export function sendKeysFor(key: string): string {
   const parts = key.split("+").map((part) => part.trim());
   const last = parts.pop() ?? "";
   let prefix = "";
-  for (const part of parts) prefix += MODIFIERS[part.toLowerCase()] ?? "";
+  for (const part of parts) {
+    const modifier = MODIFIERS[part.toLowerCase()];
+    if (modifier === undefined) {
+      throw new ScriptError(
+        `"${part}" is not a modifier the Windows adapter knows: it presses Control (ctrl, control, and cmd, command, meta for a Mac's flow), ` +
+          "Alt (alt, option) and Shift (shift). Nothing was sent.",
+        { adapter: "uia" },
+      );
+    }
+    prefix += modifier;
+  }
   const named = KEY_NAMES[last.toLowerCase()];
   return prefix + (named ?? escapeSendKeys(last));
 }
