@@ -822,7 +822,8 @@ export async function atspiElementAt(point: DisplayPoint, window: WindowInfo, ca
   for (const one of apps) {
     if (Date.now() >= until) return { unavailable: NO_ATSPI.slow };
     const answer = await gdbus(program, ["call", ...on, "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.GetConnectionUnixProcessID", one.bus], until);
-    if (answer !== undefined && Number(/(\d+)/.exec(answer)?.[1]) === pid) {
+    // gdbus prints the pid typed, "(uint32 4242,)": the number after the type, never the 32 of its name.
+    if (answer !== undefined && Number(/^\(\s*(?:uint32\s+)?(\d+)\s*,?\s*\)\s*$/.exec(answer.trim())?.[1]) === pid) {
       app = one;
       break;
     }

@@ -22,6 +22,9 @@
  *   application publishes no tree, it says so in words.
  */
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { afterEach, describe, expect, it } from "vitest";
 import type { WindowStatus } from "../../src/driver.js";
@@ -158,6 +161,37 @@ describe("reading AT-SPI's answers (CA-D06)", () => {
   it("says in words that there is no gdbus to ask, and never throws", async () => {
     const window = { id: "0x1", bounds: { x: 0, y: 0, width: 10, height: 10 }, overrideRedirect: false, opaque: true, visible: true, owner: { pid: 1 } };
     expect(await atspiElementAt({ x: 1, y: 1 }, window, ["/nonexistent/gdbus"])).toEqual({ unavailable: NO_ATSPI.tool });
+  });
+
+  it("finds the application by the pid gdbus prints as a typed uint32, not by the digits of the type's name", async () => {
+    // Real gdbus answers GetConnectionUnixProcessID with "(uint32 4242,)": the first digits in it are the 32 of uint32.
+    const dir = mkdtempSync(join(tmpdir(), "yam-atspi-"));
+    try {
+      const fake = join(dir, "gdbus");
+      writeFileSync(fake, [
+        "#!/bin/sh",
+        'case "$*" in',
+        "  *org.a11y.Bus.GetAddress*) echo \"('unix:path=/nonexistent',)\" ;;",
+        "  *GetConnectionUnixProcessID*) echo '(uint32 4242,)' ;;",
+        "  *--dest\\ org.a11y.atspi.Registry*GetChildren*) echo \"([(':1.8', objectpath '/org/a11y/atspi/accessible/root')],)\" ;;",
+        "  *GetChildren*) echo \"([(':1.8', objectpath '/w1')],)\" ;;",
+        "  *--object-path\\ /w1\\ *GetAccessibleAtPoint*) echo \"((':1.8', objectpath '/b1'),)\" ;;",
+        "  *GetAccessibleAtPoint*) echo \"((':1.8', objectpath '/org/a11y/atspi/null'),)\" ;;",
+        "  *GetRoleName*) echo \"('push button',)\" ;;",
+        "  *Name) echo \"(<'Send report'>,)\" ;;",
+        "  *Description) echo \"(<''>,)\" ;;",
+        "  *) exit 1 ;;",
+        "esac",
+        "",
+      ].join("\n"));
+      chmodSync(fake, 0o755);
+      const window = { id: "0x1", bounds: { x: 0, y: 0, width: 400, height: 300 }, overrideRedirect: false, opaque: true, visible: true, owner: { pid: 4242 } };
+      expect(await atspiElementAt({ x: 100, y: 80 }, window, [fake])).toEqual({ element: { role: "push button", name: "Send report" } });
+      // Another application's pid is not this one, and nothing about the button is said.
+      expect(await atspiElementAt({ x: 100, y: 80 }, { ...window, owner: { pid: 32 } }, [fake])).toEqual({ unavailable: NO_ATSPI.application });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
