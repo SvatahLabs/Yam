@@ -13,7 +13,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Grant, Permission, Principal } from "@svatah/yam-contract";
-import { capPolicy, decide, knownGrants, launchGrants, scopeCovers, type Check, type DecisionContext } from "../src/index.js";
+import { YamIdentity, capPolicy, decide, guardFor, knownGrants, launchGrants, scopeCovers, type Check, type DecisionContext } from "../src/index.js";
 
 const AGENT: Principal = { id: "p_agent", kind: "agent", label: "Claude Code (MCP)", transport: "stdio" };
 const OTHER_AGENT: Principal = { id: "p_other", kind: "agent", label: "Cursor (MCP)", transport: "stdio" };
@@ -442,5 +442,54 @@ describe("a refusal names the application it refused, or says it is one the agen
       message(decide(AGENT, check("input.pointer", target, { application, display: "primary" }), ctx([grant("p_agent", "input.pointer", [target], { effect: "deny" })])));
     expect(denied("TextEdit", TEXTEDIT)).toBe("A person refused this: move and click your pointer in TextEdit. Nothing was done, and asking again will not change it.");
     expect(denied("Terminal", TERMINAL)).toBe("A person refused this: move and click your pointer in a window you may not use. Nothing was done, and asking again will not change it.");
+  });
+});
+
+/*
+ * W4-27 (the wave 4 verification, rbroker I-4; W3B-09's edge): a person's
+ * denial by a pattern of names — `screen.view` deny `Term*`, which deny-always
+ * writes from an agent's request that asked for `Term*` — refused the whole
+ * screen, because a pattern counts as a wildcard there, while it refused no
+ * application itself, because an application's entry is never globbed:
+ * Terminal stayed "ask" and TextEdit "allow". The guard set the driver
+ * enforces window by window matches names, identities, `*` and displays
+ * (scope.ts `named`), and holds a denial by a pattern as a denial of
+ * everything (display-access.ts guardFor): what the pattern names cannot be
+ * masked by name, so the screen is refused, as W3B-09 refuses it for a
+ * denial of everything. The decision point says the same of each
+ * application on it, and why.
+ */
+describe("a person's denial by a pattern of names (W4-27)", () => {
+  const TERMINAL = { names: ["terminal", "com.apple.terminal"], sensitive: "terminals" };
+  const TEXTEDIT = { names: ["textedit", "com.apple.textedit"] };
+  const said = (decision: ReturnType<typeof decide>): string => (decision.effect === "deny" ? decision.message : "");
+  const on = (permission: Permission) => [grant("p_agent", permission, ["*"]), grant("p_agent", permission, ["Term*"], { effect: "deny" })];
+  const live = (grants: Grant[]) => ctx(grants, { personViewLive: true });
+  const state = mkdtempSync(join(tmpdir(), "yam-w4-27-"));
+  afterAll(() => rmSync(state, { recursive: true, force: true }));
+
+  it("refuses Terminal itself, which the pattern names, as it refuses the screen", () => {
+    for (const permission of ["screen.view", "input.pointer", "input.keyboard", "window.manage"] as const) {
+      expect(effect(AGENT, check(permission, "Terminal", { application: TERMINAL, display: "primary" }), live(on(permission))), permission).toBe("deny:grant");
+    }
+    expect(effect(AGENT, check("screen.view", "display:primary", { display: "primary" }), live(on("screen.view")))).toBe("deny:grant");
+  });
+
+  it("refuses every application on the screen, as the guard set the driver enforces does, and says why", () => {
+    const textedit = decide(AGENT, check("input.pointer", "TextEdit", { application: TEXTEDIT, display: "primary" }), live(on("input.pointer")));
+    expect(textedit).toMatchObject({ effect: "deny", kind: "grant" });
+    expect(said(textedit)).toBe(
+      "A person refused this with a pattern of names, and Yam can keep out of reach only what it can name, so it refuses all of this: move and click your pointer in TextEdit. Nothing was done, and asking again will not change it.",
+    );
+    const guard = guardFor({ principal: AGENT, grants: on("input.pointer"), personViewLive: true, display: "primary", now: Date.now(), yam: new YamIdentity(state, () => []), except: [], platform: "darwin" });
+    expect(guard.pointer, "the guard set refuses every window to a denial by a pattern").toEqual({});
+  });
+
+  it("keeps a denial by name to that application (W3B-09), and a pattern that allows names nothing", () => {
+    const byName = [grant("p_agent", "screen.view", ["*"]), grant("p_agent", "screen.view", ["Terminal"], { effect: "deny" })];
+    expect(effect(AGENT, check("screen.view", "TextEdit", { application: TEXTEDIT, display: "primary" }), live(byName))).toBe("allow");
+    expect(effect(AGENT, check("screen.view", "display:primary", { display: "primary" }), live(byName))).toBe("allow");
+    const allowed = [grant("p_agent", "screen.view", ["Term*"])];
+    expect(effect(AGENT, check("screen.view", "Terminal", { application: TERMINAL, display: "primary" }), live(allowed))).toBe("ask");
   });
 });

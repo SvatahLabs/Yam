@@ -319,6 +319,35 @@ export function displayWords(target: string): string {
 /** Whether an entry covers a check only as a wildcard does: `*`, a pattern, or a whole display. */
 export const wildcardEntry = (entry: string): boolean => isWildcard(entry) || entry.trim().startsWith("display:");
 
+/**
+ * The permissions the guard set holds window by window (`guardFor`: view,
+ * pointer, keyboard, windows), which the driver checks every event and every
+ * screenshot against.
+ */
+const GUARDED = new Set<Permission>(["screen.view", "input.pointer", "input.keyboard", "window.manage"]);
+
+/** A pattern of names in an application scope: `*` with something beside it (`Term*`). */
+const namePattern = (entry: string): boolean => {
+  const one = entry.trim();
+  return one !== "*" && one.includes("*") && !one.startsWith("display:");
+};
+
+/*
+ * Whether a person's denial by a pattern of names covers a check (W4-27).
+ * The guard set matches an application by a name, an identity, `*` or a
+ * display, and nothing else (the driver's `named`), so it holds a denial by
+ * a pattern as a denial of everything (`guardFor`): what `Term*` names cannot
+ * be kept out window by window. The whole screen was refused for it here,
+ * while no application on it was — Terminal itself stayed *ask* and TextEdit
+ * *allow* — and the driver then refused what this had allowed. Now the
+ * decision point holds it as the guard set does: every check of that
+ * permission, the screen and each application on it, is refused, and the
+ * refusal says why. A pattern that allows still names nothing (§10.2).
+ */
+function deniedByPattern(grant: Grant, check: Check): boolean {
+  return grant.effect === "deny" && GUARDED.has(check.permission) && grant.scope.some(namePattern);
+}
+
 /** How narrow a grant is: a named target beats a pattern, a pattern beats `*`. */
 function specificity(grant: Grant): number {
   if (grant.scope.length === 0) return 0;
@@ -386,6 +415,12 @@ function refusedByAPerson(check: Check): string {
   if (!sentence.startsWith("This needs a person's permission: ")) return sentence;
   const what = sentence.slice("This needs a person's permission: ".length).replace(/\.$/, "");
   return `A person refused this: ${what}. Nothing was done, and asking again will not change it.`;
+}
+
+/** What an agent is told when a person's denial by a pattern of names refused it (W4-27). */
+function refusedByAPattern(check: Check): string {
+  const what = todaysRefusal(check).replace(/^This needs a person's permission: /, "").replace(/\.$/, "");
+  return `A person refused this with a pattern of names, and Yam can keep out of reach only what it can name, so it refuses all of this: ${what}. Nothing was done, and asking again will not change it.`;
 }
 
 /** The catalogue's default for an agent, made concrete for this target (design §4). */
@@ -507,7 +542,7 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
       grant.permission === check.permission &&
       live(grant) &&
       namesPrincipal(grant, principal, context.actingFor, context.configuration ?? principal.configuration) &&
-      grant.scope.some((entry) => scopeCovers(check.permission, entry, check)) &&
+      (grant.scope.some((entry) => scopeCovers(check.permission, entry, check)) || deniedByPattern(grant, check)) &&
       /*
        * The sensitive set (design §10.2): a terminal, a browser, a program
        * that runs code — covered only by a grant that names it. `*` and a whole
@@ -541,7 +576,11 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
   const wholeDisplay = check.target.trim().startsWith("display:");
   const deciding = wholeDisplay ? candidates.filter((grant) => grant.effect !== "deny" || grant.scope.some(wildcardEntry)) : candidates;
   const deny = deciding.find((grant) => grant.effect === "deny");
-  if (deny !== undefined) return denied(check, "grant", refusedByAPerson(check), { kind: "do-not-retry" }, deny);
+  if (deny !== undefined) {
+    // By a pattern only, and not by a name or everything: said so (W4-27).
+    const byPattern = deniedByPattern(deny, check) && !deny.scope.some((entry) => !namePattern(entry) && scopeCovers(check.permission, entry, check));
+    return denied(check, "grant", byPattern ? refusedByAPattern(check) : refusedByAPerson(check), { kind: "do-not-retry" }, deny);
+  }
 
   /*
    * Of grants as narrow and as permissive as each other, one that holds now —
