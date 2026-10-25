@@ -542,9 +542,30 @@ function fakeKey(pid, kc, down) {
   settleFlags();
 }
 var BUTTON_TYPES = { 1: [1, 2, 6, 0], 2: [25, 26, 27, 2], 3: [3, 4, 7, 1] }; // down, up, dragged, CGMouseButton
+/*
+ * The window server applies an event posted at a point a few milliseconds
+ * after it is posted, and every mouse event moves the pointer to its point. A
+ * read of the pointer's place just after the helper's own move gave the place
+ * before it: a batch's press after a move went down where the pointer had
+ * been, was judged there, and said "succeeded" (W4-88). So the read after the
+ * helper's own event at a point waits, bounded, until the window server
+ * reports that point, and takes what it reports: a person's hand that moved
+ * the pointer meanwhile put it where it is, and that is where the guard judges.
+ */
+var POSTED_AT = [null], POINTER_TRIES = 20, POINTER_WAIT_MS = 5;
+function postAt(event, x, y) {
+  hidPost(event, myFlags());
+  POSTED_AT[0] = [Math.round(x), Math.round(y)];
+}
 function pointerNow() {
-  var p = $.CGEventGetLocation($.CGEventCreate(null));
-  return [Math.round(Number(p.x)), Math.round(Number(p.y))];
+  var want = POSTED_AT[0];
+  POSTED_AT[0] = null;
+  for (var tries = 0; ; tries++) {
+    var p = $.CGEventGetLocation($.CGEventCreate(null));
+    var at = [Math.round(Number(p.x)), Math.round(Number(p.y))];
+    if (want === null || (at[0] === want[0] && at[1] === want[1]) || tries >= POINTER_TRIES) return at;
+    sleepMs(POINTER_WAIT_MS);
+  }
 }
 function mouseEvent(type, x, y, button) {
   var event = stamp($.CGEventCreateMouseEvent(SOURCE, type, $.CGPointMake(x, y), button));
@@ -594,7 +615,7 @@ function fakeButton(button, down, x, y) {
   }
   var event = mouseEvent(down ? types[0] : types[1], x, y, types[3]);
   $.CGEventSetIntegerValueField(event, 1, CLICK_STATE.count || 1); // kCGMouseEventClickState
-  hidPost(event, myFlags());
+  postAt(event, x, y);
   if (!down) {
     DRAGS = DRAGS.filter(function (one) { return one.button !== button; });
     var at = PRESSED_BUTTONS.indexOf(button);
@@ -609,7 +630,7 @@ function moveTo(x, y) {
   DRAGS.forEach(function (one) { if (one.origin[0] !== x || one.origin[1] !== y) one.moved = true; });
   // With a button down, a move is that button's drag, as the application expects it.
   var held = PRESSED_BUTTONS.length > 0 ? BUTTON_TYPES[PRESSED_BUTTONS[0]] : null;
-  hidPost(mouseEvent(held === null ? 5 : held[2], x, y, held === null ? 0 : held[3]), myFlags());
+  postAt(mouseEvent(held === null ? 5 : held[2], x, y, held === null ? 0 : held[3]), x, y);
 }
 function scrollAt(direction) {
   var dy = direction === 'up' ? 1 : direction === 'down' ? -1 : 0;
@@ -626,7 +647,7 @@ function releaseAll(keep) {
   var letGo = LET_GO.filter(function (b) { return buttons.indexOf(b) < 0; });
   LET_GO = [];
   var at = pointerNow();
-  buttons.slice().reverse().forEach(function (b) { hidPost(mouseEvent(BUTTON_TYPES[b][1], at[0], at[1], BUTTON_TYPES[b][3]), myFlags()); });
+  buttons.slice().reverse().forEach(function (b) { postAt(mouseEvent(BUTTON_TYPES[b][1], at[0], at[1], BUTTON_TYPES[b][3]), at[0], at[1]); });
   keys.slice().reverse().forEach(function (kc) {
     var event = stamp($.CGEventCreateKeyboardEvent(SOURCE, kc, false));
     $.CGEventSetFlags(event, 0);
@@ -923,7 +944,7 @@ function letGoOfDrag(escape) {
       LET_GO.push(held.button);
       return;
     }
-    hidPost(mouseEvent(BUTTON_TYPES[held.button][2], held.origin[0], held.origin[1], BUTTON_TYPES[held.button][3]), myFlags());
+    postAt(mouseEvent(BUTTON_TYPES[held.button][2], held.origin[0], held.origin[1], BUTTON_TYPES[held.button][3]), held.origin[0], held.origin[1]);
     sleepMs(15);
     if (escape && !escaped) {
       escaped = true;
@@ -1275,14 +1296,14 @@ function letGoFor(note) {
   (note.drags || []).forEach(function (one) {
     var t = BUTTON_TYPES[one.button];
     if (!t || !one.origin) return;
-    hidPost(mouseEvent(t[2], one.origin[0], one.origin[1], t[3]), myFlags());
+    postAt(mouseEvent(t[2], one.origin[0], one.origin[1], t[3]), one.origin[0], one.origin[1]);
     sleepMs(15);
-    hidPost(mouseEvent(t[1], one.origin[0], one.origin[1], t[3]), myFlags());
+    postAt(mouseEvent(t[1], one.origin[0], one.origin[1], t[3]), one.origin[0], one.origin[1]);
   });
   var here = pointerNow();
   (note.buttons || []).forEach(function (b) {
     if ((note.drags || []).some(function (one) { return one.button === b; }) || !BUTTON_TYPES[b]) return;
-    hidPost(mouseEvent(BUTTON_TYPES[b][1], here[0], here[1], BUTTON_TYPES[b][3]), myFlags());
+    postAt(mouseEvent(BUTTON_TYPES[b][1], here[0], here[1], BUTTON_TYPES[b][3]), here[0], here[1]);
   });
   (note.keys || []).forEach(function (kc) {
     var event = stamp($.CGEventCreateKeyboardEvent(SOURCE, kc, false));
