@@ -175,6 +175,8 @@ export class MacDriver implements DisplayDriver {
   private watchAsked = false;
   /** The pasteboard's change count after Yam's last write, which its read-back is at (W4-75). */
   private wroteAt: number | undefined;
+  /** The windows this driver made full screen, until one reads back otherwise (W4-98). */
+  private readonly madeFull = new Set<string>();
   /** How long a release-only replacement has before it is killed (design §8: five seconds); a test shortens it. */
   releaseOnlyMs = 5_000;
 
@@ -411,16 +413,23 @@ export class MacDriver implements DisplayDriver {
     };
   }
 
-  /** A window now, from the window server's list and AX (CA-D06): AX's full screen is what reads back as maximised. */
+  /**
+   * A window now, from the window server's list and AX (CA-D06): AX's full
+   * screen is what reads back as maximised. A window this driver made full
+   * screen is named so: on a Space not showing, AX shows no window and the
+   * helper could not tell it from a closed one (W4-98).
+   */
   async windowStatus(id: string): Promise<WindowStatus> {
-    const answer = await this.ask({ op: "windowStatus", window: id });
+    const answer = await this.ask({ op: "windowStatus", window: id, ...(this.madeFull.has(id) ? { fullScreen: true } : {}) });
     const state = answer["state"] as WindowStatus["state"];
+    if (state !== "maximized") this.madeFull.delete(id);
     return { ...(answer["window"] ? { window: answer["window"] as WindowInfo } : {}), state, focused: answer["focused"] === true };
   }
 
   /** One change sent through AX, its owner checked against `windows` in the helper (CA-D06). Not read back here. */
   async changeWindow(id: string, change: WindowChange, guard: GuardSet): Promise<WindowChanged> {
-    const answer = await this.ask({ op: "changeWindow", window: id, change, guard });
+    const answer = await this.ask({ op: "changeWindow", window: id, change, guard, ...(this.madeFull.has(id) ? { fullScreen: true } : {}) });
+    if (answer["sent"] === true && change.action === "maximize") this.madeFull.add(id);
     if (answer["sent"] === true) return { sent: true };
     return { sent: false, code: String(answer["code"] ?? OUTCOME_CODES.notTaken), reason: String(answer["reason"] ?? "macOS did not take the change. Nothing was changed.") };
   }

@@ -1483,7 +1483,9 @@ function axWindowOf(id, row) {
  * and its state from AX. macOS has no maximised state of its own: its full
  * screen (AXFullScreen) is what maximise asks for and reads back. A window the
  * server still lists, off screen, that AX no longer shows is closed: an
- * application may keep a closed window to show again.
+ * application may keep a closed window to show again. One the driver made
+ * full screen (request.fullScreen) looks the same once its Space is not the one
+ * showing, and is read as maximised (W4-98).
  */
 function windowStatus(request) {
   var id = String(request.window);
@@ -1492,12 +1494,13 @@ function windowStatus(request) {
   var pid = Number(row.kCGWindowOwnerPID);
   var element = $.AXIsProcessTrusted() ? axWindowOf(id, row) : null;
   var onScreen = !!row.kCGWindowIsOnscreen;
-  if (element === null && !onScreen) return { ok: true, state: 'closed', focused: false };
+  var away = element === null && !onScreen;
+  if (away && request.fullScreen !== true) return { ok: true, state: 'closed', focused: false };
   var alpha = Number(row.kCGWindowAlpha === undefined ? 1 : row.kCGWindowAlpha), layer = Number(row.kCGWindowLayer || 0);
   var window = { id: id, owner: identity(pid), bounds: boundsOf(row), overrideRedirect: layer !== 0, opaque: alpha >= 1, visible: onScreen };
   if (row.kCGWindowName) window.title = String(row.kCGWindowName);
   var minimized = element !== null && axBool(element, 'AXMinimized');
-  var full = element !== null && axBool(element, 'AXFullScreen');
+  var full = away || (element !== null && axBool(element, 'AXFullScreen'));
   var focused = false;
   if (element !== null && focusPid() === pid) {
     var front = axRaw($.AXUIElementCreateApplication(pid), 'AXFocusedWindow');
@@ -1511,6 +1514,11 @@ var WINDOW_WHY = {
   'out-of-scope': ['OUT_OF_SCOPE', 'That window belongs to an application you were not allowed to arrange. Nothing was changed.']
 };
 function notSent(code, reason) { return { ok: true, sent: false, code: code, reason: reason }; }
+function bringForward(pid) {
+  var app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
+  if (!app.isNil()) app.activateWithOptions(2); // NSApplicationActivateIgnoringOtherApps
+}
+var SPACE_SHOWN_MS = 1500;
 function axSet(element, attribute, value, verb) {
   if (!settable(element, attribute)) return notSent('NOT_TAKEN', 'That window does not let itself be ' + verb + '. Nothing was changed.');
   var error = $.AXUIElementSetAttributeValue(element, $(attribute), value);
@@ -1530,14 +1538,26 @@ function changeWindow(request) {
   var why = covers(identity(pid), guard.windows || {}, guard.excluded || {}, guard.sensitive);
   if (why !== null) return notSent(WINDOW_WHY[why][0], WINDOW_WHY[why][1]);
   var element = axWindowOf(id, row);
+  /*
+   * A window the driver made full screen, on a Space not showing (W4-98): AX
+   * shows it only once its Space is the one showing, which bringing its
+   * application forward does, after the Space slides in.
+   */
+  if (element === null && request.fullScreen === true && !row.kCGWindowIsOnscreen) {
+    bringForward(pid);
+    for (var waited = 0; element === null && waited < SPACE_SHOWN_MS; waited += 50) {
+      sleepMs(50);
+      element = axWindowOf(id, row);
+    }
+    if (element === null) return notSent('NOT_TAKEN', 'That window is full screen on a Space that is not showing. Yam brought its application forward, but Accessibility still does not show the window, so Yam changed nothing else.');
+  }
   if (element === null) return notSent('NOT_TAKEN', 'Accessibility does not show that window, so Yam cannot change it. Nothing was changed.');
   var refused = null, yes = $.NSNumber.numberWithBool(true), no = $.NSNumber.numberWithBool(false);
   switch (change.action) {
     case 'focus': {
       var raised = $.AXUIElementPerformAction(element, $('AXRaise'));
       if (raised !== 0) return notSent('NOT_TAKEN', 'macOS did not let Yam bring that window forward (error ' + raised + '). Nothing was changed.');
-      var app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
-      if (!app.isNil()) app.activateWithOptions(2); // NSApplicationActivateIgnoringOtherApps
+      bringForward(pid);
       break;
     }
     case 'move':

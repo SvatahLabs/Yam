@@ -158,6 +158,36 @@ describe("the macOS driver's windows (CA-D06)", () => {
     }
   });
 
+  /*
+   * W4-98. The helper cannot tell a window the agent made full screen, on a
+   * Space not showing, from a closed one; the driver remembers which it made
+   * full screen and says so with each look at it and each change to it,
+   * until a look reads it as anything but maximised.
+   */
+  it("says which windows it made full screen with each look and change, until one reads back otherwise (W4-98)", async () => {
+    const { driver, answer, log } = fake({ changeWindow: { sent: true }, windowStatus: { state: "maximized", focused: false } });
+    try {
+      await driver.changeWindow("42", { action: "maximize" }, GUARD);
+      await driver.windowStatus("42");
+      await driver.windowStatus("43");
+      await driver.changeWindow("42", { action: "restore" }, GUARD);
+      answer({ changeWindow: { sent: true }, windowStatus: { state: "normal", focused: false } });
+      await driver.windowStatus("42");
+      await driver.windowStatus("42");
+      const sent = log().filter((one) => one["op"] === "windowStatus" || one["op"] === "changeWindow").map((one) => [one["op"], one["window"], one["fullScreen"] === true]);
+      expect(sent).toEqual([
+        ["changeWindow", "42", false],
+        ["windowStatus", "42", true],
+        ["windowStatus", "43", false],
+        ["changeWindow", "42", true],
+        ["windowStatus", "42", true],
+        ["windowStatus", "42", false],
+      ]);
+    } finally {
+      await driver.close();
+    }
+  });
+
   it("passes on a refusal in the helper's words, with its code", async () => {
     const { driver } = fake({ changeWindow: { sent: false, code: "NOT_TAKEN", reason: "That window has no close button, so Yam cannot close it. Nothing was changed." } });
     try {
@@ -209,6 +239,7 @@ describe("the macOS driver's element at a point (CA-D06)", () => {
  */
 type HelperFns = {
   changeWindow: (request: Record<string, unknown>) => Record<string, unknown>;
+  windowStatus: (request: Record<string, unknown>) => Record<string, unknown>;
   set: (overrides: Record<string, unknown>) => void;
 };
 function helperUnderStandIn(trusted = true): HelperFns {
@@ -219,7 +250,7 @@ function helperUnderStandIn(trusted = true): HelperFns {
   });
   const bridge = new Proxy({}, { get: (_target, key) => (key === "AXIsProcessTrusted" ? () => trusted : inert) });
   const objc = { import() {}, bindFunction() {}, registerSubclass() {}, deepUnwrap: () => [], unwrap: () => undefined, castRefToObject: () => inert };
-  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { changeWindow: changeWindow, set: function (o) { cgWindow = o.cgWindow; identity = o.identity; axWindowOf = o.axWindowOf; } };`) as (
+  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { changeWindow: changeWindow, windowStatus: windowStatus, set: function (o) { cgWindow = o.cgWindow; identity = o.identity; axWindowOf = o.axWindowOf; if (o.axBool) axBool = o.axBool; if (o.axSet) axSet = o.axSet; if (o.bringForward) bringForward = o.bringForward; if (o.sleepMs) sleepMs = o.sleepMs; } };`) as (
     bridge: unknown,
     objc: unknown,
     ref: () => unknown[],
@@ -347,6 +378,62 @@ describe("the macOS helper's guard on windows (CA-D06)", () => {
     expect(helper.changeWindow({ window: "42", change: { action: "close" }, guard: { windows: { all: true }, excluded: {} } })).toMatchObject({ sent: false, code: "STALE_REFERENCE" });
     helper.set({ cgWindow: () => ({ kCGWindowOwnerPID: 7, kCGWindowNumber: 42 }), identity: notes, axWindowOf: () => null });
     expect(helper.changeWindow({ window: "42", change: { action: "close" }, guard: { windows: { all: true }, excluded: {} } })).toMatchObject({ sent: false, code: "NOT_TAKEN" });
+  });
+
+  /*
+   * W4-98. A window made full screen is on a Space of its own, and once that
+   * Space is not the one showing, AX lists no window for its application and
+   * the window server lists it off screen — what a closed window an
+   * application keeps also looks like. The helper read it as closed, so the
+   * agent could not restore the window it had just maximised. The driver now
+   * says which windows it made full screen; one of those is read as
+   * maximised, and a change to it brings its application forward (which
+   * shows its Space) and waits for AX to show it.
+   */
+  const away = (): Record<string, unknown> => ({ kCGWindowOwnerPID: 7, kCGWindowNumber: 42, kCGWindowIsOnscreen: false, kCGWindowBounds: { X: 0, Y: 0, Width: 1280, Height: 800 } });
+
+  it("reads a window it made full screen, on a Space not showing, as maximised, and any other such window as closed (W4-98)", () => {
+    const helper = helperUnderStandIn();
+    helper.set({ cgWindow: away, identity: notes, axWindowOf: () => null });
+    expect(helper.windowStatus({ window: "42", fullScreen: true })).toMatchObject({ ok: true, state: "maximized", focused: false, window: { id: "42", bounds: { x: 0, y: 0, width: 1280, height: 800 }, visible: false } });
+    expect(helper.windowStatus({ window: "42" })).toEqual({ ok: true, state: "closed", focused: false });
+  });
+
+  it("restores a window it made full screen from a Space not showing, bringing its application forward first (W4-98)", () => {
+    const helper = helperUnderStandIn();
+    const element = {};
+    const forward: number[] = [];
+    const set: string[] = [];
+    helper.set({
+      cgWindow: away,
+      identity: notes,
+      axWindowOf: () => (forward.length > 0 ? element : null),
+      bringForward: (pid: number) => void forward.push(pid),
+      axBool: (one: unknown, attribute: string) => one === element && attribute === "AXFullScreen",
+      axSet: (_one: unknown, attribute: string) => {
+        set.push(attribute);
+        return null;
+      },
+      sleepMs: () => undefined,
+    });
+    expect(helper.changeWindow({ window: "42", change: { action: "restore" }, guard: { windows: { all: true }, excluded: {} }, fullScreen: true })).toEqual({ ok: true, sent: true });
+    expect(forward).toEqual([7]);
+    expect(set).toEqual(["AXFullScreen"]);
+  });
+
+  it("says so when AX still does not show the window after its application came forward, and brings nothing forward for a window it did not make full screen (W4-98)", () => {
+    const helper = helperUnderStandIn();
+    const forward: number[] = [];
+    helper.set({ cgWindow: away, identity: notes, axWindowOf: () => null, bringForward: (pid: number) => void forward.push(pid), sleepMs: () => undefined });
+    expect(helper.changeWindow({ window: "42", change: { action: "restore" }, guard: { windows: { all: true }, excluded: {} }, fullScreen: true })).toMatchObject({
+      sent: false,
+      code: "NOT_TAKEN",
+      reason: expect.stringMatching(/full screen on a Space that is not showing.*brought its application forward/) as unknown,
+    });
+    expect(forward).toEqual([7]);
+    forward.length = 0;
+    expect(helper.changeWindow({ window: "42", change: { action: "restore" }, guard: { windows: { all: true }, excluded: {} } })).toMatchObject({ sent: false, code: "NOT_TAKEN" });
+    expect(forward).toEqual([]);
   });
 
   it("refuses everything without Accessibility", () => {
