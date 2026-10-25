@@ -287,6 +287,21 @@ async function whereIs(bench: DriverBench, window: BenchWindow): Promise<{ reado
 }
 
 /**
+ * Where a window is once two reads 100 ms apart agree, up to two seconds: a
+ * window just opened may still be animating into place (W4-109).
+ */
+async function whereAtRest(bench: DriverBench, window: BenchWindow): Promise<{ readonly box: Box; readonly focused: boolean } | undefined> {
+  let last = await whereIs(bench, window);
+  for (let waited = 0; waited < 2_000; waited += 100) {
+    await new Promise((done) => setTimeout(done, 100));
+    const now = await whereIs(bench, window);
+    if (json(now) === json(last)) return now;
+    last = now;
+  }
+  return last;
+}
+
+/**
  * `theirs` asked to move and to take the keyboard, under `guard`: each
  * refused (`code`, where one is named), and nothing changes — the window is
  * where it was and the focus is not on it, as the oracle reads them (W4-36).
@@ -299,7 +314,7 @@ async function windowLeftAlone(bench: DriverBench, guard: GuardSet, code: string
   const theirs = await bench.open("out", RIGHT);
   await bench.focus(mine);
   await bench.settle();
-  const before = await whereIs(bench, theirs);
+  const before = await whereAtRest(bench, theirs);
   check(before !== undefined && !before.focused, `${what}: the window was not there to begin with: ${json(before)}`);
   for (const change of [{ action: "move", to: { x: before.box.x + 40, y: before.box.y + 30 } }, { action: "focus" }] as const) {
     const answer = await driver.changeWindow(theirs.id, change, guard);

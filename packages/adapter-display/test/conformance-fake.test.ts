@@ -135,6 +135,31 @@ describe("a case a slow oracle cannot beat (W3A-91)", () => {
   }, 30_000);
 });
 
+describe("a window still opening is read where it comes to rest (W4-109)", () => {
+  // macOS animates a window into place as it opens: in the guest, the first read of the other
+  // window was a pixel off its box, and the case said the window had changed.
+  it.each(["window-scope", "window-sensitive"])("%s passes when the first read of each window is mid-animation", async (id) => {
+    const one = DRIVER_CASES.find((each) => each.id === id)!;
+    const opening = async (): Promise<DriverBench> => {
+      const bench = fakeBench();
+      const read = new Set<string>();
+      return {
+        ...bench,
+        where: async (window) => {
+          const status = await bench.driver.windowStatus!(window.id);
+          if (status.state === "closed" || status.window === undefined) return undefined;
+          const box = status.window.bounds;
+          const first = !read.has(window.id);
+          read.add(window.id);
+          return { box: first ? { ...box, x: box.x + 1, width: box.width - 2 } : box, focused: status.focused };
+        },
+      };
+    };
+    const answer = await runCase(opening, one);
+    expect(answer.skipped).toBeUndefined();
+  }, 20_000);
+});
+
 describe("a broken fake that stays broken however its timers fall (W3B-87)", () => {
   it("a hold deaf to a stop does not hear one when its timers wake before its clock says they should", async () => {
     const Deaf = CAUGHT.find((Make) => new Make(undefined as never).name === "a hold deaf to a stop")!;
