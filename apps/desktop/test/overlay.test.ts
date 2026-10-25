@@ -84,6 +84,29 @@ describe("the mark on the screen (CA-D05)", () => {
     expect(overlayPage(overlayWords("Claude"))).toContain(`<title>${OVERLAY_TITLE}</title>`);
   });
 
+  it("draws its words at AA contrast on a plate of their own, so they read over any screen (W4-67)", () => {
+    // The words sit on an opaque plate, never on what is behind the window; the plate and the words are held to 4.5:1.
+    const rule = /p\{([^}]*)\}/.exec(overlayPage(overlayWords("Claude")))?.[1] ?? "";
+    const colour = (name: string): string => {
+      const hex = new RegExp(`(?:^|;)${name}:#([0-9a-f]{6}|[0-9a-f]{3})(?:;|$)`, "i").exec(rule)?.[1] ?? "";
+      return hex.length === 3 ? `#${[...hex].map((one) => one + one).join("")}` : hex.length === 6 ? `#${hex}` : "";
+    };
+    const plate = colour("background");
+    const text = colour("color");
+    expect(plate, "the plate is an opaque colour").toMatch(/^#[0-9a-f]{6}$/i);
+    expect(text, "the words are an opaque colour").toMatch(/^#[0-9a-f]{6}$/i);
+    const luminance = (hex: string): number => {
+      const [r, g, b] = [1, 3, 5].map((at) => {
+        const c = parseInt(hex.slice(at, at + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const [light, dark] = [luminance(plate), luminance(text)].sort((a, b) => b - a);
+    const ratio = (light! + 0.05) / (dark! + 0.05);
+    expect(ratio, `the mark's words on its plate (${text} on ${plate}) are ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("is a page with no script, whose words cannot become markup", () => {
     const page = overlayPage(overlayWords("<img src=x onerror=alert(1)>"));
     expect(page).not.toMatch(/<script|<img/);

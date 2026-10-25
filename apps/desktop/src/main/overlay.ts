@@ -151,7 +151,9 @@ const escape = (text: string): string => text.replace(/[&<>"']/g, (one) => `&#${
 
 /**
  * The mark's page: a border round the display and the words at its top, with
- * no script, so the window needs no preload and runs nothing.
+ * no script, so the window needs no preload and runs nothing. The words sit on
+ * an opaque plate, never on what is behind the window, so they read over any
+ * screen; white on #c2410c is 5.2:1 (AA). It was #d9480f, 4.3:1 (W4-67).
  */
 export function overlayPage(words: string): string {
   return [
@@ -159,8 +161,8 @@ export function overlayPage(words: string): string {
     `<title>${OVERLAY_TITLE}</title>`,
     "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">",
     "<style>html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:600 14px system-ui,sans-serif}",
-    "body{box-sizing:border-box;border:4px solid #d9480f}",
-    "p{position:absolute;top:0;left:50%;transform:translateX(-50%);margin:0;padding:6px 14px;background:#d9480f;color:#fff;border-radius:0 0 8px 8px}</style>",
+    "body{box-sizing:border-box;border:4px solid #c2410c}",
+    "p{position:absolute;top:0;left:50%;transform:translateX(-50%);margin:0;padding:6px 14px;background:#c2410c;color:#fff;border-radius:0 0 8px 8px}</style>",
     `</head><body><p>${escape(words)}</p></body></html>`,
   ].join("");
 }
