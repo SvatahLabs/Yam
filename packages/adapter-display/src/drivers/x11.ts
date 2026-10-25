@@ -482,9 +482,11 @@ export class X11Driver implements DisplayDriver {
   /**
    * One change to a window (CA-D06), checked against the guard set's
    * `windows` inside the helper's server grab and sent: through the window
-   * manager (EWMH) where one runs; with none, a move, a resize, the keyboard
-   * and a polite close directly, and minimising, maximising and restoring
-   * refused in words, as only a window manager does those. A close is only
+   * manager (EWMH) where one runs; with none, a move, a resize (kept to the
+   * sizes the window's application allows, its WM_NORMAL_HINTS, as a window
+   * manager would: W4-72), the keyboard and a polite close directly, and
+   * minimising, maximising and restoring refused in words, as only a window
+   * manager does those. A close is only
    * ever the polite one (WM_DELETE_WINDOW): a window that does not take it is
    * refused, never killed.
    */

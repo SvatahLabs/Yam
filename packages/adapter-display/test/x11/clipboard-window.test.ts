@@ -11,7 +11,9 @@
  *   copies, the helper lets go and reads that program's text, naming it as
  *   the X Resource extension does.
  * - Windows, with no window manager: a move and a resize done directly and
- *   read back exactly; minimising, maximising and restoring refused in words
+ *   read back exactly, a resize kept to the sizes the window's application
+ *   allows (WM_NORMAL_HINTS), as a window manager keeps it (W4-72);
+ *   minimising, maximising and restoring refused in words
  *   (`NO_WINDOW_MANAGER`), as only a window manager does those; a close only
  *   ever the polite one (WM_DELETE_WINDOW), refused for a window that does not
  *   take it. With one (openbox, `--wm openbox`): each through EWMH and read
@@ -29,6 +31,7 @@ import { createInterface } from "node:readline";
 import { afterEach, describe, expect, it } from "vitest";
 import type { WindowStatus } from "../../src/driver.js";
 import { NO_ATSPI, atspiElementAt, findPython, firstGVariantString, gvariantReferences, type X11Driver } from "../../src/drivers/x11.js";
+import { createDisplaySurface } from "../../src/index.js";
 import type { GuardSet } from "../../src/scope.js";
 import { x11Bench, x11Here, xEnv } from "./bench.js";
 
@@ -142,6 +145,21 @@ async function readBack(driver: X11Driver, id: string, took: (status: WindowStat
 }
 
 const guardFor = (windows: GuardSet["windows"], excluded: GuardSet["excluded"] = {}): GuardSet => ({ view: {}, pointer: {}, keyboard: {}, excluded, ...(windows === undefined ? {} : { windows }) });
+
+/** Where a window is, by the oracle: the X server's own word through xwininfo, which imports nothing of Yam's. */
+function xwininfo(id: string): { x: number; y: number; width: number; height: number } {
+  const out = spawnSync("xwininfo", ["-id", id], { encoding: "utf8", env: xEnv(display) }).stdout ?? "";
+  const read = (label: string): number => Number(new RegExp(`${label}:\\s+(-?\\d+)`).exec(out)?.[1] ?? Number.NaN);
+  return { x: read("Absolute upper-left X"), y: read("Absolute upper-left Y"), width: read("Width"), height: read("Height") };
+}
+
+/** The display surface over the bench's own driver, as the broker has it: the read-back, and the answer, are the surface's. */
+async function surfaceOver(driver: X11Driver): Promise<{ surface: ReturnType<typeof createDisplaySurface>; state: string }> {
+  const surface = createDisplaySurface({ platform: "linux", env: { DISPLAY: display }, driver: () => driver });
+  const state = mkdtempSync(join(tmpdir(), "yam-x11-window-"));
+  await surface.openDisplay({ id: "primary", stateDir: state });
+  return { surface, state };
+}
 
 describe("reading AT-SPI's answers (CA-D06)", () => {
   it("takes the first string of a GVariant, its escapes undone", () => {
@@ -322,6 +340,23 @@ describe.skipIf(!here.ready || managed)(`windows with no window manager (CA-D06)
       await bench.dispose();
     }
   });
+});
+
+describe.skipIf(!here.ready)(`a window whose application fixes its size, with or without a window manager (CA-D06, W4-72)${skipped}`, () => {
+  it("keeps it its size, as a window manager would, and the surface refuses the resize with what it read back", async () => {
+    const bench = await x11Bench({ display });
+    const { surface, state } = await surfaceOver(bench.x11);
+    try {
+      const fixed = await bench.open("in", { x: 500, y: 100, width: 300, height: 200 }, { fixed: true, decorated: managed });
+      const answer = await surface.manageWindow({ action: "resize", window: fixed.id, size: { width: 400, height: 300 } }, { guard: guardFor({ pids: [bench.apps.in.pid] }) });
+      // The oracle first: the X server says the window is the size its application fixed.
+      expect(xwininfo(fixed.id)).toEqual(fixed.box);
+      expect(answer).toMatchObject({ refused: { code: "NOT_TAKEN", details: { state: "normal", bounds: fixed.box } } });
+    } finally {
+      await bench.dispose();
+      rmSync(state, { recursive: true, force: true });
+    }
+  }, 15_000);
 });
 
 describe.skipIf(!here.ready)(`the guard on windows (CA-D06)${skipped}`, () => {

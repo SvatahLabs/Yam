@@ -47,6 +47,8 @@ export interface BenchWindowOptions {
   readonly hole?: Box;
   /** Managed by a window manager, which draws a frame around it; the window it answers says where (`frame`). */
   readonly decorated?: boolean;
+  /** Its application fixes its size (ICCCM's WM_NORMAL_HINTS, smallest = largest = the box's): a window manager does not resize it. */
+  readonly fixed?: boolean;
 }
 
 /**

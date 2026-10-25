@@ -2235,6 +2235,7 @@ A_MOVERESIZE = atom("_NET_MOVERESIZE_WINDOW")
 A_NET_CLOSE = atom("_NET_CLOSE_WINDOW")
 A_PROTOCOLS = atom("WM_PROTOCOLS")
 A_DELETE = atom("WM_DELETE_WINDOW")
+A_NORMAL_HINTS = atom("WM_NORMAL_HINTS")
 SELECTION_REQUEST, SELECTION_CLEAR, SELECTION_NOTIFY = 30, 29, 31
 CLIENT_MESSAGE = 33
 # SubstructureNotifyMask | SubstructureRedirectMask: how a request reaches the window manager (EWMH).
@@ -2433,6 +2434,20 @@ def to_wm(window, message, values):
         event.xclient.l[i] = value
     x11.XSendEvent(dpy, root, 0, TO_WM, ctypes.cast(byref(event), c_void_p))
 
+def allowed_size(width, height, hints):
+    """The size a window manager gives a window asked to be width x height (ICCCM 4.1.2.3; W4-72): no smaller than the
+    smallest and no larger than the largest its application's WM_NORMAL_HINTS give, each only where its flag says it is
+    set (PMinSize 16, PMaxSize 32; a largest of 0 is none). A fixed-size dialog's are the same, and it keeps its size."""
+    if not hints or len(hints) < 9:
+        return width, height
+    flags = hints[0]
+    if flags & 16:
+        width, height = max(width, hints[5]), max(height, hints[6])
+    if flags & 32:
+        width = min(width, hints[7]) if hints[7] > 0 else width
+        height = min(height, hints[8]) if hints[8] > 0 else height
+    return width, height
+
 def politely_closable(window):
     return A_DELETE in (prop(window, A_PROTOCOLS) or [])
 
@@ -2444,8 +2459,9 @@ NO_CLOSE = ("That window does not offer to be closed (it does not take WM_DELETE
 def change_window(request):
     """One change to a window (CA-D06), its owner checked against the guard set's windows inside one XGrabServer, as an
     event is (§12.4), and sent: through the window manager where one runs (EWMH), directly where X lets any client do it
-    when none does — a move, a resize, the keyboard, a polite close — and refused in words for what only a window
-    manager does. Whether it took is read back by the caller (window_status); nothing is verified here."""
+    when none does — a move, a resize kept to the window's size hints, the keyboard, a polite close — and refused in
+    words for what only a window manager does. Whether it took is read back by the caller (window_status); nothing is
+    verified here."""
     try:
         window = int(str(request.get("window")), 16)
     except ValueError:
@@ -2505,6 +2521,10 @@ def change_window(request):
             if wm:
                 to_wm(window, A_MOVERESIZE, [10 | (1 << 10) | (1 << 11) | (2 << 12), 0, 0, w, h])
             else:
+                # With none, the X server gives any window any size a client asks, whatever its application allows;
+                # the helper keeps to its size hints as a window manager would (W4-72), and the caller's read-back
+                # refuses a size the window did not take, with the size it has.
+                w, h = allowed_size(w, h, prop(window, A_NORMAL_HINTS))
                 x11.XResizeWindow(dpy, window, w, h)
         elif action in ("minimize", "maximize", "restore"):
             if not wm:

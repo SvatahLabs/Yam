@@ -230,6 +230,10 @@ def handle(cmd):
             x11.XChangeProperty(dpy, window, atom("_NET_WM_WINDOW_OPACITY"), atom("CARDINAL"), 32, 0, ctypes.cast(value, c_void_p), 1)
         # Where it asked to be, so a window manager places it there (ICCCM: USPosition, USSize).
         hints = (c_long * 18)(1 | 2, x, y, w, h)
+        if cmd.get("fixed"):
+            # A size its application fixes (PMinSize | PMaxSize, smallest = largest), as a dialog does.
+            hints[0] |= 16 | 32
+            hints[5], hints[6], hints[7], hints[8] = w, h, w, h
         x11.XChangeProperty(dpy, window, atom("WM_NORMAL_HINTS"), atom("WM_SIZE_HINTS"), 32, 0, ctypes.cast(hints, c_void_p), 18)
         claims = cmd.get("claims") or {}
         cls = (claims.get("class") or ("oracle-%d" % os.getpid())).encode()
