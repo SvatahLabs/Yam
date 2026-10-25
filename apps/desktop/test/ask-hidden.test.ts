@@ -248,3 +248,82 @@ describe("a batch's lines, every one whole at the first-use sizes (CA-K05)", () 
     }, 120_000);
   }
 });
+
+/*
+ * And broken only where a person would break it (W2U-15; W3B-23): a line of
+ * what a batch would do that is wider than where it is read breaks after a
+ * separator, where the app offers a break, and inside a word only when that
+ * word alone is wider than the line (`.sv-ask-arg { overflow-wrap:
+ * break-word }`). Nothing held that rule: every line the cases above draw has
+ * separators to break at, so without it the same lines broke in the same
+ * places, and a word with none — a hash, a key — ran past the inspector's
+ * edge, cut, before Allow.
+ */
+describe("a batch's lines break after a separator, and inside a word only when it alone is wider than the line (W4-23)", () => {
+  const HASH = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+  const WIDE = {
+    ...ACCESS,
+    status: {
+      ...(ACCESS.status as Record<string, unknown>),
+      requests: [
+        {
+          id: "ar_wide",
+          principal: "p_bidi",
+          batch: "b_3",
+          asks: [{ permission: "input.keyboard", scope: ["xterm"] }],
+          preview: ["click in xterm", `type into xterm: “curl https://downloads.example.com/releases/2026/installer-for-every-platform.sh --sha256 ${HASH}”`],
+          risk: "high",
+          status: "pending",
+          createdAt: "2026-09-09T18:41:30.000Z",
+          expiresAt: "2026-09-09T18:51:30.000Z",
+        },
+      ],
+    },
+  };
+  /**
+   * Each argument of a batch's lines: cut where its box ends, or broken inside
+   * a piece the app offers no break in (between two `<wbr>`s, or after a
+   * separator) that would have fit on a line of its own.
+   */
+  const misbroken = async (page: Page, where: string): Promise<{ arguments: number; found: string[] }> =>
+    await page.evaluate((where) => {
+      const found: string[] = [];
+      let count = 0;
+      for (const argument of document.querySelectorAll<HTMLElement>(`${where} .sv-ask-arg`)) {
+        if (argument.getClientRects().length === 0) continue;
+        count += 1;
+        const style = getComputedStyle(argument);
+        // A line it carries on onto is indented by its padding: that is the narrower line.
+        const line = argument.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        if (argument.scrollWidth > argument.clientWidth + 1) found.push(`${where}: "${argument.innerText}" is ${String(argument.scrollWidth - argument.clientWidth)} px wider than it is drawn`);
+        const walker = document.createTreeWalker(argument, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode() as Text | null; node !== null; node = walker.nextNode() as Text | null) {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const pieces = [...range.getClientRects()].filter((one) => one.width > 0);
+          if (pieces.length < 2) continue;
+          // Broken inside: as wide as its pieces together, drawn on one line.
+          const wide = pieces.reduce((sum, one) => sum + one.width, 0);
+          if (wide <= line + 1) found.push(`${where}: "${node.data}" (${String(Math.round(wide))} px) is broken inside, on a line ${String(Math.round(line))} px wide`);
+        }
+      }
+      return { arguments: count, found };
+    }, where);
+
+  for (const size of [...FIRST_USE_SIZES, SEE_SIZES[2]!]) {
+    it(`in the panel and the inspector, at ${size.name}`, async () => {
+      const page = await open(size, WIDE);
+      await page.locator("#request-panel-would").waitFor({ timeout: 30_000 });
+      const panel = await misbroken(page, "#request-panel-would");
+      await goTo(page, "access");
+      await page.locator("#inspector-request-would").waitFor({ timeout: 30_000 });
+      await page.locator("#inspector-request-would").scrollIntoViewIfNeeded();
+      const inspector = await misbroken(page, "#inspector-request-would");
+      // The hash is wider than the inspector: what this holds is drawn, and broken.
+      expect(await page.locator("#inspector-request-would").innerText()).toContain(HASH.slice(0, 16));
+      expect(panel.arguments + inspector.arguments, "arguments drawn").toBeGreaterThan(8);
+      expect([...panel.found, ...inspector.found], "a line of what the batch would do is cut, or broken where it need not be").toEqual([]);
+      await page.context().close();
+    }, 120_000);
+  }
+});
