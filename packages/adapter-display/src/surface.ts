@@ -80,6 +80,8 @@ export const DISPLAY_CAPABILITIES: Capabilities = {
 /** How long a window change may take to show in what the window system reads back (CA-D06): macOS animates full screen. */
 export const WINDOW_SETTLE_MS = 2_000;
 const WINDOW_POLL_MS = 50;
+/** How long a window's box must stay the same after a change of state before it is the answer (W4-73): a window manager's slide (openbox's moves a step every 17 ms, for 150 ms) shows as a change within it. */
+const WINDOW_QUIET_MS = 200;
 
 /** Why a window may not be changed or named, in the words an input event's refusal uses (design §12.4). */
 const WINDOW_REFUSAL: Readonly<Record<Refusal, [string, string]>> = {
@@ -661,6 +663,28 @@ export class DisplaySurface implements AgentSurface {
     while (!took(status) && Date.now() < until && options.signal?.aborted !== true) {
       await new Promise((done) => setTimeout(done, WINDOW_POLL_MS));
       status = await driver.windowStatus(window.id);
+    }
+    /*
+     * A change whose `took` reads the state alone — the keyboard, a maximise,
+     * a restore — reads as taken before the window has reached its box:
+     * openbox writes a restored window's state at once and slides its frame
+     * back from the icon a moment later, so the answer named a box it had
+     * left, or was passing through (W4-73). Its box is read again until it
+     * has stayed the same for `WINDOW_QUIET_MS`, and the answer is where the
+     * window is.
+     */
+    if (took(status) && (change.action === "focus" || change.action === "maximize" || change.action === "restore")) {
+      let box = status.window?.bounds;
+      let since = Date.now();
+      while (Date.now() - since < WINDOW_QUIET_MS && Date.now() < until && options.signal?.aborted !== true) {
+        await new Promise((done) => setTimeout(done, WINDOW_POLL_MS));
+        status = await driver.windowStatus(window.id);
+        const next = status.window?.bounds;
+        if (next?.x !== box?.x || next?.y !== box?.y || next?.width !== box?.width || next?.height !== box?.height) {
+          box = next;
+          since = Date.now();
+        }
+      }
     }
     const inFrame = (box: Box): Box => {
       if (record === undefined) return box;

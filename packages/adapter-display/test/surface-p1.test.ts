@@ -21,7 +21,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { DisplayGuardSet } from "@svatah/yam-surface";
 import { createDisplaySurface } from "../src/index.js";
 import { FakeDriver, FakeScreen } from "../src/drivers/fake.js";
-import type { ClipboardOp, ClipboardState } from "../src/driver.js";
+import type { ClipboardOp, ClipboardState, WindowChange, WindowChanged, WindowStatus } from "../src/driver.js";
+import type { GuardSet } from "../src/scope.js";
 
 const EDITOR = { pid: 10, start: "t10", executable: "/usr/bin/gedit", name: "gedit" };
 const TERMINAL = { pid: 20, start: "t20", executable: "/usr/bin/xterm", name: "xterm" };
@@ -117,6 +118,33 @@ describe("a window (CA-D06)", () => {
     await surface.screenshotFrame(join(state, "one.png"), {}, { guard: editorWindows });
     expect(await surface.manageWindow({ action: "minimize", at: { x: 100, y: 100 } }, { guard: editorWindows })).toEqual({ result: { action: "minimize", window: editor, application: "gedit", state: "minimized", verified: true } });
     expect(await surface.manageWindow({ action: "restore", window: editor }, { guard: editorWindows })).toMatchObject({ result: { state: "normal" } });
+  });
+
+  it("answers a restore with the box the window settles at, not the first reading that shows it restored (W4-73)", async () => {
+    // As openbox brings a window back from its icon: the state reads normal at once, the box only once the frame has moved.
+    const path = [
+      { x: 358, y: 1300 },
+      { x: 254, y: 710 },
+    ];
+    class Animated extends FakeDriver {
+      private sliding: Array<{ x: number; y: number }> = [];
+      override async changeWindow(id: string, change: WindowChange, guard: GuardSet): Promise<WindowChanged> {
+        const sent = await super.changeWindow(id, change, guard);
+        if (change.action === "restore" || change.action === "maximize") this.sliding = [...path];
+        return sent;
+      }
+      override async windowStatus(id: string): Promise<WindowStatus> {
+        const status = await super.windowStatus(id);
+        const at = this.sliding.shift();
+        return at === undefined || status.window === undefined ? status : { ...status, window: { ...status.window, bounds: { ...status.window.bounds, ...at } } };
+      }
+    }
+    const { editor, surface } = await session((screen) => new Animated(screen));
+    expect(await surface.manageWindow({ action: "minimize", window: editor }, { guard: editorWindows })).toMatchObject({ result: { state: "minimized" } });
+    expect(await surface.manageWindow({ action: "restore", window: editor }, { guard: editorWindows })).toEqual({
+      result: { action: "restore", window: editor, application: "gedit", bounds: { x: 0, y: 0, width: 640, height: 800 }, state: "normal", verified: true },
+    });
+    expect(await surface.manageWindow({ action: "maximize", window: editor }, { guard: editorWindows })).toMatchObject({ result: { bounds: { x: 0, y: 0 }, state: "maximized" } });
   });
 
   it("changes no window out of scope, Yam's own, or a sensitive one a wildcard reached", async () => {

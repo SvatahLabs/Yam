@@ -17,7 +17,8 @@
  *   (`NO_WINDOW_MANAGER`), as only a window manager does those; a close only
  *   ever the polite one (WM_DELETE_WINDOW), refused for a window that does not
  *   take it. With one (openbox, `--wm openbox`): each through EWMH and read
- *   back from EWMH's own state.
+ *   back from EWMH's own state; a restore and a maximise answered with the box
+ *   the window settles at, not one it passes through (W4-73).
  * - The guard: a window whose application `windows` does not cover is
  *   refused `OUT_OF_SCOPE`, an excluded one `EXCLUDED`, and nothing moves.
  * - The element at a point: where there is no accessibility bus, or the
@@ -428,6 +429,29 @@ describe.skipIf(!here.ready || !managed)(`windows through a window manager (CA-D
       await bench.dispose();
     }
   });
+
+  it("answers a restore, and a maximise, with where the window is once it has settled, as the X server reads it (W4-73)", async () => {
+    const bench = await x11Bench({ display });
+    const { surface, state } = await surfaceOver(bench.x11);
+    try {
+      const mine = await bench.open("in", { x: 150, y: 120, width: 350, height: 250 }, { decorated: true });
+      const guard = guardFor({ pids: [bench.apps.in.pid] });
+      for (let round = 0; round < 3; round += 1) {
+        expect(await surface.manageWindow({ action: "minimize", window: mine.id }, { guard })).toMatchObject({ result: { state: "minimized" } });
+        const restored = await surface.manageWindow({ action: "restore", window: mine.id }, { guard });
+        expect(restored).toMatchObject({ result: { state: "normal", verified: true } });
+        expect("result" in restored ? restored.result.bounds : undefined).toEqual(xwininfo(mine.id));
+      }
+      const maximised = await surface.manageWindow({ action: "maximize", window: mine.id }, { guard });
+      expect(maximised).toMatchObject({ result: { state: "maximized", verified: true } });
+      expect("result" in maximised ? maximised.result.bounds : undefined).toEqual(xwininfo(mine.id));
+      const back = await surface.manageWindow({ action: "restore", window: mine.id }, { guard });
+      expect("result" in back ? back.result.bounds : undefined).toEqual(xwininfo(mine.id));
+    } finally {
+      await bench.dispose();
+      rmSync(state, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it("closes through _NET_CLOSE_WINDOW only a window that takes WM_DELETE_WINDOW, so the manager never kills a program", async () => {
     const bench = await x11Bench({ display });
