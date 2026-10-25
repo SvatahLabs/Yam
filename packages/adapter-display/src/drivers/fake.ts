@@ -928,7 +928,8 @@ export class FakeDriver implements DisplayDriver {
 
   protected checkKeys(index: number, type: string, guard: GuardSet, typed?: number): void {
     const extra = typed === undefined ? {} : { typed };
-    const said = (reason: string): string => (typed === undefined ? reason : `${reason} Typed ${String(typed)} characters first.`);
+    // How much of a text went before the refusal, once any did: at its first character, nothing of characters (W4-121).
+    const said = (reason: string): string => (typed === undefined || typed === 0 ? reason : `${reason} Typed ${String(typed)} characters first.`);
     // First, as the macOS helper's `checkKeys` asks it: while a password field keeps the keys, no key is sent anywhere.
     if (this.screen.secureInput) {
       const why = "A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam typed";

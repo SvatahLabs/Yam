@@ -238,4 +238,31 @@ describe("what reaches the driver", () => {
     expect(result.outcomes[0]).toMatchObject({ status: "refused", code: "STALE_REFERENCE", next: { kind: "screenshot" }, details: { kind: "frame" } });
     expect(screen.log.filter((one) => one.window === mail && one.kind !== "motion")).toEqual([]);
   });
+
+  /*
+   * A text refused part-way says how many of its characters were typed
+   * first; one refused at its first character says nothing of characters
+   * typed, as the macOS helper's does (W4-121).
+   */
+  it("a text refused at its first character says nothing of characters typed, and the count once some were", async () => {
+    const { screen, driver, ctx, editor, mail } = setup();
+    screen.focus = mail;
+    const theirs = await driver.run({ events: [{ type: "type", text: "hello" }], guard: ctx.guard });
+    expect(theirs[0]).toMatchObject({ status: "refused", typed: 0, reason: "That window belongs to an application you were not allowed to use." });
+
+    screen.focus = editor;
+    let pressed = 0;
+    screen.onDeliver = (event) => {
+      if (event.window === editor && event.kind === "key-press" && (pressed += 1) === 3) screen.focus = mail;
+    };
+    const partWay = await driver.run({ events: [{ type: "type", text: "hello" }], guard: ctx.guard });
+    expect(partWay[0]).toMatchObject({ status: "refused", typed: 3, reason: "That window belongs to an application you were not allowed to use. Typed 3 characters first." });
+    screen.onDeliver = undefined;
+
+    // The window with the keyboard closes, and none under the pointer takes it.
+    screen.focus = editor;
+    screen.close(editor);
+    const nobody = await driver.run({ events: [{ type: "type", text: "hello" }], guard: ctx.guard });
+    expect(nobody[0]).toMatchObject({ status: "refused", typed: 0, reason: "No application window has the keyboard." });
+  });
 });
