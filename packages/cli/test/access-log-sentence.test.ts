@@ -174,4 +174,41 @@ describe("a batch's words, with what an agent wrote in it (W3B-38)", () => {
     const agents = accessSentence("agents", 200, { agents: [{ id: "a_1", label: `agent ${ESC} (MCP)`, connected: true, transport: "stdio", verified: false }] });
     expect(controls(agents)).toEqual([]);
   });
+
+  /*
+   * And the rest of what `yam access` prints of what a program or an agent
+   * named (the wave 4 verification's revert round of W4-28): a known
+   * program's label and the real path of its executable, which an agent named,
+   * and the program macOS says holds a permission each reached the terminal
+   * with their escapes. Every other answer that names something is held to
+   * the same.
+   */
+  it("prints no control character in a known program, the program holding a permission, or anything else a command names", () => {
+    const ESC = "\u001b]0;PWNED\u0007\u001b[2K";
+    const controls = (said: string): string[] => [...said].filter((one) => one !== "\n" && /\p{Cc}/u.test(one));
+    const said: Record<string, string> = {
+      controls: accessSentence("controls", 200, {
+        switches: [],
+        known: [
+          { id: "k_1", label: `tool ${ESC}`, effect: "ask", identity: { kind: "executable", path: `/tmp/x${ESC}/tool` }, written: "allow", notAllowed: `it is a shell ${ESC}` },
+          { id: "k_2", label: `agent ${ESC}`, effect: "deny", identity: { kind: "agent" } },
+        ],
+      }),
+      os: accessSentence("os", 200, { rows: [{ permission: "Accessibility", state: "denied", holder: { program: `Term${ESC}`, isYam: false }, fix: `Open System Settings ${ESC}`, canRequest: true }] }),
+      known: accessSentence("known", 200, { known: { label: `tool ${ESC}`, effect: "allow" } }),
+      shares: accessSentence("shares", 200, { shares: [{ session: `s_1${ESC}`, agent: `agent ${ESC}`, at: "t" }] }),
+      share: accessSentence("share", 200, { session: `s_1${ESC}`, agent: `agent ${ESC}` }),
+      unshare: accessSentence("unshare", 200, { session: `s_1${ESC}`, agent: `agent ${ESC}` }),
+      confirm: accessSentence("confirm", 200, { configuration: `c_1${ESC}` }),
+      "os-request": accessSentence("os-request", 200, { permission: `Accessibility${ESC}`, state: "asked" }),
+      status: accessSentence("status", 200, { you: { kind: "agent", label: `agent ${ESC}` }, brokers: [{ pid: 1, stateDir: `/tmp/state${ESC}`, canonical: false }] }),
+    };
+    expect(Object.entries(said).filter(([, sentence]) => controls(sentence).length > 0).map(([name]) => name)).toEqual([]);
+    expect(said["controls"]).toContain("k_1  tool ]0;PWNED[2K");
+    expect(said["controls"]).toContain("program at /tmp/x]0;PWNED[2K/tool");
+    expect(said["os"]).toContain("held by Term]0;PWNED[2K (not Yam)");
+    // The line breaks the sentences are made of stay.
+    expect(said["os"]?.split("\n")).toHaveLength(2);
+    expect(said["controls"]).toContain("\n    Your settings say Allow for it");
+  });
 });

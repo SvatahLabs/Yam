@@ -327,17 +327,22 @@ export function accessSentence(name: string, status: number, body: unknown): str
         .map((one) => drawn(`${one.id}  ${one.label}  ${one.transport}  ${one.connected ? "connected" : "gone"}  ${one.verified ? "verified" : "unverified"}${one.configuration === undefined ? "" : `  ${one.configuration}`}`))
         .join("\n");
     }
+    /*
+     * What a command names — an agent's label, a session, a program and its
+     * path — drawn and not obeyed, as the log's lines are (W4-28, and its
+     * revert round in the wave 4 verification).
+     */
     case "share":
-      return `Shared ${String(answer["session"])} with ${String(answer["agent"])}.`;
+      return drawn(`Shared ${String(answer["session"])} with ${String(answer["agent"])}.`);
     case "shares": {
       const shares = (answer["shares"] ?? []) as Array<{ session: string; agent: string; at?: string }>;
       if (shares.length === 0) return "No session is shared. yam access share shares one with an agent.";
-      return shares.map((one) => `${one.session}  shared with ${one.agent}${one.at === undefined ? "" : `  since ${one.at}`}`).join("\n");
+      return shares.map((one) => drawn(`${one.session}  shared with ${one.agent}${one.at === undefined ? "" : `  since ${one.at}`}`)).join("\n");
     }
     case "unshare":
-      return `Took back ${String(answer["session"])} from ${String(answer["agent"])}.`;
+      return drawn(`Took back ${String(answer["session"])} from ${String(answer["agent"])}.`);
     case "confirm":
-      return `Confirmed ${String(answer["configuration"])}.`;
+      return drawn(`Confirmed ${String(answer["configuration"])}.`);
     case "pair": {
       const agent = answer["agent"] as { id: string; name: string };
       return [
@@ -353,11 +358,13 @@ export function accessSentence(name: string, status: number, body: unknown): str
     case "forget-agent":
       return "Forgotten, with its grants.";
     case "os-request":
-      return answer["settings"] !== undefined
-        ? answer["opened"] === true
-          ? `Opened the setting for ${String(answer["permission"])}.`
-          : `Open ${String(answer["settings"])} for ${String(answer["permission"])}.`
-        : `${String(answer["permission"])}: ${String(answer["state"] ?? "asked")}.`;
+      return drawn(
+        answer["settings"] !== undefined
+          ? answer["opened"] === true
+            ? `Opened the setting for ${String(answer["permission"])}.`
+            : `Open ${String(answer["settings"])} for ${String(answer["permission"])}.`
+          : `${String(answer["permission"])}: ${String(answer["state"] ?? "asked")}.`,
+      );
     case "os": {
       // One line per permission, as the Access screen's table (PA-12, CA-U06).
       const rows = (answer["rows"] ?? []) as Array<{ permission: string; state: string; holder?: { program: string; isYam: boolean }; fix?: string; canRequest?: boolean }>;
@@ -365,9 +372,8 @@ export function accessSentence(name: string, status: number, body: unknown): str
       return rows
         .map(
           (row) =>
-            `${row.permission}: ${row.state}` +
-            (row.holder === undefined ? "" : `, held by ${row.holder.program}${row.holder.isYam ? "" : " (not Yam)"}`) +
-            (row.state === "granted" || row.fix === undefined ? "" : `\n  ${row.canRequest === true ? `yam access os --request "${row.permission}" asks macOS, which asks a program once. ` : ""}${row.fix}`),
+            drawn(`${row.permission}: ${row.state}` + (row.holder === undefined ? "" : `, held by ${row.holder.program}${row.holder.isYam ? "" : " (not Yam)"}`)) +
+            (row.state === "granted" || row.fix === undefined ? "" : `\n  ${drawn(`${row.canRequest === true ? `yam access os --request "${row.permission}" asks macOS, which asks a program once. ` : ""}${row.fix}`)}`),
         )
         .join("\n");
     }
@@ -381,7 +387,7 @@ export function accessSentence(name: string, status: number, body: unknown): str
       const known = (answer["known"] ?? []) as Array<{ id: string; label: string; effect: "allow" | "ask" | "deny"; identity: { kind: string; path?: string }; written?: string; notAllowed?: string }>;
       const width = Math.max(...switches.map((one) => CAPABILITY_WORDS[one.capability].name.length), 0);
       return [
-        ...(typeof answer["problem"] === "string" ? [`${answer["problem"]} Every switch is read as Ask, and no program as Allow, until it is fixed.`] : []),
+        ...(typeof answer["problem"] === "string" ? [drawn(`${answer["problem"]} Every switch is read as Ask, and no program as Allow, until it is fixed.`)] : []),
         "What Yam may control:",
         ...switches.map((one) => `  ${CAPABILITY_WORDS[one.capability].name.padEnd(width)}  ${SWITCH_WORDS[one.state].label.padEnd(7)}  ${SWITCH_WORDS[one.state].sentence}`),
         "",
@@ -390,8 +396,8 @@ export function accessSentence(name: string, status: number, body: unknown): str
           ? ["  None yet. Anything not listed is asked about; yam access known allow --agent <id> lists one."]
           : known.map(
               (one) =>
-                `  ${one.id}  ${one.label}  ${KNOWN_WORDS[one.effect]}  (${one.identity.kind === "agent" ? "paired agent" : one.identity.kind === "executable" ? `program at ${one.identity.path ?? ""}` : "a name it gives itself"})` +
-                (one.written === "allow" && one.effect !== "allow" ? `\n    Your settings say Allow for it, and Yam reads it as Ask: ${one.notAllowed ?? ""}` : ""),
+                drawn(`  ${one.id}  ${one.label}  ${KNOWN_WORDS[one.effect]}  (${one.identity.kind === "agent" ? "paired agent" : one.identity.kind === "executable" ? `program at ${one.identity.path ?? ""}` : "a name it gives itself"})`) +
+                (one.written === "allow" && one.effect !== "allow" ? `\n    ${drawn(`Your settings say Allow for it, and Yam reads it as Ask: ${one.notAllowed ?? ""}`)}` : ""),
             )),
         "  Anything not listed: Ask.",
       ].join("\n");
@@ -402,7 +408,7 @@ export function accessSentence(name: string, status: number, body: unknown): str
     }
     case "known": {
       const one = answer["known"] as { label: string; effect: "allow" | "ask" | "deny" };
-      return `${one.label}: ${KNOWN_WORDS[one.effect]}.`;
+      return drawn(`${one.label}: ${KNOWN_WORDS[one.effect]}.`);
     }
     case "forget-known":
       return "Taken off the list. It is asked about again, as anything not listed is.";
@@ -416,15 +422,17 @@ export function accessSentence(name: string, status: number, body: unknown): str
       const you = answer["you"] as { kind: string; label: string };
       const requests = (answer["requests"] ?? []) as unknown[];
       return [
-        `You are ${you.label} (${you.kind}).`,
+        drawn(`You are ${you.label} (${you.kind}).`),
         answer["stopped"] === true ? "Agents are stopped." : "Agents are not stopped.",
         answer["watched"] === true ? "A person is watching." : "Nobody is watching: an agent that needs a person is refused at once.",
         `${String(((answer["grants"] ?? []) as unknown[]).length)} grants, ${String(requests.length)} requests.`,
         ...personLines((answer["presence"] ?? []) as PresenceRow[]),
         ...((answer["brokers"] ?? []) as Array<{ pid: number; stateDir: string; canonical: boolean; thisOne?: boolean }>).map(
           (one) =>
-            `Broker ${String(one.pid)}${one.thisOne === true ? " (this one)" : ""}: ${one.stateDir}` +
-            (one.canonical ? "" : " — warning: its state is not in the usual place, so an agent's configuration may have started it"),
+            drawn(
+              `Broker ${String(one.pid)}${one.thisOne === true ? " (this one)" : ""}: ${one.stateDir}` +
+                (one.canonical ? "" : " — warning: its state is not in the usual place, so an agent's configuration may have started it"),
+            ),
         ),
       ].join("\n");
     }
