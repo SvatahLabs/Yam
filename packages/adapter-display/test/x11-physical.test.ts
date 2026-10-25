@@ -143,13 +143,13 @@ for name, devices in (("xvfb", xvfb), ("desk", desk), ("bare", bare)):
     watching, reason, xtest, masters = devices_verdict(devices)
     out[name] = {"watching": watching, "reason": reason, "xtest": sorted(xtest), "masters": sorted(masters)}
 print(json.dumps(out))`);
-    expect(got["xvfb"]).toEqual({ watching: false, reason: "This X server (Xvfb) has no keyboard or pointer of its own.", xtest: [4, 5], masters: [2, 3] });
+    expect(got["xvfb"]).toEqual({ watching: false, reason: "This screen is a virtual one, with no keyboard or mouse of its own.", xtest: [4, 5], masters: [2, 3] });
     expect(got["desk"]).toEqual({ watching: true, reason: null, xtest: [4, 5], masters: [2, 3] });
-    expect(got["bare"]).toEqual(expect.objectContaining({ watching: false, reason: "This X server has no keyboard or pointer of its own." }));
+    expect(got["bare"]).toEqual(expect.objectContaining({ watching: false, reason: "This screen has no keyboard or mouse of its own." }));
   });
 
   it("is not watching, and says why, without libXi", () => {
-    expect(scenario(`print(json.dumps(watch_physical()))`)).toEqual({ ok: true, watching: false, reason: "The XInput client library (libXi.so.6) is not installed." });
+    expect(scenario(`print(json.dumps(watch_physical()))`)).toEqual({ ok: true, watching: false, reason: "A library Yam needs to hear the keyboard and mouse is not installed. Install it from your system's packages: on Debian and Ubuntu it is libxi6." });
   });
 
   it("stops a batch at a person's hand, refused CONTROL_BUSY, in the helper's own checkpoint and batch", () => {
@@ -177,7 +177,7 @@ process.stdin.on("data", (chunk) => {
     if (line.trim() === "") continue;
     const request = JSON.parse(line);
     if (request.op === "watchPhysical") {
-      if (mode === "xvfb") say({ id: request.id, ok: true, watching: false, reason: "This X server (Xvfb) has no keyboard or pointer of its own." });
+      if (mode === "xvfb") say({ id: request.id, ok: true, watching: false, reason: "This screen is a virtual one, with no keyboard or mouse of its own." });
       else {
         say({ id: request.id, ok: true, watching: true });
         say({ event: "physical", kind: "scroll", at: 1234 });
@@ -220,7 +220,7 @@ describe.skipIf(process.platform === "win32")("the X11 driver passes on a person
   it("answers not watching with the helper's reason", async () => {
     const driver = new X11Driver({ display: ":99", python: [fakePython()], script: "xvfb" });
     try {
-      expect(await driver.watchPhysical(() => undefined)).toEqual({ watching: false, reason: "This X server (Xvfb) has no keyboard or pointer of its own." });
+      expect(await driver.watchPhysical(() => undefined)).toEqual({ watching: false, reason: "This screen is a virtual one, with no keyboard or mouse of its own." });
     } finally {
       await driver.close?.();
     }

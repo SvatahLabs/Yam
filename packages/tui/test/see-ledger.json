@@ -4,14 +4,6 @@
   "access-macos-held-80x24 · cut-text · status line",
   "access-macos-held-80x24 · size · status line",
   "access-macos-not-yam-120x40 · words:retired-term · \"broker\"",
-  "access-x11-no-xinput-120x40 · words:x11-term · \"XInput\"",
-  "access-x11-no-xinput-120x40 · words:x11-term · \"libXi\"",
-  "access-x11-no-xinput-80x24 · words:x11-term · \"XInput\"",
-  "access-x11-no-xinput-80x24 · words:x11-term · \"libXi\"",
-  "access-x11-xvfb-120x40 · words:x11-term · \"X server\"",
-  "access-x11-xvfb-120x40 · words:x11-term · \"Xvfb\"",
-  "access-x11-xvfb-80x24 · words:x11-term · \"X server\"",
-  "access-x11-xvfb-80x24 · words:x11-term · \"Xvfb\"",
   "chip-held-80x24 · cut-text · status line",
   "chip-held-80x24 · size · status line"
  ]

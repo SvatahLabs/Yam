@@ -2,11 +2,11 @@
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 2 connected      │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │
-│ Claude Code    controlling  │┃ ▌Not detectable here: this X server        ┃│ who answers   you, in Yam               │
-│ cursor         connected    │┃ (Xvfb) has no keyboard or pointer of       ┃│ also shows in Yam's window              │
-│                             │┃ its own. An agent's clicks and keys        ┃│ THIS COMPUTER'S PERMISSIONS             │
-│                             │┃ do not wait for you on it; Stop            ┃│ Accessibility    allowed, for Yam       │
-│                             │┃ still stops them.                          ┃│ Screen Recording not allowed, for Yam   │
+│ Claude Code    controlling  │┃ ▌Not detectable here: this screen is       ┃│ who answers   you, in Yam               │
+│ cursor         connected    │┃ a virtual one, with no keyboard or         ┃│ also shows in Yam's window              │
+│                             │┃ mouse of its own. An agent's clicks        ┃│ THIS COMPUTER'S PERMISSIONS             │
+│                             │┃ and keys do not wait for you on it;        ┃│ Accessibility    allowed, for Yam       │
+│                             │┃ Stop still stops them.                     ┃│ Screen Recording not allowed, for Yam   │
 │                             │┃                                            ┃│                  Turn on Screen         │
 │                             │┃                                            ┃│                  Recording for Yam in   │
 │                             │┃                                            ┃│                  System Settings.       │

@@ -23,7 +23,7 @@ describe.skipIf(!here.ready)(`a person's hand on X11${here.ready ? "" : ` — sk
   it("says a person's hand is not detectable on Xvfb, and why", async () => {
     const bench = await x11Bench({ display });
     try {
-      expect(await bench.x11.watchPhysical(() => undefined)).toEqual({ watching: false, reason: "This X server (Xvfb) has no keyboard or pointer of its own." });
+      expect(await bench.x11.watchPhysical(() => undefined)).toEqual({ watching: false, reason: "This screen is a virtual one, with no keyboard or mouse of its own." });
     } finally {
       await bench.dispose();
     }

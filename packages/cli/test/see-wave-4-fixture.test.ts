@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { macReadiness } from "@svatah/yam-adapter-display";
-import { presenceWords } from "@svatah/yam-screens";
+import { drawnFindings, presenceWords } from "@svatah/yam-screens";
 import { batchAsks, batchChecks, batchPreview, previewOf, type JudgedApplication } from "@svatah/yam-surface-control";
 import type { InputPlan } from "@svatah/yam-surface";
 import { accessOsRows, type SurfaceCheck } from "../src/commands/surface-doctor.js";
@@ -60,8 +60,8 @@ async function macRows(hello: Raw, who: typeof YAM): Promise<{ platform: string;
 /** What the macOS helper says when it cannot watch a person's hand (macos-helper.ts `watchPhysical`), and X11's (x11-helper.ts). */
 const MAC_NOT_WATCHING = (holder: string): string =>
   `${holder} does not have Input Monitoring. Turn on ${holder} in System Settings \u2192 Privacy & Security \u2192 Input Monitoring.`;
-const XVFB = "This X server (Xvfb) has no keyboard or pointer of its own.";
-const NO_XI = "The XInput client library (libXi.so.6) is not installed.";
+const XVFB = "This screen is a virtual one, with no keyboard or mouse of its own.";
+const NO_XI = "A library Yam needs to hear the keyboard and mouse is not installed. Install it from your system's packages: on Debian and Ubuntu it is libxi6.";
 
 /** Each reason the helpers give for not watching a person's hand: macOS's for Yam and for Terminal, and X11's. */
 function helperReasons(): string[] {
@@ -220,6 +220,18 @@ describe("the see passes' wave 4 states (W4-39)", () => {
       const said = presenceWords(false, reason);
       expect(said.replace(/`[^`]*`/g, ""), said).not.toMatch(/(?<![\w-])yam(?![\w-])/);
       expect(repeated(said), said).toBeUndefined();
+    }
+  });
+
+  /*
+   * And in a person's words (W4-60): X11's said "XInput", "libXi.so.6", "X
+   * server" and "Xvfb" in Access and the cockpit, and the see passes only
+   * listed them on their ledgers. A command a person may type keeps its own.
+   */
+  it("say why in a person's words, with no name from inside X11 or macOS", () => {
+    for (const reason of helperReasons()) {
+      const said = presenceWords(false, reason);
+      expect(drawnFindings(said).map((one) => `${one.rule} "${one.match}"`), said).toEqual([]);
     }
   });
 

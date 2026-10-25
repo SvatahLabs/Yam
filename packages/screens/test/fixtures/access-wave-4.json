@@ -1713,7 +1713,7 @@
         {
           "session": "s_display",
           "detectable": false,
-          "reason": "This X server (Xvfb) has no keyboard or pointer of its own."
+          "reason": "This screen is a virtual one, with no keyboard or mouse of its own."
         }
       ]
     },
@@ -1842,7 +1842,7 @@
         {
           "session": "s_display",
           "detectable": false,
-          "reason": "The XInput client library (libXi.so.6) is not installed."
+          "reason": "A library Yam needs to hear the keyboard and mouse is not installed. Install it from your system's packages: on Debian and Ubuntu it is libxi6."
         }
       ]
     },

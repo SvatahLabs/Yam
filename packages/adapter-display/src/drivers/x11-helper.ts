@@ -1985,9 +1985,9 @@ def devices_verdict(devices):
     slaves = [name for d, name, use in devices if use in (XI_SLAVE_POINTER, XI_SLAVE_KEYBOARD) and "XTEST" not in name]
     fed = [name for name in slaves if not name.startswith("Xvfb ")]
     if not fed and slaves:
-        return False, "This X server (Xvfb) has no keyboard or pointer of its own.", xtest, masters
+        return False, "This screen is a virtual one, with no keyboard or mouse of its own.", xtest, masters
     if not fed:
-        return False, "This X server has no keyboard or pointer of its own.", xtest, masters
+        return False, "This screen has no keyboard or mouse of its own.", xtest, masters
     return True, None, xtest, masters
 
 def list_devices():
@@ -2008,14 +2008,14 @@ def watch_physical():
     if PHYSICAL["watching"]:
         return {"ok": True, "watching": True}
     if xi is None:
-        return no("The XInput client library (libXi.so.6) is not installed.")
+        return no("A library Yam needs to hear the keyboard and mouse is not installed. Install it from your system's packages: on Debian and Ubuntu it is libxi6.")
     opcode, first_event, first_error = c_int(), c_int(), c_int()
     if not x11.XQueryExtension(dpy, b"XInputExtension", byref(opcode), byref(first_event), byref(first_error)):
-        return no("This X server has no XInput extension.")
+        return no("This screen does not tell other programs when its keyboard and mouse are used.")
     major, minor = c_int(2), c_int(2)
     ERRORS.clear()
     if xi.XIQueryVersion(dpy, byref(major), byref(minor)) != 0 or (major.value, minor.value) < (2, 1):
-        return no("This X server's XInput is older than 2.1, which reports a person's input while another program holds the keyboard or mouse.")
+        return no("This screen is too old to tell Yam about the keyboard and mouse while another program holds them.")
     watching, reason, xtest, masters = devices_verdict(list_devices())
     if not watching:
         return no(reason)
@@ -2027,7 +2027,7 @@ def watch_physical():
     xi.XISelectEvents(dpy, root, byref(mask), 1)
     x11.XSync(dpy, 0)
     if ERRORS:
-        return no("The X server refused to report raw input to Yam.")
+        return no("This screen refused to tell Yam when its keyboard and mouse are used.")
     PHYSICAL.update(watching=True, opcode=opcode.value, xtest=xtest, masters=masters)
     return {"ok": True, "watching": True}
 
