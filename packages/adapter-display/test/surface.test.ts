@@ -8,7 +8,8 @@
  */
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { offeredActions } from "@svatah/yam-schema";
 import { adapterProbe, hasAdapter, unregisterAdapter, SessionError, UnsupportedError, type DisplayGuardSet } from "@svatah/yam-surface";
@@ -84,6 +85,22 @@ describe("the display surface (CA-K05)", () => {
 
   it("names nothing internal in what it says", () => {
     expect(NOT_ON_THIS_COMPUTER).not.toMatch(/XTEST|X Resource|XRes|adapter|display adapter|darwin|win32|linux|helper|python/i);
+  });
+
+  /*
+   * W4-131 (the wave 4 verification's revert round of W4-41, W4-79 and
+   * W4-83): what the words are for, and the generated reference page made
+   * from it, said macOS and Windows are a later wave, after macOS had its
+   * driver. They are for a computer with no driver: Windows, which waits.
+   */
+  it("says the words are for a computer with no driver, and not that macOS is one", () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+    const said = [join("packages", "adapter-display", "src", "words.ts"), join("docs", "reference", "generated", "packages", "adapter-display.md")].flatMap((file) =>
+      readFileSync(join(root, file), "utf8")
+        .split("\n")
+        .flatMap((line, at) => (/NOT_ON_THIS_COMPUTER|no driver for/.test(line) && /later wave|no driver for:? [^.]*macOS/.test(line) ? [`${file}:${String(at + 1)}: ${line.trim()}`] : [])),
+    );
+    expect(said).toEqual([]);
   });
 });
 

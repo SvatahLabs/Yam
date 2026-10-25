@@ -4,5 +4,5 @@
  * `adapter/name` column; these are the sentences beside them.
  */
 
-/** On a computer this version has no driver for: macOS and Windows are a later wave (CA-D01–CA-D03). */
+/** On a computer this version has no driver for: Windows, until CA-D03. macOS (CA-D02) and Linux with X11 have theirs. */
 export const NOT_ON_THIS_COMPUTER = "Yam cannot control the whole screen on this kind of computer yet.";

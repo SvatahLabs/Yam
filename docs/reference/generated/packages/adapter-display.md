@@ -106,7 +106,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `modifierOf` | function | `export function modifierOf(keysym: string): ModifierName \| undefined` | Which modifier a keysym is, when it is one. |
 | `Monitor` | interface | `export interface Monitor` | A monitor (design §13.1): one per X screen; on macOS, one per active display, the main one "primary". |
 | `namesOf` | function | `export function namesOf(owner: ProcessIdentity): string[]` | The names a scope may name a process by: its executable's file name, its process name and, on macOS, its bundle identifier, lower case. |
-| `NOT_ON_THIS_COMPUTER` | variable | `NOT_ON_THIS_COMPUTER = "Yam cannot control the whole screen on this kind of computer yet."` | On a computer this version has no driver for: macOS and Windows are a later wave (CA-D01–CA-D03). |
+| `NOT_ON_THIS_COMPUTER` | variable | `NOT_ON_THIS_COMPUTER = "Yam cannot control the whole screen on this kind of computer yet."` | On a computer this version has no driver for: Windows, until CA-D03. macOS (CA-D02) and Linux with X11 have theirs. |
 | `NOTHING` | variable | `NOTHING: GuardSet = { view: {}, pointer: {}, keyboard: {}, excluded: {} }` | A guard set that covers nothing: every event is refused and every window masked. |
 | `onlyIn` | function | `export function onlyIn(bench: DriverBench, extra: Partial<GuardSet> = {}): GuardSet` | A guard set that lets the batch use `in` and nothing else. |
 | `onMonitor` | function | `export function onMonitor(monitor: Pick<Monitor, "bounds">, point: DisplayPoint): boolean` | Whether a display point is on a monitor. An X server confines the pointer to the screen, so one off it would land on the edge. |
