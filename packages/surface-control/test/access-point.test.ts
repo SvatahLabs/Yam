@@ -592,3 +592,22 @@ describe("a server started inside an agent's tree hands out no more than that ag
     rmSync(ctx.stateDir, { recursive: true, force: true });
   });
 });
+
+/*
+ * W4-13 (wave 4's scenario 8): an agent's `yam access os` was refused "Only a
+ * person can do this, from Yam or from their own terminal: it changes what
+ * agents may do." — of a read, which changes nothing. Every person-only call
+ * hears this sentence (server.ts), the reads among them: the requests, the
+ * grants, the log, the agents, the operating system's permissions. The
+ * design keeps them a person's (§14.1's table: "person"), and an agent is
+ * answered about itself only (§14.1, `access_status`).
+ */
+describe("what an agent is told of a person's call (W4-13)", () => {
+  it("is true of a read as of a change: what it shows or changes, and that an agent hears only of itself", async () => {
+    const { PERSON_ONLY } = await import("../src/access-point.js");
+    expect(PERSON_ONLY).toMatch(/^Only a person can do this/);
+    expect(PERSON_ONLY, "a read changes nothing").not.toMatch(/: it changes what agents may do/);
+    expect(PERSON_ONLY).toMatch(/shows or changes/);
+    expect(PERSON_ONLY).toMatch(/only about itself/);
+  });
+});

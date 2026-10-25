@@ -158,6 +158,15 @@ describe.skipIf(process.platform === "win32")("the macOS driver's owner, against
     expect(terminal.present).toBe(false);
     expect(terminal.checks!.find((one) => one.name === "holder")).toMatchObject({ ok: false });
     expect(terminal.reason).toMatch(/Terminal/);
+    /*
+     * W4-13 (wave 4's scenario 8): the capture row said macOS may ask "whether
+     * Yam may capture the screen" while Terminal held Screen Recording; macOS
+     * asks of the program it holds to the permission, as the other rows name it.
+     */
+    const capture = terminal.checks!.find((one) => one.name === "capture-confirmed")!;
+    expect(capture.detail).toMatch(/whether Terminal may capture the screen/);
+    expect(capture.detail).not.toMatch(/whether Yam may/);
+    expect(capture).toMatchObject({ holder: { program: "Terminal", isYam: false } });
   });
 
   it("names every row the design asks for, with Input Monitoring optional and the capture not yet confirmed", async () => {

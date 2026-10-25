@@ -123,22 +123,37 @@ function installChromium(version: string): string {
 const cache = new Map<string, { probe: AdapterProbe; at: number }>();
 
 /**
- * The version ranges this repository has driven.
+ * The version ranges this repository has driven, as said on `platform`.
  *
  * One place, so a reader of the support matrix and a reader of `surface doctor`
  * are told the same thing, and so a range that moves moves once.
+ *
+ * The screen's is the platform's own (W4-13): it is driven on an X11 server
+ * and on macOS, each by its own driver, and a Mac's `surface doctor` said its
+ * fix was "an X11 server with the XTEST and X Resource extensions" — what a
+ * Mac does not have and does not need. On macOS it says what is: macOS 26,
+ * where the bench ran, with the Yam app holding the two permissions macOS
+ * asks for (design §13.3, §13.6).
  */
-export const DRIVEN_RANGES: Readonly<Record<string, string>> = {
-  playwright: "Playwright 1.62, Chromium and Firefox as it bundles them",
-  bidi: "WebDriver BiDi as Chrome 130+ and Firefox 130+ speak it",
-  appium: "Appium 2.x, over the W3C WebDriver protocol",
-  ax: "macOS 13+ (the AXUIElement API and System Events)",
-  uia: "Windows 10 1809+ (UI Automation)",
-  http: "any HTTP/1.1 or HTTP/2 endpoint",
-  process: "a pseudo-terminal from expect(1) or python3's pty module",
-  atspi: "AT-SPI2 over D-Bus, as GNOME 40+ and GTK 3.24+ publish it",
-  display: "an X11 server with the XTEST and X Resource extensions, as Xvfb 21 serves them",
-};
+export function drivenRanges(on: NodeJS.Platform = platform()): Readonly<Record<string, string>> {
+  return {
+    playwright: "Playwright 1.62, Chromium and Firefox as it bundles them",
+    bidi: "WebDriver BiDi as Chrome 130+ and Firefox 130+ speak it",
+    appium: "Appium 2.x, over the W3C WebDriver protocol",
+    ax: "macOS 13+ (the AXUIElement API and System Events)",
+    uia: "Windows 10 1809+ (UI Automation)",
+    http: "any HTTP/1.1 or HTTP/2 endpoint",
+    process: "a pseudo-terminal from expect(1) or python3's pty module",
+    atspi: "AT-SPI2 over D-Bus, as GNOME 40+ and GTK 3.24+ publish it",
+    display:
+      on === "darwin"
+        ? "macOS 26, with the Yam app holding Accessibility and Screen Recording"
+        : "an X11 server with the XTEST and X Resource extensions, as Xvfb 21 serves them",
+  };
+}
+
+/** The version ranges this repository has driven, as said on this computer. */
+export const DRIVEN_RANGES: Readonly<Record<string, string>> = drivenRanges();
 
 /**
  * How long a probe that found nothing is believed.

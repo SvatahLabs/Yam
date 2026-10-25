@@ -721,15 +721,18 @@ export async function macReadiness(options: { readonly stateDir?: string; readon
         ? row("secure-input", false, "A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam types nothing until it is closed.", "Close the password field, or the program holding it; in Terminal, turn off Secure Keyboard Entry.", "on")
         : row("secure-input", true, "Secure Event Input is off"),
     ),
-    captureConfirmed(options.stateDir)
-      ? row("capture-confirmed", true, "A screenshot has been taken without macOS asking")
-      : row(
-          "capture-confirmed",
-          true,
-          "macOS may ask once whether Yam may capture the screen, the first time it does; the question takes the keys and clicks under it until it is answered.",
-          "Answer it when it appears; Yam does not answer it for you.",
-          "not yet",
-        ),
+    // macOS asks of the program it holds to Screen Recording, named as the rows above name it (W4-13).
+    given(
+      captureConfirmed(options.stateDir)
+        ? row("capture-confirmed", true, "A screenshot has been taken without macOS asking")
+        : row(
+            "capture-confirmed",
+            true,
+            `macOS may ask once whether ${holder} may capture the screen, the first time Yam does; the question takes the keys and clicks under it until it is answered.`,
+            "Answer it when it appears; Yam does not answer it for you.",
+            "not yet",
+          ),
+    ),
   ];
   const missing = checks.find((one) => !one.ok);
   return missing === undefined ? { present: true, checks } : { present: false, reason: missing.detail, checks };

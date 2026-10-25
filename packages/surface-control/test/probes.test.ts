@@ -18,6 +18,7 @@
  * mistake all over again, with the sides swapped.
  */
 import { describe, expect, it, beforeEach, vi } from "vitest";
+import * as probes from "../src/probes.js";
 import { probeAdapter, forgetProbes, DRIVEN_RANGES } from "../src/probes.js";
 import { probeAdapters, checkAdapterReadiness } from "../src/discovery.js";
 
@@ -117,4 +118,37 @@ describe("readiness with the host asked (SF-09)", () => {
     const atspi = (await probeAdapters(REGISTERED)).find((one) => one.adapter === "atspi");
     expect(atspi?.prerequisites?.join(" ")).toMatch(/at-spi2-registryd/u);
   }, 120_000);
+});
+
+/*
+ * W4-13 (wave 4's scenario 8): on a Mac, the screen's "reachable" row in
+ * `yam surface doctor` said its fix was "Driven here against an X11 server
+ * with the XTEST and X Resource extensions, as Xvfb 21 serves them" — X11's
+ * words on a computer that has none. The range is the platform's own.
+ */
+describe("the screen's driven range is this platform's (W4-13)", () => {
+  const X11 = /X11|Xvfb|XTEST|X Resource/;
+  it("says what a Mac needs on a Mac, and X11's words on Linux", async () => {
+    const range = (await probeAdapter("display")).range ?? "";
+    if (process.platform === "darwin") {
+      expect(range).not.toMatch(X11);
+      expect(range).toMatch(/macOS/);
+    } else {
+      expect(range).toMatch(/X11 server with the XTEST/);
+    }
+  });
+
+  it("names macOS, the Yam app and the two permissions for macOS, and keeps the X server's words for Linux", () => {
+    const rangesFor = (probes as Record<string, unknown>)["drivenRanges"] as ((platform: NodeJS.Platform) => Readonly<Record<string, string>>) | undefined;
+    expect(typeof rangesFor, "probes.ts says each platform's range").toBe("function");
+    const mac = rangesFor!("darwin")["display"] ?? "";
+    expect(mac).not.toMatch(X11);
+    expect(mac).toMatch(/macOS/);
+    expect(mac).toMatch(/Yam app/);
+    expect(mac).toMatch(/Accessibility/);
+    expect(mac).toMatch(/Screen Recording/);
+    expect(rangesFor!("linux")["display"]).toBe("an X11 server with the XTEST and X Resource extensions, as Xvfb 21 serves them");
+    // Every other adapter's range is the same wherever it is asked.
+    for (const [adapter, range] of Object.entries(rangesFor!("linux"))) if (adapter !== "display") expect(rangesFor!("darwin")[adapter]).toBe(range);
+  });
 });

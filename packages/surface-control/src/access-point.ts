@@ -485,8 +485,17 @@ export function refusedEnvironment(env: Readonly<Record<string, unknown>> | unde
   return Object.keys(env ?? {}).filter((name) => REFUSED_ENVIRONMENT.some((pattern) => pattern.test(name)));
 }
 
+/*
+ * What an agent or an unattributed command is told of a person's call: the
+ * changes — approving, granting, sharing, resuming — and the reads, which
+ * change nothing (W4-13: `yam access os` was refused "it changes what agents
+ * may do"). A read is a person's because it shows every agent's requests,
+ * permissions and log, and the operating system's permissions and the program
+ * that holds them; an agent is answered about itself alone (design §14.1:
+ * `access_status`).
+ */
 export const PERSON_ONLY =
-  "Only a person can do this, from Yam or from their own terminal: it changes what agents may do. Nothing was changed.";
+  "Only a person can do this, from Yam or from their own terminal: it shows or changes what every agent may do on this computer, and an agent is told only about itself. Nothing was shown or changed.";
 
 /**
  * The access operations that raise what an agent may do (W2U-69).
