@@ -223,9 +223,9 @@ const connectInputSchema = z
     /**
      * A display, `primary` or a display id (computer-control design §10.1): a
      * session on the whole screen, through the `display` adapter. A fourth
-     * target, so it is one of the four a connect names. No one may open one in
-     * this version: the broker refuses it before anything is dispatched until
-     * its decision point governs the display (CA-K05).
+     * target, so it is one of the four a connect names. It opens as the
+     * person's grants allow: the broker's decision point asks for `screen.view`
+     * on that display before anything is dispatched (CA-K05).
      */
     display: z.string().min(1).optional(),
     adapter: z.string().optional(),

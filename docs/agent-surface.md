@@ -94,9 +94,9 @@ failure halfway through a flow (LLD §2.4).
 | `webmcp` | The adapter can read a page's declared tools and call one (REQ-ADP-9). Says nothing about whether the *current* page declares any — that is `locate({ by: "webmcp" })`, asked per resolution. | — |
 | `screenshot` | `screenshot()` produces an image. | `screenshot` |
 | `restore` | `restore()` can put the session back into a stored state. | — |
-| `pointer` | The adapter can move the pointer and press its buttons on the whole screen (computer control, design §12). Only the `display` adapter has it, and no one may open a display session in this version. | — |
+| `pointer` | The adapter can move the pointer and press its buttons on the whole screen (computer control, design §12). Only the `display` adapter has it. A display session opens with `screen.view` on that display, and its input runs with `input.pointer` and `input.keyboard`, as the person's grants allow: the broker decides each before anything is sent (design §10.1, §12.1). | — |
 | `keyboard` | The adapter can press keys and type on the whole screen. Only the `display` adapter. | — |
-| `clipboard` | The adapter can read and write the clipboard. No adapter has it yet. | — |
+| `clipboard` | The adapter can read and write the clipboard (design §12.1), with `clipboard.read` or `clipboard.write`. Only the `display` adapter. | — |
 | `hitTest` | The adapter can say which window and application are under a point of the screen. Only the `display` adapter. | — |
 
 Everything not listed above — clicking, typing, navigating, scrolling, reading,

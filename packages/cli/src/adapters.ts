@@ -67,9 +67,9 @@ export function registerAllAdapters(): void {
   registerAtspiAdapter();
   /*
    * The whole screen (computer-control design §10, CA-K01). Registered
-   * everywhere, so the doctor says why it cannot run here; no one may open a
-   * display session in this version — the broker refuses it before anything is
-   * dispatched — so registering it reaches nothing.
+   * everywhere, so the doctor says why it cannot run here. A display session
+   * opens only as the broker's decision point allows, before anything is
+   * dispatched (CA-K05), so registering it reaches nothing by itself.
    */
   registerDisplayAdapter();
   registered = true;

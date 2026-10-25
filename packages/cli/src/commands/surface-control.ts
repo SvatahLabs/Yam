@@ -584,9 +584,9 @@ function operationFor(
           attach: stringOption(args, "attach"),
           /*
            * The whole screen (computer-control design §10.1), which the broker
-           * refuses in this version (CA-K01). Passed on, not dropped: dropped,
-           * `--display primary` was a connect that named no target, and opened a
-           * blank browser that answered `succeeded`.
+           * opens as the person's grants allow (CA-K05). Passed on, not
+           * dropped: dropped, `--display primary` was a connect that named no
+           * target, and opened a blank browser that answered `succeeded`.
            */
           display: stringOption(args, "display"),
           adapter: stringOption(args, "adapter"),
@@ -736,8 +736,8 @@ function operationFor(
       /*
        * Input on a display session (design §12.1): the events from `--input`,
        * a file or stdin, as `act`'s arguments are, so text with quotes or
-       * spaces survives the shell. The broker refuses it in this version
-       * (CA-K01).
+       * spaces survives the shell. The broker decides it by the person's
+       * grants before anything is sent (CA-K05).
        */
       const input = (inputFor(args) ?? {}) as { events?: unknown };
       if (!Array.isArray(input.events)) {

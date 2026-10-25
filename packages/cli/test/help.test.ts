@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EXIT } from "@svatah/yam-bindings-cli";
 import { EXIT as RUNTIME_EXIT } from "@svatah/yam-runtime";
+import { DISPLAY_CAPABILITIES } from "@svatah/yam-adapter-display";
 import { main } from "../src/index.js";
 import { COMMANDS, EXIT_MEANINGS, NOUNS, TOP_LEVEL, TOPICS, exitCodesTopic, helpFor, topic, userFacingHelpText } from "../src/help.js";
 import { VERSION } from "../src/version.js";
@@ -75,6 +76,27 @@ describe("per-command help (REQ-CLI-4)", () => {
   // Wave 3a's wall is gone (CA-K05): `surface input` is decided by the person's grants, not refused for everyone.
   it("says nowhere that the whole screen is not available in this version", () => {
     for (const one of COMMANDS) expect(`${one.description} ${JSON.stringify(one.options ?? [])}`, one.name).not.toMatch(/not available in this version/i);
+  });
+
+  /*
+   * Nor the pages and comments a reader meets beside the help (the wave 4
+   * verification's revert round of W4-41, W4-79 and W4-83): the reference's
+   * capability table said no one may open a display session in this version
+   * and that no adapter has the clipboard, and the code's own comments said
+   * the broker refuses the display.
+   */
+  it("says in the capability table and the code's own comments what the display adapter has, as the broker has it", () => {
+    const page = readFileSync(join(ROOT, "docs", "agent-surface.md"), "utf8");
+    const rows = (["pointer", "keyboard", "clipboard", "hitTest"] as const).flatMap((capability) => {
+      const row = new RegExp(`^\\| \`${capability}\` \\|(.*)$`, "m").exec(page)?.[1] ?? "";
+      const named = DISPLAY_CAPABILITIES[capability] !== true || /`display` adapter/.test(row);
+      return named && !/in this version|no one may open|no adapter has it/i.test(row) ? [] : [`docs/agent-surface.md ${capability}:${row}`];
+    });
+    const STALE = /in this version|later wave|no one (?:may|can) open/i;
+    const comments = ["packages/contract/src/catalogue.ts", "packages/cli/src/adapters.ts", "packages/cli/src/commands/surface-control.ts"].flatMap((file) =>
+      readFileSync(join(ROOT, file), "utf8").split("\n").flatMap((line, at) => (STALE.test(line) ? [`${file}:${String(at + 1)}: ${line.trim()}`] : [])),
+    );
+    expect([...rows, ...comments]).toEqual([]);
   });
 
   it("refers to the session options rather than restating them", () => {
