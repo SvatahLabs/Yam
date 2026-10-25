@@ -51,7 +51,11 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function fake(answers: Record<string, Record<string, unknown>>): { driver: MacDriver; log: () => Array<Record<string, unknown>> } {
+function fake(answers: Record<string, Record<string, unknown>>): {
+  driver: MacDriver;
+  answer: (next: Record<string, Record<string, unknown>>) => void;
+  log: () => Array<Record<string, unknown>>;
+} {
   const dir = mkdtempSync(join(tmpdir(), "yam-macos-d06-"));
   dirs.push(dir);
   const osascript = join(dir, "osascript");
@@ -63,6 +67,7 @@ function fake(answers: Record<string, Record<string, unknown>>): { driver: MacDr
   const file = join(state, "fake-helper.log");
   return {
     driver: new MacDriver({ osascript, stateDir: state }),
+    answer: (next: Record<string, Record<string, unknown>>) => writeFileSync(join(state, "fake-answers.json"), JSON.stringify(next)),
     log: () => (existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as Record<string, unknown>) : []),
   };
 }
@@ -96,6 +101,26 @@ describe("the macOS driver's clipboard (CA-D06)", () => {
       expect(wrote.kept).toMatch(/pasteboard keeps it/);
       expect(wrote.text).toBeUndefined();
       expect(log().find((one) => one["op"] === "clipboard")).toMatchObject({ action: "write", text: "copied by an agent" });
+    } finally {
+      await driver.close();
+    }
+  });
+  /*
+   * A write's read-back asked the pasteboard for its text whoever held it: a
+   * program that had copied since was asked for its data, as on X11 the
+   * holder of CLIPBOARD was sent a SelectionRequest (W4-75). The write
+   * answers the pasteboard's change count, and the read-back sends it.
+   */
+  it("reads a write back only while the pasteboard still holds what Yam wrote (W4-75)", async () => {
+    const { driver, answer, log } = fake({ clipboard: { kept: "Until something else is copied: the pasteboard keeps it, not Yam.", changeCount: 7 } });
+    try {
+      await driver.clipboard({ action: "write", text: "copied by an agent" });
+      answer({ clipboard: { elsewhere: true } });
+      expect(await driver.clipboard({ action: "read", ownOnly: true })).toEqual({ elsewhere: true });
+      expect(log().filter((one) => one["op"] === "clipboard")[1]).toMatchObject({ action: "read", own: 7 });
+      answer({ clipboard: { text: "hello" } });
+      await driver.clipboard({ action: "read" });
+      expect(log().filter((one) => one["op"] === "clipboard")[2]).not.toHaveProperty("own");
     } finally {
       await driver.close();
     }
@@ -201,6 +226,53 @@ function helperUnderStandIn(trusted = true): HelperFns {
   ) => HelperFns;
   return make(bridge, objc, () => []);
 }
+
+/*
+ * The helper's clipboard under a stand-in for the bridge, with a pasteboard
+ * of the test's: its change count, its text, and how often it was asked for it.
+ */
+function pasteboardUnderStandIn(changeCount: number): { clipboard: (request: Record<string, unknown>) => Record<string, unknown>; asked: () => number; copied: () => void } {
+  let count = changeCount;
+  let asked = 0;
+  const inert: unknown = new Proxy(function () {}, {
+    get: (_target, key) => (key === Symbol.toPrimitive ? () => 0 : key === "isNil" ? () => true : inert),
+    apply: () => inert,
+    construct: () => inert as object,
+  });
+  const pasteboard = {
+    get changeCount() {
+      return count;
+    },
+    get clearContents() {
+      count += 1;
+      return 0;
+    },
+    types: [],
+    setStringForType: () => true,
+    stringForType: () => {
+      asked += 1;
+      return { isNil: () => false, js: "theirs" };
+    },
+  };
+  const bridge = new Proxy(function () {}, { get: (_target, key) => (key === "NSPasteboard" ? { generalPasteboard: pasteboard } : inert), apply: () => inert });
+  const objc = { import() {}, bindFunction() {}, registerSubclass() {}, deepUnwrap: (value: unknown) => value, unwrap: () => undefined, castRefToObject: () => inert };
+  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { clipboard: clipboard };`) as (bridge: unknown, objc: unknown, ref: () => unknown[]) => { clipboard: (request: Record<string, unknown>) => Record<string, unknown> };
+  return { ...make(bridge, objc, () => []), asked: () => asked, copied: () => (count += 1) };
+}
+
+describe("the macOS helper's pasteboard (CA-D06)", () => {
+  it("answers a write with the change count, and reads it back only at that count, asking no other program for its text (W4-75)", () => {
+    const pasteboard = pasteboardUnderStandIn(6);
+    const wrote = pasteboard.clipboard({ action: "write", text: "copied by an agent" });
+    expect(wrote).toMatchObject({ ok: true, changeCount: 7 });
+    expect(pasteboard.clipboard({ action: "read", own: 7 })).toEqual({ ok: true, text: "theirs" });
+    expect(pasteboard.asked()).toBe(1);
+    pasteboard.copied();
+    expect(pasteboard.clipboard({ action: "read", own: 7 })).toEqual({ ok: true, elsewhere: true });
+    expect(pasteboard.asked(), "the program that copied since was asked for its text").toBe(1);
+    expect(pasteboard.clipboard({ action: "read" })).toEqual({ ok: true, text: "theirs" });
+  });
+});
 
 describe("the macOS helper's guard on windows (CA-D06)", () => {
   const notes = (pid: number): Record<string, unknown> => ({ pid, name: "Notes", executable: "/System/Applications/Notes.app/Contents/MacOS/Notes" });

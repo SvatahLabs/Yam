@@ -1321,7 +1321,9 @@ function finish(code) {
  * convention, org.nspasteboard.ConcealedType) is not read out. macOS does not
  * say which program put anything on the pasteboard, so a read names no owner.
  * A write replaces everything on it; the pasteboard keeps the text, not the
- * helper, so it stays after Yam is gone. The caller reads it back.
+ * helper, so it stays after Yam is gone. The caller reads it back at the
+ * change count the write answers: once another program has copied, the text
+ * is elsewhere, and that program is not asked for its data (W4-75).
  */
 var CONCEALED = 'org.nspasteboard.ConcealedType';
 function pasteboardType() { return $.NSPasteboardTypeString || $('public.utf8-plain-text'); }
@@ -1330,8 +1332,9 @@ function clipboard(request) {
   if (request.action === 'write') {
     pb.clearContents;
     pb.setStringForType($(String(request.text)), pasteboardType());
-    return { ok: true, kept: 'Until something else is copied: the pasteboard keeps it, not Yam.' };
+    return { ok: true, kept: 'Until something else is copied: the pasteboard keeps it, not Yam.', changeCount: Number(pb.changeCount) };
   }
+  if (typeof request.own === 'number' && Number(pb.changeCount) !== request.own) return { ok: true, elsewhere: true };
   var types = ObjC.deepUnwrap(pb.types) || [];
   if (types.indexOf(CONCEALED) >= 0) return { ok: true, concealed: true };
   var text = pb.stringForType(pasteboardType());

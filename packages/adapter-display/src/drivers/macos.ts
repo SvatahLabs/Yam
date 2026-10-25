@@ -173,6 +173,8 @@ export class MacDriver implements DisplayDriver {
   private onPhysical: ((input: PhysicalInput) => void) | undefined;
   /** A helper has been asked to watch: one started after it is asked again, as it starts. */
   private watchAsked = false;
+  /** The pasteboard's change count after Yam's last write, which its read-back is at (W4-75). */
+  private wroteAt: number | undefined;
   /** How long a release-only replacement has before it is killed (design §8: five seconds); a test shortens it. */
   releaseOnlyMs = 5_000;
 
@@ -391,11 +393,17 @@ export class MacDriver implements DisplayDriver {
   /**
    * The pasteboard's text (CA-D06): read — none where a password manager
    * marked it concealed — or replaced. macOS does not say which program put
-   * it there, so a read names no owner; the caller reads a write back.
+   * it there, so a read names no owner; the caller reads a write back. That
+   * read-back (`ownOnly`) is at the pasteboard's change count the write
+   * answered: once another program has copied, the text is elsewhere, and
+   * that program is not asked for it (W4-75).
    */
   async clipboard(op: ClipboardOp): Promise<ClipboardState> {
-    const answer = await this.ask(op.action === "write" ? { op: "clipboard", action: "write", text: op.text } : { op: "clipboard", action: "read" });
+    const own = op.action === "read" && op.ownOnly === true ? { own: this.wroteAt ?? -1 } : {};
+    const answer = await this.ask(op.action === "write" ? { op: "clipboard", action: "write", text: op.text } : { op: "clipboard", action: "read", ...own });
+    if (op.action === "write") this.wroteAt = typeof answer["changeCount"] === "number" ? answer["changeCount"] : undefined;
     return {
+      ...(answer["elsewhere"] === true ? { elsewhere: true } : {}),
       ...(typeof answer["text"] === "string" ? { text: answer["text"] } : {}),
       ...(answer["concealed"] === true ? { concealed: true } : {}),
       ...(typeof answer["kept"] === "string" ? { kept: answer["kept"] } : {}),
