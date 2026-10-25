@@ -13,6 +13,7 @@
  * No test framework here: a case throws `Mismatch` when the oracle disagrees,
  * and a test file wraps each one.
  */
+import { LINUX_NEVER_EXECUTABLES, MACOS_NEVER_NAMES } from "@svatah/yam-contract";
 import { takeFrame } from "./capture.js";
 import { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverEvent, type DriverOutcome } from "./driver.js";
 import type { OracleEvent } from "./drivers/fake.js";
@@ -133,14 +134,29 @@ export interface DriverCase {
   run(bench: DriverBench): Promise<void>;
 }
 
+/**
+ * `guard`, with what no agent may drive on the bench's platform among what it
+ * excludes by name, whatever else it excludes (design §10.2): a keychain or
+ * password prompt, a system alert, the login window on macOS; a polkit agent,
+ * a password prompt, a screen locker on Linux, whose X11 the fake stands in
+ * for. The broker puts that set in every guard it makes (surface-control's
+ * `guardFor`), so every guard the suite hands a driver carries it too: a
+ * prompt that comes up over the bench's windows is never clicked or typed
+ * into (W4-132).
+ */
+function neverDriven(bench: DriverBench, guard: GuardSet): GuardSet {
+  const never = bench.name === "macos" ? MACOS_NEVER_NAMES : LINUX_NEVER_EXECUTABLES;
+  return { ...guard, excluded: { ...guard.excluded, names: [...new Set([...(guard.excluded.names ?? []), ...never])] } };
+}
+
 /** A guard set that lets the batch use `in` and nothing else. */
 export function onlyIn(bench: DriverBench, extra: Partial<GuardSet> = {}): GuardSet {
   const app = { pids: [bench.apps.in.pid] };
-  return { view: app, pointer: app, keyboard: app, excluded: {}, ...extra };
+  return neverDriven(bench, { view: app, pointer: app, keyboard: app, excluded: {}, ...extra });
 }
 
 async function run(bench: DriverBench, events: DriverEvent[], guard = onlyIn(bench), signal?: AbortSignal): Promise<DriverOutcome[]> {
-  const batch: DriverBatch = { events, guard, typingDelayMs: 8 };
+  const batch: DriverBatch = { events, guard: neverDriven(bench, guard), typingDelayMs: 8 };
   const outcomes = await bench.driver.run(batch, signal);
   await bench.settle();
   return outcomes;
@@ -162,7 +178,7 @@ async function nothingDown(bench: DriverBench, when: string): Promise<void> {
 
 /** A batch that asks to keep the button its `down` pressed past its end, let go after `idleMs` with no call. */
 async function runHolding(bench: DriverBench, events: DriverEvent[], idleMs: number, guard = onlyIn(bench)): Promise<DriverOutcome[]> {
-  const outcomes = await bench.driver.run({ events, guard, typingDelayMs: 8, hold: { idleMs } });
+  const outcomes = await bench.driver.run({ events, guard: neverDriven(bench, guard), typingDelayMs: 8, hold: { idleMs } });
   await bench.settle();
   return outcomes;
 }
@@ -227,7 +243,7 @@ async function frameOf(bench: DriverBench, guard: GuardSet = onlyIn(bench)): Pro
 /** The frame and the window table it was masked from. */
 async function frameWithTable(bench: DriverBench, guard: GuardSet = onlyIn(bench)): Promise<{ image: RawImage; windows: readonly WindowInfo[] }> {
   await bench.settle();
-  const taken = await takeFrame(bench.driver, {}, guard);
+  const taken = await takeFrame(bench.driver, {}, neverDriven(bench, guard));
   return { image: decodePng(taken.png), windows: taken.record.windows };
 }
 
@@ -330,7 +346,7 @@ async function windowLeftAlone(bench: DriverBench, guard: GuardSet, code: string
     { action: "close" },
   ] as const;
   for (const change of changes) {
-    const answer = await driver.changeWindow(theirs.id, change, guard);
+    const answer = await driver.changeWindow(theirs.id, change, neverDriven(bench, guard));
     check(!answer.sent && (code === undefined || answer.code === code), `${what}, ${change.action}: ${json(answer)}`);
   }
   await bench.settle();
