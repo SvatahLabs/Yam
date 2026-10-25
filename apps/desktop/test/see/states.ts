@@ -614,6 +614,21 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "access-quiet", kind: "empty", screen: "access", responses: project(), reach: async (page) => goTo(page, "access") },
   { name: "access-one-request", kind: "request", screen: "access", responses: project({ access: PERSON_ACCESS }), reach: async (page) => goTo(page, "access") },
   { name: "access-many-requests", kind: "many", screen: "access", responses: project({ access: MANY_REQUESTS }), reach: async (page) => goTo(page, "access") },
+  /*
+   * An approval link opened while the window is on Session (W4-63): the window
+   * goes to Access with the request the link names chosen — the fifth of five
+   * waiting, not the first. It only came forward, on whatever screen it was.
+   */
+  {
+    name: "access-linked-request",
+    kind: "many",
+    screen: "access",
+    responses: project({ access: MANY_REQUESTS }),
+    reach: async (page) => {
+      await page.evaluate(() => (window as unknown as { __openLink: (request: string) => void }).__openLink("ar_8a04"));
+    },
+    shows: ['#access-requests tr[aria-selected="true"]:has-text("127.0.0.1:4173/checkout")', '#inspector-request-body:has-text("127.0.0.1:4173/checkout")'],
+  },
   { name: "access-stopped", kind: "stopped", screen: "access", responses: project({ access: STOPPED }), reach: async (page) => goTo(page, "access") },
   {
     name: "access-controls",

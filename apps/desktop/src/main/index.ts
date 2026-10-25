@@ -736,7 +736,7 @@ ipcMain.handle("app:pickFile", async (_event, kind: unknown) => {
 ipcMain.handle("app:preferences", (_event, next: unknown) => {
   if (next !== undefined && next !== null) {
     // The notification state is the system's, never the window's to set (W2-36).
-    const { notifications: _ignored, notificationReason: _alsoIgnored, ...chosen } = next as Partial<Preferences> & { notifications?: unknown; notificationReason?: unknown };
+    const { notifications: _ignored, notificationReason: _alsoIgnored, linked: _linkIgnored, ...chosen } = next as Partial<Preferences> & { notifications?: unknown; notificationReason?: unknown; linked?: unknown };
     preferences = { ...preferences, ...chosen };
     writePreferences(preferencesPath(app.getPath("userData")), preferences);
     applyTheme();
@@ -753,6 +753,8 @@ ipcMain.handle("app:preferences", (_event, next: unknown) => {
     // Read-only, beside the preferences: whether a request's notification reaches the person (W2-36).
     notifications: notifications.state,
     ...(notifications.reason === undefined ? {} : { notificationReason: notifications.reason }),
+    // Read-only too: the request the last approval link named (W4-63).
+    ...(linked === undefined ? {} : { linked }),
   };
 });
 
@@ -837,13 +839,21 @@ Object.assign(process.env, testBuildBroker(app.getName(), app.getPath("userData"
  * (forge.config.ts); nothing here registers it at run time, so a test run
  * leaves the system's handlers alone.
  */
-let linkWaiting = false;
+/*
+ * Which request, for the window to show (W4-63): the link only brought the
+ * window forward, on whatever screen it was, and the person was left to find
+ * the request among any others. Said to the window as the notification state
+ * is, beside its preferences, which it reads as it opens and whenever it is
+ * brought forward. The preload bridge's shape stays frozen, as the design
+ * holds it (security.test.ts): no listener is added for this.
+ */
+let linked: { request: string; count: number } | undefined;
 const openLink = (link: string): void => {
   const request = requestOfLink(link);
   debug("app.link", { request: request ?? "ignored" });
   if (request === undefined) return;
+  linked = { request, count: (linked?.count ?? 0) + 1 };
   if (app.isReady()) showMainWindow();
-  else linkWaiting = true;
 };
 app.on("open-url", (event, link) => {
   event.preventDefault();
@@ -869,9 +879,9 @@ void app.whenReady().then(() => {
   }
 
   createWindow();
-  const linked = linkInArguments(process.argv);
-  if (linked !== undefined) openLink(linked);
-  else if (linkWaiting) debug("app.link", { opened: "at start" });
+  const linkedAtStart = linkInArguments(process.argv);
+  if (linkedAtStart !== undefined) openLink(linkedAtStart);
+  else if (linked !== undefined) debug("app.link", { opened: "at start" });
 
   const project = process.env["YAM_APP_SMOKE"];
   if (project !== undefined && project !== "") {

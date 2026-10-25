@@ -127,6 +127,12 @@ export interface ShellProps {
    * two rendered outside this component — lives under it.
    */
   readonly theme?: ThemeControl;
+  /**
+   * The request an approval link named (PA-18; CA-D08; W4-63), and how many
+   * links have been opened: each one goes to Access with its request chosen.
+   * The link names a request and nothing else; it never answers one.
+   */
+  readonly linked?: { readonly request: string; readonly count: number };
 }
 
 type Showing = ScreenId;
@@ -161,6 +167,18 @@ export function Shell(props: ShellProps): React.JSX.Element {
   // "connect to something", not a project's flows.
   const [showing, setShowing] = useState<Showing>("session");
   const [chosen, setParams] = useState<ScreenParams>({});
+  /*
+   * An approval link opened (W4-63): Access, with the request it names chosen.
+   * The link only brought the window forward, on whatever screen it was, and
+   * left the person to find the request among any others.
+   */
+  const linkedCount = props.linked?.count;
+  const linkedRequest = props.linked?.request;
+  useEffect(() => {
+    if (linkedRequest === undefined) return;
+    setParams({ selected: linkedRequest });
+    setShowing("access");
+  }, [linkedCount, linkedRequest]);
   /*
    * The preview on unless a person turned it off (owner's UAT, 2026-10-18): Do
    * connects without a window, so the picture is how a person sees what they

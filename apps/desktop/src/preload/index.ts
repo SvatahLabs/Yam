@@ -34,6 +34,13 @@ export interface Preferences {
   /** Whether a request's notification reaches the person (W2-36). Read-only: the main process's to say. */
   readonly notifications?: "on" | "off" | "unknown";
   readonly notificationReason?: string;
+  /**
+   * The request the last approval link opened named, and how many links have
+   * been opened (PA-18; CA-D08; W4-63). Read-only, as the notification state
+   * is: the main process's to say. A window that reads a count it has not seen
+   * shows that request on Access.
+   */
+  readonly linked?: { readonly request: string; readonly count: number };
 }
 
 export interface AppBridge {

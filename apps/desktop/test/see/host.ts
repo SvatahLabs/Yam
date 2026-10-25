@@ -230,6 +230,12 @@ export function bridgeScript(): string {
         (error) => { asking -= 1; throw error; },
       );
     };
+    /*
+     * An approval link opened (W4-63), as the main process does it: the request
+     * beside the preferences, read-only, and the window brought forward.
+     */
+    let links = 0;
+    Object.defineProperty(window, "__openLink", { value: (request) => { links += 1; prefs.linked = { request, count: links }; window.dispatchEvent(new Event("focus")); } });
     Object.defineProperty(window, "yam", {
       value: {
         openProject: async (directory) => { calls.push(["openProject", directory]); return info; },

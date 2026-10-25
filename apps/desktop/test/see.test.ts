@@ -76,6 +76,7 @@ const WAVE_4: ReadonlyArray<{ what: string; state: string; shows: string }> = [
   { what: "the whole screen on Session, held by a terminal (macOS)", state: "session-macos-not-yam", shows: "#surfaces-other-ways" },
   { what: "the chip paused, in the small window", state: "small-macos-paused", shows: '#access-chip[data-chip="paused"]' },
   { what: "the chip held, in the small window", state: "small-macos-held", shows: '#access-chip[data-chip="held"]' },
+  { what: "an approval link opened: the request it names, on Access (W4-63)", state: "access-linked-request", shows: '#inspector-request-body:has-text("127.0.0.1:4173/checkout")' },
 ];
 
 describe("the pass draws what wave 4 added (W4-39)", () => {

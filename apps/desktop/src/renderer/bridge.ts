@@ -23,6 +23,8 @@ export interface Preferences {
   readonly notifications?: "on" | "off" | "unknown";
   /** What the system said when a notification failed, word for word, for Details. */
   readonly notificationReason?: string;
+  /** The request the last approval link named, and how many have been opened (W4-63). Read-only: the main process's to say. */
+  readonly linked?: { readonly request: string; readonly count: number };
 }
 
 export interface AppBridge {

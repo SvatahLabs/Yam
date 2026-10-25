@@ -21,7 +21,7 @@
  * checked by the desktop suite's snapshot case and by
  * `apps/desktop/test/shell.spec.ts`.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { bridge, type ServiceInfo } from "./bridge.js";
 import { ServiceClient } from "./client.js";
 import { SmallWindow } from "./SmallWindow.js";
@@ -60,6 +60,17 @@ export function App(): React.JSX.Element {
   const [info, setInfo] = useState<ServiceInfo | null>(null);
   const [error, setError] = useState<string | undefined>(undefined);
   const [log, setLog] = useState<readonly string[]>([]);
+  /*
+   * The request an approval link named, when one is opened (W4-63): held here,
+   * where the window reads it from its first moment, for Access to show once a
+   * project is open. The main process says it beside the preferences, as it
+   * says whether notifications reach the person; the window reads them as it
+   * opens and whenever the link brings it forward, and again a moment later,
+   * should it come forward before the link is read. Each link counts, so the
+   * same link opened twice goes there twice.
+   */
+  const [linked, setLinked] = useState<{ readonly request: string; readonly count: number } | undefined>(undefined);
+  const linkSeen = useRef(0);
 
   useEffect(() => {
     void bridge()
@@ -83,7 +94,30 @@ export function App(): React.JSX.Element {
       }
       setError(event.error ?? "The project could not be opened.");
     });
+    let live = true;
+    const readLink = (): void => {
+      void bridge()
+        .preferences()
+        .then((preferences) => {
+          const link = preferences.linked;
+          if (!live || link === undefined || link.count <= linkSeen.current) return;
+          linkSeen.current = link.count;
+          setLinked(link);
+        })
+        .catch(() => undefined);
+    };
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const onFocus = (): void => {
+      readLink();
+      clearTimeout(again);
+      again = setTimeout(readLink, 500);
+    };
+    readLink();
+    window.addEventListener("focus", onFocus);
     return () => {
+      live = false;
+      clearTimeout(again);
+      window.removeEventListener("focus", onFocus);
       offLog();
       offOpened();
     };
@@ -146,6 +180,7 @@ export function App(): React.JSX.Element {
       projectless={info.projectless === true}
       serviceUrl={info.url}
       onOpenProject={open}
+      {...(linked === undefined ? {} : { linked })}
     />
   );
 }
