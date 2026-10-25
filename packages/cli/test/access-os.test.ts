@@ -70,8 +70,8 @@ const shape = (row: AccessOsRow) => [row.permission, row.state, row.holder?.prog
 describe("yam access os is the doctor's answer (PA-12, CA-U06)", () => {
   it.runIf(posix)("names the same permissions, states and holders as yam surface doctor", () => {
     const broker = (JSON.parse(asPerson("os", "--json").out) as { rows: AccessOsRow[] }).rows;
-    // On Linux the broker's rows are AT-SPI's and the whole screen's (CA-K04): the doctor's lines for both.
-    const checks = [ADAPTER, ...(process.platform === "linux" ? ["display"] : [])].flatMap((adapter) => {
+    // The broker's rows are the desktop adapter's and the whole screen's, on Linux (CA-K04) and on macOS (W4-142): the doctor's lines for both.
+    const checks = [ADAPTER, ...(process.platform === "linux" || process.platform === "darwin" ? ["display"] : [])].flatMap((adapter) => {
       const doctor = spawnSync(process.execPath, [CLI, "surface", "doctor", "--adapter", adapter, "--json"], { encoding: "utf8", timeout: 60_000 });
       return (JSON.parse(doctor.stdout) as { checks: SurfaceCheck[] }).checks.filter((one) => adapter === ADAPTER || one.adapter === adapter);
     });
