@@ -1660,6 +1660,22 @@ function heldWhy() {
   return null;
 }
 
+// The buttons let go of for a helper that was gone, as this one starts: those of the notes it let go of itself (W4-49),
+// and those a replacement its owner started let go of, whose note it removed, as the owner says (W4-115).
+function buttonsLetGoBefore(left, told) {
+  var buttons = [];
+  left.forEach(function (one) {
+    (one.names || []).forEach(function (name) {
+      var b = /^button (\d+)$/.exec(name);
+      if (b && buttons.indexOf(Number(b[1])) < 0) buttons.push(Number(b[1]));
+    });
+  });
+  (Array.isArray(told) ? told : []).forEach(function (b) {
+    if (typeof b === 'number' && buttons.indexOf(b) < 0) buttons.push(b);
+  });
+  return buttons;
+}
+
 function main() {
   // A replacement started only to let go of what a hung or dead helper held (design §8).
   if (CONFIG.releaseOnly) {
@@ -1673,12 +1689,7 @@ function main() {
   }
   RECORD = register();
   PRESSED_LEFT = releaseNoted();
-  PRESSED_LEFT.forEach(function (one) {
-    (one.names || []).forEach(function (name) {
-      var b = /^button (\d+)$/.exec(name);
-      if (b && LET_GO_AT_START.indexOf(Number(b[1])) < 0) LET_GO_AT_START.push(Number(b[1]));
-    });
-  });
+  LET_GO_AT_START = buttonsLetGoBefore(PRESSED_LEFT, CONFIG.letGoBefore);
   listen();
   say(hello());
   for (;;) {

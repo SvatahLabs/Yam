@@ -282,6 +282,70 @@ print(json.dumps({"zombie": still_running(7, "12345"), "running": still_running(
   });
 });
 
+/*
+ * W4-49 and W4-115. A button down until a helper stopped answering is let go
+ * of where it went down, and the agent's next up of it is told so, never "not
+ * down": whether the next helper let go of it from a note as it started, or a
+ * replacement its owner started let go of it and removed the note, and the
+ * owner says so as the next helper starts (`letGoBefore`). A button pressed
+ * again here and let go of is this helper's own, "not down".
+ */
+const REFUSED = between("class Refused(Exception):", "WHY = {");
+const PLAIN = between("def plain(value):", "def char_keysym(ch):");
+const FAKE_BUTTON = between("def fake_button(button, down):", "def release_all(keep=()):");
+const RUN_EVENT_UP = between("def run_event(index, event, guard, delay_ms):", '    if kind in ("click", "down", "up", "scroll"):') + "    return ok\n";
+const START = between("PRESSED_LEFT = release_noted() if have_xtest else []", "def finish(code=0):");
+
+/** The helper started on `state` with `config`, after `before`, answering an up of the left button. */
+function upAfterStart(state: string, config: Record<string, unknown>, before = ""): Record<string, unknown> {
+  return scenario([RELEASE_NOTED, REFUSED, PLAIN, FAKE_BUTTON, String.raw`
+display_name = ":99"
+still_running = lambda pid, start: False
+have_xtest = True
+BUTTONS = {"left": 1, "middle": 2, "right": 3}
+PRESSED_BUTTONS = []
+DRAGS = []
+LAST_BUTTON = [0]
+def note_pressed():
+    pass
+def settle_pointer():
+    pass
+`, RUN_EVENT_UP, START], String.raw`
+${before}
+try:
+    run_event(0, {"type": "up", "button": "left"}, {}, 0)
+    print(json.dumps({"sent": SENT}))
+except Refused as e:
+    print(json.dumps({"code": e.code, "reason": e.reason, "sent": SENT}))
+`, { state, ...config });
+}
+
+describe.skipIf(python === undefined)("an up of a button let go of for the helper before says what became of it (W4-49; W4-115)", () => {
+  const LET_GO = /^The "left" mouse button stayed down after Yam's screen helper stopped answering, and was let go of where it went down when a new helper started, so nothing was dropped\. Nothing was sent\.$/;
+
+  it("let go of by this helper as it started, from the gone helper's note", () => {
+    const state = scratch("w449");
+    mkdirSync(join(state, "x11-pressed"), { recursive: true });
+    writeFileSync(join(state, "x11-pressed", "900001.json"), JSON.stringify({ pid: 900001, start: "1", display: ":99", keys: [], buttons: [1], drags: [{ button: 1, origin: [10, 20] }], names: ["button 1"] }));
+    const said = upAfterStart(state, {});
+    expect(said["code"]).toBe("NOT_HELD");
+    expect(said["reason"]).toMatch(LET_GO);
+  });
+
+  it("let go of by a replacement its owner started, which removed the note: the owner says so as this helper starts", () => {
+    const said = upAfterStart(scratch("w4115"), { letGoBefore: [1] });
+    expect(said["code"]).toBe("NOT_HELD");
+    expect(said["reason"]).toMatch(LET_GO);
+    expect(said["sent"], "an up refused sends nothing").toEqual([]);
+  });
+
+  it("pressed again here and let go of: this helper's own, not down", () => {
+    const said = upAfterStart(scratch("w4115again"), { letGoBefore: [1] }, "fake_button(1, True)\nfake_button(1, False)\nSENT[:] = []");
+    expect(said["code"]).toBe("NOT_HELD");
+    expect(said["reason"]).toMatch(/^The "left" mouse button is not down, so there was nothing to let go of\./);
+  });
+});
+
 /** A fake helper that answers hello with the configuration it was started with, and a batch with whether it was the person's. */
 const FAKE = String.raw`
 const config = JSON.parse(process.argv[5] ?? "{}");

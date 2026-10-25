@@ -168,6 +168,8 @@ export class MacDriver implements DisplayDriver {
   private queue: Promise<unknown> = Promise.resolve();
   private lettingGo: Promise<unknown> | undefined;
   readonly releasedForTheDead: Array<{ keys: number[]; buttons: number[]; at: number }> = [];
+  /** The buttons a replacement let go of and whose note it removed, for the next helper to say so of an up of one (W4-115). */
+  private letGoBefore: number[] = [];
   private holding: Held | undefined;
   /** Who hears of a person's hand (CC-16), asked again of a helper started after the first. */
   private onPhysical: ((input: PhysicalInput) => void) | undefined;
@@ -235,6 +237,7 @@ export class MacDriver implements DisplayDriver {
           done(false);
         } else {
           this.releasedForTheDead.push({ keys, buttons, at: Date.now() });
+          this.letGoBefore.push(...buttons.filter((button) => !this.letGoBefore.includes(button)));
           done(true);
         }
       });
@@ -268,6 +271,7 @@ export class MacDriver implements DisplayDriver {
         ...(this.options.principal === undefined ? {} : { principal: this.options.principal }),
         ...(this.options.principals === undefined ? {} : { principals: this.options.principals }),
         ...(this.options.lingerMs === undefined ? {} : { lingerMs: this.options.lingerMs }),
+        ...(this.letGoBefore.length === 0 ? {} : { letGoBefore: this.letGoBefore }),
       };
       const child = this.spawnHelper(config, "pipe") as ChildProcessWithoutNullStreams;
       const helper = new Helper(child, this.options.watchdogMs ?? MACOS_WATCHDOG_MS, (gone) => {
@@ -292,6 +296,7 @@ export class MacDriver implements DisplayDriver {
         throw new HelperGone(hello.message ?? "The screen helper could not start.");
       }
       this.helper = helper;
+      this.letGoBefore = []; // told once: an up of one is this helper's to answer now
       // A helper started after the first watches as the one before it did.
       if (this.watchAsked) helper.send({ op: "watchPhysical" }).catch(() => undefined);
       return helper;

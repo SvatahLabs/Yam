@@ -3220,8 +3220,11 @@ RECORD = register()
 LEFT_BEHIND = restore_left_behind()
 # What a helper that died with its owner left down on this display (W3A-30): let go of before anything else.
 PRESSED_LEFT = release_noted() if have_xtest else []
-# The buttons among them, until each is pressed again here or an up of it is told what became of it (W4-49).
+# The buttons among them, until each is pressed again here or an up of it is told what became of it (W4-49), and those
+# a replacement its owner started let go of for the helper before this one, whose note it removed, as the owner says
+# (W4-115).
 LET_GO_AT_START = set(int(b) for one in PRESSED_LEFT for b in (one.get("buttons") or []) if isinstance(b, int))
+LET_GO_AT_START.update(b for b in (CONFIG.get("letGoBefore") or []) if isinstance(b, int) and not isinstance(b, bool))
 
 def finish(code=0):
     let_go_of_drag()  # a button held across calls after a move: let go of at its origin, not dropped (CA-K11)

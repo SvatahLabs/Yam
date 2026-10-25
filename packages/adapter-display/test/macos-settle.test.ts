@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { MACOS_HELPER } from "../src/drivers/macos-helper.js";
 
 type Posted = { type?: number; flags?: number };
-type HelperFns = { fakeKey: (pid: number, kc: number, down: boolean) => void; fakeButton: (button: number, down: boolean, x: number, y: number) => void; releaseAll: (keep?: number[]) => void; keyName: (kc: number) => string; runEvent: (index: number, event: Record<string, unknown>, guard: unknown, delayMs: number) => unknown; letGoAtStart: (buttons: number[]) => void };
+type HelperFns = { fakeKey: (pid: number, kc: number, down: boolean) => void; fakeButton: (button: number, down: boolean, x: number, y: number) => void; releaseAll: (keep?: number[]) => void; keyName: (kc: number) => string; runEvent: (index: number, event: Record<string, unknown>, guard: unknown, delayMs: number) => unknown; letGoAtStart: (buttons: number[]) => void; buttonsLetGoBefore: (left: unknown[], told: unknown) => number[] };
 
 function helperRecording(): { helper: HelperFns; posted: Posted[] } {
   const posted: Posted[] = [];
@@ -37,7 +37,7 @@ function helperRecording(): { helper: HelperFns; posted: Posted[] } {
   };
   const bridge = new Proxy(function () {}, { get: (_target, key) => calls[key as string] ?? inert, apply: () => inert });
   const objc = { import() {}, bindFunction() {}, registerSubclass() {}, deepUnwrap: () => [], unwrap: () => undefined, castRefToObject: () => inert };
-  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { fakeKey: fakeKey, fakeButton: fakeButton, releaseAll: releaseAll, keyName: keyName, runEvent: runEvent, letGoAtStart: function (b) { LET_GO_AT_START = b; } };`) as (bridge: unknown, objc: unknown, ref: () => unknown[]) => HelperFns;
+  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { fakeKey: fakeKey, fakeButton: fakeButton, releaseAll: releaseAll, keyName: keyName, runEvent: runEvent, letGoAtStart: function (b) { LET_GO_AT_START = b; }, buttonsLetGoBefore: typeof buttonsLetGoBefore === 'function' ? buttonsLetGoBefore : undefined };`) as (bridge: unknown, objc: unknown, ref: () => unknown[]) => HelperFns;
   return { helper: make(bridge, objc, () => []), posted };
 }
 
@@ -117,6 +117,38 @@ describe("an up of a button the next helper let go of says so (W4-49)", () => {
     expect(first.reason).toMatch(/stayed down after Yam's screen helper stopped answering, and was let go of where it went down/);
     expect(first.reason).not.toMatch(/is not down/);
     expect(refused().reason).toMatch(/is not down, so there was nothing to let go of/);
+    expect(posted).toEqual([]);
+  });
+});
+
+/*
+ * W4-115. When the owner's replacement let go of a button a silent helper
+ * held, it removed that helper's note, and the next helper, finding no note,
+ * answered the agent's up of it "is not down, so there was nothing to let go
+ * of". The owner says which buttons were let go of for the helper before as
+ * the next one starts, and the helper counts them with the notes it let go of
+ * itself.
+ */
+describe("an up of a button the owner's replacement let go of says so (W4-115)", () => {
+  it("counts the buttons the owner says were let go of with those of the notes it let go of, once each", () => {
+    const { helper } = helperRecording();
+    expect(typeof helper.buttonsLetGoBefore, "the helper has no way to count what its owner says was let go of").toBe("function");
+    expect(helper.buttonsLetGoBefore([{ names: ["Shift_L", "button 1"] }, { names: ["button 1", "button 3"] }], [3, 2, "left", null])).toEqual([1, 3, 2]);
+    expect(helper.buttonsLetGoBefore([], undefined)).toEqual([]);
+  });
+
+  it("is refused NOT_HELD with what became of it, and sends nothing", () => {
+    const { helper, posted } = helperRecording();
+    expect(typeof helper.buttonsLetGoBefore, "the helper has no way to count what its owner says was let go of").toBe("function");
+    helper.letGoAtStart(helper.buttonsLetGoBefore([], [1]));
+    let refused: { code?: string; reason?: string } = {};
+    try {
+      helper.runEvent(0, { type: "up", button: "left" }, {}, 0);
+    } catch (error) {
+      refused = error as { code?: string; reason?: string };
+    }
+    expect(refused.code).toBe("NOT_HELD");
+    expect(refused.reason).toMatch(/stayed down after Yam's screen helper stopped answering, and was let go of where it went down/);
     expect(posted).toEqual([]);
   });
 });

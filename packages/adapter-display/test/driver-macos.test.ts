@@ -32,6 +32,7 @@ const state = config.state ?? (config.note ? path.dirname(path.dirname(config.no
 const log = (one) => state && fs.appendFileSync(path.join(state, "fake-helper.log"), JSON.stringify(one) + "\n");
 const say = (one) => process.stdout.write(JSON.stringify(one) + "\n");
 if (config.releaseOnly) { log({ releaseOnly: config.releaseOnly }); process.exit(0); }
+if (config.letGoBefore) log({ letGoBefore: config.letGoBefore }); // W4-115
 const yam = mode.includes("yam");
 say({ hello: true, ok: true, pid: process.pid, start: "1.000000", accessibility: !mode.includes("no-ax"), postEvent: true,
   screenRecording: true, inputMonitoring: !mode.includes("no-im"), secureInput: mode.includes("secure"),
@@ -53,6 +54,11 @@ process.stdin.on("data", (chunk) => {
       say({ e: 0 });
       say({ p: "k56", n: "Shift_L" });
       continue; // and says nothing more
+    }
+    if (request.op === "run" && mode.includes("silent-after-button")) {
+      say({ e: 0 });
+      say({ p: "b1", n: "button 1" });
+      continue; // and says nothing more, the left button down
     }
     if (quiet) continue; // silent-after-hold: says nothing once a batch has left Shift down
     if (request.op === "run" && mode.includes("silent-after-hold")) {
@@ -223,6 +229,30 @@ describe.skipIf(process.platform === "win32")("the macOS driver's owner, against
       const release = helper.log().find((one) => one["releaseOnly"] !== undefined)?.["releaseOnly"] as Record<string, unknown> | undefined;
       expect(release).toEqual({ keys: [56], keyPids: { "56": 4242 }, buttons: [], drags: [] });
       expect(driver.releasedForTheDead).toHaveLength(1);
+    } finally {
+      await driver.close();
+    }
+  }, 15_000);
+
+  /*
+   * W4-115. A replacement that let go of the button a silent helper held also
+   * removed that helper's note, so the next helper found nothing let go of as
+   * it started, and the agent's up of that button was told it "is not down,
+   * so there was nothing to let go of". The next helper is told which buttons
+   * were let go of for the one before it, once.
+   */
+  it("tells the next helper which buttons a replacement let go of for the helper before it, once (W4-115)", async () => {
+    const helper = fake();
+    const driver = new MacDriver({ osascript: helper.osascript, script: "silent-after-button", stateDir: helper.state, watchdogMs: 300 });
+    try {
+      await driver.start();
+      const outcomes = await driver.run({ events: [{ type: "down", button: "left" }, { type: "wait", durationMs: 10_000 }], guard: { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {} } });
+      expect(outcomes[0]).toMatchObject({ status: "failed", code: "DRIVER_FAILED" });
+      expect(driver.releasedForTheDead.map((one) => one.buttons)).toEqual([[1]]);
+      await driver.start();
+      await driver.close();
+      await driver.start();
+      expect(helper.log().filter((one) => one["letGoBefore"] !== undefined)).toEqual([{ letGoBefore: [1] }]);
     } finally {
       await driver.close();
     }

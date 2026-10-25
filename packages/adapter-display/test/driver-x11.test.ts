@@ -31,6 +31,11 @@ import { X11Driver } from "../src/drivers/x11.js";
  *
  * - `silent-after-hold`: a batch says it pressed Shift and is answered, Shift
  *   left down; every request after it is met with nothing.
+ * - `silent-button`: as `silent`, with the left button (1) pressed in place of
+ *   Shift.
+ *
+ * Its start is logged with the buttons its owner says were let go of for the
+ * helper before it, if any (W4-115).
  *
  * Started with `releaseOnly`, as a replacement is, it notes what it was given
  * and ends — in a mode ending `-unreleased`, failing, as a replacement that
@@ -46,7 +51,7 @@ if (config.releaseOnly) {
   log({ releaseOnly: config.releaseOnly });
   process.exit(mode.endsWith("-unreleased") ? 1 : 0);
 }
-log({ started: process.pid, display: config.display ?? null });
+log({ started: process.pid, display: config.display ?? null, ...(config.letGoBefore ? { letGoBefore: config.letGoBefore } : {}) });
 const say = (line) => process.stdout.write(JSON.stringify(line) + "\n");
 let carried;
 let quiet = false;
@@ -77,6 +82,7 @@ function handle(request) {
   if (request.op !== "run") return say({ id: request.id, ok: true });
   say({ e: 0 });
   if (mode === "silent" || mode === "silent-unreleased") return say({ p: "k50" });
+  if (mode === "silent-button") return say({ p: "b1", n: "button 1" });
   if (mode.startsWith("silent-after-hold")) {
     say({ p: "k50" });
     quiet = true;
@@ -227,6 +233,32 @@ describe.skipIf(process.platform === "win32")("the X11 driver's owner, against a
       expect(answer).toMatch(/said nothing for 300 ms and was ended\./);
       expect(answer).toMatch(said);
       expect(stillHeld).toHaveLength(told);
+    } finally {
+      await driver.close();
+    }
+  }, 30_000);
+
+  /*
+   * W4-115. A replacement that let go of the button a silent helper held also
+   * removed that helper's note of it, so the next helper found nothing let go
+   * of as it started, and the agent's up of that button was told it "is not
+   * down, so there was nothing to let go of" (W4-49's words for a button
+   * nobody pressed). The next helper is told which buttons were let go of for
+   * the one before it, once.
+   */
+  it("tells the next helper which buttons a replacement let go of for the helper before it, once (W4-115)", async () => {
+    const helper = fake();
+    const driver = new X11Driver({ display: ":99", python: [helper.python], script: "silent-button", stateDir: helper.state, watchdogMs: 300 });
+    try {
+      await driver.start();
+      const outcomes = await driver.run({ events: [{ type: "down", button: "left" }, { type: "wait", durationMs: 10_000 }], guard: GUARD });
+      expect(outcomes[0]).toMatchObject({ status: "failed", code: "DRIVER_FAILED" });
+      expect(driver.releasedForTheDead.map((one) => one.buttons)).toEqual([[1]]);
+      await driver.start();
+      await driver.close();
+      await driver.start();
+      const starts = helper.log().filter((one) => one["started"] !== undefined);
+      expect(starts.map((one) => one["letGoBefore"] ?? null)).toEqual([null, [1], null]);
     } finally {
       await driver.close();
     }

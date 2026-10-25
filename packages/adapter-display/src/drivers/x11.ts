@@ -140,6 +140,8 @@ export class X11Driver implements DisplayDriver {
   private lettingGo: Promise<unknown> | undefined;
   /** What each replacement let go of, for a test to read. */
   readonly releasedForTheDead: Array<{ keys: number[]; buttons: number[]; at: number }> = [];
+  /** The buttons a replacement let go of and whose note it removed, for the next helper to say so of an up of one (W4-115). */
+  private letGoBefore: number[] = [];
   /** What the last batch left down for the next call, as the helper said (CA-K11). */
   private holding: Held | undefined;
 
@@ -178,6 +180,7 @@ export class X11Driver implements DisplayDriver {
           done(false);
         } else {
           this.releasedForTheDead.push({ keys, buttons, at: Date.now() });
+          this.letGoBefore.push(...buttons.filter((button) => !this.letGoBefore.includes(button)));
           done(true);
         }
       });
@@ -245,6 +248,7 @@ export class X11Driver implements DisplayDriver {
         ...(this.options.principals === undefined ? {} : { principals: this.options.principals }),
         ...(this.options.registry === undefined ? {} : { registry: this.options.registry }),
         ...(this.options.lingerMs === undefined ? {} : { lingerMs: this.options.lingerMs }),
+        ...(this.letGoBefore.length === 0 ? {} : { letGoBefore: this.letGoBefore }),
       };
       const child = spawn(python, ["-I", "-c", helperProgram(this.options.script ?? X11_HELPER), JSON.stringify(config)], {
         env: helperEnvironment(this.display, this.options.testPhysical === true),
@@ -273,6 +277,7 @@ export class X11Driver implements DisplayDriver {
         throw new HelperGone(hello.message ?? "The display helper could not start.");
       }
       this.helper = helper;
+      this.letGoBefore = []; // told once: an up of one is this helper's to answer now
       return helper;
     })();
     const started = this.starting;
