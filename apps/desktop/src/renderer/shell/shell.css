@@ -1684,6 +1684,17 @@ body {
   white-space: nowrap;
 }
 
+/*
+ * The headers of this computer's permissions, each on one line (W4-59): the
+ * column of whom a permission is given to narrows to its longest cell, "Yam",
+ * and its header was drawn "Given / to" a word to a line at 1280 and 1440.
+ * Each header is two words at most, and the table scrolls inside its own box
+ * before it cuts one (CA-X02).
+ */
+#access-os th {
+  white-space: nowrap;
+}
+
 /* What to do, and the offer that does it, in a row of this computer's permissions (W4-56): the button under the words. */
 .sv-os-fix-offer {
   display: flex;
