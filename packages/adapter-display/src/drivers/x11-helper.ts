@@ -1235,7 +1235,8 @@ def judge(windows, owners, matcher, rule, typed=None, carrying=None, sensitive=N
         if why is not None:
             if carrying is not None:
                 raise Refused(WHY[why][0], HELD_FOR[why] % carrying)
-            reason = WHY[why][1] if typed is None else WHY[why][1] + " Typed %d characters first." % typed
+            # With nothing typed yet, nothing is said of characters typed (W4-139, as W4-121 on macOS).
+            reason = WHY[why][1] + " Typed %d characters first." % typed if typed else WHY[why][1]
             raise Refused(WHY[why][0], reason, **extra)
 
 def check_pointer(x, y, guard, expect, past=None):
@@ -1311,7 +1312,7 @@ def check_keys(guard, typed=None, at=None, carrying=None):
                       else "Yam cannot tell which window has the keyboard, so it pressed nothing for that %s. Nothing was sent.") % carrying
             raise Refused("OUT_OF_SCOPE" if target is None else "UNATTRIBUTABLE", reason)
         reason = "No application window has the keyboard." if target is None else "Yam cannot tell which window has the keyboard."
-        if typed is not None:
+        if typed:
             reason += " Typed %d characters first." % typed
         raise Refused("OUT_OF_SCOPE" if target is None else "UNATTRIBUTABLE", reason, **extra)
     windows, receiver = target
@@ -1427,7 +1428,7 @@ def check_claimed_keys(codes, at=None, carrying=None, typed=None):
                 reason = "Another program has claimed %s for itself, so it would take that key of the %s and the application would not. Nothing was sent." % (what, carrying)
             else:
                 reason = "Another program has claimed %s for itself, so it would get that key and the application would not. Nothing was sent." % what
-                if typed is not None:
+                if typed:
                     reason = reason[: -len("Nothing was sent.")] + "Typed %d characters first." % typed
             raise Refused("HELD_BY_ANOTHER_PROGRAM", reason, **extra)
         state |= mod_bit(kc)
