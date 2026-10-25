@@ -437,6 +437,17 @@ describe("a refusal names the application it refused, or says it is one the agen
     expect(message(decide(AGENT, check("input.keyboard", "xterm"), ctx()))).toBe("This needs a person's permission: type and press keys in a window you may not use.");
   });
 
+  /*
+   * And on macOS by its bundle identifier or its executable: the refusal said
+   * "type and press keys in dev.warp.warp-stable." (the wave 4 verification's
+   * revert round of W4-20, by the same miss as W4-40's).
+   */
+  it("says the same of a macOS terminal or program that runs code known only by its bundle identifier or executable", () => {
+    const names = ["dev.warp.warp-stable", "bundle:org.alacritty", "com.microsoft.vscode", "code - insiders", "com.todesktop.230313mzl4w4u92", "com.jetbrains.pycharm", "com.apple.scripteditor2", "exe:/Applications/Warp.app/Contents/MacOS/warp"];
+    const said = names.map((name) => [name, message(decide(AGENT, check("input.keyboard", name), ctx()))]);
+    expect(said.filter(([, sentence]) => sentence !== "This needs a person's permission: type and press keys in a window you may not use.")).toEqual([]);
+  });
+
   it("names it when a person refused it, and still hides one in the sensitive set", () => {
     const denied = (target: string, application: Check["application"]) =>
       message(decide(AGENT, check("input.pointer", target, { application, display: "primary" }), ctx([grant("p_agent", "input.pointer", [target], { effect: "deny" })])));

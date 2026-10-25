@@ -681,7 +681,19 @@ function sensitiveCategoryOf(target: string): (typeof SENSITIVE_APPLICATIONS)[nu
    * verification's re-check of W3B-35).
    */
   const cut = (executable: string): string => executable.slice(0, COMM_LENGTH);
-  return LINUX_APPLICATIONS.find((row) => row.category !== undefined && (names.has(row.name.toLowerCase()) || row.executables.some((one) => names.has(one) || names.has(cut(one)))))?.category;
+  const linux = LINUX_APPLICATIONS.find((row) => row.category !== undefined && (names.has(row.name.toLowerCase()) || row.executables.some((one) => names.has(one) || names.has(cut(one)))))?.category;
+  if (linux !== undefined) return linux;
+  /*
+   * And on macOS by what a grant there names an application by: its bundle
+   * identifier or its executable, as `macNamesFor` covers it (CA-D02).
+   * dev.warp.warp-stable is Warp and com.microsoft.vscode is Visual Studio
+   * Code, whose last parts name neither (the wave 4 verification's re-check
+   * of W3B-56). Read here, so the sensitive set and the terminals are known
+   * by the same names: `terminalName` alone knew these, and a parent's `*`
+   * passed on a nested server's grant that named one (its revert round of
+   * W4-40).
+   */
+  return macApplication({ bundle: wanted.replace(/^bundle:/, ""), executable: wanted, name: wanted }).category;
 }
 
 /** Whether an application, by the name it is asked for, is in the sensitive set (design §10.2). */
@@ -714,15 +726,6 @@ export function terminalName(target: string): boolean {
   const category = sensitiveCategoryOf(target);
   if (category === "terminals" || category === "runs code") return true;
   const wanted = target.trim().toLowerCase().replace(/^exe:/, "");
-  /*
-   * And on macOS by what a grant there names an application by — its bundle
-   * identifier or its executable, as `macNamesFor` covers it (CA-D02):
-   * dev.warp.warp-stable is Warp and com.microsoft.vscode is Visual Studio
-   * Code, whose last parts name neither (the wave 4 verification's re-check of
-   * W3B-56).
-   */
-  const mac = macApplication({ bundle: wanted.replace(/^bundle:/, ""), executable: wanted, name: wanted }).category;
-  if (mac === "terminals" || mac === "runs code") return true;
   return runsAnyCode((wanted.split(/[\\/]/).pop() ?? wanted).replace(/\.app$/, ""));
 }
 

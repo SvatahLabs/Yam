@@ -21,9 +21,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { holdView } from "./fixtures/hold-view.js";
-import { linuxApplication } from "@svatah/yam-contract";
+import { LINUX_APPLICATIONS, MACOS_APPLICATIONS, SENSITIVE_APPLICATIONS, linuxApplication } from "@svatah/yam-contract";
 import type { AgentSurface, InputPlan } from "@svatah/yam-surface";
 import { accessBroker, callBroker, capPolicy, createAdapterFactory, generateToken, goodbyeBroker, openAccessEvents, startBroker, type ProcessFacts, type ProcessTable, type RunningBroker } from "../src/index.js";
+import { sensitiveName, terminalName } from "../src/decide.js";
 
 const reached: string[] = [];
 
@@ -311,6 +312,41 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
     const star = { grants: ["input.pointer=*", "input.keyboard=*", "screen.view=*"] };
     const nested = ["input.pointer=x-terminal-emul", "input.keyboard=x-terminal-emulator", "screen.view=x-www-browser", "input.pointer=gnome-www-browser", "input.pointer=gnome-www-brows", "input.pointer=gedit"];
     expect(capPolicy({ grants: nested }, star).grants).toEqual(["input.pointer=gedit"]);
+  });
+
+  /*
+   * And on macOS by every name a grant there may give an application: its
+   * bundle identifier, with `bundle:` or without, and its executable, by name
+   * or by `exe:` and its path (CA-D02). `terminalName` knew them, but
+   * `sensitiveName`, which `capPolicy` and a refusal's words ask, read only
+   * the sensitive examples, the Linux table and a bundle identifier's last
+   * part: dev.warp.warp-stable, org.alacritty, com.microsoft.vscode, Cursor's
+   * com.todesktop.230313mzl4w4u92 and com.jetbrains.* named nothing it knew,
+   * so a parent's `*` handed a nested server's `input.keyboard` on them on
+   * (the wave 4 verification's revert round of W4-40: W3B-35's class on
+   * macOS). Every name either knows is held to both, and to `*`.
+   */
+  it("knows every terminal and program that runs code by each name a grant may give it, as it knows the sensitive set, and a parent's '*' hands none of them on", () => {
+    const named = (row: { readonly name: string; readonly bundles?: readonly string[]; readonly executables: readonly string[] }, home: (executable: string) => string): string[] => [
+      row.name,
+      ...(row.bundles ?? []).flatMap((bundle) => [bundle, `bundle:${bundle}`]),
+      ...row.executables.flatMap((executable) => [executable, `exe:${home(executable)}`]),
+    ];
+    const mac = MACOS_APPLICATIONS.filter((row) => row.category !== undefined).map((row) => ({ category: row.category, names: named(row, (executable) => `/Applications/${row.name}.app/Contents/MacOS/${executable}`) }));
+    const linux = LINUX_APPLICATIONS.filter((row) => row.category !== undefined).map((row) => ({ category: row.category, names: named(row, (executable) => `/usr/bin/${executable}`) }));
+    const examples = SENSITIVE_APPLICATIONS.map((row) => ({ category: row.category, names: [...row.examples] }));
+    const every = [...mac, ...linux, ...examples];
+    const terminals = every.filter((row) => row.category === "terminals" || row.category === "runs code").flatMap((row) => row.names);
+    const sensitive = every.flatMap((row) => row.names);
+    const star = { grants: ["input.pointer=*", "input.keyboard=*", "screen.view=*"] };
+    expect({
+      notTerminals: terminals.filter((name) => !terminalName(name)),
+      notSensitive: sensitive.filter((name) => !sensitiveName(name)),
+      handedOn: capPolicy({ grants: sensitive.flatMap((name) => [`input.keyboard=${name}`, `input.pointer=${name}`]) }, star).grants,
+      appsHandedOn: capPolicy({ allowApps: sensitive }, { allowApps: ["*"] }).allowApps,
+    }).toEqual({ notTerminals: [], notSensitive: [], handedOn: [], appsHandedOn: [] });
+    // What `*` does cover is still handed on.
+    expect(capPolicy({ grants: ["input.keyboard=com.apple.textedit", "input.keyboard=bundle:com.apple.textedit", "input.keyboard=TextEdit"] }, star).grants).toEqual(["input.keyboard=com.apple.textedit", "input.keyboard=bundle:com.apple.textedit", "input.keyboard=TextEdit"]);
   });
 
   it("refuses a nested server's click on a terminal named by the alternative it was started by, under its parent's confirmed '*'", async () => {
