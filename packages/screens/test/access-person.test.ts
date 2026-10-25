@@ -64,6 +64,13 @@ describe("a person's hand wins, on the chip and on Access (CC-16; CA-D04)", () =
     expect(chipOf(opened, AT).kind).not.toBe("paused");
   });
 
+  it("names a program as it is named, and says what to do after why (W4-55)", () => {
+    expect(presenceWords(false, "Yam does not have Input Monitoring. Turn on Yam in System Settings → Privacy & Security → Input Monitoring.")).toBe(
+      "Not detectable here: Yam does not have Input Monitoring. An agent's clicks and keys do not wait for you on it; Stop still stops them. Turn on Yam in System Settings → Privacy & Security → Input Monitoring.",
+    );
+    expect(presenceWords(false, "Terminal does not have Input Monitoring")).toMatch(/^Not detectable here: Terminal does not have Input Monitoring\. /);
+  });
+
   it("takes a person's pause from a view's first event, for a view opened during one", async () => {
     const quiet = await load({ status: { ...FIXTURE.status, holds: [], requests: [] }, agents: FIXTURE.agents, os: FIXTURE.os });
     const first = applyAccessEvent(quiet, { kind: "access.snapshot", requests: [], presence: [{ session: "s_display", detectable: true, pausedUntil: iso(AT + 2_000) }] });

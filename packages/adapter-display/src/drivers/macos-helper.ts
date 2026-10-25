@@ -722,7 +722,7 @@ function watchPhysical() {
   var holder = holderName();
   // The preflight only: asking for the permission would put macOS's prompt in front of the person.
   if (!$.CGPreflightListenEventAccess()) {
-    return { ok: true, watching: false, reason: holder + " does not have Input Monitoring: a person's hand is not detectable here, and does not pause an agent. Turn on " + holder + ' in System Settings \u2192 Privacy & Security \u2192 Input Monitoring.' };
+    return { ok: true, watching: false, reason: holder + ' does not have Input Monitoring. Turn on ' + holder + ' in System Settings \u2192 Privacy & Security \u2192 Input Monitoring.' };
   }
   // A monitor's events come through the application's event queue, which pump() drains: an application of no Dock
   // icon and no menu bar, with no windows, so the monitor sees every event the window server delivers.
@@ -731,7 +731,7 @@ function watchPhysical() {
   PHYSICAL.app.finishLaunching;
   var monitor = $.NSEvent.addGlobalMonitorForEventsMatchingMaskHandler(PHYSICAL_MASK, function (event) { sensed(event); });
   if (!monitor || monitor.isNil()) {
-    return { ok: true, watching: false, reason: 'macOS did not let ' + holder + " watch the keyboard and mouse, so a person's hand is not detectable here, and does not pause an agent." };
+    return { ok: true, watching: false, reason: 'macOS did not let ' + holder + ' watch the keyboard and mouse.' };
   }
   PHYSICAL.monitor = monitor;
   PHYSICAL.watching = true;

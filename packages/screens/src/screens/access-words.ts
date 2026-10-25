@@ -379,13 +379,19 @@ export const PERSON_PAUSED_SENTENCE = `${PERSON_PAUSED}. Agents' clicks and keys
 export const PERSON_WINS = "Your keyboard and mouse win: an agent's clicks and keys wait while you use them.";
 export const PERSON_RESUMED = "Agents may use the screen again: nobody has used the keyboard or mouse for 3 seconds.";
 
-/** A screen session's row on whether a person's input can be told apart (CA-D04): said with why where it cannot. */
+/**
+ * A screen session's row on whether a person's input can be told apart (CA-D04): said with why where it cannot.
+ * A helper's reason is why, then what to do about it ("Yam does not have Input Monitoring. Turn on Yam in …"):
+ * why goes in the sentence, what to do after it.
+ */
 export function presenceWords(detectable: boolean, reason: string): string {
   if (detectable) return PERSON_WINS;
-  const said = reason.trim().replace(/[.\s]+$/, "");
-  // Said inside the sentence: "This screen …" reads "this screen …"; "Xvfb …" and "X11 …" stay as they are.
-  const why = /^[A-Z][a-z]/.test(said) ? `${said.charAt(0).toLowerCase()}${said.slice(1)}` : said;
-  return `Not detectable here: ${why === "" ? "this screen cannot tell your keyboard and mouse from Yam's" : why}. An agent's clicks and keys do not wait for you on it; Stop still stops them.`;
+  const [first = "", ...rest] = reason.trim().split(/(?<=\.)\s+(?=[A-Z])/);
+  const said = first.replace(/[.\s]+$/, "");
+  // Said inside the sentence: "This screen …" reads "this screen …"; a name stays as it is — "Yam …" read "yam …" (W4-55).
+  const why = /^(?:This|The|These|That|There|It|Its|A|An|No|Nothing)\b/.test(said) ? `${said.charAt(0).toLowerCase()}${said.slice(1)}` : said;
+  const then = rest.join(" ").trim().replace(/[.\s]*$/, ".");
+  return `Not detectable here: ${why === "" ? "this screen cannot tell your keyboard and mouse from Yam's" : why}. An agent's clicks and keys do not wait for you on it; Stop still stops them.${rest.length === 0 ? "" : ` ${then}`}`;
 }
 
 /** The whole sentence Access, the cockpit and `yam access watch` say of what may still be held down (design §8). */

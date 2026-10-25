@@ -2,15 +2,15 @@
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 2 connected      │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │
-│ Claude Code    controlling  │┃ ▌Not detectable here: yam does not         ┃│ who answers   you, in Yam               │
-│ cursor         connected    │┃ have Input Monitoring: a person's          ┃│ also shows in Yam's window              │
-│                             │┃ hand is not detectable here, and           ┃│ THIS COMPUTER'S PERMISSIONS             │
-│                             │┃ does not pause an agent. Turn on Yam       ┃│ Accessibility    allowed, for Yam       │
-│                             │┃ in System Settings → Privacy &             ┃│ Automation       allowed, for Yam       │
-│                             │┃ Security → Input Monitoring. An            ┃│ Screen Recording allowed, for Yam       │
-│                             │┃ agent's clicks and keys do not wait        ┃│ Held by Yam      allowed                │
-│                             │┃ for you on it; Stop still stops            ┃│ Input Monitoring not allowed            │
-│                             │┃ them.                                      ┃│ Secure typing    allowed                │
+│ Claude Code    controlling  │┃ ▌Not detectable here: Yam does not         ┃│ who answers   you, in Yam               │
+│ cursor         connected    │┃ have Input Monitoring. An agent's          ┃│ also shows in Yam's window              │
+│                             │┃ clicks and keys do not wait for you        ┃│ THIS COMPUTER'S PERMISSIONS             │
+│                             │┃ on it; Stop still stops them. Turn         ┃│ Accessibility    allowed, for Yam       │
+│                             │┃ on Yam in System Settings → Privacy        ┃│ Automation       allowed, for Yam       │
+│                             │┃ & Security → Input Monitoring.             ┃│ Screen Recording allowed, for Yam       │
+│                             │┃                                            ┃│ Held by Yam      allowed                │
+│                             │┃                                            ┃│ Input Monitoring not allowed            │
+│                             │┃                                            ┃│ Secure typing    allowed                │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │

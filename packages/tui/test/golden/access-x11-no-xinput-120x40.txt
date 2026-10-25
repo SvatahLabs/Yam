@@ -4,11 +4,11 @@
 │ 1 Agents · 2 connected      │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │
 │ Claude Code    controlling  │┃ ▌Not detectable here: the XInput           ┃│ who answers   you, in Yam               │
 │ cursor         connected    │┃ client library (libXi.so.6) is not         ┃│ also shows in Yam's window              │
-│                             │┃ installed, so a person's hand on the       ┃│ THIS COMPUTER'S PERMISSIONS             │
-│                             │┃ keyboard or mouse is not detectable        ┃│ Accessibility    allowed, for Yam       │
-│                             │┃ here. An agent's clicks and keys do        ┃│ Screen Recording not allowed, for Yam   │
-│                             │┃ not wait for you on it; Stop still         ┃│                  Turn on Screen         │
-│                             │┃ stops them.                                ┃│                  Recording for Yam in   │
+│                             │┃ installed. An agent's clicks and           ┃│ THIS COMPUTER'S PERMISSIONS             │
+│                             │┃ keys do not wait for you on it; Stop       ┃│ Accessibility    allowed, for Yam       │
+│                             │┃ still stops them.                          ┃│ Screen Recording not allowed, for Yam   │
+│                             │┃                                            ┃│                  Turn on Screen         │
+│                             │┃                                            ┃│                  Recording for Yam in   │
 │                             │┃                                            ┃│                  System Settings.       │
 │                             │┃                                            ┃│ c Check this computer's permissions     │
 │                             │┃                                            ┃│   again                                 │

@@ -117,7 +117,7 @@ describe("the macOS helper tells a person's hand from Yam's (CA-D04)", () => {
       id: 1,
       ok: true,
       watching: false,
-      reason: "Yam does not have Input Monitoring: a person's hand is not detectable here, and does not pause an agent. Turn on Yam in System Settings → Privacy & Security → Input Monitoring.",
+      reason: "Yam does not have Input Monitoring. Turn on Yam in System Settings → Privacy & Security → Input Monitoring.",
     });
     expect(monitor.added).toBe(0);
   });

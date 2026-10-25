@@ -18,6 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { macReadiness } from "@svatah/yam-adapter-display";
+import { presenceWords } from "@svatah/yam-screens";
 import { batchAsks, batchChecks, batchPreview, previewOf, type JudgedApplication } from "@svatah/yam-surface-control";
 import type { InputPlan } from "@svatah/yam-surface";
 import { accessOsRows, type SurfaceCheck } from "../src/commands/surface-doctor.js";
@@ -58,9 +59,37 @@ async function macRows(hello: Raw, who: typeof YAM): Promise<{ platform: string;
 
 /** What the macOS helper says when it cannot watch a person's hand (macos-helper.ts `watchPhysical`), and X11's (x11-helper.ts). */
 const MAC_NOT_WATCHING = (holder: string): string =>
-  `${holder} does not have Input Monitoring: a person's hand is not detectable here, and does not pause an agent. Turn on ${holder} in System Settings \u2192 Privacy & Security \u2192 Input Monitoring.`;
-const XVFB = "This X server (Xvfb) has no keyboard or pointer of its own, so a person's hand is not detectable here.";
-const NO_XI = "The XInput client library (libXi.so.6) is not installed, so a person's hand on the keyboard or mouse is not detectable here.";
+  `${holder} does not have Input Monitoring. Turn on ${holder} in System Settings \u2192 Privacy & Security \u2192 Input Monitoring.`;
+const XVFB = "This X server (Xvfb) has no keyboard or pointer of its own.";
+const NO_XI = "The XInput client library (libXi.so.6) is not installed.";
+
+/** Each reason the helpers give for not watching a person's hand: macOS's for Yam and for Terminal, and X11's. */
+function helperReasons(): string[] {
+  const mac = readFileSync(join(ROOT, "packages", "adapter-display", "src", "drivers", "macos-helper.ts"), "utf8");
+  const x11 = readFileSync(join(ROOT, "packages", "adapter-display", "src", "drivers", "x11-helper.ts"), "utf8");
+  const macSaid = [...mac.matchAll(/watching: false, reason: ((?:'[^']*'|"[^"]*"|holder|\s*\+\s*)+) \}/g)].map((one) => one[1]!);
+  const pythonString = (literal: string): string => JSON.parse(literal) as string;
+  const suffix = /^NOT_DETECTABLE = ("[^"\n]*")$/m.exec(x11)?.[1];
+  const x11Said = [...x11.matchAll(/(?:return no\(|return False, )("[^"\n]*")( \+ NOT_DETECTABLE)?/g)].map((one) => pythonString(one[1]!) + (one[2] === undefined ? "" : pythonString(suffix!)));
+  expect(macSaid.length).toBeGreaterThan(0);
+  expect(x11Said.length).toBeGreaterThan(0);
+  return [
+    ...macSaid.flatMap((expression) => ["Yam", "Terminal"].map((holder) => new Function("holder", `return ${expression};`)(holder) as string)),
+    ...x11Said,
+  ];
+}
+
+/** The first run of three words said twice in one sentence, if any. */
+function repeated(said: string): string | undefined {
+  const words = said.toLowerCase().match(/[\p{L}\d]+(?:['’][\p{L}]+)?/gu) ?? [];
+  const seen = new Set<string>();
+  for (let at = 0; at + 3 <= words.length; at++) {
+    const run = words.slice(at, at + 3).join(" ");
+    if (seen.has(run)) return run;
+    seen.add(run);
+  }
+  return undefined;
+}
 
 const AT = "2026-09-09T18:44:56.000Z";
 const quiet = (change: Raw = {}): Raw => ({ ...PERSON.status, holds: [], shares: [], recent: [], grants: [], requests: [], views: { app: true, cockpit: 0, watch: 0 }, ...change });
@@ -173,10 +202,25 @@ describe("the see passes' wave 4 states (W4-39)", () => {
   it("say what the helpers say", () => {
     const mac = readFileSync(join(ROOT, "packages", "adapter-display", "src", "drivers", "macos-helper.ts"), "utf8");
     const x11 = readFileSync(join(ROOT, "packages", "adapter-display", "src", "drivers", "x11-helper.ts"), "utf8");
-    expect(mac).toContain(`" does not have Input Monitoring: a person's hand is not detectable here, and does not pause an agent. Turn on " + holder + ' in System Settings \\u2192 Privacy & Security \\u2192 Input Monitoring.'`);
-    expect(x11).toContain(XVFB);
-    expect(x11).toContain(`"The XInput client library (libXi.so.6) is not installed," + NOT_DETECTABLE`);
-    expect(x11).toContain(`NOT_DETECTABLE = " so a person's hand on the keyboard or mouse is not detectable here."`);
+    expect(mac).toContain(`reason: holder + ' does not have Input Monitoring. Turn on ' + holder + ' in System Settings \\u2192 Privacy & Security \\u2192 Input Monitoring.'`);
+    expect(x11).toContain(JSON.stringify(XVFB));
+    expect(x11).toContain(JSON.stringify(NO_XI));
+  });
+
+  /*
+   * Every reason a helper gives for a hand it cannot hear, as Access, the
+   * cockpit and `yam access watch` say it (W4-55): "Not detectable here: yam
+   * does not have Input Monitoring: a person's hand is not detectable here, …"
+   * drew Yam's name in lower case and said the phrase twice, and no rule
+   * checks case or repetition. Read from the helpers' sources, so a reason
+   * added later is held to it too.
+   */
+  it("say once why a person's hand is not detectable, and name Yam as Yam", () => {
+    for (const reason of helperReasons()) {
+      const said = presenceWords(false, reason);
+      expect(said.replace(/`[^`]*`/g, ""), said).not.toMatch(/(?<![\w-])yam(?![\w-])/);
+      expect(repeated(said), said).toBeUndefined();
+    }
   });
 
   it("are what the code says now", async () => {

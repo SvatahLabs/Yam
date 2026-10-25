@@ -4,10 +4,10 @@
 │ 1 Agents · 2 connected       │┃ 2 What agents may do · 0                     ┃
 │ Claude Code     controlling  │┃ ▌Not detectable here: this X server          ┃
 │ cursor          connected    │┃ (Xvfb) has no keyboard or pointer of         ┃
-│                              │┃ its own, so a person's hand is not           ┃
-│                              │┃ detectable here. An agent's clicks           ┃
-│                              │┃ and keys do not wait for you on it;          ┃
-│                              │┃ Stop still stops them.                       ┃
+│                              │┃ its own. An agent's clicks and keys          ┃
+│                              │┃ do not wait for you on it; Stop              ┃
+│                              │┃ still stops them.                            ┃
+│                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃

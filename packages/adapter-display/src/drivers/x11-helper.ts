@@ -1905,7 +1905,6 @@ XI_RAW_KEY_PRESS, XI_RAW_BUTTON_PRESS, XI_RAW_MOTION = 13, 15, 17
 GENERIC_EVENT = 35
 XI_ALL_DEVICES_ID, XI_ALL_MASTER_DEVICES_ID = 0, 1
 XI_MASTER_POINTER, XI_MASTER_KEYBOARD, XI_SLAVE_POINTER, XI_SLAVE_KEYBOARD = 1, 2, 3, 4
-NOT_DETECTABLE = " so a person's hand on the keyboard or mouse is not detectable here."
 PHYSICAL = {"watching": False, "opcode": None, "xtest": set(), "masters": set(), "last": 0.0, "said": 0.0, "seen": False}
 # The injection-free stand-in for a person's hand (CA-D04): Xvfb has no device a person moves, and anything a test
 # injects goes through XTEST, which is exactly what is not a person. So a test shows the pause path by asking for one
@@ -1986,9 +1985,9 @@ def devices_verdict(devices):
     slaves = [name for d, name, use in devices if use in (XI_SLAVE_POINTER, XI_SLAVE_KEYBOARD) and "XTEST" not in name]
     fed = [name for name in slaves if not name.startswith("Xvfb ")]
     if not fed and slaves:
-        return False, "This X server (Xvfb) has no keyboard or pointer of its own, so a person's hand is not detectable here.", xtest, masters
+        return False, "This X server (Xvfb) has no keyboard or pointer of its own.", xtest, masters
     if not fed:
-        return False, "This X server has no keyboard or pointer of its own," + NOT_DETECTABLE, xtest, masters
+        return False, "This X server has no keyboard or pointer of its own.", xtest, masters
     return True, None, xtest, masters
 
 def list_devices():
@@ -2009,14 +2008,14 @@ def watch_physical():
     if PHYSICAL["watching"]:
         return {"ok": True, "watching": True}
     if xi is None:
-        return no("The XInput client library (libXi.so.6) is not installed," + NOT_DETECTABLE)
+        return no("The XInput client library (libXi.so.6) is not installed.")
     opcode, first_event, first_error = c_int(), c_int(), c_int()
     if not x11.XQueryExtension(dpy, b"XInputExtension", byref(opcode), byref(first_event), byref(first_error)):
-        return no("This X server has no XInput extension," + NOT_DETECTABLE)
+        return no("This X server has no XInput extension.")
     major, minor = c_int(2), c_int(2)
     ERRORS.clear()
     if xi.XIQueryVersion(dpy, byref(major), byref(minor)) != 0 or (major.value, minor.value) < (2, 1):
-        return no("This X server's XInput is older than 2.1, which reports a person's input while another program holds the keyboard or mouse," + NOT_DETECTABLE)
+        return no("This X server's XInput is older than 2.1, which reports a person's input while another program holds the keyboard or mouse.")
     watching, reason, xtest, masters = devices_verdict(list_devices())
     if not watching:
         return no(reason)
@@ -2028,7 +2027,7 @@ def watch_physical():
     xi.XISelectEvents(dpy, root, byref(mask), 1)
     x11.XSync(dpy, 0)
     if ERRORS:
-        return no("The X server refused to report raw input to Yam," + NOT_DETECTABLE)
+        return no("The X server refused to report raw input to Yam.")
     PHYSICAL.update(watching=True, opcode=opcode.value, xtest=xtest, masters=masters)
     return {"ok": True, "watching": True}
 

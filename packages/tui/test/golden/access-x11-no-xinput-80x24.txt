@@ -4,11 +4,11 @@
 │ 1 Agents · 2 connected       │┃ 2 What agents may do · 0                     ┃
 │ Claude Code     controlling  │┃ ▌Not detectable here: the XInput             ┃
 │ cursor          connected    │┃ client library (libXi.so.6) is not           ┃
-│                              │┃ installed, so a person's hand on the         ┃
-│                              │┃ keyboard or mouse is not detectable          ┃
-│                              │┃ here. An agent's clicks and keys do          ┃
-│                              │┃ not wait for you on it; Stop still           ┃
-│                              │┃ stops them.                                  ┃
+│                              │┃ installed. An agent's clicks and             ┃
+│                              │┃ keys do not wait for you on it; Stop         ┃
+│                              │┃ still stops them.                            ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃

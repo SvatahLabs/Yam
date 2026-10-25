@@ -4,10 +4,10 @@
 │ 1 Agents · 2 connected      │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │
 │ Claude Code    controlling  │┃ ▌Not detectable here: this X server        ┃│ who answers   you, in Yam               │
 │ cursor         connected    │┃ (Xvfb) has no keyboard or pointer of       ┃│ also shows in Yam's window              │
-│                             │┃ its own, so a person's hand is not         ┃│ THIS COMPUTER'S PERMISSIONS             │
-│                             │┃ detectable here. An agent's clicks         ┃│ Accessibility    allowed, for Yam       │
-│                             │┃ and keys do not wait for you on it;        ┃│ Screen Recording not allowed, for Yam   │
-│                             │┃ Stop still stops them.                     ┃│                  Turn on Screen         │
+│                             │┃ its own. An agent's clicks and keys        ┃│ THIS COMPUTER'S PERMISSIONS             │
+│                             │┃ do not wait for you on it; Stop            ┃│ Accessibility    allowed, for Yam       │
+│                             │┃ still stops them.                          ┃│ Screen Recording not allowed, for Yam   │
+│                             │┃                                            ┃│                  Turn on Screen         │
 │                             │┃                                            ┃│                  Recording for Yam in   │
 │                             │┃                                            ┃│                  System Settings.       │
 │                             │┃                                            ┃│ c Check this computer's permissions     │
