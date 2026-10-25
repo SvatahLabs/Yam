@@ -318,6 +318,42 @@ describe("the macOS driver's windows (CA-D06)", () => {
     }
   });
 
+  /*
+   * W4-138. Since the helper looks a window up in the window server's full
+   * list, it also finds a window its application keeps after it is closed,
+   * off screen with no AX window. A window the driver made full screen and
+   * then closed kept its flag (a sent close counted as a later change), so the
+   * helper read the kept window as full screen, and every look read it back
+   * maximised, which kept the flag for good. A sent close forgets it, before
+   * or after a look read it maximised.
+   */
+  it("forgets a window it made full screen once a close of it has been sent (W4-138)", async () => {
+    const { driver, log } = fake({ changeWindow: { sent: true }, windowStatus: { state: "maximized", focused: false } });
+    try {
+      await driver.changeWindow("42", { action: "maximize" }, GUARD);
+      await driver.windowStatus("42");
+      await driver.changeWindow("42", { action: "close" }, GUARD);
+      await driver.windowStatus("42");
+      await driver.windowStatus("42");
+      await driver.changeWindow("43", { action: "maximize" }, GUARD);
+      await driver.changeWindow("43", { action: "close" }, GUARD);
+      await driver.windowStatus("43");
+      const sent = log().filter((one) => one["op"] === "windowStatus" || one["op"] === "changeWindow").map((one) => [one["op"], one["window"], one["fullScreen"] === true]);
+      expect(sent).toEqual([
+        ["changeWindow", "42", false],
+        ["windowStatus", "42", true],
+        ["changeWindow", "42", true],
+        ["windowStatus", "42", false],
+        ["windowStatus", "42", false],
+        ["changeWindow", "43", false],
+        ["changeWindow", "43", true],
+        ["windowStatus", "43", false],
+      ]);
+    } finally {
+      await driver.close();
+    }
+  });
+
   it("passes on a refusal in the helper's words, with its code", async () => {
     const { driver } = fake({ changeWindow: { sent: false, code: "NOT_TAKEN", reason: "That window has no close button, so Yam cannot close it. Nothing was changed." } });
     try {
@@ -368,7 +404,8 @@ describe("the macOS driver's element at a point (CA-D06)", () => {
  * the test's. It shows the guard sits in the helper, before AX is reached.
  * With windowServer, the window server's list itself is the test's, asked
  * with the option and the window it was asked for, for the helper's own
- * cgWindow to read.
+ * cgWindow to read. Its one display is the guest's, 1280 by 800 at the
+ * origin, unless the test gives its own (W4-138).
  */
 type HelperFns = {
   changeWindow: (request: Record<string, unknown>) => Record<string, unknown>;
@@ -388,7 +425,7 @@ function helperUnderStandIn(trusted = true, windowServer?: (option: number, id: 
   const copyWindowInfo = (option: unknown, id: unknown): unknown => (windowServer ? { listed: windowServer(Number(option), Number(id)) } : inert);
   const bridge = new Proxy({}, { get: (_target, key) => (key === "AXIsProcessTrusted" ? () => trusted : key === "CGWindowListCopyWindowInfo" ? copyWindowInfo : inert) });
   const objc = { import() {}, bindFunction() {}, registerSubclass() {}, deepUnwrap: (value: unknown) => (listed(value) ? value.listed : []), unwrap: () => undefined, castRefToObject: (value: unknown) => (listed(value) ? value : inert) };
-  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { changeWindow: changeWindow, windowStatus: windowStatus, secureInput: secureInput, judge: judge, checkKeys: checkKeys, set: function (o) { if (o.secureInput) secureInput = o.secureInput; if (o.focusPid) focusPid = o.focusPid; if (o.cgWindow) cgWindow = o.cgWindow; identity = o.identity; axWindowOf = o.axWindowOf; if (o.axBool) axBool = o.axBool; if (o.axSet) axSet = o.axSet; if (o.bringForward) bringForward = o.bringForward; if (o.sleepMs) sleepMs = o.sleepMs; } };`) as (
+  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\ndisplays = function () { return [{ id: "primary", bounds: { x: 0, y: 0, width: 1280, height: 800 } }]; };\nreturn { changeWindow: changeWindow, windowStatus: windowStatus, secureInput: secureInput, judge: judge, checkKeys: checkKeys, set: function (o) { if (o.secureInput) secureInput = o.secureInput; if (o.focusPid) focusPid = o.focusPid; if (o.cgWindow) cgWindow = o.cgWindow; identity = o.identity; axWindowOf = o.axWindowOf; if (o.axBool) axBool = o.axBool; if (o.axSet) axSet = o.axSet; if (o.bringForward) bringForward = o.bringForward; if (o.sleepMs) sleepMs = o.sleepMs; if (o.displays) displays = o.displays; } };`) as (
     bridge: unknown,
     objc: unknown,
     ref: () => unknown[],
@@ -627,6 +664,49 @@ describe("the macOS helper's guard on windows (CA-D06)", () => {
     });
     expect(helper.changeWindow({ window: "42", change: { action: "restore" }, guard: { windows: { all: true }, excluded: {} } })).toEqual({ ok: true, sent: true });
     expect(set).toEqual(["AXMinimized"]);
+  });
+
+  /*
+   * W4-138. The full list also has a window its application keeps after it
+   * is closed: off screen, no AX window, its own box (g3d §2). With the
+   * driver's flag it was read as full screen, so a window the driver made
+   * full screen and then closed read maximised for good. A full-screen window
+   * on a Space not showing has its display's whole box; a minimised, hidden
+   * or closed-but-kept one keeps its own. With the flag, an away window is
+   * full screen only at a display's whole box, the second display's
+   * included, and a change to any other brings nothing forward.
+   */
+  const two = [
+    { id: "primary", bounds: { x: 0, y: 0, width: 1280, height: 800 } },
+    { id: "2", bounds: { x: 1280, y: -200, width: 1920, height: 1080 } },
+  ];
+  const kept = (option: number): Array<Record<string, unknown>> =>
+    option === 8
+      ? []
+      : [
+          { kCGWindowOwnerPID: 7, kCGWindowNumber: 42, kCGWindowIsOnscreen: false, kCGWindowBounds: { X: 60, Y: 448, Width: 400, Height: 252 } },
+          { kCGWindowOwnerPID: 7, kCGWindowNumber: 43, kCGWindowIsOnscreen: false, kCGWindowBounds: { X: 1280, Y: -200, Width: 1920, Height: 1080 } },
+          { kCGWindowOwnerPID: 7, kCGWindowNumber: 44, kCGWindowIsOnscreen: false, kCGWindowBounds: { X: 0, Y: 0, Width: 1280, Height: 768 } },
+        ];
+
+  it("reads a window it made full screen as closed once it is away at its own box, and as maximised only at a display's whole box (W4-138)", () => {
+    const helper = helperUnderStandIn(true, kept);
+    helper.set({ identity: notes, axWindowOf: () => null, displays: () => two });
+    expect(helper.windowStatus({ window: "42", fullScreen: true })).toEqual({ ok: true, state: "closed", focused: false });
+    expect(helper.windowStatus({ window: "44", fullScreen: true })).toEqual({ ok: true, state: "closed", focused: false });
+    expect(helper.windowStatus({ window: "43", fullScreen: true })).toMatchObject({ ok: true, state: "maximized", window: { id: "43", bounds: { x: 1280, y: -200, width: 1920, height: 1080 }, visible: false } });
+  });
+
+  it("brings nothing forward for a window it made full screen that is away at its own box (W4-138)", () => {
+    const helper = helperUnderStandIn(true, kept);
+    const forward: number[] = [];
+    helper.set({ identity: notes, axWindowOf: () => null, displays: () => two, bringForward: (pid: number) => void forward.push(pid), sleepMs: () => undefined });
+    expect(helper.changeWindow({ window: "42", change: { action: "restore" }, guard: { windows: { all: true }, excluded: {} }, fullScreen: true })).toMatchObject({
+      sent: false,
+      code: "NOT_TAKEN",
+      reason: "Accessibility does not show that window, so Yam cannot change it. Nothing was changed.",
+    });
+    expect(forward).toEqual([]);
   });
 
   it("refuses everything without Accessibility", () => {

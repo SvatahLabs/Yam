@@ -450,7 +450,9 @@ export class MacDriver implements DisplayDriver {
    * empty, so even closed is the animation then), but for no longer than
    * MACOS_FULL_SCREEN_MS from the maximise. A maximise that never took (Esc
    * during the animation, an application that declines full screen) is not
-   * taken for full screen for good (W4-122).
+   * taken for full screen for good (W4-122). A sent close forgets it at once:
+   * an application may keep a closed window, off screen with no AX window,
+   * and with the flag that read as full screen for good (W4-138).
    */
   async windowStatus(id: string): Promise<WindowStatus> {
     const answer = await this.ask({ op: "windowStatus", window: id, ...(this.madeFull.has(id) ? { fullScreen: true } : {}) });
@@ -466,6 +468,7 @@ export class MacDriver implements DisplayDriver {
     const answer = await this.ask({ op: "changeWindow", window: id, change, guard, ...(this.madeFull.has(id) ? { fullScreen: true } : {}) });
     const made = this.madeFull.get(id);
     if (answer["sent"] === true && change.action === "maximize") this.madeFull.set(id, { readBack: made?.readBack === true, sentAt: Date.now() });
+    else if (answer["sent"] === true && change.action === "close") this.madeFull.delete(id);
     else if (answer["sent"] === true && made) made.readBack = true;
     if (answer["sent"] === true) return { sent: true };
     return { sent: false, code: String(answer["code"] ?? OUTCOME_CODES.notTaken), reason: String(answer["reason"] ?? "macOS did not take the change. Nothing was changed.") };

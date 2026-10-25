@@ -1499,8 +1499,16 @@ function axWindowOf(id, row) {
  * server still lists, off screen, that AX no longer shows is closed: an
  * application may keep a closed window to show again. One the driver made
  * full screen (request.fullScreen) looks the same once its Space is not the one
- * showing, and is read as maximised (W4-98).
+ * showing, and is read as maximised (W4-98), but only at its display's whole
+ * box: a minimised, hidden or closed-but-kept window keeps its own box, and
+ * one the driver made full screen and then closed read maximised for good
+ * (W4-138).
  */
+// Whether a window's box is one display's whole box, as a full-screen window's is on its own Space (W4-138).
+function wholeDisplay(row) {
+  var box = boundsOf(row);
+  return displays().some(function (d) { return d.bounds.x === box.x && d.bounds.y === box.y && d.bounds.width === box.width && d.bounds.height === box.height; });
+}
 function windowStatus(request) {
   var id = String(request.window);
   var row = cgWindow(id);
@@ -1509,7 +1517,7 @@ function windowStatus(request) {
   var element = $.AXIsProcessTrusted() ? axWindowOf(id, row) : null;
   var onScreen = !!row.kCGWindowIsOnscreen;
   var away = element === null && !onScreen;
-  if (away && request.fullScreen !== true) return { ok: true, state: 'closed', focused: false };
+  if (away && !(request.fullScreen === true && wholeDisplay(row))) return { ok: true, state: 'closed', focused: false };
   var alpha = Number(row.kCGWindowAlpha === undefined ? 1 : row.kCGWindowAlpha), layer = Number(row.kCGWindowLayer || 0);
   var window = { id: id, owner: identity(pid), bounds: boundsOf(row), overrideRedirect: layer !== 0, opaque: alpha >= 1, visible: onScreen };
   if (row.kCGWindowName) window.title = String(row.kCGWindowName);
@@ -1555,9 +1563,10 @@ function changeWindow(request) {
   /*
    * A window the driver made full screen, on a Space not showing (W4-98): AX
    * shows it only once its Space is the one showing, which bringing its
-   * application forward does, after the Space slides in.
+   * application forward does, after the Space slides in. One away at its own
+   * box is not full screen, and nothing is brought forward for it (W4-138).
    */
-  if (element === null && request.fullScreen === true && !row.kCGWindowIsOnscreen) {
+  if (element === null && request.fullScreen === true && !row.kCGWindowIsOnscreen && wholeDisplay(row)) {
     bringForward(pid);
     for (var waited = 0; element === null && waited < SPACE_SHOWN_MS; waited += 50) {
       sleepMs(50);
