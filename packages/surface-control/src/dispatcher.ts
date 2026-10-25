@@ -43,6 +43,10 @@ import {
  * route SF-14 asks a caller to be given rather than a retry.
  */
 function sessionNotFound(requestId: string, session: string) {
+  // A call that named no session at all is told to name one (W4-134).
+  if (session.trim() === "") {
+    return failedEnvelope(requestId, session, "SESSION_NOT_FOUND", "No session was named. `yam surface sessions` lists the ones this holder has.");
+  }
   return failedEnvelope(
     requestId,
     session,
