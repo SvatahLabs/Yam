@@ -11,7 +11,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { appendFileSync, writeFileSync } from "node:fs";
-import { DRIVER_CASES, Mismatch, onlyIn, runCase, type DriverCase } from "../src/conformance.js";
+import { DRIVER_CASES, Mismatch, onlyIn, runCase, type DriverBench, type DriverCase } from "../src/conformance.js";
 import { fakeBench, type FakeDriver, type FakeScreen } from "../src/drivers/fake.js";
 import { BROKEN, CAUGHT } from "./broken-drivers.js";
 
@@ -86,6 +86,31 @@ describe("a bench with no Secure Event Input skips its case, saying so (W4-89)",
     expect(answer.skipped).toBe(
       "The x11 bench has no Secure Event Input to arrange (it is macOS's: a password field asking that no other program read the keys), so it is not shown here that the driver refuses keys and typing while a password field holds Secure Event Input, before any key reaches a window, with nothing typed.",
     );
+  });
+});
+
+describe("a bench without what a case needs skips it in a sentence (W4-92)", () => {
+  type Need = NonNullable<DriverCase["needs"]>[number];
+  const OFFER: Readonly<Record<Need, keyof DriverBench>> = { stop: "stop", disconnect: "disconnect", unproducible: "unproducible", "secure-input": "secureInput" };
+  // The fake bench, named as another, with what the case needs taken away.
+  const without = (name: string, needs: readonly Need[]) => async (): Promise<DriverBench> => {
+    const bench: Record<string, unknown> = { ...fakeBench(), name };
+    for (const need of needs) delete bench[OFFER[need]];
+    return bench as unknown as DriverBench;
+  };
+
+  it("macOS with no character its keyboard cannot type says so, and what is not shown, rather than \"macos cannot unproducible\"", async () => {
+    const one = DRIVER_CASES.find((each) => each.id === "unproducible")!;
+    const answer = await runCase(without("macos", ["unproducible"]), one);
+    expect(answer.skipped).toBe("The macos bench cannot arrange a character this keyboard cannot type, so it is not shown here that the driver refuses a character it cannot type before typing any of the text.");
+  });
+
+  it.each(DRIVER_CASES.filter((one) => (one.needs ?? []).length > 0).map((one) => [one.id, one] as const))("%s: what the bench cannot arrange, and so what is not shown", async (_id, one) => {
+    const needs = one.needs!;
+    const answer = await runCase(without("x11", needs), one);
+    const escaped = one.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    expect(answer.skipped).toMatch(new RegExp(`^The x11 bench .+, so it is not shown here that the driver ${escaped}\\.$`));
+    for (const need of needs) expect(answer.skipped).not.toContain(`cannot ${need}`);
   });
 });
 

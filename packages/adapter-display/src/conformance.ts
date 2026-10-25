@@ -1308,25 +1308,32 @@ export const DRIVER_CASES: readonly DriverCase[] = [
 type BenchNeed = NonNullable<DriverCase["needs"]>[number];
 
 /**
- * Whether a bench offers what a case needs, and — where it is written —
- * what a bench without it cannot arrange, the first half of the skip's
- * sentence; the case's title is the second, what is not shown.
+ * Whether a bench offers what a case needs, and what a bench without it
+ * cannot arrange: the first half of the skip's sentence, the case's title
+ * the second, what is therefore not shown (W4-92).
  */
-const NEEDS: Readonly<Record<BenchNeed, { readonly offered: (bench: DriverBench) => boolean; readonly cannot?: (name: string) => string }>> = {
-  stop: { offered: (bench) => bench.stop !== undefined },
-  disconnect: { offered: (bench) => bench.disconnect !== undefined },
-  unproducible: { offered: (bench) => bench.unproducible !== undefined },
+const NEEDS: Readonly<Record<BenchNeed, { readonly offered: (bench: DriverBench) => boolean; readonly cannot: (name: string) => string }>> = {
+  stop: {
+    offered: (bench) => bench.stop !== undefined,
+    cannot: (name) => `the ${name} bench cannot send a stop the way \`yam stop\` does`,
+  },
+  disconnect: {
+    offered: (bench) => bench.disconnect !== undefined,
+    cannot: (name) => `the ${name} bench cannot take the driver's owner away (close its helper's standard input)`,
+  },
+  unproducible: {
+    offered: (bench) => bench.unproducible !== undefined,
+    cannot: (name) => `the ${name} bench cannot arrange a character this keyboard cannot type`,
+  },
   "secure-input": {
     offered: (bench) => bench.secureInput !== undefined,
     cannot: (name) => `the ${name} bench has no Secure Event Input to arrange (it is macOS's: a password field asking that no other program read the keys)`,
   },
 };
 
-/** A skip's reason: what the bench cannot arrange, and so what the case does not show there. */
+/** A skip's reason, in a sentence: what the bench cannot arrange, and so what the case does not show there. */
 function cannotArrange(bench: DriverBench, one: DriverCase, missing: readonly BenchNeed[]): string {
-  const rest = missing.filter((need) => NEEDS[need].cannot === undefined);
-  if (rest.length > 0) return `${bench.name} cannot ${rest.join(", ")}`;
-  const sentence = `${missing.map((need) => NEEDS[need].cannot!(bench.name)).join("; and ")}, so it is not shown here that the driver ${one.title}.`;
+  const sentence = `${missing.map((need) => NEEDS[need].cannot(bench.name)).join("; and ")}, so it is not shown here that the driver ${one.title}.`;
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
 
