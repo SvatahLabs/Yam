@@ -122,6 +122,70 @@ while True:
         sys.exit(0)
 `;
 
+/**
+ * Another program that holds CLIPBOARD and takes it back the moment it loses
+ * it, a little later each time (W4-75): the oracle of who asked it for its text. It logs, as JSON lines,
+ * each SelectionRequest it receives (the target and the requesting window) and
+ * each time it took the clipboard back; it hands nobody its text (it answers
+ * every request with no property, as a program that will not convert does).
+ * It imports nothing of Yam's.
+ */
+const FIGHTER = String.raw`
+import ctypes as C, json, os, sys, time
+x = C.CDLL("libX11.so.6")
+x.XOpenDisplay.restype = C.c_void_p; x.XOpenDisplay.argtypes = [C.c_char_p]
+x.XDefaultRootWindow.restype = C.c_ulong; x.XDefaultRootWindow.argtypes = [C.c_void_p]
+x.XCreateSimpleWindow.restype = C.c_ulong
+x.XCreateSimpleWindow.argtypes = [C.c_void_p, C.c_ulong, C.c_int, C.c_int, C.c_uint, C.c_uint, C.c_uint, C.c_ulong, C.c_ulong]
+x.XInternAtom.restype = C.c_ulong; x.XInternAtom.argtypes = [C.c_void_p, C.c_char_p, C.c_int]
+x.XGetAtomName.restype = C.c_char_p; x.XGetAtomName.argtypes = [C.c_void_p, C.c_ulong]
+x.XSetSelectionOwner.argtypes = [C.c_void_p, C.c_ulong, C.c_ulong, C.c_ulong]
+x.XGetSelectionOwner.restype = C.c_ulong; x.XGetSelectionOwner.argtypes = [C.c_void_p, C.c_ulong]
+x.XSync.argtypes = [C.c_void_p, C.c_int]; x.XFlush.argtypes = [C.c_void_p]; x.XNextEvent.argtypes = [C.c_void_p, C.c_void_p]
+x.XSendEvent.argtypes = [C.c_void_p, C.c_ulong, C.c_int, C.c_long, C.c_void_p]
+class Request(C.Structure):
+    _fields_ = [("type", C.c_int), ("serial", C.c_ulong), ("send_event", C.c_int), ("display", C.c_void_p), ("owner", C.c_ulong),
+                ("requestor", C.c_ulong), ("selection", C.c_ulong), ("target", C.c_ulong), ("property", C.c_ulong), ("time", C.c_ulong)]
+class Clear(C.Structure):
+    _fields_ = [("type", C.c_int), ("serial", C.c_ulong), ("send_event", C.c_int), ("display", C.c_void_p), ("window", C.c_ulong),
+                ("selection", C.c_ulong), ("time", C.c_ulong)]
+class Notify(C.Structure):
+    _fields_ = [("type", C.c_int), ("serial", C.c_ulong), ("send_event", C.c_int), ("display", C.c_void_p), ("requestor", C.c_ulong),
+                ("selection", C.c_ulong), ("target", C.c_ulong), ("property", C.c_ulong), ("time", C.c_ulong)]
+class Event(C.Union):
+    _fields_ = [("type", C.c_int), ("xselectionrequest", Request), ("xselectionclear", Clear), ("pad", C.c_long * 24)]
+d = x.XOpenDisplay(None); root = x.XDefaultRootWindow(d)
+w = x.XCreateSimpleWindow(d, root, 0, 0, 1, 1, 0, 0, 0)
+clip = x.XInternAtom(d, b"CLIPBOARD", 0)
+def say(o): print(json.dumps(o), flush=True)
+x.XSetSelectionOwner(d, clip, w, 0); x.XSync(d, 0)
+say({"pid": os.getpid(), "window": "0x%x" % w, "owns": x.XGetSelectionOwner(d, clip) == w})
+e = Event(); retakes = 0
+while True:
+    x.XNextEvent(d, C.byref(e))
+    if e.type == 29 and e.xselectionclear.selection == clip:
+        # A little later each time (0 to 9 ms), so some retakes land after a write's own check and before its read-back.
+        retakes += 1; time.sleep((retakes - 1) % 10 / 1000.0)
+        x.XSetSelectionOwner(d, clip, w, 0); x.XFlush(d)
+        say({"ev": "retook"})
+    elif e.type == 30:
+        r = e.xselectionrequest
+        say({"ev": "selreq", "target": (x.XGetAtomName(d, r.target) or b"").decode(), "requestor": "0x%x" % r.requestor})
+        n = Notify(31, 0, 1, d, r.requestor, r.selection, r.target, 0, r.time)
+        x.XSendEvent(d, r.requestor, 0, 0, C.byref(n)); x.XFlush(d)
+`;
+
+async function clipboardFighter(): Promise<{ pid: number; said: () => Array<{ ev?: string; target?: string; requestor?: string }> }> {
+  const child = spawn(findPython() ?? "python3", ["-I", "-c", FIGHTER], { env: xEnv(display), stdio: ["pipe", "pipe", "pipe"] });
+  started.push(child);
+  const lines: string[] = [];
+  createInterface({ input: child.stdout }).on("line", (one) => lines.push(one));
+  for (let i = 0; i < 100 && lines.length === 0; i += 1) await new Promise((done) => setTimeout(done, 50));
+  const first = JSON.parse(lines[0] ?? "{}") as { pid?: number; owns?: boolean };
+  if (first.owns !== true) throw new Error(`the other program did not take the clipboard: ${lines.join(" ")}`);
+  return { pid: first.pid!, said: () => lines.slice(1).map((one) => JSON.parse(one) as { ev?: string }) };
+}
+
 async function politeWindow(box: [number, number, number, number]): Promise<{ pid: number; id: string }> {
   const child = spawn(findPython() ?? "python3", ["-I", "-c", POLITE, ...box.map(String)], { env: xEnv(display), stdio: ["pipe", "pipe", "pipe"] });
   started.push(child);
@@ -248,6 +312,40 @@ describe.skipIf(!here.ready)(`the clipboard on X11 (CA-D06)${skipped}`, () => {
       await bench.dispose();
     }
   });
+
+  /*
+   * W4-75: the surface read a write back with a plain read, which asks the
+   * selection's owner for its text: when another program took CLIPBOARD back
+   * mid-write, Yam's helper sent it a SelectionRequest (UTF8_STRING) for an
+   * agent allowed only to write (cx11b, cc10.mjs). The oracle is that
+   * program's own log of the requests it received, never Yam's answer.
+   */
+  it("reads a write back from its own selection only: a program that takes CLIPBOARD back mid-write is never asked for its text, and the write is NOT_TAKEN (W4-75)", async () => {
+    const bench = await x11Bench({ display });
+    const { surface, state } = await surfaceOver(bench.x11);
+    try {
+      const other = await clipboardFighter();
+      const guard = { ...guardFor(undefined), clipboardWrite: true };
+      const answers: unknown[] = [];
+      // Each write makes the other program take it back; some take it after the write's own check, before its read-back.
+      const retook = (): number => other.said().filter((one) => one.ev === "retook").length;
+      for (let i = 0; i < 10; i += 1) {
+        answers.push(await surface.clipboard({ action: "write", text: `Yam's ${String(i)}` }, { guard }).catch((error: unknown) => ({ threw: String(error) })));
+        // The next write once the other program holds it again.
+        for (let wait = 0; wait < 100 && retook() < i + 1; wait += 1) await new Promise((done) => setTimeout(done, 10));
+      }
+      await new Promise((done) => setTimeout(done, 300));
+      const said = other.said();
+      expect(said.filter((one) => one.ev === "retook").length, "times the other program took the clipboard back").toBe(10);
+      expect(said.filter((one) => one.ev === "selreq"), "the SelectionRequests the other program received").toEqual([]);
+      // Every answer is a refusal NOT_TAKEN or a write that took — never a throw, even when the helper's own check saw it taken at once.
+      for (const one of answers) expect(one).toSatisfy((a: { refused?: { code?: string }; result?: { verified?: boolean } }) => a.refused?.code === "NOT_TAKEN" || a.result?.verified === true);
+      expect(answers.some((one) => (one as { refused?: { code?: string } }).refused?.code === "NOT_TAKEN"), JSON.stringify(answers)).toBe(true);
+    } finally {
+      await bench.dispose();
+      rmSync(state, { recursive: true, force: true });
+    }
+  }, 20_000);
 
   it.skipIf(tool === undefined)(`keeps no copy in the X server: once the helper ends, nothing pastes what it wrote${tool === undefined ? " — skipped: neither xclip nor xsel is installed" : ""}`, async () => {
     const bench = await x11Bench({ display });

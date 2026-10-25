@@ -546,9 +546,15 @@ export class DisplaySurface implements AgentSurface {
     }
     if (guard.clipboardWrite !== true) return { refused: { code: "PERMISSION_REQUIRED", message: "Changing the clipboard was not allowed. Nothing was changed.", details: { kind: "grant", permissions: ["clipboard.write"] } } };
     const wrote = await driver.clipboard({ action: "write", text: request.text });
-    // Read back (CA-D06): the clipboard holds what was written, or the write is said not to have taken.
-    const back = await driver.clipboard({ action: "read" });
-    if (back.text !== request.text && !(request.text === "" && back.text === undefined)) {
+    /*
+     * Read back (CA-D06): the clipboard holds what was written, or the write
+     * is said not to have taken. Only Yam's own selection is read back: a
+     * plain read asks whoever holds the clipboard for its text, and an agent
+     * allowed only to write had Yam's helper send a SelectionRequest to a
+     * program that took CLIPBOARD back mid-write (W4-75).
+     */
+    const back = wrote.elsewhere === true ? wrote : await driver.clipboard({ action: "read", ownOnly: true });
+    if (back.elsewhere === true || (back.text !== request.text && !(request.text === "" && back.text === undefined))) {
       return { refused: { status: "failed", code: OUTCOME_CODES.notTaken, message: "The clipboard did not take the text: reading it back gave something else, so another program may have copied at the same moment." } };
     }
     return { result: { action: "write", length: [...request.text].length, verified: true, ...(wrote.kept === undefined ? {} : { kept: wrote.kept }) } };

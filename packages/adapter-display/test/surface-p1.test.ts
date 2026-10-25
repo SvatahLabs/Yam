@@ -99,6 +99,29 @@ describe("the clipboard (CA-D06)", () => {
     const answer = await surface.clipboard({ action: "write", text: "mine" }, { guard: { ...base, clipboardWrite: true } });
     expect(answer).toMatchObject({ refused: { status: "failed", code: "NOT_TAKEN" } });
   });
+
+  /*
+   * W4-75: the read-back after a write asked whoever held the clipboard for
+   * its text — on X11 a SelectionRequest to a program that took CLIPBOARD back
+   * mid-write — for an agent allowed only to write. It reads back Yam's own
+   * selection only, and a clipboard another program holds is NOT_TAKEN
+   * without asking that program anything.
+   */
+  it("reads back only what Yam holds after a write: a program that took the clipboard back is not asked for its text (W4-75)", async () => {
+    class Retaken extends FakeDriver {
+      override async clipboard(op: ClipboardOp): Promise<ClipboardState> {
+        const answer = await super.clipboard(op);
+        // Another program takes the clipboard back the moment it loses it, with text of its own.
+        if (op.action === "write") this.screen.clipboard = { text: "the other program's own", owner: TERMINAL };
+        return answer;
+      }
+    }
+    const { screen, surface } = await session((made) => new Retaken(made));
+    const answer = await surface.clipboard({ action: "write", text: "mine" }, { guard: { ...base, clipboardWrite: true } });
+    expect(screen.clipboardAsked, "times the program holding the clipboard was asked for its text").toBe(0);
+    expect(answer).toMatchObject({ refused: { status: "failed", code: "NOT_TAKEN" } });
+    expect(JSON.stringify(answer)).not.toContain("the other program's own");
+  });
 });
 
 describe("a window (CA-D06)", () => {

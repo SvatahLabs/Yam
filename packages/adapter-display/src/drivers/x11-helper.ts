@@ -2354,12 +2354,15 @@ def convert(window, target, until):
                 return read_whole(window, prop_atom) or (target, b"")
     return False
 
-def clipboard_read():
+def clipboard_read(own_only=False):
     owner_window = x11.XGetSelectionOwner(dpy, A_CLIPBOARD)
     if not owner_window:
         return {"ok": True}  # nobody holds the clipboard: it is empty
     if owns_clipboard():
         return {"ok": True, "text": CLIP["text"], "owner": identity(os.getpid())}
+    if own_only:
+        # A write's read-back (W4-75): another program holds it, and is not asked for its text (no SelectionRequest).
+        return {"ok": True, "elsewhere": True}
     owner = Owners().of(owner_window)
     window = clip_window()
     until = time.time() + 1.0
@@ -3273,7 +3276,7 @@ def answer(request):
         elif op == "watchPhysical":
             result = watch_physical()
         elif op == "clipboard":
-            result = clipboard_write(request.get("text")) if request.get("action") == "write" else clipboard_read()
+            result = clipboard_write(request.get("text")) if request.get("action") == "write" else clipboard_read(request.get("own") is True)
         elif op == "windowStatus":
             result = window_status(int(str(request.get("window")), 16))
         elif op == "changeWindow":

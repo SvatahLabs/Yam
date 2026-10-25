@@ -142,6 +142,12 @@ export class FakeScreen {
   stopped = false;
   /** The clipboard (CA-D06): its text, who put it there, and whether a password manager concealed it. */
   clipboard: ClipboardState = {};
+  /**
+   * How many times a program other than Yam was asked for what it holds on
+   * the clipboard — what an X SelectionRequest is: the oracle of who was asked
+   * (W4-75), as the program's own log is on X11.
+   */
+  clipboardAsked = 0;
   /** Whether a window manager runs (CA-D06): without one, nothing minimises or maximises a window. */
   windowManager = true;
   /** Each window a window manager minimised or maximised; every other is as it was opened. */
@@ -589,10 +595,21 @@ export class FakeDriver implements DisplayDriver {
 
   /** The clipboard's text, read or replaced (CA-D06). A write is the fake's own until something else copies. */
   async clipboard(op: ClipboardOp): Promise<ClipboardState> {
-    if (op.action === "read") return { ...this.screen.clipboard };
+    if (op.action === "read") {
+      const theirs = this.screen.clipboard !== this.wrote && this.screen.clipboard.text !== undefined;
+      // A write's read-back asks nobody: what another program holds is only said to be elsewhere (W4-75).
+      if (op.ownOnly === true && theirs) return { elsewhere: true };
+      // What another program holds is had by asking it; what the fake wrote, it answers itself.
+      if (theirs) this.screen.clipboardAsked += 1;
+      return { ...this.screen.clipboard };
+    }
     this.screen.clipboard = { text: op.text };
+    this.wrote = this.screen.clipboard;
     return { kept: "Until something else is copied." };
   }
+
+  /** What this fake last put on the clipboard: its own while the screen still holds that very value. */
+  private wrote: ClipboardState | undefined;
 
   /** A window's bounds and state now (CA-D06): as the table reports it, minimised ones included. */
   async windowStatus(id: string): Promise<WindowStatus> {

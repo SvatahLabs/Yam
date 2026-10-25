@@ -456,11 +456,18 @@ export class X11Driver implements DisplayDriver {
    * X keeps no copy of a selection, so the text lasts as long as the helper
    * holds it (`kept` says so). A read asks the owner for UTF8_STRING, then
    * STRING, for a second at most, and says who holds it, by the X Resource
-   * extension, where the server can tell.
+   * extension, where the server can tell. A write's read-back (`ownOnly`)
+   * asks nobody: the helper's own text while the X server says its window
+   * owns CLIPBOARD, else `elsewhere` (W4-75).
    */
   async clipboard(op: ClipboardOp): Promise<ClipboardState> {
-    const answer = await this.ask(op.action === "write" ? { op: "clipboard", action: "write", text: op.text } : { op: "clipboard", action: "read" });
+    const helper = await this.ensure();
+    const answer = await helper.send(op.action === "write" ? { op: "clipboard", action: "write", text: op.text } : { op: "clipboard", action: "read", ...(op.ownOnly === true ? { own: true } : {}) });
+    // Another program took the clipboard back before the helper could see itself holding it: not taken, and nobody asked (W4-75).
+    if (op.action === "write" && answer["ok"] !== true && answer["error"] === "not-taken") return { elsewhere: true };
+    if (answer["ok"] !== true) throw new Error(String(answer["message"] ?? answer["error"] ?? "The display helper refused."));
     return {
+      ...(answer["elsewhere"] === true ? { elsewhere: true } : {}),
       ...(typeof answer["text"] === "string" ? { text: answer["text"] } : {}),
       ...(answer["owner"] === undefined || answer["owner"] === null ? {} : { owner: answer["owner"] as ProcessIdentity }),
       ...(typeof answer["kept"] === "string" ? { kept: answer["kept"] } : {}),

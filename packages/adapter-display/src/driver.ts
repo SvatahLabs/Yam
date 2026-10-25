@@ -210,7 +210,15 @@ export const OUTCOME_CODES = {
 } as const;
 
 /** The clipboard's text, read or replaced (CA-D06). */
-export type ClipboardOp = { readonly action: "read" } | { readonly action: "write"; readonly text: string };
+export type ClipboardOp =
+  /**
+   * `ownOnly`: what Yam itself holds, and nothing else — a write's read-back
+   * (W4-75). When another program holds the clipboard, the answer says so
+   * (`elsewhere`) without asking that program for its text: on X11 no
+   * SelectionRequest reaches it.
+   */
+  | { readonly action: "read"; readonly ownOnly?: boolean }
+  | { readonly action: "write"; readonly text: string };
 
 /** What the clipboard holds, or what a write made of it. */
 export interface ClipboardState {
@@ -228,6 +236,12 @@ export interface ClipboardState {
   readonly concealed?: boolean;
   /** A write: how long the text stays there, in a person's words. */
   readonly kept?: string;
+  /**
+   * Another program holds the clipboard, not Yam: what a write did not keep,
+   * found without asking that program for anything (W4-75). Said by a write
+   * the window system took from Yam at once, and by an `ownOnly` read.
+   */
+  readonly elsewhere?: boolean;
 }
 
 /** One change to a window (CA-D06), in display units. */
