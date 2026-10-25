@@ -198,6 +198,18 @@ function requestRows(request: AccessRequestRow, width: number, why: string | und
   return rows;
 }
 
+/**
+ * What of a request is still below, each by what it is (W4-85, as the app
+ * says it since W4-64): a batch's lines of what it would do were counted as
+ * asks, and "↓ 2 more asks" was said with every ask on screen. Short in the
+ * overlay's hint, under "it would", which heads the lines it counts.
+ */
+function belowWords(below: { readonly asks: number; readonly lines: number }, short = false): string | undefined {
+  const asks = below.asks === 0 ? undefined : below.asks === 1 ? "1 more ask" : `${String(below.asks)} more asks`;
+  const lines = below.lines === 0 ? undefined : `${String(below.lines)} more ${below.lines === 1 ? "line" : "lines"}${short ? "" : " of what it would do"}`;
+  return asks === undefined && lines === undefined ? undefined : [asks, lines].filter((one) => one !== undefined).join(" and ");
+}
+
 /** Whether a request is the one an overlay, or a request waiting behind a line, names. */
 const isThe = (one: { readonly id: string; readonly broker?: string }, named: { readonly id: string; readonly broker?: string }): boolean =>
   one.id === named.id && (one.broker ?? undefined) === (named.broker ?? undefined);
@@ -301,7 +313,7 @@ export function App(props: AppProps): React.JSX.Element {
    * its end. Reported by the frame that drew them rather than recomputed, as
    * the boxes are for the mouse: what counts is what was in front of a person.
    */
-  const overlayDrawn = useRef<{ key: string; rows: number; shown: number; asksBelow: number } | undefined>(undefined);
+  const overlayDrawn = useRef<{ key: string; rows: number; shown: number; below: { asks: number; lines: number } } | undefined>(undefined);
   const readToEnd = useRef(new Set<string>());
   /*
    * And what Access's inspector has drawn of each request's asks (W2U-47):
@@ -954,8 +966,8 @@ export function App(props: AppProps): React.JSX.Element {
          * screen. No is never held back.
          */
         if (input !== "n" && !readToEnd.current.has(requestKey(request))) {
-          const below = overlayDrawn.current?.key === requestKey(request) ? overlayDrawn.current.asksBelow : 0;
-          const more = below === 0 ? "there is more below" : below === 1 ? "1 more ask below" : `${String(below)} more asks below`;
+          const below = overlayDrawn.current?.key === requestKey(request) ? belowWords(overlayDrawn.current.below) : undefined;
+          const more = below === undefined ? "there is more below" : `${below} below`;
           setUi({ ...ui, message: `Read the whole request before allowing it: ${more}, j reads on.`, messageTone: "skip" });
           return;
         }
@@ -1332,22 +1344,37 @@ export function App(props: AppProps): React.JSX.Element {
   }
   // Two borders and the keys' rows, and when the request is longer than that leaves, the rows that say so — whole, wrapped (W3A-58).
   const fits = asked.length + 2 + Math.max(1, keyRows.length) <= overlayCap;
-  const hintRows = fits ? 0 : wrap(`↓ ${String(asked.length)} more asks · j reads on · allowing waits until you have read them`, overlayWidth).length;
-  const shownRows = fits ? asked.length : Math.max(1, overlayCap - 2 - Math.max(1, keyRows.length) - hintRows);
-  const top = fits || overlay === undefined ? 0 : Math.max(0, Math.min(overlay.top, asked.length - shownRows));
+  // An ask's rows are numbered from 0, and the lines of what a batch would do after them.
+  const askCount = request === undefined ? 0 : request.said.length > 0 ? request.said.length : request.asks.length;
+  const decides = access?.you.channel !== "none" && access?.you.decides !== false;
+  const place = (hintRows: number): { shownRows: number; top: number; below: { asks: number; lines: number }; readOn: string | undefined } => {
+    const shownRows = fits ? asked.length : Math.max(1, overlayCap - 2 - Math.max(1, keyRows.length) - hintRows);
+    const top = fits || overlay === undefined ? 0 : Math.max(0, Math.min(overlay.top, asked.length - shownRows));
+    const unread = [...new Set(asked.slice(top + shownRows).flatMap((row) => (row.ask === undefined ? [] : [row.ask])))];
+    const below = { asks: unread.filter((at) => at < askCount).length, lines: unread.filter((at) => at >= askCount).length };
+    const readOn =
+      fits || request === undefined
+        ? undefined
+        : top + shownRows >= asked.length
+          ? "↑ k reads back · you have read it all"
+          : `↓ ${belowWords(below, true) ?? "more"} · j reads on${decides && !readToEnd.current.has(requestKey(request)) ? " · allowing waits until you have read them" : ""}`;
+    return { shownRows, top, below, readOn };
+  };
+  /*
+   * The hint's rows are kept for the most it could say, every ask and every
+   * line below, and then for what it says with those kept, which only reading
+   * on can change, and only to fewer words (W4-85): "and 3 more lines" made the
+   * most two rows where what it said took one.
+   */
+  const most = fits || request === undefined ? 0 : wrap(`↓ ${belowWords({ asks: askCount, lines: request.would?.length ?? 0 }, true) ?? "more"} · j reads on · allowing waits until you have read them`, overlayWidth).length;
+  const kept = place(most);
+  const said = kept.readOn === undefined ? most : wrap(kept.readOn, overlayWidth).length;
+  const { shownRows, top, below, readOn } = said < most ? place(said) : kept;
   const overlayRows = request === undefined ? 0 : fits ? asked.length + 2 + Math.max(1, keyRows.length) : overlayCap;
-  const asksBelow = new Set(asked.slice(top + shownRows).flatMap((row) => (row.ask === undefined ? [] : [row.ask]))).size;
   if (request !== undefined) {
-    overlayDrawn.current = { key: requestKey(request), rows: asked.length, shown: shownRows, asksBelow };
+    overlayDrawn.current = { key: requestKey(request), rows: asked.length, shown: shownRows, below };
     if (top + shownRows >= asked.length) readToEnd.current.add(requestKey(request));
   }
-  const decides = access?.you.channel !== "none" && access?.you.decides !== false;
-  const readOn =
-    fits || request === undefined
-      ? undefined
-      : top + shownRows >= asked.length
-        ? "↑ k reads back · you have read it all"
-        : `↓ ${asksBelow === 0 ? "more" : asksBelow === 1 ? "1 more ask" : `${String(asksBelow)} more asks`} · j reads on${decides && !readToEnd.current.has(requestKey(request)) ? " · allowing waits until you have read them" : ""}`;
 
   const bodyRows = Math.max(3, drawnRows - 2 - railRows - messageRows - typingRows - paletteRowCount - helpRowCount - overlayRows);
   /*

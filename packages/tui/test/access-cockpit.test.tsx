@@ -405,6 +405,31 @@ describe("the overlay draws every ask, whole (W2-14)", () => {
     expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_twelve", { until: "once" }]]);
   });
 
+  /*
+   * What is below, each by what it is (W4-85, the cockpit's half of W4-64):
+   * a batch's lines of what it would do were counted as asks, and "↓ 2 more
+   * asks" was said under a request whose every ask was on screen, with two
+   * lines of what it would do below them.
+   */
+  it("says how many asks and how many lines of what a batch would do are below, each by what it is", async () => {
+    const lines = Array.from({ length: 12 }, (_, at) => `click in TextEdit at line ${String(at + 1)}`);
+    const linesOnly = { ...THREE_ASKS, id: "ar_lines", batch: "sha256:4b02", asks: [{ permission: "input.pointer", scope: ["TextEdit"] }], preview: lines };
+    const both = { ...THREE_ASKS, id: "ar_both", batch: "sha256:4b03", asks: APPS.map((app) => ({ permission: "input.pointer", scope: [app] })), preview: lines.slice(0, 3) };
+    const one = await cockpit("flows", QUIET, { columns: 80, rows: 24 });
+    one.service.emit({ kind: "access.requested", request: linesOnly });
+    await settle(900);
+    const hint = (): string => overlayOf(one.frame()).find((line) => line.includes("↓")) ?? "";
+    expect(hint()).toMatch(/↓ \d+ more lines · j reads on/);
+    expect(hint()).not.toContain("ask");
+    await one.press("t");
+    // As a wrapped message line reads, without its spaces.
+    expect(squash(plain(one.frame()))).toMatch(new RegExp(squash("Read the whole request before allowing it: \\d+ more lines of what it would do below, j reads on\\.")));
+    const other = await cockpit("flows", QUIET, { columns: 80, rows: 24 });
+    other.service.emit({ kind: "access.requested", request: both });
+    await settle(900);
+    expect(overlayOf(other.frame()).find((line) => line.includes("↓")) ?? "").toMatch(/↓ \d+ more asks and 3 more lines · j reads on/);
+  });
+
   it("keeps deny a key away, read to the end or not", async () => {
     const one = await cockpit("flows", QUIET, { columns: 80, rows: 24 });
     one.service.emit({ kind: "access.requested", request: TWELVE_ASKS });
