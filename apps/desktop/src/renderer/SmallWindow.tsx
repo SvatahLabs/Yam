@@ -10,7 +10,7 @@
  * launch's secret as the main window's do.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { actionById, screenById, stillHeldSentence, type AccessState } from "@svatah/yam-screens";
+import { actionById, pausedUntil, PERSON_PAUSED_SENTENCE, screenById, stillHeldSentence, type AccessState } from "@svatah/yam-screens";
 import type { ServiceClient } from "./client.js";
 import { AccessChip, RequestPanel, isRequestKey } from "./shell/Access.js";
 import { refusal, useAccess } from "./shell/access-state.js";
@@ -70,12 +70,31 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
   const heldKeys = stillHeld.flatMap((one) => one.keys ?? []);
   const heldButtons = stillHeld.flatMap((one) => one.buttons ?? []);
   const held = heldKeys.length + heldButtons.length === 0 ? undefined : stillHeldSentence(heldKeys, heldButtons);
+  /*
+   * A person's hand pausing the agents, said whole (W4-87): the chip cut
+   * "Paused: someone is using this computer" to "Paused: someone is using
+   * this…", and nothing here said what waits, or until when. Said under the
+   * chip as Access says it, while no request takes the window's lines, and
+   * drawn away when the pause ends.
+   */
+  const paused = pausedUntil(state);
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (paused === undefined) return undefined;
+    const timer = setTimeout(() => redraw((n) => n + 1), Math.max(0, paused - Date.now()) + 50);
+    return () => clearTimeout(timer);
+  }, [paused]);
   return (
     <main className="sv-small" id="small-window" aria-label="Yam access">
       <AccessChip state={state} onOpen={() => undefined} onAction={onAction} />
       {held === undefined || waiting ? null : (
         <p className="sv-small-note sv-small-warn" id="small-window-held" role="note">
           {held}
+        </p>
+      )}
+      {paused === undefined || waiting ? null : (
+        <p className="sv-small-note sv-small-warn" id="small-window-paused" role="status">
+          {PERSON_PAUSED_SENTENCE}
         </p>
       )}
       {/*
