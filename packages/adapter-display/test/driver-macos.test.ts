@@ -41,6 +41,7 @@ if (mode.includes("silent-after-press")) {
   fs.mkdirSync(path.join(state, "${MACOS_PRESSED}"), { recursive: true });
 }
 let buffer = "";
+let quiet = false;
 process.stdin.on("data", (chunk) => {
   buffer += chunk;
   for (let at = buffer.indexOf("\n"); at >= 0; at = buffer.indexOf("\n")) {
@@ -52,6 +53,16 @@ process.stdin.on("data", (chunk) => {
       say({ e: 0 });
       say({ p: "k56", n: "Shift_L" });
       continue; // and says nothing more
+    }
+    if (quiet) continue; // silent-after-hold: says nothing once a batch has left Shift down
+    if (request.op === "run" && mode.includes("silent-after-hold")) {
+      fs.mkdirSync(path.join(state, "${MACOS_PRESSED}"), { recursive: true });
+      fs.writeFileSync(path.join(state, "${MACOS_PRESSED}", process.pid + ".json"), JSON.stringify({ pid: process.pid, keys: [56], buttons: [], names: ["Shift_L"], keyPids: { "56": 4242 } }));
+      say({ e: 0 });
+      say({ p: "k56", n: "Shift_L" });
+      say({ id: request.id, ok: true, outcomes: request.events.map((event, index) => ({ index, type: event.type, status: "succeeded" })) });
+      quiet = true;
+      continue;
     }
     if (request.op === "capture") say({ id: request.id, ...JSON.parse(fs.readFileSync(path.join(state, "fake-capture.json"), "utf8")) });
     else say({ id: request.id, ok: true });
@@ -212,6 +223,26 @@ describe.skipIf(process.platform === "win32")("the macOS driver's owner, against
       const release = helper.log().find((one) => one["releaseOnly"] !== undefined)?.["releaseOnly"] as Record<string, unknown> | undefined;
       expect(release).toEqual({ keys: [56], keyPids: { "56": 4242 }, buttons: [], drags: [] });
       expect(driver.releasedForTheDead).toHaveLength(1);
+    } finally {
+      await driver.close();
+    }
+  }, 15_000);
+
+  /*
+   * W4-105. A helper that went silent at a look between batches — the
+   * hit-test or the window list a call makes before its batch — was ended
+   * with its batch's words only: "…said nothing for 2000 ms and was ended.",
+   * not what became of the button an earlier call held, which stayed down.
+   * Whatever call finds the helper gone now says it.
+   */
+  it("says what became of what a helper held when it goes silent at a look after the batch (W4-105)", async () => {
+    const helper = fake();
+    const driver = new MacDriver({ osascript: helper.osascript, script: "silent-after-hold", stateDir: helper.state, watchdogMs: 300 });
+    try {
+      await driver.start();
+      await driver.run({ events: [{ type: "keyDown", keysym: "Shift_L" }], guard: { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {} } });
+      await expect(driver.monitors()).rejects.toThrow(/said nothing for 300 ms and was ended\. What it held was let go of\.$/);
+      expect(helper.log().find((one) => one["releaseOnly"] !== undefined)).toBeDefined();
     } finally {
       await driver.close();
     }

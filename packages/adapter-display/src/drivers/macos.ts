@@ -306,9 +306,27 @@ export class MacDriver implements DisplayDriver {
 
   private async ask(request: Record<string, unknown>): Promise<Record<string, unknown>> {
     const helper = await this.ensure();
-    const answer = await helper.send(request);
+    let answer: Record<string, unknown>;
+    try {
+      answer = await helper.send(request);
+    } catch (error) {
+      throw error instanceof HelperGone ? new HelperGone(await this.goneWhy(helper, error)) : error;
+    }
     if (answer["ok"] !== true) throw new Error(String(answer["message"] ?? answer["error"] ?? "The screen helper refused."));
     return answer;
+  }
+
+  /**
+   * Why a helper is gone, with what became of what it held — let go of, or
+   * maybe still down — said once its replacement has tried (W3B-55, L12):
+   * by the batch it went with, and by a look between batches, which said
+   * nothing of a button an earlier call held (W4-105).
+   */
+  private async goneWhy(helper: Helper, error: unknown): Promise<string> {
+    const letGo = helper.letGo === undefined ? undefined : await helper.letGo;
+    if (this.lettingGo !== undefined) await this.lettingGo;
+    const why = error instanceof Error ? error.message : String(error);
+    return letGo === undefined ? why : `${why} ${letGo ? "What it held was let go of." : "What it held may still be down; the person has been told."}`;
   }
 
   async readiness(): Promise<AdapterProbeAnswer> {
@@ -490,10 +508,7 @@ export class MacDriver implements DisplayDriver {
       return answer["outcomes"] as DriverOutcome[];
     } catch (error) {
       reached = helper.current;
-      const letGo = helper.letGo === undefined ? undefined : await helper.letGo;
-      if (this.lettingGo !== undefined) await this.lettingGo;
-      const why = error instanceof Error ? error.message : String(error);
-      return gone(letGo === undefined ? why : `${why} ${letGo ? "What it held was let go of." : "What it held may still be down; the person has been told."}`);
+      return gone(await this.goneWhy(helper, error));
     } finally {
       signal?.removeEventListener("abort", cancel);
     }

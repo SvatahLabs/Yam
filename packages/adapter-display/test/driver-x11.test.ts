@@ -29,9 +29,12 @@ import { X11Driver } from "../src/drivers/x11.js";
  * In `beat` and `answer`, a batch with `hold` that leaves a `down` without its
  * `up` answers that button as held, as the helper does (CA-K11).
  *
+ * - `silent-after-hold`: a batch says it pressed Shift and is answered, Shift
+ *   left down; every request after it is met with nothing.
+ *
  * Started with `releaseOnly`, as a replacement is, it notes what it was given
- * and ends — in `silent-unreleased`, failing, as a replacement that could not
- * let go does.
+ * and ends — in a mode ending `-unreleased`, failing, as a replacement that
+ * could not let go does.
  */
 const FAKE_HELPER = String.raw`
 const fs = require("node:fs");
@@ -41,11 +44,12 @@ const config = JSON.parse(process.argv[5] || "{}");
 const log = (entry) => { if (config.state) fs.appendFileSync(path.join(config.state, "fake-helper.log"), JSON.stringify(entry) + "\n"); };
 if (config.releaseOnly) {
   log({ releaseOnly: config.releaseOnly });
-  process.exit(mode === "silent-unreleased" ? 1 : 0);
+  process.exit(mode.endsWith("-unreleased") ? 1 : 0);
 }
 log({ started: process.pid, display: config.display ?? null });
 const say = (line) => process.stdout.write(JSON.stringify(line) + "\n");
 let carried;
+let quiet = false;
 const done = (request) => {
   for (const event of request.events) {
     if (event.type === "down") carried = { button: event.button, origin: event.at ?? { x: 0, y: 0 } };
@@ -67,11 +71,17 @@ process.stdin.on("data", (chunk) => {
 process.stdin.on("end", () => process.exit(0));
 function handle(request) {
   log(request);
+  if (quiet) return;
   if (request.op === "cancel") return say({ id: request.id, ok: true });
   if (request.op === "release") return say({ id: request.id, ok: true, released: { keys: [], buttons: [] } });
   if (request.op !== "run") return say({ id: request.id, ok: true });
   say({ e: 0 });
   if (mode === "silent" || mode === "silent-unreleased") return say({ p: "k50" });
+  if (mode.startsWith("silent-after-hold")) {
+    say({ p: "k50" });
+    quiet = true;
+    return say({ id: request.id, ok: true, outcomes: request.events.map((event, index) => ({ index, type: event.type, status: "succeeded" })), released: { keys: [], buttons: [] }, held: [] });
+  }
   if (mode === "beat") {
     const until = Date.now() + (request.events[0].durationMs ?? 0);
     const timer = setInterval(() => {
@@ -189,6 +199,33 @@ describe.skipIf(process.platform === "win32")("the X11 driver's owner, against a
       expect(outcomes[0]).toMatchObject({ status: "failed", code: "DRIVER_FAILED" });
       expect(outcomes[0]!.reason).toMatch(/said nothing for 300 ms and was ended/);
       expect(outcomes[0]!.reason).toMatch(said);
+      expect(stillHeld).toHaveLength(told);
+    } finally {
+      await driver.close();
+    }
+  }, 30_000);
+
+  /*
+   * W4-105. A helper that went silent at a look between batches was ended
+   * with that look's words only, not what became of what an earlier batch
+   * left down. Whatever call finds the helper gone now says it.
+   */
+  it.each([
+    ["silent-after-hold", /What it held was let go of\.$/, 0],
+    ["silent-after-hold-unreleased", /What it held may still be down; the person has been told\.$/, 1],
+  ] as const)("says what became of what a helper held when it goes silent at a look after the batch, in %s (W4-105)", async (script, said, told) => {
+    const helper = fake();
+    const stillHeld: unknown[] = [];
+    const driver = new X11Driver({ display: ":99", python: [helper.python], script, stateDir: helper.state, watchdogMs: 300, onStillHeld: (held) => void stillHeld.push(held) });
+    try {
+      await driver.start();
+      await driver.run({ events: [{ type: "keyDown", keysym: "Shift_L" }], guard: GUARD });
+      const answer = await driver.monitors().then(
+        () => "answered",
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+      );
+      expect(answer).toMatch(/said nothing for 300 ms and was ended\./);
+      expect(answer).toMatch(said);
       expect(stillHeld).toHaveLength(told);
     } finally {
       await driver.close();
