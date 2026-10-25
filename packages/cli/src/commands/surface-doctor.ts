@@ -592,7 +592,10 @@ function platformAdapter(platform: NodeJS.Platform): string | undefined {
  * doctor's answer, measured in the broker's own process (PA-12, CA-U06): the
  * rows and the ask.
  */
-export function brokerOsHooks(platform: NodeJS.Platform = process.platform): {
+export function brokerOsHooks(
+  platform: NodeJS.Platform = process.platform,
+  measure: typeof surfaceChecks = surfaceChecks,
+): {
   osPermissions: () => Promise<AccessOsRow[]>;
   requestOsPermission: (check: string) => Promise<boolean | undefined>;
 } {
@@ -600,8 +603,15 @@ export function brokerOsHooks(platform: NodeJS.Platform = process.platform): {
   return {
     osPermissions: async () => {
       if (adapter === undefined) return [];
-      // On Linux the whole screen's rows too (CA-K04): the same checks the doctor's display lines are.
-      const checks = [...(await surfaceChecks(adapter, { quiet: true })), ...(platform === "linux" ? (await surfaceChecks("display", { quiet: true })).filter((one) => one.adapter === "display") : [])];
+      /*
+       * The whole screen's rows too, the same checks the doctor's display
+       * lines are: on Linux (CA-K04), and on macOS who holds the permissions,
+       * Input Monitoring and a password field holding the keyboard (CA-D02,
+       * W4-142: Access showed Accessibility and Screen Recording only).
+       */
+      const own = await measure(adapter, { quiet: true });
+      const screen = platform === "linux" || platform === "darwin" ? (await measure("display", { quiet: true })).filter((one) => one.adapter === "display") : [];
+      const checks = [...own, ...screen];
       return accessOsRows(checks);
     },
     async requestOsPermission(check) {

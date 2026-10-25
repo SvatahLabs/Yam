@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { macReadiness } from "@svatah/yam-adapter-display";
 import { wordsFindings } from "@svatah/yam-screens";
-import { accessOsRows, type SurfaceCheck } from "../src/commands/surface-doctor.js";
+import { accessOsRows, brokerOsHooks, type SurfaceCheck } from "../src/commands/surface-doctor.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -159,5 +159,31 @@ describe("macOS's rows, one check each (W2-01, W3B-01)", () => {
     const all = accessOsRows((answer.checks ?? []).map((one) => ({ ...one, adapter: "display" }) as SurfaceCheck));
     expect(all.map((row) => row.check)).not.toContain("display/accessibility");
     expect(all.map((row) => row.check)).not.toContain("display/screen-recording");
+  });
+});
+
+/*
+ * What the broker answers Access, the cockpit and `yam access os` with
+ * (W4-142): it measured the whole screen's rows on Linux only, so on a Mac
+ * they showed Accessibility and Screen Recording and none of the rows above,
+ * while the doctor said a password field held the keyboard. Here the broker's
+ * own hook measures, with the doctor's checks standing in for this Mac's.
+ */
+describe("the broker's rows on macOS are the doctor's (W4-142)", () => {
+  it("has Computer control, Input Monitoring and Typing beside Accessibility and Screen Recording", async () => {
+    const hello = { accessibility: true, screenRecording: true, inputMonitoring: true, secureInput: true, responsible: YAM };
+    const accessibility = [ax("accessibility", true, "granted"), ax("screen-recording", true, "granted")];
+    const asked: string[] = [];
+    const measure = async (only?: string): Promise<SurfaceCheck[]> => {
+      asked.push(only ?? "every adapter");
+      if (only === "ax") return accessibility;
+      if (only !== "display") return [];
+      const answer = await macReadiness({ osascript: helperSaying(hello) });
+      return (answer.checks ?? []).filter((one) => one.name !== "accessibility" && one.name !== "screen-recording").map((one) => ({ ...one, adapter: "display" }) as SurfaceCheck);
+    };
+    const broker = await brokerOsHooks("darwin", measure).osPermissions();
+    expect(asked).toEqual(["ax", "display"]);
+    expect(broker.map((row) => row.permission)).toEqual(expect.arrayContaining(["Computer control", "Input Monitoring", "Typing"]));
+    expect(Object.fromEntries(broker.map((row) => [row.permission, row.state]))).toEqual(await rows(hello, accessibility));
   });
 });
