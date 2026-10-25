@@ -7,8 +7,10 @@
  * on a Mac that is not a virtual machine (`kern.hv_vmm_present` 0), or with
  * no oracle to run — no Swift toolchain to build it, and `YAM_MACOS_ORACLE`
  * naming none built elsewhere. Nothing here clicks, types or opens a window
- * unless all of that holds. A case macOS cannot arrange (a grab, a window
- * inside another application's) is skipped, saying why, not failed.
+ * unless all of that holds. A case the bench cannot arrange — a grab, which
+ * macOS has none of; another application's view inside a window, which macOS
+ * has (a save panel, ViewBridge's remote views) but the bench has no fixture
+ * for — is skipped, saying why, not failed.
  */
 import { appendFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";

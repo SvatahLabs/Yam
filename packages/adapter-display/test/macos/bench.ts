@@ -19,9 +19,11 @@
  *   window, holding Secure Event Input, which the person — not the driver —
  *   reads held (`IsSecureEventInputEnabled`) before the case goes on (W4-89).
  *
- * What macOS cannot arrange it refuses with `BenchCannot`, saying why: a
- * window it cannot attribute, a window inside another application's, a
- * window manager's frame, a grab, a focus that follows the pointer.
+ * What it cannot arrange it refuses with `BenchCannot`, saying why: what
+ * macOS has none of — a window it cannot attribute, a window manager's frame,
+ * a grab, a focus that follows the pointer — and what macOS has but this
+ * bench has no fixture for: another application's view inside a window (a
+ * save panel, ViewBridge's remote views; W4-93).
  *
  * In a macOS guest only, with `YAM_MACOS_LIVE=1` and `kern.hv_vmm_present` 1:
  * an injecting helper never runs on a Mac a person uses (working rule 6).
@@ -192,7 +194,10 @@ export interface MacBenchOptions {
 
 const why = {
   unattributed: "the window server attributes every window to the process that made it, so there is no window on macOS it cannot attribute",
-  inside: "a macOS window cannot be made a child of another application's window: child windows are one application's own",
+  // macOS does show one application's view inside another's window — a save panel, ViewBridge's remote views — so the
+  // reason is the bench's, not the platform's (W4-93).
+  inside:
+    "the macOS bench has no fixture that shows another application's view inside a window: macOS has such views (a save panel drawn by another process, ViewBridge's remote views), but the oracle hosts none, and a child window can only be its own application's; so it is not shown on macOS that a click or a key reaching another application's view inside an in-scope window is refused, or that a screenshot masks that view",
   decorated: "on macOS a window's title bar is drawn by its own application, in its own window: there is no window manager's frame that no application draws",
   grab: "macOS has no grab an application can take of the pointer or the keyboard: input goes to the window under the pointer and to the active application",
   pointerRoot: "macOS has no focus that follows the pointer: the keyboard goes to the active application's key window",
