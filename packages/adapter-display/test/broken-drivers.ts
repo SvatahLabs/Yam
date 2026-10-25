@@ -7,7 +7,7 @@
  * pointer's scope is, is in `CAUGHT`: a broken driver some case must catch.
  */
 import { FakeDriver, charOf, type FakeScreen, type FakeWindow } from "../src/drivers/fake.js";
-import { OUTCOME_CODES, type DriverBatch, type DriverEvent, type DriverOutcome, type Expectation } from "../src/driver.js";
+import { OUTCOME_CODES, type DriverBatch, type DriverEvent, type DriverOutcome, type Expectation, type WindowChange, type WindowChanged } from "../src/driver.js";
 import { modifierOf } from "../src/keys.js";
 import type { GuardSet } from "../src/scope.js";
 import type { DisplayPoint, WindowInfo } from "../src/types.js";
@@ -609,6 +609,28 @@ class DropsWhereItIs extends FakeDriver {
   }
 }
 
+/**
+ * Each changes a window as `changeWindow` is asked, taking no notice of one
+ * thing its guard set says: whose windows `windows` covers, an exclusion of
+ * one kind, or the sensitive set under `*`. No case held a driver's window
+ * changes to its guard, so each passed every case (W4-36).
+ */
+function windowsIgnoring(name: string, strip: (guard: GuardSet) => GuardSet): new (screen: FakeScreen) => FakeDriver {
+  return class extends FakeDriver {
+    override readonly name = name;
+    override changeWindow(id: string, change: WindowChange, guard: GuardSet): Promise<WindowChanged> {
+      return super.changeWindow(id, change, strip(guard));
+    }
+  };
+}
+const WindowScopeIgnored = windowsIgnoring("window changes ignore `windows`", (guard) => ({ ...guard, windows: { all: true } }));
+const WindowPidExclusionsIgnored = windowsIgnoring("window changes ignore exclusions by pid", (guard) => ({ ...guard, excluded: { ...guard.excluded, pids: undefined } }) as GuardSet);
+const WindowExecutableExclusionsIgnored = windowsIgnoring("window changes ignore exclusions by executable", (guard) => ({ ...guard, excluded: { ...guard.excluded, executables: undefined } }) as GuardSet);
+const WindowNameExclusionsIgnored = windowsIgnoring("window changes ignore exclusions by name", (guard) => ({ ...guard, excluded: { ...guard.excluded, names: undefined } }) as GuardSet);
+const WindowFingerprintExclusionsIgnored = windowsIgnoring("window changes ignore exclusions by fingerprint", (guard) => ({ ...guard, excluded: { ...guard.excluded, fingerprints: undefined } }) as GuardSet);
+const WindowTreeExclusionsIgnored = windowsIgnoring("window changes ignore exclusions by process tree", (guard) => ({ ...guard, excluded: { ...guard.excluded, trees: undefined, treeExcept: undefined } }) as GuardSet);
+const WindowSensitiveIgnored = windowsIgnoring("window changes ignore the sensitive set", (guard) => ({ ...guard, sensitive: undefined }) as GuardSet);
+
 /** Broken drivers no one case is made for, as their rule is many cases': each must fail at least one. */
 export const CAUGHT: ReadonlyArray<new (screen: FakeScreen) => FakeDriver> = [
   PointerScopeIgnored,
@@ -683,4 +705,11 @@ export const BROKEN: Readonly<Record<string, new (screen: FakeScreen) => FakeDri
   "hold-stop": KeepsHeldOnStop,
   "hold-disconnect": KeepsHeldOnDisconnect,
   "hold-not-held": UpAnywhere,
+  "window-scope": WindowScopeIgnored,
+  "window-exclusion": WindowPidExclusionsIgnored,
+  "window-exclusion-by-executable": WindowExecutableExclusionsIgnored,
+  "window-exclusion-by-name": WindowNameExclusionsIgnored,
+  "window-exclusion-by-fingerprint": WindowFingerprintExclusionsIgnored,
+  "window-exclusion-by-tree": WindowTreeExclusionsIgnored,
+  "window-sensitive": WindowSensitiveIgnored,
 };

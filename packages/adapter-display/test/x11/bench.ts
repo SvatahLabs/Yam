@@ -303,6 +303,13 @@ export async function x11Bench(options: X11BenchOptions): Promise<DriverBench & 
     async received(window: BenchWindow): Promise<OracleEvent[]> {
       return (await ofWindow(window).ask<{ events: OracleEvent[] }>({ op: "log", id: window.id })).events;
     },
+    async where(window: BenchWindow) {
+      // The oracle client's own reading of the X server, not the driver's (W4-36).
+      const answer = await ofWindow(window).ask<{ box?: [number, number, number, number]; focused?: boolean; gone?: boolean }>({ op: "where", id: window.id });
+      if (answer.gone === true || answer.box === undefined) return undefined;
+      const [x, y, width, height] = answer.box;
+      return { box: { x, y, width, height }, focused: answer.focused === true };
+    },
     async clear() {
       for (const client of clients) await client.ask({ op: "clear" });
     },

@@ -1206,6 +1206,10 @@ export function fakeBench(make: (screen: FakeScreen) => FakeDriver = (screen) =>
       screen.unproducible.add("☃");
       return "☃";
     },
+    async where(window) {
+      const now = screen.find(window.id);
+      return now === undefined ? undefined : { box: now.bounds, focused: screen.focus === window.id };
+    },
     async dispose() {
       hooks.length = 0;
     },

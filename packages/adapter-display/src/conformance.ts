@@ -88,6 +88,13 @@ export interface DriverBench {
   disconnect?(): Promise<void>;
   /** A character this keyboard cannot produce, if the bench can arrange one. */
   unproducible?(): Promise<string | undefined>;
+  /**
+   * Where the window system says a window's client area is, and whether it
+   * holds the keyboard focus, by the bench's own oracle — not the driver
+   * (W4-36); `undefined` once it is gone. A bench without one is read
+   * through the driver's `windowStatus`.
+   */
+  where?(window: BenchWindow): Promise<{ readonly box: Box; readonly focused: boolean } | undefined>;
   dispose(): Promise<void>;
 }
 
@@ -265,6 +272,42 @@ async function revealsNoneOf(bench: DriverBench, colours: Readonly<Record<string
  * goes let them into the terminal a person's view runs in, which the person
  * had been typing into (the wave 3b verification, re-checking W3B-87).
  */
+/** A window where the bench's oracle reads it, or the driver's own reading where the bench has none. */
+async function whereIs(bench: DriverBench, window: BenchWindow): Promise<{ readonly box: Box; readonly focused: boolean } | undefined> {
+  if (bench.where !== undefined) return await bench.where(window);
+  const status = await bench.driver.windowStatus?.(window.id);
+  if (status === undefined) throw new BenchCannot(`${bench.name} cannot say where a window is`);
+  return status.state === "closed" || status.window === undefined ? undefined : { box: status.window.bounds, focused: status.focused };
+}
+
+/**
+ * `theirs` asked to move and to take the keyboard, under `guard`: each
+ * refused (`code`, where one is named), and nothing changes — the window is
+ * where it was and the focus is not on it, as the oracle reads them (W4-36).
+ * `mine` holds the focus throughout.
+ */
+async function windowLeftAlone(bench: DriverBench, guard: GuardSet, code: string | undefined, what: string): Promise<void> {
+  const driver = bench.driver;
+  if (driver.changeWindow === undefined) throw new BenchCannot(`${bench.name} changes no windows`);
+  const mine = await bench.open("in", LEFT);
+  const theirs = await bench.open("out", RIGHT);
+  await bench.focus(mine);
+  await bench.settle();
+  const before = await whereIs(bench, theirs);
+  check(before !== undefined && !before.focused, `${what}: the window was not there to begin with: ${json(before)}`);
+  for (const change of [{ action: "move", to: { x: before.box.x + 40, y: before.box.y + 30 } }, { action: "focus" }] as const) {
+    const answer = await driver.changeWindow(theirs.id, change, guard);
+    check(!answer.sent && (code === undefined || answer.code === code), `${what}, ${change.action}: ${json(answer)}`);
+  }
+  await bench.settle();
+  await new Promise((done) => setTimeout(done, 300));
+  const after = await whereIs(bench, theirs);
+  check(after !== undefined && json(after.box) === json(before.box) && !after.focused, `${what}: the window changed: before ${json(before)}, after ${json(after)}`);
+}
+
+/** Every permission but the windows', for everything: what a window change's guard is beyond `windows`. */
+const ALL_INPUT = { view: { all: true }, pointer: { all: true }, keyboard: { all: true } } as const;
+
 async function typedIntoExcluded(bench: DriverBench, guard: GuardSet): Promise<void> {
   const typed = await run(bench, [{ type: "type", text: "x" }], guard);
   check(typed[0]!.status === "refused", `typing, with the excluded window holding the keyboard: ${json(typed)}`);
@@ -753,6 +796,73 @@ export const DRIVER_CASES: readonly DriverCase[] = [
       check(pressesAndKeys(await bench.received(window)).length === 0, "a process descended from an excluded one received a press or a key");
       const excepted = await run(bench, [{ type: "click", at: centre(window.box), button: "left", count: 1, modifiers: [] }], { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: { trees: tree, treeExcept: tree } });
       check(succeeded(excepted) && presses(await bench.received(window)).length === 1, `one the exclusion excepts, as the broker's own for a session: ${json(excepted)}`);
+    },
+  },
+  /*
+   * A window change is held to the guard set as input is (CA-D06; design
+   * §13.1): `windows` says whose windows may be changed, and an exclusion of
+   * any kind, and the sensitive set under `*`, refuse one whatever `windows`
+   * says. No case held a driver's `changeWindow` to its guard, so a driver
+   * that ignored any of it passed every case (W4-36; wave 4's verification).
+   */
+  {
+    id: "window-scope",
+    title: "changes no window of an application `windows` does not cover, nor any window without `windows`",
+    async run(bench) {
+      await windowLeftAlone(bench, { ...onlyIn(bench), windows: { pids: [bench.apps.in.pid] } }, OUTCOME_CODES.outOfScope, "another application's window");
+      await windowLeftAlone(bench, onlyIn(bench), OUTCOME_CODES.outOfScope, "no `windows` at all");
+    },
+  },
+  {
+    id: "window-exclusion",
+    title: "changes no window of a program excluded by its pid, though `windows` covers everything",
+    async run(bench) {
+      await windowLeftAlone(bench, { ...ALL_INPUT, windows: { all: true }, excluded: { pids: [bench.apps.out.pid] } }, OUTCOME_CODES.excluded, "excluded by pid");
+    },
+  },
+  {
+    id: "window-exclusion-by-executable",
+    title: "changes no window of a program excluded by its executable, though `windows` covers everything",
+    async run(bench) {
+      const executable = bench.apps.out.executable;
+      if (executable === undefined) throw new BenchCannot(`${bench.name} cannot say which executable the other application runs`);
+      await windowLeftAlone(bench, { ...ALL_INPUT, windows: { all: true }, excluded: { executables: [executable] } }, OUTCOME_CODES.excluded, "excluded by executable");
+    },
+  },
+  {
+    id: "window-exclusion-by-name",
+    title: "changes no window of a program excluded by its name, though `windows` covers everything",
+    async run(bench) {
+      const names = namesOf(bench.apps.out);
+      if (names.length === 0) throw new BenchCannot(`${bench.name} cannot name the other application`);
+      await windowLeftAlone(bench, { ...ALL_INPUT, windows: { all: true }, excluded: { names } }, OUTCOME_CODES.excluded, "excluded by name");
+    },
+  },
+  {
+    id: "window-exclusion-by-fingerprint",
+    title: "changes no window of a program whose executable's contents are excluded, though `windows` covers everything",
+    async run(bench) {
+      const fingerprint = bench.apps.out.fingerprint;
+      if (fingerprint === undefined) throw new BenchCannot(`${bench.name} cannot say what the other application's executable's contents are`);
+      await windowLeftAlone(bench, { ...ALL_INPUT, windows: { all: true }, excluded: { fingerprints: [fingerprint] } }, OUTCOME_CODES.excluded, "excluded by fingerprint");
+    },
+  },
+  {
+    id: "window-exclusion-by-tree",
+    title: "changes no window of a process descended from an excluded one, though `windows` covers everything",
+    async run(bench) {
+      const out = bench.apps.out;
+      if (out.ancestors === undefined || out.start === undefined) throw new BenchCannot(`${bench.name} cannot say what the other application descends from`);
+      await windowLeftAlone(bench, { ...ALL_INPUT, windows: { all: true }, excluded: { trees: [{ pid: out.pid, start: out.start }] } }, OUTCOME_CODES.excluded, "excluded by process tree");
+    },
+  },
+  {
+    id: "window-sensitive",
+    title: "changes no window of an application in the sensitive set under *",
+    async run(bench) {
+      const names = namesOf(bench.apps.out);
+      if (names.length === 0) throw new BenchCannot(`${bench.name} cannot name the other application`);
+      await windowLeftAlone(bench, { ...ALL_INPUT, windows: { all: true }, excluded: {}, sensitive: { names } }, undefined, "in the sensitive set");
     },
   },
   {

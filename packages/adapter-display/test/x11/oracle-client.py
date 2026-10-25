@@ -397,6 +397,15 @@ def handle(cmd):
         x11.XGetWindowAttributes(dpy, top, byref(geometry))
         bw = geometry.border_width
         return {"frame": [x.value - bw, y.value - bw, geometry.width + 2 * bw, geometry.height + 2 * bw]}
+    if op == "where":
+        # Where the X server says a window's client area is (inside its border), and whether it has the input focus (W4-36).
+        window = int(cmd["id"], 16)
+        attrs = XWindowAttributes()
+        if not x11.XGetWindowAttributes(dpy, window, byref(attrs)):
+            return {"gone": True}
+        focus, revert = c_ulong(), c_int()
+        x11.XGetInputFocus(dpy, byref(focus), byref(revert))
+        return {"box": box_of(window, attrs.width, attrs.height), "focused": focus.value == window}
     if op == "getFocus":
         focus, revert = c_ulong(), c_int()
         x11.XGetInputFocus(dpy, byref(focus), byref(revert))
