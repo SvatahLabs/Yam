@@ -78,7 +78,7 @@ const DESCRIPTIONS: Readonly<Record<string, string>> = {
     "Take a closer screenshot of a region [x0, y0, x1, y1] of the last full screenshot. Coordinates stay in the last full screenshot's pixels.",
   computer_left_click: `Click at a coordinate in the last screenshot, or where the pointer is. \`text\` holds keys to keep down, such as shift or ctrl+shift. ${PASSED_ON("click")}`,
   computer_right_click: `Right-click at a coordinate in the last screenshot, or where the pointer is. ${PASSED_ON("click")}`,
-  computer_middle_click: `Middle-click at a coordinate in the last screenshot, or where the pointer is. On Linux a middle click pastes, which needs permission to read the clipboard. ${PASSED_ON("click")}`,
+  computer_middle_click: `Middle-click at a coordinate in the last screenshot, or where the pointer is. A middle click pastes in some applications, which needs permission to read the clipboard. ${PASSED_ON("click")}`,
   computer_double_click: `Double-click at a coordinate in the last screenshot, or where the pointer is. ${PASSED_ON("click")}`,
   computer_triple_click: `Triple-click at a coordinate in the last screenshot, or where the pointer is. ${PASSED_ON("click")}`,
   computer_left_click_drag: `Press at start_coordinate, move to coordinate and let go there. A drag refused part-way is cancelled where it began, and drops nothing. ${PASSED_ON("press")}`,

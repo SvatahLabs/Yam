@@ -65,7 +65,7 @@ export interface DisplayGuardSet {
   readonly sensitive?: { readonly names?: readonly string[]; readonly executables?: readonly string[] };
   /** `input.system`: the reserved chords may be pressed. */
   readonly system?: boolean;
-  /** `clipboard.read`: paste chords, and the X11 middle click. */
+  /** `clipboard.read`: paste chords, and a middle click (it pastes on X11 and in some Mac applications). */
   readonly clipboardRead?: boolean;
   /** `clipboard.write`: copy and cut chords. */
   readonly clipboardWrite?: boolean;

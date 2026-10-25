@@ -13,7 +13,7 @@
  *   `screen.view` grants cover; everything else is masked (§11.4).
  * - **`input`** is resolved first (§12.1): each application it would touch
  *   needs `input.pointer` or `input.keyboard`, by event, and a reserved chord
- *   `input.system`, a clipboard chord or the X11 middle click `clipboard.*`.
+ *   `input.system`, a clipboard chord or a middle click `clipboard.*`.
  *   One request covers the batch, and *Allow once* approves that batch by
  *   hash.
  *

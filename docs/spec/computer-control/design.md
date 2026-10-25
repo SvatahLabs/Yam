@@ -257,7 +257,7 @@ What a person keeps ahead of time on Access (D12, the owner's decision of 2026-1
 | The screen | `screen.view` | seeing what is on the screen: a display session, its screenshot, the windows its snapshot names |
 | The pointer | `input.pointer` | |
 | The keyboard | `input.keyboard`, `input.system` | a reserved chord is pressed on the keyboard; a person who turned the keyboard off meant those too |
-| The clipboard | `clipboard.read`, `clipboard.write` | a clipboard chord and the X11 middle click (§12.1) |
+| The clipboard | `clipboard.read`, `clipboard.write` | a clipboard chord and a middle click, which pastes on X11 and in some Mac applications (§12.1) |
 | Windows | `window.manage` | no operation moves a window in this version; the switch is decided when one does |
 | Programs | `program.start` | |
 | Apps | `app.drive`, `web.attach` | both reach an application already open on the person's screen, with what it is signed in to — what a stop refuses besides computer control (§8) |
