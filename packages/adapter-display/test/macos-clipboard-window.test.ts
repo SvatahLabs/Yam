@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MACOS_HELPER } from "../src/drivers/macos-helper.js";
 import { MacDriver } from "../src/drivers/macos.js";
 import type { GuardSet } from "../src/scope.js";
@@ -229,6 +229,46 @@ describe("the macOS driver's windows (CA-D06)", () => {
       ]);
     } finally {
       await driver.close();
+    }
+  });
+
+  /*
+   * W4-122. A maximise that never took (the person pressed Esc during the
+   * animation, or the application declined full screen) is not animating for
+   * good: from five seconds after it was sent, a look that reads the window
+   * otherwise forgets it. Otherwise, once that window is on a Space not
+   * showing, it reads as maximised, and a restore brings its application
+   * forward.
+   */
+  it("forgets a window whose full screen never took, at the first look that reads it otherwise five seconds after the maximise was sent (W4-122)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { driver, log } = fake({ changeWindow: { sent: true }, windowStatus: { state: "normal", focused: false } });
+    try {
+      await driver.changeWindow("42", { action: "maximize" }, GUARD);
+      for (let look = 0; look < 3; look += 1) await driver.windowStatus("42");
+      vi.setSystemTime(Date.now() + 4_900);
+      await driver.windowStatus("42");
+      await driver.changeWindow("42", { action: "maximize" }, GUARD);
+      vi.setSystemTime(Date.now() + 4_900);
+      await driver.windowStatus("42");
+      vi.setSystemTime(Date.now() + 200);
+      await driver.windowStatus("42");
+      await driver.windowStatus("42");
+      const sent = log().filter((one) => one["op"] === "windowStatus" || one["op"] === "changeWindow").map((one) => [one["op"], one["fullScreen"] === true]);
+      expect(sent).toEqual([
+        ["changeWindow", false],
+        ["windowStatus", true],
+        ["windowStatus", true],
+        ["windowStatus", true],
+        ["windowStatus", true],
+        ["changeWindow", true],
+        ["windowStatus", true],
+        ["windowStatus", true],
+        ["windowStatus", false],
+      ]);
+    } finally {
+      await driver.close();
+      vi.useRealTimers();
     }
   });
 

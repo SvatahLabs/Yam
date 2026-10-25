@@ -57,6 +57,9 @@ export const OSASCRIPT = "/usr/bin/osascript";
 /** How long a helper may say nothing while a call waits before it is killed (design §8). */
 export const MACOS_WATCHDOG_MS = 2_000;
 
+/** How long after a maximise was sent a window not yet read back as maximised is taken to be still animating (W4-122). */
+export const MACOS_FULL_SCREEN_MS = 5_000;
+
 /** Where a broker keeps the helpers' notes of what they pressed (W3A-30), beside X11's. */
 export const MACOS_PRESSED = "macos-pressed";
 
@@ -177,8 +180,8 @@ export class MacDriver implements DisplayDriver {
   private watchAsked = false;
   /** The pasteboard's change count after Yam's last write, which its read-back is at (W4-75). */
   private wroteAt: number | undefined;
-  /** The windows this driver made full screen (W4-98), each with whether a look has read it back as maximised yet. */
-  private readonly madeFull = new Map<string, boolean>();
+  /** The windows this driver made full screen (W4-98), each with whether a look has read it back as maximised yet, and when the maximise was sent (W4-122). */
+  private readonly madeFull = new Map<string, { readBack: boolean; sentAt: number }>();
   /** How long a release-only replacement has before it is killed (design §8: five seconds); a test shortens it. */
   releaseOnlyMs = 5_000;
 
@@ -442,21 +445,26 @@ export class MacDriver implements DisplayDriver {
    * screen is named so: on a Space not showing, AX shows no window and the
    * helper could not tell it from a closed one (W4-98). It is forgotten once
    * it is closed, or once a look reads it otherwise after one that read it
-   * maximised or after a later change: before that, it is still animating.
+   * maximised or after a later change: before that, it is still animating,
+   * but for no longer than MACOS_FULL_SCREEN_MS from the maximise. A maximise
+   * that never took (Esc during the animation, an application that declines
+   * full screen) is not taken for full screen for good (W4-122).
    */
   async windowStatus(id: string): Promise<WindowStatus> {
     const answer = await this.ask({ op: "windowStatus", window: id, ...(this.madeFull.has(id) ? { fullScreen: true } : {}) });
     const state = answer["state"] as WindowStatus["state"];
-    if (state === "maximized" && this.madeFull.has(id)) this.madeFull.set(id, true);
-    else if (state === "closed" || this.madeFull.get(id) === true) this.madeFull.delete(id);
+    const made = this.madeFull.get(id);
+    if (state === "maximized" && made) made.readBack = true;
+    else if (state === "closed" || made?.readBack === true || (made && Date.now() - made.sentAt > MACOS_FULL_SCREEN_MS)) this.madeFull.delete(id);
     return { ...(answer["window"] ? { window: answer["window"] as WindowInfo } : {}), state, focused: answer["focused"] === true };
   }
 
   /** One change sent through AX, its owner checked against `windows` in the helper (CA-D06). Not read back here. */
   async changeWindow(id: string, change: WindowChange, guard: GuardSet): Promise<WindowChanged> {
     const answer = await this.ask({ op: "changeWindow", window: id, change, guard, ...(this.madeFull.has(id) ? { fullScreen: true } : {}) });
-    if (answer["sent"] === true && change.action === "maximize") this.madeFull.set(id, this.madeFull.get(id) === true);
-    else if (answer["sent"] === true && this.madeFull.has(id)) this.madeFull.set(id, true);
+    const made = this.madeFull.get(id);
+    if (answer["sent"] === true && change.action === "maximize") this.madeFull.set(id, { readBack: made?.readBack === true, sentAt: Date.now() });
+    else if (answer["sent"] === true && made) made.readBack = true;
     if (answer["sent"] === true) return { sent: true };
     return { sent: false, code: String(answer["code"] ?? OUTCOME_CODES.notTaken), reason: String(answer["reason"] ?? "macOS did not take the change. Nothing was changed.") };
   }
