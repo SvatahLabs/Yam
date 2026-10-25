@@ -133,7 +133,10 @@ const cache = new Map<string, { probe: AdapterProbe; at: number }>();
  * fix was "an X11 server with the XTEST and X Resource extensions" — what a
  * Mac does not have and does not need. On macOS it says what is: macOS 26,
  * where the bench ran, with the Yam app holding the two permissions macOS
- * asks for (design §13.3, §13.6).
+ * asks for (design §13.3, §13.6). Anywhere else it has no driver, so it
+ * says no range: Windows was told X11's, and its doctor would have said the
+ * screen was driven there against one (the wave 4 verification's revert
+ * round of W4-13).
  */
 export function drivenRanges(on: NodeJS.Platform = platform()): Readonly<Record<string, string>> {
   return {
@@ -145,10 +148,11 @@ export function drivenRanges(on: NodeJS.Platform = platform()): Readonly<Record<
     http: "any HTTP/1.1 or HTTP/2 endpoint",
     process: "a pseudo-terminal from expect(1) or python3's pty module",
     atspi: "AT-SPI2 over D-Bus, as GNOME 40+ and GTK 3.24+ publish it",
-    display:
-      on === "darwin"
-        ? "macOS 26, with the Yam app holding Accessibility and Screen Recording"
-        : "an X11 server with the XTEST and X Resource extensions, as Xvfb 21 serves them",
+    ...(on === "darwin"
+      ? { display: "macOS 26, with the Yam app holding Accessibility and Screen Recording" }
+      : on === "linux"
+        ? { display: "an X11 server with the XTEST and X Resource extensions, as Xvfb 21 serves them" }
+        : {}),
   };
 }
 

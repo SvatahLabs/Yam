@@ -151,4 +151,19 @@ describe("the screen's driven range is this platform's (W4-13)", () => {
     // Every other adapter's range is the same wherever it is asked.
     for (const [adapter, range] of Object.entries(rangesFor!("linux"))) if (adapter !== "display") expect(rangesFor!("darwin")[adapter]).toBe(range);
   });
+
+  /*
+   * And a computer the screen has no driver on is told of no range: Windows
+   * was told X11's, so its doctor would say the screen is "Driven here
+   * against an X11 server …" (the wave 4 verification's revert round of
+   * W4-13). The screen is driven on Linux and macOS only.
+   */
+  it("says no range for the screen on a computer it has no driver on", () => {
+    for (const on of ["win32", "freebsd", "openbsd", "aix", "sunos"] as const) {
+      const ranges = probes.drivenRanges(on);
+      expect(ranges["display"], on).toBeUndefined();
+      // Every other adapter's range is the same wherever it is asked.
+      for (const [adapter, range] of Object.entries(probes.drivenRanges("linux"))) if (adapter !== "display") expect(ranges[adapter], `${on} ${adapter}`).toBe(range);
+    }
+  });
 });
