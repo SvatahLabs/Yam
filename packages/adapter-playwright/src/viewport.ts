@@ -45,6 +45,9 @@ const SETTLE_MAX_MS = 1_000;
 /** How long a hit-test may take before the event goes without one: a page held by a dialog answers nothing. */
 const HIT_TEST_MS = 1_000;
 
+/** The events that press or turn a button where they are, hit-tested once the pointer is there (W3B-63). */
+const PRESSES: ReadonlySet<string> = new Set(["click", "down", "up", "drag", "scroll"]);
+
 /* ── key names ──────────────────────────────────────────────────────────── */
 
 /**
@@ -460,8 +463,12 @@ export class ViewportInput {
      * the point in the viewport, the page's URL and the control the page's
      * hit-test found there. Taken just before each event is sent, so it is
      * of what that event reached — after a click before it opened a menu, the
-     * menu's item. An event that did not succeed keeps only the frame and the
-     * point. The broker keeps it from the agent's answer.
+     * menu's item. A press (a click, a button down or up, a drag's start, the
+     * wheel) is hit-tested after the pointer has moved to its point and before
+     * the press: what the pointer's arrival shows there — a row's Delete over
+     * its Save — is what the press reaches. An event that did not succeed
+     * keeps only the frame and the point. The broker keeps it from the agent's
+     * answer.
      */
     const hits: InputHit[] = [];
     const evidence = (index: number, point: Css | undefined, extra: { url?: string; element?: HitElement } = {}): InputHit => ({
@@ -493,10 +500,14 @@ export class ViewportInput {
       }
       const typed = { count: 0 };
       const point = this.pointOf(step);
-      const element = point === undefined ? undefined : await this.elementAt(page, point);
+      let element: HitElement | undefined;
+      const hitTest = async (): Promise<void> => {
+        element = point === undefined ? undefined : await this.elementAt(page, point);
+      };
+      if (!PRESSES.has(step.type)) await hitTest();
       const url = page.isClosed() ? undefined : page.url();
       try {
-        await this.send(page, step, typed, options.signal);
+        await this.send(page, step, typed, options.signal, hitTest);
         if (aborted() && (step.type === "type" || step.type === "hold" || step.type === "wait")) {
           stopped = { index, type, status: "failed", code: "ACCESS_STOPPED", reason: "Agents were stopped part-way through this event.", ...(step.type === "type" ? { typed: typed.count } : {}) };
           outcomes.push(stopped);
@@ -593,7 +604,8 @@ export class ViewportInput {
     }
   }
 
-  private async send(page: Page, step: Step, typed: { count: number }, signal?: AbortSignal): Promise<void> {
+  /** `beforePress`: the hit-test of a press, once the pointer is at its point (W3B-63). */
+  private async send(page: Page, step: Step, typed: { count: number }, signal?: AbortSignal, beforePress: () => Promise<void> = async () => undefined): Promise<void> {
     switch (step.type) {
       case "move":
         await this.move(page, step.at);
@@ -601,22 +613,26 @@ export class ViewportInput {
       case "click":
         await this.withModifiers(page, step.mods, async () => {
           if (step.at !== undefined) await this.move(page, step.at);
+          await beforePress();
           await page.mouse.click(this.cursor.x, this.cursor.y, { button: step.button, clickCount: step.count });
         });
         return;
       case "down":
         if (step.at !== undefined) await this.move(page, step.at);
+        await beforePress();
         await page.mouse.down({ button: step.button });
         this.buttonsDown.add(step.button);
         return;
       case "up":
         if (step.at !== undefined) await this.move(page, step.at);
+        await beforePress();
         await page.mouse.up({ button: step.button });
         this.buttonsDown.delete(step.button);
         return;
       case "drag":
         await this.withModifiers(page, step.mods, async () => {
           await this.move(page, step.from);
+          await beforePress();
           await page.mouse.down();
           try {
             await this.move(page, step.to, 10);
@@ -634,6 +650,7 @@ export class ViewportInput {
       case "scroll":
         await this.withModifiers(page, step.mods, async () => {
           if (step.at !== undefined) await this.move(page, step.at);
+          await beforePress();
           await page.mouse.wheel(step.dx, step.dy);
         });
         return;

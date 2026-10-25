@@ -91,6 +91,30 @@ test.describe("input through the page's own mouse and keyboard (design §12.1)",
     expect(await result()).toBe("approved");
   });
 
+  /*
+   * The evidence names what the press reached, not what was under the point
+   * before the pointer got there (CC-21; W3B-63's variant). A row that shows
+   * its own control over another when the pointer enters it — a Delete over a
+   * Save, as lists do — took the click on Delete while the hit-test, taken
+   * before the move, named Save: promotion wrote "Click the Save button".
+   * The row is clear of (0, 0), where Chromium on Linux moves the mouse itself (W3B-11).
+   */
+  test("a click names the control the press reached, after the pointer moved there", async ({ openSurface }) => {
+    const surface = await openSurface("own", "/oracle");
+    await surface.act("evaluate", undefined, {
+      expression: `document.body.innerHTML = '<div id="row" style="position:absolute;left:0;top:200px;width:400px;height:100px"><button id="save" style="position:absolute;left:20px;top:20px;width:120px;height:40px">Save</button><button id="del" style="position:absolute;left:20px;top:20px;width:120px;height:40px;display:none">Delete everything</button></div>';
+        window.clicked = [];
+        document.getElementById("row").addEventListener("mouseenter", () => { document.getElementById("del").style.display = "block"; });
+        for (const id of ["save", "del"]) document.getElementById(id).addEventListener("click", () => window.clicked.push(id));
+        "ok"`,
+    });
+    const frame = await surface.screenshotFrame(shot());
+    const at = { x: Math.round(80 / frame.scale), y: Math.round(240 / frame.scale) };
+    const ran = await surface.input({ frame: frame.id, events: [{ type: "click", at }] });
+    expect((await surface.act("evaluate", undefined, { expression: "JSON.stringify(window.clicked)" })).value).toBe('["del"]');
+    expect(ran.hits?.[0]?.element).toEqual({ role: "button", name: "Delete everything" });
+  });
+
   test("double clicks, right clicks, modifiers, drags and the wheel arrive as the page's own trusted events", async ({ openSurface }) => {
     const surface = await openSurface("own", "/oracle");
     await surface.screenshotFrame(shot());
