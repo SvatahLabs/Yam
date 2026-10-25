@@ -15,6 +15,9 @@
  *   unstamped events at the HID tap — the pointer moved, a key held.
  * - What is down: the HID system's state, and what each oracle received
  *   pressed and not let go (the driver posts keys to a pid).
+ * - A password field: an `NSSecureTextField` given the keyboard in a case's
+ *   window, holding Secure Event Input, which the person — not the driver —
+ *   reads held (`IsSecureEventInputEnabled`) before the case goes on (W4-89).
  *
  * What macOS cannot arrange it refuses with `BenchCannot`, saying why: a
  * window it cannot attribute, a window inside another application's, a
@@ -300,6 +303,23 @@ export async function macBench(options: MacBenchOptions = {}): Promise<
       if (!answer.held) {
         await letGo().catch(() => undefined);
         throw new BenchCannot(`${keysym} posted at the HID tap by another process did not show in the HID system's state, so no key held by someone else can be arranged here`);
+      }
+      held.push(letGo);
+      return letGo;
+    },
+    async secureInput(window: BenchWindow) {
+      // A password field in the window takes the keyboard (oracle.swift `secureField`); the person, a process with no
+      // field and not the driver, reads whether macOS keeps the keys from other programs, and for whom (W4-89).
+      const oracle = ofWindow(window);
+      const letGo = async (): Promise<void> => {
+        await oracle.ask({ op: "secureField", id: window.id, on: false });
+        await person.ask({ op: "secureInput", want: false });
+      };
+      const field = await oracle.ask<{ first: boolean; by: string; key: boolean; active: boolean }>({ op: "secureField", id: window.id, on: true });
+      const seen = await person.ask<{ secure: boolean; pid?: number }>({ op: "secureInput", want: true });
+      if (!seen.secure) {
+        await letGo().catch(() => undefined);
+        throw new BenchCannot(`a password field in the in application's window took the keyboard (${JSON.stringify(field)}), but another process read IsSecureEventInputEnabled false, so no Secure Event Input can be arranged here`);
       }
       held.push(letGo);
       return letGo;

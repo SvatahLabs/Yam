@@ -138,6 +138,12 @@ export class FakeScreen {
   }
   /** Characters this keyboard cannot produce, even with a spare key remapped. */
   readonly unproducible = new Set<string>();
+  /**
+   * A password field has the keyboard and has asked that no other program
+   * read the keys — macOS's Secure Event Input, which its helper reads
+   * (`IsSecureEventInputEnabled`) before every key it sends (CA-D02).
+   */
+  secureInput = false;
   /** A stop has been written or signalled (design §8). */
   stopped = false;
   /** The clipboard (CA-D06): its text, who put it there, and whether a password manager concealed it. */
@@ -923,6 +929,10 @@ export class FakeDriver implements DisplayDriver {
   protected checkKeys(index: number, type: string, guard: GuardSet, typed?: number): void {
     const extra = typed === undefined ? {} : { typed };
     const said = (reason: string): string => (typed === undefined ? reason : `${reason} Typed ${String(typed)} characters first.`);
+    // First, as the macOS helper's `checkKeys` asks it: while a password field keeps the keys, no key is sent anywhere.
+    if (this.screen.secureInput) {
+      throw new Stop(refused(index, type, OUTCOME_CODES.secureInput, said("A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam typed nothing."), extra));
+    }
     if (this.screen.grabs.keyboard !== undefined) {
       throw new Stop(refused(index, type, OUTCOME_CODES.grabbed, "Another program is holding the keyboard, so Yam cannot tell where a key would go.", extra));
     }
@@ -1205,6 +1215,14 @@ export function fakeBench(make: (screen: FakeScreen) => FakeDriver = (screen) =>
     async unproducible() {
       screen.unproducible.add("☃");
       return "☃";
+    },
+    async secureInput(window) {
+      // A password field in the window takes the keyboard, and holds Secure Event Input until it lets go.
+      screen.focus = window.id;
+      screen.secureInput = true;
+      return async () => {
+        screen.secureInput = false;
+      };
     },
     async where(window) {
       const now = screen.find(window.id);

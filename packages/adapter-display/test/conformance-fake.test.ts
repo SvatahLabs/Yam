@@ -75,6 +75,20 @@ describe("every case against every broken fake (W3A-12; verification contract st
   }, 600_000);
 });
 
+describe("a bench with no Secure Event Input skips its case, saying so (W4-89)", () => {
+  it("an X11 bench says it has none to arrange, and what is not shown", async () => {
+    const one = DRIVER_CASES.find((each) => each.id === "secure-input")!;
+    const x11Like = async () => {
+      const { secureInput: _none, ...rest } = fakeBench();
+      return { ...rest, name: "x11" };
+    };
+    const answer = await runCase(x11Like, one);
+    expect(answer.skipped).toBe(
+      "The x11 bench has no Secure Event Input to arrange (it is macOS's: a password field asking that no other program read the keys), so it is not shown here that the driver refuses keys and typing while a password field holds Secure Event Input, before any key reaches a window, with nothing typed.",
+    );
+  });
+});
+
 describe("a case a slow oracle cannot beat (W3A-91)", () => {
   it("release-explicit catches a release() that does nothing, however late the bench says what is down", async () => {
     const one = DRIVER_CASES.find((each) => each.id === "release-explicit")!;

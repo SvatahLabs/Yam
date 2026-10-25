@@ -410,6 +410,20 @@ class IgnoresHeldKeys extends FakeDriver {
   }
 }
 
+/** Types and presses keys while a password field holds Secure Event Input: the macOS helper's `secureInput()` taken out (W4-89). */
+class IgnoresSecureInput extends FakeDriver {
+  override readonly name = "ignores Secure Event Input";
+  protected override checkKeys(index: number, type: string, guard: GuardSet, typed?: number): void {
+    const held = this.screen.secureInput;
+    this.screen.secureInput = false;
+    try {
+      super.checkKeys(index, type, guard, typed);
+    } finally {
+      this.screen.secureInput = held;
+    }
+  }
+}
+
 /* Beyond a window's box (W3A-11): each, the driver as it was before, in one respect. */
 
 /** Hit-tests by a window's box inside its border, so a point on another application's border is judged by what is under it. */
@@ -672,6 +686,7 @@ export const BROKEN: Readonly<Record<string, new (screen: FakeScreen) => FakeDri
   grabs: IgnoresGrabs,
   unproducible: Replaces,
   "held-modifier": IgnoresHeldKeys,
+  "secure-input": IgnoresSecureInput,
   "border-click": IgnoresBorders,
   "border-mask": InnerBoxes,
   "embedded-click": TopLevelOnly,

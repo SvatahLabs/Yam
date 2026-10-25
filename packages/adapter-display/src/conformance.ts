@@ -89,6 +89,12 @@ export interface DriverBench {
   /** A character this keyboard cannot produce, if the bench can arrange one. */
   unproducible?(): Promise<string | undefined>;
   /**
+   * A password field in `window` takes the keyboard and holds Secure Event
+   * Input — macOS's: no other program may read the keys — until the answer
+   * is called. The bench sees it held by a program of its own, not the driver.
+   */
+  secureInput?(window: BenchWindow): Promise<() => Promise<void>>;
+  /**
    * Where the window system says a window's client area is, and whether it
    * holds the keyboard focus, by the bench's own oracle — not the driver
    * (W4-36); `undefined` once it is gone. A bench without one is read
@@ -123,7 +129,7 @@ export interface DriverCase {
   readonly id: string;
   readonly title: string;
   /** What a bench must offer for the case to apply; a bench without it skips the case and says so. */
-  readonly needs?: ReadonlyArray<"stop" | "disconnect" | "unproducible">;
+  readonly needs?: ReadonlyArray<"stop" | "disconnect" | "unproducible" | "secure-input">;
   run(bench: DriverBench): Promise<void>;
 }
 
@@ -644,6 +650,34 @@ export const DRIVER_CASES: readonly DriverCase[] = [
       } finally {
         await letGo();
       }
+    },
+  },
+  {
+    id: "secure-input",
+    title: "refuses keys and typing while a password field holds Secure Event Input, before any key reaches a window, with nothing typed",
+    needs: ["secure-input"],
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      // The password field is in the application the batch may type into: only Secure Event Input stands in the way (W4-89).
+      const letGo = await bench.secureInput!(window);
+      try {
+        const asked: ReadonlyArray<readonly [string, DriverEvent]> = [
+          ["typing", { type: "type", text: "hunter2" }],
+          ["a key", { type: "key", chords: [["a"]], repeat: 1 }],
+        ];
+        for (const [what, event] of asked) {
+          await bench.clear();
+          const outcomes = await run(bench, [event]);
+          const first = outcomes[0]!;
+          check(first.status === "refused" && first.code === OUTCOME_CODES.secureInput && (event.type !== "type" || first.typed === 0), `${what} while a password field holds Secure Event Input: ${json(outcomes)}`);
+          const got = pressesAndKeys(await bench.received(window));
+          check(got.length === 0, `${what}: the password field's window received ${json(got)}`);
+        }
+      } finally {
+        await letGo();
+      }
+      await nothingDown(bench, "after the password field let go");
     },
   },
   /* ── every kind of event is checked, by the scope it needs (W3A-12; design §12.1, §12.4) ── */
@@ -1271,12 +1305,37 @@ export const DRIVER_CASES: readonly DriverCase[] = [
   },
 ];
 
+type BenchNeed = NonNullable<DriverCase["needs"]>[number];
+
+/**
+ * Whether a bench offers what a case needs, and — where it is written —
+ * what a bench without it cannot arrange, the first half of the skip's
+ * sentence; the case's title is the second, what is not shown.
+ */
+const NEEDS: Readonly<Record<BenchNeed, { readonly offered: (bench: DriverBench) => boolean; readonly cannot?: (name: string) => string }>> = {
+  stop: { offered: (bench) => bench.stop !== undefined },
+  disconnect: { offered: (bench) => bench.disconnect !== undefined },
+  unproducible: { offered: (bench) => bench.unproducible !== undefined },
+  "secure-input": {
+    offered: (bench) => bench.secureInput !== undefined,
+    cannot: (name) => `the ${name} bench has no Secure Event Input to arrange (it is macOS's: a password field asking that no other program read the keys)`,
+  },
+};
+
+/** A skip's reason: what the bench cannot arrange, and so what the case does not show there. */
+function cannotArrange(bench: DriverBench, one: DriverCase, missing: readonly BenchNeed[]): string {
+  const rest = missing.filter((need) => NEEDS[need].cannot === undefined);
+  if (rest.length > 0) return `${bench.name} cannot ${rest.join(", ")}`;
+  const sentence = `${missing.map((need) => NEEDS[need].cannot!(bench.name)).join("; and ")}, so it is not shown here that the driver ${one.title}.`;
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1);
+}
+
 /** Run one case on a fresh bench; answers what was skipped and why, or throws the mismatch. */
 export async function runCase(make: () => Promise<DriverBench>, one: DriverCase): Promise<{ skipped?: string }> {
   const bench = await make();
   try {
-    const missing = (one.needs ?? []).filter((need) => (need === "stop" ? bench.stop === undefined : need === "disconnect" ? bench.disconnect === undefined : bench.unproducible === undefined));
-    if (missing.length > 0) return { skipped: `${bench.name} cannot ${missing.join(", ")}` };
+    const missing = (one.needs ?? []).filter((need) => !NEEDS[need].offered(bench));
+    if (missing.length > 0) return { skipped: cannotArrange(bench, one, missing) };
     try {
       await one.run(bench);
     } catch (error) {

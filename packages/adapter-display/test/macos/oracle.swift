@@ -24,6 +24,13 @@
  * - Moving the focus and raising a window when the case's trigger arrives is
  *   done here, on delivery, through a distributed notification to the other
  *   oracle: macOS lets no application order or focus another's window.
+ * - A password field (`secureField`): an `NSSecureTextField` in a window,
+ *   given the keyboard, which asks macOS for Secure Event Input as a
+ *   person's login form does; if AppKit has not within two seconds, the
+ *   oracle asks itself (`EnableSecureEventInput`) and says so on stderr.
+ *   Whether it is held is read by another process — the person
+ *   (`secureInput`): `IsSecureEventInputEnabled`, and the pid the session
+ *   names as holding it (W4-89).
  *
  * Protocol: one JSON object per line on standard input, `{op, seq, ...}`;
  * one answer per line on standard output with the same `seq`, or `error`.
@@ -33,6 +40,7 @@
  * Build: `swiftc -O -swift-version 5 -o yam-oracle oracle.swift`.
  */
 import AppKit
+import Carbon
 import CoreGraphics
 import Darwin
 
@@ -262,6 +270,9 @@ var FOCUS_AFTER: (from: String, count: Int, seen: Int, pid: Int32, token: String
 var RAISE_ON_PRESS: (from: String, token: String)?
 /** The other half of each trigger, by its token, until it fires. */
 var ARMED: [String: NSObjectProtocol] = [:]
+/** Each window's password field, while it has one; and how many times this oracle asked for Secure Event Input itself. */
+var SECURE_FIELDS: [String: NSSecureTextField] = [:]
+var ASKED_SECURE = 0
 let FOCUS_NOTE = Notification.Name("dev.yam.conformance.oracle.focus")
 let RAISE_NOTE = Notification.Name("dev.yam.conformance.oracle.raise")
 
@@ -444,6 +455,12 @@ func whenQuiet(_ started: Date, _ done: @escaping () -> Void) {
   DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { whenQuiet(started, done) }
 }
 
+/** The process the login session names as holding Secure Event Input, while one does (`ioreg -l -w 0 | grep SecureInput` reads the same). */
+func secureHolder() -> Int? {
+  guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return nil }
+  return (session["kCGSSessionSecureInputPID"] as? NSNumber)?.intValue
+}
+
 /** Polls until `ready`, for at most `seconds`, then answers whether it became so. */
 func until(_ seconds: Double, _ ready: @escaping () -> Bool, _ done: @escaping (Bool) -> Void) {
   let deadline = Date().addingTimeInterval(seconds)
@@ -567,6 +584,48 @@ func handle(_ command: [String: Any], _ answer: @escaping ([String: Any]) -> Voi
       let flag = MODIFIER_KEYS[code]?.cgFlag ?? []
       return down ? (isModifier ? flags.contains(flag) : key) : (isModifier ? !flags.contains(flag) : !key)
     }) { settled in answer(["held": down ? settled : !settled]) }
+  case "secureField":
+    // A password field in the window takes the keyboard, and macOS keeps every key from other programs while it has it (W4-89).
+    let one = try window(command)
+    let id = String(one.windowNumber)
+    if command["on"] as? Bool == false {
+      if ASKED_SECURE > 0 {
+        _ = DisableSecureEventInput()
+        ASKED_SECURE -= 1
+      }
+      if let field = SECURE_FIELDS.removeValue(forKey: id) {
+        one.makeFirstResponder(one.contentView)
+        field.removeFromSuperview()
+      }
+      until(2, { !IsSecureEventInputEnabled() }) { off in answer(["secure": !off]) }
+      return
+    }
+    guard let paint = one.contentView else { throw Failure(message: "window \(id) has no view") }
+    let field = SECURE_FIELDS[id] ?? NSSecureTextField(frame: NSRect(x: 8, y: 8, width: max(40, min(240, paint.bounds.width - 16)), height: 24))
+    if field.superview == nil {
+      paint.addSubview(field)
+      SECURE_FIELDS[id] = field
+    }
+    takeFocus(one)
+    let first = one.makeFirstResponder(field)
+    until(2, { IsSecureEventInputEnabled() }) { held in
+      if !held {
+        // AppKit did not ask for it in time: the oracle asks itself, as a password field's own code may, and says so.
+        _ = EnableSecureEventInput()
+        ASKED_SECURE += 1
+        let note = "[oracle] the password field in window \(id) held no Secure Event Input within 2 s (first responder \(first), key \(one.isKeyWindow), active \(NSApp.isActive)); asked for it with EnableSecureEventInput\n"
+        FileHandle.standardError.write(note.data(using: .utf8)!)
+      }
+      answer(["first": first, "by": held ? "field" : "EnableSecureEventInput", "key": one.isKeyWindow, "active": NSApp.isActive])
+    }
+  case "secureInput":
+    // Read by a process that holds no password field: whether macOS keeps the keys from other programs, and for whom.
+    let want = command["want"] as? Bool ?? true
+    until(2, { IsSecureEventInputEnabled() == want }) { _ in
+      var one: [String: Any] = ["secure": IsSecureEventInputEnabled()]
+      if let pid = secureHolder() { one["pid"] = pid }
+      answer(one)
+    }
   default:
     throw Failure(message: "unknown op \(op)")
   }
