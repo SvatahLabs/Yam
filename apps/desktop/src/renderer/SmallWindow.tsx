@@ -10,7 +10,7 @@
  * launch's secret as the main window's do.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { actionById, screenById, type AccessState } from "@svatah/yam-screens";
+import { actionById, screenById, stillHeldSentence, type AccessState } from "@svatah/yam-screens";
 import type { ServiceClient } from "./client.js";
 import { AccessChip, RequestPanel, isRequestKey } from "./shell/Access.js";
 import { refusal, useAccess } from "./shell/access-state.js";
@@ -59,9 +59,25 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
   const unreached = state?.unreached;
   const where = unreached?.copies.map((one) => `${one.place}: ${one.why}`).join("\n") ?? "";
   const waiting = (state?.requests.length ?? 0) > 0;
+  /*
+   * What may still be held down, and how to let go of it, whole (W4-61): the
+   * chip is one line, and in this window "A key and the left mouse button may
+   * be held down: press and let go of each" was cut to "A key and the left
+   * mouse button may…", the part to do gone. Said here as Access says it,
+   * under the chip, while no request takes the window's lines (W2U-73).
+   */
+  const stillHeld = state?.stillHeld ?? [];
+  const heldKeys = stillHeld.flatMap((one) => one.keys ?? []);
+  const heldButtons = stillHeld.flatMap((one) => one.buttons ?? []);
+  const held = heldKeys.length + heldButtons.length === 0 ? undefined : stillHeldSentence(heldKeys, heldButtons);
   return (
     <main className="sv-small" id="small-window" aria-label="Yam access">
       <AccessChip state={state} onOpen={() => undefined} onAction={onAction} />
+      {held === undefined || waiting ? null : (
+        <p className="sv-small-note sv-small-warn" id="small-window-held" role="note">
+          {held}
+        </p>
+      )}
       {/*
         A copy of Yam this window follows and could not read, said here too
         (W3A-52), as Access says it: a request waiting there does not show in
