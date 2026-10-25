@@ -444,18 +444,20 @@ export class MacDriver implements DisplayDriver {
    * screen is what reads back as maximised. A window this driver made full
    * screen is named so: on a Space not showing, AX shows no window and the
    * helper could not tell it from a closed one (W4-98). It is forgotten once
-   * it is closed, or once a look reads it otherwise after one that read it
-   * maximised or after a later change: before that, it is still animating,
-   * but for no longer than MACOS_FULL_SCREEN_MS from the maximise. A maximise
-   * that never took (Esc during the animation, an application that declines
-   * full screen) is not taken for full screen for good (W4-122).
+   * a look reads it otherwise, closed included, after one that read it
+   * maximised or after a later change: before that, it is still animating
+   * (for a moment of the slide the window server's answer for it alone is
+   * empty, so even closed is the animation then), but for no longer than
+   * MACOS_FULL_SCREEN_MS from the maximise. A maximise that never took (Esc
+   * during the animation, an application that declines full screen) is not
+   * taken for full screen for good (W4-122).
    */
   async windowStatus(id: string): Promise<WindowStatus> {
     const answer = await this.ask({ op: "windowStatus", window: id, ...(this.madeFull.has(id) ? { fullScreen: true } : {}) });
     const state = answer["state"] as WindowStatus["state"];
     const made = this.madeFull.get(id);
     if (state === "maximized" && made) made.readBack = true;
-    else if (state === "closed" || made?.readBack === true || (made && Date.now() - made.sentAt > MACOS_FULL_SCREEN_MS)) this.madeFull.delete(id);
+    else if (made && (made.readBack || Date.now() - made.sentAt > MACOS_FULL_SCREEN_MS)) this.madeFull.delete(id);
     return { ...(answer["window"] ? { window: answer["window"] as WindowInfo } : {}), state, focused: answer["focused"] === true };
   }
 

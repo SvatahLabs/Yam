@@ -1450,11 +1450,22 @@ function axWindowId(raw) {
   var data = $.NSMutableData.dataWithLength(4);
   try { return $._AXUIElementGetWindow(raw, data.mutableBytes) === 0 ? u32(bytesOf(data), 0) : null; } catch (e) { return null; }
 }
-// One window by its window-server id, on screen or not (kCGWindowListOptionIncludingWindow), as the table reports it.
-function cgWindow(id) {
-  var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(8, Number(id)))) || [];
+// One window's row in one of the window server's lists, found by its number.
+function rowIn(option, relativeTo, id) {
+  var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(option, relativeTo))) || [];
   for (var i = 0; i < list.length; i++) if (Number(list[i].kCGWindowNumber) === Number(id)) return list[i];
   return null;
+}
+/*
+ * One window by its window-server id, on screen or not
+ * (kCGWindowListOptionIncludingWindow), as the table reports it. While a
+ * window slides to a Space of its own, that answer is empty for it for up to
+ * half a second, though the full list (kCGWindowListOptionAll) still has it,
+ * off screen: it is looked for there then, so the window is not taken for a
+ * closed one (W4-98).
+ */
+function cgWindow(id) {
+  return rowIn(8, Number(id), id) || rowIn(0, 0, id);
 }
 /*
  * The AX window that is a window-server window: by the id the window server

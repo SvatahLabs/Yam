@@ -195,6 +195,7 @@ describe("the macOS driver's windows (CA-D06)", () => {
    * maximised, a look that reads it otherwise is the animation, not the end.
    */
   it("keeps a window it made full screen through the animation, and forgets it once it is closed or a later change has been read back (W4-98)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const { driver, answer, log } = fake({ changeWindow: { sent: true }, windowStatus: { state: "normal", focused: false } });
     try {
       await driver.changeWindow("42", { action: "maximize" }, GUARD);
@@ -210,6 +211,7 @@ describe("the macOS driver's windows (CA-D06)", () => {
       await driver.windowStatus("44");
       await driver.changeWindow("45", { action: "maximize" }, GUARD);
       answer({ changeWindow: { sent: true }, windowStatus: { state: "closed", focused: false } });
+      vi.setSystemTime(Date.now() + 5_100); // closed within five seconds of the maximise is the animation (W4-98's root, below)
       await driver.windowStatus("45");
       await driver.windowStatus("45");
       const sent = log().filter((one) => one["op"] === "windowStatus" || one["op"] === "changeWindow").map((one) => [one["op"], one["window"], one["fullScreen"] === true]);
@@ -229,6 +231,7 @@ describe("the macOS driver's windows (CA-D06)", () => {
       ]);
     } finally {
       await driver.close();
+      vi.useRealTimers();
     }
   });
 
@@ -265,6 +268,49 @@ describe("the macOS driver's windows (CA-D06)", () => {
         ["windowStatus", true],
         ["windowStatus", true],
         ["windowStatus", false],
+      ]);
+    } finally {
+      await driver.close();
+      vi.useRealTimers();
+    }
+  });
+
+  /*
+   * W4-98, its root, found in the guest (g3d): while the window slides to its
+   * own Space the helper could not find it and read it closed, and the driver
+   * forgot it at once; once the person switched Space, a restore found no
+   * window. Before any look has read it maximised, a look that reads it
+   * closed is the animation too, within W4-122's five seconds; after them,
+   * closed forgets it as normal does, and after a look read it maximised, at
+   * once.
+   */
+  it("keeps a window it made full screen through looks that read it closed mid-animation, for five seconds (W4-98)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { driver, answer, log } = fake({ changeWindow: { sent: true }, windowStatus: { state: "closed", focused: false } });
+    try {
+      await driver.changeWindow("42", { action: "maximize" }, GUARD);
+      await driver.windowStatus("42");
+      await driver.windowStatus("42");
+      vi.setSystemTime(Date.now() + 5_100);
+      await driver.windowStatus("42");
+      await driver.windowStatus("42");
+      await driver.changeWindow("43", { action: "maximize" }, GUARD);
+      answer({ changeWindow: { sent: true }, windowStatus: { state: "maximized", focused: false } });
+      await driver.windowStatus("43");
+      answer({ changeWindow: { sent: true }, windowStatus: { state: "closed", focused: false } });
+      await driver.windowStatus("43");
+      await driver.windowStatus("43");
+      const sent = log().filter((one) => one["op"] === "windowStatus" || one["op"] === "changeWindow").map((one) => [one["op"], one["window"], one["fullScreen"] === true]);
+      expect(sent).toEqual([
+        ["changeWindow", "42", false],
+        ["windowStatus", "42", true],
+        ["windowStatus", "42", true],
+        ["windowStatus", "42", true],
+        ["windowStatus", "42", false],
+        ["changeWindow", "43", false],
+        ["windowStatus", "43", true],
+        ["windowStatus", "43", true],
+        ["windowStatus", "43", false],
       ]);
     } finally {
       await driver.close();
@@ -320,6 +366,9 @@ describe("the macOS driver's element at a point (CA-D06)", () => {
  * The helper's program under a stand-in for the bridge: every Objective-C
  * call answers an inert value, and the window server's and AX's answers are
  * the test's. It shows the guard sits in the helper, before AX is reached.
+ * With windowServer, the window server's list itself is the test's, asked
+ * with the option and the window it was asked for, for the helper's own
+ * cgWindow to read.
  */
 type HelperFns = {
   changeWindow: (request: Record<string, unknown>) => Record<string, unknown>;
@@ -327,15 +376,17 @@ type HelperFns = {
   secureInput: (typed?: number, carrying?: string) => void;
   set: (overrides: Record<string, unknown>) => void;
 };
-function helperUnderStandIn(trusted = true): HelperFns {
+function helperUnderStandIn(trusted = true, windowServer?: (option: number, id: number) => Array<Record<string, unknown>>): HelperFns {
   const inert: unknown = new Proxy(function () {}, {
     get: (_target, key) => (key === Symbol.toPrimitive ? () => 0 : key === "isNil" ? () => true : inert),
     apply: () => inert,
     construct: () => inert as object,
   });
-  const bridge = new Proxy({}, { get: (_target, key) => (key === "AXIsProcessTrusted" ? () => trusted : inert) });
-  const objc = { import() {}, bindFunction() {}, registerSubclass() {}, deepUnwrap: () => [], unwrap: () => undefined, castRefToObject: () => inert };
-  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { changeWindow: changeWindow, windowStatus: windowStatus, secureInput: secureInput, set: function (o) { cgWindow = o.cgWindow; identity = o.identity; axWindowOf = o.axWindowOf; if (o.axBool) axBool = o.axBool; if (o.axSet) axSet = o.axSet; if (o.bringForward) bringForward = o.bringForward; if (o.sleepMs) sleepMs = o.sleepMs; } };`) as (
+  const listed = (value: unknown): value is { listed: unknown[] } => typeof value === "object" && value !== null && "listed" in value;
+  const copyWindowInfo = (option: unknown, id: unknown): unknown => (windowServer ? { listed: windowServer(Number(option), Number(id)) } : inert);
+  const bridge = new Proxy({}, { get: (_target, key) => (key === "AXIsProcessTrusted" ? () => trusted : key === "CGWindowListCopyWindowInfo" ? copyWindowInfo : inert) });
+  const objc = { import() {}, bindFunction() {}, registerSubclass() {}, deepUnwrap: (value: unknown) => (listed(value) ? value.listed : []), unwrap: () => undefined, castRefToObject: (value: unknown) => (listed(value) ? value : inert) };
+  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { changeWindow: changeWindow, windowStatus: windowStatus, secureInput: secureInput, set: function (o) { if (o.cgWindow) cgWindow = o.cgWindow; identity = o.identity; axWindowOf = o.axWindowOf; if (o.axBool) axBool = o.axBool; if (o.axSet) axSet = o.axSet; if (o.bringForward) bringForward = o.bringForward; if (o.sleepMs) sleepMs = o.sleepMs; } };`) as (
     bridge: unknown,
     objc: unknown,
     ref: () => unknown[],
@@ -519,6 +570,25 @@ describe("the macOS helper's guard on windows (CA-D06)", () => {
     forward.length = 0;
     expect(helper.changeWindow({ window: "42", change: { action: "restore" }, guard: { windows: { all: true }, excluded: {} } })).toMatchObject({ sent: false, code: "NOT_TAKEN" });
     expect(forward).toEqual([]);
+  });
+
+  /*
+   * W4-98, its root, found in the guest (g3d): while the window slides to its
+   * own Space, and for 0.3 to 0.5 s, the window server answers nothing for it
+   * when asked for that one window (option 8), though its full list (option
+   * 0) still has it, off screen at the display's box. The helper read it as
+   * closed even with the driver's flag, and the driver forgot it. The helper
+   * now looks it up in the full list when the one-window answer is empty.
+   */
+  const sliding = (option: number): Array<Record<string, unknown>> =>
+    option === 8 ? [] : [{ ...away(), kCGWindowNumber: 41 }, away(), { kCGWindowOwnerPID: 7, kCGWindowNumber: 44, kCGWindowIsOnscreen: false, kCGWindowBounds: { X: 0, Y: 0, Width: 1280, Height: 32 } }];
+
+  it("reads a window it made full screen as maximised while the window server lists it only in its full list (W4-98)", () => {
+    const helper = helperUnderStandIn(true, sliding);
+    helper.set({ identity: notes, axWindowOf: () => null });
+    expect(helper.windowStatus({ window: "42", fullScreen: true })).toMatchObject({ ok: true, state: "maximized", window: { id: "42", bounds: { x: 0, y: 0, width: 1280, height: 800 }, visible: false } });
+    expect(helper.windowStatus({ window: "42" })).toEqual({ ok: true, state: "closed", focused: false });
+    expect(helper.windowStatus({ window: "43", fullScreen: true })).toEqual({ ok: true, state: "closed", focused: false });
   });
 
   it("refuses everything without Accessibility", () => {
