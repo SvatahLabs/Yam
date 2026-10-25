@@ -710,12 +710,22 @@ function appFolderOf(executable: string | undefined): string | undefined {
   return executable === undefined ? undefined : /^(.*?\.app)\/Contents\/MacOS\//.exec(executable)?.[1];
 }
 
-/** The words for the program macOS holds to the permissions: its application folder's name, as its path on the rows is that folder (W4-137). */
+/** The words for the program macOS holds to the permissions, as a row's holder: its name, or that macOS named none. */
 function holderWords(hello: MacHello): string {
+  return holderNamed(hello) ?? "a program macOS did not name";
+}
+
+/**
+ * The program macOS holds to the permissions, by name: its application
+ * folder's name, as its path on the rows is that folder (W4-137), or the name
+ * macOS gives it. None where macOS names none: no responsibility call, or a
+ * process it gives no name for, which was "process 4242" (W4-136).
+ */
+function holderNamed(hello: MacHello): string | undefined {
   const one = hello.responsible;
-  if (one === null || one === undefined) return "a program macOS did not name";
+  if (one === null || one === undefined) return undefined;
   const app = appFolderOf(one.executable);
-  return app === undefined ? (one.name ?? `process ${String(one.pid)}`) : basename(app, ".app");
+  return app !== undefined ? basename(app, ".app") : one.name === undefined || one.name === "" ? undefined : one.name;
 }
 
 /**
@@ -742,8 +752,17 @@ export async function macReadiness(options: { readonly stateDir?: string; readon
     const checks = [row("helper", false, failure ?? "The screen helper did not start.", "Yam runs its screen helper with /usr/bin/osascript, which every Mac has; reinstall macOS's command-line parts if it is missing.")];
     return { present: false, reason: checks[0]!.detail, checks };
   }
+  const named = holderNamed(hello);
   const holder = holderWords(hello);
   const yam = isYamAppPath(hello.responsible?.executable);
+  /*
+   * Where macOS names no holder, each sentence says the program running Yam,
+   * and each fix the programs that may be: "Turn on a program macOS did not
+   * name in System Settings" could not be followed (W4-136).
+   */
+  const who = named ?? "the program running Yam";
+  const Who = named ?? "The program running Yam";
+  const turnOn = named ?? "Yam, or the terminal or app you started it from,";
   /*
    * Who macOS gives the permissions to, on each row that is one (W4-57): the
    * helper names it, and Access's "Given to" drew "—" beside a terminal
@@ -760,24 +779,26 @@ export async function macReadiness(options: { readonly stateDir?: string; readon
         : row(
             "holder",
             false,
-            `macOS holds ${holder} to the permissions below, not Yam: its permissions would let every program it starts point, type and see the screen, so Yam refuses computer control here.`,
+            named === undefined
+              ? "macOS did not say which program it holds to the permissions below, so Yam cannot tell whether it is Yam, and refuses computer control here."
+              : `macOS holds ${named} to the permissions below, not Yam: its permissions would let every program it starts point, type and see the screen, so Yam refuses computer control here.`,
             "Open the Yam app and use computer control from it; with no session open, Access offers to bring this copy of Yam under the app (yam access adopt-broker).",
           ),
     ),
     given(
       hello.accessibility === true
-        ? row("accessibility", true, `${holder} may post events (Accessibility)`)
-        : row("accessibility", false, `${holder} does not have Accessibility, so Yam cannot point or type here.`, `Turn on ${holder} in System Settings → Privacy & Security → Accessibility.`),
+        ? row("accessibility", true, `${Who} may post events (Accessibility)`)
+        : row("accessibility", false, `${Who} does not have Accessibility, so Yam cannot point or type here.`, `Turn on ${turnOn} in System Settings → Privacy & Security → Accessibility.`),
     ),
     given(
       hello.screenRecording === true
-        ? row("screen-recording", true, `${holder} may record the screen`)
-        : row("screen-recording", false, `${holder} does not have Screen Recording, so Yam cannot take a screenshot here.`, `Turn on ${holder} in System Settings → Privacy & Security → Screen & System Audio Recording.`),
+        ? row("screen-recording", true, `${Who} may record the screen`)
+        : row("screen-recording", false, `${Who} does not have Screen Recording, so Yam cannot take a screenshot here.`, `Turn on ${turnOn} in System Settings → Privacy & Security → Screen & System Audio Recording.`),
     ),
     given(
       hello.inputMonitoring === true
-        ? row("input-monitoring", true, `${holder} may watch the keyboard and mouse, so a person's hand can pause an agent`)
-        : row("input-monitoring", true, `${holder} does not have Input Monitoring: a person's hand is not detectable here, and does not pause an agent. Optional.`, `Turn on ${holder} in System Settings → Privacy & Security → Input Monitoring.`, "off"),
+        ? row("input-monitoring", true, `${Who} may watch the keyboard and mouse, so a person's hand can pause an agent`)
+        : row("input-monitoring", true, `${Who} does not have Input Monitoring: a person's hand is not detectable here, and does not pause an agent. Optional.`, `Turn on ${turnOn} in System Settings → Privacy & Security → Input Monitoring.`, "off"),
     ),
     // Typing by the program macOS holds to the permissions, while no password field keeps the keys (W4-66).
     given(
@@ -792,7 +813,7 @@ export async function macReadiness(options: { readonly stateDir?: string; readon
         : row(
             "capture-confirmed",
             true,
-            `macOS may ask once whether ${holder} may capture the screen, the first time Yam does; the question takes the keys and clicks under it until it is answered.`,
+            `macOS may ask once whether ${who} may capture the screen, the first time Yam does; the question takes the keys and clicks under it until it is answered.`,
             "Answer it when it appears; Yam does not answer it for you.",
             "not yet",
           ),

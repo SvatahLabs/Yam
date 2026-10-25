@@ -387,8 +387,14 @@ export function presenceWords(detectable: boolean, reason: string): string {
   if (detectable) return PERSON_WINS;
   const [first = "", ...rest] = reason.trim().split(/(?<=\.)\s+(?=[A-Z])/);
   const said = first.replace(/[.\s]+$/, "");
-  // Said inside the sentence: "This screen …" reads "this screen …"; a name stays as it is — "Yam …" read "yam …" (W4-55).
-  const why = /^(?:This|The|These|That|There|It|Its|A|An|No|Nothing)\b/.test(said) ? `${said.charAt(0).toLowerCase()}${said.slice(1)}` : said;
+  /*
+   * Said inside the sentence: "This screen …" reads "this screen …"; a name
+   * stays as it is: "Yam …" read "yam …" (W4-55), and a name that starts with
+   * an ordinary word is followed by a capital or no space, as "The
+   * Unarchiver" and "A-Shell" are, where a sentence goes on in lower case
+   * (W4-136).
+   */
+  const why = /^(?:This|The|These|That|There|It|Its|A|An|No|Nothing) [a-z]/.test(said) ? `${said.charAt(0).toLowerCase()}${said.slice(1)}` : said;
   const then = rest.join(" ").trim().replace(/[.\s]*$/, ".");
   return `Not detectable here: ${why === "" ? "this screen cannot tell your keyboard and mouse from Yam's" : why}. An agent's clicks and keys do not wait for you on it; Stop still stops them.${rest.length === 0 ? "" : ` ${then}`}`;
 }

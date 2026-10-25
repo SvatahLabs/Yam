@@ -71,6 +71,25 @@ describe("a person's hand wins, on the chip and on Access (CC-16; CA-D04)", () =
     expect(presenceWords(false, "Terminal does not have Input Monitoring")).toMatch(/^Not detectable here: Terminal does not have Input Monitoring\. /);
   });
 
+  /*
+   * W4-136: a holder whose name starts with an ordinary word was lowercased as
+   * a sentence's first word is: "The Unarchiver" was drawn "the Unarchiver".
+   * A name is said as macOS gives it; "This screen …" still reads "this
+   * screen …" inside the sentence, as does the program running Yam where
+   * macOS names none.
+   */
+  it("says a program's name as macOS gives it, though it starts with an ordinary word (W4-136)", () => {
+    expect(presenceWords(false, "The Unarchiver does not have Input Monitoring. Turn on The Unarchiver in System Settings → Privacy & Security → Input Monitoring.")).toBe(
+      "Not detectable here: The Unarchiver does not have Input Monitoring. An agent's clicks and keys do not wait for you on it; Stop still stops them. Turn on The Unarchiver in System Settings → Privacy & Security → Input Monitoring.",
+    );
+    expect(presenceWords(false, "A-Shell does not have Input Monitoring.")).toMatch(/^Not detectable here: A-Shell does not have Input Monitoring\. /);
+    expect(presenceWords(false, "macOS did not let The Unarchiver watch the keyboard and mouse.")).toMatch(/^Not detectable here: macOS did not let The Unarchiver watch /);
+    expect(presenceWords(false, "This screen has no keyboard or mouse of its own.")).toMatch(/^Not detectable here: this screen has no keyboard /);
+    expect(presenceWords(false, "The program running Yam does not have Input Monitoring. Turn on Yam, or the terminal or app you started it from, in System Settings → Privacy & Security → Input Monitoring.")).toBe(
+      "Not detectable here: the program running Yam does not have Input Monitoring. An agent's clicks and keys do not wait for you on it; Stop still stops them. Turn on Yam, or the terminal or app you started it from, in System Settings → Privacy & Security → Input Monitoring.",
+    );
+  });
+
   it("takes a person's pause from a view's first event, for a view opened during one", async () => {
     const quiet = await load({ status: { ...FIXTURE.status, holds: [], requests: [] }, agents: FIXTURE.agents, os: FIXTURE.os });
     const first = applyAccessEvent(quiet, { kind: "access.snapshot", requests: [], presence: [{ session: "s_display", detectable: true, pausedUntil: iso(AT + 2_000) }] });

@@ -704,14 +704,15 @@ var BATCH = { since: null };
 var TEST_PHYSICAL = [null];
 /*
  * The program macOS holds to Input Monitoring, named as the readiness row
- * names it (macos.ts, holderWords): by the application folder its executable
- * runs from, so Xcode's Simulator is Simulator, not Xcode (W4-137).
+ * names it (macos.ts, holderNamed): by the application folder its executable
+ * runs from, so Xcode's Simulator is Simulator, not Xcode (W4-137), or by the
+ * name macOS gives it. Null where macOS names none (W4-136).
  */
 function holderName() {
   var one = responsible();
-  if (one === null) return 'a program macOS did not name';
+  if (one === null) return null;
   var app = one.executable ? /^(.*?\.app)\/Contents\/MacOS\//.exec(one.executable) : null;
-  return app ? app[1].split('/').pop().replace(/\.app$/, '') : (one.name || 'process ' + one.pid);
+  return app ? app[1].split('/').pop().replace(/\.app$/, '') : (one.name || null);
 }
 // Yam's own events carry its stamp in kCGEventSourceUserData; a person's do not.
 function stampOf(event) {
@@ -747,6 +748,12 @@ function watchPhysical() {
   var holder = holderName();
   // The preflight only: asking for the permission would put macOS's prompt in front of the person.
   if (!$.CGPreflightListenEventAccess()) {
+    /*
+     * Where macOS names no holder, the program running Yam, and which programs
+     * to turn on: "Turn on a program macOS did not name" could not be followed
+     * (W4-136).
+     */
+    if (holder === null) return { ok: true, watching: false, reason: 'The program running Yam does not have Input Monitoring. Turn on Yam, or the terminal or app you started it from, in System Settings \u2192 Privacy & Security \u2192 Input Monitoring.' };
     return { ok: true, watching: false, reason: holder + ' does not have Input Monitoring. Turn on ' + holder + ' in System Settings \u2192 Privacy & Security \u2192 Input Monitoring.' };
   }
   // A monitor's events come through the application's event queue, which pump() drains: an application of no Dock
@@ -756,7 +763,7 @@ function watchPhysical() {
   PHYSICAL.app.finishLaunching;
   var monitor = $.NSEvent.addGlobalMonitorForEventsMatchingMaskHandler(PHYSICAL_MASK, function (event) { sensed(event); });
   if (!monitor || monitor.isNil()) {
-    return { ok: true, watching: false, reason: 'macOS did not let ' + holder + ' watch the keyboard and mouse.' };
+    return { ok: true, watching: false, reason: 'macOS did not let ' + (holder === null ? 'the program running Yam' : holder) + ' watch the keyboard and mouse.' };
   }
   PHYSICAL.monitor = monitor;
   PHYSICAL.watching = true;

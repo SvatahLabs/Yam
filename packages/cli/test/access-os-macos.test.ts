@@ -33,6 +33,8 @@ function helperSaying(hello: Record<string, unknown>): string {
   return path;
 }
 
+type AdapterCheckWords = { readonly detail: string; readonly fix?: string };
+
 const YAM = { pid: 10, executable: "/Applications/Yam.app/Contents/MacOS/Yam", name: "Yam" };
 const ax = (name: string, ok: boolean, detail: string): SurfaceCheck => ({ adapter: "ax", name, ok, detail, holder: { program: "Yam", isYam: true } });
 
@@ -112,6 +114,31 @@ describe("macOS's rows, one check each (W2-01, W3B-01)", () => {
       "Turn on Simulator in System Settings → Privacy & Security → Input Monitoring.",
     ]);
     expect(JSON.stringify(answer.checks)).not.toMatch(/Xcode(?!\.app)/);
+  });
+
+  /*
+   * W4-136: with no holder named (no responsibility call, or a process macOS
+   * gives neither a path nor a name for), every row said "a program macOS did
+   * not name" in its sentence ("macOS holds a program macOS did not name to
+   * the permissions below") or "process 4242", and each fix said "Turn on a
+   * program macOS did not name in System Settings", which cannot be followed.
+   * Each says the program running Yam, and which programs to turn on.
+   */
+  it("says what to turn on, in a person's words, when macOS names no holder (W4-136)", async () => {
+    for (const responsible of [null, { pid: 4242 }]) {
+      const answer = await macReadiness({ osascript: helperSaying({ accessibility: false, screenRecording: false, inputMonitoring: false, secureInput: false, responsible }) });
+      const said = (answer.checks ?? []).flatMap((one) => [one.detail, ...(one.fix === undefined ? [] : [one.fix])]);
+      expect(said.filter((one) => /did not name|process \d/.test(one) || wordsFindings(one).length > 0)).toEqual([]);
+      const of = (name: string): AdapterCheckWords | undefined => (answer.checks ?? []).find((one) => one.name === name);
+      expect(of("holder")?.detail).toBe("macOS did not say which program it holds to the permissions below, so Yam cannot tell whether it is Yam, and refuses computer control here.");
+      expect(of("accessibility")).toMatchObject({
+        detail: "The program running Yam does not have Accessibility, so Yam cannot point or type here.",
+        fix: "Turn on Yam, or the terminal or app you started it from, in System Settings → Privacy & Security → Accessibility.",
+      });
+      expect(of("screen-recording")?.fix).toBe("Turn on Yam, or the terminal or app you started it from, in System Settings → Privacy & Security → Screen & System Audio Recording.");
+      expect(of("input-monitoring")?.fix).toBe("Turn on Yam, or the terminal or app you started it from, in System Settings → Privacy & Security → Input Monitoring.");
+      expect(of("capture-confirmed")?.detail).toMatch(/^macOS may ask once whether the program running Yam may capture the screen, /);
+    }
   });
 
   /*

@@ -140,6 +140,36 @@ describe("the macOS helper tells a person's hand from Yam's (CA-D04)", () => {
     });
   });
 
+  /*
+   * W4-136: with no holder named (no responsibility call, or a process macOS
+   * gives neither a path nor a name for), the helper said "a program macOS did
+   * not name does not have Input Monitoring. Turn on a program macOS did not
+   * name in System Settings", which cannot be followed, and "macOS did not let
+   * a program macOS did not name watch". It says the program running Yam, and
+   * which programs to turn on; a name macOS gives is said as it is.
+   */
+  it("says what to turn on when macOS names no holder, and a holder's name as macOS gives it (W4-136)", () => {
+    for (const responsible of [null, { pid: 4242 }]) {
+      const { helper, said, clock } = watched(false);
+      clock.responsible = responsible;
+      helper.answer({ op: "watchPhysical", id: 1 });
+      expect(answered(said, 1)).toEqual({
+        id: 1,
+        ok: true,
+        watching: false,
+        reason: "The program running Yam does not have Input Monitoring. Turn on Yam, or the terminal or app you started it from, in System Settings → Privacy & Security → Input Monitoring.",
+      });
+    }
+    const refused = (responsible: Clock["responsible"]): string => {
+      const { helper, said, clock } = helperUnderStandIn({ CGPreflightListenEventAccess: () => true, NSEvent: { addGlobalMonitorForEventsMatchingMaskHandler: () => ({ isNil: () => true }) } });
+      clock.responsible = responsible;
+      helper.answer({ op: "watchPhysical", id: 1 });
+      return String(answered(said, 1)["reason"]);
+    };
+    expect(refused(null)).toBe("macOS did not let the program running Yam watch the keyboard and mouse.");
+    expect(refused({ pid: 1, executable: "/Applications/The Unarchiver.app/Contents/MacOS/The Unarchiver", name: "The Unarchiver" })).toBe("macOS did not let The Unarchiver watch the keyboard and mouse.");
+  });
+
   it("counts an event without Yam's stamp as a person's, and one with it as Yam's", () => {
     const { helper, said, monitor } = watched();
     helper.answer({ op: "watchPhysical", id: 1 });
