@@ -581,6 +581,7 @@ function fakeButton(button, down, x, y) {
   var types = BUTTON_TYPES[button];
   if (down) {
     say({ p: 'b' + button, n: 'button ' + button });
+    if (LET_GO_AT_START.indexOf(button) >= 0) LET_GO_AT_START.splice(LET_GO_AT_START.indexOf(button), 1); // pressed again here: its up is this helper's own (W4-49)
     PRESSED_BUTTONS.push(button);
     notePressed();
   }
@@ -1032,6 +1033,12 @@ function runEvent(index, event, guard, delayMs) {
     moveTo(p[0], p[1]);
     return ok;
   }
+  if (kind === 'up' && PRESSED_BUTTONS.indexOf(BUTTONS[event.button]) < 0 && LET_GO_AT_START.indexOf(BUTTONS[event.button]) >= 0) {
+    // Down until this helper started and let go of it for a helper that was gone, where it went down (design §8): the
+    // agent is told so, never "not down", of a button that was down until this call or one just before it (W4-49).
+    LET_GO_AT_START.splice(LET_GO_AT_START.indexOf(BUTTONS[event.button]), 1);
+    throw new Refused('NOT_HELD', 'The ' + plain(event.button) + " mouse button stayed down after Yam's screen helper stopped answering, and was let go of where it went down when a new helper started, so nothing was dropped. Nothing was sent.");
+  }
   if (kind === 'up' && PRESSED_BUTTONS.indexOf(BUTTONS[event.button]) < 0) {
     throw new Refused('NOT_HELD', 'The ' + plain(event.button) + ' mouse button is not down, so there was nothing to let go of. Nothing was sent.');
   }
@@ -1297,6 +1304,8 @@ function register() {
   return path;
 }
 var RECORD = null, PRESSED_LEFT = [];
+// The buttons among them, until each is pressed again here or an up of it is told what became of it (W4-49).
+var LET_GO_AT_START = [];
 function finish(code) {
   letGoOfDrag(true);
   releaseAll();
@@ -1592,6 +1601,12 @@ function main() {
   }
   RECORD = register();
   PRESSED_LEFT = releaseNoted();
+  PRESSED_LEFT.forEach(function (one) {
+    (one.names || []).forEach(function (name) {
+      var b = /^button (\d+)$/.exec(name);
+      if (b && LET_GO_AT_START.indexOf(Number(b[1])) < 0) LET_GO_AT_START.push(Number(b[1]));
+    });
+  });
   listen();
   say(hello());
   for (;;) {

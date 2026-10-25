@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { MACOS_HELPER } from "../src/drivers/macos-helper.js";
 
 type Posted = { type?: number; flags?: number };
-type HelperFns = { fakeKey: (pid: number, kc: number, down: boolean) => void; fakeButton: (button: number, down: boolean, x: number, y: number) => void; releaseAll: (keep?: number[]) => void; keyName: (kc: number) => string };
+type HelperFns = { fakeKey: (pid: number, kc: number, down: boolean) => void; fakeButton: (button: number, down: boolean, x: number, y: number) => void; releaseAll: (keep?: number[]) => void; keyName: (kc: number) => string; runEvent: (index: number, event: Record<string, unknown>, guard: unknown, delayMs: number) => unknown; letGoAtStart: (buttons: number[]) => void };
 
 function helperRecording(): { helper: HelperFns; posted: Posted[] } {
   const posted: Posted[] = [];
@@ -37,7 +37,7 @@ function helperRecording(): { helper: HelperFns; posted: Posted[] } {
   };
   const bridge = new Proxy(function () {}, { get: (_target, key) => calls[key as string] ?? inert, apply: () => inert });
   const objc = { import() {}, bindFunction() {}, registerSubclass() {}, deepUnwrap: () => [], unwrap: () => undefined, castRefToObject: () => inert };
-  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { fakeKey: fakeKey, fakeButton: fakeButton, releaseAll: releaseAll, keyName: keyName };`) as (bridge: unknown, objc: unknown, ref: () => unknown[]) => HelperFns;
+  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { fakeKey: fakeKey, fakeButton: fakeButton, releaseAll: releaseAll, keyName: keyName, runEvent: runEvent, letGoAtStart: function (b) { LET_GO_AT_START = b; } };`) as (bridge: unknown, objc: unknown, ref: () => unknown[]) => HelperFns;
   return { helper: make(bridge, objc, () => []), posted };
 }
 
@@ -90,5 +90,33 @@ describe("a Mac's held modifiers are named as the keys a Mac has (W4-45)", () =>
   it("names Command and Option as themselves, and Shift and Control as before", () => {
     const { helper } = helperRecording();
     expect([55, 54, 58, 61, 56, 59].map((kc) => helper.keyName(kc))).toEqual(["Command_L", "Command_R", "Option_L", "Option_R", "Shift_L", "Control_L"]);
+  });
+});
+
+/*
+ * A button down until a helper stopped answering is let go of where it went
+ * down by the next helper as it starts (design §8). The agent's up of it was
+ * then told the button "is not down, so there was nothing to let go of", of a
+ * button that was down until a moment before (wave 4's verification, cx11a on
+ * X11; W4-49). The macOS helper says what became of it, as X11's does.
+ */
+describe("an up of a button the next helper let go of says so (W4-49)", () => {
+  it("is refused NOT_HELD with what became of it, once, and sends nothing", () => {
+    const { helper, posted } = helperRecording();
+    helper.letGoAtStart([1]);
+    const refused = (): { code?: string; reason?: string } => {
+      try {
+        helper.runEvent(0, { type: "up", button: "left" }, {}, 0);
+        return {};
+      } catch (error) {
+        return error as { code?: string; reason?: string };
+      }
+    };
+    const first = refused();
+    expect(first.code).toBe("NOT_HELD");
+    expect(first.reason).toMatch(/stayed down after Yam's screen helper stopped answering, and was let go of where it went down/);
+    expect(first.reason).not.toMatch(/is not down/);
+    expect(refused().reason).toMatch(/is not down, so there was nothing to let go of/);
+    expect(posted).toEqual([]);
   });
 });
