@@ -188,6 +188,50 @@ describe("the macOS driver's windows (CA-D06)", () => {
     }
   });
 
+  /*
+   * W4-98, found again in the guest (g3): the maximise's own read-back saw the
+   * window still animating, "normal", and the driver forgot it; once the person
+   * switched Space, restore found no window. Until a look has read it as
+   * maximised, a look that reads it otherwise is the animation, not the end.
+   */
+  it("keeps a window it made full screen through the animation, and forgets it once it is closed or a later change has been read back (W4-98)", async () => {
+    const { driver, answer, log } = fake({ changeWindow: { sent: true }, windowStatus: { state: "normal", focused: false } });
+    try {
+      await driver.changeWindow("42", { action: "maximize" }, GUARD);
+      await driver.windowStatus("42");
+      answer({ changeWindow: { sent: true }, windowStatus: { state: "maximized", focused: false } });
+      await driver.windowStatus("42");
+      answer({ changeWindow: { sent: true }, windowStatus: { state: "normal", focused: false } });
+      await driver.windowStatus("42");
+      await driver.windowStatus("42");
+      await driver.changeWindow("44", { action: "maximize" }, GUARD);
+      await driver.changeWindow("44", { action: "restore" }, GUARD);
+      await driver.windowStatus("44");
+      await driver.windowStatus("44");
+      await driver.changeWindow("45", { action: "maximize" }, GUARD);
+      answer({ changeWindow: { sent: true }, windowStatus: { state: "closed", focused: false } });
+      await driver.windowStatus("45");
+      await driver.windowStatus("45");
+      const sent = log().filter((one) => one["op"] === "windowStatus" || one["op"] === "changeWindow").map((one) => [one["op"], one["window"], one["fullScreen"] === true]);
+      expect(sent).toEqual([
+        ["changeWindow", "42", false],
+        ["windowStatus", "42", true],
+        ["windowStatus", "42", true],
+        ["windowStatus", "42", true],
+        ["windowStatus", "42", false],
+        ["changeWindow", "44", false],
+        ["changeWindow", "44", true],
+        ["windowStatus", "44", true],
+        ["windowStatus", "44", false],
+        ["changeWindow", "45", false],
+        ["windowStatus", "45", true],
+        ["windowStatus", "45", false],
+      ]);
+    } finally {
+      await driver.close();
+    }
+  });
+
   it("passes on a refusal in the helper's words, with its code", async () => {
     const { driver } = fake({ changeWindow: { sent: false, code: "NOT_TAKEN", reason: "That window has no close button, so Yam cannot close it. Nothing was changed." } });
     try {
