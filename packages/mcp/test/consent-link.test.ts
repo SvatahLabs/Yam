@@ -48,10 +48,10 @@ async function freshBroker(): Promise<void> {
   registry = join(state, "registry");
   const before = { dir: process.env["YAM_BROKER_STATE_DIR"], wait: process.env["YAM_BROKER_ASK_WAIT_MS"] };
   process.env["YAM_BROKER_STATE_DIR"] = state;
+  // Ended with this file's process, or with the run, however either ends: killed part-way, the file left it running, re-parented to 1 (W4-80).
+  endWithThisProcess({ stateDir: state });
   process.env["YAM_BROKER_ASK_WAIT_MS"] = String(WAIT_MS);
   const broker = await connectToBroker(io, { registry });
-  // Ended with this file's process, however it ends: a file killed part-way left it running, re-parented to 1 (W4-80).
-  endWithThisProcess({ stateDir: state, pids: [broker.pid] });
   token = broker.token;
   cleanups.push(() => {
     try {

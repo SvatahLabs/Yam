@@ -38,6 +38,10 @@ import {
 } from "../src/server.js";
 import { MCP_CORPUS } from "./corpus.js";
 import { confirmClient } from "./fixtures/confirm.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
+
+// The run's own broker, which this file's commands start, ended with the run however it ends, and a test process the run left running (W4-80).
+endWithThisProcess({});
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const FIXTURES = join(ROOT, "evals", "fixtures");

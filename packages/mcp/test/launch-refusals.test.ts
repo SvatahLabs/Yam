@@ -31,6 +31,10 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { connectToBroker } from "@svatah/yam";
 import { CONNECTION_HEADER, callBroker, goodbyeBroker, helloBroker, type LaunchPolicy } from "@svatah/yam-surface-control";
 import { buildMcpServer } from "../src/server.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
+
+// The run's own broker, which this file's commands start, ended with the run however it ends, and a test process the run left running (W4-80).
+endWithThisProcess({});
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");

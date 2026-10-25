@@ -40,6 +40,10 @@ import {
 import { AGENT_KEY_HEADER, forgetPaired, pairAgent } from "@svatah/yam-surface-control";
 import { MCP_CORPUS, answer } from "./corpus.js";
 import { confirmClient } from "./fixtures/confirm.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
+
+// The run's own broker, which this file's commands start, ended with the run however it ends, and a test process the run left running (W4-80).
+endWithThisProcess({});
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 /* The server is its own binary now (PK-05). */

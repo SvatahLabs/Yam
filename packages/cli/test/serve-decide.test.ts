@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { discoverBroker, writeStop } from "@svatah/yam-surface-control";
 import { decideServiceRoute } from "../src/commands/serve.js";
 import { connectToBroker } from "../src/commands/surface-control.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const io = { out: () => undefined, err: () => undefined };
 const posix = process.platform === "linux" || process.platform === "darwin";
@@ -32,6 +33,8 @@ beforeAll(async () => {
   state = join(root, "state");
   before = process.env["YAM_BROKER_STATE_DIR"];
   process.env["YAM_BROKER_STATE_DIR"] = state;
+  // Ended with this file's process, or with the run, however either ends: killed part-way, the file left it running, re-parented to 1 (W4-80).
+  endWithThisProcess({ stateDir: state });
   // A registry of its own: nothing here views or stops another suite's broker.
   await connectToBroker(io, { registry: join(root, "registry") });
 }, 60_000);

@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url";
 import { accessBroker, discoverBroker, policyPath, registerBroker, type BrokerAddress } from "@svatah/yam-surface-control";
 import { connectToBroker } from "../src/commands/surface-control.js";
 import { answerKeys, usingLine } from "../src/commands/access.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "..", "dist", "bin.js");
@@ -48,6 +49,8 @@ beforeAll(async () => {
   state = join(root, "state");
   registry = join(root, "registry");
   process.env["YAM_BROKER_STATE_DIR"] = state;
+  // Ended with this file's process, or with the run, however either ends: killed part-way, the file left it running, re-parented to 1 (W4-80).
+  endWithThisProcess({ stateDir: state });
   broker = await connectToBroker(io, { registry });
 }, 60_000);
 
@@ -129,6 +132,8 @@ async function servedElsewhere(names: readonly string[]): Promise<{ readonly ids
     env: { ...process.env, YAM_ASK_BROKER: JSON.stringify({ url: broker.url, token: broker.token }), YAM_ASK_NAMES: JSON.stringify(names) },
     stdio: ["ignore", "pipe", "pipe"],
   });
+  // It waits two minutes for the case to read the watch: ended with this file's process, or with the run, rather than outliving a killed file (W4-80).
+  if (child.pid !== undefined) endWithThisProcess({ pids: [child.pid] });
   const stop = (): void => {
     child.kill("SIGKILL");
   };

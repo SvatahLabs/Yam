@@ -13,6 +13,10 @@ import { EXIT } from "@svatah/yam-bindings-cli";
 import { main } from "../src/index.js";
 import { explore } from "../src/commands/explore.js";
 import { nextVerb, projectState } from "../src/front-door.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
+
+// The run's own broker, which this file's commands start, ended with the run however it ends, and a test process the run left running (W4-80).
+endWithThisProcess({});
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const FIXTURES = join(ROOT, "evals", "fixtures");

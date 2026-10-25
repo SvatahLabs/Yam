@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { ACCESS_OPERATIONS } from "@svatah/yam-contract";
 import { discoverBroker } from "@svatah/yam-surface-control";
 import { connectToBroker } from "../src/commands/surface-control.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "..", "dist", "bin.js");
@@ -42,6 +43,8 @@ beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "yam-access-json-"));
   registry = join(root, "registry");
   process.env["YAM_BROKER_STATE_DIR"] = join(root, "state");
+  // Ended with this file's process, or with the run, however either ends: killed part-way, the file left it running, re-parented to 1 (W4-80).
+  endWithThisProcess({ stateDir: join(root, "state") });
   // A registry of this file's own (PA-21): `yam stop` here stops this broker and no other suite's.
   await connectToBroker(io, { registry });
 }, 60_000);

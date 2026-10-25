@@ -25,6 +25,7 @@ import { connectToBroker } from "@svatah/yam";
 import { discoverBroker } from "@svatah/yam-surface-control";
 import { buildMcpServer } from "../src/server.js";
 import { confirmClient } from "./fixtures/confirm.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");
@@ -42,6 +43,8 @@ beforeAll(async () => {
   before = process.env["YAM_BROKER_STATE_DIR"];
   state = mkdtempSync(join(tmpdir(), "yam-audit-journey-"));
   process.env["YAM_BROKER_STATE_DIR"] = state;
+  // Ended with this file's process, or with the run, however either ends: killed part-way, the file left it running, re-parented to 1 (W4-80).
+  endWithThisProcess({ stateDir: state });
   // A registry of this file's own (PA-21), so no other suite's stop reaches its broker.
   await connectToBroker(io, { registry: join(state, "registry") });
 }, 60_000);

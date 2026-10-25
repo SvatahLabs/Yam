@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoverBroker, stopPath } from "@svatah/yam-surface-control";
 import { connectToBroker } from "../src/commands/surface-control.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "..", "dist", "bin.js");
@@ -33,6 +34,8 @@ beforeAll(async () => {
   good = join(root, "good");
   before = process.env["YAM_BROKER_STATE_DIR"];
   process.env["YAM_BROKER_STATE_DIR"] = good;
+  // Ended with this file's process, or with the run, however either ends: killed part-way, the file left it running, re-parented to 1 (W4-80).
+  endWithThisProcess({ stateDir: good });
   await connectToBroker(io, { registry });
 }, 60_000);
 

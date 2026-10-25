@@ -23,6 +23,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoverBroker, helloBroker, writePolicy } from "@svatah/yam-surface-control";
 import { connectToBroker } from "../src/commands/surface-control.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "bin.js");
 const io = { out: () => undefined, err: () => undefined };
@@ -37,6 +38,8 @@ beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "yam-display-decided-cli-"));
   state = join(root, "state");
   process.env["YAM_BROKER_STATE_DIR"] = state;
+  // Ended with this file's process, or with the run, however either ends: killed part-way, the file left it running, re-parented to 1 (W4-80).
+  endWithThisProcess({ stateDir: state });
   await connectToBroker(io, { registry: join(root, "registry") });
   batch = join(root, "batch.json");
   writeFileSync(batch, JSON.stringify({ events: [{ type: "click", at: { x: 10, y: 10 } }, { type: "type", text: "hello" }] }));

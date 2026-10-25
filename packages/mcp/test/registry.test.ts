@@ -30,6 +30,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { connectToBroker } from "@svatah/yam";
 import { discoverBroker, isProcessAlive, registeredBrokers, registryDir, stopPath } from "@svatah/yam-surface-control";
 import { buildMcpServer } from "../src/server.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");
@@ -52,6 +53,8 @@ beforeAll(() => {
   registry = join(root, "registry");
   person = join(root, "person");
   agentState = join(root, "agent-configuration");
+  // Each broker state here ended with this file's process, or with the run, however either ends: killed part-way, the file left them running, re-parented to 1 (W4-80).
+  for (const dir of [person, agentState, join(root, "elsewhere-state"), join(root, "path")]) endWithThisProcess({ stateDir: dir });
 });
 
 afterAll(() => {

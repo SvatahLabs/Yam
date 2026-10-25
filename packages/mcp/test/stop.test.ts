@@ -53,6 +53,8 @@ beforeAll(async () => {
   // A registry of this file's own (PA-21): its ^x stops its own broker, not every one on the machine.
   registry = join(state, "registry");
   process.env["YAM_BROKER_STATE_DIR"] = state;
+  // Ended with this file's process, or with the run, however either ends: killed part-way, the file left it running, re-parented to 1 (W4-80).
+  endWithThisProcess({ stateDir: state });
   const broker = await connectToBroker(io, { registry });
   view = spawn("python3", ["-I", RUN_IN_PTY, process.execPath, CLI, "access", "watch", "--registry", registry], { stdio: "pipe" });
   // Ended with this file's process, however it ends: a kill, or an afterAll that timed out, left them running (W4-80).

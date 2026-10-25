@@ -19,6 +19,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startSampleApp, type SampleServer } from "sample-web";
 import { EXIT } from "@svatah/yam-bindings-cli";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
+
+// The run's own broker, which this file's commands start, ended with the run however it ends, and a test process the run left running (W4-80).
+endWithThisProcess({});
 
 const YAM = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "bin.js");
 let app: SampleServer;

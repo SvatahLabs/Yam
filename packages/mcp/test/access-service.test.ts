@@ -31,6 +31,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { connectToBroker } from "@svatah/yam";
 import { discoverBroker, openAccessEvents } from "@svatah/yam-surface-control";
 import { buildMcpServer } from "../src/server.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "..", "..", "cli", "dist", "bin.js");
@@ -81,6 +82,8 @@ beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "yam-access-service-"));
   state = join(root, "state");
   process.env["YAM_BROKER_STATE_DIR"] = state;
+  // Ended with this file's process, or with the run, however either ends: killed part-way, the file left it running, re-parented to 1 (W4-80).
+  endWithThisProcess({ stateDir: state });
   // A registry of this file's own (PA-21): the service finds this broker by its state, and no other suite's stop reaches it.
   await connectToBroker(io, { registry: join(root, "registry") });
 

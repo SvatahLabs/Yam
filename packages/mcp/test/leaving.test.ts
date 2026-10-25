@@ -28,6 +28,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connectToBroker } from "@svatah/yam";
 import { discoverBroker } from "@svatah/yam-surface-control";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MCP = join(HERE, "..", "dist", "bin.js");
@@ -44,6 +45,8 @@ beforeAll(async () => {
   before = process.env["YAM_BROKER_STATE_DIR"];
   state = mkdtempSync(join(tmpdir(), "yam-leaving-"));
   process.env["YAM_BROKER_STATE_DIR"] = state;
+  // Ended with this file's process, or with the run, however either ends: killed part-way, the file left it running, re-parented to 1 (W4-80).
+  endWithThisProcess({ stateDir: state });
   await connectToBroker(io, { registry: join(state, "registry") });
 }, 60_000);
 

@@ -33,6 +33,7 @@ import { startSampleApp, type SampleServer } from "sample-web";
 import { connectToBroker } from "@svatah/yam";
 import { discoverBroker, forgetPaired, pairAgent, signalHelpers, writeResume, writeStop } from "@svatah/yam-surface-control";
 import { buildMcpServer } from "../src/server.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const FIXTURES = join(ROOT, "evals", "fixtures");
@@ -52,6 +53,8 @@ beforeAll(async () => {
   before = process.env["YAM_BROKER_STATE_DIR"];
   state = mkdtempSync(join(tmpdir(), "yam-run-stop-"));
   process.env["YAM_BROKER_STATE_DIR"] = state;
+  // Ended with this file's process, or with the run, however either ends: killed part-way, the file left it running, re-parented to 1 (W4-80).
+  endWithThisProcess({ stateDir: state });
   await connectToBroker(io, { registry: join(state, "registry") });
   project = mkdtempSync(join(tmpdir(), "yam-run-stop-project-"));
   for (const entry of ["bindings", "flows", "api"]) cpSync(join(FIXTURES, entry), join(project, entry), { recursive: true });
