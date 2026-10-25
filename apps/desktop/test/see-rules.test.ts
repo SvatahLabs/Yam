@@ -444,6 +444,58 @@ describe("the words check", () => {
       expect(rules(said).filter((one) => one === "macos-term"), said).toEqual([]);
     }
   });
+  /*
+   * The rest of what the macOS helper calls (the revert round, re-checking
+   * W4-39): the accessibility API's element calls, its constants and Core
+   * Graphics', ScreenCaptureKit and its classes, the HID constants and the
+   * text input sources' calls. Each passed, though no person reads any.
+   */
+  it("macos-term: the accessibility API's element calls, the system's constants, ScreenCaptureKit and its classes (W4-113)", () => {
+    for (const said of [
+      "AXUIElementCopyAttributeValue failed",
+      "AXUIElement for the window",
+      "AXUIElementCreateSystemWide",
+      "kAXErrorAPIDisabled",
+      "kAXTrustedCheckOptionPrompt",
+      "kCGWindowOwnerName",
+      "kCGEventSourceStateHIDSystemState",
+      "SCShareableContent has no display",
+      "SCStreamConfiguration",
+      "ScreenCaptureKit refused",
+      "kIOHIDRequestTypeListenEvent",
+      "TISCopyCurrentKeyboardInputSource",
+      "TISGetInputSourceProperty",
+      "kTISPropertyUnicodeKeyLayoutData",
+      "CFArrayGetValueAtIndex",
+      "the CoreGraphics call",
+      "ApplicationServices is missing",
+    ]) {
+      expect(rules(said), said).toContain("macos-term");
+    }
+    for (const said of [
+      "Screen Recording",
+      "screen capture",
+      "Screen Capture",
+      "the keyboard's input source",
+      "SCSI",
+      "SCUBA gear",
+      "TIS",
+      "kHz",
+      "kWh",
+      "kCal",
+      "AXA",
+      "AXE",
+      "CFO",
+      "CFL bulbs",
+      "Core Graphics",
+      "Application Services",
+      "Carbon copy",
+      "Foundation",
+      "the app's kit",
+    ]) {
+      expect(rules(said).filter((one) => one === "macos-term"), said).toEqual([]);
+    }
+  });
   it("package-name: an adapter's or a package's own name (W3A-08)", () => {
     for (const said of ["The whole screen (adapter-display)", "@svatah/yam-adapter-display is not installed", "from @svatah/yam-screens"]) {
       expect(rules(said), said).toContain("package-name");

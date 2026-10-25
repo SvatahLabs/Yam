@@ -97,11 +97,18 @@ export const WORDS_RULES: readonly WordsRule[] = [
      * database and its services, Core Graphics' and the accessibility API's
      * calls and attributes, AppKit's classes and the HID calls the helper
      * makes. A person reads Accessibility, Screen Recording, Input Monitoring.
+     * And the rest the helper calls (W4-113): an accessibility element's calls
+     * (AXUIElement…, which the attributes' shape missed at its two capitals),
+     * the system's constants (kAX…, kCG…, kIOHID…, kTIS…), Core Foundation's
+     * calls, ScreenCaptureKit and its classes (SCShareableContent), the text
+     * input sources' calls (TISCopy…), and CoreGraphics and
+     * ApplicationServices by name; not Foundation or Carbon, which are words.
      */
     id: "macos-term",
     what: "a name from inside macOS (kTCCServiceAccessibility, CGDirectDisplayID, AXIsProcessTrusted)",
     inCommands: false,
-    pattern: /\bkTCC\w*|\bTCC\b|\bCG(?:[A-Z][a-z]+){2,}\w*|\bAX(?:[A-Z][a-z]+)+\b|\bNS(?:[A-Z][a-z]+)+\b|\bSecureEventInput\b|\bIOHID\w*/,
+    pattern:
+      /\bk(?:TCC|AX|CG|IOHID|TIS)\w*|\bTCC\b|\bC[FG](?:[A-Z][a-z]+){2,}\w*|\bAX(?:[A-Z]+[a-z]+)+\w*|\b(?:SC|TIS)(?:[A-Z][a-z]+)+\w*|\bNS(?:[A-Z][a-z]+)+\b|\bSecureEventInput\b|\bIOHID\w*|\b(?:ScreenCaptureKit|CoreGraphics|ApplicationServices)\b/,
   },
   {
     /*
