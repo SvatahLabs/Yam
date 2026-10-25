@@ -199,6 +199,36 @@ export function permissionByName(name: string): PermissionDescriptor | undefined
   return (PERMISSIONS as readonly PermissionDescriptor[]).find((one) => one.name === name);
 }
 
+/** What a refusal says in place of an application it may not name (design §7.3). */
+export const WINDOW_YOU_MAY_NOT_USE = "a window you may not use";
+
+/**
+ * A permission's sentence about one application (design §7.3; W4-20), where
+ * the catalogue's says "these applications" or "these windows" of the list a
+ * request shows beside it. A refusal has no list: with `*` only, a click on
+ * Terminal was refused "…in these applications." and named nothing, while
+ * the audit named Terminal. `application` is the name a refusal may say, or
+ * `undefined` for one in the sensitive set or the exclusions, which is said
+ * as a window you may not use, so refusals cannot be used to learn what else
+ * is open. Nothing for a permission whose scope is not applications.
+ */
+export function applicationSentence(name: string, application: string | undefined): string | undefined {
+  const app = application ?? WINDOW_YOU_MAY_NOT_USE;
+  const windows = application === undefined ? WINDOW_YOU_MAY_NOT_USE : `the windows of ${application}`;
+  switch (name) {
+    case "screen.view":
+      return `See ${windows} on your screen.`;
+    case "input.pointer":
+      return `Move and click your pointer in ${app}.`;
+    case "input.keyboard":
+      return `Type and press keys in ${app}.`;
+    case "window.manage":
+      return `Move, resize, minimise and close ${windows}.`;
+    default:
+      return undefined;
+  }
+}
+
 /**
  * What `*` means in an application scope, said in full wherever `*` is offered
  * (design §4). The sensitive categories are named, and so is what remains.

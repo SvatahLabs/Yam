@@ -351,7 +351,8 @@ describe("what an agent is told when a person refused it (W3B-06)", () => {
   it("says a person refused it, for a permission whose default sentence asks for one", () => {
     const refused = decide(AGENT, check("input.pointer", "xterm", { application: { names: ["xterm"], sensitive: "terminals" }, display: ":99" }), ctx([grant("p_agent", "input.pointer", ["xterm"], { effect: "deny" })]));
     expect(refused).toMatchObject({ effect: "deny", kind: "grant" });
-    expect(refused.effect === "deny" ? refused.message : "").toBe("A person refused this: move and click your pointer in these applications. Nothing was done, and asking again will not change it.");
+    // xterm is a terminal, so the refusal says it as a window the agent may not use (W4-20, design §7.3).
+    expect(refused.effect === "deny" ? refused.message : "").toBe("A person refused this: move and click your pointer in a window you may not use. Nothing was done, and asking again will not change it.");
   });
 
   it("keeps a permission's own sentence word for word (§18)", () => {
@@ -396,5 +397,50 @@ describe("a grant that holds now, before one that does not (W3B-10)", () => {
       grant("p_agent", "screen.view", ["chromium"], { attendance: { unattended: { display: ":99", until } }, lifetime: { kind: "until", until } }),
     ];
     expect(effect(AGENT, check("screen.view", "display::99", { display: ":99" }), ctx(grants))).toBe("allow");
+  });
+});
+
+/*
+ * W4-20 (wave 4's items 7 and 8, 7d on the macOS guest): with `*` only, a
+ * click on Terminal and on Safari was refused "This needs a person's
+ * permission: move and click your pointer in these applications." — the
+ * audit named Terminal and Safari, the agent's sentence named nothing, and
+ * "these" pointed at nothing it had been told. Design §7.3: a refusal names
+ * an application only when it is not in the sensitive set or the
+ * exclusions; otherwise it says "a window you may not use", so refusals
+ * cannot be used to learn what else is open.
+ */
+describe("a refusal names the application it refused, or says it is one the agent may not use (W4-20)", () => {
+  const message = (decision: ReturnType<typeof decide>): string => (decision.effect === "deny" ? decision.message : decision.effect === "ask" ? decision.message : "");
+  const TEXTEDIT = { names: ["textedit", "com.apple.textedit"] };
+  const TERMINAL = { names: ["terminal", "com.apple.terminal"], sensitive: "terminals" };
+  const SAFARI = { names: ["safari", "com.apple.safari"], sensitive: "browsers" };
+
+  it("names an application outside the sensitive set, in each permission's words", () => {
+    const on = (permission: Permission) => message(decide(AGENT, check(permission, "TextEdit", { application: TEXTEDIT, display: "primary" }), ctx()));
+    expect(on("input.pointer")).toBe("This needs a person's permission: move and click your pointer in TextEdit.");
+    expect(on("input.keyboard")).toBe("This needs a person's permission: type and press keys in TextEdit.");
+    expect(on("screen.view")).toBe("This needs a person's permission: see the windows of TextEdit on your screen.");
+    expect(on("window.manage")).toBe("This needs a person's permission: move, resize, minimise and close the windows of TextEdit.");
+  });
+
+  it("says a window you may not use for Terminal and Safari under `*`, as the design has it, and never 'these applications'", () => {
+    for (const [target, application] of [["Terminal", TERMINAL], ["Safari", SAFARI]] as const) {
+      const said = message(decide(AGENT, check("input.pointer", target, { application, display: "primary" }), ctx([grant("p_agent", "input.pointer", ["*"])])));
+      expect(said, target).toBe("This needs a person's permission: move and click your pointer in a window you may not use.");
+      expect(said).not.toMatch(/these applications/);
+      expect(said).not.toContain(target);
+    }
+  });
+
+  it("says the same of a terminal known only by its name, with no category from the window system", () => {
+    expect(message(decide(AGENT, check("input.keyboard", "xterm"), ctx()))).toBe("This needs a person's permission: type and press keys in a window you may not use.");
+  });
+
+  it("names it when a person refused it, and still hides one in the sensitive set", () => {
+    const denied = (target: string, application: Check["application"]) =>
+      message(decide(AGENT, check("input.pointer", target, { application, display: "primary" }), ctx([grant("p_agent", "input.pointer", [target], { effect: "deny" })])));
+    expect(denied("TextEdit", TEXTEDIT)).toBe("A person refused this: move and click your pointer in TextEdit. Nothing was done, and asking again will not change it.");
+    expect(denied("Terminal", TERMINAL)).toBe("A person refused this: move and click your pointer in a window you may not use. Nothing was done, and asking again will not change it.");
   });
 });

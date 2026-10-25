@@ -20,7 +20,7 @@
 import { realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, normalize, sep } from "node:path";
 import type { Capability, ErrorNext, Grant, KnownEffect, Permission, Principal, SwitchState } from "@svatah/yam-contract";
-import { CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, LINUX_APPLICATIONS, PERMISSION_NAMES, SENSITIVE_APPLICATIONS, capabilityOf, macApplication, permissionByName, runsAnyCode } from "@svatah/yam-contract";
+import { CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, LINUX_APPLICATIONS, PERMISSION_NAMES, SENSITIVE_APPLICATIONS, applicationSentence, capabilityOf, macApplication, permissionByName, runsAnyCode } from "@svatah/yam-contract";
 import {
   APP_REFUSAL,
   ATTACH_REFUSAL,
@@ -350,10 +350,28 @@ function todaysRefusal(check: Check): string {
       return "An agent may not change this project's flows unless its server was started on the project.";
     default: {
       if (check.permission === "screen.view" && check.target.trim().startsWith("display:")) return `This needs a person's permission: ${displayWords(check.target)}.`;
-      const sentence = permissionByName(check.permission)?.sentence ?? check.permission;
+      const sentence = oneApplication(check) ?? permissionByName(check.permission)?.sentence ?? check.permission;
       return `This needs a person's permission: ${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`;
     }
   }
+}
+
+/*
+ * A refusal about one application, named (W4-20): "…in these applications"
+ * named none, while the audit named it. Design §7.3: an application is named
+ * only when it is not in the sensitive set or the exclusions, and is
+ * otherwise a window you may not use, so refusals cannot be used to learn
+ * what else is open. The whole display keeps its own words.
+ */
+function oneApplication(check: Check): string | undefined {
+  const target = check.target.trim();
+  if (target === "" || target.startsWith("display:")) return undefined;
+  return applicationSentence(check.permission, sensitiveCheck(check) || check.excluded !== undefined ? undefined : target);
+}
+
+/** Whether a check is about an application of the sensitive set (design §4, §10.2): by its category on the display, or by its name. */
+function sensitiveCheck(check: Check): boolean {
+  return check.application?.sensitive !== undefined || (APPLICATION_SCOPED.has(check.permission) && !check.target.trim().startsWith("display:") && sensitiveName(check.target));
 }
 
 /**
@@ -482,8 +500,7 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
    * accessibility interface (`app.drive`), and on the display where a check
    * carries no category. `app.drive *` covered Terminal (W3B-95).
    */
-  const sensitive =
-    check.application?.sensitive !== undefined || (APPLICATION_SCOPED.has(check.permission) && !check.target.trim().startsWith("display:") && sensitiveName(check.target));
+  const sensitive = sensitiveCheck(check);
   const live = (grant: Grant): boolean => grantLive(grant, { ...(check.batch === undefined ? {} : { batch: check.batch }), ...(check.display === undefined ? {} : { display: check.display }), ...(context.now === undefined ? {} : { now: context.now }) });
   const candidates = context.grants.filter(
     (grant) =>
