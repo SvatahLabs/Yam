@@ -414,3 +414,31 @@ describe("two displays (CC-18; CA-D07)", () => {
     expect(presses(screen), "nothing more was sent").toEqual([[1320, 30]]);
   });
 });
+
+/*
+ * A middle click needs clipboard.read on every platform: it pastes in X11's
+ * applications, and in some of a Mac's (iTerm2's among them). Its refusal
+ * said "A middle click, which pastes on Linux," on a Mac too (W4-94, wave 4's
+ * verification on the guest).
+ */
+describe("a middle click's refusal is true on every platform (W4-94)", () => {
+  for (const platform of ["darwin", "linux"] as const) {
+    it(`on ${platform}: a middle click, down or up without clipboard.read is refused, in words true there`, async () => {
+      const screen = new FakeScreen();
+      screen.focus = screen.open({ owner: EDITOR, bounds: { x: 0, y: 0, width: 640, height: 800 }, colour: [10, 200, 10], title: "Notes — gedit" });
+      const surface = createDisplaySurface({ platform, env: platform === "linux" ? { DISPLAY: ":99" } : {}, driver: () => new FakeDriver(screen) });
+      const state = mkdtempSync(join(tmpdir(), "yam-display-"));
+      dirs.push(state);
+      await surface.openDisplay({ id: "primary", stateDir: state });
+      const frame = await surface.screenshotFrame(join(state, "one.png"), {}, { guard: onlyEditor });
+      const before = screen.log.length;
+      for (const type of ["click", "down", "up"] as const) {
+        const ran = await surface.input({ frame: frame.id, events: [{ type, at: { x: 100, y: 100 }, button: "middle" }] }, { guard: onlyEditor });
+        expect(ran.outcomes[0], type).toMatchObject({ status: "refused", code: "PERMISSION_REQUIRED" });
+        expect(ran.outcomes[0]!.reason, type).toBe("A middle click, which pastes in some applications, needs permission to read the clipboard. Nothing was sent.");
+      }
+      expect(screen.log.slice(before)).toEqual([]);
+      await surface.close();
+    });
+  }
+});

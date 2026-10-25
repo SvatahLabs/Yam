@@ -6,10 +6,10 @@
  * application the frame recorded at each point kept beside it for the
  * staleness check at injection (§11.3), every key name parsed, and what each
  * event needs beyond pointing and typing — `input.system` for a reserved
- * chord, `clipboard.read` for a paste chord and the X11 middle click,
- * `clipboard.write` for copy and cut — checked against the guard set. If
- * anything is wrong, nothing is sent: the first event that is wrong is
- * refused and every other is `not-run`.
+ * chord, `clipboard.read` for a paste chord and a middle click (which pastes
+ * on X11 and in some Mac applications), `clipboard.write` for copy and cut —
+ * checked against the guard set. If anything is wrong, nothing is sent: the
+ * first event that is wrong is refused and every other is `not-run`.
  */
 import type { DisplayPoint as WirePoint, InputEvent, InputModifier, InputOutcome } from "@svatah/yam-schema";
 import { inFrame, onMonitor, toDisplay, toFrame, windowAt, type FrameRecord } from "./frames.js";
@@ -143,14 +143,14 @@ function resolveOne(event: InputEvent, ctx: ResolveContext, held: string[]): Dri
     }
     case "click": {
       const button = event.button ?? "left";
-      if (button === "middle") needs(ctx.guard, ["clipboard.read"], "A middle click, which pastes on Linux,");
+      if (button === "middle") needs(ctx.guard, ["clipboard.read"], "A middle click, which pastes in some applications,");
       const placed = event.at === undefined ? undefined : place(event.at, ctx);
       return { type: "click", button, count: event.count ?? 1, modifiers: modifiers(event.modifiers), ...(placed === undefined ? {} : { at: placed.at, ...(placed.expect === undefined ? {} : { expect: placed.expect }) }) };
     }
     case "down":
     case "up": {
       const button = event.button ?? "left";
-      if (button === "middle") needs(ctx.guard, ["clipboard.read"], "A middle click, which pastes on Linux,");
+      if (button === "middle") needs(ctx.guard, ["clipboard.read"], "A middle click, which pastes in some applications,");
       const placed = event.at === undefined ? undefined : place(event.at, ctx);
       return { type: event.type, button, ...(placed === undefined ? {} : { at: placed.at, ...(placed.expect === undefined ? {} : { expect: placed.expect }) }) };
     }
