@@ -1,8 +1,4 @@
 {
   "$comment": "What the geometry pass and the words check found on the app as wave 2 left it (computer-experiment 559ff10), and has not yet been fixed. Only shrinks; empty at the wave 2U head.",
-  "findings": [
-    "access-macos-not-yam · words:retired-term · \"broker\"",
-    "access-x11-no-xinput · words:x11-term · \"XInput\"",
-    "access-x11-xvfb · words:x11-term · \"X server\""
-  ]
+  "findings": []
 }
