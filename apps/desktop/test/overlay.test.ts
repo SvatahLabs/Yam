@@ -92,4 +92,15 @@ describe("the mark on the screen (CA-D05)", () => {
   it("is drawn click-through, unfocused, kept out of capture, and shown without taking the keyboard", () => {
     for (const call of ["setContentProtection(true)", "setIgnoreMouseEvents(true)", "focusable: false", "showInactive()", "javascript: false"]) expect(main).toContain(call);
   });
+
+  /*
+   * Made click-through only while hidden, the mark took every click on X11
+   * with a compositor: Electron gives a window it has not shown no input
+   * shape, so the full-screen mark's was the whole screen, another program's
+   * click never reached the window under it, and the agent's screenshot was
+   * the mark (wave 4's verification, the packaged app under xcompmgr; W4-48).
+   */
+  it("is made click-through again each time it is shown", () => {
+    expect(main).toMatch(/shown\.showInactive\(\);\s*(?:\/\/[^\n]*\n\s*)*shown\.setIgnoreMouseEvents\(true\);/);
+  });
 });

@@ -422,6 +422,8 @@ function drawMark(agent: string): void {
   void loaded.then(() => {
     if (shown.isDestroyed() || shown.isVisible()) return;
     shown.showInactive();
+    // Again once shown: on X11 a window not yet shown gets no input shape, and the mark took every click (W4-48).
+    shown.setIgnoreMouseEvents(true);
     debug("overlay.shown", { agent });
   });
   if (overlayTimer !== undefined) clearTimeout(overlayTimer);
