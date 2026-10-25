@@ -591,6 +591,42 @@ describe("the macOS helper's guard on windows (CA-D06)", () => {
     expect(helper.windowStatus({ window: "43", fullScreen: true })).toEqual({ ok: true, state: "closed", focused: false });
   });
 
+  /*
+   * W4-135, the same root (g3d): a minimised window, and a hidden
+   * application's, is not in the window server's answer for that one window
+   * (option 8) at all, only in its full list. The helper read a window the
+   * agent had just minimised as closed, and a restore of it by its id was
+   * refused as a window no longer there.
+   */
+  const minimised = (option: number): Array<Record<string, unknown>> => (option === 8 ? [] : [{ kCGWindowOwnerPID: 7, kCGWindowNumber: 42, kCGWindowIsOnscreen: false, kCGWindowBounds: { X: 60, Y: 448, Width: 400, Height: 252 } }]);
+
+  it("reads a minimised window as minimised, and a hidden application's as there, with its window, though the window server lists it only in its full list (W4-135)", () => {
+    const helper = helperUnderStandIn(true, minimised);
+    const element = {};
+    helper.set({ identity: notes, axWindowOf: () => element, axBool: (one: unknown, attribute: string) => one === element && attribute === "AXMinimized" });
+    expect(helper.windowStatus({ window: "42" })).toMatchObject({ ok: true, state: "minimized", window: { id: "42", bounds: { x: 60, y: 448, width: 400, height: 252 }, visible: false } });
+    // A hidden application's window: AX still lists it, neither minimised nor full screen.
+    helper.set({ identity: notes, axWindowOf: () => element, axBool: () => false });
+    expect(helper.windowStatus({ window: "42" })).toMatchObject({ ok: true, state: "normal", window: { id: "42", visible: false } });
+  });
+
+  it("restores a minimised window by its id, though the window server lists it only in its full list (W4-135)", () => {
+    const helper = helperUnderStandIn(true, minimised);
+    const element = {};
+    const set: string[] = [];
+    helper.set({
+      identity: notes,
+      axWindowOf: () => element,
+      axBool: (one: unknown, attribute: string) => one === element && attribute === "AXMinimized",
+      axSet: (_one: unknown, attribute: string) => {
+        set.push(attribute);
+        return null;
+      },
+    });
+    expect(helper.changeWindow({ window: "42", change: { action: "restore" }, guard: { windows: { all: true }, excluded: {} } })).toEqual({ ok: true, sent: true });
+    expect(set).toEqual(["AXMinimized"]);
+  });
+
   it("refuses everything without Accessibility", () => {
     const helper = helperUnderStandIn(false);
     helper.set({ cgWindow: reachedAx, identity: notes, axWindowOf: reachedAx });

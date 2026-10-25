@@ -1462,7 +1462,8 @@ function rowIn(option, relativeTo, id) {
  * window slides to a Space of its own, that answer is empty for it for up to
  * half a second, though the full list (kCGWindowListOptionAll) still has it,
  * off screen: it is looked for there then, so the window is not taken for a
- * closed one (W4-98).
+ * closed one (W4-98). A minimised window, and a hidden application's, is
+ * never in that answer, only in the full list (W4-135).
  */
 function cgWindow(id) {
   return rowIn(8, Number(id), id) || rowIn(0, 0, id);
