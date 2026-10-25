@@ -645,6 +645,26 @@ const WindowFingerprintExclusionsIgnored = windowsIgnoring("window changes ignor
 const WindowTreeExclusionsIgnored = windowsIgnoring("window changes ignore exclusions by process tree", (guard) => ({ ...guard, excluded: { ...guard.excluded, trees: undefined, treeExcept: undefined } }) as GuardSet);
 const WindowSensitiveIgnored = windowsIgnoring("window changes ignore the sensitive set", (guard) => ({ ...guard, sensitive: undefined }) as GuardSet);
 
+/**
+ * Each holds every window change to its guard but one, which it makes
+ * whatever the guard says. The window cases asked only for a move and the
+ * keyboard, so a driver that ignored the guard for a resize, a minimise or a
+ * close passed every case (W4-117; the revert round's variant for W4-36).
+ */
+function windowChangeIgnoring(action: WindowChange["action"]): new (screen: FakeScreen) => FakeDriver {
+  return class extends FakeDriver {
+    override readonly name = `a window ${action} ignores the guard`;
+    override changeWindow(id: string, change: WindowChange, guard: GuardSet): Promise<WindowChanged> {
+      return super.changeWindow(id, change, change.action === action ? ({ ...guard, windows: { all: true }, excluded: {}, sensitive: undefined } as GuardSet) : guard);
+    }
+  };
+}
+const ResizeIgnoresGuard = windowChangeIgnoring("resize");
+const MinimizeIgnoresGuard = windowChangeIgnoring("minimize");
+const MaximizeIgnoresGuard = windowChangeIgnoring("maximize");
+const RestoreIgnoresGuard = windowChangeIgnoring("restore");
+const CloseIgnoresGuard = windowChangeIgnoring("close");
+
 /** Broken drivers no one case is made for, as their rule is many cases': each must fail at least one. */
 export const CAUGHT: ReadonlyArray<new (screen: FakeScreen) => FakeDriver> = [
   PointerScopeIgnored,
@@ -662,6 +682,11 @@ export const CAUGHT: ReadonlyArray<new (screen: FakeScreen) => FakeDriver> = [
   NamedKeysIgnoreFingerprintExclusions,
   NamedKeysIgnoreTreeExclusions,
   DropsWhereItIs,
+  ResizeIgnoresGuard,
+  MinimizeIgnoresGuard,
+  MaximizeIgnoresGuard,
+  RestoreIgnoresGuard,
+  CloseIgnoresGuard,
 ];
 
 /** The broken fake for each case: the case must fail against it. */

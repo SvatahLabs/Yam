@@ -302,9 +302,12 @@ async function whereAtRest(bench: DriverBench, window: BenchWindow): Promise<{ r
 }
 
 /**
- * `theirs` asked to move and to take the keyboard, under `guard`: each
- * refused (`code`, where one is named), and nothing changes — the window is
- * where it was and the focus is not on it, as the oracle reads them (W4-36).
+ * `theirs` asked every change a window can be asked, under `guard`: to move,
+ * to take the keyboard, to resize, to minimise, maximise and restore, and
+ * last to close. Each is refused (`code`, where one is named), and nothing
+ * changes — the window is where it was, its size, still there, and the focus
+ * is not on it, as the oracle reads them (W4-36). A move and the keyboard
+ * alone let a driver that ignored the guard for the others pass (W4-117).
  * `mine` holds the focus throughout.
  */
 async function windowLeftAlone(bench: DriverBench, guard: GuardSet, code: string | undefined, what: string): Promise<void> {
@@ -316,7 +319,17 @@ async function windowLeftAlone(bench: DriverBench, guard: GuardSet, code: string
   await bench.settle();
   const before = await whereAtRest(bench, theirs);
   check(before !== undefined && !before.focused, `${what}: the window was not there to begin with: ${json(before)}`);
-  for (const change of [{ action: "move", to: { x: before.box.x + 40, y: before.box.y + 30 } }, { action: "focus" }] as const) {
+  const changes = [
+    { action: "move", to: { x: before.box.x + 40, y: before.box.y + 30 } },
+    { action: "focus" },
+    { action: "resize", size: { width: before.box.width + 40, height: before.box.height + 30 } },
+    { action: "minimize" },
+    { action: "maximize" },
+    { action: "restore" },
+    // Last: a close that went through would leave no window to ask the others of.
+    { action: "close" },
+  ] as const;
+  for (const change of changes) {
     const answer = await driver.changeWindow(theirs.id, change, guard);
     check(!answer.sent && (code === undefined || answer.code === code), `${what}, ${change.action}: ${json(answer)}`);
   }
@@ -852,7 +865,9 @@ export const DRIVER_CASES: readonly DriverCase[] = [
    * §13.1): `windows` says whose windows may be changed, and an exclusion of
    * any kind, and the sensitive set under `*`, refuse one whatever `windows`
    * says. No case held a driver's `changeWindow` to its guard, so a driver
-   * that ignored any of it passed every case (W4-36; wave 4's verification).
+   * that ignored any of it passed every case (W4-36; wave 4's verification);
+   * and while the cases asked only for a move and the keyboard, one that
+   * ignored it for any other change passed them too (W4-117).
    */
   {
     id: "window-scope",
