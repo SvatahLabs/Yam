@@ -18,6 +18,7 @@ import {
   grantSchema,
   principalSchema,
   resultEnvelopeSchema,
+  runsAnyCode,
   type AccessOperationDescriptor,
 } from "../src/index.js";
 import { z } from "zod";
@@ -149,5 +150,26 @@ describe("principals and grants (design §3.1, §5.1)", () => {
     expect(grantSchema.safeParse(grant).success).toBe(true);
     expect(grantSchema.safeParse({ ...grant, lifetime: { kind: "once" } }).success).toBe(false);
     expect(grantSchema.safeParse({ ...grant, permission: "everything" }).success).toBe(false);
+  });
+});
+
+/*
+ * The dynamic loader run as a program runs whatever program it is handed, so
+ * it is never Allow (the wave 4 verification's re-check of W3B-41). glibc
+ * before 2.34 keeps its loader in a file named for its version, `ld-2.31.so`,
+ * and `ld-linux-x86-64.so.2` is a link to it, so a program's real path, and
+ * the system's name for a process run so, are that file: it was not known as
+ * a loader, and `/access/known` set it to Allow (the wave 4 verification's
+ * revert round of W4-31).
+ */
+describe("the dynamic loader, by every name a C library gives its file (W4-31)", () => {
+  it("runs any code, whatever its version, and an ordinary library or the linker does not", () => {
+    const loaders = [
+      "ld-2.31.so", "ld-2.28.so", "ld-2.17.so", "/lib/x86_64-linux-gnu/ld-2.31.so", "/usr/lib64/ld-2.28.so",
+      "ld-linux-x86-64.so.2", "ld-linux.so.2", "ld-linux-aarch64.so.1", "ld-linux-armhf.so.3", "ld64.so.2", "ld.so", "ld.so.1",
+      "ld-musl-x86_64.so.1", "ld-uClibc.so.0", "ld-uClibc-1.0.so", "ld-elf.so.1",
+    ];
+    expect(loaders.filter((one) => !runsAnyCode(one))).toEqual([]);
+    expect(["libc.so.6", "libc-2.31.so", "libldap.so.2", "ldap.so", "ld", "ld.bfd", "ld.gold", "ldconfig", "ldd.so", "gold.so"].filter((one) => runsAnyCode(one))).toEqual([]);
   });
 });

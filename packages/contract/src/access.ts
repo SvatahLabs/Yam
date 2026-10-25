@@ -865,9 +865,13 @@ export const SHELL_EXECUTABLE =
  * The dynamic loader run as a program (`ld-linux-x86-64.so.2 /usr/bin/node …`):
  * it runs whatever program it is handed, so it is never *Allow* either (the
  * wave 4 verification's re-check of W3B-41; an application was judged so
- * already, W3B-112).
+ * already, W3B-112). By the shape every C library gives its file, not by a
+ * list of them: `ld.so`, `ld64.so.2`, and `ld-` with anything before `.so` —
+ * glibc's `ld-linux-x86-64.so.2`, musl's `ld-musl-x86_64.so.1`, and glibc's
+ * own file before 2.34, `ld-2.31.so`, which that link names and a real path
+ * gives (the wave 4 verification's revert round of W4-31).
  */
-export const LOADER_EXECUTABLE = /^ld(-linux[\w.-]*|-musl[\w.-]*|64)?\.so(\.\d+)*$/i;
+export const LOADER_EXECUTABLE = /^ld(64|-[\w.-]+)?\.so(\.\d+)*$/i;
 
 /** Whether an executable, by its path or its file name, runs whatever code it is handed: an interpreter, a shell or the dynamic loader. */
 export function runsAnyCode(executable: string): boolean {

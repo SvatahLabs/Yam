@@ -75,7 +75,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `linuxApplication` | function | `export function linuxApplication(owner: { readonly executable?: string; readonly name?: string }):` | What a process is as an application on Linux X11: the names a scope may name |
 | `LinuxApplication` | interface | `export interface LinuxApplication` | How an application is known on Linux X11 (design §4, §10.2; CA-K05). |
 | `linuxNamesFor` | function | `export function linuxNamesFor(entry: string): string[]` | Every executable name a person's name for an application stands for on Linux, lower case: what a scope entry matches. |
-| `LOADER_EXECUTABLE` | variable | `LOADER_EXECUTABLE = /^ld(-linux[\w.-]*\|-musl[\w.-]*\|64)?\.so(\.\d+)*$/i` | The dynamic loader run as a program (`ld-linux-x86-64.so.2 /usr/bin/node …`): |
+| `LOADER_EXECUTABLE` | variable | `LOADER_EXECUTABLE = /^ld(64\|-[\w.-]+)?\.so(\.\d+)*$/i` | The dynamic loader run as a program (`ld-linux-x86-64.so.2 /usr/bin/node …`): |
 | `macApplication` | function | `export function macApplication(owner: { readonly executable?: string; readonly name?: string; readonly bundle?: string }):` | What a process is as an application on macOS: the names a scope may name it |
 | `MacApplication` | interface | `export interface MacApplication` | How an application is known on macOS (design §4, §10.2; CA-D02). |
 | `macNamesFor` | function | `export function macNamesFor(entry: string): string[]` | Every name a person's name, a bundle identifier or an executable name stands for on macOS, lower case: what a scope entry matches. |
