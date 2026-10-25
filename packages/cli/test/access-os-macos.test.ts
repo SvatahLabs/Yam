@@ -60,10 +60,23 @@ describe("macOS's rows, one check each (W2-01, W3B-01)", () => {
     });
   });
 
-  it("does not call a terminal holding them, or a password field holding the keyboard, a refusal", async () => {
+  /*
+   * W4-57: a terminal holding the permissions, which the helper names, read
+   * "not known" with no one given them: every display row that was not ready
+   * was "unknown", which is for what a Linux desktop lacks and nothing
+   * refused. The helper knows who holds them and whether a password field
+   * holds the keyboard.
+   */
+  it("says who macOS gives them to, and a terminal holding them or a password field holding the keyboard as known (W4-57)", async () => {
     const terminal = { pid: 11, executable: "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal", name: "Terminal" };
-    const answer = await rows({ accessibility: true, screenRecording: true, inputMonitoring: true, secureInput: true, responsible: terminal });
-    expect(answer).toEqual({ "Held by Yam": "unknown", "Input Monitoring": "granted", "Secure typing": "unknown" });
+    const answer = await macReadiness({ osascript: helperSaying({ accessibility: true, screenRecording: true, inputMonitoring: true, secureInput: true, responsible: terminal }) });
+    const display = (answer.checks ?? []).filter((one) => one.name !== "accessibility" && one.name !== "screen-recording").map((one) => ({ ...one, adapter: "display" }) as SurfaceCheck);
+    const held = { program: "Terminal", path: "/System/Applications/Utilities/Terminal.app", isYam: false };
+    expect(accessOsRows(display).map((row) => [row.check, row.state, row.holder])).toEqual([
+      ["display/holder", "denied", held],
+      ["display/input-monitoring", "granted", held],
+      ["display/secure-input", "denied", undefined],
+    ]);
   });
 
   it("lists no row twice: the helper's Accessibility and Screen Recording are not rows of their own", async () => {

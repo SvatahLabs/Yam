@@ -680,24 +680,41 @@ export async function macReadiness(options: { readonly stateDir?: string; readon
   }
   const holder = holderWords(hello);
   const yam = isYamAppPath(hello.responsible?.executable);
+  /*
+   * Who macOS gives the permissions to, on each row that is one (W4-57): the
+   * helper names it, and Access's "Given to" drew "—" beside a terminal
+   * holding them. Its app's folder where it is an app, as the accessibility
+   * adapter's rows name it.
+   */
+  const executable = hello.responsible?.executable;
+  const path = executable === undefined ? undefined : (/^(.*?\.app)\/Contents\/MacOS\//.exec(executable)?.[1] ?? executable);
+  const given = (one: AdapterCheck): AdapterCheck => ({ ...one, holder: { program: holder, ...(path === undefined ? {} : { path }), isYam: yam } });
   const checks: AdapterCheck[] = [
-    yam
-      ? row("holder", true, `macOS holds ${holder} to the permissions below, and it is Yam`)
-      : row(
-          "holder",
-          false,
-          `macOS holds ${holder} to the permissions below, not Yam: its permissions would let every program it starts point, type and see the screen, so Yam refuses computer control here.`,
-          "Open the Yam app and use computer control from it; with no session open, Access offers to move the broker under the app (yam access adopt-broker).",
-        ),
-    hello.accessibility === true
-      ? row("accessibility", true, `${holder} may post events (Accessibility)`)
-      : row("accessibility", false, `${holder} does not have Accessibility, so Yam cannot point or type here.`, `Turn on ${holder} in System Settings → Privacy & Security → Accessibility.`),
-    hello.screenRecording === true
-      ? row("screen-recording", true, `${holder} may record the screen`)
-      : row("screen-recording", false, `${holder} does not have Screen Recording, so Yam cannot take a screenshot here.`, `Turn on ${holder} in System Settings → Privacy & Security → Screen & System Audio Recording.`),
-    hello.inputMonitoring === true
-      ? row("input-monitoring", true, `${holder} may watch the keyboard and mouse, so a person's hand can pause an agent`)
-      : row("input-monitoring", true, `${holder} does not have Input Monitoring: a person's hand is not detectable here, and does not pause an agent. Optional.`, `Turn on ${holder} in System Settings → Privacy & Security → Input Monitoring.`, "off"),
+    given(
+      yam
+        ? row("holder", true, `macOS holds ${holder} to the permissions below, and it is Yam`)
+        : row(
+            "holder",
+            false,
+            `macOS holds ${holder} to the permissions below, not Yam: its permissions would let every program it starts point, type and see the screen, so Yam refuses computer control here.`,
+            "Open the Yam app and use computer control from it; with no session open, Access offers to move the broker under the app (yam access adopt-broker).",
+          ),
+    ),
+    given(
+      hello.accessibility === true
+        ? row("accessibility", true, `${holder} may post events (Accessibility)`)
+        : row("accessibility", false, `${holder} does not have Accessibility, so Yam cannot point or type here.`, `Turn on ${holder} in System Settings → Privacy & Security → Accessibility.`),
+    ),
+    given(
+      hello.screenRecording === true
+        ? row("screen-recording", true, `${holder} may record the screen`)
+        : row("screen-recording", false, `${holder} does not have Screen Recording, so Yam cannot take a screenshot here.`, `Turn on ${holder} in System Settings → Privacy & Security → Screen & System Audio Recording.`),
+    ),
+    given(
+      hello.inputMonitoring === true
+        ? row("input-monitoring", true, `${holder} may watch the keyboard and mouse, so a person's hand can pause an agent`)
+        : row("input-monitoring", true, `${holder} does not have Input Monitoring: a person's hand is not detectable here, and does not pause an agent. Optional.`, `Turn on ${holder} in System Settings → Privacy & Security → Input Monitoring.`, "off"),
+    ),
     hello.secureInput === true
       ? row("secure-input", false, "A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam types nothing until it is closed.", "Close the password field, or the program holding it; in Terminal, turn off Secure Keyboard Entry.", "on")
       : row("secure-input", true, "Secure Event Input is off"),

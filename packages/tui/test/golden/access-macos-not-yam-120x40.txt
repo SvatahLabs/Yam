@@ -11,7 +11,8 @@
 │                             │┃                                            ┃│                  (not Yam)              │
 │                             │┃                                            ┃│ Screen Recording allowed, for Terminal  │
 │                             │┃                                            ┃│                  (not Yam)              │
-│                             │┃                                            ┃│ Held by Yam      not known              │
+│                             │┃                                            ┃│ Held by Yam      not allowed, for       │
+│                             │┃                                            ┃│                  Terminal (not Yam)     │
 │                             │┃                                            ┃│                  Open the Yam app and   │
 │                             │┃                                            ┃│                  use computer control   │
 │                             │┃                                            ┃│                  from it; with no       │
@@ -20,12 +21,11 @@
 │                             │┃                                            ┃│                  broker under the app   │
 │                             │┃                                            ┃│                  (yam access            │
 │                             │┃                                            ┃│                  adopt-broker).         │
-│                             │┃                                            ┃│ Input Monitoring allowed                │
+│                             │┃                                            ┃│ Input Monitoring allowed, for Terminal  │
+│                             │┃                                            ┃│                  (not Yam)              │
 │                             │┃                                            ┃│ Secure typing    allowed                │
 │                             │┃                                            ┃│ c Check this computer's permissions     │
 │                             │┃                                            ┃│   again                                 │
-│                             │┃                                            ┃│                                         │
-│                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │

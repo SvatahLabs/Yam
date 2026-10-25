@@ -132,6 +132,11 @@
         {
           "permission": "Held by Yam",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "computer control: macOS's permissions belong to Yam, not a terminal"
           ],
@@ -141,6 +146,11 @@
         {
           "permission": "Input Monitoring",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "telling your hand from an agent's, so touching the keyboard pauses it"
           ],
@@ -291,7 +301,12 @@
         },
         {
           "permission": "Held by Yam",
-          "state": "unknown",
+          "state": "denied",
+          "holder": {
+            "program": "Terminal",
+            "path": "/System/Applications/Utilities/Terminal.app",
+            "isYam": false
+          },
           "enables": [
             "computer control: macOS's permissions belong to Yam, not a terminal"
           ],
@@ -302,6 +317,11 @@
         {
           "permission": "Input Monitoring",
           "state": "granted",
+          "holder": {
+            "program": "Terminal",
+            "path": "/System/Applications/Utilities/Terminal.app",
+            "isYam": false
+          },
           "enables": [
             "telling your hand from an agent's, so touching the keyboard pauses it"
           ],
@@ -468,6 +488,11 @@
         {
           "permission": "Held by Yam",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "computer control: macOS's permissions belong to Yam, not a terminal"
           ],
@@ -477,6 +502,11 @@
         {
           "permission": "Input Monitoring",
           "state": "denied",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "telling your hand from an agent's, so touching the keyboard pauses it"
           ],
@@ -636,6 +666,11 @@
         {
           "permission": "Held by Yam",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "computer control: macOS's permissions belong to Yam, not a terminal"
           ],
@@ -645,6 +680,11 @@
         {
           "permission": "Input Monitoring",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "telling your hand from an agent's, so touching the keyboard pauses it"
           ],
@@ -654,7 +694,7 @@
         },
         {
           "permission": "Secure typing",
-          "state": "unknown",
+          "state": "denied",
           "enables": [
             "typing, while no password field holds the keyboard"
           ],
@@ -813,6 +853,11 @@
         {
           "permission": "Held by Yam",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "computer control: macOS's permissions belong to Yam, not a terminal"
           ],
@@ -822,6 +867,11 @@
         {
           "permission": "Input Monitoring",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "telling your hand from an agent's, so touching the keyboard pauses it"
           ],
@@ -1008,6 +1058,11 @@
         {
           "permission": "Held by Yam",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "computer control: macOS's permissions belong to Yam, not a terminal"
           ],
@@ -1017,6 +1072,11 @@
         {
           "permission": "Input Monitoring",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "telling your hand from an agent's, so touching the keyboard pauses it"
           ],
@@ -1204,6 +1264,11 @@
         {
           "permission": "Held by Yam",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "computer control: macOS's permissions belong to Yam, not a terminal"
           ],
@@ -1213,6 +1278,11 @@
         {
           "permission": "Input Monitoring",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "telling your hand from an agent's, so touching the keyboard pauses it"
           ],
@@ -1415,6 +1485,11 @@
         {
           "permission": "Held by Yam",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "computer control: macOS's permissions belong to Yam, not a terminal"
           ],
@@ -1424,6 +1499,11 @@
         {
           "permission": "Input Monitoring",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "telling your hand from an agent's, so touching the keyboard pauses it"
           ],
@@ -1632,6 +1712,11 @@
         {
           "permission": "Held by Yam",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "computer control: macOS's permissions belong to Yam, not a terminal"
           ],
@@ -1641,6 +1726,11 @@
         {
           "permission": "Input Monitoring",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "telling your hand from an agent's, so touching the keyboard pauses it"
           ],

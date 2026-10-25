@@ -54,6 +54,8 @@ export interface AdapterCheck {
   /** `true` when this platform cannot run the adapter at all. */
   readonly skipped?: boolean;
   readonly state?: string;
+  /** The program the OS gives this permission to, where the adapter knows it (macOS's responsible process; W4-57). */
+  readonly holder?: { readonly program: string; readonly path?: string; readonly isYam: boolean };
 }
 
 /** What an adapter says of this host when it is asked (design §13.6). */

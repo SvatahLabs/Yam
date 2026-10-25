@@ -346,12 +346,15 @@ export function accessOsRows(checks: readonly SurfaceCheck[]): AccessOsRow[] {
           ? "prompt-pending"
           : check.state === "unsupported"
             ? "not-applicable"
-            : check.name === "reachable" || check.adapter === "display"
+            : check.name === "reachable" || LINUX_FIXES[key] !== undefined
               /*
                * AT-SPI's bus not answering is not a refusal; the fix says what to
                * start. Nor is anything the whole screen's rows can lack — an X
                * display, XTEST, the X Resource extension, python3: what this
                * computer has, which nothing refused (the wave 3a verification).
+               * macOS's own rows are known (W4-57): the helper names who holds
+               * the permissions, and says whether a password field holds the
+               * keyboard; "not known" was said of a terminal it had named.
                */
               ? "unknown"
             : check.state === "unknown" || /could not be asked/.test(check.detail)
@@ -540,6 +543,7 @@ async function displayChecks(): Promise<SurfaceCheck[]> {
     ...(check.fix === undefined ? {} : { fix: check.fix }),
     ...(check.skipped === undefined ? {} : { skipped: check.skipped }),
     ...(check.state === undefined ? {} : { state: check.state }),
+    ...(check.holder === undefined ? {} : { holder: check.holder }),
   }));
 }
 
