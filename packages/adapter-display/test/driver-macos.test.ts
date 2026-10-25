@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { MACOS_HELPER } from "../src/drivers/macos-helper.js";
-import { MACOS_PRESSED, MacDriver, isYamAppPath, macReadiness, paintedShape, toPoints } from "../src/drivers/macos.js";
+import { MACOS_PRESSED, MacDriver, type MacHello, holderOf, isYamAppPath, macReadiness, paintedShape, toPoints } from "../src/drivers/macos.js";
 import { encodePng } from "../src/png.js";
 import type { RawImage } from "../src/types.js";
 
@@ -139,6 +139,23 @@ describe("Yam's app by its path", () => {
     [undefined, false],
   ])("%s → %s", (path, yam) => {
     expect(isYamAppPath(path)).toBe(yam);
+  });
+});
+
+/*
+ * W4-137: a program nested in another application's folder (Xcode's
+ * Simulator) was named by the first ".app" in its path, "Xcode", while its
+ * path on the rows was Simulator.app. It is named from the folder its
+ * executable runs from, as its path is.
+ */
+describe("the program macOS holds to the permissions, by its path", () => {
+  it.each([
+    ["/Applications/Xcode.app/Contents/Developer/Applications/Simulator.app/Contents/MacOS/Simulator", "Simulator", "Simulator"],
+    ["/Applications/Warp.app/Contents/MacOS/stable", "stable", "Warp"],
+    ["/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal", "Terminal", "Terminal"],
+    ["/usr/sbin/sshd", "sshd", "sshd"],
+  ])("%s → %s", (executable, name, program) => {
+    expect(holderOf({ responsible: { pid: 9, executable, name } } as MacHello)?.program).toBe(program);
   });
 });
 

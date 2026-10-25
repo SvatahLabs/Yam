@@ -122,6 +122,24 @@ describe("the macOS helper tells a person's hand from Yam's (CA-D04)", () => {
     expect(monitor.added).toBe(0);
   });
 
+  /*
+   * W4-137: a program nested in another application's folder was named by
+   * the first ".app" in its path ("Xcode" for Xcode's Simulator), while the
+   * driver's holder path and the accessibility adapter named Simulator. It is
+   * named from the folder its executable runs from, as the driver names it.
+   */
+  it("names a program nested in another application's folder by its own folder (W4-137)", () => {
+    const { helper, said, clock } = watched(false);
+    clock.responsible = { pid: 1, executable: "/Applications/Xcode.app/Contents/Developer/Applications/Simulator.app/Contents/MacOS/Simulator", name: "Simulator" };
+    helper.answer({ op: "watchPhysical", id: 1 });
+    expect(answered(said, 1)).toEqual({
+      id: 1,
+      ok: true,
+      watching: false,
+      reason: "Simulator does not have Input Monitoring. Turn on Simulator in System Settings → Privacy & Security → Input Monitoring.",
+    });
+  });
+
   it("counts an event without Yam's stamp as a person's, and one with it as Yam's", () => {
     const { helper, said, monitor } = watched();
     helper.answer({ op: "watchPhysical", id: 1 });

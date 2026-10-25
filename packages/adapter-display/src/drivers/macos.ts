@@ -24,7 +24,7 @@
  */
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { AdapterCheck, AdapterProbeAnswer, HitElement } from "@svatah/yam-surface";
 import {
   OUTCOME_CODES,
@@ -701,12 +701,21 @@ export function holderOf(hello: MacHello | undefined): { readonly program: strin
   return { program: holderWords(hello), isYam: isYamAppPath(hello.responsible?.executable) };
 }
 
-/** The words for the program macOS holds to the permissions. */
+/**
+ * The application folder an executable runs from (`Contents/MacOS` in it),
+ * as the accessibility adapter finds it: Xcode's Simulator runs from
+ * Simulator.app, though Xcode.app holds that (W4-137).
+ */
+function appFolderOf(executable: string | undefined): string | undefined {
+  return executable === undefined ? undefined : /^(.*?\.app)\/Contents\/MacOS\//.exec(executable)?.[1];
+}
+
+/** The words for the program macOS holds to the permissions: its application folder's name, as its path on the rows is that folder (W4-137). */
 function holderWords(hello: MacHello): string {
   const one = hello.responsible;
   if (one === null || one === undefined) return "a program macOS did not name";
-  const app = one.executable === undefined ? undefined : /\/([^/]+)\.app\//.exec(one.executable)?.[1];
-  return app ?? one.name ?? `process ${String(one.pid)}`;
+  const app = appFolderOf(one.executable);
+  return app === undefined ? (one.name ?? `process ${String(one.pid)}`) : basename(app, ".app");
 }
 
 /**
@@ -739,10 +748,10 @@ export async function macReadiness(options: { readonly stateDir?: string; readon
    * Who macOS gives the permissions to, on each row that is one (W4-57): the
    * helper names it, and Access's "Given to" drew "—" beside a terminal
    * holding them. Its app's folder where it is an app, as the accessibility
-   * adapter's rows name it.
+   * adapter's rows name it, and as holderWords names it (W4-137).
    */
   const executable = hello.responsible?.executable;
-  const path = executable === undefined ? undefined : (/^(.*?\.app)\/Contents\/MacOS\//.exec(executable)?.[1] ?? executable);
+  const path = executable === undefined ? undefined : (appFolderOf(executable) ?? executable);
   const given = (one: AdapterCheck): AdapterCheck => ({ ...one, holder: { program: holder, ...(path === undefined ? {} : { path }), isYam: yam } });
   const checks: AdapterCheck[] = [
     given(

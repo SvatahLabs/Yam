@@ -97,6 +97,24 @@ describe("macOS's rows, one check each (W2-01, W3B-01)", () => {
   });
 
   /*
+   * W4-137: a program nested in another application's folder (Xcode's
+   * Simulator) was named by the first ".app" in its path, "Xcode", while the
+   * holder's path, and the accessibility adapter's rows, named Simulator.app:
+   * every fix said "Turn on Xcode". The holder is named from its path.
+   */
+  it("names a program nested in another application's folder as its path does (W4-137)", async () => {
+    const simulator = { pid: 12, executable: "/Applications/Xcode.app/Contents/Developer/Applications/Simulator.app/Contents/MacOS/Simulator", name: "Simulator" };
+    const answer = await macReadiness({ osascript: helperSaying({ accessibility: false, screenRecording: true, inputMonitoring: false, secureInput: false, responsible: simulator }) });
+    const held = { program: "Simulator", path: "/Applications/Xcode.app/Contents/Developer/Applications/Simulator.app", isYam: false };
+    expect((answer.checks ?? []).map((one) => one.holder)).toEqual(Array(6).fill(held));
+    expect((answer.checks ?? []).filter((one) => one.fix?.startsWith("Turn on")).map((one) => one.fix)).toEqual([
+      "Turn on Simulator in System Settings → Privacy & Security → Accessibility.",
+      "Turn on Simulator in System Settings → Privacy & Security → Input Monitoring.",
+    ]);
+    expect(JSON.stringify(answer.checks)).not.toMatch(/Xcode(?!\.app)/);
+  });
+
+  /*
    * W4-58: what to do about a terminal holding them said "Access offers to
    * move the broker under the app": a word the glossary retired. Access's
    * offer is "Bring this copy of Yam under the app".

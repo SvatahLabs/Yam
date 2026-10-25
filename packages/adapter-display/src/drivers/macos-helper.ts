@@ -702,12 +702,16 @@ var PERSON_WHY = "Someone is using this computer's keyboard or mouse, so Yam sto
 var PHYSICAL = { watching: false, monitor: null, app: null, last: null, said: null };
 var BATCH = { since: null };
 var TEST_PHYSICAL = [null];
-// The program macOS holds to Input Monitoring, named as the readiness row names it (macos.ts, holderWords).
+/*
+ * The program macOS holds to Input Monitoring, named as the readiness row
+ * names it (macos.ts, holderWords): by the application folder its executable
+ * runs from, so Xcode's Simulator is Simulator, not Xcode (W4-137).
+ */
 function holderName() {
   var one = responsible();
   if (one === null) return 'a program macOS did not name';
-  var app = one.executable ? /\/([^\/]+)\.app\//.exec(one.executable) : null;
-  return app ? app[1] : (one.name || 'process ' + one.pid);
+  var app = one.executable ? /^(.*?\.app)\/Contents\/MacOS\//.exec(one.executable) : null;
+  return app ? app[1].split('/').pop().replace(/\.app$/, '') : (one.name || 'process ' + one.pid);
 }
 // Yam's own events carry its stamp in kCGEventSourceUserData; a person's do not.
 function stampOf(event) {
