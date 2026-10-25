@@ -82,10 +82,20 @@ const columnsOf = (name: string): number =>
  */
 export const stopLabel = (name: string): string => (columnsOf(name) <= 20 ? `Stop ${name}` : "Stop this agent");
 
-/** The request chosen on Access: by its id and, for one on another copy, that copy (`broker`, a screen parameter, W3A-53). */
+/**
+ * The request chosen on Access: by its id and, for one on another copy, that
+ * copy (`broker`, a screen parameter, W3A-53). One an approval link named is
+ * chosen only while it waits (W4-110): gone, the first waiting took its place,
+ * unsaid, and it may ask far more than the one the person came to read.
+ */
 function chosenRequest(state: AccessState, params: ScreenParams): AccessRequestRow | undefined {
-  return state.requests.find((one) => one.id === state.selected && one.broker === params.broker) ?? state.requests.find((one) => one.id === state.selected) ?? state.requests[0];
+  const named = state.requests.find((one) => one.id === state.selected && one.broker === params.broker) ?? state.requests.find((one) => one.id === state.selected);
+  return named ?? (params.linked === true ? undefined : state.requests[0]);
 }
+
+/** An approval link's request that no longer waits, as far as Access knows (W4-110). */
+const linkGone = (state: AccessState, params: ScreenParams): boolean => params.linked === true && state.error === undefined && chosenRequest(state, params) === undefined;
+const LINK_GONE = "The request the link opened is no longer waiting: it was answered, withdrawn or it expired.";
 
 const riskTone = (risk: AccessRequestRow["risk"]): "fail" | "abort" | "neutral" => (risk === "high" ? "fail" : risk === "medium" ? "abort" : "neutral");
 const riskWords = (risk: AccessRequestRow["risk"]): string => (risk === "high" ? "high risk" : risk === "medium" ? "some risk" : "low risk");
@@ -1237,6 +1247,13 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
               {state.unreached.sentence}
             </div>
           )}
+          {/* An approval link's request no longer waiting, said, and none other chosen in its place (W4-110). */}
+          {linkGone(state, props.params) ? (
+            <div className="sv-access-warn" id="access-link-gone" role="status">
+              {LINK_GONE}
+              {state.requests.length === 0 ? "" : " The requests below are others; choose one to read it."}
+            </div>
+          ) : null}
           <Table<AccessRequestRow>
             id="access-requests"
             stack
@@ -1248,8 +1265,10 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             onSelect={(key) => {
               const row = state.requests.find((one) => requestKey(one) === key);
               if (row === undefined) return;
-              const { broker: _was, ...params } = props.params;
+              // Chosen by the person, not the link (W4-110).
+              const { broker: _was, linked: _link, ...params } = props.params;
               void _was;
+              void _link;
               props.onParams({ ...params, selected: row.id, ...(row.broker === undefined ? {} : { broker: row.broker }) });
             }}
             empty={state.unreached === undefined ? "Nothing is waiting for you." : "Nothing is waiting on the copies of Yam this view could reach."}
@@ -1622,7 +1641,12 @@ export function AccessInspector(
   const chord = state.stop.chord;
   return (
     <>
-      {request === undefined ? (
+      {request === undefined && state.requests.length > 0 ? (
+        // Only after a link to a request no longer waiting: the requests waiting are others, and none is chosen for the person (W4-110).
+        <InspectorSection id="inspector-request" title="Requests">
+          <EmptyState id="inspector-request-none">No request is chosen. Choose one under Waiting for you to read it here.</EmptyState>
+        </InspectorSection>
+      ) : request === undefined ? (
         <InspectorSection id="inspector-request" title="Requests">
           <EmptyState id="inspector-request-empty">
             {/* Not "nothing is waiting" while a copy of Yam could not be read (W2U-09). */}

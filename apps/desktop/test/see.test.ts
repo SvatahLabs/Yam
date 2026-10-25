@@ -78,6 +78,7 @@ const WAVE_4: ReadonlyArray<{ what: string; state: string; shows: string }> = [
   { what: "the chip held, in the small window", state: "small-macos-held", shows: '#access-chip[data-chip="held"]' },
   { what: "no mark on the screen on X11 without a compositor, and why (W4-53)", state: "access-x11-no-mark", shows: "#access-you-mark" },
   { what: "an approval link opened: the request it names, on Access (W4-63)", state: "access-linked-request", shows: '#inspector-request-body:has-text("127.0.0.1:4173/checkout")' },
+  { what: "an approval link to a request no longer waiting: said so, and none other chosen (W4-110)", state: "access-linked-gone", shows: "#access-link-gone" },
 ];
 
 describe("the pass draws what wave 4 added (W4-39)", () => {

@@ -635,6 +635,23 @@ export const SEE_STATES: readonly SeeState[] = [
     },
     shows: ['#access-requests tr[aria-selected="true"]:has-text("127.0.0.1:4173/checkout")', '#inspector-request-body:has-text("127.0.0.1:4173/checkout")'],
   },
+  /*
+   * An approval link to a request no longer waiting (W4-110): answered,
+   * withdrawn or expired before the person opened it. Access chose the first
+   * of the five waiting in its place, unsaid, and that one may ask far more.
+   * It says the linked one is gone, and chooses none.
+   */
+  {
+    name: "access-linked-gone",
+    kind: "many",
+    screen: "access",
+    responses: project({ access: MANY_REQUESTS }),
+    reach: async (page) => {
+      await page.evaluate(() => (window as unknown as { __openLink: (request: string) => void }).__openLink("ar_9f00"));
+    },
+    shows: ["#access-link-gone", "#inspector-request-none"],
+    hides: ['#access-requests tr[aria-selected="true"]', "#inspector-request-body"],
+  },
   { name: "access-stopped", kind: "stopped", screen: "access", responses: project({ access: STOPPED }), reach: async (page) => goTo(page, "access") },
   {
     name: "access-controls",

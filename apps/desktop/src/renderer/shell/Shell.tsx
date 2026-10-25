@@ -170,13 +170,15 @@ export function Shell(props: ShellProps): React.JSX.Element {
   /*
    * An approval link opened (W4-63): Access, with the request it names chosen.
    * The link only brought the window forward, on whatever screen it was, and
-   * left the person to find the request among any others.
+   * left the person to find the request among any others. Marked as the
+   * link's, so one no longer waiting is said to be, and none other is chosen
+   * in its place (W4-110).
    */
   const linkedCount = props.linked?.count;
   const linkedRequest = props.linked?.request;
   useEffect(() => {
     if (linkedRequest === undefined) return;
-    setParams({ selected: linkedRequest });
+    setParams({ selected: linkedRequest, linked: true });
     setShowing("access");
   }, [linkedCount, linkedRequest]);
   /*

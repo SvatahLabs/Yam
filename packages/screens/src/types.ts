@@ -125,6 +125,12 @@ export interface ScreenParams {
   /** Which row the inspector is describing, when a screen has rows. */
   readonly selected?: string;
   /**
+   * `access`: the selected request is the one an approval link named (W4-63).
+   * One no longer waiting is said to be, and no other is chosen in its place:
+   * the first waiting was, unsaid, and it may ask far more (W4-110).
+   */
+  readonly linked?: boolean;
+  /**
    * `access`: the copy of Yam the selected request waits on, for one on
    * another copy (W2U-10, W3A-53). Two copies may give one id, and each is a
    * request of its own: its id alone does not say which is chosen, nor where
