@@ -29,10 +29,11 @@ const reached = (method: string): typeof called => called.filter((one) => one.me
 
 const EDITOR = { pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "gedit", ancestors: ["200@t200", "1@t1"] };
 const TERMINAL = { pid: 300, start: "t300", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["300@t300", "1@t1"] };
+const BROWSER = { pid: 400, start: "t400", executable: "/usr/bin/firefox", name: "firefox", ancestors: ["400@t400", "1@t1"] };
 let yamCopy: PlannedApplication;
 
-/** The windows on the fake display, by id: an editor's, a terminal's, one of a copy of Yam's, and one nobody can attribute. */
-const owners = (): Record<string, PlannedApplication | undefined> => ({ "0x1": EDITOR, "0x2": TERMINAL, "0x3": yamCopy, "0x4": undefined });
+/** The windows on the fake display, by id: an editor's, a terminal's, one of a copy of Yam's, one nobody can attribute, and a browser's. */
+const owners = (): Record<string, PlannedApplication | undefined> => ({ "0x1": EDITOR, "0x2": TERMINAL, "0x3": yamCopy, "0x4": undefined, "0x5": BROWSER });
 
 function displaySurface(): AgentSurface {
   let display = "primary";
@@ -280,6 +281,67 @@ describe("a window: window.manage on the application that owns it (CA-D06)", () 
     } finally {
       await switchTo("windows", "ask");
       done();
+    }
+  });
+
+  /*
+   * What an agent reads of a window it may not see (design §7.3): its
+   * screenshot masks the window, and a request to close it came back with
+   * the window's application named, in the refusal and in the agent's own
+   * request — "close windows of xterm", "firefox" — for any window id, or the
+   * window under any point (wave 4's verification, re-checking W3B-34; W4-24).
+   */
+  it("names no application of a window the agent may not see, in the refusal or in its own request", async () => {
+    type Asked = { preview: string[]; asks: Array<{ permission: string; scope: string[] }> };
+    const mine = async (who: ReturnType<typeof agent>): Promise<Asked[]> => ((await accessBroker(who as never, "GET", "/access")).body as { requests: Asked[] }).requests;
+    const theirs = async (): Promise<Asked[]> => ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests;
+    // An agent with a host and a server of its own, so its request is made: the cases before this one spent the shared ones' quota.
+    let pid = 4240;
+    const ownServer = async (): Promise<{ who: ReturnType<typeof agent>; session: string; done: () => void }> => {
+      const { done } = await opened();
+      pid += 2;
+      byPid.set(pid - 1, proc(pid - 1, 1, { executable: `/usr/bin/agent-host-${String(pid)}`, session: pid - 1, terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
+      byPid.set(pid, proc(pid, pid - 1, { session: pid - 1, terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
+      const one = agent();
+      const who = { ...one, hello: { ...one.hello, pid } };
+      const answer = (await callBroker(who, "connect", { display: ":99" })) as Answer;
+      expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+      return { who, session: answer.sessionId!, done };
+    };
+    for (const [window, name] of [["0x2", "xterm"], ["0x5", "firefox"]] as const) {
+      const { who, session, done } = await ownServer();
+      try {
+        const answer = (await callBroker(who, "window", { session, action: "close", window })) as Answer;
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        expect(JSON.stringify(answer), `${window}: the refusal`).not.toMatch(new RegExp(name, "i"));
+        expect(JSON.stringify(answer)).toContain("close a window not shared with you");
+        expect(JSON.stringify(await mine(who)), `${window}: the agent's own request`).not.toMatch(new RegExp(name, "i"));
+        // The person reads what it is.
+        expect(JSON.stringify(await theirs())).toMatch(new RegExp(`close windows of ${name}`, "i"));
+      } finally {
+        done();
+      }
+    }
+    // Excluded, whatever the grant: the refusal does not say what it is either.
+    const { who, session, done } = await opened();
+    try {
+      await grant({ permission: "window.manage", scope: ["*"] });
+      const answer = (await callBroker(who, "window", { session, action: "close", window: "0x2" })) as Answer;
+      expect(answer.status, JSON.stringify(answer)).toBe("refused");
+      expect(JSON.stringify(answer)).not.toMatch(/xterm/i);
+    } finally {
+      done();
+    }
+    // One it may see is named, as before.
+    const seen = await ownServer();
+    try {
+      await grant({ permission: "screen.view", scope: ["firefox"] });
+      const answer = (await callBroker(seen.who, "window", { session: seen.session, action: "close", window: "0x5" })) as Answer;
+      expect(answer.status, JSON.stringify(answer)).toBe("refused");
+      expect(JSON.stringify(answer)).toMatch(/close windows of firefox/i);
+      expect(JSON.stringify(await mine(seen.who))).toMatch(/close windows of firefox/i);
+    } finally {
+      seen.done();
     }
   });
 

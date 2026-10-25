@@ -736,6 +736,8 @@ export function previewOf(check: Check): string {
     case "clipboard.write":
       return "replace what is on your clipboard";
     case "window.manage":
+      // One the agent may not see, as it reads its own request (W4-24).
+      if (check.target === NOT_SHARED_WINDOW) return `move, resize, minimise or close ${NOT_SHARED_WINDOW}`;
       return `move, resize, minimise or close windows of ${check.target}`;
     case "file.upload":
       return `put files from ${check.target} into a page`;
@@ -886,8 +888,13 @@ export async function decideAsking(
   check: Check,
   operation: string,
   args: Record<string, unknown>,
+  /** The check as the agent may read it (design §7.3): an application it may not see is "a window not shared with you" (W4-24). */
+  shown: Check = check,
 ): Promise<Asked> {
   const session = sessionOf(args);
+  // Today's words for what was asked, as the agent may read them.
+  const told = (message: string): string => (shown === check ? message : message.split(previewOf(check)).join(previewOf(shown)));
+  const tell = (decision: Extract<Decision, { effect: "deny" }>): Extract<Decision, { effect: "deny" }> => ({ ...decision, message: told(decision.message) });
   const agent = ctx.principals.agentOf(connection);
   const batch = agent === undefined ? undefined : batchOf(agent.id, operation, args);
   const asked = { ...check, ...(batch === undefined ? {} : { batch }) };
@@ -908,12 +915,12 @@ export async function decideAsking(
   };
   if (decision.effect === "allow") {
     const used = spent(decision.grant);
-    if (used === undefined) return await decideAsking(ctx, connection, check, operation, args);
+    if (used === undefined) return await decideAsking(ctx, connection, check, operation, args, shown);
     return { allowed: true, ...used };
   }
   const waitable = decision.effect === "ask" || decision.asked === true;
   if (!waitable || agent === undefined || ctx.requests === undefined) {
-    return { refused: refusal(asDeny(decision), check, session) };
+    return { refused: refusal(tell(asDeny(decision)), check, session) };
   }
   const scope = normalizeScope(check.permission, check.target) ?? check.target;
   const preview = waitingPreview({ ...check, target: scope });
@@ -944,6 +951,7 @@ export async function decideAsking(
       preview: [withoutSecrets(preview.text, check.secrets ?? [])],
       ...(check.secrets === undefined ? {} : { secrets: check.secrets }),
       ...(typeof args["reason"] === "string" ? { reason: args["reason"] } : {}),
+      ...(shown === check ? {} : { forAsker: { asks: [{ permission: shown.permission, scope: [shown.target] }], preview: [withoutSecrets(previewOf(shown), check.secrets ?? [])] } }),
     },
   );
   /*
@@ -954,20 +962,20 @@ export async function decideAsking(
   const request = "request" in made ? made.request : undefined;
   if (decision.effect === "deny") {
     // Nobody to ask: today's message, word for word, and a sentence to pass on; the request stays answerable.
-    return { refused: askRefusal(session, decision.message, check, decision.next, request, true) };
+    return { refused: askRefusal(session, told(decision.message), check, decision.next, request, true) };
   }
   if ("refused" in made) {
-    return { refused: askRefusal(session, made.refused, check, quotaNext(made), undefined, made.why === "quota") };
+    return { refused: askRefusal(session, told(made.refused), check, quotaNext(made), undefined, made.why === "quota") };
   }
   const answered = (await ctx.requests.wait(made.request.id, ctx.askWaitMs ?? ASK_WAIT_MS)) ?? made.request;
   if (answered.status === "approved") {
     const again = await decideCheck(ctx, connection, asked);
     if (again.effect === "allow") {
       const used = spent(again.grant);
-      if (used === undefined) return await decideAsking(ctx, connection, check, operation, args);
+      if (used === undefined) return await decideAsking(ctx, connection, check, operation, args, shown);
       return { allowed: true, access: { request: answered, decision: "approved" }, ...used };
     }
-    return { refused: refusal(asDeny(again), check, session) };
+    return { refused: refusal(tell(asDeny(again)), check, session) };
   }
   if (answered.status === "denied") {
     return { refused: askRefusal(session, "The person said no. Nothing was done.", check, { kind: "do-not-retry" }, answered, false) };
@@ -975,7 +983,7 @@ export async function decideAsking(
   return {
     refused: askRefusal(
       session,
-      `Yam asked the person to let ${agent.name} ${previewOf(check)} (request ${answered.id}). Nothing was done.`,
+      `Yam asked the person to let ${agent.name} ${previewOf(shown)} (request ${answered.id}). Nothing was done.`,
       check,
       { kind: "wait-for-person", request: answered.id, checkWith: "access_status" },
       answered,
@@ -1409,7 +1417,17 @@ async function admitDisplay(
     const yam = ctx.yam ?? new YamIdentity(ctx.stateDir);
     if (plan.application.executable !== undefined && looksLikeYamApp(plan.application.executable)) yam.learn(plan.application.executable);
     const [app] = judgeApplications({ display, applications: [plan.application], events: [] }, yam, (await ctx.launchedForSessions?.()) ?? [], ctx.platform);
-    const answered = await decideAsking(ctx, connection, applicationCheck("window.manage", app!, display), operation, args);
+    const check = applicationCheck("window.manage", app!, display);
+    /*
+     * A window of an application the agent may not see is one its screenshot
+     * masks, and the agent reads it as that, as for a batch (askerView): a
+     * request to close it named its application in the refusal and in the
+     * agent's own request — any window id, the window under any point (wave
+     * 4's verification, W4-24). The person reads what it is.
+     */
+    const hosts = new Set((await ctx.viewHosts?.()) ?? []);
+    const seen = app!.excluded === undefined && !hosts.has(plan.application.pid) && (await decideCheck(ctx, connection, applicationCheck("screen.view", app!, display), true)).effect === "allow";
+    const answered = await decideAsking(ctx, connection, check, operation, args, seen ? check : { ...check, target: NOT_SHARED_WINDOW });
     if ("refused" in answered) return { refused: answered.refused };
     const agent = ctx.principals.agentOf(connection);
     const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
