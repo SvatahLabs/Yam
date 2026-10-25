@@ -1607,6 +1607,33 @@ describe("why a batch's request matters is what it would do (W3B-103)", () => {
     expect(await whys([{ id: "ar_screen", asks: [{ permission: "screen.view", scope: ["display::99"] }], preview: ["see what is on your screen"] }])).toEqual([["ar_screen", "It sees everything on your screen, every window on it."]]);
   });
 
+  /*
+   * W4-65: a request asked ahead for the clipboard, a window and the system's
+   * shortcuts said "It types and presses keys in these apps.": its lines are
+   * the decision point's, not a batch's, and "press shortcuts your operating
+   * system keeps for itself" read as a key a batch presses. A line counts
+   * only for a permission the request asks.
+   */
+  it("says what an asked-ahead request asks, not keys it never asks for (W4-65)", async () => {
+    expect(
+      await whys([
+        {
+          id: "ar_asks",
+          asks: [
+            { permission: "clipboard.read", scope: ["display:primary"] },
+            { permission: "window.manage", scope: ["TextEdit"] },
+            { permission: "input.system", scope: ["display:primary"] },
+          ],
+          preview: ["read what is on your clipboard", "move, resize, minimise or close windows of TextEdit", "press shortcuts your operating system keeps for itself, such as opening a launcher"],
+        },
+        { id: "ar_clipboard", asks: [{ permission: "clipboard.write", scope: ["display:primary"] }, { permission: "window.manage", scope: ["TextEdit"] }], preview: ["replace what is on your clipboard", "move, resize, minimise or close windows of TextEdit"] },
+      ]),
+    ).toEqual([
+      ["ar_asks", "It presses shortcuts your computer keeps for itself, such as opening a launcher."],
+      ["ar_clipboard", "It copies into or replaces what is on your clipboard."],
+    ]);
+  });
+
   it("keeps the riskiest ask for a request that is no batch", async () => {
     expect(await whys([{ id: "ar_prog", asks: [{ permission: "program.start", scope: ["npm run build"] }, { permission: "app.drive", scope: ["Terminal"] }], preview: ["start npm run build", "use Terminal"] }])).toEqual([
       ["ar_prog", "A program runs as you. A program that runs other programs runs anything."],

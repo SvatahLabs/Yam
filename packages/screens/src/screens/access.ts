@@ -603,7 +603,15 @@ function requestRow(
    * touches, so a batch that only clicks said it types and presses keys. Its
    * lines say what it does; a request with none it can read keeps its asks.
    */
-  const done = strings(raw["preview"]).map(doneBy).filter((one): one is string => one !== undefined);
+  /*
+   * A line counts for a permission the request asks (W4-65): a request asked
+   * ahead has the decision point's lines, not a batch's, and its "press
+   * shortcuts your operating system keeps for itself" read as a key pressed,
+   * so clipboard, window and shortcut asks said it types and presses keys.
+   */
+  const done = strings(raw["preview"])
+    .map(doneBy)
+    .filter((one): one is string => one !== undefined && permissions.includes(one));
   const weighed = done.length > 0 && permissions.some((one) => one.startsWith("input.") || one.startsWith("clipboard.")) ? done : permissions;
   const riskiest = RISKIEST_FIRST.find((one) => weighed.includes(one)) ?? weighed[0] ?? "";
   // Seeing the whole screen is everything on it (W3B-103): "these windows" said less than was asked.

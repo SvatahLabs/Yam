@@ -34,7 +34,7 @@
 │ it would · read what is on your clipboard                                                                            │
 │          · move, resize, minimise or close windows of TextEdit                                                       │
 │          · press shortcuts your operating system keeps for itself, such as opening a launcher                        │
-│ It types and presses keys in these apps.                                                                             │
+│ It presses shortcuts your computer keeps for itself, such as opening a launcher.                                     │
 │ o once  t until it disconnects  A always  n deny  v view  esc                                                        │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 esc back to the screen  ^x stop every agent
