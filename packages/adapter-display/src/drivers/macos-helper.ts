@@ -873,7 +873,8 @@ function secureInput(typed, carrying) {
   var extra = typed === undefined ? {} : { typed: typed };
   var reason = carrying
     ? 'A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam pressed nothing for that ' + carrying + '. Nothing was sent.'
-    : 'A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam typed nothing.' + (typed === undefined ? '' : ' Typed ' + typed + ' characters first.');
+    : typed ? 'A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam typed no more. Typed ' + typed + ' characters first.'
+      : 'A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam typed nothing.';
   throw new Refused('SECURE_INPUT', reason, extra);
 }
 function checkPointer(x, y, guard, expect) {

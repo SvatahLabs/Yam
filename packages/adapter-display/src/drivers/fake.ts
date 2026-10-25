@@ -931,7 +931,8 @@ export class FakeDriver implements DisplayDriver {
     const said = (reason: string): string => (typed === undefined ? reason : `${reason} Typed ${String(typed)} characters first.`);
     // First, as the macOS helper's `checkKeys` asks it: while a password field keeps the keys, no key is sent anywhere.
     if (this.screen.secureInput) {
-      throw new Stop(refused(index, type, OUTCOME_CODES.secureInput, said("A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam typed nothing."), extra));
+      const why = "A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam typed";
+      throw new Stop(refused(index, type, OUTCOME_CODES.secureInput, typed ? `${why} no more. Typed ${String(typed)} characters first.` : `${why} nothing.`, extra));
     }
     if (this.screen.grabs.keyboard !== undefined) {
       throw new Stop(refused(index, type, OUTCOME_CODES.grabbed, "Another program is holding the keyboard, so Yam cannot tell where a key would go.", extra));

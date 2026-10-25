@@ -240,6 +240,7 @@ describe("the macOS driver's element at a point (CA-D06)", () => {
 type HelperFns = {
   changeWindow: (request: Record<string, unknown>) => Record<string, unknown>;
   windowStatus: (request: Record<string, unknown>) => Record<string, unknown>;
+  secureInput: (typed?: number, carrying?: string) => void;
   set: (overrides: Record<string, unknown>) => void;
 };
 function helperUnderStandIn(trusted = true): HelperFns {
@@ -250,7 +251,7 @@ function helperUnderStandIn(trusted = true): HelperFns {
   });
   const bridge = new Proxy({}, { get: (_target, key) => (key === "AXIsProcessTrusted" ? () => trusted : inert) });
   const objc = { import() {}, bindFunction() {}, registerSubclass() {}, deepUnwrap: () => [], unwrap: () => undefined, castRefToObject: () => inert };
-  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { changeWindow: changeWindow, windowStatus: windowStatus, set: function (o) { cgWindow = o.cgWindow; identity = o.identity; axWindowOf = o.axWindowOf; if (o.axBool) axBool = o.axBool; if (o.axSet) axSet = o.axSet; if (o.bringForward) bringForward = o.bringForward; if (o.sleepMs) sleepMs = o.sleepMs; } };`) as (
+  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { changeWindow: changeWindow, windowStatus: windowStatus, secureInput: secureInput, set: function (o) { cgWindow = o.cgWindow; identity = o.identity; axWindowOf = o.axWindowOf; if (o.axBool) axBool = o.axBool; if (o.axSet) axSet = o.axSet; if (o.bringForward) bringForward = o.bringForward; if (o.sleepMs) sleepMs = o.sleepMs; } };`) as (
     bridge: unknown,
     objc: unknown,
     ref: () => unknown[],
@@ -451,6 +452,32 @@ describe("the macOS helper's guard on windows (CA-D06)", () => {
     const helper = helperUnderStandIn();
     helper.set({ cgWindow: () => ({ kCGWindowOwnerPID: 7, kCGWindowNumber: 42 }), identity: notes, axWindowOf: () => ({}) });
     expect(helper.changeWindow({ window: "42", change: { action: "close" }, guard: { windows: { names: ["notes"] }, excluded: {} } })).toMatchObject({ sent: false, code: "NOT_TAKEN", reason: expect.stringMatching(/close button/) as unknown });
+  });
+});
+
+/*
+ * W4-106. Secure Event Input coming on part-way through a text was refused
+ * "…so Yam typed nothing. Typed 11 characters first.": both cannot be true.
+ * The bridge's stand-in answers that Secure Event Input is on.
+ */
+describe("the macOS helper's words when a password field keeps the keys (W4-106)", () => {
+  const refusal = (typed?: number, carrying?: string): { code?: string; reason?: string; extra?: Record<string, unknown> } => {
+    try {
+      helperUnderStandIn().secureInput(typed, carrying);
+    } catch (thrown) {
+      return thrown as { code?: string; reason?: string; extra?: Record<string, unknown> };
+    }
+    return {};
+  };
+
+  it("says Yam typed no more, and how much it typed, when it had typed some first", () => {
+    expect(refusal(11)).toMatchObject({ code: "SECURE_INPUT", extra: { typed: 11 } });
+    expect(refusal(11).reason).toMatch(/\(Secure Event Input\), so Yam typed no more\. Typed 11 characters first\.$/);
+  });
+
+  it("says Yam typed nothing when it had typed nothing", () => {
+    expect(refusal().reason).toMatch(/\(Secure Event Input\), so Yam typed nothing\.$/);
+    expect(refusal(0).reason).toMatch(/\(Secure Event Input\), so Yam typed nothing\.$/);
   });
 });
 
