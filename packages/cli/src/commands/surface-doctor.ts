@@ -274,15 +274,17 @@ const PERMISSION_ROWS: Readonly<Record<string, { permission: string; enables: st
    * The whole screen on macOS (design §13.6, CA-D02). Accessibility and Screen
    * Recording are the rows above, one check each (W2-01): the screen helper
    * runs under the same responsible process, so macOS answers it the same.
-   * What only the screen adds is here.
+   * What only the screen adds is here. Each is named by what is allowed or
+   * not, as every row's state is said (W4-66): "Held by Yam: allowed" and
+   * "Secure typing: allowed" said a state of a fact.
    */
-  "display/holder": { permission: "Held by Yam", enables: ["computer control: macOS's permissions belong to Yam, not a terminal"] },
+  "display/holder": { permission: "Computer control", enables: ["pointing, typing and taking screenshots, while macOS gives its permissions to Yam, not a terminal"] },
   "display/input-monitoring": {
     permission: "Input Monitoring",
     enables: ["telling your hand from an agent's, so touching the keyboard pauses it"],
     settings: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
   },
-  "display/secure-input": { permission: "Secure typing", enables: ["typing, while no password field holds the keyboard"] },
+  "display/secure-input": { permission: "Typing", enables: ["typing, while no password field holds the keyboard"] },
 };
 
 /** Whether the check `key` is among `checks` and failed. */

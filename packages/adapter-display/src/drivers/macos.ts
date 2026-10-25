@@ -715,9 +715,12 @@ export async function macReadiness(options: { readonly stateDir?: string; readon
         ? row("input-monitoring", true, `${holder} may watch the keyboard and mouse, so a person's hand can pause an agent`)
         : row("input-monitoring", true, `${holder} does not have Input Monitoring: a person's hand is not detectable here, and does not pause an agent. Optional.`, `Turn on ${holder} in System Settings → Privacy & Security → Input Monitoring.`, "off"),
     ),
-    hello.secureInput === true
-      ? row("secure-input", false, "A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam types nothing until it is closed.", "Close the password field, or the program holding it; in Terminal, turn off Secure Keyboard Entry.", "on")
-      : row("secure-input", true, "Secure Event Input is off"),
+    // Typing by the program macOS holds to the permissions, while no password field keeps the keys (W4-66).
+    given(
+      hello.secureInput === true
+        ? row("secure-input", false, "A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam types nothing until it is closed.", "Close the password field, or the program holding it; in Terminal, turn off Secure Keyboard Entry.", "on")
+        : row("secure-input", true, "Secure Event Input is off"),
+    ),
     captureConfirmed(options.stateDir)
       ? row("capture-confirmed", true, "A screenshot has been taken without macOS asking")
       : row(

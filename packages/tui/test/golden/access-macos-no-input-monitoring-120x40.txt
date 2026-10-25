@@ -8,9 +8,9 @@
 │                             │┃ on it; Stop still stops them. Turn         ┃│ Accessibility    allowed, for Yam       │
 │                             │┃ on Yam in System Settings → Privacy        ┃│ Automation       allowed, for Yam       │
 │                             │┃ & Security → Input Monitoring.             ┃│ Screen Recording allowed, for Yam       │
-│                             │┃                                            ┃│ Held by Yam      allowed, for Yam       │
+│                             │┃                                            ┃│ Computer control allowed, for Yam       │
 │                             │┃                                            ┃│ Input Monitoring not allowed, for Yam   │
-│                             │┃                                            ┃│ Secure typing    allowed                │
+│                             │┃                                            ┃│ Typing           allowed, for Yam       │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │

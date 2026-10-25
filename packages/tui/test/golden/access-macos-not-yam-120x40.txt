@@ -11,7 +11,7 @@
 │                             │┃                                            ┃│                  (not Yam)              │
 │                             │┃                                            ┃│ Screen Recording allowed, for Terminal  │
 │                             │┃                                            ┃│                  (not Yam)              │
-│                             │┃                                            ┃│ Held by Yam      not allowed, for       │
+│                             │┃                                            ┃│ Computer control not allowed, for       │
 │                             │┃                                            ┃│                  Terminal (not Yam)     │
 │                             │┃                                            ┃│                  Open the Yam app and   │
 │                             │┃                                            ┃│                  use computer control   │
@@ -23,10 +23,10 @@
 │                             │┃                                            ┃│                  adopt-broker).         │
 │                             │┃                                            ┃│ Input Monitoring allowed, for Terminal  │
 │                             │┃                                            ┃│                  (not Yam)              │
-│                             │┃                                            ┃│ Secure typing    allowed                │
+│                             │┃                                            ┃│ Typing           allowed, for Terminal  │
+│                             │┃                                            ┃│                  (not Yam)              │
 │                             │┃                                            ┃│ c Check this computer's permissions     │
 │                             │┃                                            ┃│   again                                 │
-│                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │

@@ -55,10 +55,26 @@ describe("macOS's rows, one check each (W2-01, W3B-01)", () => {
 
   it("names whether Yam holds the permissions, and Input Monitoring off as not granted", async () => {
     expect(await rows({ accessibility: true, screenRecording: true, inputMonitoring: false, secureInput: false, responsible: YAM })).toEqual({
-      "Held by Yam": "granted",
+      "Computer control": "granted",
       "Input Monitoring": "denied",
-      "Secure typing": "granted",
+      Typing: "granted",
     });
+  });
+
+  /*
+   * W4-66: "Held by Yam: allowed" and "Secure typing: allowed" read
+   * awkwardly — a state said of a fact, not of something allowed — and Secure
+   * typing had no one given it. Each row is named by what is allowed or not,
+   * and says who macOS gives it to.
+   */
+  it("names each of the screen's own rows by what is allowed, with who holds it (W4-66)", async () => {
+    const answer = await macReadiness({ osascript: helperSaying({ accessibility: true, screenRecording: true, inputMonitoring: false, secureInput: true, responsible: YAM }) });
+    const display = (answer.checks ?? []).filter((one) => one.name !== "accessibility" && one.name !== "screen-recording").map((one) => ({ ...one, adapter: "display" }) as SurfaceCheck);
+    expect(accessOsRows(display).map((row) => [row.permission, row.state, row.holder?.program])).toEqual([
+      ["Computer control", "granted", "Yam"],
+      ["Input Monitoring", "denied", "Yam"],
+      ["Typing", "denied", "Yam"],
+    ]);
   });
 
   /*
@@ -76,7 +92,7 @@ describe("macOS's rows, one check each (W2-01, W3B-01)", () => {
     expect(accessOsRows(display).map((row) => [row.check, row.state, row.holder])).toEqual([
       ["display/holder", "denied", held],
       ["display/input-monitoring", "granted", held],
-      ["display/secure-input", "denied", undefined],
+      ["display/secure-input", "denied", held],
     ]);
   });
 

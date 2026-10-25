@@ -130,7 +130,7 @@
           "check": "ax/screen-recording"
         },
         {
-          "permission": "Held by Yam",
+          "permission": "Computer control",
           "state": "granted",
           "holder": {
             "program": "Yam",
@@ -138,7 +138,7 @@
             "isYam": true
           },
           "enables": [
-            "computer control: macOS's permissions belong to Yam, not a terminal"
+            "pointing, typing and taking screenshots, while macOS gives its permissions to Yam, not a terminal"
           ],
           "canRequest": false,
           "check": "display/holder"
@@ -159,8 +159,13 @@
           "check": "display/input-monitoring"
         },
         {
-          "permission": "Secure typing",
+          "permission": "Typing",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "typing, while no password field holds the keyboard"
           ],
@@ -300,7 +305,7 @@
           "check": "ax/screen-recording"
         },
         {
-          "permission": "Held by Yam",
+          "permission": "Computer control",
           "state": "denied",
           "holder": {
             "program": "Terminal",
@@ -308,7 +313,7 @@
             "isYam": false
           },
           "enables": [
-            "computer control: macOS's permissions belong to Yam, not a terminal"
+            "pointing, typing and taking screenshots, while macOS gives its permissions to Yam, not a terminal"
           ],
           "fix": "Open the Yam app and use computer control from it; with no session open, Access offers to bring this copy of Yam under the app (yam access adopt-broker).",
           "canRequest": false,
@@ -330,8 +335,13 @@
           "check": "display/input-monitoring"
         },
         {
-          "permission": "Secure typing",
+          "permission": "Typing",
           "state": "granted",
+          "holder": {
+            "program": "Terminal",
+            "path": "/System/Applications/Utilities/Terminal.app",
+            "isYam": false
+          },
           "enables": [
             "typing, while no password field holds the keyboard"
           ],
@@ -486,7 +496,7 @@
           "check": "ax/screen-recording"
         },
         {
-          "permission": "Held by Yam",
+          "permission": "Computer control",
           "state": "granted",
           "holder": {
             "program": "Yam",
@@ -494,7 +504,7 @@
             "isYam": true
           },
           "enables": [
-            "computer control: macOS's permissions belong to Yam, not a terminal"
+            "pointing, typing and taking screenshots, while macOS gives its permissions to Yam, not a terminal"
           ],
           "canRequest": false,
           "check": "display/holder"
@@ -515,8 +525,13 @@
           "check": "display/input-monitoring"
         },
         {
-          "permission": "Secure typing",
+          "permission": "Typing",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "typing, while no password field holds the keyboard"
           ],
@@ -664,7 +679,7 @@
           "check": "ax/screen-recording"
         },
         {
-          "permission": "Held by Yam",
+          "permission": "Computer control",
           "state": "granted",
           "holder": {
             "program": "Yam",
@@ -672,7 +687,7 @@
             "isYam": true
           },
           "enables": [
-            "computer control: macOS's permissions belong to Yam, not a terminal"
+            "pointing, typing and taking screenshots, while macOS gives its permissions to Yam, not a terminal"
           ],
           "canRequest": false,
           "check": "display/holder"
@@ -693,8 +708,13 @@
           "check": "display/input-monitoring"
         },
         {
-          "permission": "Secure typing",
+          "permission": "Typing",
           "state": "denied",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "typing, while no password field holds the keyboard"
           ],
@@ -851,7 +871,7 @@
           "check": "ax/screen-recording"
         },
         {
-          "permission": "Held by Yam",
+          "permission": "Computer control",
           "state": "granted",
           "holder": {
             "program": "Yam",
@@ -859,7 +879,7 @@
             "isYam": true
           },
           "enables": [
-            "computer control: macOS's permissions belong to Yam, not a terminal"
+            "pointing, typing and taking screenshots, while macOS gives its permissions to Yam, not a terminal"
           ],
           "canRequest": false,
           "check": "display/holder"
@@ -880,8 +900,13 @@
           "check": "display/input-monitoring"
         },
         {
-          "permission": "Secure typing",
+          "permission": "Typing",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "typing, while no password field holds the keyboard"
           ],
@@ -1056,7 +1081,7 @@
           "check": "ax/screen-recording"
         },
         {
-          "permission": "Held by Yam",
+          "permission": "Computer control",
           "state": "granted",
           "holder": {
             "program": "Yam",
@@ -1064,7 +1089,7 @@
             "isYam": true
           },
           "enables": [
-            "computer control: macOS's permissions belong to Yam, not a terminal"
+            "pointing, typing and taking screenshots, while macOS gives its permissions to Yam, not a terminal"
           ],
           "canRequest": false,
           "check": "display/holder"
@@ -1085,8 +1110,13 @@
           "check": "display/input-monitoring"
         },
         {
-          "permission": "Secure typing",
+          "permission": "Typing",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "typing, while no password field holds the keyboard"
           ],
@@ -1262,7 +1292,7 @@
           "check": "ax/screen-recording"
         },
         {
-          "permission": "Held by Yam",
+          "permission": "Computer control",
           "state": "granted",
           "holder": {
             "program": "Yam",
@@ -1270,7 +1300,7 @@
             "isYam": true
           },
           "enables": [
-            "computer control: macOS's permissions belong to Yam, not a terminal"
+            "pointing, typing and taking screenshots, while macOS gives its permissions to Yam, not a terminal"
           ],
           "canRequest": false,
           "check": "display/holder"
@@ -1291,8 +1321,13 @@
           "check": "display/input-monitoring"
         },
         {
-          "permission": "Secure typing",
+          "permission": "Typing",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "typing, while no password field holds the keyboard"
           ],
@@ -1483,7 +1518,7 @@
           "check": "ax/screen-recording"
         },
         {
-          "permission": "Held by Yam",
+          "permission": "Computer control",
           "state": "granted",
           "holder": {
             "program": "Yam",
@@ -1491,7 +1526,7 @@
             "isYam": true
           },
           "enables": [
-            "computer control: macOS's permissions belong to Yam, not a terminal"
+            "pointing, typing and taking screenshots, while macOS gives its permissions to Yam, not a terminal"
           ],
           "canRequest": false,
           "check": "display/holder"
@@ -1512,8 +1547,13 @@
           "check": "display/input-monitoring"
         },
         {
-          "permission": "Secure typing",
+          "permission": "Typing",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "typing, while no password field holds the keyboard"
           ],
@@ -1710,7 +1750,7 @@
           "check": "ax/screen-recording"
         },
         {
-          "permission": "Held by Yam",
+          "permission": "Computer control",
           "state": "granted",
           "holder": {
             "program": "Yam",
@@ -1718,7 +1758,7 @@
             "isYam": true
           },
           "enables": [
-            "computer control: macOS's permissions belong to Yam, not a terminal"
+            "pointing, typing and taking screenshots, while macOS gives its permissions to Yam, not a terminal"
           ],
           "canRequest": false,
           "check": "display/holder"
@@ -1739,8 +1779,13 @@
           "check": "display/input-monitoring"
         },
         {
-          "permission": "Secure typing",
+          "permission": "Typing",
           "state": "granted",
+          "holder": {
+            "program": "Yam",
+            "path": "/Applications/Yam.app",
+            "isYam": true
+          },
           "enables": [
             "typing, while no password field holds the keyboard"
           ],

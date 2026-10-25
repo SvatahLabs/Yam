@@ -1003,7 +1003,7 @@ describe("the cockpit draws what wave 4 added (W4-39)", () => {
     ]),
     { what: "macOS's readiness rows", frame: "access-macos-ready-120x40", says: "Input Monitoring" },
     { what: "macOS's rows held by a terminal, and how to move under the app", frame: "access-macos-not-yam-120x40", says: "Terminal" },
-    { what: "a password field holding the keyboard", frame: "access-macos-secure-input-120x40", says: "Secure typing" },
+    { what: "a password field holding the keyboard", frame: "access-macos-secure-input-120x40", says: "Typing not allowed" },
   ];
   it("has a golden frame for each, which says it", () => {
     const missing = WAVE_4.filter((one) => {

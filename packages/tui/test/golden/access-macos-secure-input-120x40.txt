@@ -8,9 +8,9 @@
 │                             │┃                                            ┃│ Accessibility    allowed, for Yam       │
 │                             │┃                                            ┃│ Automation       allowed, for Yam       │
 │                             │┃                                            ┃│ Screen Recording allowed, for Yam       │
-│                             │┃                                            ┃│ Held by Yam      allowed, for Yam       │
+│                             │┃                                            ┃│ Computer control allowed, for Yam       │
 │                             │┃                                            ┃│ Input Monitoring allowed, for Yam       │
-│                             │┃                                            ┃│ Secure typing    not allowed            │
+│                             │┃                                            ┃│ Typing           not allowed, for Yam   │
 │                             │┃                                            ┃│                  Close the password     │
 │                             │┃                                            ┃│                  field, or the program  │
 │                             │┃                                            ┃│                  holding it; in         │
