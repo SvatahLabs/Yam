@@ -1595,6 +1595,7 @@ def fake_button(button, down):
     if down:
         say({"p": "b%d" % button, "n": "button %d" % button})
         PRESSED_BUTTONS.append(button)
+        LET_GO_AT_START.discard(button)  # pressed again here: its up is this helper's own (W4-49)
         note_pressed()
         xtst.XTestFakeButtonEvent(dpy, button, 1, 0)
         return
@@ -2777,6 +2778,12 @@ def run_event(index, event, guard, delay_ms):
             check_pointer(x, y, guard, event.get("expect"))
             move_to(x, y)
         return ok
+    if kind == "up" and BUTTONS.get(event.get("button")) in LET_GO_AT_START and BUTTONS.get(event.get("button")) not in PRESSED_BUTTONS:
+        # Down until this helper started and let go of it for a helper that was gone, where it went down (design §8): the
+        # agent is told so, never "not down", of a button that was down until this call or one just before it (W4-49).
+        LET_GO_AT_START.discard(BUTTONS.get(event.get("button")))
+        raise Refused("NOT_HELD", "The %s mouse button stayed down after Yam's screen helper stopped answering, and was let go of "
+                      "where it went down when a new helper started, so nothing was dropped. Nothing was sent." % plain(event.get("button")))
     if kind == "up" and BUTTONS.get(event.get("button")) not in PRESSED_BUTTONS:
         # Nothing to let go of: a release of a button nobody pressed here could be a person's, or a drop (CA-K11).
         raise Refused("NOT_HELD", "The %s mouse button is not down, so there was nothing to let go of. Nothing was sent." % plain(event.get("button")))
@@ -3191,6 +3198,8 @@ RECORD = register()
 LEFT_BEHIND = restore_left_behind()
 # What a helper that died with its owner left down on this display (W3A-30): let go of before anything else.
 PRESSED_LEFT = release_noted() if have_xtest else []
+# The buttons among them, until each is pressed again here or an up of it is told what became of it (W4-49).
+LET_GO_AT_START = set(int(b) for one in PRESSED_LEFT for b in (one.get("buttons") or []) if isinstance(b, int))
 
 def finish(code=0):
     let_go_of_drag()  # a button held across calls after a move: let go of at its origin, not dropped (CA-K11)

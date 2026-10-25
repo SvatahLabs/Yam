@@ -211,6 +211,45 @@ describe.skipIf(!here.ready)(`fault injection on the real helper${here.ready ? "
   }, 30_000);
 
   /*
+   * W4-49 (wave 4's X11 verification, cx11a): a button held across calls
+   * whose helper hung, and whose release-only replacement was stopped too,
+   * stayed down over the drop target, and the person was told (design §8).
+   * The agent's next call started a helper that let go of it where it went
+   * down, from the hung helper's note, as design §8 has the next helper do;
+   * and the `up` in that call was answered "The left mouse button is not
+   * down, so there was nothing to let go of" of a button that had been down
+   * until that very call. The up now says what became of it.
+   */
+  it("a held button whose helper and replacement both failed is let go of where it went down by the next helper, and its up says so, not \"not down\" (W4-49)", async () => {
+    const stillHeld: Array<{ buttons: readonly string[] }> = [];
+    const bench = await x11Bench({ display, driver: { onStillHeld: (held) => void stillHeld.push(held) } });
+    const guard = { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {} };
+    const pointer = (): string => (spawnSync("xdotool", ["getmouselocation"], { encoding: "utf8", env: xEnv(display) }).stdout ?? "").replace(/ screen.*$/s, "").trim();
+    try {
+      const window = await bench.open("in", { x: 100, y: 100, width: 400, height: 300 });
+      const origin = { x: window.box.x + 20, y: window.box.y + 20 };
+      expect(await bench.x11.run({ events: [{ type: "down", button: "left", at: origin }], guard, hold: { idleMs: 30_000 } })).toMatchObject([{ status: "succeeded" }]);
+      expect(await bench.x11.run({ events: [{ type: "move", at: { x: origin.x + 200, y: origin.y + 150 } }], guard, hold: { idleMs: 30_000 } })).toMatchObject([{ status: "succeeded" }]);
+      // The helper dies holding the button, and its replacement is ended before it can let go, as a stopped one is after 5 s.
+      bench.x11.releaseOnlyMs = 0;
+      process.kill(bench.x11.pid!, "SIGKILL");
+      await waitFor("the person told the button may still be down", () => stillHeld.length > 0);
+      expect(stillHeld[0]!.buttons).toEqual(["button 1"]);
+      expect(serverPressed(display).buttons, "the fault: the button stays down").toEqual([1]);
+      expect(pointer()).toBe(`x:${String(origin.x + 200)} y:${String(origin.y + 150)}`);
+      const up = await bench.x11.run({ events: [{ type: "up", button: "left" }], guard });
+      note(`fault W4-49\tthe next helper's start, then the up: ${JSON.stringify(up)}\tpointer ${pointer()}`);
+      expect(serverPressed(display).buttons, "let go of by the next helper as it started").toEqual([]);
+      expect(pointer(), "where it went down, so nothing was dropped").toBe(`x:${String(origin.x)} y:${String(origin.y)}`);
+      expect(up[0]).toMatchObject({ status: "refused", code: "NOT_HELD" });
+      expect(up[0]!.reason).not.toMatch(/is not down|nothing to let go of/);
+      expect(up[0]!.reason).toMatch(/^The "left" mouse button stayed down .*let go of where it went down.*nothing was dropped/);
+    } finally {
+      await bench.dispose();
+    }
+  }, 30_000);
+
+  /*
    * W3A-01's cause (W3A-29). An X server keeps a dead client's XTEST presses
    * down while any other client is connected — a window manager is only one
    * such client — and lets go of them only when it resets, as its last client
