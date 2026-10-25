@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { connectToBroker } from "@svatah/yam";
 import { accessBroker, callBroker, discoverBroker, stopPath, type BrokerAddress } from "@svatah/yam-surface-control";
 import { confirmAddress } from "./fixtures/confirm.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");
@@ -52,8 +53,10 @@ beforeAll(async () => {
   // A registry of this file's own (PA-21): its ^x stops its own broker, not every one on the machine.
   registry = join(state, "registry");
   process.env["YAM_BROKER_STATE_DIR"] = state;
-  await connectToBroker(io, { registry });
+  const broker = await connectToBroker(io, { registry });
   view = spawn("python3", ["-I", RUN_IN_PTY, process.execPath, CLI, "access", "watch", "--registry", registry], { stdio: "pipe" });
+  // Ended with this file's process, however it ends: a kill, or an afterAll that timed out, left them running (W4-80).
+  endWithThisProcess({ stateDir: state, pids: [broker.pid, ...(view.pid === undefined ? [] : [view.pid])] });
   view.stdout.on("data", (chunk) => (output += String(chunk)));
   view.stderr.on("data", (chunk) => (output += String(chunk)));
   await seen("Watching for requests");

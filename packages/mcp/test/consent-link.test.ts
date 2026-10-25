@@ -24,6 +24,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema, type ClientCapabilities } from "@modelcontextprotocol/sdk/types.js";
 import { connectToBroker } from "@svatah/yam";
 import { approvalLink, buildMcpServer } from "../src/server.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");
@@ -49,6 +50,8 @@ async function freshBroker(): Promise<void> {
   process.env["YAM_BROKER_STATE_DIR"] = state;
   process.env["YAM_BROKER_ASK_WAIT_MS"] = String(WAIT_MS);
   const broker = await connectToBroker(io, { registry });
+  // Ended with this file's process, however it ends: a file killed part-way left it running, re-parented to 1 (W4-80).
+  endWithThisProcess({ stateDir: state, pids: [broker.pid] });
   token = broker.token;
   cleanups.push(() => {
     try {
