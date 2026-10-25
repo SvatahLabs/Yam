@@ -14,7 +14,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 |---|---|---|---|
 | `applicationOf` | function | `export function applicationOf(window: WindowInfo \| undefined): string \| undefined` | The application a window counts as: its owner, by pid and start; nothing when it has none. |
 | `AppMatcher` | interface | `interface AppMatcher` | Which applications a permission covers: every one, or these, by identity. |
-| `BenchCannot` | class | `export class BenchCannot extends Error` | A bench that cannot arrange what a case needs here: the case is skipped, saying why, not failed. |
+| `BenchCannot` | class | `export class BenchCannot extends Error` | A bench that cannot arrange what a case needs here: the case is skipped, |
 | `BenchWindow` | interface | `export interface BenchWindow` |  |
 | `BenchWindowOptions` | interface | `export interface BenchWindowOptions` | What a window a case opens is like, beyond its box (W3A-11): what an X |
 | `Box` | interface | `export interface Box` | A rectangle in display units: its top-left corner, width and height. |
