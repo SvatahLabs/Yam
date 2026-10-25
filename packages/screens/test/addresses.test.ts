@@ -13,6 +13,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { actionById, fakeService, failureWords, problemFor, sessionName, surfaceOutcomeView } from "../src/index.js";
+import { secretKey } from "../src/address.js";
 
 /** What the person typed: a password in the address, and a token and an authorisation code in its query. */
 const TYPED = "http://alice:hunter2pw@127.0.0.1:59999/callback?token=SEKRET_TOKEN_123&code=AUTHCODE_456";
@@ -138,6 +139,24 @@ describe("an address's password and tokens are never drawn (W2U-54)", () => {
    * `secrets`, `accesstokens` and `pin2` matched no word and no ending, and
    * were kept (W4-26).
    */
+  /*
+   * The plural of a word that ends in s is es (the revert round, re-checking
+   * W4-26): `dbpasses` and `userpasses` matched no ending, and `passes` and
+   * `pass2` no word, so their values were drawn whole. Held as the rule, for
+   * every word and ending that ends in s, x, z, ch or sh; not a word that only
+   * ends in pass, as bypass and compass do.
+   */
+  it("a secret word that ends in s, in the plural or numbered, still names a secret (W4-112)", () => {
+    const keys = ["dbpasses", "userpasses", "adminpasses", "rootpasses2", "loginpasses", "passes", "pass2", "user_passes", "DbPasses", "passphrases", "credentials2"];
+    const kept = ["bypasses", "compasses", "classes", "addresses", "processes", "glasses", "passengers", "passports", "bosses", "access"];
+    for (const one of keys) expect(secretKey(one), one).toBe(true);
+    for (const one of kept) expect(secretKey(one), one).toBe(false);
+    const url = `http://127.0.0.1:59999/callback?${[...keys.map((one, at) => `${one}=PLURAL_${String(at)}_X`), ...kept.map((one) => `${one}=v`)].join("&")}`;
+    const details = failureWords(`page.goto: net::ERR_CONNECTION_REFUSED at ${url}`).details;
+    expect(keys.filter((_, at) => details.includes(`PLURAL_${String(at)}_X`)), "kept, though each names a secret").toEqual([]);
+    expect(details).toContain(kept.map((one) => `${one}=v`).join("&"));
+  });
+
   it("a secret word in the plural, or numbered on its own, still names a secret", () => {
     const keys = ["tokens", "api_keys", "passwords", "secrets", "accesstokens", "pin2", "apiKeys", "privatekeys", "authtokens2"];
     const kept = ["keywords", "authors", "postcodes", "monkeys", "hotkeys", "passports", "bypasses", "spins", "pages2", "items"];

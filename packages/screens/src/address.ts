@@ -86,10 +86,21 @@ const SECRET_WORDS: ReadonlySet<string> = new Set([
  * factor's recovery, backup or unlock code, a private or HMAC key, and a
  * user's or a card's PIN (its second re-check). And each in the plural, and
  * a secret word numbered on its own: `tokens`, `api_keys`, `accesstokens`,
- * `pin2` were kept (W4-26).
+ * `pin2` were kept (W4-26). The plural of one that ends in s, x, z, ch or sh
+ * is es: `dbpasses` and `userpasses` were kept (W4-112).
  */
 const SECRET_ENDINGS =
-  /(?:token|secret|password|passwd|passphrase|signature|credentials?|sessionid|sessid|pwd|otp|(?:api|private|priv|hmac|secret|access|auth|session|signing|master|client|encryption|license|app|account|shared|subscription)key|(?:auth|oauth|verification|reset|mfa|otp|pass|access|sms|security|recovery|backup|twofactor|tfa|2fa|unlock)code|(?:db|user|admin|root|login)pass|(?:user|login|card|sim)pin|(?:url|hmac|request|req)sig)s?\d*$/;
+  /(?:token|secret|password|passwd|passphrase|signature|credentials?|sessionid|sessid|pwd|otp|(?:api|private|priv|hmac|secret|access|auth|session|signing|master|client|encryption|license|app|account|shared|subscription)key|(?:auth|oauth|verification|reset|mfa|otp|pass|access|sms|security|recovery|backup|twofactor|tfa|2fa|unlock)code|(?:db|user|admin|root|login)pass|(?:user|login|card|sim)pin|(?:url|hmac|request|req)sig)(?:(?<=[sxz]|[cs]h)es|s)?\d*$/;
+
+/**
+ * A word as the list has it: without the number after it, and without its
+ * plural's s, or its es after s, x, z, ch or sh. `pass2` lost its last s with
+ * the number, and `passes` kept its e (W4-112).
+ */
+const singular = (word: string): readonly string[] => {
+  const bare = word.replace(/\d+$/, "");
+  return [bare, bare.replace(/s$/, ""), bare.replace(/(?<=[sxz]|[cs]h)es$/, "")];
+};
 
 /** Whether a query or fragment key names a secret, by its words. */
 export function secretKey(name: string): boolean {
@@ -104,7 +115,7 @@ export function secretKey(name: string): boolean {
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter((one) => one !== "");
-  return words.some((one) => SECRET_WORDS.has(one) || SECRET_WORDS.has(one.replace(/s?\d*$/, "")) || SECRET_ENDINGS.test(one)) || SECRET_WORDS.has(words.join(""));
+  return words.some((one) => singular(one).some((each) => SECRET_WORDS.has(each)) || SECRET_ENDINGS.test(one)) || SECRET_WORDS.has(words.join(""));
 }
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
