@@ -866,7 +866,8 @@ function judge(owner, matcher, rule, sensitive, typed, carrying) {
   if (why === null) return;
   if (carrying) throw new Refused(WHY[why][0], HELD_FOR[why].replace('%s', carrying));
   var extra = typed === undefined ? {} : { typed: typed };
-  throw new Refused(WHY[why][0], typed === undefined ? WHY[why][1] : WHY[why][1] + ' Typed ' + typed + ' characters first.', extra);
+  // With nothing typed yet, nothing is said of characters typed (W4-121).
+  throw new Refused(WHY[why][0], typed ? WHY[why][1] + ' Typed ' + typed + ' characters first.' : WHY[why][1], extra);
 }
 function secureInput(typed, carrying) {
   if (!$.IsSecureEventInputEnabled()) return;
@@ -904,7 +905,7 @@ function checkKeys(guard, typed, carrying) {
         : 'Yam cannot tell which window has the keyboard, so it pressed nothing for that ' + carrying + '. Nothing was sent.');
     }
     var reason = pid === null ? 'No application window has the keyboard.' : 'Yam cannot tell which window has the keyboard.';
-    if (typed !== undefined) reason += ' Typed ' + typed + ' characters first.';
+    if (typed) reason += ' Typed ' + typed + ' characters first.';
     throw new Refused(pid === null ? 'OUT_OF_SCOPE' : 'UNATTRIBUTABLE', reason, extra);
   }
   judge(identity(pid), guard.keyboard || {}, guard.excluded || {}, guard.sensitive, typed, carrying);

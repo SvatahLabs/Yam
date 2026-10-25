@@ -374,6 +374,8 @@ type HelperFns = {
   changeWindow: (request: Record<string, unknown>) => Record<string, unknown>;
   windowStatus: (request: Record<string, unknown>) => Record<string, unknown>;
   secureInput: (typed?: number, carrying?: string) => void;
+  judge: (owner: unknown, matcher: unknown, rule: unknown, sensitive: unknown, typed?: number) => void;
+  checkKeys: (guard: Record<string, unknown>, typed?: number) => void;
   set: (overrides: Record<string, unknown>) => void;
 };
 function helperUnderStandIn(trusted = true, windowServer?: (option: number, id: number) => Array<Record<string, unknown>>): HelperFns {
@@ -386,7 +388,7 @@ function helperUnderStandIn(trusted = true, windowServer?: (option: number, id: 
   const copyWindowInfo = (option: unknown, id: unknown): unknown => (windowServer ? { listed: windowServer(Number(option), Number(id)) } : inert);
   const bridge = new Proxy({}, { get: (_target, key) => (key === "AXIsProcessTrusted" ? () => trusted : key === "CGWindowListCopyWindowInfo" ? copyWindowInfo : inert) });
   const objc = { import() {}, bindFunction() {}, registerSubclass() {}, deepUnwrap: (value: unknown) => (listed(value) ? value.listed : []), unwrap: () => undefined, castRefToObject: (value: unknown) => (listed(value) ? value : inert) };
-  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { changeWindow: changeWindow, windowStatus: windowStatus, secureInput: secureInput, set: function (o) { if (o.cgWindow) cgWindow = o.cgWindow; identity = o.identity; axWindowOf = o.axWindowOf; if (o.axBool) axBool = o.axBool; if (o.axSet) axSet = o.axSet; if (o.bringForward) bringForward = o.bringForward; if (o.sleepMs) sleepMs = o.sleepMs; } };`) as (
+  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { changeWindow: changeWindow, windowStatus: windowStatus, secureInput: secureInput, judge: judge, checkKeys: checkKeys, set: function (o) { if (o.secureInput) secureInput = o.secureInput; if (o.focusPid) focusPid = o.focusPid; if (o.cgWindow) cgWindow = o.cgWindow; identity = o.identity; axWindowOf = o.axWindowOf; if (o.axBool) axBool = o.axBool; if (o.axSet) axSet = o.axSet; if (o.bringForward) bringForward = o.bringForward; if (o.sleepMs) sleepMs = o.sleepMs; } };`) as (
     bridge: unknown,
     objc: unknown,
     ref: () => unknown[],
@@ -668,6 +670,30 @@ describe("the macOS helper's words when a password field keeps the keys (W4-106)
   it("says Yam typed nothing when it had typed nothing", () => {
     expect(refusal().reason).toMatch(/\(Secure Event Input\), so Yam typed nothing\.$/);
     expect(refusal(0).reason).toMatch(/\(Secure Event Input\), so Yam typed nothing\.$/);
+  });
+
+  /*
+   * W4-121. A text whose first chunk met a window out of scope, or no window
+   * with the keyboard, was refused "... Typed 0 characters first.". With
+   * nothing typed, the refusal says nothing of characters typed.
+   */
+  const reasonOf = (refuse: () => void): string | undefined => {
+    try {
+      refuse();
+    } catch (thrown) {
+      return (thrown as { reason?: string }).reason;
+    }
+    return undefined;
+  };
+  const mail = { pid: 5, start: "1", executable: "/x/mail", name: "mail" };
+
+  it("says nothing of characters typed when a text's first chunk meets a window out of scope, or none with the keyboard (W4-121)", () => {
+    const helper = helperUnderStandIn();
+    expect(reasonOf(() => helper.judge(mail, { names: ["notes"] }, {}, undefined, 0))).not.toMatch(/Typed|characters/);
+    expect(reasonOf(() => helper.judge(mail, { names: ["notes"] }, {}, undefined, 3))).toMatch(/ Typed 3 characters first\.$/);
+    helper.set({ secureInput: () => undefined, focusPid: () => null, identity: () => mail });
+    expect(reasonOf(() => helper.checkKeys({ keyboard: { names: ["notes"] }, excluded: {} }, 0))).toBe("No application window has the keyboard.");
+    expect(reasonOf(() => helper.checkKeys({ keyboard: { names: ["notes"] }, excluded: {} }, 3))).toBe("No application window has the keyboard. Typed 3 characters first.");
   });
 });
 
