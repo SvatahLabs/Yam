@@ -602,6 +602,59 @@ describe.skipIf(!here.ready)(`fault injection on the real helper${here.ready ? "
     }
   }, 60_000);
 
+  /*
+   * W3B-88's own line, in `yam stop`'s code: a helper that died and that
+   * nobody has reaped — its owner stopped, or a container's first process
+   * that reaps nothing — is a zombie with its pid and start still in /proc.
+   * It is gone: there is nothing to end, only its note to let go of. Taken for
+   * a helper still holding, it was "ended" (a SIGKILL to a zombie, which
+   * fails nothing) and counted, and `yam stop` said it had ended a screen
+   * helper that had stopped answering. What it noted is let go of either way
+   * (W3B-81's still_running in the release-only helper), so only this case
+   * tells the line's absence.
+   */
+  it("yam stop's code ends no zombie: it is gone, and only what it noted is let go of (W3A-30, W3B-88)", async () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-x11-zombie-stop-"));
+    cleanups.push(() => rmSync(state, { recursive: true, force: true }));
+    const bench = await x11Bench({ display });
+    let owner: ReturnType<typeof spawn> | undefined;
+    let helper: number | undefined;
+    const stateOf = (pid: number): string => {
+      try {
+        const stat = readFileSync(`/proc/${String(pid)}/stat`, "utf8");
+        return stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3);
+      } catch {
+        return "gone";
+      }
+    };
+    try {
+      const window = await bench.open("in", { x: 100, y: 100, width: 400, height: 300 });
+      await bench.focus(window);
+      const box = JSON.stringify([window.box.x, window.box.y, window.box.width, window.box.height]);
+      owner = spawn(process.execPath, [join(HERE, "owner.mjs"), "--display", display, "--state", state, "--box", box], { env: { ...process.env, DISPLAY: display }, stdio: ["ignore", "pipe", "pipe"] });
+      const lines = createInterface({ input: owner.stdout! });
+      const ready = await new Promise<{ helper: number }>((done) => lines.once("line", (line) => done(JSON.parse(line) as { helper: number })));
+      helper = ready.helper;
+      await waitFor("Shift and button 1 down", down);
+      // The owner stopped, so it neither reaps its helper nor starts a replacement; the helper killed: a zombie.
+      owner.kill("SIGSTOP");
+      process.kill(helper, "SIGKILL");
+      await waitFor("the helper a zombie", () => stateOf(helper!) === "Z", 4_000);
+      const ended = await endHelpersStillHolding(state);
+      const took = await waitFor("nothing down", nothingDown, 2_000).catch(() => undefined);
+      note(`fault zombie, yam stop's code\tended ${JSON.stringify(ended)}\t${took === undefined ? "still down 2000 ms after it" : "nothing down"}\tload ${loadNow()}`);
+      expect(ended.ended, "a zombie, gone already, was ended as a helper still holding").toEqual([]);
+      expect(took, "Shift and button 1 still down 2 s after yam stop's code ran").toBeDefined();
+      expect(ended.released.flatMap((one) => one.names)).toEqual(expect.arrayContaining(["Shift_L", "button 1"]));
+    } finally {
+      owner?.kill("SIGKILL");
+      if (helper !== undefined && alive(helper)) process.kill(helper, "SIGKILL");
+      spawnSync("xdotool", ["keyup", "Shift_L", "mouseup", "1"], { env: { ...process.env, DISPLAY: display } });
+      await waitFor("nothing down after letting go by hand", nothingDown, 4_000);
+      await bench.dispose();
+    }
+  }, 60_000);
+
   it("a helper killed outright leaves its record; the next stop removes it and signals nothing", async () => {
     const bench = await x11Bench({ display });
     try {
