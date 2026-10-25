@@ -1684,6 +1684,14 @@ body {
   white-space: nowrap;
 }
 
+/* What to do, and the offer that does it, in a row of this computer's permissions (W4-56): the button under the words. */
+.sv-os-fix-offer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
 /*
  * The Read view's lines wrap at the pane's edge, each wrapped line under its
  * own text, so the number and the run's mark stay with its first (W3A-68).

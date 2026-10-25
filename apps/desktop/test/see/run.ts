@@ -62,9 +62,25 @@ export async function open(page: Page, host: SeeHost, state: SeeState, theme: st
  */
 async function missingOf(page: Page, state: SeeState, at: string): Promise<Array<Omit<SeeFinding, "seen"> & { at: string }>> {
   const missing: Array<Omit<SeeFinding, "seen"> & { at: string }> = [];
+  /*
+   * Drawn means drawn where a person sees it, not only in the page (W4-56): the
+   * offer to bring this copy of Yam under the app was in the page at every
+   * size, shed behind ⌘K by the toolbar, while the row's words said Access
+   * offers it. A control a bar hides is as missing as one never drawn.
+   */
   for (const selector of state.shows ?? []) {
-    if ((await page.locator(selector).count()) > 0) continue;
-    missing.push({ key: `${state.name} · missing · ${selector}`, state: state.name, rule: "missing", detail: `${selector} is not drawn, and a person needs it here`, at });
+    const found = page.locator(selector);
+    const count = await found.count();
+    let seen = false;
+    for (let at = 0; at < count && !seen; at += 1) seen = await found.nth(at).isVisible();
+    if (seen) continue;
+    missing.push({
+      key: `${state.name} · missing · ${selector}`,
+      state: state.name,
+      rule: "missing",
+      detail: count === 0 ? `${selector} is not drawn, and a person needs it here` : `${selector} is in the page but hidden, and a person needs it here`,
+      at,
+    });
   }
   // And what the state says must not be drawn there, and is (W3A-51).
   for (const selector of state.hides ?? []) {

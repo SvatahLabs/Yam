@@ -58,7 +58,12 @@ export const CLICK_GUARD_MS = 750;
 export const isRequestKey = (event: KeyboardEvent): boolean => (event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "a";
 
 /** The toolbar's share of the screen's actions: the ones a person reaches for here. */
-const TOOLBAR = new Set(["access.grant", "access.stop", "access.resume", "access.os-recheck", "access.export-log", "access.adopt-broker"]);
+/*
+ * Not the offer to bring this copy of Yam under the app (W4-56): the bar shed
+ * it behind ⌘K at every size up to 1440×900 while the row about who holds the
+ * permissions said Access offers it. It is drawn with that row instead.
+ */
+const TOOLBAR = new Set(["access.grant", "access.stop", "access.resume", "access.os-recheck", "access.export-log"]);
 
 /** An agent's name without where it runs: "Claude Code (MCP) · ~/proj" is "Claude Code (MCP)" on a button. */
 export const shortName = (label: string): string => label.split(" · ")[0] ?? label;
@@ -1138,6 +1143,21 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
   const toDo = (row: AccessState["os"][number]): string | undefined =>
     row.state === "granted" || row.state === "not-applicable" || row.canRequest || row.settings !== undefined ? undefined : row.fix;
   const recheck = state.os.some((row) => toDo(row) !== undefined) && action("access.os-recheck")?.availableWhen(state) === true;
+  /*
+   * The offer to bring this copy of Yam under the app, where a person reads
+   * of it (W4-56): beside the row whose words name it, or, where no row
+   * does, beside Check again. Only while it can be done.
+   */
+  const adopt = action("access.adopt-broker");
+  const adoptable = adopt?.availableWhen(state) === true;
+  const offersAdopt = (row: AccessState["os"][number]): boolean => adoptable && adopt?.cli !== undefined && (toDo(row) ?? "").includes(adopt.cli);
+  const adoptInRow = state.os.some(offersAdopt);
+  const adoptButton =
+    adopt === undefined ? null : <Button id="action-access-adopt-broker" label={adopt.label} title="End this copy of Yam's broker once no session is open; the app starts the next one under itself" onPress={() => props.onAction(adopt.id)} />;
+  const sectionActions = [
+    recheck ? <Button key="recheck" id="access-os-recheck" label="Check again" title="Check this computer's permissions again" onPress={() => props.onAction("access.os-recheck")} /> : null,
+    adoptable && !adoptInRow ? <Fragment key="adopt">{adoptButton}</Fragment> : null,
+  ].filter((one) => one !== null);
   const chosen = chosenRequest(state, props.params);
   return (
     <>
@@ -1411,13 +1431,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
           id="access-os-section"
           title="This computer's permissions"
           note="what the system lets Yam do here"
-          {...(recheck
-            ? {
-                actions: (
-                  <Button id="access-os-recheck" label="Check again" title="Check this computer's permissions again" onPress={() => props.onAction("access.os-recheck")} />
-                ),
-              }
-            : {})}
+          {...(sectionActions.length === 0 ? {} : { actions: <>{sectionActions}</> })}
         >
           <Table<AccessState["os"][number]>
             id="access-os"
@@ -1470,7 +1484,14 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                     />
                   ) : row.settings !== undefined ? (
                     <Button id={rowId("access-os-settings", row.permission)} label="Open the setting" title={`Open the ${row.permission} setting`} onPress={() => props.onAction("access.os-settings", { permission: row.permission })} />
-                  ) : toDo(row) === undefined ? null : (
+                  ) : toDo(row) === undefined ? null : offersAdopt(row) ? (
+                    <div className="sv-os-fix-offer">
+                      <span className="sv-os-fix" id={rowId("access-os-fix", row.permission)}>
+                        {withCommands(toDo(row)!)}
+                      </span>
+                      {adoptButton}
+                    </div>
+                  ) : (
                     <span className="sv-os-fix" id={rowId("access-os-fix", row.permission)}>
                       {withCommands(toDo(row)!)}
                     </span>
