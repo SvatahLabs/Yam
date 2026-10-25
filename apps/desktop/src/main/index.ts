@@ -37,7 +37,7 @@ import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection }
 import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
 import { linkInArguments, requestOfLink } from "./links.js";
-import { compositorRuns, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, overlayHow, overlayPage, overlayWords } from "./overlay.js";
+import { compositorRuns, markShower, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, overlayHow, overlayWords } from "./overlay.js";
 import {
   STOP_CHORD,
   callService,
@@ -380,7 +380,7 @@ function openSmallWindow(): void {
  */
 let overlay: BrowserWindow | undefined;
 let overlayTimer: ReturnType<typeof setTimeout> | undefined;
-let overlaySays: string | undefined;
+let overlayShow: ((words: string, shown: () => void) => void) | undefined;
 function markScreen(agent: string): void {
   const up = overlay !== undefined && !overlay.isDestroyed() && overlay.isVisible();
   const compositing = process.platform === "linux" && !up ? compositorRuns() : Promise.resolve(true);
@@ -412,20 +412,11 @@ function drawMark(agent: string): void {
     overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     overlay.on("closed", () => {
       overlay = undefined;
-      overlaySays = undefined;
+      overlayShow = undefined;
     });
   }
-  const shown = overlay;
-  // Loaded again only when the words change, so a batch every second does not redraw it.
-  const loaded = overlaySays === words ? Promise.resolve() : shown.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(overlayPage(words))}`);
-  overlaySays = words;
-  void loaded.then(() => {
-    if (shown.isDestroyed() || shown.isVisible()) return;
-    shown.showInactive();
-    // Again once shown: on X11 a window not yet shown gets no input shape, and the mark took every click (W4-48).
-    shown.setIgnoreMouseEvents(true);
-    debug("overlay.shown", { agent });
-  });
+  overlayShow ??= markShower(overlay);
+  overlayShow(words, () => debug("overlay.shown", { agent }));
   if (overlayTimer !== undefined) clearTimeout(overlayTimer);
   overlayTimer = setTimeout(() => overlay?.hide(), OVERLAY_SHOWN_MS);
 }

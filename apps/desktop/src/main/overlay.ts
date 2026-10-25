@@ -100,6 +100,38 @@ export function overlayWords(agent: string): string {
   return `${agent} ${agent === "You" ? "are" : "is"} using this screen. ${STOP_CHORD_SHOWN} stops it.`;
 }
 
+/** What showing the mark needs of its window: Electron's BrowserWindow, or a stand-in in a test. */
+export type MarkWindow = {
+  isDestroyed(): boolean;
+  isVisible(): boolean;
+  loadURL(url: string): Promise<void>;
+  showInactive(): void;
+  setIgnoreMouseEvents(ignore: boolean): void;
+};
+
+/**
+ * Loads the mark's words into its window and shows it without taking the
+ * keyboard: loaded again only when the words change, so a batch every second
+ * does not redraw it. `shown` is told when it appears.
+ */
+export function markShower(window: MarkWindow): (words: string, shown: () => void) => void {
+  let says: string | undefined;
+  let loaded: Promise<void> = Promise.resolve();
+  return (words, shown) => {
+    // A batch while the words load waits for the same load: shown before its page had loaded, the mark took every click (W4-48).
+    if (says !== words) loaded = window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(overlayPage(words))}`);
+    says = words;
+    void loaded.then(() => {
+      if (window.isDestroyed()) return;
+      const appearing = !window.isVisible();
+      if (appearing) window.showInactive();
+      // Click-through once shown and loaded, each time: on X11 a window shown or loaded since has the whole screen as its input shape (W4-48).
+      window.setIgnoreMouseEvents(true);
+      if (appearing) shown();
+    });
+  };
+}
+
 const escape = (text: string): string => text.replace(/[&<>"']/g, (one) => `&#${String(one.charCodeAt(0))};`);
 
 /**

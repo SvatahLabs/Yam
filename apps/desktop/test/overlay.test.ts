@@ -7,9 +7,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { wordsFindings } from "@svatah/yam-screens";
-import { compositorRuns, OVERLAY_TITLE, overlayAgent, overlayHow, overlayPage, overlayWords, type CompositorAsk } from "../src/main/overlay.js";
+import { compositorRuns, markShower, OVERLAY_TITLE, overlayAgent, overlayHow, overlayPage, overlayWords, type CompositorAsk, type MarkWindow } from "../src/main/overlay.js";
 
 const main = readFileSync(join(import.meta.dirname, "..", "src", "main", "index.ts"), "utf8");
+const shower = readFileSync(join(import.meta.dirname, "..", "src", "main", "overlay.ts"), "utf8");
 const findings = (said: string): string[] => wordsFindings(said).map((found) => `${found.rule} "${found.match}"`);
 
 describe("the mark on the screen (CA-D05)", () => {
@@ -90,17 +91,54 @@ describe("the mark on the screen (CA-D05)", () => {
   });
 
   it("is drawn click-through, unfocused, kept out of capture, and shown without taking the keyboard", () => {
-    for (const call of ["setContentProtection(true)", "setIgnoreMouseEvents(true)", "focusable: false", "showInactive()", "javascript: false"]) expect(main).toContain(call);
+    for (const call of ["setContentProtection(true)", "setIgnoreMouseEvents(true)", "focusable: false", "javascript: false", "markShower(overlay)"]) expect(main).toContain(call);
+    expect(shower).toContain("window.showInactive()");
   });
 
   /*
    * Made click-through only while hidden, the mark took every click on X11
-   * with a compositor: Electron gives a window it has not shown no input
-   * shape, so the full-screen mark's was the whole screen, another program's
-   * click never reached the window under it, and the agent's screenshot was
-   * the mark (wave 4's verification, the packaged app under xcompmgr; W4-48).
+   * with a compositor: Electron gives a window it has not shown, or one shown
+   * before its page has loaded, no input shape, so the full-screen mark's was
+   * the whole screen, another program's click never reached the window under
+   * it, and the agent's screenshot was the mark (wave 4's verification, the
+   * packaged app under xcompmgr; W4-48). A second batch in the same burst —
+   * input.starting, then input.dispatched — showed it before its page had
+   * loaded, so making it click-through after the show was not enough.
    */
-  it("is made click-through again each time it is shown", () => {
-    expect(main).toMatch(/shown\.showInactive\(\);\s*(?:\/\/[^\n]*\n\s*)*shown\.setIgnoreMouseEvents\(true\);/);
+  it("is shown, and made click-through, only once its page has loaded, however many batches come meanwhile", async () => {
+    const calls: string[] = [];
+    const pending: Array<() => void> = [];
+    let visible = false;
+    const window: MarkWindow = {
+      isDestroyed: () => false,
+      isVisible: () => visible,
+      loadURL: async () => {
+        calls.push("load");
+        await new Promise<void>((done) => pending.push(done));
+        calls.push("loaded");
+      },
+      showInactive: () => {
+        visible = true;
+        calls.push("show");
+      },
+      setIgnoreMouseEvents: (ignore) => calls.push(`click-through ${String(ignore)}`),
+    };
+    const tick = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+    const show = markShower(window);
+    show(overlayWords("Claude"), () => calls.push("told"));
+    show(overlayWords("Claude"), () => calls.push("told"));
+    await tick();
+    expect(calls, "shown before its page loaded").toEqual(["load"]);
+    pending.shift()!();
+    await tick();
+    expect(calls.indexOf("show")).toBeGreaterThan(calls.indexOf("loaded"));
+    expect(calls[calls.indexOf("show") + 1]).toBe("click-through true");
+    expect(calls.filter((one) => one === "told")).toHaveLength(1);
+    // Other words while it shows: loaded again, and click-through again once they have.
+    calls.length = 0;
+    show(overlayWords("Codex"), () => calls.push("told"));
+    pending.shift()!();
+    await tick();
+    expect(calls).toEqual(["load", "loaded", "click-through true"]);
   });
 });
