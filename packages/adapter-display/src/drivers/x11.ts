@@ -528,7 +528,7 @@ export class X11Driver implements DisplayDriver {
   }
 
   /** The element at a point (design §15; CA-D06): AT-SPI's accessible there, asked through `gdbus` where the bus is. */
-  async elementAt(point: DisplayPoint, window: WindowInfo): Promise<{ readonly element?: HitElement; readonly unavailable?: string }> {
+  async elementAt(point: DisplayPoint, window: WindowInfo): Promise<{ readonly element?: HitElement; readonly actionable?: HitElement; readonly unavailable?: string }> {
     return await atspiElementAt(point, window);
   }
 
@@ -829,8 +829,18 @@ export function gvariantReferences(text: string): Array<{ readonly bus: string; 
  * itself), then `Component.GetAccessibleAtPoint` in screen coordinates from
  * each of its windows down to the deepest. Every step bounded; where any is
  * missing the answer says which, in words, and never throws.
+ *
+ * The deepest is often not what a click acts on: Chromium's is the text inside
+ * a button ("static"). So the answer names, too, the nearest accessible at or
+ * above it on the descent's path whose role is one a click or a press acts on
+ * (`ATSPI_ACTIONABLE`) — the button — and none where the path has none
+ * (W4-71; CC-12).
  */
-export async function atspiElementAt(point: DisplayPoint, window: WindowInfo, candidates: readonly string[] = GDBUS_CANDIDATES): Promise<{ readonly element?: HitElement; readonly unavailable?: string }> {
+export async function atspiElementAt(
+  point: DisplayPoint,
+  window: WindowInfo,
+  candidates: readonly string[] = GDBUS_CANDIDATES,
+): Promise<{ readonly element?: HitElement; readonly actionable?: HitElement; readonly unavailable?: string }> {
   // The first of the candidates that is there and runs, as for python3: never one PATH would choose.
   const program = findPython(candidates);
   if (program === undefined) return { unavailable: NO_ATSPI.tool };
@@ -871,19 +881,59 @@ export async function atspiElementAt(point: DisplayPoint, window: WindowInfo, ca
     current = await atPoint(top);
     if (current !== undefined) break;
   }
+  // The descent's path, outermost first: each one after the first is inside the one before it.
+  const path: Array<{ bus: string; path: string }> = current === undefined ? [] : [current];
   for (let depth = 0; current !== undefined && depth < 32 && Date.now() < until; depth += 1) {
     const deeper = await atPoint(current);
     if (deeper === undefined || deeper.path === current.path) break;
     current = deeper;
+    path.push(deeper);
   }
   if (current === undefined) return { unavailable: Date.now() >= until ? NO_ATSPI.slow : NO_ATSPI.nothing };
-  const ask = async (method: string, args: readonly string[] = []): Promise<string | undefined> => {
-    const answer = await gdbus(program, ["call", ...on, "--dest", current.bus, "--object-path", current.path, "--method", method, ...args], until);
+  const ask = async (node: { bus: string; path: string }, method: string, args: readonly string[] = []): Promise<string | undefined> => {
+    const answer = await gdbus(program, ["call", ...on, "--dest", node.bus, "--object-path", node.path, "--method", method, ...args], until);
     return answer === undefined ? undefined : firstGVariantString(answer);
   };
-  const role = await ask("org.a11y.atspi.Accessible.GetRoleName");
+  const named = async (node: { bus: string; path: string }, role: string): Promise<HitElement> => {
+    const name = await ask(node, "org.freedesktop.DBus.Properties.Get", ["org.a11y.atspi.Accessible", "Name"]);
+    const description = await ask(node, "org.freedesktop.DBus.Properties.Get", ["org.a11y.atspi.Accessible", "Description"]);
+    return { role, ...(name === undefined || name === "" ? {} : { name }), ...(description === undefined || description === "" ? {} : { description }) };
+  };
+  const role = await ask(current, "org.a11y.atspi.Accessible.GetRoleName");
   if (role === undefined || role === "") return { unavailable: NO_ATSPI.nothing };
-  const name = await ask("org.freedesktop.DBus.Properties.Get", ["org.a11y.atspi.Accessible", "Name"]);
-  const description = await ask("org.freedesktop.DBus.Properties.Get", ["org.a11y.atspi.Accessible", "Description"]);
-  return { element: { role, ...(name === undefined || name === "" ? {} : { name }), ...(description === undefined || description === "" ? {} : { description }) } };
+  const element = await named(current, role);
+  if (ATSPI_ACTIONABLE.has(role)) return { element, actionable: element };
+  for (const node of path.slice(0, -1).reverse()) {
+    if (Date.now() >= until) break;
+    const above = await ask(node, "org.a11y.atspi.Accessible.GetRoleName");
+    if (above !== undefined && ATSPI_ACTIONABLE.has(above)) return { element, actionable: await named(node, above) };
+  }
+  return { element };
 }
+
+/**
+ * AT-SPI's roles a click or a press acts on (W4-71): a button, a box to tick,
+ * a menu's item, a link, a field to type in, a control to set. Text, a heading,
+ * a cell, a panel or a document are what such a one holds, never one.
+ */
+export const ATSPI_ACTIONABLE: ReadonlySet<string> = new Set([
+  "push button",
+  "toggle button",
+  "button",
+  "check box",
+  "radio button",
+  "menu item",
+  "check menu item",
+  "radio menu item",
+  "menu",
+  "link",
+  "combo box",
+  "entry",
+  "password text",
+  "spin button",
+  "slider",
+  "scroll bar",
+  "page tab",
+  "tree item",
+  "switch",
+]);

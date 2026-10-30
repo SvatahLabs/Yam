@@ -273,6 +273,13 @@ export const pointResultSchema = z
     application: z.string().optional(),
     window: z.object({ id: z.string().min(1), title: z.string().optional() }).strict().optional(),
     element: z.object({ role: z.string().min(1), name: z.string().optional(), description: z.string().optional() }).strict().optional(),
+    /**
+     * The nearest element at or above `element` that a click or a press acts
+     * on (W4-71; CC-12): on a button's label, the button. It is `element`'s
+     * own role and name where that is itself actionable, and absent where
+     * nothing at or above it is.
+     */
+    actionable: z.object({ role: z.string().min(1), name: z.string().optional(), description: z.string().optional() }).strict().optional(),
     /** Why no element is named, where none is: the platform's accessibility was not there to ask, in a person's words. */
     noElement: z.string().optional(),
   })

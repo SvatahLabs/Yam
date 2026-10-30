@@ -602,7 +602,8 @@ const windowOutputSchema = resultEnvelopeSchema.extend({ result: windowResultSch
 
 /**
  * What is at a point of a display session's frame (design §14.1, §15;
- * CA-D06): the application, its window and the element there, as far as
+ * CA-D06): the application, its window and the element there, and the
+ * nearest element at or above it a click acts on (W4-71), as far as
  * `screen.view` shows that window.
  */
 const pointInputSchema = z.object({
@@ -1112,7 +1113,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
   },
   {
     name: "point",
-    description: "Say which application, window and element are at a point of a display session's screenshot",
+    description: "Say which application, window and element are at a point of a display session's screenshot, and what a click there acts on",
     mutation: false,
     requiresSession: true,
     cli: {

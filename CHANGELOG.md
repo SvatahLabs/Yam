@@ -542,6 +542,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   click reaches the application below. The window itself is still hidden
   from the agent's screenshot (W4-35).
 
+- **Asking what is at a point on a button names the button.** In Chromium
+  on Linux, and wherever a button's label is an element of its own, a point
+  on the button named only the label inside it ("static", "Send report"),
+  not the button an agent means to press. The answer now names both: the
+  element there, and the nearest element at or above it that a click acts
+  on, as `actionable`. A label with nothing to press above it is named
+  alone (W4-71).
+
 - **On a Mac without the Command Line Tools, a person's terminal can answer
   for them.** The broker read where a process's input and output point
   through the developer tools' `python3`; without it, no terminal was ever a

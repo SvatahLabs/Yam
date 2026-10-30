@@ -1880,7 +1880,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         title: "What is at a point",
         description:
           "Say which application, window and element are at a point of a display session's screenshot (`at`, in the frame's pixels; `frame` names which, " +
-          "the latest by default). A window you were not allowed to see answers shared: false and nothing else.",
+          "the latest by default). The element is the one there, and `actionable` the nearest at or above it that a click acts on: on a button's label, " +
+          "the button. A window you were not allowed to see answers shared: false and nothing else.",
         annotations: { title: "What is at a point", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         inputSchema: {
           session: z.string().min(1).describe("A display session from surface_connect"),

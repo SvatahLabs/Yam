@@ -154,6 +154,8 @@ export interface HitTest {
    * windows.
    */
   readonly element?: HitElement;
+  /** The nearest element at or above `element` that a click or a press acts on (W4-71; CC-12): a button's, where `element` is its label. */
+  readonly actionable?: HitElement;
 }
 
 /** Whether the stop chord is registered where this driver runs (design §8). */
@@ -305,7 +307,10 @@ export interface DisplayDriver extends FrameSource {
    * The element at a point of a window (design §15; CA-D06), where the
    * platform's accessibility answers: AT-SPI on Linux, AX on macOS.
    * `unavailable` says why there is none to ask, in a person's words.
+   * `actionable` is the nearest element at or above `element` that a click
+   * or a press acts on — the button a label is in (W4-71; CC-12) — and is
+   * absent where there is none; it may be `element` itself.
    */
-  elementAt?(point: DisplayPoint, window: WindowInfo): Promise<{ readonly element?: HitElement; readonly unavailable?: string }>;
+  elementAt?(point: DisplayPoint, window: WindowInfo): Promise<{ readonly element?: HitElement; readonly actionable?: HitElement; readonly unavailable?: string }>;
   close(): Promise<void>;
 }

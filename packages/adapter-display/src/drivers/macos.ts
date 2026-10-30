@@ -394,10 +394,12 @@ export class MacDriver implements DisplayDriver {
   async hitTest(point: DisplayPoint): Promise<HitTest> {
     const answer = await this.ask({ op: "hitTest", x: point.x, y: point.y });
     const element = answer["element"] as { role: string; name: string } | undefined;
+    const actionable = axHitElement(answer["actionable"]);
     return {
       ...(answer["window"] ? { window: answer["window"] as WindowInfo } : {}),
       decoration: false,
       ...(element !== undefined && element.role !== "" ? { element: { role: element.role, ...(element.name === "" ? {} : { name: element.name }) } } : {}),
+      ...(element !== undefined && element.role !== "" && actionable !== undefined ? { actionable } : {}),
     };
   }
 
@@ -475,18 +477,14 @@ export class MacDriver implements DisplayDriver {
   }
 
   /** The element at a point (CA-D06), named only when it belongs to the window's own application. */
-  async elementAt(point: DisplayPoint, window: WindowInfo): Promise<{ readonly element?: HitElement; readonly unavailable?: string }> {
+  async elementAt(point: DisplayPoint, window: WindowInfo): Promise<{ readonly element?: HitElement; readonly actionable?: HitElement; readonly unavailable?: string }> {
     if (window.owner === undefined) return { unavailable: "Yam cannot tell which application that window belongs to, so it names nothing there." };
     const answer = await this.ask({ op: "elementAt", x: point.x, y: point.y, pid: window.owner.pid });
-    const element = answer["element"] as { role?: unknown; name?: unknown; description?: unknown } | undefined;
-    if (element !== undefined && typeof element.role === "string" && element.role !== "") {
-      return {
-        element: {
-          role: element.role,
-          ...(typeof element.name === "string" && element.name !== "" ? { name: element.name } : {}),
-          ...(typeof element.description === "string" && element.description !== "" ? { description: element.description } : {}),
-        },
-      };
+    const element = axHitElement(answer["element"]);
+    if (element !== undefined) {
+      // And the nearest one at or above it that a click acts on, by AXParent: a button's, from its label (W4-71).
+      const actionable = axHitElement(answer["actionable"]);
+      return { element, ...(actionable === undefined ? {} : { actionable }) };
     }
     return { unavailable: typeof answer["unavailable"] === "string" ? answer["unavailable"] : "Accessibility did not say what is at that point." };
   }
@@ -821,4 +819,16 @@ export async function macReadiness(options: { readonly stateDir?: string; readon
   ];
   const missing = checks.find((one) => !one.ok);
   return missing === undefined ? { present: true, checks } : { present: false, reason: missing.detail, checks };
+}
+
+/** An element as the helper names it — a role, and a name and a description where it has them — or undefined where it says no role. */
+function axHitElement(value: unknown): HitElement | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  const one = value as { role?: unknown; name?: unknown; description?: unknown };
+  if (typeof one.role !== "string" || one.role === "") return undefined;
+  return {
+    role: one.role,
+    ...(typeof one.name === "string" && one.name !== "" ? { name: one.name } : {}),
+    ...(typeof one.description === "string" && one.description !== "" ? { description: one.description } : {}),
+  };
 }

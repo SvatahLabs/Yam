@@ -861,7 +861,7 @@ Exit codes: 0 ok · 1 failed
 ```text
 yam surface point --session <id> --at x,y [--frame <id>] [--json]
 
-Say which application, window and element are at a point of the latest screenshot, where the person lets the agent see that window.
+Say which application, window and element are at a point of the latest screenshot, and the nearest element there that a click acts on (a button, where the element is its label), where the person lets the agent see that window.
 
   --session <id>  the session
   --at x,y        the point

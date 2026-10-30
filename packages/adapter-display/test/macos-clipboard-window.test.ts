@@ -377,6 +377,15 @@ describe("the macOS driver's element at a point (CA-D06)", () => {
     }
   });
 
+  it("names the nearest actionable element at or above it too, as the helper answers it (W4-71)", async () => {
+    const { driver } = fake({ elementAt: { element: { role: "AXStaticText", name: "Send report" }, actionable: { role: "AXButton", name: "Send report", description: "" } } });
+    try {
+      expect(await driver.elementAt({ x: 3, y: 4 }, window)).toEqual({ element: { role: "AXStaticText", name: "Send report" }, actionable: { role: "AXButton", name: "Send report" } });
+    } finally {
+      await driver.close();
+    }
+  });
+
   it("says why it names none", async () => {
     const { driver } = fake({ elementAt: { unavailable: "macOS has not given Yam Accessibility, so it cannot say which element is there." } });
     try {

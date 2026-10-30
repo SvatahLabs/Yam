@@ -79,7 +79,12 @@ export interface FakeWindowSpec {
    * element `hitTest` answers for a point inside one, the last listed on top
    * (design §15). A window with none is an unlabelled region, as a canvas is.
    */
-  readonly elements?: ReadonlyArray<{ readonly box: Box; readonly role: string; readonly name?: string; readonly description?: string }>;
+  /**
+   * Its accessibility elements, outermost first: a later one at a point is
+   * inside an earlier one there. `actionable` is one a click or a press acts
+   * on (a button, a link, a field), as a platform's role says (W4-71).
+   */
+  readonly elements?: ReadonlyArray<{ readonly box: Box; readonly role: string; readonly name?: string; readonly description?: string; readonly actionable?: boolean }>;
   /**
    * Changes the window takes and then undoes, or never takes (CA-D06): a
    * fixed-size dialog that ignores a resize, a window that asks before it
@@ -595,12 +600,8 @@ export class FakeDriver implements DisplayDriver {
     // What answers for the point: the deepest window another application made, if one is there.
     const other = [...chain].reverse().find((one) => !sameApplication(one.owner, chain[0]!.owner));
     const answering = other ?? chain[0]!;
-    const found = [...(answering.elements ?? [])].reverse().find((one) => contains(one.box, point));
-    const element =
-      found === undefined
-        ? undefined
-        : { role: found.role, ...(found.name === undefined ? {} : { name: found.name }), ...(found.description === undefined ? {} : { description: found.description }) };
-    return { window: other === undefined ? top : this.infoOf(other), decoration: !contains(top.bounds, point), ...(element === undefined ? {} : { element }) };
+    const found = elementsAt(answering.elements ?? [], point);
+    return { window: other === undefined ? top : this.infoOf(other), decoration: !contains(top.bounds, point), ...found };
   }
 
   async grabStop(onStop: () => void): Promise<StopChord> {
@@ -686,12 +687,12 @@ export class FakeDriver implements DisplayDriver {
   }
 
   /** The element at a point of a window, from the elements a test gave it (design §15; CA-D06). */
-  async elementAt(point: DisplayPoint, info: WindowInfo): Promise<{ element?: HitElement; unavailable?: string }> {
+  async elementAt(point: DisplayPoint, info: WindowInfo): Promise<{ element?: HitElement; actionable?: HitElement; unavailable?: string }> {
     const window = this.screen.find(info.id);
     if (window?.elements === undefined) return { unavailable: "That window publishes no accessibility elements." };
-    const found = [...window.elements].reverse().find((one) => contains(one.box, point));
-    if (found === undefined) return { unavailable: "That window names no element at that point." };
-    return { element: { role: found.role, ...(found.name === undefined ? {} : { name: found.name }), ...(found.description === undefined ? {} : { description: found.description }) } };
+    const found = elementsAt(window.elements, point);
+    if (found.element === undefined) return { unavailable: "That window names no element at that point." };
+    return found;
   }
 
   /** What a stop does to this driver (design §8): abandon, release, and stop; between batches, let go of a held button (CA-K11). */
@@ -1248,4 +1249,18 @@ export function fakeBench(make: (screen: FakeScreen) => FakeDriver = (screen) =>
       hooks.length = 0;
     },
   };
+}
+
+/**
+ * The deepest element at a point, and the nearest at or above it that can be
+ * acted on (W4-71): elements are outermost first, so each one at the point
+ * before the deepest is one of its ancestors.
+ */
+function elementsAt(elements: NonNullable<FakeWindowSpec["elements"]>, point: DisplayPoint): { element?: HitElement; actionable?: HitElement } {
+  const there = elements.filter((one) => contains(one.box, point));
+  const named = (one: (typeof there)[number] | undefined): HitElement | undefined =>
+    one === undefined ? undefined : { role: one.role, ...(one.name === undefined ? {} : { name: one.name }), ...(one.description === undefined ? {} : { description: one.description }) };
+  const element = named(there.at(-1));
+  const actionable = named([...there].reverse().find((one) => one.actionable === true));
+  return { ...(element === undefined ? {} : { element }), ...(actionable === undefined ? {} : { actionable }) };
 }

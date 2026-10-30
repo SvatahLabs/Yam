@@ -333,6 +333,38 @@ function axString(element, attribute) {
     return typeof unwrapped === 'string' ? unwrapped : undefined;
   } catch (e) { return undefined; }
 }
+// An attribute that is itself an element (AXParent), or null.
+function axElement(element, attribute) {
+  var value = Ref();
+  try {
+    if ($.AXUIElementCopyAttributeValue(element, $(attribute), value) !== 0 || !value[0]) return null;
+    return value[0];
+  } catch (e) { return null; }
+}
+// An element's role and name as a point answers them (design §15), or null where it does not say what it is.
+function axNamed(element) {
+  var role = axString(element, 'AXRole') || axString(element, 'AXRoleDescription');
+  if (!role) return null;
+  var title = axString(element, 'AXTitle'), described = axString(element, 'AXDescription'), help = axString(element, 'AXHelp');
+  var named = { role: role };
+  if (title || described) named.name = title || described;
+  if (help || (title && described)) named.description = help || described;
+  return named;
+}
+// The roles a click or a press acts on (W4-71; CC-12): a button, a box to tick, a menu's item, a link, a field, a control.
+var AX_ACTIONABLE = ['AXButton', 'AXCheckBox', 'AXRadioButton', 'AXPopUpButton', 'AXMenuButton', 'AXMenuItem', 'AXMenuBarItem', 'AXLink',
+  'AXTextField', 'AXTextArea', 'AXSecureTextField', 'AXSearchField', 'AXComboBox', 'AXSlider', 'AXIncrementor', 'AXStepper',
+  'AXDisclosureTriangle', 'AXTab', 'AXSwitch', 'AXToggle', 'AXColorWell', 'AXDateField'];
+// The nearest element at or above one that a click or a press acts on, by its AXParent: a button's, from its label.
+// Never past its window or its application, and never more than 12 steps up.
+function axActionable(element) {
+  for (var at = element, depth = 0; at && depth < 12; depth += 1, at = axElement(at, 'AXParent')) {
+    var role = axString(at, 'AXRole');
+    if (role === 'AXWindow' || role === 'AXApplication' || role === 'AXSheet') return null;
+    if (role && AX_ACTIONABLE.indexOf(role) >= 0) return axNamed(at);
+  }
+  return null;
+}
 // What Accessibility says is at a point: the element and its process, or why it cannot say.
 function axAt(x, y) {
   var element = Ref();
@@ -1637,13 +1669,11 @@ function elementAt(request) {
   var hit = axAt(Number(request.x), Number(request.y));
   if (hit.pid === undefined) return { ok: true, unavailable: 'Accessibility did not say what is at that point.' };
   if (hit.pid !== Number(request.pid)) return { ok: true, unavailable: 'What Accessibility found there belongs to another application, so it is not named.' };
-  var role = axString(hit.element, 'AXRole') || axString(hit.element, 'AXRoleDescription');
-  if (!role) return { ok: true, unavailable: 'The element there does not say what it is.' };
-  var title = axString(hit.element, 'AXTitle'), described = axString(hit.element, 'AXDescription'), help = axString(hit.element, 'AXHelp');
-  var element = { role: role };
-  if (title || described) element.name = title || described;
-  if (help || (title && described)) element.description = help || described;
-  return { ok: true, element: element };
+  var element = axNamed(hit.element);
+  if (!element) return { ok: true, unavailable: 'The element there does not say what it is.' };
+  // And the nearest one at or above it that a click acts on: a button's, where the element is its label (W4-71).
+  var actionable = axActionable(hit.element);
+  return actionable ? { ok: true, element: element, actionable: actionable } : { ok: true, element: element };
 }
 
 function answer(request) {
@@ -1669,7 +1699,8 @@ function answer(request) {
         var window = hit.window === null ? { id: 'pid:' + hit.pid, owner: identity(hit.pid), bounds: { x: Number(request.x), y: Number(request.y), width: 1, height: 1 }, overrideRedirect: false, opaque: true, visible: true }
           : { id: hit.window.id, owner: identity(hit.pid), bounds: hit.window.bounds, overrideRedirect: hit.window.layer !== 0, opaque: true, visible: true };
         var element = { role: axString(hit.element, 'AXRole') || '', name: axString(hit.element, 'AXTitle') || axString(hit.element, 'AXDescription') || '' };
-        result = { ok: true, window: window, decoration: false, element: element };
+        var actionable = axActionable(hit.element);
+        result = actionable ? { ok: true, window: window, decoration: false, element: element, actionable: actionable } : { ok: true, window: window, decoration: false, element: element };
       }
     } else if (op === 'clipboard') result = clipboard(request);
     else if (op === 'windowStatus') result = windowStatus(request);

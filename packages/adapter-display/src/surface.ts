@@ -47,6 +47,7 @@ import {
   type DisplayRefusal,
   type DisplayOpen,
   type DisplayPresence,
+  type HitElement,
   type InputPlan,
   type InputRun,
   type PointAnswer,
@@ -750,12 +751,14 @@ export class DisplaySurface implements AgentSurface {
     const application = applicationName(window.owner);
     const titled = driver instanceof X11Driver || driver instanceof MacDriver ? driver.windowsWithTitles() : driver.windows();
     const title = (window.title ?? (await titled.catch(() => [] as WindowInfo[])).find((one) => one.id === window.id)?.title)?.replace(/[\p{Cc}\p{Cf}]/gu, "").slice(0, 200);
-    const found = hit.element !== undefined ? { element: hit.element } : driver.elementAt === undefined ? { unavailable: "This screen has no accessibility to ask what element is there." } : await driver.elementAt(placed.at, window);
+    const found: { element?: HitElement; actionable?: HitElement; unavailable?: string } =
+      hit.element !== undefined ? { element: hit.element, ...(hit.actionable === undefined ? {} : { actionable: hit.actionable }) } : driver.elementAt === undefined ? { unavailable: "This screen has no accessibility to ask what element is there." } : await driver.elementAt(placed.at, window);
     const result: PointResult = {
       shared: true,
       ...(application === undefined ? {} : { application }),
       window: { id: window.id, ...(title === undefined || title === "" ? {} : { title }) },
       ...(found.element === undefined ? {} : { element: found.element }),
+      ...(found.element === undefined || found.actionable === undefined ? {} : { actionable: found.actionable }),
       ...(found.element === undefined && found.unavailable !== undefined ? { noElement: found.unavailable } : {}),
     };
     return { result };

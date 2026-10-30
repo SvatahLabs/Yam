@@ -269,9 +269,57 @@ describe("reading AT-SPI's answers (CA-D06)", () => {
       ].join("\n"));
       chmodSync(fake, 0o755);
       const window = { id: "0x1", bounds: { x: 0, y: 0, width: 400, height: 300 }, overrideRedirect: false, opaque: true, visible: true, owner: { pid: 4242 } };
-      expect(await atspiElementAt({ x: 100, y: 80 }, window, [fake])).toEqual({ element: { role: "push button", name: "Send report" } });
+      // A button is itself what a click acts on: it is its own actionable (W4-71).
+      expect(await atspiElementAt({ x: 100, y: 80 }, window, [fake])).toEqual({ element: { role: "push button", name: "Send report" }, actionable: { role: "push button", name: "Send report" } });
       // Another application's pid is not this one, and nothing about the button is said.
       expect(await atspiElementAt({ x: 100, y: 80 }, { ...window, owner: { pid: 32 } }, [fake])).toEqual({ unavailable: NO_ATSPI.application });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /*
+   * W4-71: Chromium's deepest accessible on a button is the text inside it
+   * ("static"). The point answers it and the nearest accessible at or above it
+   * that can be acted on, by the path the descent took; a label with no such
+   * ancestor answers the label alone.
+   */
+  it("answers the label inside a button and the button, and a label with no actionable ancestor alone (W4-71)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yam-atspi-"));
+    try {
+      const fake = join(dir, "gdbus");
+      writeFileSync(fake, [
+        "#!/bin/sh",
+        'case "$*" in',
+        "  *org.a11y.Bus.GetAddress*) echo \"('unix:path=/nonexistent',)\" ;;",
+        "  *GetConnectionUnixProcessID*) echo '(uint32 4242,)' ;;",
+        "  *--dest\\ org.a11y.atspi.Registry*GetChildren*) echo \"([(':1.8', objectpath '/org/a11y/atspi/accessible/root')],)\" ;;",
+        "  *GetChildren*) echo \"([(':1.8', objectpath '/w1')],)\" ;;",
+        // At (100, 80): the window, its document, the button, its label. At (100, 200): a heading's text in the document.
+        "  *--object-path\\ /w1\\ *GetAccessibleAtPoint*) echo \"((':1.8', objectpath '/d1'),)\" ;;",
+        "  *--object-path\\ /d1\\ *GetAccessibleAtPoint\\ 100\\ 80*) echo \"((':1.8', objectpath '/b1'),)\" ;;",
+        "  *--object-path\\ /d1\\ *GetAccessibleAtPoint\\ 100\\ 200*) echo \"((':1.8', objectpath '/h1'),)\" ;;",
+        "  *--object-path\\ /b1\\ *GetAccessibleAtPoint*) echo \"((':1.8', objectpath '/l1'),)\" ;;",
+        "  *--object-path\\ /h1\\ *GetAccessibleAtPoint*) echo \"((':1.8', objectpath '/t1'),)\" ;;",
+        "  *GetAccessibleAtPoint*) echo \"((':1.8', objectpath '/org/a11y/atspi/null'),)\" ;;",
+        "  *--object-path\\ /d1\\ *GetRoleName*) echo \"('document web',)\" ;;",
+        "  *--object-path\\ /b1\\ *GetRoleName*) echo \"('push button',)\" ;;",
+        "  *--object-path\\ /h1\\ *GetRoleName*) echo \"('heading',)\" ;;",
+        "  *GetRoleName*) echo \"('static',)\" ;;",
+        "  *--object-path\\ /h1\\ *Name|*--object-path\\ /t1\\ *Name) echo \"(<'Monthly figures'>,)\" ;;",
+        "  *Name) echo \"(<'Send report'>,)\" ;;",
+        "  *Description) echo \"(<''>,)\" ;;",
+        "  *) exit 1 ;;",
+        "esac",
+        "",
+      ].join("\n"));
+      chmodSync(fake, 0o755);
+      const window = { id: "0x1", bounds: { x: 0, y: 0, width: 400, height: 300 }, overrideRedirect: false, opaque: true, visible: true, owner: { pid: 4242 } };
+      expect(await atspiElementAt({ x: 100, y: 80 }, window, [fake])).toEqual({
+        element: { role: "static", name: "Send report" },
+        actionable: { role: "push button", name: "Send report" },
+      });
+      expect(await atspiElementAt({ x: 100, y: 200 }, window, [fake])).toEqual({ element: { role: "static", name: "Monthly figures" } });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
