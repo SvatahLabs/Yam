@@ -1067,7 +1067,9 @@ const APPLICATION_ADAPTERS: ReadonlySet<string> = new Set(["ax", "uia"]);
  * nothing — through a stop, the Screen switch Off, Apps Off and Deny. It is
  * looking at the display as a display screenshot is, and decided so
  * (`admitApplicationScreenshot`). A person, the service and an unattributed
- * client keep today's (D4); AT-SPI takes no screenshot at all.
+ * client keep today's capture (D4), refused only by a stop of everyone and,
+ * for a script, the Screen switch (W4-147, `capturesAnApplication`); AT-SPI
+ * takes no screenshot at all.
  */
 export function looksAtAnApplication(ctx: Pick<AccessPointContext, "sessions">, connection: Connection, operation: BrokerOperation, args: Record<string, unknown>): boolean {
   if (operation !== "screenshot" || connection.principal.kind !== "agent") return false;
@@ -1089,6 +1091,47 @@ export function screenshotAsAnAction(ctx: Pick<AccessPointContext, "sessions">, 
   const session = sessionOf(args);
   const entry = session === undefined ? undefined : ctx.sessions.get(session);
   return entry !== undefined && APPLICATION_ADAPTERS.has(entry.adapter);
+}
+
+/**
+ * Whether a call captures an application's session (W4-147; design §8 step
+ * 1, §5.4): a screenshot of an ax or uia session, as the operation or as
+ * `act screenshot`, by anyone. Whoever takes it, it is looking at the
+ * display: an agent's is decided and masked (`looksAtAnApplication`) or
+ * refused (`screenshotAsAnAction`); anyone else's is the adapter's own
+ * capture, the whole screen, unmasked (D4). A stop of everyone refuses it to
+ * anyone but the app's person, and the Screen switch a script's, as they
+ * refuse a display screenshot.
+ */
+export function capturesAnApplication(ctx: Pick<AccessPointContext, "sessions">, operation: BrokerOperation, args: Record<string, unknown>): boolean {
+  if (operation !== "screenshot" && !(operation === "act" && args["action"] === "screenshot")) return false;
+  const session = sessionOf(args);
+  const entry = session === undefined ? undefined : ctx.sessions.get(session);
+  return entry !== undefined && APPLICATION_ADAPTERS.has(entry.adapter);
+}
+
+/** Why an agent's screenshot of an ax or uia session that names no application is refused (W4-147): nothing to show alone. */
+export const NO_APPLICATION_TO_SHOW =
+  "This session names no application, so Yam cannot show one application alone, and it shows an agent nothing more. Nothing was captured.";
+
+/**
+ * The Screen switch, for a capture of an application's session by anyone
+ * but an agent (W4-147; design §5.4): Off refuses a script's, with the
+ * sentence a display screenshot gets, and is audited as the decision point
+ * audits it (`source: "switch"`). Only the switch: what a script may capture
+ * otherwise is today's (D4), and a person is held to no switch.
+ */
+function screenSwitchRefuses(ctx: AccessPointContext, connection: Connection, controls: Controls, entry: SessionEntry, session: string | undefined): Record<string, unknown> | undefined {
+  const display = entry.surface.displayName?.() ?? "primary";
+  const check: Check = { permission: "screen.view", target: displayTarget(display), display };
+  const decision = decide(connection.principal, check, { grants: [], personViewLive: false, switches: controls.switches });
+  if (decision.effect !== "deny" || decision.kind !== "off") return undefined;
+  ctx.audit?.append({
+    kind: "decision",
+    principal: auditPrincipal(connection),
+    decision: { permission: check.permission, target: check.target, effect: "deny", source: "switch", code: decision.code, kind: decision.kind },
+  });
+  return refusal(decision, check, session);
 }
 
 /** Why an agent's `act screenshot` on an application's session is refused (W4-146, its re-check). */
@@ -1663,10 +1706,14 @@ export async function admit(
    * And looking at the display, or opening a session on it, during a stop of
    * everyone (W3A-17; W2U-70: a display screenshot is looking at the screen),
    * for anyone but the person on the app channel: the decision point refuses
-   * `screen.view` then too, and this says so before a request is made.
+   * `screen.view` then too, and this says so before a request is made. A
+   * screenshot of an application's session is looking at the display too,
+   * whoever takes it (W4-147): a person's in a terminal and a script's went
+   * on through a stop as the adapter's whole screen.
    */
   const looking = looksAtAnApplication(ctx, connection, operation, args);
-  if (stop?.global === true && !onTheApp && (reachesTheDisplay(ctx, operation, args) || looking) && operation !== "snapshot") {
+  const capturing = capturesAnApplication(ctx, operation, args);
+  if (stop?.global === true && !onTheApp && (reachesTheDisplay(ctx, operation, args) || looking || capturing) && operation !== "snapshot") {
     return { refused: stoppedRefusal(session), ...stopAudit };
   }
 
@@ -1695,10 +1742,29 @@ export async function admit(
    * screen, unmasked, and it asked for nothing but the `app.drive` the
    * session was opened with. The screenshot operation is decided and masked;
    * the action has no masked form, so an agent is sent there. A person and an
-   * unattributed client keep today's (D4).
+   * unattributed client keep today's (D4), but for a stop and the Screen
+   * switch (W4-147, below).
    */
   if (screenshotAsAnAction(ctx, connection, operation, args)) {
     return { refused: refusedEnvelope(makeRequestId(), session, "INVALID_ARGUMENT", APPLICATION_SCREENSHOT_AS_AN_ACTION, { action: "screenshot" }) };
+  }
+  /*
+   * An agent's screenshot of an ax or uia session that names no application
+   * (W4-147, its low half): there is no application to show alone, and the
+   * adapter's own capture is the whole screen. Only a fake opens one today.
+   */
+  if (capturing && principal.kind === "agent" && !looking) {
+    return { refused: refusedEnvelope(makeRequestId(), session, "UNSUPPORTED_OPERATION", NO_APPLICATION_TO_SHOW) };
+  }
+  /*
+   * A script's capture of an application's session, and a person's off the
+   * app channel (W4-147): the Screen switch Off refuses it, as it refuses a
+   * display screenshot (§5.4). A person is held to no switch; what either
+   * captures otherwise is today's (D4).
+   */
+  if (capturing && principal.kind !== "agent" && !onTheApp) {
+    const off = screenSwitchRefuses(ctx, connection, await controlsFor(ctx, connection), entry!, session);
+    if (off !== undefined) return { refused: off };
   }
 
   let access: { request: AccessRequest; decision: "approved" } | undefined;

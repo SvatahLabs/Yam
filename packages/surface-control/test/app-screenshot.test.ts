@@ -138,11 +138,12 @@ function pageSurface(): AgentSurface {
 function proc(pid: number, parent: number, extra: Partial<ProcessFacts> = {}): ProcessFacts {
   return { pid, parent, start: `t${pid}`, executable: "/usr/bin/node", command: ["node"], session: 10, group: pid, terminal: 34816, foreground: pid, stdinTerminal: true, stdoutTerminal: true, ...extra };
 }
-/** The person's terminal (30), and an agent's server (100) under a host of its own (90). */
+/** The person's terminal (30), a script with no terminal (40), and an agent's server (100) under a host of its own (90). */
 const TREE = [
   proc(1, 0, { session: 1, terminal: 0 }),
   proc(10, 1, { executable: "/bin/bash" }),
   proc(30, 10, { group: 30, foreground: 30 }),
+  proc(40, 1, { session: 40, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
   proc(90, 1, { executable: "/usr/bin/an-agent-host", session: 90, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
   proc(100, 90, { session: 90, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
 ];
@@ -534,6 +535,140 @@ describe("an agent's screenshot of an application's session (W4-146)", () => {
       expect(reached("page.screenshotFrame")[0]!.guard).toBeUndefined();
       expect(made).toEqual([]);
     } finally {
+      done();
+      await clean();
+    }
+  });
+});
+
+/*
+ * A person's (off the app channel) and an unattributed client's screenshot of
+ * an application's session (W4-147; design §8 step 1, §5.4; D4). After
+ * W4-146 an agent's is decided and masked; these were still the adapter's
+ * whole screen, through a stop of everyone and the Screen switch Off, while
+ * their `act press` in the same session was stopped and their screenshot of
+ * a display session was refused. A stop of everyone now refuses them to
+ * anyone but the app's person, and the Screen switch refuses a script's, as
+ * on the display; a person is held to no switch, there or on the display.
+ * What they show otherwise is today's (D4): masking it is the owner's.
+ */
+describe("a person's and an unattributed client's screenshot of an application's session (W4-147)", () => {
+  const script = (): Address => ({ url: broker.url, token, instance: `script-${(n += 1)}`, hello: { kind: "unattributed", transport: "cli", pid: 40 } });
+
+  it("is refused during a stop of everyone, as a display screenshot is, and `act screenshot` with it", async () => {
+    for (const [who, label] of [[script(), "unattributed"], [me(), "person (terminal)"]] as const) {
+      await clean();
+      const done = await watching();
+      try {
+        const opened = await call(who, "connect", { app: "TextEdit", adapter: "ax" });
+        expect(opened.status, `${label}: ${JSON.stringify(opened)}`).toBe("succeeded");
+        const session = opened.sessionId!;
+        expect((await accessBroker(me() as never, "POST", "/access/stop", {})).status).toBe(200);
+        reset();
+        const shot = await call(who, "screenshot", { session });
+        expect(shot.status, `${label}: ${JSON.stringify(shot)}`).toBe("refused");
+        expect(shot.error?.code, label).toBe("ACCESS_STOPPED");
+        expect(shot.error?.message, label).toBe(STOPPED_MESSAGE);
+        expect(shot.error?.next?.kind, label).toBe("do-not-retry");
+        const acted = await call(who, "act", { session, action: "screenshot", args: {} });
+        expect(acted.status, `${label}: ${JSON.stringify(acted)}`).toBe("refused");
+        expect(acted.error?.code, label).toBe("ACCESS_STOPPED");
+        nothingCaptured();
+        // The display path, for the same caller under the same stop: the same refusal.
+        const display = await call(who, "connect", { display: "primary" });
+        expect(display.status, `${label}: ${JSON.stringify(display)}`).toBe("refused");
+        expect(display.error?.code, label).toBe("ACCESS_STOPPED");
+        expect(display.error?.message, label).toBe(shot.error?.message);
+        // Once a person resumes, today's (D4): the adapter's own capture, unmasked.
+        expect((await accessBroker(me() as never, "POST", "/access/resume", {})).status).toBe(200);
+        reset();
+        const again = await call(who, "screenshot", { session });
+        expect(again.status, `${label}: ${JSON.stringify(again)}`).toBe("succeeded");
+        expect(reached("ax.screenshot"), label).toHaveLength(1);
+        expect(reached("screenshotFrame"), label).toEqual([]);
+        await call(who, "close", { session });
+      } finally {
+        await accessBroker(me() as never, "POST", "/access/resume", {});
+        done();
+        await clean();
+      }
+    }
+  });
+
+  it("is refused for a script with the Screen switch Off, as its display screenshot is; a person is held to no switch", async () => {
+    await clean();
+    const done = await watching();
+    try {
+      const who = script();
+      const opened = await call(who, "connect", { app: "TextEdit", adapter: "ax" });
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      const session = opened.sessionId!;
+      const mine = await call(me(), "connect", { app: "TextEdit", adapter: "ax" });
+      expect(mine.status, JSON.stringify(mine)).toBe("succeeded");
+      await turn("screen", "off");
+      reset();
+      const shot = await call(who, "screenshot", { session });
+      expect(shot.status, JSON.stringify(shot)).toBe("refused");
+      expect(shot.error?.code).toBe("PERMISSION_REQUIRED");
+      expect(shot.error?.details?.kind).toBe("off");
+      expect(shot.error?.details?.permissions).toEqual(["screen.view"]);
+      expect(shot.error?.message).toMatch(/^The screen is turned off on Access/);
+      const acted = await call(who, "act", { session, action: "screenshot", args: {} });
+      expect(acted.status, JSON.stringify(acted)).toBe("refused");
+      expect(acted.error?.code).toBe("PERMISSION_REQUIRED");
+      expect(acted.error?.message).toBe(shot.error?.message);
+      nothingCaptured();
+      // The display path, for the same script with the switch Off: the same sentence.
+      const display = await call(who, "connect", { display: "primary" });
+      expect(display.status, JSON.stringify(display)).toBe("refused");
+      expect(display.error?.details?.kind).toBe("off");
+      expect(display.error?.message).toBe(shot.error?.message);
+      // Its other actions there are as they were: the Screen switch is about seeing.
+      reset();
+      const pressed = await call(who, "act", { session, action: "press", args: { key: "Enter" } });
+      expect(pressed.status, JSON.stringify(pressed)).toBe("succeeded");
+      // A person is held to no switch (§5.4), as their display screenshot is not.
+      reset();
+      const own = await call(me(), "screenshot", { session: mine.sessionId });
+      expect(own.status, JSON.stringify(own)).toBe("succeeded");
+      expect(reached("ax.screenshot")).toHaveLength(1);
+      // With the switch back at Ask, the script's is today's (D4): the adapter's own capture, unmasked.
+      await turn("screen", "ask");
+      reset();
+      const again = await call(who, "screenshot", { session });
+      expect(again.status, JSON.stringify(again)).toBe("succeeded");
+      expect(reached("ax.screenshot")).toHaveLength(1);
+      expect(reached("screenshotFrame")).toEqual([]);
+      await call(who, "close", { session });
+      await call(me(), "close", { session: mine.sessionId });
+    } finally {
+      done();
+      await clean();
+    }
+  });
+
+  it("an agent's screenshot of a desktop session that names no application is refused, never the whole screen", async () => {
+    await clean();
+    const done = await watching();
+    try {
+      const who = agent();
+      // Only a fake opens one: the real adapters need an application.
+      const opened = await call(who, "connect", { adapter: "ax" });
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      const shot = await call(who, "screenshot", { session: opened.sessionId });
+      expect(shot.status, JSON.stringify(shot)).toBe("refused");
+      expect(shot.error?.code).toBe("UNSUPPORTED_OPERATION");
+      expect(shot.error?.message).toMatch(/Nothing was captured\.$/);
+      nothingCaptured();
+      // And through a stop of everyone, the stop's sentence.
+      expect((await accessBroker(me() as never, "POST", "/access/stop", {})).status).toBe(200);
+      reset();
+      const stopped = await call(who, "screenshot", { session: opened.sessionId });
+      expect(stopped.error?.code, JSON.stringify(stopped)).toBe("ACCESS_STOPPED");
+      nothingCaptured();
+    } finally {
+      await accessBroker(me() as never, "POST", "/access/resume", {});
       done();
       await clean();
     }
