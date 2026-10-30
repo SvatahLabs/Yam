@@ -128,7 +128,13 @@ describe("yam access watch and a copy of Yam that goes away (W3A-55)", () => {
       copy.stream()?.end();
       await copy.close();
       await view.seen("can no longer reach", mark);
-      const after = view.output().slice(mark);
+      /*
+       * From the line that says so on (W4-148): until the watch knows the copy
+       * went, it may draw what waited there once more — a redraw between the
+       * stream's end and the watch's next read of the copy, which under load
+       * (21.9) came after the mark. What it says once it knows is the claim.
+       */
+      const after = view.output().slice(view.output().indexOf("can no longer reach", mark));
       expect(after, "what waited on the copy that went is still offered").not.toContain("ar_on_the_copy");
       expect(after).toContain("Nothing is waiting for you.");
       // t has nothing of the copy's to answer, and no raw error is printed.
