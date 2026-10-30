@@ -109,8 +109,11 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `createSessionStore` | function | `export function createSessionStore(limits: SessionLimits = {}): SessionStore` |  |
 | `DARWIN_FACTS_HELPER` | variable | `DARWIN_FACTS_HELPER = String.raw`` | What the macOS helper reads, per process, from the kernel rather than from |
 | `darwinFacts` | function | `export function darwinFacts(raw: DarwinRaw): ProcessFacts` | The helper's answer as facts. Pure, so it is tested over recorded answers. |
-| `darwinProcessTable` | variable | `darwinProcessTable: ProcessTable ` |  |
+| `darwinProcessTable` | variable | `darwinProcessTable: ProcessTable = darwinProcessTableFor()` |  |
+| `darwinProcessTableFor` | function | `export function darwinProcessTableFor(pythons: readonly string[] = DARWIN_PYTHONS): ProcessTable` | The macOS table: the helper where the developer tools' python3 is, and |
 | `DarwinRaw` | interface | `export interface DarwinRaw` | One process as the macOS helper reads it. |
+| `DarwinToolOutput` | interface | `export interface DarwinToolOutput` | What `ps` and `lsof` printed of one process, for {@link darwinToolRaw}. |
+| `darwinToolRaw` | function | `export function darwinToolRaw(output: DarwinToolOutput): { readonly raw: DarwinRaw; readonly cannot?: string } \| undefined` | What `ps` and `lsof` say of one process, as the helper's answer, for a Mac |
 | `decide` | function | `export function decide(principal: Principal, check: Check, context: DecisionContext): Decision` | Whether `principal` may use `check.permission` on `check.target` (design §5.2). |
 | `decideAsking` | function | `export async function decideAsking(` | Decide one check, asking the person when the answer is theirs (PA-07, |
 | `decideBroker` | function | `export async function decideBroker(` | Ask the decision point about an operation that runs outside the broker — a |

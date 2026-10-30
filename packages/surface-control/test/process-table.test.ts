@@ -14,6 +14,8 @@ import { fileURLToPath } from "node:url";
 import {
   darwinFacts,
   darwinProcessTable,
+  darwinProcessTableFor,
+  darwinToolRaw,
   parseNetstat,
   parseWindowsProcesses,
   stopProcessHelpers,
@@ -55,6 +57,100 @@ describe("macOS: what the helper reads, as facts (W1A-01)", () => {
   it("an executable the kernel would not name is said, never guessed", () => {
     expect(darwinFacts({ ...recorded.processes.terminal, path: null }).cannot?.executable).toContain("could not read");
   });
+});
+
+/*
+ * W4-10 (the owner's Q18 (a), 2026-10-25): on a Mac without the Command Line
+ * Tools there is no python3 to ask, and the table read only parent, group and
+ * start: no terminal was ever a person there. `ps` and `lsof` say the rest:
+ * the controlling terminal and its foreground group, the session by its
+ * leader on that terminal, the executable the kernel mapped, and where input
+ * and output point. Recorded in the format macOS 26 prints (this Mac,
+ * 2026-10-30).
+ */
+describe("macOS without python3: what ps and lsof say, as facts (W4-10)", () => {
+  const TTYS003 = ((16 << 24) | 3) >>> 0;
+  const at = (pid: number, parent: number, group: number, foreground: number, stat: string, tty = "ttys003", device = "16/3"): string =>
+    `${String(pid).padStart(5)} ${String(parent).padStart(5)} ${String(group).padStart(5)} ${String(foreground).padStart(5)} ${device} ${tty} ${stat} Fri Oct 30 14:20:09 2026\n`;
+  const lsof = (pid: number, program: string, input: string, output = input): string =>
+    `p${pid}\nfcwd\ntDIR\nn/Users/person\nftxt\ntREG\nn${program}\nftxt\ntREG\nn/usr/lib/dyld\nf0\ntCHR\nn${input}\nf1\ntCHR\nn${output}\n`;
+  const shell = "4321 Ss\n";
+
+  it("a command in the foreground of the terminal its input and output are is on it, in its shell's session", () => {
+    const read = darwinToolRaw({ ps: at(5000, 4321, 5000, 5000, "S+"), command: "yam access", lsof: lsof(5000, "/opt/homebrew/Cellar/node/22.9.0/bin/node", "/dev/ttys003"), onTerminal: `${shell}5000 S+\n` });
+    expect(read?.cannot).toBeUndefined();
+    const facts = darwinFacts(read!.raw);
+    expect(facts).toMatchObject({ pid: 5000, parent: 4321, group: 5000, session: 4321, terminal: TTYS003, foreground: 5000, stdinTerminal: true, stdoutTerminal: true, cwd: "/Users/person" });
+    // The program the kernel mapped, not what it calls itself.
+    expect(facts.executable).toBe("/opt/homebrew/Cellar/node/22.9.0/bin/node");
+    expect(facts.command).toEqual(["yam", "access"]);
+  });
+
+  it("input or output elsewhere is not the terminal: /dev/null, another terminal, a pipe", () => {
+    for (const input of ["/dev/null", "/dev/ttys004"]) {
+      const facts = darwinFacts(darwinToolRaw({ ps: at(5000, 4321, 5000, 5000, "S+"), lsof: lsof(5000, "/bin/cat", input, "/dev/ttys003"), onTerminal: shell })!.raw);
+      expect(facts.stdinTerminal, input).toBe(false);
+      expect(facts.stdoutTerminal, input).toBe(true);
+    }
+    const piped = `p5000\nftxt\ntREG\nn/bin/cat\nf0\ntPIPE\nn->0x1\nf1\ntCHR\nn/dev/ttys003\n`;
+    expect(darwinFacts(darwinToolRaw({ ps: at(5000, 4321, 5000, 5000, "S+"), lsof: piped, onTerminal: shell })!.raw).stdinTerminal).toBe(false);
+  });
+
+  it("no controlling terminal is none, and its session is not guessed", () => {
+    const facts = darwinFacts(darwinToolRaw({ ps: at(700, 1, 700, 0, "Ss", "??", "??"), lsof: lsof(700, "/usr/local/bin/an-agent", "/dev/null") })!.raw);
+    expect(facts).toMatchObject({ terminal: 0, session: 0, stdinTerminal: false, stdoutTerminal: false });
+  });
+
+  it("fails closed, saying why, when lsof did not answer or no session leads the terminal", () => {
+    const blind = darwinToolRaw({ ps: at(5000, 4321, 5000, 5000, "S+"), onTerminal: shell });
+    expect(blind?.cannot).toMatch(/lsof did not answer/);
+    expect(darwinFacts(blind!.raw)).toMatchObject({ stdinTerminal: false, stdoutTerminal: false, cannot: { executable: expect.any(String) } });
+    const leaderless = darwinToolRaw({ ps: at(5000, 4321, 5000, 5000, "S+"), lsof: lsof(5000, "/bin/cat", "/dev/ttys003"), onTerminal: "5000 S+\n" });
+    expect(leaderless?.cannot).toMatch(/session/);
+    expect(darwinFacts(leaderless!.raw)).toMatchObject({ terminal: 0, session: 0, stdinTerminal: false });
+  });
+
+  it("is nothing for a process ps does not list", () => {
+    expect(darwinToolRaw({ ps: "" })).toBeUndefined();
+  });
+});
+
+describe.skipIf(process.platform !== "darwin")("macOS without python3, live: ps and lsof read what the helper reads (W4-10)", () => {
+  it("reads a command on a pseudo-terminal as on its terminal, in its own session, as the helper does", async () => {
+    // script(1) gives the command a pseudo-terminal of its own: its session's leader, in the foreground, input and output on it.
+    const script = spawn("/usr/bin/script", ["-q", "/dev/null", "/bin/sleep", "30"], { stdio: "ignore" });
+    try {
+      let pid: number | undefined;
+      for (let tries = 0; pid === undefined && tries < 50; tries += 1) {
+        await new Promise((done) => setTimeout(done, 100));
+        const listed = await new Promise<string>((done) => {
+          const ps = spawn("/bin/ps", ["-ax", "-o", "pid=,ppid="]);
+          let out = "";
+          ps.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
+          ps.on("close", () => done(out));
+        });
+        pid = listed
+          .split("\n")
+          .map((line) => line.trim().split(/\s+/).map(Number))
+          .find((one) => one[1] === script.pid)?.[0];
+      }
+      expect(pid, "script(1) started no command").toBeDefined();
+      const tools = await darwinProcessTableFor([]).read(pid!);
+      expect(tools, "ps and lsof read nothing").toBeDefined();
+      expect(tools).toMatchObject({ pid, parent: script.pid, session: pid, group: pid, foreground: pid, executable: "/bin/sleep", stdinTerminal: true, stdoutTerminal: true });
+      expect(tools!.terminal).not.toBe(0);
+      expect(tools!.cannot).toBeUndefined();
+      const helper = await darwinProcessTable.read(pid!);
+      if (helper?.cannot?.terminal === undefined) {
+        // Where the developer tools' python3 is, the helper agrees on every fact but the start's format.
+        const { start: _start, ...rest } = tools!;
+        const { start: _theirs, ...theirs } = helper!;
+        expect(rest).toEqual(theirs);
+      }
+    } finally {
+      script.kill("SIGKILL");
+    }
+  }, 20_000);
 });
 
 describe.skipIf(process.platform !== "darwin")("macOS, live: the table reads this machine", () => {

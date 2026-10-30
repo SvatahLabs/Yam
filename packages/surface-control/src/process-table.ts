@@ -274,10 +274,11 @@ function run(command: string, args: readonly string[], timeout = 2000): Promise<
  * What the macOS helper reads, per process, from the kernel rather than from
  * anything the process wrote about itself (W1A-01, W1A-02).
  *
- * `ps` cannot do this: on macOS its session column is always 0, its terminal
- * column says only that a controlling terminal exists — not where standard
- * input and output point — and its command name is `argv[0]`, which a process
- * sets (`exec -a yam`). So the helper asks `libproc` and `sysctl`:
+ * `ps` alone cannot do this: on macOS its session column is always 0, it does
+ * not say where standard input and output point, and its command name is
+ * `argv[0]`, which a process sets (`exec -a yam`). So the helper asks
+ * `libproc` and `sysctl` (and a Mac without python3 asks `ps` with `lsof`,
+ * {@link darwinToolRaw}):
  *
  * - `proc_pidinfo(PROC_PIDTBSDINFO)`: parent, process group, the controlling
  *   terminal's device, its foreground group, and the start time;
@@ -542,85 +543,176 @@ class DarwinHelper {
 
 const darwinHelper = new DarwinHelper();
 
+/** What `ps` and `lsof` printed of one process, for {@link darwinToolRaw}. */
+export interface DarwinToolOutput {
+  /** `ps -o pid=,ppid=,pgid=,tpgid=,tdev=,tty=,stat=,lstart= -p <pid>`. */
+  readonly ps: string;
+  /** `ps -o command= -p <pid>`. */
+  readonly command?: string;
+  /** `lsof -a -p <pid> -d cwd,txt,0,1 -F ftn`, or nothing when it did not answer. */
+  readonly lsof?: string;
+  /** `ps -t <tty> -o pid=,stat=`: the processes on its controlling terminal. */
+  readonly onTerminal?: string;
+}
+
 /**
- * What `ps` alone can say, for a Mac with no Python to ask: parent, group and
- * start, and that nothing about terminals or the real executable is known —
- * so nobody is a person on it, rather than everybody (W1A-01).
+ * What `ps` and `lsof` say of one process, as the helper's answer, for a Mac
+ * without the developer tools' python3 (W4-10, the owner's Q18 (a)). Before,
+ * such a Mac read only parent, group and start, so no terminal was ever a
+ * person there (W1A-01 failed closed). Pure, so it is tested over recorded
+ * output; `undefined` when `ps` names no such process.
+ *
+ * - `ps`: parent, group, the controlling terminal's device (`16/3`, `??` for
+ *   none) and name, its foreground group, and the start, from the kernel.
+ * - The session: macOS's `ps` has no session column (it is always 0), so
+ *   the session is its leader's, the one process on the controlling terminal
+ *   whose state has `s`. A terminal is the controlling terminal of one
+ *   session only, so the leader on it is the session's. With no terminal,
+ *   or no leader on it, the session is 0, and nothing is a terminal: it fails
+ *   closed, as before.
+ * - `lsof`: the executable (the first program text the kernel mapped, never
+ *   `argv[0]`), the working directory, and where input and output point. A
+ *   descriptor is the terminal when it is a character device at the
+ *   controlling terminal's path: `lsof` names a device by its path, not its
+ *   number, and `/dev/null` and another terminal are other paths.
  */
-async function darwinPsFacts(pid: number): Promise<ProcessFacts | undefined> {
-  const out = await run("/bin/ps", ["-o", "pid=,ppid=,pgid=,lstart=", "-p", String(pid)]);
-  if (out === undefined || out.trim() === "") return undefined;
-  const fields = out.trim().split(/\s+/);
-  const command = (await run("/bin/ps", ["-o", "command=", "-p", String(pid)]))?.trim() ?? "";
-  const reason = "the broker cannot read where a process's input and output point on this Mac (it needs the developer tools' python3)";
-  return {
+export function darwinToolRaw(output: DarwinToolOutput): { readonly raw: DarwinRaw; readonly cannot?: string } | undefined {
+  const fields = output.ps.trim().split(/\s+/);
+  if (fields.length < 8 || !/^\d+$/.test(fields[0] ?? "")) return undefined;
+  const [pid, ppid, pgid, tpgid] = fields.slice(0, 4).map(Number) as [number, number, number, number];
+  const device = /^(\d+)\/(\d+)$/.exec(fields[4] ?? "");
+  const tty = fields[5] ?? "??";
+  const leader = device === null || tty === "??"
+    ? undefined
+    : (output.onTerminal ?? "")
+        .split("\n")
+        .map((line) => line.trim().split(/\s+/))
+        .find((one) => /^\d+$/.test(one[0] ?? "") && (one[1] ?? "").includes("s"));
+  const tdev = device === null || leader === undefined ? NODEV : ((Number(device[1]) << 24) | Number(device[2])) >>> 0;
+  const descriptors = new Map<string, { type: string; name: string }>();
+  let path: string | null = null;
+  let at: string | undefined;
+  for (const line of (output.lsof ?? "").split("\n")) {
+    const value = line.slice(1);
+    if (line.startsWith("f")) {
+      at = value;
+      if (!descriptors.has(at)) descriptors.set(at, { type: "", name: "" });
+    } else if (at !== undefined && line.startsWith("t")) {
+      descriptors.get(at)!.type = value;
+    } else if (at !== undefined && line.startsWith("n")) {
+      descriptors.get(at)!.name = value;
+      // The first program text is the executable; the rest are its libraries.
+      if (at === "txt" && path === null) path = value;
+    }
+  }
+  const fd = (which: string): DarwinRaw["fd0"] => {
+    const one = descriptors.get(which);
+    if (one === undefined) return null;
+    const chr = one.type === "CHR";
+    return { chr, rdev: chr && tdev !== NODEV && one.name === `/dev/${tty}` ? tdev : -1, path: one.name };
+  };
+  const command = (output.command ?? "").trim();
+  const raw: DarwinRaw = {
     pid,
-    parent: Number(fields[1]),
-    group: Number(fields[2]),
-    session: 0,
-    terminal: 0,
-    foreground: -1,
-    start: fields.slice(3).join(" "),
-    executable: "",
-    command: command === "" ? [] : command.split(/\s+/),
-    stdinTerminal: false,
-    stdoutTerminal: false,
-    cannot: { terminal: reason, executable: "the broker cannot read which program a process runs on this Mac" },
+    ppid,
+    pgid,
+    sid: leader === undefined ? 0 : Number(leader[0]),
+    tdev,
+    tpgid,
+    start: fields.slice(7).join(" "),
+    path,
+    argv: command === "" ? null : command.split(/\s+/),
+    cwd: descriptors.get("cwd")?.name || null,
+    fd0: fd("0"),
+    fd1: fd("1"),
+  };
+  const cannot =
+    output.lsof === undefined
+      ? "the broker could not read where its input and output point (lsof did not answer)"
+      : device !== null && leader === undefined
+        ? "the broker could not find its terminal's session"
+        : undefined;
+  return { raw, ...(cannot === undefined ? {} : { cannot }) };
+}
+
+/** What `ps` and `lsof` say of one process (W4-10), for a Mac with no python3 to ask. */
+async function darwinToolFacts(pid: number): Promise<ProcessFacts | undefined> {
+  const ps = await run("/bin/ps", ["-o", "pid=,ppid=,pgid=,tpgid=,tdev=,tty=,stat=,lstart=", "-p", String(pid)]);
+  if (ps === undefined || ps.trim() === "") return undefined;
+  const tty = ps.trim().split(/\s+/)[5];
+  const [command, lsof, onTerminal] = await Promise.all([
+    run("/bin/ps", ["-o", "command=", "-p", String(pid)]),
+    run("/usr/sbin/lsof", ["-w", "-a", "-p", String(pid), "-d", "cwd,txt,0,1", "-F", "ftn"], 5000),
+    tty === undefined || tty === "??" || !/^[\w.-]+$/.test(tty) ? Promise.resolve(undefined) : run("/bin/ps", ["-t", tty, "-o", "pid=,stat="]),
+  ]);
+  const read = darwinToolRaw({ ps, ...(command === undefined ? {} : { command }), ...(lsof === undefined ? {} : { lsof }), ...(onTerminal === undefined ? {} : { onTerminal }) });
+  if (read === undefined) return undefined;
+  const facts = darwinFacts(read.raw);
+  return read.cannot === undefined ? facts : { ...facts, cannot: { ...facts.cannot, terminal: read.cannot } };
+}
+
+/**
+ * The macOS table: the helper where the developer tools' python3 is, and
+ * `ps` with `lsof` where it is not (W4-10). `pythons` is where to look for
+ * one; none makes the table read with the tools alone (tests).
+ */
+export function darwinProcessTableFor(pythons: readonly string[] = DARWIN_PYTHONS): ProcessTable {
+  const helper = pythons === DARWIN_PYTHONS ? darwinHelper : new DarwinHelper(pythons);
+  return {
+    verifies: true,
+    async read(pid: number): Promise<ProcessFacts | undefined> {
+      if (!(await helper.available())) return await darwinToolFacts(pid);
+      const answer = await helper.ask(pid, false, 1);
+      const one = answer?.[0];
+      return one === undefined ? undefined : darwinFacts(one);
+    },
+    async chain(pid: number, limit: number): Promise<ProcessFacts[]> {
+      if (!(await helper.available())) {
+        const chain: ProcessFacts[] = [];
+        let at = pid;
+        const seen = new Set<number>();
+        while (at > 0 && !seen.has(at) && chain.length < limit) {
+          seen.add(at);
+          const facts = await darwinToolFacts(at);
+          if (facts === undefined) break;
+          chain.push(facts);
+          at = facts.parent;
+        }
+        return chain;
+      }
+      return ((await helper.ask(pid, true, limit)) ?? []).map(darwinFacts);
+    },
+    /*
+     * W3B-14: `lsof` that did not answer in time was taken as proof that the
+     * process does not own the socket, and the broker refused it "The process you
+     * named does not hold this connection" — fifty-three MCP cases at once in
+     * wave 3b's gate at a load of 40. Now `lsof`'s answer decides: its exit
+     * status 1 with nothing listed is "not this process's", a listed socket is
+     * its own, and one that did not answer twice — the second time with eight
+     * seconds — is "cannot tell", which an introduction takes as unverified and a
+     * verified connection's next request still refuses.
+     */
+    async ownsConnection(pid: number, clientPort: number, serverPort: number): Promise<boolean | undefined> {
+      const args = ["-nP", `-iTCP@127.0.0.1:${clientPort}`, "-a", "-p", String(pid), "-Fn"];
+      let answer = await runAnswer("/usr/sbin/lsof", args, 2_000);
+      if (answer.ended !== "exited") answer = await runAnswer("/usr/sbin/lsof", args, 8_000);
+      return ownsFromLsof(answer, serverPort);
+    },
+    async listenerOf(port: number): Promise<number | undefined> {
+      const out = await run("/usr/sbin/lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fp"]);
+      const pid = /^p(\d+)$/m.exec(out ?? "")?.[1];
+      return pid === undefined ? undefined : Number(pid);
+    },
+    // Its first mapped text file is the program, by the path the kernel holds, not what the process says of itself.
+    async executableOf(pid: number): Promise<string | undefined> {
+      const out = await run("/usr/sbin/lsof", ["-a", "-p", String(pid), "-d", "txt", "-Fn"]);
+      const path = /^n(\/.*)$/m.exec(out ?? "")?.[1];
+      return path;
+    },
   };
 }
 
-export const darwinProcessTable: ProcessTable = {
-  verifies: true,
-  async read(pid: number): Promise<ProcessFacts | undefined> {
-    if (!(await darwinHelper.available())) return await darwinPsFacts(pid);
-    const answer = await darwinHelper.ask(pid, false, 1);
-    const one = answer?.[0];
-    return one === undefined ? undefined : darwinFacts(one);
-  },
-  async chain(pid: number, limit: number): Promise<ProcessFacts[]> {
-    if (!(await darwinHelper.available())) {
-      const chain: ProcessFacts[] = [];
-      let at = pid;
-      const seen = new Set<number>();
-      while (at > 0 && !seen.has(at) && chain.length < limit) {
-        seen.add(at);
-        const facts = await darwinPsFacts(at);
-        if (facts === undefined) break;
-        chain.push(facts);
-        at = facts.parent;
-      }
-      return chain;
-    }
-    return ((await darwinHelper.ask(pid, true, limit)) ?? []).map(darwinFacts);
-  },
-  /*
-   * W3B-14: `lsof` that did not answer in time was taken as proof that the
-   * process does not own the socket, and the broker refused it "The process you
-   * named does not hold this connection" — fifty-three MCP cases at once in
-   * wave 3b's gate at a load of 40. Now `lsof`'s answer decides: its exit
-   * status 1 with nothing listed is "not this process's", a listed socket is
-   * its own, and one that did not answer twice — the second time with eight
-   * seconds — is "cannot tell", which an introduction takes as unverified and a
-   * verified connection's next request still refuses.
-   */
-  async ownsConnection(pid: number, clientPort: number, serverPort: number): Promise<boolean | undefined> {
-    const args = ["-nP", `-iTCP@127.0.0.1:${clientPort}`, "-a", "-p", String(pid), "-Fn"];
-    let answer = await runAnswer("/usr/sbin/lsof", args, 2_000);
-    if (answer.ended !== "exited") answer = await runAnswer("/usr/sbin/lsof", args, 8_000);
-    return ownsFromLsof(answer, serverPort);
-  },
-  async listenerOf(port: number): Promise<number | undefined> {
-    const out = await run("/usr/sbin/lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fp"]);
-    const pid = /^p(\d+)$/m.exec(out ?? "")?.[1];
-    return pid === undefined ? undefined : Number(pid);
-  },
-  // Its first mapped text file is the program, by the path the kernel holds, not what the process says of itself.
-  async executableOf(pid: number): Promise<string | undefined> {
-    const out = await run("/usr/sbin/lsof", ["-a", "-p", String(pid), "-d", "txt", "-Fn"]);
-    const path = /^n(\/.*)$/m.exec(out ?? "")?.[1];
-    return path;
-  },
-};
+export const darwinProcessTable: ProcessTable = darwinProcessTableFor();
 
 /** Stop the macOS helper, for a process that wants none left behind (tests). */
 export function stopProcessHelpers(): void {

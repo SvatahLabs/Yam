@@ -521,6 +521,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **On a Mac without the Command Line Tools, a person's terminal can answer
+  for them.** The broker read where a process's input and output point
+  through the developer tools' `python3`; without it, no terminal was ever a
+  person, so `yam access` and the watch could not answer requests there. It
+  now reads the same facts from `ps` and `lsof` (W4-10).
+
 - **A request asks only for what you have not already allowed.** Asked to
   let an agent use an application, you were asked again for what you had
   allowed — "see the windows of gedit" after "see everything on the screen" —
