@@ -534,6 +534,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A pattern of application names is refused when it is given.** Yam names
+  applications one at a time. A grant or a request for `Term*` was taken: as
+  an allowance it let nothing through, and denied for good from an agent's
+  request it refused every application of that permission and the screen
+  with them. Yam now refuses such a scope when a person grants it or an
+  agent asks for it, and says to name each application or use `*`. A denial
+  by a pattern already in a policy now refuses all of `app.drive` too, as it
+  does the screen and the keyboard and pointer, where it refused nothing
+  before and Terminal stayed "ask" (W4-27).
+
 - **A clipboard grant named for one application is refused when it is
   given.** The clipboard, and the shortcuts your operating system keeps for
   itself, belong to the whole computer, so their grants cover every

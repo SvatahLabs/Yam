@@ -496,6 +496,23 @@ describe("a person's denial by a pattern of names (W4-27)", () => {
     expect(guard.pointer, "the guard set refuses every window to a denial by a pattern").toEqual({});
   });
 
+  /*
+   * W4-27's rest: `app.drive` has no guard set, and its entries are matched by
+   * name alone, so a denial `Term*` refused nothing — Terminal stayed "ask" —
+   * and an agent naming it `bundle:com.apple.Terminal` would pass any glob of
+   * names. Held as the guarded four are: all of `app.drive`, said why.
+   */
+  it("refuses every application to drive under a denial by a pattern, as it refuses the screen, and says why", () => {
+    for (const target of ["Terminal", "TextEdit", "bundle:com.apple.Terminal"]) {
+      const driven = decide(AGENT, check("app.drive", target), live(on("app.drive")));
+      expect(driven, target).toMatchObject({ effect: "deny", kind: "grant" });
+      expect(said(driven), target).toMatch(/^A person refused this with a pattern of names, and Yam can keep out of reach only what it can name, so it refuses all of this: use /);
+    }
+    // A denial by name keeps to that application.
+    const byName = [grant("p_agent", "app.drive", ["*"]), grant("p_agent", "app.drive", ["Terminal"], { effect: "deny" })];
+    expect(effect(AGENT, check("app.drive", "TextEdit"), live(byName))).toBe("allow");
+  });
+
   it("keeps a denial by name to that application (W3B-09), and a pattern that allows names nothing", () => {
     const byName = [grant("p_agent", "screen.view", ["*"]), grant("p_agent", "screen.view", ["Terminal"], { effect: "deny" })];
     expect(effect(AGENT, check("screen.view", "TextEdit", { application: TEXTEDIT, display: "primary" }), live(byName))).toBe("allow");

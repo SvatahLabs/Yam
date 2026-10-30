@@ -326,6 +326,13 @@ export const wildcardEntry = (entry: string): boolean => isWildcard(entry) || en
  */
 const GUARDED = new Set<Permission>(["screen.view", "input.pointer", "input.keyboard", "window.manage"]);
 
+/**
+ * The permissions whose scope names applications one at a time: the guarded
+ * four, and `app.drive`, whose entries are matched by name alone and which
+ * has no guard set (W4-27's rest).
+ */
+const NAMED_ONE_AT_A_TIME = new Set<Permission>([...GUARDED, "app.drive"]);
+
 /** A pattern of names in an application scope: `*` with something beside it (`Term*`). */
 const namePattern = (entry: string): boolean => {
   const one = entry.trim();
@@ -343,9 +350,13 @@ const namePattern = (entry: string): boolean => {
  * decision point holds it as the guard set does: every check of that
  * permission, the screen and each application on it, is refused, and the
  * refusal says why. A pattern that allows still names nothing (§10.2).
+ * `app.drive` is held the same way: matched by name alone, a denial `Term*`
+ * refused nothing — Terminal stayed *ask* — and an agent naming it by its
+ * identity passes any pattern of its names. A pattern is now refused when it
+ * is given (`scopeNeverHolds`); this holds one already in a person's policy.
  */
 function deniedByPattern(grant: Grant, check: Check): boolean {
-  return grant.effect === "deny" && GUARDED.has(check.permission) && grant.scope.some(namePattern);
+  return grant.effect === "deny" && NAMED_ONE_AT_A_TIME.has(check.permission) && grant.scope.some(namePattern);
 }
 
 /**
@@ -361,13 +372,19 @@ const WHOLE_COMPUTER = new Set<Permission>(["input.system", "clipboard.read", "c
  * it reads (design §4, §5.1): `undefined` when it can. It is refused when it
  * is given (W4-100): a `clipboard.read` grant for `TextEdit` was taken, shown
  * as given, and never matched, so the agent it was for was refused with it in
- * force.
+ * force. A pattern of application names (`Term*`) is refused too (W4-27's
+ * rest): one that allows names nothing (§10.2), and deny-always wrote one
+ * from an agent's request, which then refused all of that permission.
  */
 export function scopeNeverHolds(permission: Permission, entry: string): string | undefined {
   const one = entry.trim();
   if (WHOLE_COMPUTER.has(permission) && one !== "*" && !one.startsWith("display:")) {
     const what = permission === "input.system" ? "The shortcuts your operating system keeps for itself are" : "The clipboard is";
     return `${what} the computer's, not one application's: ${permission} is for every application (*) or for a display (display:<id>), never for "${one}" alone.`;
+  }
+  // An application is named one at a time (W4-27's rest): what a pattern names cannot be kept out of reach by name.
+  if (NAMED_ONE_AT_A_TIME.has(permission) && namePattern(one)) {
+    return `Yam names applications one at a time, and "${one}" is a pattern of names: allowed, it would let nothing through; denied, it would refuse every application. Name each application, or use * for every one.`;
   }
   return undefined;
 }
@@ -443,7 +460,11 @@ function refusedByAPerson(check: Check): string {
 
 /** What an agent is told when a person's denial by a pattern of names refused it (W4-27). */
 function refusedByAPattern(check: Check): string {
-  const what = todaysRefusal(check).replace(/^This needs a person's permission: /, "").replace(/\.$/, "");
+  // `app.drive`'s own sentence is the launch refusal, which says how a server is configured, not what was refused.
+  const what =
+    check.permission === "app.drive"
+      ? `use ${check.target.trim()} through its accessibility interface`
+      : todaysRefusal(check).replace(/^This needs a person's permission: /, "").replace(/\.$/, "");
   return `A person refused this with a pattern of names, and Yam can keep out of reach only what it can name, so it refuses all of this: ${what}. Nothing was done, and asking again will not change it.`;
 }
 

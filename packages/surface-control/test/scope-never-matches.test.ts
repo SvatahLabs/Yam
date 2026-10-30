@@ -8,6 +8,13 @@
  * nothing else. A `clipboard.read` grant for `TextEdit` was taken when it was
  * given, shown as given, and never matched: g2's run 1 was refused with such
  * a grant in force.
+ *
+ * W4-27's rest: an application is named one at a time. A pattern of names
+ * (`Term*`) for an application-scoped permission allows nothing (§10.2), and
+ * a person's denial by one — written by deny-always from an agent's request
+ * that asked for `Term*` — refuses all of that permission, since the guard
+ * set can keep out of reach only what it can name. Both were taken when
+ * given.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -109,5 +116,36 @@ describe("a grant for the clipboard or the system's shortcuts, named for one app
     expect(kept("clipboard.read")).toEqual([["*"]]);
     expect(kept("clipboard.write")).toEqual([["display::99"]]);
     expect((await request("clipboard.read", ["*"])).status).toBe(200);
+  });
+});
+
+describe("a pattern of names for an application-scoped permission (W4-27's rest; design §4)", () => {
+  for (const permission of ["screen.view", "input.pointer", "input.keyboard", "window.manage", "app.drive"]) {
+    it(`refuses ${permission} for Term* when a person gives it, and keeps nothing`, async () => {
+      const answer = await grant(permission, ["Term*"]);
+      const body = answer.body as Failed;
+      expect(answer.status, JSON.stringify(body)).toBe(400);
+      expect(body.error?.code).toBe("INVALID_ARGUMENT");
+      expect(body.error?.message).toContain('"Term*"');
+      expect(body.error?.message).toMatch(/one at a time/);
+      expect(kept(permission)).toEqual([]);
+    });
+  }
+
+  it("refuses an agent's request that asks for a pattern, so nobody can deny it always", async () => {
+    for (const scope of [["Term*"], ["TextEdit", "bundle:com.apple.*"]]) {
+      const answer = await request("input.keyboard", scope);
+      const body = answer.body as Failed;
+      expect(answer.status, JSON.stringify(body)).toBe(400);
+      expect(body.error?.code).toBe("INVALID_ARGUMENT");
+      expect(body.error?.message).toMatch(/one at a time/);
+    }
+  });
+
+  it("takes an application by name, by identity, every one, or a display, as before", async () => {
+    for (const scope of [["TextEdit"], ["exe:/usr/bin/gedit"], ["*"], ["display::99"]]) {
+      expect((await grant("window.manage", scope)).status, scope.join(",")).toBe(200);
+    }
+    expect(kept("window.manage")).toEqual([["TextEdit"], ["exe:/usr/bin/gedit"], ["*"], ["display::99"]]);
   });
 });
