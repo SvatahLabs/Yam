@@ -553,6 +553,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
      * `yam access watch` say "paused: someone is using this computer".
      */
     onPresence: (session, presence) => views.broadcast("display.person", presenceRow(session, presence)),
+    // An agent's screenshot of an application's session looks through a display of its own, opened only to look (W4-146).
+    screen: () => options.factory("display"),
   };
   /** Every display session's person, as the status and a view's first event carry it (CA-D04). */
   const presenceNow = (whose: (entry: NonNullable<ReturnType<typeof sessions.get>>) => boolean = () => true): Array<Record<string, unknown>> =>

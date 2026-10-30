@@ -1,0 +1,496 @@
+/**
+ * An agent's screenshot of an application's session (W4-146; CC-09,
+ * design.md:180, §8 step 1, §11.4, §17 T3; W2U-70's application half).
+ *
+ * An agent granted only `app.drive` on one application opened a session on it
+ * through its accessibility interface (`ax` on macOS, `uia` on Windows) and
+ * took a screenshot: it asked for nothing, and it was the whole screen,
+ * unmasked — every other application, the sensitive set, Yam's own Access
+ * screen — through a stop, the Screen switch Off, Apps Off and Deny.
+ *
+ * Now it is looking at the screen, as a display screenshot is: it needs
+ * `screen.view` on that application, asked for once; the switches, Deny, a
+ * stop of everyone and the operating system's holder refuse it with the
+ * sentences a display screenshot gets; and the image shows that application
+ * alone — taken through a display opened only to look, masked by a guard set
+ * whose `view` is the application's own processes. Windows has no masked
+ * capture yet, so there it is refused. A person's own screenshot, and a
+ * page's, are as they were.
+ *
+ * The surfaces are fakes that record what reached them; nothing is captured.
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { holdView } from "./fixtures/hold-view.js";
+import type * as Discovery from "../src/discovery.js";
+import type { AgentSurface, DisplayGuardSet } from "@svatah/yam-surface";
+import { CAPABILITIES, type Capability } from "@svatah/yam-contract";
+import {
+  accessBroker,
+  callBroker,
+  createAdapterFactory,
+  generateToken,
+  openAccessEvents,
+  readPolicy,
+  startBroker,
+  STOPPED_MESSAGE,
+  type ProcessFacts,
+  type ProcessTable,
+  type RunningBroker,
+} from "../src/index.js";
+
+/*
+ * The adapters here are fakes, so whether this host could run the real ones
+ * does not matter: `ax` is macOS's and `uia` Windows', and the broker refuses
+ * an adapter of another platform before anything else (discovery.ts). The
+ * readiness check alone is told they are here; the rest is the broker's own.
+ */
+vi.mock("../src/discovery.js", async (importOriginal) => {
+  const real = await importOriginal<typeof Discovery>();
+  return {
+    ...real,
+    checkAdapterReadiness: (adapter: string, registered: string[]) => {
+      const { reason: _reason, ...readiness } = real.checkAdapterReadiness(adapter, registered);
+      return { ...readiness, available: registered.includes(adapter) };
+    },
+  };
+});
+
+/** The application's own process, as its session reports it (`targetProcesses`). */
+const TEXTEDIT_PID = 4242;
+
+type Called = { method: string; guard?: DisplayGuardSet; open?: Record<string, unknown> };
+const made: string[] = [];
+const called: Called[] = [];
+const note = (method: string, extra: Partial<Called> = {}): void => void called.push({ method, ...extra });
+const reached = (method: string): Called[] => called.filter((one) => one.method === method);
+const reset = (): void => {
+  made.length = 0;
+  called.length = 0;
+};
+
+/** The program the operating system holds to its permissions, as the display's helper says: Yam, unless a test says (design §13.3). */
+let holder: { program: string; isYam: boolean } | undefined = { program: "Yam", isYam: true };
+/** Why the display cannot be opened to look, when a test says so: the helper gone, or no Screen Recording. */
+let cannotOpen: string | undefined;
+
+/** An application's session: its whole-screen `screenshot` is what an agent must never get (adapter-ax `screencapture -x`). */
+function applicationSurface(adapter: string): AgentSurface {
+  return {
+    kind: "desktop",
+    capabilities: () => ({ screenshot: true }),
+    open: async () => note(`${adapter}.open`),
+    close: async () => undefined,
+    snapshot: async () => ({ ref: "s0", nodes: [], text: "", tokensEstimate: 0, hash: "h" }),
+    act: async () => note(`${adapter}.act`),
+    screenshot: async () => note(`${adapter}.screenshot`),
+    targetProcesses: async () => [TEXTEDIT_PID],
+  } as unknown as AgentSurface;
+}
+
+/** The display, opened only to look: the masked capture of the display path (adapter-display `screenshotFrame`). */
+function displaySurface(): AgentSurface {
+  let open = false;
+  return {
+    kind: "display",
+    capabilities: () => ({}),
+    open: async () => note("display.open"),
+    openDisplay: async (options: Record<string, unknown>) => {
+      note("openDisplay", { open: { id: options["id"], lookOnly: options["lookOnly"] } });
+      if (cannotOpen !== undefined) throw new Error(cannotOpen);
+      open = true;
+    },
+    displayName: () => "primary",
+    osHolder: () => (open ? holder : undefined),
+    close: async () => note("display.close"),
+    snapshot: async () => ({ ref: "s0", nodes: [], text: "", tokensEstimate: 0, hash: "h" }),
+    screenshot: async () => note("display.screenshot"),
+    screenshotFrame: async (_path: string, _request: unknown, options: { guard?: DisplayGuardSet }) => {
+      note("screenshotFrame", options.guard === undefined ? {} : { guard: options.guard });
+      return { id: "f_1", display: "primary", origin: { x: 0, y: 0 }, scale: 1, width: 1280, height: 800, takenAt: new Date().toISOString(), masked: [] };
+    },
+  } as unknown as AgentSurface;
+}
+
+/** A page: its screenshot is its own viewport (CC-12), and stays so. */
+function pageSurface(): AgentSurface {
+  return {
+    kind: "web",
+    capabilities: () => ({ screenshot: true }),
+    open: async () => note("page.open"),
+    act: async () => note("page.act"),
+    close: async () => undefined,
+    snapshot: async () => ({ ref: "s0", nodes: [], text: "", tokensEstimate: 0, hash: "h" }),
+    screenshot: async () => note("page.screenshot"),
+    screenshotFrame: async (_path: string, _request: unknown, options: { guard?: DisplayGuardSet }) => {
+      note("page.screenshotFrame", options.guard === undefined ? {} : { guard: options.guard });
+      return { id: "f_page", display: "page", origin: { x: 0, y: 0 }, scale: 1, width: 800, height: 600, takenAt: new Date().toISOString(), masked: [] };
+    },
+  } as unknown as AgentSurface;
+}
+
+function proc(pid: number, parent: number, extra: Partial<ProcessFacts> = {}): ProcessFacts {
+  return { pid, parent, start: `t${pid}`, executable: "/usr/bin/node", command: ["node"], session: 10, group: pid, terminal: 34816, foreground: pid, stdinTerminal: true, stdoutTerminal: true, ...extra };
+}
+/** The person's terminal (30), and an agent's server (100) under a host of its own (90). */
+const TREE = [
+  proc(1, 0, { session: 1, terminal: 0 }),
+  proc(10, 1, { executable: "/bin/bash" }),
+  proc(30, 10, { group: 30, foreground: 30 }),
+  proc(90, 1, { executable: "/usr/bin/an-agent-host", session: 90, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+  proc(100, 90, { session: 90, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+];
+const byPid = new Map(TREE.map((one) => [one.pid, one]));
+const table: ProcessTable = { verifies: true, read: async (pid) => byPid.get(pid), ownsConnection: async (pid) => byPid.has(pid) };
+
+let broker: RunningBroker;
+let token: string;
+let state: string;
+const clock = Date.parse("2026-10-30T10:00:00Z");
+
+let stateBefore: string | undefined;
+beforeAll(async () => {
+  state = mkdtempSync(join(tmpdir(), "yam-app-screenshot-"));
+  // Nothing here may fall back to the person's own state.
+  stateBefore = process.env["YAM_BROKER_STATE_DIR"];
+  process.env["YAM_BROKER_STATE_DIR"] = state;
+  token = generateToken();
+  broker = await startBroker({
+    token,
+    stateDir: state,
+    processTable: table,
+    now: () => clock,
+    askWaitMs: 1_000,
+    // TextEdit is a Mac's: the names a grant matches are macOS's.
+    platform: "darwin",
+    registeredAdapters: ["ax", "uia", "display", "playwright"],
+    factory: createAdapterFactory(
+      async (name: string) => {
+        made.push(name);
+        if (name === "display") return displaySurface();
+        if (name === "playwright") return pageSurface();
+        return applicationSurface(name);
+      },
+      () => ["ax", "uia", "display", "playwright"],
+    ),
+  });
+});
+afterAll(async () => {
+  await broker.close();
+  if (stateBefore === undefined) delete process.env["YAM_BROKER_STATE_DIR"];
+  else process.env["YAM_BROKER_STATE_DIR"] = stateBefore;
+  rmSync(state, { recursive: true, force: true });
+});
+
+let n = 0;
+type Address = { url: string; token: string; instance: string; hello: Record<string, unknown> };
+const agent = (extra: Record<string, unknown> = {}): Address => ({ url: broker.url, token, instance: `agent-${(n += 1)}`, hello: { kind: "agent", transport: "stdio", client: { name: "an agent" }, pid: 100, ...extra } });
+let person: Address | undefined;
+const me = (): Address => (person ??= { url: broker.url, token, instance: `person-${(n += 1)}`, hello: { kind: "person", channel: "terminal", transport: "cli", pid: 30 } });
+
+type Answer = {
+  status: string;
+  sessionId?: string;
+  result?: Record<string, unknown>;
+  error?: { code: string; message: string; next?: { kind: string; sentence?: string }; details?: { kind?: string; permissions?: string[]; accessRequest?: { id: string } } };
+};
+const call = async (who: Address, operation: string, args: Record<string, unknown>): Promise<Answer> => (await callBroker(who as never, operation as never, args)) as Answer;
+const grant = async (body: Record<string, unknown>): Promise<void> => {
+  const answer = await accessBroker(me() as never, "POST", "/access/grants", { until: "1h", ...body });
+  expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+};
+const turn = async (capability: Capability, to: "off" | "ask" | "allowed"): Promise<void> => {
+  const answer = await accessBroker(me() as never, "POST", "/access/controls/switches", { capability, state: to });
+  expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+};
+const clean = async (): Promise<void> => {
+  const listed = (await accessBroker(me() as never, "GET", "/access/grants")).body as { grants: Array<{ id: string; origin: string }> };
+  for (const one of listed.grants.filter((g) => g.origin === "policy")) await accessBroker(me() as never, "DELETE", `/access/grants/${one.id}`);
+  for (const capability of CAPABILITIES) await turn(capability, "ask");
+  for (const one of readPolicy(state).known) await accessBroker(me() as never, "DELETE", `/access/controls/known/${one.id}`);
+  for (const one of await pending()) await accessBroker(me() as never, "POST", `/access/requests/${one.id}/deny`, {});
+  holder = { program: "Yam", isYam: true };
+  cannotOpen = undefined;
+};
+const pending = async (): Promise<Array<{ id: string; preview: string[]; permission?: string; target?: string }>> =>
+  ((await accessBroker(me() as never, "GET", "/access/requests")).body as { requests: Array<{ id: string; preview: string[] }> }).requests;
+/** A person view, live while the test needs one: attended grants count only then (D6), and a request is asked of it. */
+const watching = async (): Promise<() => void> => {
+  const stop = new AbortController();
+  const response = await openAccessEvents(me() as never, stop.signal, "watch");
+  expect(response.status).toBe(200);
+  holdView(response);
+  return () => stop.abort();
+};
+
+/** An agent with `app.drive` on TextEdit, and a session on it through its accessibility interface. */
+async function onTextEdit(who: Address = agent()): Promise<{ who: Address; session: string }> {
+  await grant({ permission: "app.drive", scope: ["TextEdit"], agent: "*" });
+  const opened = await call(who, "connect", { app: "TextEdit", adapter: "ax" });
+  expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+  return { who, session: opened.sessionId! };
+}
+
+/** Nothing reached a capture: not the application's whole screen, not the display's. */
+const nothingCaptured = (): void => {
+  expect(reached("ax.screenshot")).toEqual([]);
+  expect(reached("uia.screenshot")).toEqual([]);
+  expect(reached("screenshotFrame")).toEqual([]);
+};
+
+describe("an agent's screenshot of an application's session (W4-146)", () => {
+  it("asks for screen.view on the application, and takes nothing without it", async () => {
+    await clean();
+    const done = await watching();
+    try {
+      const { who, session } = await onTextEdit();
+      reset();
+      const shot = await call(who, "screenshot", { session });
+      expect(shot.status, JSON.stringify(shot)).toBe("refused");
+      expect(shot.error?.code).toBe("PERMISSION_REQUIRED");
+      // Asked once, of the person: screen.view, on TextEdit.
+      expect(shot.error?.details?.accessRequest?.id).toMatch(/^ar_/);
+      const asked = await pending();
+      expect(asked).toHaveLength(1);
+      expect(JSON.stringify(asked[0])).toMatch(/screen\.view/);
+      expect(JSON.stringify(asked[0])).toMatch(/TextEdit/);
+      nothingCaptured();
+      expect(made).toEqual([]);
+    } finally {
+      done();
+      await clean();
+    }
+  });
+
+  it("with nobody at Yam, is refused and asks nothing", async () => {
+    await clean();
+    const { who, session } = await onTextEdit();
+    reset();
+    const shot = await call(who, "screenshot", { session });
+    expect(shot.status, JSON.stringify(shot)).toBe("refused");
+    expect(shot.error?.code).toBe("PERMISSION_REQUIRED");
+    nothingCaptured();
+    await clean();
+  });
+
+  it("with screen.view on it, shows that application alone: the display is opened only to look, masked to the application's own process", async () => {
+    await clean();
+    const done = await watching();
+    try {
+      const { who, session } = await onTextEdit();
+      await grant({ permission: "screen.view", scope: ["TextEdit"], agent: "*" });
+      reset();
+      const shot = await call(who, "screenshot", { session });
+      expect(shot.status, JSON.stringify(shot)).toBe("succeeded");
+      // Never the application adapter's whole screen.
+      expect(reached("ax.screenshot")).toEqual([]);
+      expect(made).toEqual(["display"]);
+      expect(reached("openDisplay").map((one) => one.open)).toEqual([{ id: "primary", lookOnly: true }]);
+      const frames = reached("screenshotFrame");
+      expect(frames).toHaveLength(1);
+      // What the mask reveals: TextEdit's own process, and nothing a wildcard or a name could widen.
+      expect(frames[0]!.guard!.view).toEqual({ pids: [TEXTEDIT_PID] });
+      // Yam's own and the sensitive set travel with it, as for a display screenshot.
+      expect(frames[0]!.guard!.excluded.trees?.some((one) => one.pid === process.pid)).toBe(true);
+      expect(frames[0]!.guard!.sensitive?.names).toEqual(expect.arrayContaining(["terminal"]));
+      expect(reached("display.close")).toHaveLength(1);
+      expect(shot.result?.["frame"]).toMatchObject({ id: "f_1" });
+    } finally {
+      done();
+      await clean();
+    }
+  });
+
+  it("shows that application alone even under a grant of the whole screen", async () => {
+    await clean();
+    const done = await watching();
+    try {
+      const { who, session } = await onTextEdit();
+      await grant({ permission: "screen.view", scope: ["*"], agent: "*" });
+      reset();
+      const shot = await call(who, "screenshot", { session });
+      expect(shot.status, JSON.stringify(shot)).toBe("succeeded");
+      expect(reached("screenshotFrame")[0]!.guard!.view).toEqual({ pids: [TEXTEDIT_PID] });
+      expect(reached("ax.screenshot")).toEqual([]);
+    } finally {
+      done();
+      await clean();
+    }
+  });
+
+  it("is refused during a stop of everyone, with a display screenshot's sentence", async () => {
+    await clean();
+    const done = await watching();
+    try {
+      const { who, session } = await onTextEdit();
+      await grant({ permission: "screen.view", scope: ["TextEdit"], agent: "*" });
+      await accessBroker(me() as never, "POST", "/access/stop", {});
+      reset();
+      const shot = await call(who, "screenshot", { session });
+      expect(shot.status, JSON.stringify(shot)).toBe("refused");
+      expect(shot.error?.code).toBe("ACCESS_STOPPED");
+      expect(shot.error?.message).toBe(STOPPED_MESSAGE);
+      nothingCaptured();
+      expect(made).toEqual([]);
+    } finally {
+      await accessBroker(me() as never, "POST", "/access/resume", {});
+      done();
+      await clean();
+    }
+  });
+
+  it("is refused with the Screen switch Off, whatever was granted", async () => {
+    await clean();
+    const done = await watching();
+    try {
+      const { who, session } = await onTextEdit();
+      await grant({ permission: "screen.view", scope: ["*"], agent: "*" });
+      await turn("screen", "off");
+      reset();
+      const shot = await call(who, "screenshot", { session });
+      expect(shot.status, JSON.stringify(shot)).toBe("refused");
+      expect(shot.error?.code).toBe("PERMISSION_REQUIRED");
+      expect(shot.error?.details?.kind).toBe("off");
+      expect(shot.error?.message).toMatch(/^The screen is turned off on Access/);
+      nothingCaptured();
+      expect(made).toEqual([]);
+    } finally {
+      done();
+      await clean();
+    }
+  });
+
+  it("is refused with Apps Off, as acting in the session is", async () => {
+    await clean();
+    const done = await watching();
+    try {
+      const { who, session } = await onTextEdit();
+      await grant({ permission: "screen.view", scope: ["TextEdit"], agent: "*" });
+      await turn("apps", "off");
+      reset();
+      const act = await call(who, "act", { session, action: "press", args: { key: "Enter" } });
+      const shot = await call(who, "screenshot", { session });
+      expect(shot.status, JSON.stringify(shot)).toBe("refused");
+      expect(shot.error?.details?.kind).toBe("off");
+      expect(shot.error?.message).toBe(act.error?.message);
+      nothingCaptured();
+      expect(made).toEqual([]);
+    } finally {
+      done();
+      await clean();
+    }
+  });
+
+  it("is refused once a person sets the agent to Deny", async () => {
+    await clean();
+    const paired = (await accessBroker(me() as never, "POST", "/access/agents", { name: "Claude Code" })).body as { agent: { id: string }; credential: string };
+    const done = await watching();
+    try {
+      const { who, session } = await onTextEdit(agent({ credential: paired.credential, client: { name: "Claude Code" } }));
+      await grant({ permission: "screen.view", scope: ["TextEdit"], agent: "*" });
+      const set = await accessBroker(me() as never, "POST", "/access/controls/known", { agent: paired.agent.id, effect: "deny" });
+      expect(set.status, JSON.stringify(set.body)).toBe(200);
+      reset();
+      const shot = await call(who, "screenshot", { session });
+      expect(shot.status, JSON.stringify(shot)).toBe("refused");
+      expect(shot.error?.message).toBe("A person set this agent to Deny on Access, so it may not use this computer. Nothing was done.");
+      nothingCaptured();
+      expect(made).toEqual([]);
+    } finally {
+      done();
+      await clean();
+    }
+  });
+
+  it("is refused while macOS holds another program to the screen's permissions, with the display's sentence", async () => {
+    await clean();
+    const done = await watching();
+    try {
+      const { who, session } = await onTextEdit();
+      await grant({ permission: "screen.view", scope: ["TextEdit"], agent: "*" });
+      holder = { program: "Terminal", isYam: false };
+      reset();
+      const shot = await call(who, "screenshot", { session });
+      expect(shot.status, JSON.stringify(shot)).toBe("refused");
+      expect(shot.error?.details?.kind).toBe("os");
+      expect(shot.error?.next?.sentence).toMatch(/^macOS holds Terminal to the permissions for the screen, not Yam/);
+      nothingCaptured();
+      expect(reached("display.close")).toHaveLength(1);
+    } finally {
+      done();
+      await clean();
+    }
+  });
+
+  it("is refused, never the whole screen, when the screen's windows cannot be listed", async () => {
+    await clean();
+    const done = await watching();
+    try {
+      const { who, session } = await onTextEdit();
+      await grant({ permission: "screen.view", scope: ["TextEdit"], agent: "*" });
+      cannotOpen = "The screen helper could not start.";
+      reset();
+      const shot = await call(who, "screenshot", { session });
+      expect(shot.status, JSON.stringify(shot)).toBe("refused");
+      expect(shot.error?.message).toMatch(/TextEdit/);
+      expect(shot.error?.message).toMatch(/Nothing was captured\.$/);
+      nothingCaptured();
+    } finally {
+      done();
+      await clean();
+    }
+  });
+
+  it("is refused on Windows, where no masked capture runs yet, and nothing is asked", async () => {
+    await clean();
+    const done = await watching();
+    try {
+      await grant({ permission: "app.drive", scope: ["Notepad"], agent: "*" });
+      const who = agent();
+      const opened = await call(who, "connect", { app: "Notepad", adapter: "uia" });
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      const shot = await call(who, "screenshot", { session: opened.sessionId });
+      expect(shot.status, JSON.stringify(shot)).toBe("refused");
+      expect(shot.error?.code).toBe("UNSUPPORTED_OPERATION");
+      expect(shot.error?.message).toMatch(/Windows/);
+      expect(shot.error?.message).toMatch(/Nothing was captured\.$/);
+      expect(await pending()).toEqual([]);
+      nothingCaptured();
+      expect(made).toEqual([]);
+    } finally {
+      done();
+      await clean();
+    }
+  });
+
+  it("leaves a person's own screenshot of the session, and an agent's of a page, as they were", async () => {
+    await clean();
+    const done = await watching();
+    try {
+      const mine = await call(me(), "connect", { app: "TextEdit", adapter: "ax" });
+      expect(mine.status, JSON.stringify(mine)).toBe("succeeded");
+      reset();
+      const shot = await call(me(), "screenshot", { session: mine.sessionId });
+      expect(shot.status, JSON.stringify(shot)).toBe("succeeded");
+      expect(reached("ax.screenshot")).toHaveLength(1);
+      expect(made).toEqual([]);
+
+      await grant({ permission: "web.open", scope: ["https://example.com/*"], agent: "*" });
+      const who = agent();
+      const page = await call(who, "connect", { url: "https://example.com/" });
+      expect(page.status, JSON.stringify(page)).toBe("succeeded");
+      reset();
+      const viewport = await call(who, "screenshot", { session: page.sessionId });
+      expect(viewport.status, JSON.stringify(viewport)).toBe("succeeded");
+      expect(reached("page.screenshotFrame")).toHaveLength(1);
+      expect(reached("page.screenshotFrame")[0]!.guard).toBeUndefined();
+      expect(made).toEqual([]);
+    } finally {
+      done();
+      await clean();
+    }
+  });
+});

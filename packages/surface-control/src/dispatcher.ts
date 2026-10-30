@@ -80,6 +80,12 @@ export interface DispatchContext {
     readonly onStillHeld?: (session: string, held: { readonly keys: readonly string[]; readonly buttons: readonly string[] }) => void;
     /** Who to tell whether a person's hand can be told apart, and when agent input pauses for one and resumes (CC-16; CA-D04). */
     readonly onPresence?: (session: string, presence: DisplayPresence) => void;
+    /**
+     * A display surface, not yet opened (W4-146): an agent's screenshot of an
+     * application's session opens it only to look, takes one masked frame
+     * through it, and closes it. Absent, that screenshot is refused.
+     */
+    readonly screen?: () => Promise<AgentSurface>;
   };
 }
 
@@ -1628,7 +1634,11 @@ export async function dispatchScreenshot(
     region?: [number, number, number, number];
     maxLongEdge?: number;
     maxPixels?: number;
-    /** Set by the broker for a display session: what the principal may see (design §11.4). */
+    /**
+     * Set by the broker for a display session, and for an agent's screenshot
+     * of an application's session (W4-146): what the principal may see
+     * (design §11.4).
+     */
     guard?: DisplayGuardSet;
   },
 ): Promise<Record<string, unknown>> {
@@ -1669,6 +1679,49 @@ export async function dispatchScreenshot(
       );
       store.seal(outPath);
       return successEnvelope(requestId, input.session, { path: outPath, width: frame.width, height: frame.height, frame }, Date.now() - start);
+    }
+    if (input.guard !== undefined && !takesPointsInPage(entry)) {
+      /*
+       * An agent's screenshot of an application's session (W4-146): that
+       * application alone, never the adapter's whole screen. The display is
+       * opened only to look and masked by the guard set the broker made, whose
+       * `view` is the application's own processes — a window of another
+       * application over it is masked too. Where the display cannot be opened
+       * (no masked capture here, the helper gone, no Screen Recording) it is
+       * refused, and nothing falls back to the whole screen.
+       */
+      const app = entry.label ?? (entry.targetId ?? "").replace(/^app:/, "");
+      const cannot = (why: string): Record<string, unknown> =>
+        refusedEnvelope(requestId, input.session, "UNSUPPORTED_OPERATION", `Yam could not list the windows on the screen, so it cannot show ${app} alone. ${/[.!?]$/.test(why.trim()) ? why.trim() : `${why.trim()}.`} Nothing was captured.`);
+      const make = ctx.display?.screen;
+      if (make === undefined) return cannot("This broker has no masked capture of the screen");
+      let screen: AgentSurface | undefined;
+      try {
+        screen = await make();
+        if (screen.openDisplay === undefined || screen.screenshotFrame === undefined) throw new UnsupportedError("This build cannot capture the screen masked.");
+        await screen.openDisplay({ id: "primary", stateDir: ctx.display!.stateDir, lookOnly: true });
+      } catch (err) {
+        await screen?.close().catch(() => undefined);
+        return cannot(err instanceof Error ? err.message : String(err));
+      }
+      try {
+        const notYam = osRefusal(requestId, input.session, { surface: screen }, ["screen.view"], "Nothing was captured.");
+        if (notYam !== undefined) return notYam;
+        const frame = await screen.screenshotFrame!(
+          outPath,
+          {
+            ...(input.display === undefined ? {} : { display: input.display }),
+            ...(input.region === undefined ? {} : { region: input.region }),
+            ...(input.maxLongEdge === undefined ? {} : { maxLongEdge: input.maxLongEdge }),
+            ...(input.maxPixels === undefined ? {} : { maxPixels: input.maxPixels }),
+          },
+          { guard: input.guard, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) },
+        );
+        store.seal(outPath);
+        return successEnvelope(requestId, input.session, { path: outPath, width: frame.width, height: frame.height, frame }, Date.now() - start);
+      } finally {
+        await screen.close().catch(() => undefined);
+      }
     }
     if (takesPointsInPage(entry) && entry.surface.screenshotFrame !== undefined) {
       // A page's viewport, with the frame a point inside it is given in (CC-12, CA-K09).

@@ -203,9 +203,16 @@ export class DisplaySurface implements AgentSurface {
       display = options.id === "primary" ? env["DISPLAY"] : options.id;
       if (display === undefined || display === "") throw new SessionError("There is no screen to reach here: no display is set for Yam.");
     }
+    /*
+     * Opened only to look (W4-146): one masked screenshot of an application's
+     * session, then closed. It sends nothing, so it takes no stop chord,
+     * watches no hand and registers nowhere a stop reads.
+     */
+    const look = options.lookOnly === true;
     // The registry `yam stop` reads, for the helper's own chord to stop every broker it names (W3B-69).
-    const registry = platform === "linux" ? stopRegistryDir(this.options.env ?? process.env, platform) : undefined;
-    const driver = (this.options.driver ?? (platform === "darwin" ? macDriver : x11Driver))({ ...options, display, ...(registry === undefined ? {} : { registry }) });
+    const registry = platform === "linux" && !look ? stopRegistryDir(this.options.env ?? process.env, platform) : undefined;
+    const { principals: _principals, onStillHeld: _onStillHeld, onPresence: _onPresence, ...looking } = options;
+    const driver = (this.options.driver ?? (platform === "darwin" ? macDriver : x11Driver))({ ...(look ? looking : options), display, ...(registry === undefined ? {} : { registry }) });
     try {
       // Started now, so a screen that cannot be reached is said as the session opens, not at its first call.
       await driver.monitors();
@@ -215,13 +222,14 @@ export class DisplaySurface implements AgentSurface {
        * helper notes it in its record (W3B-84 F6): it was thrown away, so a
        * chord another program held was told to nobody.
        */
-      this.chord = await driver.grabStop?.(() => undefined);
+      if (!look) this.chord = await driver.grabStop?.(() => undefined);
     } catch (error) {
       await driver.close().catch(() => undefined);
       throw new SessionError(error instanceof Error ? error.message : String(error));
     }
     this.driver = driver;
     this.display = display;
+    if (look) return;
     /*
      * A person's hand wins (CC-16; CA-D04): the helper stops a batch at their
      * first event and refuses one in the grace after the last; the surface

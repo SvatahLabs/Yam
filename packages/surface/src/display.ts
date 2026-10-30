@@ -179,6 +179,12 @@ export interface DisplayOpen {
   readonly onStillHeld?: (held: { readonly keys: readonly string[]; readonly buttons: readonly string[] }) => void;
   /** Told when whether a person's hand can be told apart is known, and when a pause for one starts and ends (CC-16; CA-D04). */
   readonly onPresence?: (presence: DisplayPresence) => void;
+  /**
+   * Opened only to look (W4-146): for one masked screenshot of an
+   * application's session, then closed. It takes no stop chord, watches no
+   * person's hand and registers nowhere a stop reads: it sends nothing.
+   */
+  readonly lookOnly?: boolean;
 }
 
 /**

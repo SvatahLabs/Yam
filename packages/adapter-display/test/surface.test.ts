@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { offeredActions } from "@svatah/yam-schema";
 import { adapterProbe, hasAdapter, unregisterAdapter, SessionError, UnsupportedError, type DisplayGuardSet } from "@svatah/yam-surface";
-import { DISPLAY_ADAPTER, DISPLAY_CAPABILITIES, HELD_IDLE_MS, NOT_ON_THIS_COMPUTER, createDisplaySurface, decodePng, displayReadiness, registerDisplayAdapter } from "../src/index.js";
+import { DISPLAY_ADAPTER, DISPLAY_CAPABILITIES, HELD_IDLE_MS, MASK_COLOUR, NOT_ON_THIS_COMPUTER, createDisplaySurface, decodePng, displayReadiness, registerDisplayAdapter } from "../src/index.js";
 import { FakeDriver, FakeScreen } from "../src/drivers/fake.js";
 
 const EDITOR = { pid: 10, start: "t10", executable: "/usr/bin/gedit", name: "gedit" };
@@ -101,6 +101,47 @@ describe("the display surface (CA-K05)", () => {
         .flatMap((line, at) => (/NOT_ON_THIS_COMPUTER|no driver for/.test(line) && /later wave|no driver for:? [^.]*macOS/.test(line) ? [`${file}:${String(at + 1)}: ${line.trim()}`] : [])),
     );
     expect(said).toEqual([]);
+  });
+});
+
+/*
+ * An agent's screenshot of an application's session (W4-146): the broker
+ * opens the display only to look — no stop chord taken, no person's hand
+ * watched — and hands it a guard set whose `view` is the application's own
+ * process. Everything else is masked, a window of another application lying
+ * over the application's own among it.
+ */
+describe("a display opened only to look (W4-146)", () => {
+  const TEXTEDIT = { pid: 4242, start: "t4242", executable: "/System/Applications/TextEdit.app/Contents/MacOS/TextEdit", name: "TextEdit" };
+  const onlyTextEdit: DisplayGuardSet = { view: { pids: [TEXTEDIT.pid] }, pointer: {}, keyboard: {}, excluded: {} };
+
+  it("takes no stop chord, watches no hand, and shows the application's own windows alone", async () => {
+    const screen = new FakeScreen();
+    screen.open({ owner: TEXTEDIT, bounds: { x: 0, y: 0, width: 800, height: 600 }, colour: [10, 200, 10], title: "Notes.rtf" });
+    // Another application's window, over TextEdit's.
+    screen.open({ owner: TERMINAL, bounds: { x: 400, y: 300, width: 400, height: 300 }, colour: [200, 10, 10], title: "secret-host: ~" });
+    const driver = new FakeDriver(screen);
+    const grabbed = vi.spyOn(driver, "grabStop");
+    // A driver that could watch a person's hand, as macOS's can: a display opened to look does not ask it to.
+    const watched = vi.fn(async () => ({ watching: true as const }));
+    Object.assign(driver, { watchPhysical: watched });
+    const surface = createDisplaySurface({ platform: "linux", env: { DISPLAY: ":99" }, driver: () => driver });
+    const state = mkdtempSync(join(tmpdir(), "yam-display-look-"));
+    dirs.push(state);
+    const told: unknown[] = [];
+    await surface.openDisplay({ id: "primary", stateDir: state, lookOnly: true, onPresence: (presence) => void told.push(presence) });
+    expect(grabbed).not.toHaveBeenCalled();
+    expect(watched).not.toHaveBeenCalled();
+    expect(told).toEqual([]);
+    const path = join(state, "app.png");
+    await surface.screenshotFrame(path, {}, { guard: onlyTextEdit });
+    const image = decodePng(readFileSync(path));
+    const pixel = (x: number, y: number): number[] => [...image.data.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 3)];
+    expect(pixel(100, 100)).toEqual([10, 200, 10]);
+    // The terminal over TextEdit, and the desktop around it, are masked.
+    expect(pixel(500, 400)).toEqual([...MASK_COLOUR.slice(0, 3)]);
+    expect(pixel(1000, 700)).toEqual([...MASK_COLOUR.slice(0, 3)]);
+    await surface.close();
   });
 });
 

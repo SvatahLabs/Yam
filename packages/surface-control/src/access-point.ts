@@ -30,6 +30,7 @@ import {
   USE_APPLICATION,
   YamIdentity,
   applicationCheck,
+  applicationView,
   batchAsks,
   batchChecks,
   batchHides,
@@ -38,6 +39,7 @@ import {
   displayTarget,
   guardFor,
   judgeApplications,
+  judgeNamedApplication,
   type BundleSettled,
   type JudgedApplication,
 } from "./display-access.js";
@@ -1054,6 +1056,31 @@ export function reachesTheDisplay(ctx: Pick<AccessPointContext, "sessions">, ope
   return false;
 }
 
+/** The desktop adapters whose session is one application on the person's screen: macOS's accessibility interface and Windows' UI Automation. */
+const APPLICATION_ADAPTERS: ReadonlySet<string> = new Set(["ax", "uia"]);
+
+/**
+ * Whether an agent's call looks at an application on the person's screen
+ * (W4-146; CC-09, design.md:180, §8 step 1, §11.4; W2U-70's application
+ * half): a screenshot of a session opened on an application through its
+ * accessibility interface. That was the whole screen, unmasked, and asked
+ * nothing — through a stop, the Screen switch Off, Apps Off and Deny. It is
+ * looking at the display as a display screenshot is, and decided so
+ * (`admitApplicationScreenshot`). A person, the service and an unattributed
+ * client keep today's (D4); AT-SPI takes no screenshot at all.
+ */
+export function looksAtAnApplication(ctx: Pick<AccessPointContext, "sessions">, connection: Connection, operation: BrokerOperation, args: Record<string, unknown>): boolean {
+  if (operation !== "screenshot" || connection.principal.kind !== "agent") return false;
+  const session = sessionOf(args);
+  const entry = session === undefined ? undefined : ctx.sessions.get(session);
+  // An `app:` target is never a display's (`targetIdFor`).
+  return entry !== undefined && APPLICATION_ADAPTERS.has(entry.adapter) && (entry.targetId ?? "").startsWith("app:");
+}
+
+/** Why an agent's screenshot of an application's session is refused on Windows (W4-146): no masked capture runs there yet. */
+export const NO_APPLICATION_SCREENSHOT_ON_WINDOWS =
+  "On Windows, Yam cannot yet limit a screenshot to one application's windows, so an agent may not take one there: it would show everything on the screen. Nothing was captured.";
+
 /** The display a call names, as the window system names it: `primary` is the broker's own. */
 export function displayIdOf(id: string): string {
   return id === "primary" ? primaryDisplay() : id;
@@ -1331,6 +1358,46 @@ async function askerView(
 }
 
 /**
+ * An agent's screenshot of an application's session, decided as looking at
+ * the display (W4-146; CC-09, design.md:180, §11.4): `screen.view` on that
+ * application — the check a batch makes of an application it would show
+ * (`askerView`) — asked for once, and refused by the Screen switch, a stop
+ * and a known program set to Deny with a display screenshot's sentences. What
+ * it shows is that application alone: the guard set's `view` is the
+ * application's own processes, whatever wider `screen.view` the agent holds,
+ * and the dispatcher takes it through a display opened only to look. Windows
+ * has no masked capture yet, so there it is refused before anything is asked.
+ */
+async function admitApplicationScreenshot(
+  ctx: AccessPointContext,
+  connection: Connection,
+  operation: BrokerOperation,
+  args: Record<string, unknown>,
+): Promise<Admission> {
+  const session = sessionOf(args)!;
+  const entry = ctx.sessions.get(session)!;
+  if (entry.adapter === "uia" || ctx.platform === "win32") {
+    return { refused: refusedEnvelope(makeRequestId(), session, "UNSUPPORTED_OPERATION", NO_APPLICATION_SCREENSHOT_ON_WINDOWS) };
+  }
+  const display = entry.surface.displayName?.() ?? "primary";
+  const app = judgeNamedApplication(entry.label ?? (entry.targetId ?? "").slice("app:".length), ctx.platform ?? process.platform);
+  const answered = await decideAsking(ctx, connection, applicationCheck("screen.view", app, display), operation, args);
+  if ("refused" in answered) return { refused: answered.refused };
+  const agent = ctx.principals.agentOf(connection);
+  const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
+  const guard = await guardOf(ctx, connection, display, once);
+  // The processes the session drives, as its adapter says; by the application's names where it cannot.
+  let pids: readonly number[] = [];
+  try {
+    pids = (await entry.surface.targetProcesses?.()) ?? [];
+  } catch {
+    pids = [];
+  }
+  const admitted = { ...args, guard: { ...guard, view: applicationView(app, pids, guard.view) } };
+  return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
+}
+
+/**
  * The display, decided (computer-control design §4, §10–§12; CA-K05): what
  * wave 3a refused here for everyone now goes through the decision point.
  *
@@ -1580,7 +1647,8 @@ export async function admit(
    * for anyone but the person on the app channel: the decision point refuses
    * `screen.view` then too, and this says so before a request is made.
    */
-  if (stop?.global === true && !onTheApp && reachesTheDisplay(ctx, operation, args) && operation !== "snapshot") {
+  const looking = looksAtAnApplication(ctx, connection, operation, args);
+  if (stop?.global === true && !onTheApp && (reachesTheDisplay(ctx, operation, args) || looking) && operation !== "snapshot") {
     return { refused: stoppedRefusal(session), ...stopAudit };
   }
 
@@ -1589,9 +1657,12 @@ export async function admit(
    * that was running, once the person turned Apps off or set this agent to
    * Deny (D12): opening one is decided, and a key pressed in it asks nothing,
    * so without this a switch turned off after the session opened would leave
-   * it driven. Looking is not acting, as for a stop.
+   * it driven. Looking is not acting, as for a stop — but an agent's
+   * screenshot of an application's session is looking at the screen through
+   * that application (W4-146), and Apps Off and Deny refuse it as they refuse
+   * acting there.
    */
-  if (principal.kind !== "person" && (operation === "act" || operation === "request") && entry !== undefined && /^(app|attach):/.test(entry.targetId ?? "")) {
+  if (principal.kind !== "person" && (operation === "act" || operation === "request" || looking) && entry !== undefined && /^(app|attach):/.test(entry.targetId ?? "")) {
     const controls = await controlsFor(ctx, connection);
     const decision = controls.switches.apps === "off"
       ? decide(principal, { permission: "app.drive", target: entry.targetId ?? "" }, { grants: [], personViewLive: false, switches: controls.switches })
@@ -1603,7 +1674,7 @@ export async function admit(
 
   let access: { request: AccessRequest; decision: "approved" } | undefined;
   let audit: BatchAudit | undefined;
-  const display = await admitDisplay(ctx, connection, operation, args);
+  const display = looking ? await admitApplicationScreenshot(ctx, connection, operation, args) : await admitDisplay(ctx, connection, operation, args);
   if (display !== undefined) {
     if ("refused" in display) return display;
     args = display.args;

@@ -276,6 +276,37 @@ export function judgeApplications(
   });
 }
 
+/**
+ * The application a session was opened on through its accessibility
+ * interface, judged by the name it was opened with (W4-146), as a batch's
+ * applications are judged by what the window system says of them: its names
+ * where the display is, and its category of the sensitive set.
+ */
+export function judgeNamedApplication(name: string, platform: NodeJS.Platform = process.platform): JudgedApplication {
+  const { application, namesFor } = applicationsOn(platform);
+  const known = application({ name });
+  return {
+    name: known.name,
+    names: [...new Set([...known.names, ...namesFor(name)])],
+    ...(known.category === undefined ? {} : { sensitive: known.category }),
+    ...(known.never === true ? { excluded: "never" as const } : {}),
+  };
+}
+
+/**
+ * What a screenshot of one application's session may show (W4-146;
+ * design.md:180, "that application alone"): its own windows — by the
+ * processes the session drives where it knows them, and by the application's
+ * names where it does not — whatever wider `screen.view` the principal holds,
+ * and never what a grant of it refuses.
+ */
+export function applicationView(app: JudgedApplication, pids: readonly number[], granted: AppMatcher): AppMatcher {
+  return {
+    ...(pids.length > 0 ? { pids: [...pids] } : { names: [...app.names] }),
+    ...(granted.except === undefined ? {} : { except: granted.except }),
+  };
+}
+
 /** One check about one application on a display (design §4). */
 export function applicationCheck(permission: Permission, app: JudgedApplication, display: string): Check {
   return {
