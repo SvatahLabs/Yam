@@ -489,6 +489,19 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   stream. Every `yam access` command and `yam stop` takes `--json` and writes
   its result, and nothing else, to standard output.
 
+### Changed
+
+- **An agent refused a target someone holds is no longer told to ask them to
+  hand it over.** A second session on a browser, application or display that
+  another agent or a person holds is refused as before (`CONTROL_BUSY`), but
+  its sentence asked the agent for something no tool can do: no tool asks
+  another agent for anything. It now says the target is theirs until they let
+  it go or a person takes it back, and to try again then:
+  `"<holder>" holds a session on this target. It is theirs until they let it go
+  or a person takes it back; try again then.` This is a deliberate change to
+  one of the launch refusals kept word for word since 0.2.0; the oracle that
+  pins them lists it as an amendment (W4-47).
+
 ### Fixed
 
 - **A request asks only for what you have not already allowed.** Asked to

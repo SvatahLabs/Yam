@@ -1319,8 +1319,12 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           (row) => row.targetId === target && row.controller !== undefined && row.controller !== holderName(),
         );
         if (held !== undefined) {
+          // No tool asks another agent for anything, so the agent is told when it can try again (W4-47).
           return text(
-            refusal("CONTROL_BUSY", `"${held.controller}" holds a session on this target; ask them to hand it over.`),
+            refusal(
+              "CONTROL_BUSY",
+              `"${held.controller}" holds a session on this target. It is theirs until they let it go or a person takes it back; try again then.`,
+            ),
           );
         }
       }

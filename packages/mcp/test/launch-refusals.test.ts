@@ -54,6 +54,7 @@ const FIXTURE = JSON.parse(
     expect: { status: string; code: string; message: string } | null;
   }>;
   templates: Record<"heldTarget" | "closeHeld", { status: string; code: string; message: string }>;
+  amended: Array<{ id: string; template: "heldTarget" | "closeHeld"; was: string; now: string; decided: string; changelog: string }>;
 };
 
 const io = { out: () => undefined, err: () => undefined };
@@ -131,6 +132,27 @@ describe("the launch-refusal fixture (design §18)", () => {
   it("was extracted from the rules at e5cd7c2, and refuses most of what it holds", () => {
     expect(FIXTURE.extractedFrom).toBe("e5cd7c2");
     expect(FIXTURE.cases.filter((one) => one.expect !== null).length).toBeGreaterThanOrEqual(15);
+  });
+
+  /*
+   * W4-47 (the owner, 2026-10-25): an amendment is the owner's, listed in the
+   * fixture with what e5cd7c2 said, told in the changelog, and the old sentence
+   * is gone from every place that gave it. Byte-identity through the three
+   * paths is the cases below.
+   */
+  it("lists each amendment with its old sentence, its changelog line, and the old sentence gone from the code", () => {
+    const changelog = readFileSync(join(ROOT, "CHANGELOG.md"), "utf8");
+    const unreleased = changelog.slice(changelog.indexOf("## [Unreleased]"), changelog.indexOf("\n## [", changelog.indexOf("## [Unreleased]") + 1));
+    expect(FIXTURE.amended.map((one) => one.id)).toContain("W4-47");
+    for (const amendment of FIXTURE.amended) {
+      expect(FIXTURE.templates[amendment.template].message, amendment.id).toBe(amendment.now);
+      expect(amendment.now, amendment.id).not.toBe(amendment.was);
+      expect(unreleased, `${amendment.id} has no line in CHANGELOG.md's Unreleased section`).toContain(`(${amendment.id})`);
+      const said = amendment.was.split("${holder}").at(-1)!.replace(/^"\s*/, "");
+      for (const file of [join(ROOT, "packages", "mcp", "src", "server.ts"), join(ROOT, "packages", "surface-control", "src", "launch-rules.ts")]) {
+        expect(readFileSync(file, "utf8"), `${file} still says ${amendment.id}'s old sentence`).not.toContain(said);
+      }
+    }
   });
 });
 
@@ -450,7 +472,7 @@ function runningIn(group: number): number[] {
 }
 
 describe.skipIf(!posix || chromium() === undefined)("a second session on a target somebody holds, through every path", () => {
-  it("is refused CONTROL_BUSY with e5cd7c2's sentence: MCP, raw, and the attributed command line", async () => {
+  it("is refused CONTROL_BUSY with the oracle's sentence (e5cd7c2's, as W4-47 amended it): MCP, raw, and the attributed command line", async () => {
     const profile = scratch();
     const browser = startBrowser(chromium()!, [
       "--headless",

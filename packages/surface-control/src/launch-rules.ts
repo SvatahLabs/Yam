@@ -134,8 +134,13 @@ export const UPLOAD_REFUSAL =
   "An agent may not put a file from this machine into a page through this server; start it " +
   "with --allow-upload to allow it.";
 
+/**
+ * A second session on a target somebody holds. Until W4-47 (the owner,
+ * 2026-10-25) it ended "ask them to hand it over", which no tool can do; the
+ * launch-refusal oracle carries the amendment, and CHANGELOG.md says so.
+ */
 export const HELD_TARGET_REFUSAL = (holder: string): string =>
-  `"${holder}" holds a session on this target; ask them to hand it over.`;
+  `"${holder}" holds a session on this target. It is theirs until they let it go or a person takes it back; try again then.`;
 
 export const CLOSE_HELD_REFUSAL = (holder: string): string => `"${holder}" holds this session, so it is theirs to close.`;
 

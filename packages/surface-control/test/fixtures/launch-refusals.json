@@ -353,12 +353,22 @@
     "heldTarget": {
       "status": "refused",
       "code": "CONTROL_BUSY",
-      "message": "\"${holder}\" holds a session on this target; ask them to hand it over."
+      "message": "\"${holder}\" holds a session on this target. It is theirs until they let it go or a person takes it back; try again then."
     },
     "closeHeld": {
       "status": "refused",
       "code": "CONTROL_BUSY",
       "message": "\"${holder}\" holds this session, so it is theirs to close."
     }
-  }
+  },
+  "amended": [
+    {
+      "id": "W4-47",
+      "template": "heldTarget",
+      "was": "\"${holder}\" holds a session on this target; ask them to hand it over.",
+      "now": "\"${holder}\" holds a session on this target. It is theirs until they let it go or a person takes it back; try again then.",
+      "decided": "the owner, 2026-10-25 (wave 5 Q11 (a))",
+      "changelog": "CHANGELOG.md, Unreleased, Changed: an agent refused a target someone holds is no longer told to ask them to hand it over (W4-47)"
+    }
+  ]
 }
