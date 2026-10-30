@@ -209,7 +209,7 @@ describe("an agent whose server has gone without a goodbye (W3B-42; design §5.1
       expect((await accessBroker(person(), "POST", "/access/confirmations", { configuration })).status).toBe(200);
       expect(await yamDrivers()).toEqual(["yam-driver (MCP)"]);
       // And what a person gave it until it disconnects.
-      expect((await accessBroker(person(), "POST", "/access/grants", { permission: "clipboard.read", scope: ["gedit"], agent: id, until: "disconnect" })).status).toBe(200);
+      expect((await accessBroker(person(), "POST", "/access/grants", { permission: "clipboard.read", scope: ["display::99"], agent: id, until: "disconnect" })).status).toBe(200);
       expect(await untilDisconnect(id), "its configuration's grants and the person's").toEqual(["clipboard.read", "input.keyboard", "input.pointer"]);
       const opened = (await callBroker(gone, "connect", { display: ":99" })) as { status: string; sessionId?: string };
       expect(opened.status, JSON.stringify(opened)).toBe("succeeded");

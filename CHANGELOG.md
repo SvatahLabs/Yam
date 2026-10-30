@@ -534,6 +534,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A clipboard grant named for one application is refused when it is
+  given.** The clipboard, and the shortcuts your operating system keeps for
+  itself, belong to the whole computer, so their grants cover every
+  application (`*`) or a display. A grant or a request for `clipboard.read`,
+  `clipboard.write` or `input.system` naming one application, such as
+  `TextEdit`, was taken and shown as given, then never matched: the agent was
+  refused with it in force (W4-100). Yam now refuses it when it is given and
+  says why.
+
 - **The approval link reaches the person while the agent's call still
   waits.** A client that supports URL-mode elicitation was shown the link to
   approve a request only when the call answered, after the 25 seconds the

@@ -414,7 +414,12 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
   it("makes the app's answers inert while a grant names Yam for anything that sees or drives it (W2-11)", async () => {
     const drivers = async (): Promise<unknown> => ((await accessBroker(person(), "GET", "/access")).body as { yamDrivers?: unknown }).yamDrivers;
     expect(await drivers()).toEqual([]);
-    for (const permission of ["app.drive", "screen.view", "input.pointer", "input.keyboard", "input.system", "clipboard.read", "clipboard.write", "window.manage"]) {
+    // The clipboard and the system's shortcuts are the computer's, granted for `*` or a display: naming Yam for one is refused (W4-100).
+    for (const permission of ["input.system", "clipboard.read", "clipboard.write"]) {
+      expect((await accessBroker(person(), "POST", "/access/grants", { permission, scope: ["Yam"], agent: "*", until: "15m" })).status, permission).toBe(400);
+      expect(await drivers(), permission).toEqual([]);
+    }
+    for (const permission of ["app.drive", "screen.view", "input.pointer", "input.keyboard", "window.manage"]) {
       const granted = await accessBroker(person(), "POST", "/access/grants", { permission, scope: ["Yam"], agent: "*", until: "15m" });
       expect(granted.status, JSON.stringify(granted.body)).toBe(200);
       expect(await drivers(), permission).toEqual(["every agent"]);

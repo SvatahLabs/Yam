@@ -348,6 +348,30 @@ function deniedByPattern(grant: Grant, check: Check): boolean {
   return grant.effect === "deny" && GUARDED.has(check.permission) && grant.scope.some(namePattern);
 }
 
+/**
+ * The permissions whose checks name a display and never an application
+ * (CA-D06, design §4): the clipboard, and the shortcuts an operating system
+ * keeps for itself, are the computer's. Their grants match `*` or a display
+ * (`display:<id>`), and nothing else.
+ */
+const WHOLE_COMPUTER = new Set<Permission>(["input.system", "clipboard.read", "clipboard.write"]);
+
+/**
+ * Why a scope entry, as a person or an agent gives it, could never be held as
+ * it reads (design §4, §5.1): `undefined` when it can. It is refused when it
+ * is given (W4-100): a `clipboard.read` grant for `TextEdit` was taken, shown
+ * as given, and never matched, so the agent it was for was refused with it in
+ * force.
+ */
+export function scopeNeverHolds(permission: Permission, entry: string): string | undefined {
+  const one = entry.trim();
+  if (WHOLE_COMPUTER.has(permission) && one !== "*" && !one.startsWith("display:")) {
+    const what = permission === "input.system" ? "The shortcuts your operating system keeps for itself are" : "The clipboard is";
+    return `${what} the computer's, not one application's: ${permission} is for every application (*) or for a display (display:<id>), never for "${one}" alone.`;
+  }
+  return undefined;
+}
+
 /** How narrow a grant is: a named target beats a pattern, a pattern beats `*`. */
 function specificity(grant: Grant): number {
   if (grant.scope.length === 0) return 0;

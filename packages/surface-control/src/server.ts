@@ -77,7 +77,7 @@ import {
   type AccessPointContext,
   type BatchAudit,
 } from "./access-point.js";
-import { heldUntilConfirmed, namesPrincipal, normalizeScope, terminalName, wildcardEntry } from "./decide.js";
+import { heldUntilConfirmed, namesPrincipal, normalizeScope, scopeNeverHolds, terminalName, wildcardEntry } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
 import { confirmedConfigurations, forgetKnown, forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
 import { allowRefusedFor, asRead, codeSigner, executableLabel, realPathOf } from "./known-programs.js";
@@ -1374,6 +1374,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       if (asks.some((one) => one.scope.length === 0 || one.scope.some((entry) => entry === undefined))) {
         return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A request cannot name an empty scope: the person would read nothing, and it would cover more than they read.")];
       }
+      // Nor one that could never be held as the person reads it (W4-100).
+      const never = asks.flatMap((one) => one.scope.map((entry) => scopeNeverHolds(one.permission, entry!))).find((why) => why !== undefined);
+      if (never !== undefined) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${never} Nothing was asked.`)];
       const made = requests.ask(
         {
           agent: agent.id,
@@ -1560,6 +1563,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A grant names a permission, what it covers, and the agent it is for.")];
       }
       const asked = parsed.data as { permission: Permission; scope: string[]; agent: string; until?: string; unattended?: { display: string; until: string } };
+      // A scope that could never be held as it reads is refused, not kept and shown as given (W4-100).
+      const never = asked.scope.map((entry) => scopeNeverHolds(asked.permission, entry)).find((why) => why !== undefined);
+      if (never !== undefined) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${never} Nothing was granted.`)];
       // Unattended for a time (design §5.3): a duration such as 2h becomes the moment it ends.
       if (asked.unattended !== undefined) {
         const ends = parseUntil(asked.unattended.until, (options.now ?? Date.now)());
