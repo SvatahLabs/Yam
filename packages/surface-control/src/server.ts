@@ -914,14 +914,26 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    *   grant names: `*` is not one (§4, §5.4);
    * - in an application session on a terminal it, or a script, opened, or a
    *   person shared with it, while it is open: `app.drive` is decided as a
-   *   session opens, not at each act (W2U-27).
+   *   session opens, not at each act (W2U-27);
+   * - with the pointer, by `input.pointer` on a terminal a grant names, while
+   *   any agent may copy into the clipboard (`clipboard.write`: a menu's
+   *   Paste puts in what was copied) or read it (`clipboard.read`, which an
+   *   X11 middle click needs: it pastes what is selected) (W4-43, the owner's
+   *   Q10 (a)). Whose clipboard grant it is does not matter: an agent is named
+   *   by its id, its configuration or every agent, and one agent may paste
+   *   what another copied. The pointer alone is not counted, as the owner
+   *   decided; a drag of text from another window it reaches is W5-10, the
+   *   owner's question.
    */
   const terminalTypistsNow = (): string[] => {
     const now = (options.now ?? Date.now)();
     const live = (grant: Grant): boolean => grant.lifetime.kind !== "until" || Date.parse(grant.lifetime.until) > now;
+    const allowed = [...readPolicy(stateDir).grants, ...requests.grants(), ...heldLaunchGrants()].filter((grant) => grant.effect === "allow" && live(grant));
+    const pastes = allowed.some((grant) => grant.permission === "clipboard.write" || grant.permission === "clipboard.read");
+    const onATerminal = (grant: Grant): boolean => grant.scope.some((entry) => !wildcardEntry(entry) && terminalName(entry));
     const types = (grant: Grant): boolean =>
-      (grant.permission === "input.keyboard" || grant.permission === "app.drive") && grant.scope.some((entry) => !wildcardEntry(entry) && terminalName(entry));
-    const typing = [...readPolicy(stateDir).grants, ...requests.grants(), ...heldLaunchGrants()].filter((grant) => grant.effect === "allow" && live(grant) && types(grant));
+      (grant.permission === "input.keyboard" || grant.permission === "app.drive" || (grant.permission === "input.pointer" && pastes)) && onATerminal(grant);
+    const typing = allowed.filter(types);
     const onTerminal = sessions.list().filter((row) => {
       const target = sessions.get(row.sessionId)?.targetId ?? "";
       return target.startsWith("app:") && terminalName(target.slice("app:".length));

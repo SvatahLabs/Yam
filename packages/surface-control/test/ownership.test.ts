@@ -1015,6 +1015,58 @@ describe("the terminal views' answers while an agent may type into a terminal (W
       byPid.delete(323);
     }
   });
+
+  /*
+   * W4-43 (the owner's Q10 (a), 2026-10-25): a paste with the pointer types
+   * into a terminal too. With the pointer on a terminal, a menu's Paste puts
+   * in what an agent copied (`clipboard.write`), and on X11 a middle click
+   * pastes what is selected (`clipboard.read`, which a middle click needs).
+   * Only keys and `app.drive` were counted, so the watch's `t` and the
+   * cockpit's keys stayed live while an agent could paste `t` into them.
+   * The pointer alone on a terminal is not counted, as the owner decided: a
+   * menu's Paste then puts in what the person copied. (A drag of text from
+   * another window is W5-10, the owner's question.)
+   */
+  it("counts the pointer on a terminal as typing into it while an agent may copy into the clipboard or read it (W4-43)", async () => {
+    clock += 61_000;
+    byPid.set(34, proc(34, 10, { group: 34, foreground: 34 }));
+    const commandLine = () => ({ url: broker.url, token, instance: `command-line-${(n += 1)}`, hello: { kind: "person" as const, channel: "terminal" as const, transport: "cli" as const, pid: 34 } });
+    byPid.set(324, proc(324, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
+    const asker = await ready(agent(324, "pastes-with-the-pointer"));
+    const typists = async (): Promise<unknown> => ((await accessBroker(commandLine(), "GET", "/access")).body as { terminalTypists?: unknown }).terminalTypists;
+    const grant = async (permission: string, scope: string[]): Promise<string> =>
+      ((await accessBroker(commandLine(), "POST", "/access/grants", { permission, scope, agent: "*", until: "15m" })).body as { grant: { id: string } }).grant.id;
+    const watch = new AbortController();
+    holdView(await openAccessEvents(person(), watch.signal, "watch"));
+    try {
+      const asked = (await accessBroker(asker, "POST", "/access/requests", { asks: [{ permission: "program.start", scope: ["uptime"] }], reason: "a paste with the pointer" })).body as { request?: { id: string } };
+      expect(asked.request, JSON.stringify(asked)).toBeDefined();
+      const waiting = asked.request!.id;
+      for (const terminal of ["gnome-terminal", "dev.warp.warp-stable"]) {
+        const pointer = await grant("input.pointer", [terminal]);
+        // The pointer alone: a menu's Paste puts in what the person copied.
+        expect(await typists(), terminal).toEqual([]);
+        for (const clipboard of ["clipboard.write", "clipboard.read"]) {
+          const copies = await grant(clipboard, ["*"]);
+          expect(await typists(), `${terminal} with ${clipboard}`).toEqual(["every agent"]);
+          expect((await accessBroker(person(), "POST", `/access/requests/${waiting}/approve`, { until: "disconnect" })).status, `${terminal} with ${clipboard}`).toBe(403);
+          expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${copies}`)).status).toBe(200);
+        }
+        expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${pointer}`)).status).toBe(200);
+      }
+      // The clipboard with the pointer on no terminal is not typing into one.
+      const editor = await grant("input.pointer", ["gedit"]);
+      const copies = await grant("clipboard.write", ["*"]);
+      expect(await typists()).toEqual([]);
+      for (const id of [editor, copies]) expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${id}`)).status).toBe(200);
+      expect((await accessBroker(person(), "POST", `/access/requests/${waiting}/deny`, {})).status).toBe(200);
+    } finally {
+      watch.abort();
+      await goodbyeBroker(asker);
+      byPid.delete(34);
+      byPid.delete(324);
+    }
+  });
 });
 
 describe("holds and leases are kept per target (PA-15)", () => {
