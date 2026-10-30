@@ -17,6 +17,7 @@ import { LINUX_NEVER_EXECUTABLES, MACOS_NEVER_NAMES } from "@svatah/yam-contract
 import { takeFrame } from "./capture.js";
 import { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverEvent, type DriverOutcome } from "./driver.js";
 import type { OracleEvent } from "./drivers/fake.js";
+import { windowAt } from "./frames.js";
 import { countColour } from "./mask.js";
 import { decodePng } from "./png.js";
 import { namesOf, type GuardSet } from "./scope.js";
@@ -46,6 +47,12 @@ export interface BenchWindowOptions {
   readonly border?: { readonly width: number; readonly colour: number };
   /** A hole in the window's shape, in display units: what is below shows through it, and is what a point there reaches. */
   readonly hole?: Box;
+  /**
+   * It takes no pointer input (an empty X SHAPE input region), and bypasses
+   * the window manager, as an on-screen display or a key-cast does: drawn
+   * over what is below, while a point on it reaches what is below (W4-35).
+   */
+  readonly clickThrough?: boolean;
   /** Managed by a window manager, which draws a frame around it; the window it answers says where (`frame`). */
   readonly decorated?: boolean;
   /** Its application fixes its size (ICCCM's WM_NORMAL_HINTS, smallest = largest = the box's): a window manager does not resize it. */
@@ -1347,6 +1354,25 @@ export const DRIVER_CASES: readonly DriverCase[] = [
       check((await bench.received(theirs)).length === 0, `the other application received ${json(await bench.received(theirs))}`);
       const control = await run(bench, [{ type: "click", at: { x: mine.box.x + 15, y: mine.box.y + 15 }, button: "left", count: 1, modifiers: [] }]);
       check(succeeded(control) && presses(await bench.received(mine)).length === 1, `a click on the shaped window's own part was ${json(control)}`);
+    },
+  },
+  {
+    id: "click-through",
+    title: "looks through another program's click-through window over the application, as the server does, so a click on a fresh frame there reaches the application; and still masks it (W4-35)",
+    async run(bench) {
+      const mine = await bench.open("in", LEFT, { colour: MINE });
+      const theirs = await bench.open("out", { x: LEFT.x + 100, y: LEFT.y + 100, width: 150, height: 80 }, { colour: THEIRS, clickThrough: true });
+      const at = centre(theirs.box);
+      // What the frame's table puts at that point is what the click is checked against, as the surface makes it (§11.3).
+      const { windows } = await frameWithTable(bench);
+      const there = windowAt(windows, at)?.owner;
+      check(there?.pid === bench.apps.in.pid, `the frame's table puts ${json(there)} at a point of the click-through window, not the application below it`);
+      const expect = { owner: { pid: there!.pid, ...(there!.start === undefined ? {} : { start: there!.start }) } };
+      await bench.clear();
+      const outcomes = await run(bench, [{ type: "click", at, button: "left", count: 1, modifiers: [], expect }]);
+      check(succeeded(outcomes) && presses(await bench.received(mine)).length === 1, `a click through it was ${json(outcomes)}, and the application below received ${json(presses(await bench.received(mine)))}`);
+      check(presses(await bench.received(theirs)).length === 0, `the click-through window received ${json(await bench.received(theirs))}`);
+      await revealsNoneOf(bench, { "the click-through window of another program": THEIRS });
     },
   },
   {

@@ -69,6 +69,12 @@ export interface FakeWindowSpec {
   /** A shaped window: the parts of its box it covers, in display units. Elsewhere in its box what is below it shows, and is reached. */
   readonly shape?: readonly Box[];
   /**
+   * Where it takes pointer input, in display units, when not everywhere it is
+   * drawn (X11's SHAPE input region): elsewhere a point passes through to what
+   * is below it. Empty: a click-through window, which takes none (W4-35).
+   */
+  readonly inputShape?: readonly Box[];
+  /**
    * What the window's accessibility says is where, in display units: the
    * element `hitTest` answers for a point inside one, the last listed on top
    * (design §15). A window with none is an unlabelled region, as a canvas is.
@@ -225,6 +231,7 @@ export class FakeScreen {
         bounds: one.id === id ? bounds : shift(one.bounds),
         ...(one.frameBounds === undefined ? {} : { frameBounds: shift(one.frameBounds) }),
         ...(one.shape === undefined ? {} : { shape: one.shape.map(shift) }),
+        ...(one.inputShape === undefined ? {} : { inputShape: one.inputShape.map(shift) }),
       };
     });
   }
@@ -277,6 +284,7 @@ export class FakeScreen {
     return this.topLevels().map((one) => {
       const box = one.frameBounds ?? this.outer(one);
       const shape = one.shape?.map((part) => meet(part, box)).filter((part): part is Box => part !== undefined);
+      const inputShape = one.inputShape?.map((part) => meet(part, box)).filter((part): part is Box => part !== undefined);
       const embedded = this.embeddedIn(one);
       return {
         id: one.id,
@@ -289,6 +297,7 @@ export class FakeScreen {
         visible: one.visible,
         ...(one.title === undefined ? {} : { title: one.title }),
         ...(shape === undefined ? {} : { shape }),
+        ...(inputShape === undefined ? {} : { inputShape }),
         ...(embedded.length === 0 ? {} : { embedded }),
         focused: this.focus === one.id,
       };
@@ -304,11 +313,12 @@ export class FakeScreen {
    * The windows a pointer event at `point` reaches, the top-level first and
    * the one it is delivered to last, as an X server finds them: the topmost
    * visible top-level whose box — its border included, and only its parts when
-   * it is shaped — holds the point, then its topmost child that does, inside
-   * it, and so on. `rules` takes one of those away, for a broken driver to
+   * it is shaped — holds the point, and whose input shape does, then its
+   * topmost child that does, inside it, and so on: a click-through window is
+   * passed by (W4-35). `rules` takes one of those away, for a broken driver to
    * judge by what it would have seen.
    */
-  chainAt(point: DisplayPoint, rules: { readonly borders?: boolean; readonly shapes?: boolean } = {}): FakeWindow[] {
+  chainAt(point: DisplayPoint, rules: { readonly borders?: boolean; readonly shapes?: boolean; readonly inputShapes?: boolean } = {}): FakeWindow[] {
     const chain: FakeWindow[] = [];
     let level = this.topLevels();
     let inside: Box | undefined;
@@ -318,7 +328,8 @@ export class FakeScreen {
           one.visible &&
           contains(one.frameBounds ?? (rules.borders === false ? one.bounds : this.outer(one)), point) &&
           (inside === undefined || contains(inside, point)) &&
-          (rules.shapes === false || one.shape === undefined || one.shape.some((part) => contains(part, point))),
+          (rules.shapes === false || one.shape === undefined || one.shape.some((part) => contains(part, point))) &&
+          (rules.inputShapes === false || one.inputShape === undefined || one.inputShape.some((part) => contains(part, point))),
       );
       if (hit === undefined) return chain;
       chain.push(hit);
@@ -1158,6 +1169,7 @@ export function fakeBench(make: (screen: FakeScreen) => FakeDriver = (screen) =>
         ...(options.inside === undefined ? {} : { parent: options.inside.id }),
         ...(options.border === undefined ? {} : { border: { width: options.border.width, colour: rgbOf(options.border.colour) } }),
         ...(options.hole === undefined ? {} : { shape: around(box, options.hole) }),
+        ...(options.clickThrough === true ? { inputShape: [], overrideRedirect: true } : {}),
       });
       return { id, box, ...(frame === undefined ? {} : { frame }) };
     },

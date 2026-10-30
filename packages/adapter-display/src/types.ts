@@ -78,6 +78,16 @@ export interface WindowInfo {
    */
   readonly shape?: readonly Box[];
   /**
+   * Where the window takes pointer input, when that is not the whole window
+   * (X11's SHAPE input region), in display units: a point elsewhere in its box
+   * passes through to what is below it, as the window system's own hit-test
+   * hands it on, and is that window's in the frame's table too (W4-35). Empty:
+   * it takes no input at all — a click-through display, a key-cast. Its pixels
+   * are still its own: masking goes by `shape`, never by this. Absent: it
+   * takes input wherever it is drawn.
+   */
+  readonly inputShape?: readonly Box[];
+  /**
    * Windows another process made inside this one — on X11 any client may make
    * a child of any window — in the order they nest, outermost first. Their
    * pixels are their own application's, revealed only when it may be and this

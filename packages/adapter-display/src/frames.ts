@@ -112,7 +112,10 @@ function contains(box: Box, point: DisplayPoint): boolean {
  * The window under a display point, from a table in stacking order (bottom
  * first): the topmost visible one whose frame, or client area, holds it — and,
  * when it is shaped, one of its parts: in a shaped window's hole the point is
- * on what is below it.
+ * on what is below it. A window that takes no input there — another
+ * program's click-through display — is looked through, as the window system
+ * hands the point on to what is below it (W4-35); it is still masked, by its
+ * shape.
  */
 export function windowAt(windows: readonly WindowInfo[], point: DisplayPoint): WindowInfo | undefined {
   for (let index = windows.length - 1; index >= 0; index -= 1) {
@@ -120,6 +123,7 @@ export function windowAt(windows: readonly WindowInfo[], point: DisplayPoint): W
     if (!one.visible) continue;
     if (!contains(one.frameBounds ?? one.bounds, point)) continue;
     if (one.shape !== undefined && !one.shape.some((part) => contains(part, point))) continue;
+    if (one.inputShape !== undefined && !one.inputShape.some((part) => contains(part, point))) continue;
     return one;
   }
   return undefined;

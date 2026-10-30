@@ -505,6 +505,14 @@ class IgnoresShapes extends FakeDriver {
   }
 }
 
+/** Reports no input shape, so a click-through window is the window at its points in the frame's table, as before W4-35. */
+class NoInputShapes extends FakeDriver {
+  override readonly name = "no input shapes";
+  protected override rows(): WindowInfo[] {
+    return super.rows().map(({ inputShape: _gone, ...row }) => row);
+  }
+}
+
 /** Reports no shape, so what shows through a shaped window's hole is masked as the window. */
 class NoShapes extends FakeDriver {
   override readonly name = "no shapes";
@@ -752,6 +760,7 @@ export const BROKEN: Readonly<Record<string, new (screen: FakeScreen) => FakeDri
   "embedded-mask": NoEmbedded,
   "shape-click": IgnoresShapes,
   "shape-mask": NoShapes,
+  "click-through": NoInputShapes,
   "keyboard-scope": KeysByPointerScope,
   "drag-start": DragStartUnchecked,
   "scroll-refused": ScrollUnchecked,

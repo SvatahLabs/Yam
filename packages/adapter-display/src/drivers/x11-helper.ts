@@ -529,6 +529,23 @@ def many_shapes(asks):
     finally:
         free_all(rects)
 
+def many_input_shapes(asks):
+    """input_shape() of each (window, ox, oy)."""
+    if XCB is None or xcbshape is None or not server_shape or not have_shape:
+        return [input_shape(window, ox, oy) for window, ox, oy in asks]
+    rects = pipelined(lambda ask: xcbshape.xcb_shape_get_rectangles(XCB, ask[0], 2), xcbshape.xcb_shape_get_rectangles_reply, asks)  # ShapeInput
+    try:
+        out = []
+        for (window, ox, oy), reply in zip(asks, rects):
+            if reply is None:
+                out.append(None)
+                continue
+            n, r = reply.contents.rectangles_len, xcbshape.xcb_shape_get_rectangles_rectangles(reply)
+            out.append([{"x": ox + r[i].x, "y": oy + r[i].y, "width": r[i].width, "height": r[i].height} for i in range(n)])
+        return out
+    finally:
+        free_all(rects)
+
 def atom(name):
     return x11.XInternAtom(dpy, name.encode(), 0)
 A_WM_STATE = atom("WM_STATE")
@@ -813,6 +830,34 @@ def bounding_shape(window, ox, oy):
         if rects:
             x11.XFree(rects)
 
+def input_shape(window, ox, oy):
+    """Where a window takes pointer input, on the screen ((ox, oy) is its inside corner there): SHAPE's input region,
+    which the server answers for any window — its whole box with its border where none was set, nothing at all for a
+    click-through display. None when it cannot be read: the window is then taken to take input wherever it is drawn,
+    as before W4-35, and is never looked through."""
+    if not server_shape or not have_shape:
+        return None
+    count, ordering = c_int(), c_int()
+    ERRORS.clear()
+    rects = xext.XShapeGetRectangles(dpy, window, 2, byref(count), byref(ordering))  # ShapeInput
+    try:
+        if ERRORS:
+            return None
+        return [{"x": ox + rects[i].x, "y": oy + rects[i].y, "width": rects[i].width, "height": rects[i].height} for i in range(count.value)]
+    finally:
+        if rects:
+            x11.XFree(rects)
+
+def input_parts(inputs, box):
+    """A row's inputShape (W4-35): the input region's parts inside the box, or None where it takes input over the whole
+    box. The server's rectangles do not overlap, so their area says whether they cover it."""
+    if inputs is None:
+        return None
+    parts = [part for part in (clip(one, box) for one in inputs) if part is not None]
+    if sum(part["width"] * part["height"] for part in parts) >= box["width"] * box["height"]:
+        return None
+    return parts
+
 def embedded_of(foreign, box, owners, asked=None):
     """The windows another client made inside a top-level, as the design's EmbeddedWindow: each box with its border,
     clipped to the top-level, and its owner. One of depth 32 may blend with what is under it."""
@@ -866,6 +911,11 @@ def row_of(top, attrs, wm, owners, with_titles=False, asked=None, walked=None, c
             row["opaque"] = False  # shaped, and its shape cannot be read: never revealed
         elif shape is not None:
             row["shape"] = [part for part in (clip(one, box) for one in shape) if part is not None]
+        # Where it takes no pointer input — another program's click-through display — the server hands a point on to what
+        # is below it, and so does the frame's table; its pixels stay masked by its shape (W4-35; design §11.3, §11.4).
+        inputs = input_parts(ask.input_shape(top, attrs.x + attrs.border_width, attrs.y + attrs.border_width), box)
+        if inputs is not None:
+            row["inputShape"] = inputs
         embedded = embedded_of(foreign, box, owners, ask)
         if embedded:
             row["embedded"] = embedded
@@ -890,7 +940,7 @@ class Asked:
     """What a table asks of the server, asked beforehand in batches (W3A-90): the walk and row_of read it from here, and
     anything not asked beforehand is asked on its own, so the table is the same either way."""
     def __init__(self):
-        self.kids, self.attrs, self.props, self.corners, self.shapes = {}, {}, {}, {}, {}
+        self.kids, self.attrs, self.props, self.corners, self.shapes, self.inputs = {}, {}, {}, {}, {}, {}
     def children(self, window):
         return self.kids[window] if window in self.kids else children(window)
     def attributes(self, window):
@@ -903,6 +953,9 @@ class Asked:
     def bounding_shape(self, window, ox, oy):
         key = (window, ox, oy)
         return self.shapes[key] if key in self.shapes else bounding_shape(window, ox, oy)
+    def input_shape(self, window, ox, oy):
+        key = (window, ox, oy)
+        return self.inputs[key] if key in self.inputs else input_shape(window, ox, oy)
     def ask_children(self, windows):
         windows = [w for w in dict.fromkeys(windows) if w not in self.kids]
         self.kids.update(zip(windows, many_children(windows)))
@@ -918,10 +971,13 @@ class Asked:
     def ask_shapes(self, asks):
         asks = [a for a in dict.fromkeys(asks) if a not in self.shapes]
         self.shapes.update(zip(asks, many_shapes(asks)))
+    def ask_input_shapes(self, asks):
+        asks = [a for a in dict.fromkeys(asks) if a not in self.inputs]
+        self.inputs.update(zip(asks, many_input_shapes(asks)))
 
 class OneByOne:
     """Each request asked on its own, when it is needed."""
-    children, attributes, absolute, bounding_shape = staticmethod(children), staticmethod(attributes), staticmethod(absolute), staticmethod(bounding_shape)
+    children, attributes, absolute, bounding_shape, input_shape = staticmethod(children), staticmethod(attributes), staticmethod(absolute), staticmethod(bounding_shape), staticmethod(input_shape)
     @staticmethod
     def prop(window, name_atom, kind=AnyPropertyType):
         return prop(window, name_atom, kind)
@@ -989,6 +1045,7 @@ def table(with_titles=False, one_by_one=False):
             asks += [(client, A_NET_NAME, A_UTF8), (client, A_WM_NAME, AnyPropertyType)]
     asked.ask_props(asks)
     asked.ask_shapes([(top, attrs.x + attrs.border_width, attrs.y + attrs.border_width) for top, attrs, _c, _f, _ca in clients if attrs.map_state == 2])
+    asked.ask_input_shapes([(top, attrs.x + attrs.border_width, attrs.y + attrs.border_width) for top, attrs, _c, _f, _ca in clients if attrs.map_state == 2])
     rows = []
     for top, attrs, client, foreign, cattrs in clients:
         beat()

@@ -534,6 +534,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A click passes through another program's click-through window on
+  Linux.** An on-screen display, a key-cast or a desktop widget that lets
+  clicks through to the window below it made that spot unusable: every
+  click there was refused as stale, and taking a new screenshot did not
+  help. Yam now looks through such a window, as the X server does, so the
+  click reaches the application below. The window itself is still hidden
+  from the agent's screenshot (W4-35).
+
 - **On a Mac without the Command Line Tools, a person's terminal can answer
   for them.** The broker read where a process's input and output point
   through the developer tools' `python3`; without it, no terminal was ever a

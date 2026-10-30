@@ -253,6 +253,8 @@ export async function x11Bench(options: X11BenchOptions): Promise<DriverBench & 
         ...(app === "spoof" ? { claims: { pid: inApp.pid, class: `oracle-${String(inApp.pid)}` } } : {}),
         ...(parent === undefined ? {} : { parent: parent.id }),
         ...(options.border === undefined ? {} : { border: options.border, overrideRedirect: true }),
+        // An on-screen display's: no input shape at all, and no window manager's frame, whose own input would take the click.
+        ...(options.clickThrough === true ? { inputShapeEmpty: true, overrideRedirect: true } : {}),
         ...(options.fixed === true ? { fixed: true } : {}),
         ...(options.hole === undefined ? {} : { shapeHole: [options.hole.x - box.x, options.hole.y - box.y, options.hole.width, options.hole.height] }),
       });

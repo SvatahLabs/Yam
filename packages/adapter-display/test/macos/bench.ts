@@ -206,6 +206,9 @@ const why = {
   grab:
     "the macOS bench has no fixture that holds the pointer or the keyboard from other programs: macOS lets a program do that (a display captured with CGDisplayCapture, an event tap that swallows the events it is sent), but the oracle does neither; so it is not shown on macOS that the driver refuses while another program holds the pointer or the keyboard, or that the program holding it receives nothing",
   pointerRoot: "macOS has no focus that follows the pointer: the keyboard goes to the active application's key window",
+  // macOS has such windows (NSWindow's ignoresMouseEvents), so the reason is the bench's, not the platform's (W4-35; W5-20).
+  clickThrough:
+    "the macOS bench has no fixture for another program's window that ignores the mouse: macOS has such windows (NSWindow's ignoresMouseEvents), but the oracle makes none; so it is not shown on macOS that a click on a fresh frame there reaches the application below, or that the window stays masked",
 };
 
 /** A bench on this Mac's session: the macOS driver and three oracles, `in`, `out` and a person. */
@@ -254,6 +257,7 @@ export async function macBench(options: MacBenchOptions = {}): Promise<
       if (app === "unattributed") throw new BenchCannot(why.unattributed);
       if (options.inside !== undefined) throw new BenchCannot(why.inside);
       if (options.decorated === true) throw new BenchCannot(why.decorated);
+      if (options.clickThrough === true) throw new BenchCannot(why.clickThrough);
       const oracle = app === "in" ? inApp : outApp;
       const colour = options.colour ?? (app === "in" ? 0x2e8b57 : app === "out" ? 0xb22222 : 0x8b008b);
       const answer = await oracle.ask<{ id: string; box: [number, number, number, number] }>({

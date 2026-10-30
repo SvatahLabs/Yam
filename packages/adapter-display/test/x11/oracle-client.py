@@ -221,6 +221,10 @@ def handle(cmd):
             parts = [p for p in parts if p[2] > 0 and p[3] > 0]
             rects = (XRectangle * len(parts))(*[XRectangle(*p) for p in parts])
             xext.XShapeCombineRectangles(dpy, window, 0, 0, 0, rects, len(parts), 0, 0)  # ShapeBounding, ShapeSet, Unsorted
+        if cmd.get("inputShapeEmpty"):
+            # No input shape at all (SHAPE's input region, set empty), as an on-screen display makes itself: drawn, and
+            # every point on it handed to what is below (W4-35).
+            xext.XShapeCombineRectangles(dpy, window, 2, 0, 0, None, 0, 0, 0)  # ShapeInput, ShapeSet, no rectangles
         if cmd.get("overrideRedirect"):
             attrs = XSetWindowAttributes()
             attrs.override_redirect = 1
