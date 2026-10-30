@@ -544,6 +544,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   or clicks", never that a person is. Where the server cannot say which
   program sent it, the screen session says so (W4-51).
 
+- **The mark that an agent is driving the screen is on the screen it
+  drives.** With more than one monitor, the mark naming the agent and the
+  stop chord was always on the main monitor, however far from where the
+  agent was clicking. It now appears on the monitor the agent's first click
+  or move lands on, and follows the agent to another one. Keys alone leave
+  it where it was (W4-69).
+
 - **A click passes through another program's click-through window on
   Linux.** An on-screen display, a key-cast or a desktop widget that lets
   clicks through to the window below it made that spot unusable: every

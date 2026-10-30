@@ -102,7 +102,7 @@ function displaySurface(): AgentSurface {
       return { id: "f_1", display, origin: { x: 0, y: 0 }, scale: 1, width: 1280, height: 800, takenAt: new Date().toISOString(), masked: [] };
     },
     // The editor on the left with the keyboard; on the right, the terminal or whatever the test put there.
-    resolveInput: async (request: { events: Array<{ type: string; at?: { x: number }; text?: string; keys?: string }> }): Promise<InputPlan> => {
+    resolveInput: async (request: { events: Array<{ type: string; at?: { x: number; y: number }; text?: string; keys?: string }> }): Promise<InputPlan> => {
       note("resolveInput");
       const applications = [EDITOR, right];
       let keyboard = 0;
@@ -110,7 +110,8 @@ function displaySurface(): AgentSurface {
         if (event.type === "click" || event.type === "move") {
           const pointer = (event.at?.x ?? 0) < 640 ? 0 : 1;
           keyboard = pointer;
-          return { index, type: event.type, pointer, needs: [] };
+          // Placed on the display, as the display surface places it (W4-69): the frame is the display at scale 1 here.
+          return { index, type: event.type, pointer, needs: [], ...(event.at === undefined ? {} : { at: event.at }) };
         }
         if (event.type === "key") return { index, type: event.type, keyboard, needs: event.keys === "super" ? (["input.system"] as const) : [], keys: event.keys! };
         return { index, type: event.type, keyboard, needs: [], text: event.text ?? "" };
@@ -375,7 +376,7 @@ describe("what a display call needs, and nothing reaches the display without it 
     const response = await openAccessEvents(me(), stop.signal, "watch");
     expect(response.status).toBe(200);
     const kinds: string[] = [];
-    const events: Array<{ kind: string; agent?: string; paired?: boolean }> = [];
+    const events: Array<{ kind: string; agent?: string; paired?: boolean; point?: unknown }> = [];
     const reader = response.body!.getReader();
     const decoder = new TextDecoder();
     let buffered = "";
@@ -388,7 +389,7 @@ describe("what a display call needs, and nothing reaches the display without it 
           const data = buffered.slice(0, end).split("\n").find((line) => line.startsWith("data: "));
           buffered = buffered.slice(end + 2);
           if (data === undefined) continue;
-          const event = JSON.parse(data.slice(6)) as { kind: string; agent?: string; paired?: boolean };
+          const event = JSON.parse(data.slice(6)) as { kind: string; agent?: string; paired?: boolean; point?: unknown };
           kinds.push(event.kind);
           events.push(event);
         }
@@ -408,6 +409,8 @@ describe("what a display call needs, and nothing reaches the display without it 
       expect(input).toEqual(["input.starting", "input.dispatched"]);
       // Whether the agent was paired travels with it: the mark on the screen says so from these (W4-21).
       for (const event of events.filter((one) => one.kind.startsWith("input."))) expect(event, event.kind).toMatchObject({ agent: expect.any(String), paired: false });
+      // Where the batch drives, placed on the display, so the app's mark is on the display being driven (W4-69).
+      for (const event of events.filter((one) => one.kind.startsWith("input."))) expect(event.point, event.kind).toEqual({ x: 100, y: 100 });
       await revokeAll();
       kinds.length = 0;
       const refused = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;

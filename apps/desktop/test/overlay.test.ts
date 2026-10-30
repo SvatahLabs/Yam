@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { wordsFindings } from "@svatah/yam-screens";
-import { compositorRuns, markBounds, markShower, OVERLAY_TITLE, overlayAgent, overlayHow, overlayPage, overlayWords, type CompositorAsk, type MarkWindow } from "../src/main/overlay.js";
+import { compositorRuns, markBounds, markDisplayFor, markShower, OVERLAY_TITLE, overlayAgent, overlayHow, overlayPage, overlayPoint, overlayWords, type CompositorAsk, type MarkWindow } from "../src/main/overlay.js";
 
 const main = readFileSync(join(import.meta.dirname, "..", "src", "main", "index.ts"), "utf8");
 const shower = readFileSync(join(import.meta.dirname, "..", "src", "main", "overlay.ts"), "utf8");
@@ -137,7 +137,7 @@ describe("the mark on the screen (CA-D05)", () => {
       expect(covers(display, pixel), `the pixel at ${String(pixel.x)},${String(pixel.y)} is on the display`).toBe(false);
       for (const platform of ["darwin", "win32"] as const) expect(markBounds(display, platform)).toEqual(display);
     }
-    expect(main).toContain("markBounds(screen.getPrimaryDisplay().bounds, process.platform, screen.getAllDisplays().map((one) => one.bounds))");
+    expect(main).toContain("markBounds(markOn, process.platform, screen.getAllDisplays().map((one) => one.bounds))");
   });
 
   /*
@@ -226,5 +226,40 @@ describe("the mark on the screen (CA-D05)", () => {
     pending.shift()!();
     await tick();
     expect(calls).toEqual(["load", "loaded", "click-through true"]);
+  });
+
+  /*
+   * The mark is on the display being driven (PA-19; W4-69): an agent driving
+   * a second display showed none there, as the mark was always the primary's.
+   * The broker's input events carry the point the batch drives, placed on the
+   * display; the mark goes to the display that holds it, and stays where it
+   * was for a batch of keys alone.
+   */
+  it("goes to the display that holds the point being driven, and stays there for keys alone (W4-69)", () => {
+    const left = { x: 0, y: 0, width: 1920, height: 1080 };
+    const right = { x: 1920, y: 0, width: 1280, height: 1024 };
+    const displays = [left, right];
+    expect(markDisplayFor({ x: 2000, y: 100 }, displays, left)).toEqual(right);
+    expect(markDisplayFor({ x: 10, y: 10 }, displays, right)).toEqual(left);
+    // Keys alone: where it was; a display that has gone: the first, the primary.
+    expect(markDisplayFor(undefined, displays, right)).toEqual(right);
+    expect(markDisplayFor(undefined, displays, { x: 5000, y: 0, width: 800, height: 600 })).toEqual(left);
+    expect(markDisplayFor(undefined, displays)).toEqual(left);
+    // Off every display (a gap between them): the nearest.
+    expect(markDisplayFor({ x: 3300, y: 500 }, displays, left)).toEqual(right);
+    expect(markDisplayFor({ x: -40, y: 500 }, displays, right)).toEqual(left);
+  });
+
+  it("reads the point an input event drives, and nothing else (W4-69)", () => {
+    expect(overlayPoint({ kind: "input.starting", by: "Claude Code", point: { x: 2000, y: 40 }, at: "2026-10-30T12:00:00.000Z" })).toEqual({ x: 2000, y: 40 });
+    expect(overlayPoint({ kind: "input.dispatched", point: { x: 1.5, y: -3 } })).toEqual({ x: 1.5, y: -3 });
+    expect(overlayPoint({ kind: "input.starting", at: "2026-10-30T12:00:00.000Z" })).toBeUndefined();
+    expect(overlayPoint({ kind: "input.starting", point: { x: "1", y: 2 } })).toBeUndefined();
+    expect(overlayPoint({ kind: "input.starting", point: { x: Number.NaN, y: 2 } })).toBeUndefined();
+    expect(overlayPoint({ kind: "access.changed", point: { x: 1, y: 2 } })).toBeUndefined();
+    // The app moves its mark there as each comes, and no longer always to the primary display.
+    expect(main).toContain("markDisplayFor(");
+    expect(main).toContain("overlayPoint(event)");
+    expect(main).not.toContain("markBounds(screen.getPrimaryDisplay().bounds");
   });
 });

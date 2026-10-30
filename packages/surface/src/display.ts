@@ -149,6 +149,13 @@ export interface InputPlan {
     readonly type: string;
     /** For a pointer event: the application under its point, by index into `applications`; `null` when nothing attributable is there. */
     readonly pointer?: number | null;
+    /**
+     * For a pointer event: where it lands, placed on the display in the
+     * window system's own units — the point the helper sends. A drag has two
+     * entries, its start and its end. The broker passes it on to the person's
+     * views, so the app's mark is on the display being driven (PA-19; W4-69).
+     */
+    readonly at?: { readonly x: number; readonly y: number };
     /** For a key event, or a pointer event's modifiers: the application with the keyboard; `null` when none Yam can name. */
     readonly keyboard?: number | null;
     /** What it needs beyond pointing and typing. */

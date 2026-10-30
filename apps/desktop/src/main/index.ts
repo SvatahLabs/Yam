@@ -37,7 +37,7 @@ import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection }
 import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
 import { linkInArguments, oneCopy, requestOfLink } from "./links.js";
-import { compositorRuns, markBounds, markShower, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, overlayHow, overlayWords, type OverlayHow } from "./overlay.js";
+import { compositorRuns, markBounds, markDisplayFor, markShower, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, overlayHow, overlayPoint, overlayWords, type OverlayHow } from "./overlay.js";
 import {
   STOP_CHORD,
   callService,
@@ -391,18 +391,43 @@ const markHere = async (): Promise<OverlayHow> => {
   markKnown = overlayHow(process.platform, process.platform === "linux" ? await compositorRuns() : false);
   return markKnown;
 };
-function markScreen(agent: string): void {
+function markScreen(agent: string, point: { x: number; y: number } | undefined): void {
   const up = overlay !== undefined && !overlay.isDestroyed() && overlay.isVisible();
   const how = up ? Promise.resolve<OverlayHow>({ shown: true }) : markHere();
   void how.then((one) => {
-    if (one.shown) drawMark(agent);
+    if (one.shown) drawMark(agent, point);
   });
 }
-function drawMark(agent: string): void {
+/*
+ * The display the mark is on (PA-19; W4-69): the one the agent drives, by the
+ * point the broker said, in the window system's units — DIPs on macOS, and on
+ * Linux and Windows asked of Electron where it can say. A batch of keys alone
+ * leaves it where it is.
+ */
+let markOn: Electron.Rectangle | undefined;
+function markDisplay(point: { x: number; y: number } | undefined): Electron.Rectangle {
+  let dip = point;
+  if (point !== undefined && process.platform !== "darwin") {
+    try {
+      dip = screen.screenToDipPoint(point);
+    } catch {
+      dip = point;
+    }
+  }
+  const primary = screen.getPrimaryDisplay().bounds;
+  const displays = [primary, ...screen.getAllDisplays().map((one) => one.bounds).filter((one) => one.x !== primary.x || one.y !== primary.y)];
+  return markDisplayFor(dip, displays, markOn) ?? primary;
+}
+function drawMark(agent: string, point: { x: number; y: number } | undefined): void {
   const words = overlayWords(agent);
+  const before = markOn;
+  markOn = markDisplay(point);
+  if (overlay !== undefined && !overlay.isDestroyed() && before !== undefined && (before.x !== markOn.x || before.y !== markOn.y || before.width !== markOn.width || before.height !== markOn.height)) {
+    overlay.setBounds(markBounds(markOn, process.platform, screen.getAllDisplays().map((one) => one.bounds)));
+  }
   if (overlay === undefined || overlay.isDestroyed()) {
     overlay = new BrowserWindow({
-      ...markBounds(screen.getPrimaryDisplay().bounds, process.platform, screen.getAllDisplays().map((one) => one.bounds)),
+      ...markBounds(markOn, process.platform, screen.getAllDisplays().map((one) => one.bounds)),
       title: OVERLAY_TITLE,
       transparent: true,
       frame: false,
@@ -456,7 +481,7 @@ function startAccess(): void {
     (event) => {
       if (event.kind.startsWith("access.") || event.kind.startsWith("agent.")) void refreshTray();
       const driving = overlayAgent(event);
-      if (driving !== undefined) markScreen(driving);
+      if (driving !== undefined) markScreen(driving, overlayPoint(event));
       if (event.kind === "access.stopped") overlay?.hide();
       // A request, when no Yam window has focus (design §7.1): the person may be anywhere.
       const said = notificationFor(event);

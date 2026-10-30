@@ -316,7 +316,8 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
       case "scroll": {
         const pointer = await at(driven.at);
         const modifiers = "modifiers" in driven && driven.modifiers.length > 0;
-        planned.push({ ...base, pointer, ...(modifiers ? { keyboard } : {}) });
+        // Where it lands on the display, for the mark on the display being driven (PA-19; W4-69).
+        planned.push({ ...base, pointer, ...(modifiers ? { keyboard } : {}), ...(driven.at === undefined ? {} : { at: driven.at }) });
         // A click gives the window it lands on the keyboard, with a window manager; without one the keyboard follows the pointer.
         if (driven.type !== "move" && driven.type !== "scroll") keyboard = pointer;
         break;
@@ -324,9 +325,9 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
       case "drag": {
         const from = await at(driven.from);
         const to = await at(driven.to);
-        planned.push({ ...base, pointer: from, ...(driven.modifiers.length > 0 ? { keyboard } : {}) });
+        planned.push({ ...base, pointer: from, ...(driven.modifiers.length > 0 ? { keyboard } : {}), at: driven.from });
         // Both ends are checked (§12.1): the end as an event of its own, so the request names what it drops onto.
-        planned.push({ ...base, pointer: to });
+        planned.push({ ...base, pointer: to, at: driven.to });
         keyboard = to;
         break;
       }

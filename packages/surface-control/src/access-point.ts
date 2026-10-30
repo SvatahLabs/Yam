@@ -596,7 +596,13 @@ export interface BatchAudit {
 
 export type Admission =
   | { readonly refused: Record<string, unknown>; readonly audit?: BatchAudit }
-  | { readonly args: Record<string, unknown>; readonly access?: { readonly request: AccessRequest; readonly decision: "approved" }; readonly audit?: BatchAudit };
+  | {
+      readonly args: Record<string, unknown>;
+      readonly access?: { readonly request: AccessRequest; readonly decision: "approved" };
+      readonly audit?: BatchAudit;
+      /** An input batch's pointer events, placed on the display, in order: what the person's views are told it drives (PA-19; W4-69). */
+      readonly points?: ReadonlyArray<{ readonly index: number; readonly at: { readonly x: number; readonly y: number } }>;
+    };
 
 /** A refusal by a stop, as a batch's entry holds it: no permission was decided, the stop decided it (W3B-38). */
 const STOPPED_DECISION: Readonly<Record<string, unknown>> = { effect: "deny", source: "stop", code: "ACCESS_STOPPED", kind: "stopped" };
@@ -1657,7 +1663,10 @@ async function admitDisplay(
    */
   const person = connection.principal.kind === "person" && connection.principal.channel === "app";
   const admitted = { ...args, ...(plan.frame === undefined ? {} : { frame: plan.frame }), guard, ...(person ? { person: true } : {}) };
-  return decided.access === undefined ? { args: admitted, audit } : { args: admitted, access: decided.access, audit };
+  // Where its pointer events land on the display, for the mark on the display being driven (PA-19; W4-69).
+  const points = plan.events.flatMap((one) => (one.at === undefined ? [] : [{ index: one.index, at: { x: one.at.x, y: one.at.y } }]));
+  const placed = points.length === 0 ? {} : { points };
+  return decided.access === undefined ? { args: admitted, audit, ...placed } : { args: admitted, access: decided.access, audit, ...placed };
 }
 
 /** Whether an operation may go ahead, and with what arguments (design §1, §4, §18). */
@@ -1769,12 +1778,14 @@ export async function admit(
 
   let access: { request: AccessRequest; decision: "approved" } | undefined;
   let audit: BatchAudit | undefined;
+  let points: ReadonlyArray<{ readonly index: number; readonly at: { readonly x: number; readonly y: number } }> | undefined;
   const display = looking ? await admitApplicationScreenshot(ctx, connection, operation, args) : await admitDisplay(ctx, connection, operation, args);
   if (display !== undefined) {
     if ("refused" in display) return display;
     args = display.args;
     access = display.access;
     audit = display.audit;
+    points = display.points; // where an input batch lands on the display, for the mark (PA-19; W4-69)
   }
   /*
    * What a flag allows and nobody has confirmed is decided last (D10): where
@@ -1795,7 +1806,7 @@ export async function admit(
     if ("refused" in answered) return { refused: answered.refused };
     access = answered.access ?? access;
   }
-  const kept = audit === undefined ? {} : { audit };
+  const kept = { ...(audit === undefined ? {} : { audit }), ...(points === undefined ? {} : { points }) };
   if (principal.kind !== "agent") return { args, ...kept };
   const admitted = await admitAgent(ctx, connection, operation, args, session);
   return { ...("refused" in admitted || access === undefined ? admitted : { ...admitted, access }), ...kept };

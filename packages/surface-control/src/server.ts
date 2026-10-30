@@ -2247,13 +2247,16 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
          * Input about to be sent (CA-D05): the mark on the screen is up before
          * the first event lands, not after the batch, which may take seconds.
          * Only the mark is drawn from it; the chip's "controlling" is what was
-         * dispatched (below).
+         * dispatched (below). With the point its first pointer event drives,
+         * placed on the display, so the mark is on that display (PA-19; W4-69).
          */
+        const points = admitted.points ?? [];
         if (operation === "input") {
           views.broadcast("input.starting", {
             session: String(args["session"]),
             by: connection.principal.label,
             ...ownedBy,
+            ...(points[0] === undefined ? {} : { point: points[0].at }),
             at: new Date((options.now ?? Date.now)()).toISOString(),
           });
         }
@@ -2306,12 +2309,16 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
          * with the applications it reached — those its grants covered.
          */
         if (operation === "input") {
-          const outcomes = ((answer as { result?: { outcomes?: Array<{ status: string; application?: string }> } } | null)?.result?.outcomes ?? []);
+          const outcomes = ((answer as { result?: { outcomes?: Array<{ index?: number; status: string; application?: string }> } } | null)?.result?.outcomes ?? []);
           if (outcomes.some((one) => one.status === "succeeded")) {
+            // The last point a succeeded pointer event drove (a drag's end): the mark follows the agent there (W4-69).
+            const ran = new Set(outcomes.filter((one) => one.status === "succeeded").map((one) => one.index));
+            const last = points.filter((one) => ran.has(one.index)).at(-1);
             lastInput = {
               session: String(args["session"]),
               by: connection.principal.label,
               ...ownedBy,
+              ...(last === undefined ? {} : { point: last.at }),
               applications: [...new Set(outcomes.filter((one) => one.status === "succeeded" && one.application !== undefined).map((one) => one.application!))],
               at: new Date((options.now ?? Date.now)()).toISOString(),
             };

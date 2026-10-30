@@ -95,6 +95,37 @@ export function overlayAgent(event: { readonly kind: string; readonly [key: stri
   return event["agent"] !== undefined && event["paired"] !== true ? `${shown} (not paired)` : shown;
 }
 
+/**
+ * The point an input event from the broker drives, placed on the display
+ * (PA-19; W4-69): the first pointer event's as a batch starts, the last one
+ * that ran once it has. Undefined for a batch of keys alone, and for anything
+ * that is not two finite numbers.
+ */
+export function overlayPoint(event: { readonly kind: string; readonly [key: string]: unknown }): { x: number; y: number } | undefined {
+  if (event.kind !== "input.starting" && event.kind !== "input.dispatched") return undefined;
+  const point = event["point"] as { x?: unknown; y?: unknown } | undefined;
+  if (point === null || typeof point !== "object") return undefined;
+  const { x, y } = point;
+  return typeof x === "number" && typeof y === "number" && Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
+}
+
+/**
+ * The display the mark goes on (PA-19; W4-69): the one that holds the point
+ * being driven, or the nearest where it is on none; for keys alone, the one
+ * it is on now, while that display is still there; else the first, which the
+ * caller makes the primary.
+ */
+export function markDisplayFor(point: { readonly x: number; readonly y: number } | undefined, displays: readonly MarkBounds[], last?: MarkBounds): MarkBounds | undefined {
+  const same = (a: MarkBounds, b: MarkBounds): boolean => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+  if (point === undefined) return (last === undefined ? undefined : displays.find((one) => same(one, last))) ?? displays[0];
+  const away = (one: MarkBounds): number => {
+    const dx = point.x < one.x ? one.x - point.x : point.x >= one.x + one.width ? point.x - (one.x + one.width - 1) : 0;
+    const dy = point.y < one.y ? one.y - point.y : point.y >= one.y + one.height ? point.y - (one.y + one.height - 1) : 0;
+    return dx * dx + dy * dy;
+  };
+  return [...displays].sort((a, b) => away(a) - away(b))[0];
+}
+
 /** What the mark says. */
 export function overlayWords(agent: string): string {
   return `${agent} ${agent === "You" ? "are" : "is"} using this screen. ${STOP_CHORD_SHOWN} stops it.`;
