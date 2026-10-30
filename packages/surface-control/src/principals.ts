@@ -200,7 +200,10 @@ export function configurationOf(input: {
 }
 
 /** Why a connection is the agent it is, said the way `yam access` repeats it. */
-type Why = "launched" | "host" | "job" | "session" | "unconfirmed";
+type Why = "launched" | "host" | "job" | "session" | "unconfirmed" | "shared";
+
+/** Where a chain was placed: the agent, why, and — for a host that runs several — the agents it could not tell apart (W4-101). */
+type Placed = { record: AgentRecord; why: Why; among?: readonly AgentRecord[] };
 
 export class Principals {
   private readonly byToken = new Map<string, Connection>();
@@ -672,12 +675,20 @@ export class Principals {
     /* Anything else: attributed to an agent, proven a person, or neither. */
     const attributed = await this.attributed(chain);
     if (attributed !== undefined) {
-      const { record: agent, why } = attributed;
+      const { record: agent, why, among } = attributed;
+      if (among !== undefined) {
+        const names = among.map((one) => one.holder);
+        const listed = names.length === 2 ? `${names[0]!} and ${names[1]!}` : `${names.slice(0, -1).join(", ")} and ${names.at(-1)!}`;
+        this.cannotTell.set(
+          agent.principal.id,
+          `Yam cannot tell which agent this came from: the program that started it runs ${String(names.length)} agents (${listed}), so it acts for none of them, with none of their own grants, sessions or holds.`,
+        );
+      }
       const principal: Principal = {
         ...base,
         kind: "agent",
         label: agent.principal.label,
-        attributedFrom: this.reason(why, agent),
+        attributedFrom: this.reason(why, agent, among),
         actingFor: agent.principal.id,
         ...(agent.principal.configuration === undefined ? {} : { configuration: agent.principal.configuration }),
         // A paired agent's shell is that agent, and its grants are its own (PA-16).
@@ -783,7 +794,7 @@ export class Principals {
     return (await this.attributed(chain))?.record;
   }
 
-  private async attributed(chain: readonly ProcessFacts[]): Promise<{ record: AgentRecord; why: Why } | undefined> {
+  private async attributed(chain: readonly ProcessFacts[]): Promise<Placed | undefined> {
     if (chain.length === 0) return undefined;
     // A program just started for an agent is recorded before anything is decided about it (W1A-03).
     while (this.pending.size > 0) await Promise.all([...this.pending]);
@@ -808,9 +819,10 @@ export class Principals {
   }
 
   /** Rules 2–4, from the processes alone. */
-  private async byProcesses(chain: readonly ProcessFacts[]): Promise<{ record: AgentRecord; why: Why } | undefined> {
+  private async byProcesses(chain: readonly ProcessFacts[]): Promise<Placed | undefined> {
     const self = chain[0]!;
     const near = await this.upTheChain(chain);
+    if (near?.among !== undefined) return near;
     if (near !== undefined) return { record: this.remember(near.record, chain), why: near.why };
     /*
      * 3, continued. The job the person's shell made for a live host: a process
@@ -819,12 +831,17 @@ export class Principals {
      * leads — never a group it merely shares with whoever started it.
      */
     if (self.group > 0) {
+      const leads: AgentRecord[] = [];
       for (const record of this.agents.values()) {
         if (this.sameProcess(record, self) || record.host?.pid !== self.group) continue;
         if (!(await this.live(record))) continue;
         const host = await this.table.read(record.host.pid);
-        if (host?.start === record.host.start) return { record, why: "job" };
+        if (host?.start === record.host.start) leads.push(record);
       }
+      // A host that runs several agents leads one job for all of them: its job is none of theirs alone (W4-101).
+      const several = this.servers(leads);
+      if (several.length > 1) return this.sharedHost(several);
+      if (leads[0] !== undefined) return { record: leads[0], why: "job" };
     }
     /*
      * 4. Its POSIX session: the agent's when the session's leader is the agent's
@@ -845,6 +862,7 @@ export class Principals {
       const leaderChain = await ancestry(this.table, session);
       if (leaderChain[0]?.session === session) {
         const byLeader = await this.upTheChain(leaderChain, 0);
+        if (byLeader?.among !== undefined) return byLeader;
         if (byLeader !== undefined && !this.sameProcess(byLeader.record, self)) return { record: byLeader.record, why: "session" };
       }
     }
@@ -860,10 +878,17 @@ export class Principals {
    * 2. A program the broker launched for it, and 3. the host of a live agent —
    * the host's own shell tool — anywhere up the chain. The nearest wins: a
    * host inside another host's tree is the agent its own server says it is.
+   *
+   * A host that runs several live agents — an IDE that started two Yam MCP
+   * servers — lends its subtree to none of them (W4-101): which one its shell
+   * tool acts for, the processes cannot say. It was the first the broker met
+   * and found live, so one program's consecutive calls went to different
+   * agents. It is an agent Yam cannot confirm instead, one for that host.
    */
-  private async upTheChain(chain: readonly ProcessFacts[], hostFrom = 1): Promise<{ record: AgentRecord; why: Why; at: number } | undefined> {
+  private async upTheChain(chain: readonly ProcessFacts[], hostFrom = 1): Promise<(Placed & { at: number }) | undefined> {
     const self = chain[0]!;
     let nearest: { record: AgentRecord; why: Why; at: number } | undefined;
+    let tied: AgentRecord[] = [];
     for (const record of this.agents.values()) {
       if (this.sameProcess(record, self)) continue;
       let at = chain.findIndex((facts) => record.launched.has(identity(facts)));
@@ -873,9 +898,42 @@ export class Principals {
         at = chain.findIndex((facts, index) => index >= hostFrom && facts.pid === host.pid && facts.start === host.start);
         why = "host";
       }
-      if (at >= 0 && (nearest === undefined || at < nearest.at)) nearest = { record, why, at };
+      if (at < 0) continue;
+      if (nearest === undefined || at < nearest.at) {
+        nearest = { record, why, at };
+        tied = [record];
+      } else if (at === nearest.at && why === "host" && nearest.why === "host") tied.push(record);
     }
+    const several = this.servers(tied);
+    if (nearest !== undefined && several.length > 1) return { ...this.sharedHost(several), at: nearest.at };
     return nearest;
+  }
+
+  /** Agents of distinct MCP servers: one server's second identity (an HTTP server's next session) is no other agent. */
+  private servers(records: readonly AgentRecord[]): AgentRecord[] {
+    const out: AgentRecord[] = [];
+    for (const record of records) {
+      if (!out.some((one) => one.server !== undefined && record.server !== undefined && one.server.pid === record.server.pid && one.server.start === record.server.start)) out.push(record);
+    }
+    return out;
+  }
+
+  /**
+   * The agent Yam cannot confirm that a host running several agents' process
+   * is (W4-101): one identity for that host, so a program's consecutive calls
+   * are one agent's — its sessions its own — holding none of theirs.
+   */
+  private sharedHost(among: readonly AgentRecord[]): Placed {
+    const host = among[0]!.host!;
+    return { record: this.unconfirmedAgent(`host:${String(host.pid)}:${host.start}`), why: "shared", among };
+  }
+
+  /** What a refusal of a call from a host's process that Yam could not place under one of its agents adds (W4-101), by agent id. */
+  private readonly cannotTell = new Map<string, string>();
+
+  /** The sentence a refusal of this connection's call adds, when Yam could not tell which of a host's agents it came from (W4-101). */
+  sharedHostSaid(connection: Connection): string | undefined {
+    return connection.principal.kind === "agent" ? this.cannotTell.get(connection.principal.actingFor ?? connection.principal.id) : undefined;
   }
 
   /**
@@ -922,8 +980,10 @@ export class Principals {
     };
   }
 
-  private reason(why: Why, agent: AgentRecord): string {
+  private reason(why: Why, agent: AgentRecord, among: readonly AgentRecord[] = []): string {
     switch (why) {
+      case "shared":
+        return `a process of a host that runs several agents (${among.map((one) => one.holder).join(", ")}), which Yam cannot tell apart`;
       case "launched":
         return "a program Yam launched for the agent";
       case "host":

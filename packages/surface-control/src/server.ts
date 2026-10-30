@@ -2239,6 +2239,17 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           if (!response.headersSent) response.writeHead(200, { "content-type": HELD_STREAM });
           response.write(`${JSON.stringify({ held: { request: waiting } })}\n`);
         };
+        /*
+         * A refusal of a call Yam could not place under one of a host's
+         * agents says so (W4-101): nothing else in it tells the caller why
+         * its agent's grants and sessions did not apply.
+         */
+        const cannotTell = principals.sharedHostSaid(connection);
+        const told = (envelope: unknown): unknown => {
+          const refused = envelope as { status?: unknown; error?: { message?: unknown } };
+          if (cannotTell === undefined || refused.status !== "refused" || typeof refused.error?.message !== "string") return envelope;
+          return { ...refused, error: { ...refused.error, message: `${refused.error.message} ${cannotTell}` } };
+        };
         const admitted = await whileHeld.run(held, () => admit(access, connection, operation as BrokerOperation, body.args ?? {}));
         const approved = "args" in admitted ? admitted.access : undefined;
         if (call.signal.aborted && !("refused" in admitted)) {
@@ -2248,20 +2259,20 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         }
         if ("refused" in admitted) {
           recordOperation(connection, operation as string, body.args ?? {}, admitted.refused, admitted.audit);
-          send(200, admitted.refused);
+          send(200, told(admitted.refused));
           return;
         }
         const gated = gate(connection, operation as BrokerOperation, admitted.args);
         if ("refused" in gated) {
           recordOperation(connection, operation as string, body.args ?? {}, gated.refused, admitted.audit);
-          send(200, gated.refused);
+          send(200, told(gated.refused));
           return;
         }
         // Sessions belong to whoever opened them (PA-15): after today's rules, so their refusals stay byte for byte.
         const notYours = await sessionUse(access, connection, operation as BrokerOperation, gated.args);
         if (notYours !== undefined) {
           recordOperation(connection, operation as string, body.args ?? {}, notYours, admitted.audit);
-          send(200, notYours);
+          send(200, told(notYours));
           return;
         }
         const args: Record<string, unknown> = { ...gated.args };
@@ -2395,7 +2406,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
             views.broadcast("input.dispatched", lastInput);
           }
         }
-        send(200, answer);
+        send(200, told(answer));
       } catch (error) {
         /*
          * The envelope even here, and an honest code. A body that would not

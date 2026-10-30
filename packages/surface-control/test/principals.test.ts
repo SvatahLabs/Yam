@@ -474,6 +474,71 @@ describe("an agent is attributed wherever it reaches (design §3.4)", () => {
   });
 });
 
+/*
+ * W4-101 (the wave 4 verification, g4b attempt 5): one host running two live
+ * agents — an IDE that starts two Yam MCP servers — lent its subtree to
+ * whichever the broker met first and found live, so one program's
+ * consecutive command-line calls were attributed to different agents, and 51
+ * of 100 were refused "This session was opened by someone else". Rule 3 now
+ * places a process under such a host under neither: an agent Yam cannot
+ * confirm, one identity for that host, which holds none of their grants,
+ * sessions or holds (design §3.4).
+ */
+describe("a host that runs several live agents (W4-101; design §3.4)", () => {
+  /** The desk's host (90) with a second server of its own (110). */
+  const TWO = [...DESK, proc(110, 90, { command: ["node", "/opt/yam-mcp/bin.js"], terminal: 0, stdinTerminal: false, stdoutTerminal: false })];
+
+  it("places its shell tool under neither, one and the same unconfirmed agent every time, and says why", async () => {
+    const tree = [...TWO, proc(400, 90, { executable: "/bin/bash" }), proc(401, 400, { group: 401, foreground: 401 })];
+    const principals = new Principals({ table: table(tree), brokerPid: 7 });
+    const one = await agent(principals, "first", 100);
+    const two = await agent(principals, "second", 110);
+    const seen = new Set<string>();
+    for (let call = 0; call < 10; call += 1) {
+      const tool = await whoIs(principals, 401);
+      expect(tool.principal.kind).toBe("agent");
+      seen.add(tool.principal.actingFor ?? "");
+      expect(tool.principal.actingFor).not.toBe(one.principal.id);
+      expect(tool.principal.actingFor).not.toBe(two.principal.id);
+      expect(tool.principal.label).toBe("an agent Yam cannot confirm");
+      expect(tool.principal.attributedFrom).toContain(one.holder);
+      expect(tool.principal.attributedFrom).toContain(two.holder);
+    }
+    expect([...seen], "one identity for that host's subtree").toHaveLength(1);
+    expect([...seen][0]).toMatch(/^u_/);
+  });
+
+  it("places it under the one left when the other's server is gone", async () => {
+    const tree = [...TWO, proc(400, 90, { executable: "/bin/bash" }), proc(401, 400, { group: 401, foreground: 401 })];
+    const processes = table(tree);
+    const principals = new Principals({ table: processes, brokerPid: 7 });
+    const one = await agent(principals, "first", 100);
+    await agent(principals, "second", 110);
+    processes.kill(110);
+    expect((await whoIs(principals, 401)).principal.actingFor).toBe(one.principal.id);
+  });
+
+  it("holds a process in the host's job the same way", async () => {
+    // It left the host's tree by a double fork, but not the job the host leads.
+    const tree = [...TWO, proc(600, 1, { group: 90, foreground: 90 })];
+    const principals = new Principals({ table: table(tree), brokerPid: 7 });
+    const one = await agent(principals, "first", 100);
+    const two = await agent(principals, "second", 110);
+    const job = await whoIs(principals, 600);
+    expect(job.principal.kind).toBe("agent");
+    expect([one.principal.id, two.principal.id]).not.toContain(job.principal.actingFor);
+    expect(job.principal.actingFor).toMatch(/^u_/);
+  });
+
+  it("is no tie when the two are one server's two identities", async () => {
+    const tree = [...DESK, proc(400, 90, { executable: "/bin/bash" }), proc(401, 400, { group: 401, foreground: 401 })];
+    const principals = new Principals({ table: table(tree), brokerPid: 7 });
+    const first = await agent(principals, "first", 100);
+    await agent(principals, "second", 100);
+    expect((await whoIs(principals, 401)).principal.actingFor).toBe(first.principal.id);
+  });
+});
+
 describe("what a principal changes about an operation (design §3.5)", () => {
   it("an agent cannot force a handoff, under any holder name", async () => {
     const principals = new Principals({ table: table(DESK), brokerPid: 7 });

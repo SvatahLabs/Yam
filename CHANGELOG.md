@@ -534,6 +534,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A command run by a host with two agents is no longer either one by
+  chance.** When one program — an IDE — started two Yam MCP servers, a
+  command its shell tool ran was taken for whichever agent Yam met first, so
+  one program's calls could go to different agents and half were refused
+  "This session was opened by someone else" (W4-101). Such a command is now
+  an agent Yam cannot confirm, the same one every time: the sessions it opens
+  are its own, it holds neither agent's own grants or sessions, and a refusal
+  names both agents and says why.
+
 - **A pattern of application names is refused when it is given.** Yam names
   applications one at a time. A grant or a request for `Term*` was taken: as
   an allowance it let nothing through, and denied for good from an agent's
