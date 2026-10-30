@@ -534,6 +534,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`SIGUSR2` to a busy broker stops agents at once.** Every other way to
+  stop agents writes the stop and tells the screen helpers itself, but
+  `SIGUSR2` to the broker waited for the broker: while the broker was busy —
+  a slow command it ran, a big screenshot — a batch of keys and clicks it had
+  started ran to its end, about two seconds after the signal in wave 4's
+  check. The broker now does its work on a thread of its own, and its
+  process takes the signal on another that does nothing else: it writes the
+  stop and signals the helpers straight away, then tells the broker. The
+  broker's pid is the same as before (W4-18).
+
 - **On Linux, another program's keys and clicks pause an agent, as yours
   do.** A program that sends keys or clicks of its own — xdotool, a macro
   tool, a remote-desktop client — was not a person, so it neither paused an

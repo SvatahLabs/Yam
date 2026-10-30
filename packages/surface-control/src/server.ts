@@ -219,7 +219,9 @@ export interface BrokerOptions {
   /**
    * Take `SIGUSR2` as a stop of every agent (design §8). Only a broker that is
    * its own process: a test that starts one in its own process does not want
-   * a signal handler installed there.
+   * a signal handler installed there. A broker on a worker thread never hears
+   * a signal; its process's main thread takes it and calls `stopBySignal`
+   * (W4-18).
    */
   readonly stopOnSignal?: boolean;
   /**
@@ -247,6 +249,13 @@ export interface RunningBroker {
   readonly principals: Principals;
   /** Close every session and release every hold past its limit now (PA-17), and end every agent whose server has gone (W3B-42); answers the sessions closed. */
   sweep(): Promise<string[]>;
+  /**
+   * Do what `SIGUSR2` to the broker does (design §8), for a broker whose
+   * process takes the signal on a thread of its own (W4-18). `written`: that
+   * thread wrote the stop already, so this only acts on it; otherwise this
+   * writes it, or keeps it when the state cannot hold it (W2-20).
+   */
+  stopBySignal(written: boolean): void;
   close(): Promise<void>;
 }
 
@@ -753,9 +762,15 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   watchFile(stopFile, { interval: 250, persistent: false }, onStopFile);
   // A stop that outlived the broker before this one: there is nothing it was running, but it is logged and shown.
   onStopFile();
-  if (options.stopOnSignal === true && process.platform !== "win32") {
-    process.on("SIGUSR2", () => {
-      const by = "a signal to the broker";
+  /*
+   * `SIGUSR2` to the broker: a stop of every agent (design §8). `written` is
+   * true when whoever took the signal wrote the stop already — the broker's
+   * process takes it on a thread of its own, which writes it and signals the
+   * helpers before it tells the broker (W4-18) — so it is not written twice.
+   */
+  const stopBySignal = (written: boolean): void => {
+    const by = "a signal to the broker";
+    if (!written) {
       try {
         writeStop(stateDir, { by });
       } catch {
@@ -768,9 +783,10 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
          */
         unwritten = { global: true, agents: [], by, at: new Date((options.now ?? Date.now)()).toISOString() };
       }
-      onStopFile();
-    });
-  }
+    }
+    onStopFile();
+  };
+  if (options.stopOnSignal === true && process.platform !== "win32") process.on("SIGUSR2", () => stopBySignal(false));
 
   /*
    * The limits are enforced, not only stored (PA-17: "today's 30-minute TTL
@@ -2398,6 +2414,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     sessions,
     principals,
     sweep,
+    stopBySignal,
     async close() {
       if (idle !== undefined) clearTimeout(idle);
       clearInterval(sweeper);

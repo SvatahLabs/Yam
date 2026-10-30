@@ -78,7 +78,10 @@ network. It is a description, not a guarantee: Yam is provided as is, under the
   running — the Access screen says if another application took it — or
   `SIGUSR2` to the broker. The trigger writes the stop to disk itself before
   it tells the broker, and the broker reads it on every call, so a busy broker
-  cannot delay it; it survives a restart, and only you resume. A stop file that
+  cannot delay it. `SIGUSR2` too: the broker works on a thread of its own, and
+  the thread of its process that takes the signal does nothing else, so it
+  writes the stop and signals the helpers while the broker is busy. The stop
+  survives a restart, and only you resume. A stop file that
   cannot be read stops everyone. While a grant lets an agent use your screen
   with you watching, Yam stays running when you close its last window, so that
   someone still is.

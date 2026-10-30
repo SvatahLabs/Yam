@@ -27,6 +27,7 @@ import { catalogueFingerprint } from "@svatah/yam-contract";
 import { copyFileSync, readFileSync, rmSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
+import { Worker, isMainThread, parentPort } from "node:worker_threads";
 import {
   EXIT,
   stringOption,
@@ -48,8 +49,10 @@ import {
   discoverBroker,
   generateToken,
   removeBrokerDescriptor,
+  signalHelpers,
   startBroker,
   writeBrokerDescriptor,
+  writeStop,
   type BrokerDescriptor,
   type BrokerOperation,
   type StartLock,
@@ -445,8 +448,12 @@ async function startBrokerProcess(
  * the lock on its behalf until this process has published its descriptor, which
  * is the window the lock exists to close. Without the distinction the spawned
  * broker would wait for a lock its own parent is holding.
+ *
+ * On POSIX the broker runs on a thread of this process's own, and the main
+ * thread does nothing but take its signals (`superviseBroker`, W4-18).
  */
 async function runBroker(io: CommandIo, registry?: string): Promise<ExitCode> {
+  if (isMainThread && process.platform !== "win32") return await superviseBroker(io, registry);
   const spawnedUnderLock = process.env["YAM_BROKER_START_LOCK"] === "held";
   let lock: StartLock | undefined;
   if (!spawnedUnderLock) {
@@ -470,8 +477,13 @@ async function runBroker(io: CommandIo, registry?: string): Promise<ExitCode> {
     registeredAdapters,
     startedBy: STARTED_BY,
     idleMs: IDLE_MS,
-    // Its own process: `SIGUSR2` stops every agent (design §8), and every view and stop can find it (PA-21).
-    stopOnSignal: true,
+    /*
+     * Its own process: `SIGUSR2` stops every agent (design §8), and every view
+     * and stop can find it (PA-21). On a thread of its own the main thread
+     * takes the signal and tells it (`stopBySignal`, below); a signal handler
+     * here would never run (W4-18).
+     */
+    stopOnSignal: isMainThread,
     /*
      * In the account's registry whatever the command line says (W1B-01).
      * `--registry` lists it in a suite's own registry as well, so that suite's
@@ -535,11 +547,65 @@ async function runBroker(io: CommandIo, registry?: string): Promise<ExitCode> {
       process.exit(0);
     });
   };
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
+  if (isMainThread) {
+    process.on("SIGINT", stop);
+    process.on("SIGTERM", stop);
+  } else {
+    // The process's main thread took the signal (`superviseBroker`).
+    parentPort?.on("message", (message: SignalMessage) => {
+      if (message.yam === "SIGUSR2") broker.stopBySignal(message.written);
+      else stop();
+    });
+  }
   // Held open by the server's handle until one of the paths above exits.
   await new Promise<void>(() => undefined);
   return EXIT.ok;
+}
+
+/** What the broker's process tells the broker's thread it was sent (W4-18). */
+type SignalMessage = { readonly yam: "SIGUSR2"; readonly written: boolean } | { readonly yam: "SIGINT" | "SIGTERM" };
+
+/**
+ * The broker's process, while the broker runs on a thread of its own (W4-18).
+ *
+ * `SIGUSR2` to the broker stops every agent (design §8), and the security page
+ * says a busy broker cannot delay a stop. Node runs a signal's handler only on
+ * the main thread's loop; while the broker ran there, a loop held by a long
+ * `spawnSync`, a big screenshot or a stall let a running batch finish — wave
+ * 4's checker held it 2.5 s during a fifty-event batch, and every event was
+ * sent, the last about 2 s after the signal. Every other trigger writes the
+ * stop and signals the helpers itself; this one waited for the broker.
+ *
+ * So the broker runs on a worker thread, and this thread runs nothing else: on
+ * `SIGUSR2` it writes the stop and signals every registered helper, as `yam
+ * stop` does, and then tells the broker, which does the rest of the stop when
+ * its loop is free. The pid is the broker's still: the descriptor, the
+ * registry, `kill -USR2` and `yam stop` name the same process as before.
+ * `SIGINT` and `SIGTERM` are passed on, and the process ends with the broker.
+ */
+async function superviseBroker(io: CommandIo, registry?: string): Promise<ExitCode> {
+  const bin = yamBin();
+  const stateDir = brokerStateDir();
+  const worker = new Worker(bin, {
+    argv: ["surface", "broker", ...(registry === undefined ? [] : ["--registry", registry])],
+  });
+  process.on("SIGUSR2", () => {
+    let written = true;
+    try {
+      writeStop(stateDir, { by: "a signal to the broker" });
+    } catch {
+      // A state that cannot hold it (W2-20): the broker keeps it itself, as it always has.
+      written = false;
+    }
+    void signalHelpers(stateDir).catch(() => undefined);
+    worker.postMessage({ yam: "SIGUSR2", written } satisfies SignalMessage);
+  });
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, () => worker.postMessage({ yam: signal } satisfies SignalMessage));
+  }
+  worker.on("error", (error) => io.err(error instanceof Error ? (error.stack ?? error.message) : String(error)));
+  const code = await new Promise<number>((done) => worker.once("exit", done));
+  return code as ExitCode;
 }
 
 /**
