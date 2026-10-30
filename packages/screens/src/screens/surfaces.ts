@@ -533,7 +533,9 @@ function stateFor(
     case "ADAPTER_UNAVAILABLE":
     case "ADAPTER_NOT_REGISTERED":
       return { kind: "unsupported", message, nextAction: "Choose an action this page or app supports" };
+    // OUT_OF_SCOPE: an event or window change outside what the agent may use (W4-50); allowing that application is the fix.
     case "PERMISSION_REQUIRED":
+    case "OUT_OF_SCOPE":
       return { kind: "permission", message, nextAction: "Allow it, then Check again", nextActionId: "surface.discover" };
     case "OUTCOME_UNKNOWN":
     case "TIMEOUT":

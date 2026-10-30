@@ -76,6 +76,17 @@ export const ERROR_CODES = [
   "CONNECT_FAILED",
   /** Every agent, or this one, was stopped by a person or a stop chord (PA-08). */
   "ACCESS_STOPPED",
+  /*
+   * A display session's own refusals (computer-control design §12.1; W4-50,
+   * the owner, 2026-10-25). They were `PERMISSION_REQUIRED`, which sends an
+   * agent to ask for a permission that cannot help.
+   */
+  /** An `up` whose button is not down: nothing was sent, since a release nobody here pressed could be a person's (CA-K11). */
+  "NOT_HELD",
+  /** The agent's own mouse button is held across calls, and only a move, a wait, a screenshot or its release may come; Yam let go of it (CA-K11). */
+  "BUTTON_HELD",
+  /** The event or window change would reach an application, or a place, outside what the agent may use; nothing reached it. */
+  "OUT_OF_SCOPE",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -1012,7 +1023,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
         { code: CLI_EXIT_CODES.OK, meaning: "Every event ran" },
         { code: CLI_EXIT_CODES.FAILED, meaning: "An event failed or was refused; the rest did not run" },
         { code: CLI_EXIT_CODES.SESSION_ERROR, meaning: "Session not found" },
-        { code: CLI_EXIT_CODES.ADAPTER_ERROR, meaning: "A permission it needs is not granted" },
+        { code: CLI_EXIT_CODES.ADAPTER_ERROR, meaning: "A permission it needs is not granted, or an event would reach an application it may not use" },
         { code: CLI_EXIT_CODES.ACCESS_STOPPED, meaning: "Agents were stopped" },
         { code: CLI_EXIT_CODES.INVALID_INPUT, meaning: "Invalid arguments" },
       ],
@@ -1084,7 +1095,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
         { code: CLI_EXIT_CODES.OK, meaning: "Changed and read back" },
         { code: CLI_EXIT_CODES.FAILED, meaning: "The window did not take the change" },
         { code: CLI_EXIT_CODES.SESSION_ERROR, meaning: "Session not found" },
-        { code: CLI_EXIT_CODES.ADAPTER_ERROR, meaning: "A permission it needs is not granted" },
+        { code: CLI_EXIT_CODES.ADAPTER_ERROR, meaning: "A permission it needs is not granted, or the window belongs to an application it may not use" },
         { code: CLI_EXIT_CODES.ACCESS_STOPPED, meaning: "Agents were stopped" },
         { code: CLI_EXIT_CODES.INVALID_INPUT, meaning: "Invalid arguments" },
       ],

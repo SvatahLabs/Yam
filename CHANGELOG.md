@@ -501,6 +501,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   or a person takes it back; try again then.` This is a deliberate change to
   one of the launch refusals kept word for word since 0.2.0; the oracle that
   pins them lists it as an amendment (W4-47).
+- **A held mouse button and an application out of reach have codes of their
+  own.** On the screen, letting go of a button that was not down, doing
+  anything but moving, waiting or letting go while the agent's own button is
+  held, and a click or a window change that would reach an application the
+  agent may not use were all answered `PERMISSION_REQUIRED`, which sent an
+  agent to ask for a permission that could not help. They are now `NOT_HELD`,
+  `BUTTON_HELD` and `OUT_OF_SCOPE`, through MCP, the command line and the
+  broker alike, and the command line exits 1 for the first two (it exited 22)
+  and 22 for the third. The driver's code is still in `details.outcome`
+  (W4-50).
 
 ### Fixed
 

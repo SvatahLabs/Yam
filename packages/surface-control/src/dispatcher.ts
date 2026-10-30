@@ -1301,6 +1301,15 @@ function takesPointsInPage(entry: { adapter: string; targetId?: string; surface:
 }
 
 /**
+ * The driver's codes the contract has as they are (W4-50, the owner,
+ * 2026-10-25): an `up` with nothing down, an event while the agent's own
+ * button is held, and an event or a window change outside what the agent may
+ * use. `PERMISSION_REQUIRED` sent an agent to ask for a permission that could
+ * not help. Each stays in `details.outcome` too, where it always was.
+ */
+const DRIVER_CODES_IN_CONTRACT: readonly ErrorCode[] = ["NOT_HELD", "BUTTON_HELD", "OUT_OF_SCOPE"];
+
+/**
  * A batch's envelope status (design §12.1): the first event that did not
  * succeed says it, as the computer-use convention has it — run in order, stop
  * at the first failure, answer every event — with every outcome in the result.
@@ -1308,8 +1317,8 @@ function takesPointsInPage(entry: { adapter: string; targetId?: string; surface:
 function batchEnvelope(requestId: string, session: string, result: InputResult, elapsed: number): Record<string, unknown> {
   const first = result.outcomes.find((one) => one.status === "refused" || one.status === "failed");
   if (first === undefined) return successEnvelope(requestId, session, result, elapsed);
-  const known = new Set<ErrorCode>(["PERMISSION_REQUIRED", "STALE_REFERENCE", "INVALID_ARGUMENT", "CONTROL_BUSY", "ACCESS_STOPPED", "TIMEOUT", "OUTCOME_UNKNOWN", "UNSUPPORTED_OPERATION"]);
-  // A driver's own codes (OUT_OF_SCOPE, EXCLUDED, …) stay on the outcome; the envelope's is the contract's.
+  const known = new Set<ErrorCode>(["PERMISSION_REQUIRED", "STALE_REFERENCE", "INVALID_ARGUMENT", "CONTROL_BUSY", "ACCESS_STOPPED", "TIMEOUT", "OUTCOME_UNKNOWN", "UNSUPPORTED_OPERATION", ...DRIVER_CODES_IN_CONTRACT]);
+  // A driver's own codes (EXCLUDED, UNATTRIBUTABLE, …) stay on the outcome; the envelope's is the contract's, which has NOT_HELD, BUTTON_HELD and OUT_OF_SCOPE as they are (W4-50).
   const code: ErrorCode = known.has(first.code as ErrorCode) ? (first.code as ErrorCode) : first.status === "refused" ? "PERMISSION_REQUIRED" : "OUTCOME_UNKNOWN";
   const envelope = (first.status === "refused" ? refusedEnvelope(requestId, session, code, first.reason ?? "Refused.") : failedEnvelope(requestId, session, code, first.reason ?? "Failed.")) as Record<string, unknown> & { error: Record<string, unknown> };
   return {
@@ -1410,10 +1419,10 @@ export async function dispatchInput(
 function displayEnvelope(requestId: string, session: string, answer: { result: unknown } | { refused: DisplayRefusal }, elapsed: number): Record<string, unknown> {
   if ("result" in answer) return successEnvelope(requestId, session, answer.result, elapsed);
   const { status, code: own, message, next, details } = answer.refused;
-  const known = new Set<ErrorCode>(["PERMISSION_REQUIRED", "STALE_REFERENCE", "INVALID_ARGUMENT", "CONTROL_BUSY", "ACCESS_STOPPED", "TIMEOUT", "UNSUPPORTED_OPERATION", "CHECK_FAILED"]);
-  const byOwn: Readonly<Record<string, ErrorCode>> = { OUT_OF_SCOPE: "PERMISSION_REQUIRED", EXCLUDED: "PERMISSION_REQUIRED", UNATTRIBUTABLE: "PERMISSION_REQUIRED" };
+  const known = new Set<ErrorCode>(["PERMISSION_REQUIRED", "STALE_REFERENCE", "INVALID_ARGUMENT", "CONTROL_BUSY", "ACCESS_STOPPED", "TIMEOUT", "UNSUPPORTED_OPERATION", "CHECK_FAILED", ...DRIVER_CODES_IN_CONTRACT]);
+  const byOwn: Readonly<Record<string, ErrorCode>> = { EXCLUDED: "PERMISSION_REQUIRED", UNATTRIBUTABLE: "PERMISSION_REQUIRED" };
   const code: ErrorCode = known.has(own as ErrorCode) ? (own as ErrorCode) : (byOwn[own] ?? (status === "failed" ? "CHECK_FAILED" : "UNSUPPORTED_OPERATION"));
-  const extra = { ...(details ?? {}), ...(code === own ? {} : { outcome: own }) };
+  const extra = { ...(details ?? {}), ...(code === own && !DRIVER_CODES_IN_CONTRACT.includes(code) ? {} : { outcome: own }) };
   const envelope = (status === "failed" ? failedEnvelope(requestId, session, code, message) : refusedEnvelope(requestId, session, code, message, extra)) as Record<string, unknown> & { error: Record<string, unknown> };
   return { ...envelope, error: { ...envelope.error, ...(status === "failed" ? { details: extra } : {}), ...(next === undefined ? {} : { next, retryable: true }) }, timing: { totalMs: elapsed } };
 }

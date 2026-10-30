@@ -184,7 +184,7 @@ function copyScreenshot(answer: Record<string, unknown>, path: string | undefine
 }
 
 /** The exit code a result envelope means (SF-06). */
-function exitFor(result: Record<string, unknown>): ExitCode {
+export function exitFor(result: Record<string, unknown>): ExitCode {
   /*
    * `refused` is not `succeeded` (SF-11).
    *
@@ -205,11 +205,17 @@ function exitFor(result: Record<string, unknown>): ExitCode {
    * performs, a permission nobody granted (SF-11, SF-14). They fell through to
    * 1, "failed", which a script cannot tell from an action that ran and missed.
    */
+  /*
+   * An event or window change outside what the agent may use is a permission
+   * it was not given, as it was when it travelled as PERMISSION_REQUIRED
+   * (W4-50); NOT_HELD and BUTTON_HELD are an event refused, exit 1.
+   */
   if (
     code === "ADAPTER_UNAVAILABLE" ||
     code === "ADAPTER_NOT_REGISTERED" ||
     code === "UNSUPPORTED_OPERATION" ||
-    code === "PERMISSION_REQUIRED"
+    code === "PERMISSION_REQUIRED" ||
+    code === "OUT_OF_SCOPE"
   ) {
     return 22 as ExitCode;
   }

@@ -130,6 +130,9 @@ const REFUSED_WORDS: Readonly<Record<string, string>> = {
   STALE_REFERENCE: "the screen had changed since the agent last looked",
   UNSUPPORTED_OPERATION: "the session takes no input on the screen",
   CONTROL_BUSY: "someone else was using the screen",
+  OUT_OF_SCOPE: "it would have reached an application the agent may not use",
+  BUTTON_HELD: "its mouse button was still held down, so Yam let go of it",
+  NOT_HELD: "that mouse button was not down, so there was nothing to let go of",
   OUTCOME_UNKNOWN: "it was cut short, and whether it took effect is not known",
 };
 const refusedWords = (code: string | undefined): string => REFUSED_WORDS[code ?? ""] ?? "Yam refused it";
