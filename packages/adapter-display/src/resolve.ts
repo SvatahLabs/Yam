@@ -421,6 +421,11 @@ const POINTER_EVENTS = new Set(["move", "click", "down", "up", "drag", "scroll"]
  * Before and not after: an event may change what is under the next one — a
  * click opens a menu — and the evidence is of what the agent pointed at. A
  * key event's is the window with the keyboard, before any click moves it.
+ * A control the batch's own move reveals is recorded as its window (W4-103):
+ * the batch runs whole in the helper, on X11 inside the server grab, where
+ * an accessibility lookup may never be answered, so the press is not looked up
+ * once the pointer is there, as a web session's is (W3B-63). Design §15 says
+ * so, and that moving in one call and pressing in the next records it.
  */
 async function lookUnder(driver: DisplayDriver, events: readonly DriverEvent[]): Promise<Looked[]> {
   let pointer = await driver.pointer().catch(() => undefined);
