@@ -38,13 +38,13 @@ Still the owner's, asked only when they come up: the Linux guest's sitting (its 
 
 | Finding | What is built (the owner's decision, or what the prompt asks) | Code | Live | State |
 |---|---|---|---|---|
-| W4-10 | a terminal's facts read without python3 (Q18, 2026-10-25) | c1 | p2 (without and with the Command Line Tools) | to fill |
-| W4-33 | the sigil scanner ignores quoted key chords (Q8) | c1 | — | to fill |
-| W4-43 | a paste with the pointer into a terminal counts as typing into it (Q10) | c1 | p1 | to fill |
-| W4-47 | "ask them to hand it over" amended in the launch-refusal oracle, with a CHANGELOG line (Q11) | c1 | — | to fill |
-| W4-50 | `NOT_HELD`, `BUTTON_HELD` and `OUT_OF_SCOPE` become contract error codes (Q12) | c1 | — | to fill |
-| W4-76 | a window change or clipboard write that does not take fails `CHECK_FAILED`, `details.outcome` `NOT_TAKEN`; CC-11 reworded (Q16) | c1 | — | to fill |
-| W4-147 | a person's and an unattributed client's screenshot of an application: the stop's and the Screen switch's half (design §8 step 1). Masking the image is the owner's (D4), at the next sitting | c1 | — | to fill |
+| W4-10 | a terminal's facts read without python3 (Q18, 2026-10-25) | c1 `02beb5a9`: `ps` and `lsof` give the terminal, its foreground group, the session (its leader on the terminal), the executable and where input and output point; fails closed where they cannot; recorded output and a live script(1) pty equal to the helper's facts | p2 (without and with the Command Line Tools) | built; live → p2 |
+| W4-33 | the sigil scanner ignores quoted key chords (Q8) | c1 `a633f4aa`: a quoted `key+key` chord is a value; a real sigil beside one is still refused; a three-key chord compiles to a Press step | — | done |
+| W4-43 | a paste with the pointer into a terminal counts as typing into it (Q10) | c1 `161f5911`: `input.pointer` naming a terminal counts while any agent has `clipboard.write` or `clipboard.read`; design §10.2. The pointer alone and a drag of text: W5-10 | p1 | built; live → p1 |
+| W4-47 | "ask them to hand it over" amended in the launch-refusal oracle, with a CHANGELOG line (Q11) | c1 `b9a4f01d`: the extractor lists the amendment (was, now, decision, changelog line); MCP, raw `/op` and the command line say the new sentence | — | done |
+| W4-50 | `NOT_HELD`, `BUTTON_HELD` and `OUT_OF_SCOPE` become contract error codes (Q12) | c1 `27669943`: 19 codes; both envelopes pass them through, `details.outcome` kept; exit 1, 1, 22; EXCLUDED and UNATTRIBUTABLE stay PERMISSION_REQUIRED | — | done |
+| W4-76 | a window change or clipboard write that does not take fails `CHECK_FAILED`, `details.outcome` `NOT_TAKEN`; CC-11 reworded (Q16) | c1 `015cfe21`: the adapter and the broker fail any NOT_TAKEN, read-back in details; NO_WINDOW_MANAGER still refused; exit tables 20 | — | done (the X11 case of a fixed-size window is live) |
+| W4-147 | a person's and an unattributed client's screenshot of an application: the stop's and the Screen switch's half (design §8 step 1). Masking the image is the owner's (D4), at the next sitting | c1 (not reached: c1 stopped at its tool budget; a continuation builds it on W4-146's pattern) | — | open |
 | W4-35 | the frame's table and the hit-test look through input-transparent windows, still masked (Q9) | c2 | p1; p3 | to fill |
 | W4-51 | another program's XTEST input pauses an agent, told apart by X RECORD, named "another program" (Q13) | c2 | p1; p3 | to fill |
 | W4-69 | the mark on the display being driven (Q14) | c2 | p1 (two RandR monitors, a compositing manager); p3 | to fill |
@@ -62,6 +62,8 @@ Still the owner's, asked only when they come up: the Linux guest's sitting (its 
 | W4-61 | the code; its layout measured at GNOME's real size, then put to the owner with screenshots | c3b | p3 | to fill |
 | W4-146's guest case | an agent's screenshot of TextEdit under `app.drive`, `act screenshot` refused | — (fixed in wave 4) | p2 | to fill |
 | W4-52, W4-68 | notes, no fix: a drag across calls can end on the other display (CA-D07); the mark's label covers the screen's top centre (PA-19) | — | — | notes, as filed |
+
+**c1, 2026-10-30, on the Mac (no Docker, no VM).** Each finding's regression test was shown failing on the head first, then passing, one commit each, with its design or requirements change: W4-33 `a633f4aa`, W4-47 `b9a4f01d`, W4-50 `27669943`, W4-76 `015cfe21`, W4-43 `161f5911`, W4-10 `02beb5a9`. The packages each touched, after: compiler 351, trajectory 41, repo-checks' golden 453 (W4-33); mcp launch-refusals 11 of 11 (W4-47); surface-control 60 files, 723 to 734 passed; cli 86 files, 622 then 624; mcp 163; adapter-display 592 (236 live skipped); screens 368 (W4-50, W4-76, W4-43, W4-10); typecheck, ESLint, docs:check and clients:check clean; load 5 to 18 (logs in the c1 report folder). Live cases go to p1 (W4-43, the cockpit's terminal and GNOME Terminal), p2 (W4-10, the macOS guest without and with the Command Line Tools) and the X11 leg (W4-76's fixed-size window). W4-147 was not reached: c1 stopped at its tool budget. W5-10 is new (the owner's).
 
 ## DESKTOP — the Linux desktop guest, and design §8's real X11 desktop
 
@@ -97,6 +99,7 @@ CA-V01, CA-V02, CA-V03 and CA-V05 with the owner's UAT, over Linux, macOS and Wi
 | Id | Sev | Where | Finding | Found by | State |
 |---|---|---|---|---|---|
 | W5-01 | low | the wave 5 prompt (W4-133) | The prompt lists W4-133 as "an owner decision, FIRST" (whether the app needs cookie encryption at all), but FIRST 4 asks no such question and no answer is recorded; only its bounded wait that says why can be built without the owner | spec | open — the owner's, at the next sitting |
+| W5-10 | med | design §10.2 / W4-43 / W3B-56 | With `input.pointer` on a terminal and on another window that holds text it chose (or can put there), an agent may drag that text into the terminal: GNOME Terminal and macOS Terminal take dropped text as typed. W4-43 counts the pointer only with a clipboard grant, as the owner decided, so the cockpit's and the watch's keys stay live then. Not shown live | c1 (reading W4-43) | open — the owner's: count the pointer on a terminal alone as typing, or a residual under §17 T1 |
 
 ## NOT RUN
 
