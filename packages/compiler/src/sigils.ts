@@ -77,6 +77,25 @@ export const RETIRED_FORMS: readonly Form[] = [
 ];
 
 /**
+ * A quoted key chord: key names joined by `+`, with nothing else in the quotes
+ * (`"ctrl+shift+t"`, `"Control+Alt+Delete"`, `"super+shift+Left"`).
+ *
+ * W4-33 (the owner, 2026-10-25): a chord of three keys or more carries
+ * `+shift+`, which is the retired `+action+` sigil's shape, so every recorded
+ * ctrl+shift+t was refused and promoted as a `// review:` line. A quoted
+ * literal is a value, and a chord in one is what `Press` takes; it is blanked
+ * before the scan, so a real sigil elsewhere in the sentence is still found.
+ * Only a whole chord is blanked: `"+clicks+ the button"` is scanned as before.
+ */
+const KEY_NAME = String.raw`(?:[A-Za-z][A-Za-z0-9_]*|[^\s"{}+\\])`;
+const QUOTED_KEY_CHORD = new RegExp(String.raw`"${KEY_NAME}(?:\+${KEY_NAME})+"`, "g");
+
+/** The sentence with each quoted key chord emptied (`Press ""`), for the scan only. */
+function withoutQuotedChords(text: string): string {
+  return text.replace(QUOTED_KEY_CHORD, '""');
+}
+
+/**
  * The first retired form in a sentence, as a diagnostic.
  *
  * One diagnostic per sentence rather than one per form: a v2 line carries three
@@ -87,8 +106,9 @@ export function checkSigils(
   text: string,
   where: { file: string; line: number },
 ): Diagnostic | undefined {
+  const scanned = withoutQuotedChords(text);
   for (const form of RETIRED_FORMS) {
-    if (!form.pattern.test(text)) continue;
+    if (!form.pattern.test(scanned)) continue;
     return diagnostic(
       "E_SIGIL",
       `This step uses ${form.name}, which v3 does not have. It becomes ${form.becomes}. ` +

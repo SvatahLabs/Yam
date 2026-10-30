@@ -633,7 +633,12 @@ Press "Enter"
 Press "Escape"
 Press "Tab" in the username field
 Press "Control+A" in the card number field
+Press "ctrl+shift+t"
 ```
+
+A key chord is a quoted value, keys joined by `+`. A chord of three keys or more
+(`"ctrl+shift+t"`) contains `+shift+`, the shape of v2's `+action+` sigil; a
+quoted chord is a value, not a sigil, and is never refused as one (W4-33).
 
 `Press "Enter"` compiles to:
 
@@ -2336,7 +2341,7 @@ Errors, which fail the compile:
 | `E_TEST_EMPTY` | A `test:` / `run:` block runs nothing. |
 | `E_DUP_API` | Two `api/*.yaml` files declare the same request name. |
 | `E_DATA` | `data.yaml` does not parse, or `secrets:` names a path that is not in it. |
-| `E_SIGIL` | A v1 or v2 sigil or an inline locator appears in a step. Points at `migrate`. |
+| `E_SIGIL` | A v1 or v2 sigil or an inline locator appears in a step. Points at `migrate`. A quoted key chord (`"ctrl+shift+t"`) is a value, not a sigil. |
 | `E_VAR_UNDEFINED` | A reference is not defined earlier in order. |
 | `E_VAR_REDEFINED` | A name is captured twice. |
 | `E_OUTPUT_UNCAPTURED` | A declared output is never captured. |

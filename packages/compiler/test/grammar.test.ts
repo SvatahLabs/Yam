@@ -72,6 +72,29 @@ describe("v1 and v2 syntax is refused, and says what to run (REQ-LANG-4)", () =>
     expect(parseSentence('Type "2 * 3" into the location field', where).raw).toBeDefined();
     expect(parseSentence('Type "#1 result" into the location field', where).raw).toBeDefined();
   });
+
+  /*
+   * W4-33 (the owner, 2026-10-25, Q8 (a)): a three-key chord carries `+shift+`,
+   * which is the shape of the retired `+action+` sigil, so every recorded
+   * ctrl+shift+t became a `// review:` line. A quoted key chord is a value, not
+   * a sigil; a real sigil in the same sentence is still refused.
+   */
+  it("does not refuse a quoted key chord, and still refuses a real sigil beside one", () => {
+    for (const chord of ["ctrl+shift+t", "ctrl+alt+Delete", "Control+Shift+T", "Control+Alt+Shift+F5", "super+shift+Left"]) {
+      const { raw, diagnostics } = parseSentence(`Press "${chord}"`, where);
+      expect(diagnostics, chord).toEqual([]);
+      expect(raw, chord).toBeDefined();
+    }
+    expect(parseSentence('Press "ctrl+shift+t" in the editor', where).raw).toBeDefined();
+    expect(parseSentence('Hold down the "ctrl+shift+a" key', where).diagnostics.map((d) => d.code)).not.toContain("E_SIGIL");
+
+    const sigil = (text: string) => parseSentence(text, where).diagnostics.map((d) => d.code);
+    expect(sigil('user +presses+ "ctrl+shift+t"')).toEqual(["E_SIGIL"]);
+    expect(sigil('Press "ctrl+shift+t" in ~id:editor~')).toEqual(["E_SIGIL"]);
+    expect(sigil('Press "ctrl+shift+t" in the editor with css:#main')).toEqual(["E_SIGIL"]);
+    // A quoted value that is not a chord is scanned as before.
+    expect(sigil('Type "+clicks+ the button" into the notes field')).toEqual(["E_SIGIL"]);
+  });
 });
 
 describe("a sentence with no pattern (REQ-COMP-1)", () => {

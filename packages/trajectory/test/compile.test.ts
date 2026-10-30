@@ -372,6 +372,22 @@ describe("events on the screen become steps, never points (CC-13, CC-21)", () =>
     expect(compiled.proposal.flow).toContain('"Tab" pressed 3 times in chrome: one Press step says one key or shortcut');
   });
 
+  // W4-33: a three-key chord carried `+shift+`, the retired `+action+` sigil's shape, and became a line to write.
+  it("makes a three-key chord a Press step, not a line to write", () => {
+    const compiled = compileTrajectory(
+      [
+        input(1, { type: "key", keys: "ctrl+shift+t", application: "chrome" }),
+        input(2, { type: "key", keys: "ctrl+alt+Delete" }),
+        { ...input(3, { type: "key", keys: "ctrl+shift+Tab" }), url: "https://example.test/form" } as TrajectoryLine,
+      ],
+      { now: "2026-10-14T00:00:00.000Z", storyName: "Chords" },
+    );
+    expect(compiled.proposal.story?.steps.map((one) => one.text)).toEqual(['Press "ctrl+shift+t"', 'Press "ctrl+alt+Delete"', 'Press "Control+Shift+Tab"']);
+    expect(compiled.steps).toMatchObject({ total: 3, compiled: 3 });
+    expect(compiled.review).toEqual([]);
+    expect(compiled.proposal.flow).not.toContain("E_SIGIL");
+  });
+
   /*
    * W3B-64's open part: a key pressed in a page was promoted by the name the
    * agent sent, an X keysym or an alias (`Return`, `BackSpace`, `ctrl+s`),
