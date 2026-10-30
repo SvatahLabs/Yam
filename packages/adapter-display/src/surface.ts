@@ -130,6 +130,8 @@ export interface DisplaySurfaceOptions {
 
 /** Why agent input was refused while a person used this computer (CC-16; CA-D04): said to the agent, to pass on. */
 export const PERSON_WORDS = "Someone at this computer is using its keyboard or mouse. Nothing was sent; try again once they have stopped for 3 seconds.";
+/** What an agent paused for another program's injected input is told (W4-51): another program, never a person. */
+export const PROGRAM_WORDS = "Another program on this computer is sending keys or clicks. Nothing was sent; try again once it has stopped for 3 seconds.";
 /** Where a driver has no way to tell a person's input from Yam's (CA-D04): the row then says "not detectable here". */
 export const CANNOT_TELL = "This screen cannot tell a person's input from Yam's";
 
@@ -172,6 +174,8 @@ export class DisplaySurface implements AgentSurface {
   private watch: PhysicalWatch = { watching: false, reason: CANNOT_TELL };
   /** When a person last used the keyboard or pointer, and when the pause for it ends, which the broker is told of (CC-16). */
   private lastPhysical: number | undefined;
+  /** Whose the last of it was: a person's, or another program's injected input (W4-51). */
+  private lastBy: "person" | "another-program" = "person";
   private pauseClock: NodeJS.Timeout | undefined;
   private onPresence: ((presence: DisplayPresence) => void) | undefined;
   /** The stop chord as the driver registered it, or why not (design §8; W3B-84 F6): `stopChord()`. */
@@ -257,6 +261,9 @@ export class DisplaySurface implements AgentSurface {
     const was = this.presence().pausedUntil !== undefined;
     // The later of the helper's time and this one's: a report sent up to 100 ms late does not shorten the pause.
     this.lastPhysical = Math.max(input.at, this.now(), this.lastPhysical ?? 0);
+    const by = input.by ?? "person";
+    const changed = by !== this.lastBy;
+    this.lastBy = by;
     void this.letGo("person");
     clearTimeout(this.pauseClock);
     this.pauseClock = setTimeout(() => {
@@ -264,7 +271,7 @@ export class DisplaySurface implements AgentSurface {
       this.onPresence?.(this.presence());
     }, PHYSICAL_GRACE_MS);
     this.pauseClock.unref?.();
-    if (!was) this.onPresence?.(this.presence());
+    if (!was || changed) this.onPresence?.(this.presence());
   }
 
   /** Whether this session's helper holds the stop chord, and why not when it does not (design §8; W3B-84 F6); nothing where the driver has none. */
@@ -275,11 +282,14 @@ export class DisplaySurface implements AgentSurface {
   /** Whether a person's hand can be told apart here, and whether agent input waits for one now (CA-D04). */
   presence(): DisplayPresence {
     const until = this.lastPhysical === undefined ? undefined : this.lastPhysical + PHYSICAL_GRACE_MS;
+    const paused = until !== undefined && until > this.now();
     return {
       detectable: this.watch.watching,
       ...(this.watch.watching ? {} : { reason: this.watch.reason }),
       ...(this.lastPhysical === undefined ? {} : { lastAt: this.lastPhysical }),
-      ...(until !== undefined && until > this.now() ? { pausedUntil: until } : {}),
+      ...(paused ? { pausedUntil: until } : {}),
+      ...(paused && this.lastBy === "another-program" ? { by: "another-program" as const } : {}),
+      ...(this.watch.programs?.watching === false ? { programsReason: this.watch.programs.reason } : {}),
     };
   }
 
@@ -287,7 +297,7 @@ export class DisplaySurface implements AgentSurface {
   private forPerson(): { readonly next: { readonly kind: "wait-for-release" }; readonly details: Record<string, unknown> } {
     // The helper may refuse for an event the surface has not heard of yet: the grace from now, then.
     const until = this.presence().pausedUntil ?? this.now() + PHYSICAL_GRACE_MS;
-    return { next: { kind: "wait-for-release" }, details: { kind: "person", until: new Date(until).toISOString() } };
+    return { next: { kind: "wait-for-release" }, details: { kind: this.lastBy, until: new Date(until).toISOString() } };
   }
 
   private ready(): DisplayDriver {
@@ -445,7 +455,7 @@ export class DisplaySurface implements AgentSurface {
       const { next, details } = this.forPerson();
       return {
         outcomes: request.events.map((event, index) =>
-          index === 0 ? { index, type: event.type, status: "refused" as const, code: OUTCOME_CODES.person, reason: PERSON_WORDS, next, details } : { index, type: event.type, status: "not-run" as const },
+          index === 0 ? { index, type: event.type, status: "refused" as const, code: OUTCOME_CODES.person, reason: this.lastBy === "another-program" ? PROGRAM_WORDS : PERSON_WORDS, next, details } : { index, type: event.type, status: "not-run" as const },
         ),
         verified: false,
       };
@@ -466,7 +476,7 @@ export class DisplaySurface implements AgentSurface {
     const run = await runInput(driver, request.events, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS, ...(options.person === true ? { person: true } : {}) }, options.signal);
     // The helper's own refusal for a person, mid-batch or in the grace (CC-16): what to do next, and until when, as the surface's says.
     const ran = run.outcomes.some((one) => one.code === OUTCOME_CODES.person)
-      ? { ...run, outcomes: run.outcomes.map((one) => (one.code === OUTCOME_CODES.person ? { ...this.forPerson(), ...one, reason: one.reason ?? PERSON_WORDS } : one)) }
+      ? { ...run, outcomes: run.outcomes.map((one) => (one.code === OUTCOME_CODES.person ? { ...this.forPerson(), ...one, reason: one.reason ?? (this.lastBy === "another-program" ? PROGRAM_WORDS : PERSON_WORDS) } : one)) }
       : run;
     /*
      * A refusal or a failure lets go of a held button at its origin before

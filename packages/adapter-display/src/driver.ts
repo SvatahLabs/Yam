@@ -175,10 +175,23 @@ export interface PhysicalInput {
   readonly kind: "key" | "button" | "motion" | "scroll";
   /** When, in ms since the epoch, as the helper saw it. */
   readonly at: number;
+  /**
+   * Set when it was another program's injected input, not a person's: on X11
+   * an XTEST request X RECORD saw from a client that is not a Yam helper
+   * (W4-51). It pauses agent input all the same, and is named "another
+   * program", never a person.
+   */
+  readonly by?: "another-program";
 }
 
-/** Whether a driver can tell a person's input from injected input here, and why not, in a person's words. */
-export type PhysicalWatch = { readonly watching: true } | { readonly watching: false; readonly reason: string };
+/**
+ * Whether a driver can tell a person's input from injected input here, and
+ * why not, in a person's words; and, where the driver says, whether it can
+ * tell another program's injected input from its own (X11's X RECORD, W4-51).
+ */
+export type PhysicalWatch = ({ readonly watching: true } | { readonly watching: false; readonly reason: string }) & {
+  readonly programs?: { readonly watching: true } | { readonly watching: false; readonly reason: string };
+};
 
 /** How long agent input stays paused after a person's last physical event (design §8, CC-16). */
 export const PHYSICAL_GRACE_MS = 3_000;

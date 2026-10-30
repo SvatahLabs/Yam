@@ -50,9 +50,16 @@ def proto(f, res, *args):
     return f
 x11 = StandIn()
 xi = None
+xtst = None
 dpy = None
 root = 0
+display_name = ":99"
 ERRORS = []
+YAM_CLIENTS = set()
+ASKED = []
+def yam_clients():
+    ASKED.append(True)
+    return set(YAM_CLIENTS)
 class XIEventMask(ctypes.Structure):
     _fields_ = [("deviceid", c_int), ("mask_len", c_int), ("mask", POINTER(ctypes.c_ubyte))]
 `;
@@ -148,13 +155,106 @@ print(json.dumps(out))`);
     expect(got["bare"]).toEqual(expect.objectContaining({ watching: false, reason: "This screen has no keyboard or mouse of its own." }));
   });
 
-  it("is not watching, and says why, without libXi", () => {
-    expect(scenario(`print(json.dumps(watch_physical()))`)).toEqual({ ok: true, watching: false, reason: "A library Yam needs to hear the keyboard and mouse is not installed. Install it from your system's packages: on Debian and Ubuntu it is libxi6." });
+  it("is not watching, and says why, without libXi; and says once, in the same answer, that it cannot tell another program's input without X RECORD", () => {
+    expect(scenario(`print(json.dumps(watch_physical()))`)).toEqual({
+      ok: true,
+      watching: false,
+      reason: "A library Yam needs to hear the keyboard and mouse is not installed. Install it from your system's packages: on Debian and Ubuntu it is libxi6.",
+      programs: false,
+      programsReason: "A library Yam needs to tell another program's keys and clicks from its own is not installed. Install it from your system's packages: on Debian and Ubuntu it is libxtst6.",
+    });
+  });
+});
+
+/*
+ * Another program's XTEST input (W4-51; the owner, 2026-10-25): XTEST is how
+ * the helper injects and how any other client can, so XInput 2 cannot tell
+ * them apart. X RECORD names the client each FakeInput request came from;
+ * one that is neither this helper nor another Yam helper on this display
+ * pauses an agent as a person's hand does, named "another program".
+ */
+describe.skipIf(python === undefined)("the X11 helper's section for another program's XTEST input (W4-51)", () => {
+  /** An XTEST FakeInput request's first bytes: XTEST's opcode (here 132), FakeInput (2), length 9, then type and detail. */
+  const fake = (type: number, detail: number): string => `bytes([132, 2, 9, 0, ${type}, ${detail}, 0, 0])`;
+
+  it("reads a FakeInput request's kind from its bytes, and nothing from another request", () => {
+    const got = scenario(String.raw`
+XREC["opcode"] = 132
+kinds = [program_kind(${fake(2, 38)}), program_kind(${fake(3, 38)}), program_kind(${fake(4, 1)}), program_kind(${fake(5, 3)}), program_kind(${fake(4, 5)}), program_kind(${fake(6, 0)})]
+other = [program_kind(bytes([132, 1, 9, 0, 2, 38])), program_kind(bytes([131, 2, 9, 0, 2, 38])), program_kind(bytes([132, 2]))]
+print(json.dumps({"kinds": kinds, "other": other}))`);
+    expect(got).toEqual({ kinds: ["key", "key", "button", "button", "scroll", "motion"], other: [null, null, null] });
+  });
+
+  it("pauses for another client's FakeInput as for a person's hand, named another program, and never for its own or another Yam helper's", () => {
+    const got = scenario(String.raw`
+XREC["opcode"], XREC["own"] = 132, 0x400000
+YAM_CLIENTS.add(0x600000)
+own = on_intercept(0x400000, 1, ${fake(2, 38)}, 100.0)
+yam = on_intercept(0x600000, 1, ${fake(4, 1)}, 100.5)
+server = on_intercept(0x800000, 0, ${fake(4, 1)}, 101.0)
+quiet = (PHYSICAL["last"], PHYSICAL["seen"], len(SAID))
+theirs = on_intercept(0x800000, 1, ${fake(6, 0)}, 102.0)
+print(json.dumps({"own": own, "yam": yam, "server": server, "quiet": quiet, "theirs": theirs, "busy": person_busy(103.0), "by": PHYSICAL["by"], "said": SAID, "reason": busy_reason()}))`);
+    expect(got).toEqual({
+      own: null,
+      yam: null,
+      server: null,
+      quiet: [0, false, 0],
+      theirs: "motion",
+      busy: true,
+      by: "another-program",
+      said: [{ event: "physical", kind: "motion", at: 102000, by: "another-program" }],
+      reason: "Another program is sending keys or clicks to this computer, so Yam stopped. Nothing more was sent; try again when it has stopped for 3 seconds.",
+    });
+  });
+
+  it("asks which clients are Yam's at most every second for one client, so a burst of another program's input does not read the registry at each request", () => {
+    const got = scenario(String.raw`
+XREC["opcode"], XREC["own"] = 132, 0x400000
+for at in (100.0, 100.2, 100.4, 100.9, 101.1):
+    on_intercept(0x800000, 1, ${fake(6, 0)}, at)
+print(json.dumps({"asked": len(ASKED)}))`);
+    expect(got).toEqual({ asked: 2 });
+  });
+
+  it("names the person again once a person's hand is the last, and the person's words are unchanged", () => {
+    const got = scenario(String.raw`
+XREC["opcode"], XREC["own"] = 132, 0x400000
+on_intercept(0x800000, 1, ${fake(2, 38)}, 100.0)
+PHYSICAL["xtest"], PHYSICAL["masters"] = {4, 5}, {2, 3}
+on_raw(13, 9, 38, 100.5)
+print(json.dumps({"by": PHYSICAL["by"], "reason": busy_reason(), "said": SAID}))`);
+    expect(got).toEqual({
+      by: "person",
+      reason: "Someone is using this computer's keyboard or mouse, so Yam stopped. Nothing more was sent; try again when they have stopped for 3 seconds.",
+      said: [
+        { event: "physical", kind: "key", at: 100000, by: "another-program" },
+        { event: "physical", kind: "key", at: 100500 },
+      ],
+    });
+  });
+
+  it("records nothing, and never pauses itself, when it cannot tell which client is its own", () => {
+    const got = scenario(String.raw`
+XREC["opcode"], XREC["own"] = 132, None
+print(json.dumps({"kind": on_intercept(0x800000, 1, ${fake(2, 38)}, 100.0), "seen": PHYSICAL["seen"]}))`);
+    expect(got).toEqual({ kind: null, seen: false });
+  });
+
+  it("stops a batch for it with its own words, reads RECORD on the helper's own loop, and names its client in the helpers' records", () => {
+    const checkpoint = X11_HELPER.slice(X11_HELPER.indexOf("def checkpoint():"), X11_HELPER.indexOf("def pause(ms):"));
+    expect(checkpoint).toMatch(/if person_busy\(\):\n\s+raise Abandon\("CONTROL_BUSY", busy_reason\(\)\)/);
+    const pump = X11_HELPER.slice(X11_HELPER.indexOf("def pump(timeout=0.0):"), X11_HELPER.indexOf("LAST_BEAT = [0.0]"));
+    expect(pump).toContain("record_pending()");
+    const register = X11_HELPER.slice(X11_HELPER.indexOf("def register():"), X11_HELPER.indexOf("RECORD = register()"));
+    expect(register).toContain('"xclient": XREC["own"]');
+    expect(register).toContain('"display": display_name');
   });
 
   it("stops a batch at a person's hand, refused CONTROL_BUSY, in the helper's own checkpoint and batch", () => {
     const checkpoint = X11_HELPER.slice(X11_HELPER.indexOf("def checkpoint():"), X11_HELPER.indexOf("def pause(ms):"));
-    expect(checkpoint).toMatch(/if person_busy\(\):\n\s+raise Abandon\("CONTROL_BUSY", PERSON_REASON\)/);
+    expect(checkpoint).toMatch(/if person_busy\(\):\n\s+raise Abandon\("CONTROL_BUSY", busy_reason\(\)\)/);
     const batch = X11_HELPER.slice(X11_HELPER.indexOf("def run_batch(request):"), X11_HELPER.indexOf("def capture(request):"));
     expect(batch).toContain('PHYSICAL["seen"] = False');
     expect(batch).toContain('"refused" if gone.code in ("ACCESS_STOPPED", "CONTROL_BUSY")');
@@ -178,7 +278,13 @@ process.stdin.on("data", (chunk) => {
     const request = JSON.parse(line);
     if (request.op === "watchPhysical") {
       if (mode === "xvfb") say({ id: request.id, ok: true, watching: false, reason: "This screen is a virtual one, with no keyboard or mouse of its own." });
-      else {
+      else if (mode === "program") {
+        say({ id: request.id, ok: true, watching: false, reason: "This screen is a virtual one, with no keyboard or mouse of its own.", programs: true });
+        say({ event: "physical", kind: "motion", at: 1400, by: "another-program" });
+        say({ event: "physical", kind: "key", at: 1500, by: "someone" });
+      } else if (mode === "norecord") {
+        say({ id: request.id, ok: true, watching: true, programs: false, programsReason: "This screen does not say which program sent its keys and clicks." });
+      } else {
         say({ id: request.id, ok: true, watching: true });
         say({ event: "physical", kind: "scroll", at: 1234 });
         say({ event: "physical", kind: "Escape", at: 1235 });
@@ -214,6 +320,27 @@ describe.skipIf(process.platform === "win32")("the X11 driver passes on a person
       ]);
     } finally {
       await driver.close?.();
+    }
+  });
+
+  it("passes on another program's input as such, with what the helper said of watching for it (W4-51)", async () => {
+    const driver = new X11Driver({ display: ":99", python: [fakePython()], script: "program" });
+    const heard: PhysicalInput[] = [];
+    try {
+      expect(await driver.watchPhysical((input) => void heard.push(input))).toEqual({ watching: false, reason: "This screen is a virtual one, with no keyboard or mouse of its own.", programs: { watching: true } });
+      await new Promise((done) => setTimeout(done, 100));
+      expect(heard).toEqual([
+        { kind: "motion", at: 1400, by: "another-program" },
+        { kind: "key", at: 1500 },
+      ]);
+    } finally {
+      await driver.close?.();
+    }
+    const blind = new X11Driver({ display: ":99", python: [fakePython()], script: "norecord" });
+    try {
+      expect(await blind.watchPhysical(() => undefined)).toEqual({ watching: true, programs: { watching: false, reason: "This screen does not say which program sent its keys and clicks." } });
+    } finally {
+      await blind.close?.();
     }
   });
 

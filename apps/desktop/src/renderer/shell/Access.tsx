@@ -37,7 +37,7 @@ import {
   visibleScope,
   whileStopped,
   pausedUntil,
-  PERSON_PAUSED_SENTENCE,
+  pausedSentence,
   type AccessRequestRow,
   type AccessState,
   type AccessSwitch,
@@ -1229,7 +1229,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
          */}
         {pausedUntil(state) === undefined ? null : (
           <div className="sv-access-warn" id="access-person-paused" role="status">
-            {PERSON_PAUSED_SENTENCE}
+            {pausedSentence(state)}
           </div>
         )}
         {(state.presence ?? [])

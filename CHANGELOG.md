@@ -534,6 +534,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **On Linux, another program's keys and clicks pause an agent, as yours
+  do.** A program that sends keys or clicks of its own — xdotool, a macro
+  tool, a remote-desktop client — was not a person, so it neither paused an
+  agent nor counted, and could carry an agent's held drag elsewhere. Yam now
+  tells another program's input from its own by the X server's record of
+  which program sent it (X RECORD), pauses agents for 3 seconds after it,
+  lets go of what an agent held, and says "another program is sending keys
+  or clicks", never that a person is. Where the server cannot say which
+  program sent it, the screen session says so (W4-51).
+
 - **A click passes through another program's click-through window on
   Linux.** An on-screen display, a key-cast or a desktop widget that lets
   clicks through to the window below it made that spot unusable: every

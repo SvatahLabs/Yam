@@ -200,6 +200,14 @@ export interface DisplayPresence {
   readonly lastAt?: number;
   /** Set while agent input is refused for them: PHYSICAL_GRACE_MS after their last event. */
   readonly pausedUntil?: number;
+  /**
+   * Set while the pause is for another program's injected input, not a
+   * person's (X11's X RECORD, W4-51): the views say "another program", never
+   * a person.
+   */
+  readonly by?: "another-program";
+  /** Where another program's injected input cannot be told from Yam's here, why, in a person's words (W4-51). */
+  readonly programsReason?: string;
 }
 
 /**

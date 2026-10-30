@@ -27,6 +27,7 @@ import {
   HIDDEN_CHARACTERS,
   INPUT_SHOWN_MS,
   PERSON_PAUSED_SENTENCE,
+  PROGRAM_PAUSED_SENTENCE,
   PERSON_RESUMED,
   agentName,
   hasHidden,
@@ -450,6 +451,8 @@ interface PresenceRow {
   readonly detectable?: boolean;
   readonly reason?: string;
   readonly pausedUntil?: string;
+  /** Set while the pause is for another program's input, not a person's (W4-51). */
+  readonly by?: string;
 }
 
 /**
@@ -458,8 +461,10 @@ interface PresenceRow {
  * screen where that cannot be told — "not detectable here", with why.
  */
 function personLines(rows: readonly PresenceRow[], now: number = Date.now()): string[] {
-  const paused = rows.some((one) => one.pausedUntil !== undefined && Date.parse(one.pausedUntil) > now);
-  return [...(paused ? [PERSON_PAUSED_SENTENCE] : []), ...rows.filter((one) => one.detectable !== true).map((one) => presenceWords(false, one.reason ?? ""))];
+  const paused = rows.filter((one) => one.pausedUntil !== undefined && Date.parse(one.pausedUntil) > now);
+  // Another program's input is named so only when every pause is for one (W4-51); a person's beside it is the person's.
+  const sentence = paused.length === 0 ? [] : [paused.every((one) => one.by === "another-program") ? PROGRAM_PAUSED_SENTENCE : PERSON_PAUSED_SENTENCE];
+  return [...sentence, ...rows.filter((one) => one.detectable !== true).map((one) => presenceWords(false, one.reason ?? ""))];
 }
 
 /** What a request asks for, as the broker keeps it. */
@@ -1108,7 +1113,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
           const key = `${broker.url}\u0000${event.session ?? ""}`;
           if (event.pausedUntil !== undefined) {
             pausedFor.add(key);
-            io.out(PERSON_PAUSED_SENTENCE);
+            io.out(event.by === "another-program" ? PROGRAM_PAUSED_SENTENCE : PERSON_PAUSED_SENTENCE);
           } else if (pausedFor.delete(key)) io.out(PERSON_RESUMED);
           else if (event.detectable !== true) io.out(presenceWords(false, event.reason ?? ""));
         }

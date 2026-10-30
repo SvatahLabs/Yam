@@ -119,6 +119,8 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `notReadyWords` | function | `export function notReadyWords(row: { readonly adapter: string; readonly registered: boolean; readonly platform: readonly string[]; readonly reason?: string }, p` | Why an adapter is not ready here, in a person's words (EX-04). The broker's |
 | `outcomeOf` | function | `export function outcomeOf(summary: SummaryResponse): Pill` | How a summary's outcome reads, in one place (T10.4 added `stopped`). |
 | `parseBinding` | function | `export function parseBinding(text: string): BindingFileResponse \| undefined` | One binding file's YAML → the shape a screen reads, or `undefined`. |
+| `pausedBy` | function | `export function pausedBy(state: AccessState \| undefined, now: number = Date.now()): "person" \| "another-program" \| undefined` | Whose input agents wait for now (CC-16; W4-51): a person's when any pause |
+| `pausedSentence` | function | `export function pausedSentence(state: AccessState \| undefined, now: number = Date.now()): string \| undefined` | What a view says while agents wait (CC-16; W4-51): the person's sentence or another program's; undefined when none waits. |
 | `pausedUntil` | function | `export function pausedUntil(state: AccessState \| undefined, now: number = Date.now()): number \| undefined` | The latest end of a pause for a person that has not ended by `now` (CC-16), if any. |
 | `PERMISSION_IDS` | variable | `PERMISSION_IDS = [` | The permission identifiers the broker uses (contract `PERMISSIONS`); `repo-checks` keeps the two lists equal. |
 | `PERMISSION_WORDS` | variable | `PERMISSION_WORDS: Readonly<Record<PermissionId, PermissionWords>> ` | Every permission the broker has, in words. `repo-checks` keeps the ids equal to the contract's. |
@@ -141,6 +143,8 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `previewScale` | function | `export function previewScale(input:` | Infer the scale between a snapshot's boxes and a picture of the same surface. |
 | `PreviewScale` | interface | `export interface PreviewScale` | How many picture pixels one box unit is, and why that number. |
 | `problemFor` | function | `export function problemFor(code: string \| undefined, raw: string): SurfaceProblem \| undefined` | A domain error code → the state it puts the inspector in, and the way out. |
+| `PROGRAM_PAUSED` | variable | `PROGRAM_PAUSED = "Paused: another program is sending keys or clicks"` | Another program's injected keys and clicks pause agents as a person's hand |
+| `PROGRAM_PAUSED_SENTENCE` | variable | `PROGRAM_PAUSED_SENTENCE = `${PROGRAM_PAUSED}. Agents' clicks and keys wait until 3 seconds after it stops.`` |  |
 | `ProjectResponse` | interface | `export interface ProjectResponse` | What the service's answers look like, as far as a screen reads them. |
 | `RAIL` | variable | `RAIL: ReadonlyArray<` |  |
 | `readFailure` | function | `export function readFailure(failure: string \| Failure): FailureRead` | A failure's text, taken apart into what was said, its code and its status. |

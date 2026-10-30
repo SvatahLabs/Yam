@@ -22,7 +22,7 @@ import {
   relative,
   visibleScope,
   pausedUntil,
-  PERSON_PAUSED_SENTENCE,
+  pausedSentence,
   type SaidAsk,
   adapterWords,
   ago,
@@ -1421,7 +1421,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
          */
         ...(pausedUntil(state) === undefined
           ? []
-          : wrapped(PERSON_PAUSED_SENTENCE, 36).map((one, at) => ({ key: `person-paused-${at}`, inert: true as const, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "abort" as const } : {}) })] }))),
+          : wrapped(pausedSentence(state) ?? "", 36).map((one, at) => ({ key: `person-paused-${at}`, inert: true as const, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "abort" as const } : {}) })] }))),
         ...(state.presence ?? [])
           .filter((one) => !one.detectable)
           .flatMap((one) =>

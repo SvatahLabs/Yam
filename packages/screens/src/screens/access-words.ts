@@ -375,6 +375,13 @@ export function letGoWords(keys: readonly string[], buttons: readonly string[]):
  */
 export const PERSON_PAUSED = "Paused: someone is using this computer";
 export const PERSON_PAUSED_SENTENCE = `${PERSON_PAUSED}. Agents' clicks and keys wait until 3 seconds after the keyboard and mouse are left alone.`;
+/**
+ * Another program's injected keys and clicks pause agents as a person's hand
+ * does, where Yam can tell them from its own (X11's X RECORD; W4-51): said
+ * as another program, never a person.
+ */
+export const PROGRAM_PAUSED = "Paused: another program is sending keys or clicks";
+export const PROGRAM_PAUSED_SENTENCE = `${PROGRAM_PAUSED}. Agents' clicks and keys wait until 3 seconds after it stops.`;
 export const PERSON_WINS = "Your keyboard and mouse win: an agent's clicks and keys wait while you use them.";
 export const PERSON_RESUMED = "Agents may use the screen again: nobody has used the keyboard or mouse for 3 seconds.";
 

@@ -266,7 +266,9 @@ export class X11Driver implements DisplayDriver {
         if (event["event"] === "physical") {
           // A person's hand (CC-16): its kind and when, never which key; the helper has already stopped any batch.
           const kind = event["kind"];
-          if (kind === "key" || kind === "button" || kind === "motion" || kind === "scroll") this.physicalListener?.({ kind, at: Number(event["at"]) });
+          // Another program's XTEST input, which X RECORD told from the helper's own (W4-51): named so, never a person.
+          const by = event["by"] === "another-program" ? ({ by: "another-program" } as const) : {};
+          if (kind === "key" || kind === "button" || kind === "motion" || kind === "scroll") this.physicalListener?.({ kind, at: Number(event["at"]), ...by });
         }
         // Whatever the helper let go of of its own accord — a bound, a stop — nothing is held any more (CA-K11).
         if (event["event"] === "stop-chord" || event["event"] === "stopped" || event["event"] === "let-go") this.holding = undefined;
@@ -370,8 +372,15 @@ export class X11Driver implements DisplayDriver {
   async watchPhysical(onPhysical: (input: PhysicalInput) => void): Promise<PhysicalWatch> {
     this.physicalListener = onPhysical;
     const answer = await this.ask({ op: "watchPhysical" });
-    if (answer["watching"] === true) return { watching: true };
-    return { watching: false, reason: typeof answer["reason"] === "string" ? answer["reason"] : "Yam cannot tell a person's hand from its own input here." };
+    // Whether another program's XTEST input can be told from the helper's own (X RECORD, W4-51), when the helper says.
+    const programs =
+      answer["programs"] === true
+        ? { programs: { watching: true as const } }
+        : answer["programs"] === false
+          ? { programs: { watching: false as const, reason: typeof answer["programsReason"] === "string" ? answer["programsReason"] : "Yam cannot tell another program's keys and clicks from its own here." } }
+          : {};
+    if (answer["watching"] === true) return { watching: true, ...programs };
+    return { watching: false, reason: typeof answer["reason"] === "string" ? answer["reason"] : "Yam cannot tell a person's hand from its own input here.", ...programs };
   }
 
   /**

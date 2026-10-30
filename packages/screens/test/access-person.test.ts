@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PERSON_PAUSED, applyAccessEvent, chipOf, fakeService, pausedUntil, presenceWords, screenById, type AccessState, type FakeResponses } from "../src/index.js";
+import { PERSON_PAUSED, PERSON_PAUSED_SENTENCE, PROGRAM_PAUSED, PROGRAM_PAUSED_SENTENCE, applyAccessEvent, chipOf, fakeService, pausedSentence, pausedUntil, presenceWords, screenById, type AccessState, type FakeResponses } from "../src/index.js";
 
 const FIXTURE = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "access-person.json"), "utf8")) as {
   status: Record<string, unknown>;
@@ -37,6 +37,21 @@ describe("a person's hand wins, on the chip and on Access (CC-16; CA-D04)", () =
     const resumed = applyAccessEvent(paused, { kind: "display.person", session: "s_display", detectable: true, lastAt: iso(AT + 500) });
     expect(chipOf(resumed, AT + 1_000).kind).toBe("controlling");
     expect(resumed.presence).toEqual([{ session: "s_display", detectable: true, words: presenceWords(true, "") }]);
+  });
+
+  it("names another program, never a person, while agents wait for another program's input; a person's pause beside it is the person's (W4-51)", async () => {
+    const quiet = await load({ status: { ...FIXTURE.status, holds: [], requests: [] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    const using = applyAccessEvent(quiet, { kind: "input.dispatched", session: "s_display", by: "Claude Code (MCP)", agent: "a_claude", applications: ["gedit"], at: iso(AT) });
+    const program = applyAccessEvent(using, { kind: "display.person", session: "s_display", detectable: false, reason: XVFB, lastAt: iso(AT + 500), pausedUntil: iso(AT + 3_500), by: "another-program" });
+    expect(chipOf(program, AT + 1_000)).toMatchObject({ kind: "paused", words: PROGRAM_PAUSED, until: AT + 3_500 });
+    expect(PROGRAM_PAUSED).toBe("Paused: another program is sending keys or clicks");
+    expect(pausedSentence(program, AT + 1_000)).toBe(PROGRAM_PAUSED_SENTENCE);
+    expect(PROGRAM_PAUSED_SENTENCE).toBe("Paused: another program is sending keys or clicks. Agents' clicks and keys wait until 3 seconds after it stops.");
+    // A person at another session's screen: the person is named.
+    const both = applyAccessEvent(program, { kind: "display.person", session: "s_other", detectable: true, lastAt: iso(AT + 600), pausedUntil: iso(AT + 3_600) });
+    expect(chipOf(both, AT + 1_000)).toMatchObject({ kind: "paused", words: PERSON_PAUSED });
+    expect(pausedSentence(both, AT + 1_000)).toBe(PERSON_PAUSED_SENTENCE);
+    expect(pausedSentence(using, AT + 1_000)).toBeUndefined();
   });
 
   it("does not let another copy's person pause this copy's chip", async () => {

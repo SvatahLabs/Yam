@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DisplayGuardSet, DisplayPresence } from "@svatah/yam-surface";
-import { CANNOT_TELL, OUTCOME_CODES, PERSON_WORDS, PHYSICAL_GRACE_MS, createDisplaySurface, type DriverBatch, type DriverOutcome, type PhysicalInput, type PhysicalWatch } from "../src/index.js";
+import { CANNOT_TELL, OUTCOME_CODES, PERSON_WORDS, PHYSICAL_GRACE_MS, PROGRAM_WORDS, createDisplaySurface, type DriverBatch, type DriverOutcome, type PhysicalInput, type PhysicalWatch } from "../src/index.js";
 import { FakeDriver, FakeScreen } from "../src/drivers/fake.js";
 
 const EDITOR = { pid: 10, start: "t10", executable: "/usr/bin/gedit", name: "gedit" };
@@ -148,5 +148,45 @@ describe("a person's hand wins (CC-16; CA-D04)", () => {
     expect(opened.surface.presence()).toEqual({ detectable: false, reason: "The screen helper did not answer." });
     const ran = await opened.surface.input({ frame: opened.frame.id, events: [{ type: "click", at: { x: 100, y: 100 } }] }, { guard: onlyEditor });
     expect(ran.outcomes[0]?.status).toBe("succeeded");
+  });
+
+  it("pauses for another program's input as for a person's hand, and names another program, never a person (W4-51)", async () => {
+    const clock = { t: 1_000_000 };
+    const driver = new WatchingDriver(new FakeScreen());
+    // Xvfb: a person's hand cannot be told apart, another program's input can (X RECORD).
+    driver.answer = { watching: false, reason: "This screen is a virtual one, with no keyboard or mouse of its own.", programs: { watching: true } };
+    const { surface, frame, told } = await open(driver, clock);
+    const run = vi.spyOn(driver, "run");
+    driver.hand!({ kind: "motion", at: clock.t, by: "another-program" });
+    clock.t += 1_000;
+    const answer = await surface.input({ frame: frame.id, events: [{ type: "click", at: { x: 100, y: 100 } }] }, { guard: onlyEditor });
+    expect(answer.outcomes).toEqual([
+      {
+        index: 0,
+        type: "click",
+        status: "refused",
+        code: OUTCOME_CODES.person,
+        reason: PROGRAM_WORDS,
+        next: { kind: "wait-for-release" },
+        details: { kind: "another-program", until: new Date(1_000_000 + PHYSICAL_GRACE_MS).toISOString() },
+      },
+    ]);
+    expect(PROGRAM_WORDS).toBe("Another program on this computer is sending keys or clicks. Nothing was sent; try again once it has stopped for 3 seconds.");
+    expect(run).not.toHaveBeenCalled();
+    expect(surface.presence()).toEqual({ detectable: false, reason: driver.answer.reason, lastAt: 1_000_000, pausedUntil: 1_000_000 + PHYSICAL_GRACE_MS, by: "another-program" });
+    expect(told.at(-1)).toMatchObject({ by: "another-program", pausedUntil: 1_000_000 + PHYSICAL_GRACE_MS });
+    // A person's hand after it: the person is named again.
+    driver.hand!({ kind: "key", at: clock.t });
+    expect(surface.presence().by).toBeUndefined();
+    const second = await surface.input({ frame: frame.id, events: [{ type: "click", at: { x: 100, y: 100 } }] }, { guard: onlyEditor });
+    expect(second.outcomes[0]).toMatchObject({ reason: PERSON_WORDS, details: { kind: "person" } });
+  });
+
+  it("says where another program's input cannot be told from Yam's, and why (W4-51)", async () => {
+    const clock = { t: 1_000_000 };
+    const driver = new WatchingDriver(new FakeScreen());
+    driver.answer = { watching: true, programs: { watching: false, reason: "This screen does not say which program sent its keys and clicks." } };
+    const { surface } = await open(driver, clock);
+    expect(surface.presence()).toEqual({ detectable: true, programsReason: "This screen does not say which program sent its keys and clicks." });
   });
 });

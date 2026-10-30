@@ -119,12 +119,13 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `PERSON_WORDS` | variable | `PERSON_WORDS = "Someone at this computer is using its keyboard or mouse. Nothing was sent; try again once they have stopped for 3 seconds."` | Why agent input was refused while a person used this computer (CC-16; CA-D04): said to the agent, to pass on. |
 | `PHYSICAL_GRACE_MS` | variable | `PHYSICAL_GRACE_MS = 3_000` | How long agent input stays paused after a person's last physical event (design §8, CC-16). |
 | `PhysicalInput` | interface | `export interface PhysicalInput` | A person's hand on this computer's keyboard or pointer (CC-16; CA-D04): an |
-| `PhysicalWatch` | typealias | `export type PhysicalWatch = { readonly watching: true } \| { readonly watching: false; readonly reason: string };` | Whether a driver can tell a person's input from injected input here, and why not, in a person's words. |
+| `PhysicalWatch` | typealias | `export type PhysicalWatch = ({ readonly watching: true } \| { readonly watching: false; readonly reason: string }) &` | Whether a driver can tell a person's input from injected input here, and |
 | `planBatch` | function | `export async function planBatch(events: readonly InputEvent[], ctx: PlanContext): Promise<Omit<InputPlan, "display">>` | What a batch would do, resolved before anything is sent (design §12.1), for |
 | `PlanContext` | interface | `export interface PlanContext extends Omit<ResolveContext, "guard">` | Who owns what a batch would touch, as the plan names it: an index into its applications, or nobody. |
 | `planFrame` | function | `export function planFrame(region: Pick<Box, "width" \| "height">, limits: { readonly maxLongEdge?: number; readonly maxPixels?: number } = {}): FramePlan` | The size an image of `region` is scaled to under the limits (design §11.2). |
 | `PointerButtonName` | typealias | `export type PointerButtonName = "left" \| "right" \| "middle";` |  |
 | `ProcessIdentity` | interface | `export interface ProcessIdentity` | A process, as the operating system says who it is — never as a window says. |
+| `PROGRAM_WORDS` | variable | `PROGRAM_WORDS = "Another program on this computer is sending keys or clicks. Nothing was sent; try again once it has stopped for 3 seconds."` | What an agent paused for another program's injected input is told (W4-51): another program, never a person. |
 | `PYTHON_CANDIDATES` | variable | `PYTHON_CANDIDATES = ["/usr/bin/python3", "/usr/local/bin/python3", "/bin/python3"] as const` | Where a system's python3 lives. Nothing else is tried: not `PATH`, not the user's. |
 | `RawImage` | interface | `export interface RawImage` | Raw pixels, as a driver hands them over: 8 bits per channel, RGBA, rows top |
 | `rectangles` | function | `export function rectangles(bitmap: Uint8Array, width: number, height: number): Box[]` | The set pixels of a bitmap as disjoint rectangles: each row's runs, a run |

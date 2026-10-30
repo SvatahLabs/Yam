@@ -1883,6 +1883,33 @@ def plain_json(path):
             raise OSError("not a plain file")
         return json.load(f)
 
+def yam_clients():
+    """The X clients of the other Yam helpers on this display (W4-51), as their records in this state's helpers' folder
+    and in every registered state's say: a record counts only while its pid is the process that registered, by its
+    start (W2U-64), and only for this display. Read here, asked of no broker."""
+    found = set()
+    for state in [STATE] + registered_states():
+        if not state:
+            continue
+        folder = os.path.join(state, "helpers")
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            continue
+        for name in names:
+            if not name.endswith(".json"):
+                continue
+            try:
+                record = plain_json(os.path.join(folder, name))
+            except (OSError, ValueError):
+                continue
+            pid, xclient = record.get("pid"), record.get("xclient")
+            if not isinstance(xclient, int) or isinstance(xclient, bool) or record.get("display") != display_name:
+                continue
+            if isinstance(pid, int) and pid > 0 and isinstance(record.get("start"), str) and process_start(pid) == record.get("start"):
+                found.add(xclient)
+    return found
+
 def registered_states():
     """Every broker state the stop registry names whose broker is still running, as yam stop finds them (design §8;
     W3B-69): read here, asked of no broker. A record that cannot be read is passed over; the registry is never changed."""
@@ -1963,7 +1990,7 @@ XI_RAW_KEY_PRESS, XI_RAW_BUTTON_PRESS, XI_RAW_MOTION = 13, 15, 17
 GENERIC_EVENT = 35
 XI_ALL_DEVICES_ID, XI_ALL_MASTER_DEVICES_ID = 0, 1
 XI_MASTER_POINTER, XI_MASTER_KEYBOARD, XI_SLAVE_POINTER, XI_SLAVE_KEYBOARD = 1, 2, 3, 4
-PHYSICAL = {"watching": False, "opcode": None, "xtest": set(), "masters": set(), "last": 0.0, "said": 0.0, "seen": False}
+PHYSICAL = {"watching": False, "opcode": None, "xtest": set(), "masters": set(), "last": 0.0, "said": 0.0, "seen": False, "by": "person"}
 # The injection-free stand-in for a person's hand (CA-D04): Xvfb has no device a person moves, and anything a test
 # injects goes through XTEST, which is exactly what is not a person. So a test shows the pause path by asking for one
 # physical event of a kind here, which acts as one would. Only with YAM_TEST_PHYSICAL=1 in the helper's own environment,
@@ -2000,15 +2027,25 @@ def physical_kind(evtype, detail):
         return "motion"
     return None
 
-def on_physical(kind, now=None):
-    """One event of a person's hand: the grace period starts again, a running batch stops at its next checkpoint, and
-    the owner hears of it, at most every PHYSICAL_EVERY_S."""
+def on_physical(kind, now=None, by="person"):
+    """One event of a person's hand, or of another program's XTEST input (by "another-program", W4-51): the grace
+    period starts again, a running batch stops at its next checkpoint, and the owner hears of it, at most every
+    PHYSICAL_EVERY_S. Whichever came last is the one a refusal names."""
     now = time.time() if now is None else now
     PHYSICAL["last"] = now
     PHYSICAL["seen"] = True
+    PHYSICAL["by"] = by
     if now - PHYSICAL["said"] >= PHYSICAL_EVERY_S:
         PHYSICAL["said"] = now
-        say({"event": "physical", "kind": kind, "at": int(now * 1000)})
+        told = {"event": "physical", "kind": kind, "at": int(now * 1000)}
+        if by != "person":
+            told["by"] = by
+        say(told)
+
+def busy_reason():
+    """What a batch stopped or refused for a pause is told: the person, or another program — never a person for a
+    program's input (W4-51)."""
+    return PROGRAM_REASON if PHYSICAL["by"] == "another-program" else PERSON_REASON
 
 def on_raw(evtype, sourceid, detail, now=None):
     """A raw event: a person's when its source is neither an XTEST device (injected, ours or another client's) nor a
@@ -2060,11 +2097,15 @@ def list_devices():
 
 def watch_physical():
     """Start hearing a person's hand (CA-D04): raw key presses, button presses and motion from every master's devices,
-    selected on the root. Answers whether a person's input can be told from injected input here, and why not."""
+    selected on the root. Answers whether a person's input can be told from injected input here, and why not; and, in
+    the same answer, whether another program's XTEST input can be told from the helper's own (W4-51), and why not —
+    said once, here, for the session."""
+    programs, why = watch_programs()
+    told = {"programs": True} if programs else {"programs": False, "programsReason": why}
     def no(reason):
-        return {"ok": True, "watching": False, "reason": reason}
+        return dict({"ok": True, "watching": False, "reason": reason}, **told)
     if PHYSICAL["watching"]:
-        return {"ok": True, "watching": True}
+        return dict({"ok": True, "watching": True}, **told)
     if xi is None:
         return no("A library Yam needs to hear the keyboard and mouse is not installed. Install it from your system's packages: on Debian and Ubuntu it is libxi6.")
     opcode, first_event, first_error = c_int(), c_int(), c_int()
@@ -2087,7 +2128,7 @@ def watch_physical():
     if ERRORS:
         return no("This screen refused to tell Yam when its keyboard and mouse are used.")
     PHYSICAL.update(watching=True, opcode=opcode.value, xtest=xtest, masters=masters)
-    return {"ok": True, "watching": True}
+    return dict({"ok": True, "watching": True}, **told)
 
 def on_generic(event):
     """An XInput 2 event the pump read: a raw event's source and kind, its data freed."""
@@ -2100,6 +2141,154 @@ def on_generic(event):
             on_raw(raw.evtype, raw.sourceid, raw.detail)
     finally:
         x11.XFreeEventData(dpy, byref(cookie))
+
+# Another program's XTEST input (W4-51; the owner, 2026-10-25). XTEST is how this helper injects and how any other client
+# can, so XInput 2 hears both from the same XTEST device and cannot tell them apart. X RECORD can: it names the client
+# each XTEST FakeInput request came from, by the client's resource base. A request from a client that is neither this
+# helper nor another Yam helper on this display (its record in the helpers' folders names its client) pauses an agent
+# exactly as a person's hand does, and is named "another program", never a person. Recorded on a connection of its own
+# and read on the helper's own loop, so it holds with the broker's loop blocked (design §8). Where RECORD cannot be read
+# the watch's answer says so, once; where the helper's own client cannot be told, nothing is recorded, so Yam's own
+# input never pauses Yam.
+PROGRAM_REASON = "Another program is sending keys or clicks to this computer, so Yam stopped. Nothing more was sent; try again when it has stopped for 3 seconds."
+X_FAKE_INPUT = 2  # X_XTestFakeInput: XTEST's minor opcode for an injected event
+RECORD_FROM_CLIENT, RECORD_ALL_CLIENTS = 1, 3
+KEY_PRESS, KEY_RELEASE, BUTTON_PRESS, BUTTON_RELEASE, MOTION_NOTIFY = 2, 3, 4, 5, 6
+YAM_EVERY_S = 1.0  # which clients are Yam's is read again for one client at most this often
+XREC = {"display": None, "context": None, "opcode": None, "own": None, "known": {}, "callback": None}
+
+class XRecordRange8(ctypes.Structure):
+    _fields_ = [("first", ctypes.c_ubyte), ("last", ctypes.c_ubyte)]
+class XRecordRange16(ctypes.Structure):
+    _fields_ = [("first", ctypes.c_ushort), ("last", ctypes.c_ushort)]
+class XRecordExtRange(ctypes.Structure):
+    _fields_ = [("ext_major", XRecordRange8), ("ext_minor", XRecordRange16)]
+class XRecordRange(ctypes.Structure):
+    _fields_ = [("core_requests", XRecordRange8), ("core_replies", XRecordRange8), ("ext_requests", XRecordExtRange),
+                ("ext_replies", XRecordExtRange), ("delivered_events", XRecordRange8), ("device_events", XRecordRange8),
+                ("errors", XRecordRange8), ("client_started", c_int), ("client_died", c_int)]
+class XRecordInterceptData(ctypes.Structure):
+    _fields_ = [("id_base", c_ulong), ("server_time", c_ulong), ("client_seq", c_ulong), ("category", c_int),
+                ("client_swapped", c_int), ("data", POINTER(ctypes.c_ubyte)), ("data_len", c_ulong)]
+RECORD_PROC = ctypes.CFUNCTYPE(None, c_void_p, POINTER(XRecordInterceptData))
+RECORD_LIB = xtst is not None and all(hasattr(xtst, name) for name in ("XRecordCreateContext", "XRecordEnableContextAsync", "XRecordIdBaseMask"))
+if RECORD_LIB:
+    proto(xtst.XRecordQueryVersion, c_int, c_void_p, POINTER(c_int), POINTER(c_int))
+    proto(xtst.XRecordIdBaseMask, c_ulong, c_void_p)
+    proto(xtst.XRecordAllocRange, POINTER(XRecordRange))
+    proto(xtst.XRecordCreateContext, c_ulong, c_void_p, c_int, POINTER(c_ulong), c_int, POINTER(POINTER(XRecordRange)), c_int)
+    proto(xtst.XRecordEnableContextAsync, c_int, c_void_p, c_ulong, RECORD_PROC, c_void_p)
+    proto(xtst.XRecordProcessReplies, None, c_void_p)
+    proto(xtst.XRecordFreeData, None, POINTER(XRecordInterceptData))
+    proto(x11.XCreatePixmap, c_ulong, c_void_p, Window, c_uint, c_uint, c_uint)
+    proto(x11.XFreePixmap, c_int, c_void_p, c_ulong)
+
+def program_kind(data):
+    """What an XTEST FakeInput request does, by kind only, from its first bytes (opcode, minor, length, type, detail);
+    None for any other request. Never which key or button."""
+    if len(data) < 6 or data[0] != XREC["opcode"] or data[1] != X_FAKE_INPUT:
+        return None
+    kind, detail = data[4], data[5]
+    if kind in (BUTTON_PRESS, BUTTON_RELEASE):
+        return "scroll" if 4 <= detail <= 7 else "button"
+    if kind == MOTION_NOTIFY:
+        return "motion"
+    return "key"  # a key, or an XInput device's event XTEST injects: input all the same
+
+def ours(id_base, now):
+    """Whether a client is this helper, or another Yam helper on this display: Yam's own input never pauses Yam. The
+    helpers' records are read for one client at most every YAM_EVERY_S, so a burst does not read them per request."""
+    if id_base == XREC["own"]:
+        return True
+    known = XREC["known"].get(id_base)
+    if known is None or now - known[1] >= YAM_EVERY_S:
+        known = (id_base in yam_clients(), now)
+        XREC["known"][id_base] = known
+    return known[0]
+
+def on_intercept(id_base, category, data, now=None):
+    """One request X RECORD saw. Another program's XTEST input pauses an agent as a person's hand does, named another
+    program (W4-51). Answers its kind, or None when it is Yam's own, not input, or the helper's own client is unknown."""
+    if category != RECORD_FROM_CLIENT or XREC["own"] is None:
+        return None
+    kind = program_kind(data)
+    now = time.time() if now is None else now
+    if kind is None or ours(id_base, now):
+        return None
+    on_physical(kind, now, "another-program")
+    return kind
+
+def on_record(closure, recorded):
+    """X RECORD's callback, from XRecordProcessReplies on the helper's own loop: the request's first bytes, then freed."""
+    try:
+        one = recorded.contents
+        if one.data and one.data_len > 0:
+            on_intercept(one.id_base, one.category, bytes(bytearray(one.data[0:min(8, one.data_len * 4)])))
+    except Exception:
+        pass  # one record that cannot be read is passed over; the next is read
+    finally:
+        xtst.XRecordFreeData(recorded)
+
+def own_id_base():
+    """This helper's own client, as X RECORD names it: the resource base of a pixmap it makes, by RECORD's own mask.
+    None when it cannot be told."""
+    if not RECORD_LIB or not dpy:
+        return None
+    pixmap = x11.XCreatePixmap(dpy, root, 1, 1, x11.XDefaultDepth(dpy, 0))
+    if not pixmap:
+        return None
+    try:
+        return pixmap & xtst.XRecordIdBaseMask(dpy)
+    finally:
+        x11.XFreePixmap(dpy, pixmap)
+
+def watch_programs():
+    """Start recording every client's XTEST FakeInput requests on a connection of its own (W4-51). Answers (True, None),
+    or (False, why) in a person's words."""
+    if XREC["context"] is not None:
+        return True, None
+    if not RECORD_LIB:
+        return False, "A library Yam needs to tell another program's keys and clicks from its own is not installed. Install it from your system's packages: on Debian and Ubuntu it is libxtst6."
+    opcode, first_event, first_error = c_int(), c_int(), c_int()
+    major, minor = c_int(1), c_int(13)
+    blind = "This screen does not say which program sent its keys and clicks, so Yam cannot tell another program's from its own."
+    if not x11.XQueryExtension(dpy, b"XTEST", byref(opcode), byref(first_event), byref(first_error)):
+        return False, blind
+    if not x11.XQueryExtension(dpy, b"RECORD", byref(c_int()), byref(c_int()), byref(c_int())) or not xtst.XRecordQueryVersion(dpy, byref(major), byref(minor)):
+        return False, blind
+    if XREC["own"] is None:
+        XREC["own"] = own_id_base()
+    if XREC["own"] is None:
+        return False, "Yam could not tell its own connection to this screen, so it cannot tell another program's keys and clicks from its own."
+    data = x11.XOpenDisplay(display_name.encode() if display_name else None)
+    if not data:
+        return False, blind
+    ranges = xtst.XRecordAllocRange()
+    if not ranges:
+        x11.XCloseDisplay(data)
+        return False, blind
+    ranges.contents.ext_requests.ext_major.first = ranges.contents.ext_requests.ext_major.last = opcode.value
+    ranges.contents.ext_requests.ext_minor.first = ranges.contents.ext_requests.ext_minor.last = X_FAKE_INPUT
+    clients = (c_ulong * 1)(RECORD_ALL_CLIENTS)
+    ERRORS.clear()
+    context = xtst.XRecordCreateContext(dpy, 0, clients, 1, (POINTER(XRecordRange) * 1)(ranges), 1)
+    x11.XFree(ranges)
+    x11.XSync(dpy, 0)
+    callback = RECORD_PROC(on_record)
+    if not context or ERRORS or not xtst.XRecordEnableContextAsync(data, context, callback, None):
+        x11.XCloseDisplay(data)
+        return False, "This screen refused to say which program sent its keys and clicks, so Yam cannot tell another program's from its own."
+    XREC.update(display=data, context=context, opcode=opcode.value, callback=callback)
+    return True, None
+
+def record_pending():
+    """What X RECORD has recorded since, each through on_record: called on every turn of the helper's loop and at each
+    checkpoint of a batch, so another program's input stops a batch before its next event."""
+    if XREC["display"] is not None:
+        xtst.XRecordProcessReplies(XREC["display"])
+
+def record_fd():
+    return x11.XConnectionNumber(XREC["display"]) if XREC["display"] is not None else None
 # ── end of a person's hand ──────────────────────────────────────────────────
 
 def chord_pressed():
@@ -2153,6 +2342,8 @@ RUNNING = [None]
 def pump(timeout=0.0):
     """Read what is waiting on standard input and the X connection; act on control lines at once."""
     fds = [STDIN, wake_r, x11.XConnectionNumber(dpy)] if not CLOSED[0] else [wake_r, x11.XConnectionNumber(dpy)]
+    if record_fd() is not None:
+        fds.append(record_fd())  # another program's XTEST input (W4-51)
     try:
         ready, _, _ = select.select(fds, [], [], timeout)
     except InterruptedError:
@@ -2203,6 +2394,7 @@ def pump(timeout=0.0):
                         say(hooked)
                     else:
                         QUEUE.append(request)
+    record_pending()  # another program's XTEST input, before the next event (W4-51)
     if x11.XPending(dpy) > 0 and chord_pressed():
         STOP["why"] = "chord"
         on_chord()
@@ -2231,7 +2423,7 @@ def checkpoint():
     if CONTROL["cancel"] or (RUNNING[0] is not None and RUNNING[0] in CANCELLED):
         raise Abandon("CANCELLED", "Cancelled. Nothing more was sent.")
     if person_busy():
-        raise Abandon("CONTROL_BUSY", PERSON_REASON)  # a person's hand: before the batch's first event, or its next (CC-16)
+        raise Abandon("CONTROL_BUSY", busy_reason())  # a person's hand, or another program's input (W4-51): before the batch's first event, or its next (CC-16)
 
 def pause(ms):
     until = time.time() + ms / 1000.0
@@ -3272,11 +3464,14 @@ def register():
     os.chmod(folder, 0o700)
     path = os.path.join(folder, "%d.json" % os.getpid())
     record = {"pid": os.getpid(), "kind": "x11", "startedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "start": process_start(os.getpid())}
+    # Its own X client and display, so another Yam helper's X RECORD does not take its input for another program's (W4-51).
+    record.update({"display": display_name, "xclient": XREC["own"]})
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(json.dumps(record) + "\n")
     return path
 
+XREC["own"] = own_id_base()
 RECORD = register()
 LEFT_BEHIND = restore_left_behind()
 # What a helper that died with its owner left down on this display (W3A-30): let go of before anything else.
@@ -3369,7 +3564,7 @@ while True:
         if not PRESSED_BUTTONS:
             HOLD["idle"] = None
         elif PHYSICAL["seen"]:
-            why = "person"  # a person's hand while a button is held across calls lets go of it (CC-16; CA-K11)
+            why = PHYSICAL["by"]  # a person's hand, or another program's input, while a button is held across calls lets go of it (CC-16; CA-K11; W4-51)
         elif time.time() - LAST_REQUEST[0] >= HOLD["idle"]:
             why = "idle"
         elif stopped_by_file():

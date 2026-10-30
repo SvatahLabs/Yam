@@ -10,7 +10,7 @@
  * launch's secret as the main window's do.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { actionById, pausedUntil, PERSON_PAUSED_SENTENCE, screenById, stillHeldSentence, type AccessState } from "@svatah/yam-screens";
+import { actionById, pausedSentence, pausedUntil, screenById, stillHeldSentence, type AccessState } from "@svatah/yam-screens";
 import type { ServiceClient } from "./client.js";
 import { AccessChip, RequestPanel, isRequestKey } from "./shell/Access.js";
 import { refusal, useAccess } from "./shell/access-state.js";
@@ -94,7 +94,7 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
       )}
       {paused === undefined || waiting ? null : (
         <p className="sv-small-note sv-small-warn" id="small-window-paused" role="status">
-          {PERSON_PAUSED_SENTENCE}
+          {pausedSentence(state)}
         </p>
       )}
       {/*

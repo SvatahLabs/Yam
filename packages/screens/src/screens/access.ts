@@ -28,6 +28,9 @@ import type { ServiceEventLike } from "../service.js";
 import {
   HIDDEN_CHARACTERS,
   PERSON_PAUSED,
+  PERSON_PAUSED_SENTENCE,
+  PROGRAM_PAUSED,
+  PROGRAM_PAUSED_SENTENCE,
   agentName,
   hasHidden,
   heldName,
@@ -288,7 +291,7 @@ export interface AccessState extends ScreenStateBase {
    * and why not — and, while agent input waits for them, until when (ms). The
    * chip says "Paused: someone is using this computer" until then.
    */
-  readonly presence?: ReadonlyArray<{ readonly session: string; readonly detectable: boolean; readonly words: string; readonly pausedUntil?: number }>;
+  readonly presence?: ReadonlyArray<{ readonly session: string; readonly detectable: boolean; readonly words: string; readonly pausedUntil?: number; readonly by?: "another-program" }>;
   /**
    * The other copies of Yam on this computer that this view follows and could
    * not read (W2U-09): what that means for what waits, in a sentence, and
@@ -1276,10 +1279,17 @@ function stillHeldRow(one: Raw): { session: string; words: string; at: string; k
 }
 
 /** A screen session's person, as the broker says it (CA-D04): its words, and a pause's end. */
-function presenceRow(one: Raw): { session: string; detectable: boolean; words: string; pausedUntil?: number } {
+function presenceRow(one: Raw): { session: string; detectable: boolean; words: string; pausedUntil?: number; by?: "another-program" } {
   const detectable = one["detectable"] === true;
   const until = typeof one["pausedUntil"] === "string" ? Date.parse(one["pausedUntil"]) : Number.NaN;
-  return { session: text(one["session"]), detectable, words: presenceWords(detectable, text(one["reason"])), ...(Number.isNaN(until) ? {} : { pausedUntil: until }) };
+  return {
+    session: text(one["session"]),
+    detectable,
+    words: presenceWords(detectable, text(one["reason"])),
+    ...(Number.isNaN(until) ? {} : { pausedUntil: until }),
+    // A pause for another program's input, not a person's (W4-51).
+    ...(Number.isNaN(until) || one["by"] !== "another-program" ? {} : { by: "another-program" as const }),
+  };
 }
 
 /** A person's rows with a session's replaced: one row a session, the latest the broker said. */
@@ -1293,6 +1303,23 @@ function withPresence(state: AccessState, raw: Raw): AccessState {
 export function pausedUntil(state: AccessState | undefined, now: number = Date.now()): number | undefined {
   const ends = (state?.presence ?? []).map((one) => one.pausedUntil ?? 0).filter((until) => until > now);
   return ends.length === 0 ? undefined : Math.max(...ends);
+}
+
+/**
+ * Whose input agents wait for now (CC-16; W4-51): a person's when any pause
+ * not yet over is a person's, another program's when every one is; undefined
+ * when none is.
+ */
+export function pausedBy(state: AccessState | undefined, now: number = Date.now()): "person" | "another-program" | undefined {
+  const paused = (state?.presence ?? []).filter((one) => (one.pausedUntil ?? 0) > now);
+  if (paused.length === 0) return undefined;
+  return paused.every((one) => one.by === "another-program") ? "another-program" : "person";
+}
+
+/** What a view says while agents wait (CC-16; W4-51): the person's sentence or another program's; undefined when none waits. */
+export function pausedSentence(state: AccessState | undefined, now: number = Date.now()): string | undefined {
+  const by = pausedBy(state, now);
+  return by === undefined ? undefined : by === "another-program" ? PROGRAM_PAUSED_SENTENCE : PERSON_PAUSED_SENTENCE;
 }
 
 /**
@@ -1637,7 +1664,7 @@ export function chipOf(
    * which `until` gives a renderer to draw it again then.
    */
   const paused = pausedUntil(state, now);
-  if (paused !== undefined) return { kind: "paused", words: PERSON_PAUSED, count: connected.length, until: paused };
+  if (paused !== undefined) return { kind: "paused", words: pausedBy(state, now) === "another-program" ? PROGRAM_PAUSED : PERSON_PAUSED, count: connected.length, until: paused };
   /*
    * Input sent to the screen in the last ten seconds (design §16.2; CA-K05):
    * a display session holds nothing, so an agent clicking and typing on the

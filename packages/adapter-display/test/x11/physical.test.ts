@@ -9,6 +9,7 @@
  * physical event would. That the raw events of a real device reach it is a
  * real X server's to show (an Xorg reading a uinput device), not this suite's.
  */
+import { spawn } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { PHYSICAL_GRACE_MS, type PhysicalInput } from "../../src/driver.js";
 import { x11Bench, x11Here } from "./bench.js";
@@ -19,11 +20,24 @@ const ALL = { all: true };
 const GUARD = { view: ALL, pointer: ALL, keyboard: ALL, excluded: {} };
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
+/** Another program on the display: a client of its own that sends one XTEST motion, as xdotool would (W4-51). */
+function anotherProgram(): Promise<number | null> {
+  const program = [
+    "import ctypes, sys",
+    "x = ctypes.CDLL('libX11.so.6'); t = ctypes.CDLL('libXtst.so.6')",
+    "x.XOpenDisplay.restype = ctypes.c_void_p; d = x.XOpenDisplay(None)",
+    "t.XTestFakeMotionEvent(ctypes.c_void_p(d), -1, 5, 5, 0); x.XSync(ctypes.c_void_p(d), 0); x.XCloseDisplay(ctypes.c_void_p(d))",
+  ].join("\n");
+  const child = spawn("python3", ["-I", "-c", program], { env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", DISPLAY: display }, stdio: "ignore" });
+  return new Promise((done) => child.on("exit", (code) => done(code)));
+}
+
 describe.skipIf(!here.ready)(`a person's hand on X11${here.ready ? "" : ` — skipped: ${here.why ?? ""}`}`, () => {
   it("says a person's hand is not detectable on Xvfb, and why", async () => {
     const bench = await x11Bench({ display });
     try {
-      expect(await bench.x11.watchPhysical(() => undefined)).toEqual({ watching: false, reason: "This screen is a virtual one, with no keyboard or mouse of its own." });
+      // A person's hand cannot be told apart on Xvfb; another program's input can, by X RECORD (W4-51).
+      expect(await bench.x11.watchPhysical(() => undefined)).toEqual({ watching: false, reason: "This screen is a virtual one, with no keyboard or mouse of its own.", programs: { watching: true } });
     } finally {
       await bench.dispose();
     }
@@ -98,6 +112,55 @@ describe.skipIf(!here.ready)(`a person's hand on X11${here.ready ? "" : ` — sk
       while (bench.x11.held() !== undefined && Date.now() < until) await sleep(20);
       expect(bench.x11.held()).toBeUndefined();
       expect(bench.x11.events.some((one) => one["event"] === "let-go" && one["why"] === "person")).toBe(true);
+      expect(await bench.pressed()).toEqual({ keys: [], buttons: [] });
+    } finally {
+      await bench.dispose();
+    }
+  }, 60_000);
+
+  it("stops a batch at another program's XTEST input within 100 ms, names another program, and never counts its own (W4-51)", async () => {
+    const bench = await x11Bench({ display });
+    try {
+      const heard: PhysicalInput[] = [];
+      await bench.x11.watchPhysical((input) => void heard.push(input));
+      const window = await bench.open("in", { x: 100, y: 100, width: 400, height: 300 });
+      await bench.focus(window);
+      // Its own fifty events: none of them counts.
+      const own = await bench.x11.run({ events: Array.from({ length: 50 }, (_, at) => ({ type: "move" as const, at: { x: 150 + at, y: 150 } })), guard: GUARD });
+      expect(own.every((one) => one.status === "succeeded")).toBe(true);
+      expect(heard).toEqual([]);
+      await sleep(PHYSICAL_GRACE_MS);
+      await bench.clear();
+      const running = bench.x11.run({ events: [{ type: "type", text: "abc" }, { type: "hold", keysyms: ["Shift_L"], durationMs: 2_000 }, { type: "type", text: "never" }], guard: GUARD, typingDelayMs: 60 });
+      let answered = 0;
+      void running.then(() => (answered = Date.now()));
+      await sleep(700);
+      const fired = Date.now();
+      expect(await anotherProgram()).toBe(0);
+      const outcomes = await running;
+      expect(answered - fired, "the batch's answer after another program's input, in ms").toBeLessThanOrEqual(100);
+      expect(outcomes[1]).toMatchObject({ status: "refused", code: "CONTROL_BUSY" });
+      expect(String((outcomes[1] as { reason?: string }).reason)).toMatch(/^Another program is sending keys or clicks to this computer, so Yam stopped\./);
+      expect(await bench.pressed()).toEqual({ keys: [], buttons: [] });
+      expect(heard).toEqual([expect.objectContaining({ kind: "motion", by: "another-program" })]);
+    } finally {
+      await bench.dispose();
+    }
+  }, 60_000);
+
+  it("lets go of a held drag when another program's XTEST input comes (W4-51; CA-K11)", async () => {
+    const bench = await x11Bench({ display });
+    try {
+      await bench.x11.watchPhysical(() => undefined);
+      const window = await bench.open("in", { x: 100, y: 100, width: 400, height: 300 });
+      await bench.focus(window);
+      const down = await bench.x11.run({ events: [{ type: "down", button: "left", at: { x: 200, y: 200 } }, { type: "move", at: { x: 260, y: 220 } }], guard: GUARD, hold: { idleMs: 10_000 } });
+      expect(down.every((one) => one.status === "succeeded")).toBe(true);
+      expect(await anotherProgram()).toBe(0);
+      const until = Date.now() + 1_000;
+      while (bench.x11.held() !== undefined && Date.now() < until) await sleep(20);
+      expect(bench.x11.held()).toBeUndefined();
+      expect(bench.x11.events.some((one) => one["event"] === "let-go" && one["why"] === "another-program")).toBe(true);
       expect(await bench.pressed()).toEqual({ keys: [], buttons: [] });
     } finally {
       await bench.dispose();

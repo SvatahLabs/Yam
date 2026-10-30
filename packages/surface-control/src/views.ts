@@ -51,6 +51,9 @@ export function presenceRow(session: string, presence: DisplayPresence): Record<
     ...(presence.reason === undefined ? {} : { reason: presence.reason }),
     ...(presence.lastAt === undefined ? {} : { lastAt: new Date(presence.lastAt).toISOString() }),
     ...(presence.pausedUntil === undefined ? {} : { pausedUntil: new Date(presence.pausedUntil).toISOString() }),
+    // A pause for another program's input, and where that cannot be told here (W4-51).
+    ...(presence.by === undefined ? {} : { by: presence.by }),
+    ...(presence.programsReason === undefined ? {} : { programsReason: presence.programsReason }),
   };
 }
 
