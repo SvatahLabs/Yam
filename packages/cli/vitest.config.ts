@@ -53,6 +53,12 @@ export default defineConfig({
     /* …and it dies with the run, so ten runs are not ten brokers. */
     globalSetup: ["../../scripts/vitest-broker.mjs"],
     /*
+     * …and a worker dies with it too: killed, the run left the worker it forked
+     * for a file running, re-parented to 1 and spinning, for over a minute
+     * (W4-80).
+     */
+    setupFiles: ["../../scripts/vitest-worker.mjs"],
+    /*
      * Half the machine. Several files here start a browser, a sample
      * application and a spawned `yam` at once — record, the human gateway,
      * capture, the tmux workspace, the snapshot parity of two engines — and a

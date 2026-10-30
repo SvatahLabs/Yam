@@ -45,5 +45,11 @@ export default defineConfig({
     env: { YAM_BROKER_STATE_DIR: BROKER_STATE_DIR, YAM_TEST_REGISTRY: TEST_REGISTRY },
     /* …and it dies with the run, so ten runs are not ten brokers. */
     globalSetup: ["../../scripts/vitest-broker.mjs"],
+    /*
+     * …and a worker dies with it too: killed, the run left the worker it forked
+     * for a file running, re-parented to 1 and spinning, for over a minute
+     * (W4-80).
+     */
+    setupFiles: ["../../scripts/vitest-worker.mjs"],
   },
 });
