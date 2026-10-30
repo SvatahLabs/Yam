@@ -362,7 +362,7 @@ The panel offers three buttons and a menu:
 
 ### 7.3 What the agent is told
 
-While a person view is live, the broker holds the call up to 25 s, and the MCP server sends `notifications/progress` every 5 s when the client gave a progress token. Approved in time, the operation runs and its result carries `access: {request, decision}`. Otherwise the call returns a refusal with a structured next step — the `nextAction` the surface-first design promised (`docs/spec/surface-first/design.md:86`) and the contract never carried:
+While a person view is live, the broker holds the call up to 25 s, and the MCP server sends `notifications/progress` every 5 s when the client gave a progress token — and one at once, as the hold begins, naming the request the call waits on (W4-99). Approved in time, the operation runs and its result carries `access: {request, decision}`. Otherwise the call returns a refusal with a structured next step — the `nextAction` the surface-first design promised (`docs/spec/surface-first/design.md:86`) and the contract never carried:
 
 ```json
 { "status": "refused",
@@ -398,7 +398,7 @@ At most three pending requests per agent configuration (§5.3), so reconnecting 
 
 ### 7.5 MCP's own mechanisms (PA-18)
 
-The pinned protocol is 2025-11-25 (`packages/mcp/src/http.ts:68`); the SDK in the workspace (1.30.0) offers `elicitInput` with URL parameters. URL-mode elicitation can show the person a link that opens Yam's approval in the app — Yam decides, the client only carries the link, and the link carries no authority. Form-mode elicitation is never used for consent, because the client could answer it. The 2026-07-28 revision replaces server-initiated requests with multi-round-trip requests (`resultType: "input_required"` with `inputRequests` and `requestState`); when the pin moves, the waiting call becomes that, and the `requestState` Yam issues is signed, bound to the principal and the operation, and expires.
+The pinned protocol is 2025-11-25 (`packages/mcp/src/http.ts:68`); the SDK in the workspace (1.30.0) offers `elicitInput` with URL parameters. URL-mode elicitation can show the person a link that opens Yam's approval in the app — Yam decides, the client only carries the link, and the link carries no authority. It is offered as the request is raised, once per request (W4-99): a call the broker holds for the person names its request to a caller that asks for it (`accept: application/x-ndjson` on `/op`) in a first line, `{"held":{"request":"ar_…"}}`, as the hold begins, and answers with its envelope in the last line; the MCP server offers the link then, while it can still help the person approve this call, where it offered it only from the answer, after the hold. A call refused at once — nobody watching — and a request made with `access_request` are offered from their answer, which comes as the request is raised. A caller that does not ask gets one JSON envelope, as before. Form-mode elicitation is never used for consent, because the client could answer it. The 2026-07-28 revision replaces server-initiated requests with multi-round-trip requests (`resultType: "input_required"` with `inputRequests` and `requestState`); when the pin moves, the waiting call becomes that, and the `requestState` Yam issues is signed, bound to the principal and the operation, and expires.
 
 ## 8. Stop, and being seen
 

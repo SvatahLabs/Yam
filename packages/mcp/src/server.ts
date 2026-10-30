@@ -411,22 +411,22 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       const extra = args[args.length - 1] as Parameters<typeof asked.run>[0];
       return asked.run(extra, () => (handler as (...inner: unknown[]) => unknown)(...args));
     });
-  const withProgress = async <T>(work: Promise<T>): Promise<T> => {
+  /*
+   * `note` sends one progress message now, in the same count as the timer's,
+   * so a call held for a person can name its request at once (W4-99).
+   */
+  const withProgress = async <T>(work: (note: (message: string) => void) => Promise<T>): Promise<T> => {
     const extra = asked.getStore();
     const token = extra?._meta?.progressToken;
-    if (extra === undefined || token === undefined) return await work;
+    if (extra === undefined || token === undefined) return await work(() => undefined);
     let progress = 0;
-    const timer = setInterval(() => {
+    const note = (message: string): void => {
       progress += 1;
-      void extra
-        .sendNotification({
-          method: "notifications/progress",
-          params: { progressToken: token, progress, message: "Still working: Yam may be waiting for the person to answer." },
-        })
-        .catch(() => undefined);
-    }, 5_000);
+      void extra.sendNotification({ method: "notifications/progress", params: { progressToken: token, progress, message } }).catch(() => undefined);
+    };
+    const timer = setInterval(() => note("Still working: Yam may be waiting for the person to answer."), 5_000);
     try {
-      return await work;
+      return await work(note);
     } finally {
       clearInterval(timer);
     }
@@ -450,7 +450,16 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
   const offered = new Set<string>();
   const offerApproval = (value: unknown): void => {
     const request = waitingRequest(value);
-    if (request === undefined || offered.has(request)) return;
+    if (request !== undefined) offerRequest(request);
+  };
+  /*
+   * Offered as soon as it is known: from an answer, or — while the broker
+   * holds the call for the person, up to 25 s — as the hold begins, when the
+   * broker names the request (W4-99). From the answer alone it came after
+   * the hold, too late to help the person approve this call in time.
+   */
+  const offerRequest = (request: string): void => {
+    if (offered.has(request)) return;
     const url = approvalLink(request);
     if (url === undefined || server.server.getClientCapabilities()?.elicitation?.url === undefined) return;
     offered.add(request);
@@ -539,15 +548,25 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
      * been told the call was cancelled. A cancelled call is never sent again.
      */
     const signal = asked.getStore()?.signal;
+    // Held for a person: the link offered and the request named now, not when the hold ends (W4-99).
+    const sent = (to: BrokerAddress) =>
+      withProgress((note) =>
+        callBroker(to, operation, args, signal, {
+          onHeld: (request) => {
+            offerRequest(request);
+            note(`Yam asked the person at this computer to approve request ${request}; this call waits for their answer.`);
+          },
+        }),
+      );
     try {
       introduced = asAgent(await broker);
-      return (await withProgress(callBroker(introduced, operation, args, signal))) as Record<string, unknown>;
+      return (await sent(introduced)) as Record<string, unknown>;
     } catch (first) {
       if (signal?.aborted === true) throw first;
       broker = connectToBroker(io, brokerOptions);
       try {
         introduced = asAgent(await broker);
-        return (await withProgress(callBroker(introduced, operation, args, signal))) as Record<string, unknown>;
+        return (await sent(introduced)) as Record<string, unknown>;
       } catch {
         broker = undefined;
         throw first;

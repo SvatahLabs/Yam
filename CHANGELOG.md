@@ -534,6 +534,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The approval link reaches the person while the agent's call still
+  waits.** A client that supports URL-mode elicitation was shown the link to
+  approve a request only when the call answered, after the 25 seconds the
+  broker holds a call for the person: too late to help that call (W4-99). The
+  broker now names the request as the hold begins to a caller that asks
+  (`accept: application/x-ndjson` on `/op`), and the MCP server offers the
+  link then and names the request in its first progress message.
+
 - **A killed MCP server's held mouse button is let go as it dies.** A
   button an agent held across calls was let go "when the agent's connection
   ends", but a server killed with `SIGKILL` says no goodbye, and the broker

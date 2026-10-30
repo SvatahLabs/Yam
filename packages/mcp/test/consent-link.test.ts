@@ -14,7 +14,7 @@
  * HTTP, which has no host to lend (design §3.5).
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -29,6 +29,7 @@ import { endWithThisProcess } from "./fixtures/ends-with.js";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");
 const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
+const RUN_IN_PTY = join(ROOT, "packages", "surface-control", "test", "fixtures", "run-in-pty.py");
 const io = { out: () => undefined, err: () => undefined };
 const posix = process.platform === "linux" || process.platform === "darwin";
 const WAIT_MS = 4_000;
@@ -86,9 +87,11 @@ async function agent(name: string, capabilities: ClientCapabilities) {
   const built = await buildMcpServer({ sessionId: `consent-${name}-${Date.now()}`, transport: "http", io, brokerRegistry: registry });
   const client = new Client({ name, version: "0" }, { capabilities });
   const elicited: Elicited[] = [];
+  const times: number[] = [];
   if (capabilities.elicitation !== undefined) {
     client.setRequestHandler(ElicitRequestSchema, async (request) => {
       elicited.push(request.params as Elicited);
+      times.push(Date.now());
       return { action: "accept", content: { approve: true, decision: "always" } };
     });
   }
@@ -108,7 +111,45 @@ async function agent(name: string, capabilities: ClientCapabilities) {
     while (elicited.length < count && Date.now() < until) await new Promise((done) => setTimeout(done, 25));
     return [...elicited];
   };
-  return { tool, asked };
+  /** A call that asks for progress, with the time each progress message and the answer came. */
+  const timed = async (name: string, args: Record<string, unknown>): Promise<{ answer: Answer; progress: Array<{ message: string; at: number }>; answeredAt: number; began: number }> => {
+    const began = Date.now();
+    const progress: Array<{ message: string; at: number }> = [];
+    const result = (await client.callTool({ name, arguments: args }, undefined, {
+      onprogress: (one) => progress.push({ message: one.message ?? "", at: Date.now() - began }),
+      timeout: 60_000,
+    })) as { content: Array<{ type: string; text?: string }> };
+    return { answer: JSON.parse(result.content.find((one) => one.type === "text")?.text ?? "{}") as Answer, progress, answeredAt: Date.now() - began, began };
+  };
+  /** When each elicitation came, since the epoch. */
+  const elicitedAt = (): number[] => [...times];
+  return { tool, asked, timed, elicitedAt };
+}
+
+/** `yam access watch` in a terminal of its own, kept open: a person view, so the broker holds a call to ask (design §7.3). */
+async function watching(): Promise<void> {
+  const child: ChildProcessWithoutNullStreams = spawn("python3", ["-I", RUN_IN_PTY, process.execPath, CLI, "access", "watch", "--registry", registry], { stdio: "pipe" });
+  let out = "";
+  child.stdout.on("data", (chunk) => (out += String(chunk)));
+  child.stderr.on("data", (chunk) => (out += String(chunk)));
+  cleanups.push(async () => {
+    child.stdin.write("q");
+    child.stdin.end();
+    await new Promise((done) => {
+      const timer = setTimeout(() => {
+        child.kill("SIGKILL");
+        done(undefined);
+      }, 3_000);
+      child.on("exit", () => {
+        clearTimeout(timer);
+        done(undefined);
+      });
+    });
+  });
+  for (const until = Date.now() + 15_000; !out.includes("Watching for requests"); ) {
+    if (Date.now() > until) throw new Error(`yam access watch never started:\n${out}`);
+    await new Promise((done) => setTimeout(done, 50));
+  }
 }
 
 const start = (program: string) => ({ app: program, adapter: "process" });
@@ -194,6 +235,31 @@ describe.skipIf(!posix)("consent the protocol can carry (PA-18)", () => {
     expect(tried).not.toContain(`Approved ${id}`);
     expect(await pending(asker, id)).toBe("pending");
     expect((await asker.tool("surface_connect", start("bash"))).status).toBe("refused");
+  }, 60_000);
+
+  /*
+   * W4-99. While a person view is live the broker holds the call for the
+   * person's answer (here 4 s; 25 s as shipped). The link came from the
+   * call's answer, after the hold, when it could no longer help the person
+   * approve in time for this call. Now it comes as the request is raised,
+   * while the call is still held, and the first progress names the request.
+   */
+  it("offers the link while the call is held, as the request is raised, and names it in the first progress (W4-99)", async () => {
+    await freshBroker();
+    await watching();
+    const asker = await agent("held", URL_MODE);
+    const { answer, progress, answeredAt, began } = await asker.timed("surface_connect", start("bash"));
+    expect(answer.status, JSON.stringify(answer)).toBe("refused");
+    const id = answer.error!.details!.accessRequest!.id;
+    expect(answeredAt, "the call was held for the person").toBeGreaterThanOrEqual(WAIT_MS - 200);
+    const [shown] = await asker.asked();
+    expect(shown?.url).toBe(`yam://access/requests/${id}`);
+    const shownAt = asker.elicitedAt()[0]! - began;
+    expect(shownAt, "the link came this long after the call began, while it was held").toBeLessThan(1_500);
+    expect(progress[0]?.message, "the first progress names the request").toContain(id);
+    expect(progress[0]!.at).toBeLessThan(1_500);
+    // Once per request: the answer after the hold offers it no second time.
+    expect(await asker.asked(2)).toHaveLength(1);
   }, 60_000);
 
   /* A request the agent made up front is offered the same way. */

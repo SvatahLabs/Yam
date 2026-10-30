@@ -24,6 +24,7 @@
  * one. Approvals that are not *always* live in memory; *always* is a policy
  * grant, and is only for a paired agent.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -32,6 +33,15 @@ import { cleanName } from "./principals.js";
 
 /** How long a call waits for a person while a view is live (design §7.3, the "ask wait" budget). */
 export const ASK_WAIT_MS = 25_000;
+
+/**
+ * Who to tell, inside a call, that the call is being held for a person and
+ * on which request (W4-99; design §7.3, §7.5): the broker's `/op` route runs
+ * a call's admission with this set, and {@link AccessRequests.wait} tells it
+ * as the hold begins, so the caller can show the person the approval link
+ * while it still helps.
+ */
+export const whileHeld = new AsyncLocalStorage<(request: string) => void>();
 /** How long a request waits for an answer at all (design §7.1). */
 export const REQUEST_LIFETIME_MS = 10 * 60_000;
 /** Waiting at once, per agent configuration (§7.4), and per unpaired agent's server (W2U-07). */
@@ -411,6 +421,8 @@ export class AccessRequests {
   async wait(id: string, ms: number): Promise<AccessRequest | undefined> {
     const kept = this.kept.get(id);
     if (kept === undefined || kept.request.status !== "pending") return kept?.request;
+    // The call is held from here: whoever asked to be told is told which request it waits on (W4-99).
+    whileHeld.getStore()?.(id);
     return await new Promise((done) => {
       const timer = setTimeout(() => {
         kept.waiters.delete(answer);

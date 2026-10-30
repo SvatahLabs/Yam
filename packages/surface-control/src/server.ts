@@ -81,7 +81,7 @@ import { heldUntilConfirmed, namesPrincipal, normalizeScope, terminalName, wildc
 import { withoutSecrets } from "./redaction.js";
 import { confirmedConfigurations, forgetKnown, forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
 import { allowRefusedFor, asRead, codeSigner, executableLabel, realPathOf } from "./known-programs.js";
-import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
+import { ASK_WAIT_MS, AccessRequests, parseUntil, whileHeld } from "./requests.js";
 import { PersonViews, presenceRow } from "./views.js";
 import { AuditBudget, AuditLog, auditArgs, inputAuditEvents } from "./audit.js";
 import { YamIdentity } from "./display-access.js";
@@ -269,6 +269,13 @@ export const CONNECTION_HEADER = "x-yam-connection";
  * button holds a connection too.
  */
 export const KEEP_ALIVE_MS = 15_000;
+
+/**
+ * What a caller accepts to be told, while its call is held for a person, which
+ * request it waits on (W4-99): lines of JSON, `{"held":{"request":…}}` first
+ * and the envelope last.
+ */
+const HELD_STREAM = "application/x-ndjson";
 
 /**
  * The longest a grant that names Yam lasts, unless it is to a paired agent
@@ -1904,6 +1911,11 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     void (async () => {
       const send = (code: number, body: unknown): void => {
         const text = JSON.stringify(body);
+        // A call already told it is held (W4-99) has its 200 and its first line: the answer is the last line.
+        if (response.headersSent) {
+          response.end(`${text}\n`);
+          return;
+        }
         response.writeHead(code, {
           "content-type": "application/json",
           "content-length": Buffer.byteLength(text),
@@ -2208,7 +2220,20 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         response.once("close", () => {
           if (!response.writableEnded) call.abort();
         });
-        const admitted = await admit(access, connection, operation as BrokerOperation, body.args ?? {});
+        /*
+         * A caller that asks for it (`accept: application/x-ndjson`) is told
+         * which request its call is held on as the hold begins, in a first
+         * line, and answered in the last (W4-99; design §7.3, §7.5): the MCP
+         * server shows the person the approval link while it can still help
+         * this call, where it showed it after the hold, from the answer.
+         */
+        const streamed = (request.headers.accept ?? "").includes(HELD_STREAM);
+        const held = (waiting: string): void => {
+          if (!streamed || response.writableEnded) return;
+          if (!response.headersSent) response.writeHead(200, { "content-type": HELD_STREAM });
+          response.write(`${JSON.stringify({ held: { request: waiting } })}\n`);
+        };
+        const admitted = await whileHeld.run(held, () => admit(access, connection, operation as BrokerOperation, body.args ?? {}));
         const approved = "args" in admitted ? admitted.access : undefined;
         if (call.signal.aborted && !("refused" in admitted)) {
           // Gone while it was decided: nothing of it runs, and the log says so.
@@ -2390,13 +2415,15 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
        * under a person's `yam access log --verify`, or a state directory that
        * could not hold a stop, ended the broker every agent and view was using.
        */
-      if (response.headersSent) {
-        response.destroy();
-        return;
-      }
       const text = JSON.stringify(
         failedEnvelope(makeRequestId(), undefined, "OUTCOME_UNKNOWN", `Yam could not finish this: ${error instanceof Error ? error.message : String(error)}. Whether any of it took effect is unknown.`),
       );
+      if (response.headersSent) {
+        // A held call's answer is its last line (W4-99); anything else half-written is cut off.
+        if (response.getHeader("content-type") === HELD_STREAM && !response.writableEnded) response.end(`${text}\n`);
+        else response.destroy();
+        return;
+      }
       response.writeHead(500, { "content-type": "application/json", "content-length": Buffer.byteLength(text) });
       response.end(text);
     });
@@ -2675,6 +2702,13 @@ export async function callBroker(
   operation: BrokerOperation,
   args: Record<string, unknown>,
   signal?: AbortSignal,
+  options: {
+    /**
+     * Told which request the call is held on, as the hold for a person begins
+     * (W4-99; design §7.3, §7.5): the MCP server shows the approval link then.
+     */
+    readonly onHeld?: (request: string) => void;
+  } = {},
 ): Promise<unknown> {
   const send = async (): Promise<Response> => {
     const { connection } = await helloBroker(descriptor, signal);
@@ -2684,6 +2718,7 @@ export async function callBroker(
         authorization: `Bearer ${descriptor.token}`,
         "content-type": "application/json",
         [CONNECTION_HEADER]: connection,
+        ...(options.onHeld === undefined ? {} : { accept: `${HELD_STREAM}, application/json` }),
       },
       body: JSON.stringify({ operation, args }),
       ...(signal === undefined ? {} : { signal }),
@@ -2698,7 +2733,31 @@ export async function callBroker(
     connections.delete(identityKey(descriptor));
     response = await send();
   }
-  return (await response.json()) as unknown;
+  if (options.onHeld === undefined || response.headers.get("content-type") !== HELD_STREAM || response.body === null) return (await response.json()) as unknown;
+  // Held for a person: a line naming the request as the hold begins, and the answer last (W4-99).
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffered = "";
+  let last: unknown;
+  for (;;) {
+    const { done, value } = await reader.read();
+    buffered += done ? decoder.decode() : decoder.decode(value, { stream: true });
+    const lines = buffered.split("\n");
+    buffered = done ? "" : lines.pop()!;
+    for (const line of lines.filter((one) => one.trim() !== "")) {
+      const parsed = JSON.parse(line) as { held?: { request?: unknown } };
+      if (typeof parsed.held?.request === "string" && Object.keys(parsed).length === 1) {
+        try {
+          options.onHeld(parsed.held.request);
+        } catch {
+          // Telling is a courtesy: the call's answer is what matters.
+        }
+      } else last = parsed;
+    }
+    if (done) break;
+  }
+  if (last === undefined) throw new Error("The broker ended the call without an answer.");
+  return last;
 }
 
 /**
