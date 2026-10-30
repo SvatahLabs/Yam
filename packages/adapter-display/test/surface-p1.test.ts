@@ -180,18 +180,50 @@ describe("a window (CA-D06)", () => {
     expect(JSON.stringify(screen.table())).toBe(before);
   });
 
-  it("refuses a resize the window ignores, and a close the window does not do, with what it read back", async () => {
+  it("fails a resize the window ignores, and a close the window does not do, with what it read back (W4-76)", async () => {
     const screen = new FakeScreen();
     const dialog = screen.open({ owner: EDITOR, bounds: { x: 0, y: 0, width: 300, height: 200 }, title: "Save changes?", ignores: ["resize", "close"] });
     const surface = createDisplaySurface({ platform: "linux", env: { DISPLAY: ":99" }, driver: () => new FakeDriver(screen) });
     await surface.openDisplay({ id: "primary", stateDir: "/nowhere" });
     const resized = await surface.manageWindow({ action: "resize", window: dialog, size: { width: 800, height: 600 } }, { guard: editorWindows });
-    expect(resized).toMatchObject({ refused: { code: "NOT_TAKEN", details: { state: "normal", bounds: { width: 300, height: 200 } } } });
+    // W4-76 (the owner's Q16 (a)): a change sent and read back as not taken failed its check, as the clipboard's does.
+    expect(resized).toMatchObject({ refused: { status: "failed", code: "NOT_TAKEN", details: { state: "normal", bounds: { width: 300, height: 200 } } } });
     expect("refused" in resized && resized.refused.message).toMatch(/did not change size: it reads back at 0,0, 300×200/);
     const closed = await surface.manageWindow({ action: "close", window: dialog }, { guard: editorWindows });
     expect("refused" in closed && closed.refused.message).toMatch(/did not close.*asking something first/);
+    expect(closed).toMatchObject({ refused: { status: "failed", code: "NOT_TAKEN" } });
     expect(screen.find(dialog)).toBeDefined();
   }, 10_000);
+
+  /*
+   * W4-76 (the owner's Q16 (a), 2026-10-25): a change the platform would not
+   * make (macOS: a window that does not let itself be moved, or has no close
+   * button) did not take, as one the window ignored; it failed its check.
+   * A change nothing on this screen can make (no window manager) is refused,
+   * as before: nothing was tried.
+   */
+  it("fails a change the platform would not make, and refuses one no window manager can make (W4-76)", async () => {
+    const screen = new FakeScreen();
+    const dialog = screen.open({ owner: EDITOR, bounds: { x: 0, y: 0, width: 300, height: 200 }, title: "Save changes?" });
+    class Unmovable extends FakeDriver {
+      override async changeWindow(): Promise<WindowChanged> {
+        return { sent: false, code: "NOT_TAKEN", reason: "That window does not let itself be moved. Nothing was changed." };
+      }
+    }
+    const surface = createDisplaySurface({ platform: "linux", env: { DISPLAY: ":99" }, driver: () => new Unmovable(screen) });
+    await surface.openDisplay({ id: "primary", stateDir: "/nowhere" });
+    expect(await surface.manageWindow({ action: "move", window: dialog, to: { x: 10, y: 10 } }, { guard: editorWindows })).toEqual({
+      refused: { status: "failed", code: "NOT_TAKEN", message: "That window does not let itself be moved. Nothing was changed." },
+    });
+    const bare = new FakeScreen();
+    bare.windowManager = false;
+    const lone = bare.open({ owner: EDITOR, bounds: { x: 0, y: 0, width: 300, height: 200 }, title: "Untitled" });
+    const plain = createDisplaySurface({ platform: "linux", env: { DISPLAY: ":99" }, driver: () => new FakeDriver(bare) });
+    await plain.openDisplay({ id: "primary", stateDir: "/nowhere" });
+    const maximized = await plain.manageWindow({ action: "maximize", window: lone }, { guard: editorWindows });
+    expect(maximized).toMatchObject({ refused: { code: "NO_WINDOW_MANAGER" } });
+    expect("refused" in maximized && maximized.refused.status).toBeUndefined();
+  });
 
   it("says minimising needs a window manager where none runs, and changes nothing", async () => {
     const { screen, editor, surface } = await session();

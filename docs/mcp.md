@@ -225,6 +225,12 @@ reach an application the agent may not use; nothing reached it. The command
 line exits 1 for the first two and 22 for the third. The driver's own code is
 also in `details.outcome`.
 
+A window change or a clipboard write is read back. One that did not take fails
+`CHECK_FAILED`, with `details.outcome` `NOT_TAKEN` and what was read back: a
+window that ignored a resize, one with no close button, or a clipboard another
+program copied into at the same moment. The command line exits 20, as for a
+check that did not hold.
+
 `waitFor` with no reference waits for the page: `{"text": "Saved"}`,
 `{"url": "/dashboard"}` or `{"title": "Inbox"}`, each a substring, with
 `timeoutMs` (ten seconds by default).

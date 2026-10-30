@@ -652,7 +652,14 @@ export class DisplaySurface implements AgentSurface {
       change = { action: request.action };
     }
     const sent = await driver.changeWindow(window.id, change, guard);
-    if (!sent.sent) return { refused: { code: sent.code, message: sent.reason } };
+    /*
+     * A change the platform would not make (macOS: a window that does not let
+     * itself be moved, or has no close button) did not take, as one the
+     * window ignored: it failed its check (W4-76, the owner's Q16 (a)). A
+     * refusal before anything was tried (no window manager, out of scope) is
+     * still refused.
+     */
+    if (!sent.sent) return { refused: { ...(sent.code === OUTCOME_CODES.notTaken ? { status: "failed" as const } : {}), code: sent.code, message: sent.reason } };
     const took = (status: WindowStatus): boolean => {
       const b = status.window?.bounds;
       switch (change.action) {
@@ -710,6 +717,7 @@ export class DisplaySurface implements AgentSurface {
       const seen = status.state === "closed" ? "it is gone" : now === undefined ? `it reads back ${status.state}` : `it reads back at ${String(now.x)},${String(now.y)}, ${String(now.width)}×${String(now.height)}, ${status.state}${status.focused ? ", in front" : ""}`;
       return {
         refused: {
+          status: "failed",
           code: OUTCOME_CODES.notTaken,
           message: `The window did not ${DID_NOT[change.action]}: ${seen}. The application or the window manager may not allow it${change.action === "close" ? ", or the window may be asking something first" : ""}.`,
           details: { state: status.state, ...(now === undefined ? {} : { bounds: now }) },

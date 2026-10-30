@@ -442,7 +442,7 @@ describe.skipIf(!here.ready || managed)(`windows with no window manager (CA-D06)
 });
 
 describe.skipIf(!here.ready)(`a window whose application fixes its size, with or without a window manager (CA-D06, W4-72)${skipped}`, () => {
-  it("keeps it its size, as a window manager would, and the surface refuses the resize with what it read back", async () => {
+  it("keeps it its size, as a window manager would, and the surface fails the resize with what it read back (W4-76)", async () => {
     const bench = await x11Bench({ display });
     const { surface, state } = await surfaceOver(bench.x11);
     try {
@@ -450,7 +450,7 @@ describe.skipIf(!here.ready)(`a window whose application fixes its size, with or
       const answer = await surface.manageWindow({ action: "resize", window: fixed.id, size: { width: 400, height: 300 } }, { guard: guardFor({ pids: [bench.apps.in.pid] }) });
       // The oracle first: the X server says the window is the size its application fixed.
       expect(xwininfo(fixed.id)).toEqual(fixed.box);
-      expect(answer).toMatchObject({ refused: { code: "NOT_TAKEN", details: { state: "normal", bounds: fixed.box } } });
+      expect(answer).toMatchObject({ refused: { status: "failed", code: "NOT_TAKEN", details: { state: "normal", bounds: fixed.box } } });
     } finally {
       await bench.dispose();
       rmSync(state, { recursive: true, force: true });

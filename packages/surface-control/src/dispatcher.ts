@@ -1413,14 +1413,17 @@ export async function dispatchInput(
  * A display operation's answer as an envelope (CA-D06): its result, or its
  * refusal with the contract's code — a driver's own (OUT_OF_SCOPE,
  * NO_WINDOW_MANAGER, NOT_TAKEN, …) stays in `details.outcome`, as a batch's
- * does. A window that did not take a change refused it; a clipboard that
- * read back something else failed its check.
+ * does. A window change or a clipboard write that did not take (NOT_TAKEN)
+ * failed its check, CHECK_FAILED, whether the driver read it back or the
+ * platform would not make it (W4-76, the owner's Q16 (a)); a change nothing
+ * could make here (NO_WINDOW_MANAGER) is refused UNSUPPORTED_OPERATION.
  */
 function displayEnvelope(requestId: string, session: string, answer: { result: unknown } | { refused: DisplayRefusal }, elapsed: number): Record<string, unknown> {
   if ("result" in answer) return successEnvelope(requestId, session, answer.result, elapsed);
-  const { status, code: own, message, next, details } = answer.refused;
+  const { status: said, code: own, message, next, details } = answer.refused;
+  const status = own === "NOT_TAKEN" ? "failed" : said;
   const known = new Set<ErrorCode>(["PERMISSION_REQUIRED", "STALE_REFERENCE", "INVALID_ARGUMENT", "CONTROL_BUSY", "ACCESS_STOPPED", "TIMEOUT", "UNSUPPORTED_OPERATION", "CHECK_FAILED", ...DRIVER_CODES_IN_CONTRACT]);
-  const byOwn: Readonly<Record<string, ErrorCode>> = { EXCLUDED: "PERMISSION_REQUIRED", UNATTRIBUTABLE: "PERMISSION_REQUIRED" };
+  const byOwn: Readonly<Record<string, ErrorCode>> = { EXCLUDED: "PERMISSION_REQUIRED", UNATTRIBUTABLE: "PERMISSION_REQUIRED", NOT_TAKEN: "CHECK_FAILED" };
   const code: ErrorCode = known.has(own as ErrorCode) ? (own as ErrorCode) : (byOwn[own] ?? (status === "failed" ? "CHECK_FAILED" : "UNSUPPORTED_OPERATION"));
   const extra = { ...(details ?? {}), ...(code === own && !DRIVER_CODES_IN_CONTRACT.includes(code) ? {} : { outcome: own }) };
   const envelope = (status === "failed" ? failedEnvelope(requestId, session, code, message) : refusedEnvelope(requestId, session, code, message, extra)) as Record<string, unknown> & { error: Record<string, unknown> };

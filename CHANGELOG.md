@@ -511,6 +511,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   broker alike, and the command line exits 1 for the first two (it exited 22)
   and 22 for the third. The driver's code is still in `details.outcome`
   (W4-50).
+- **A window change that did not take fails, as a clipboard write does.** A
+  window that ignored a change, or one the platform would not change, was
+  refused `UNSUPPORTED_OPERATION` (exit 22), which says the operation is not
+  there at all, while a clipboard write that did not take failed
+  `CHECK_FAILED`. Both now fail `CHECK_FAILED` (exit 20), with
+  `details.outcome` `NOT_TAKEN` and what was read back; the command's exit
+  table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
 

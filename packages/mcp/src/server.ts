@@ -1815,7 +1815,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       {
         title: "Read or replace the clipboard",
         description:
-          "Read the text on the clipboard of a display session from surface_connect {display: \"primary\"}, or replace it and read it back. " +
+          "Read the text on the clipboard of a display session from surface_connect {display: \"primary\"}, or replace it and read it back; " +
+          "a write that did not take fails CHECK_FAILED. " +
           "Reading and writing are allowed apart: the person may let you copy into the clipboard without letting you see what they copied. " +
           "To paste what you wrote, press the paste keys with surface_input.",
         annotations: { title: "Read or replace the clipboard", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
@@ -1845,8 +1846,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         description:
           "Focus, move, resize, minimize, maximize, restore or close one window of a display session, named by the id the session's snapshot gives it " +
           "or by a point on it in a screenshot (`at`, in the frame's pixels; `frame` names which, the latest by default). `to` (a move) and `size` " +
-          "(a resize) are in the same pixels. Yam reads the window back and says so when the change did not take: some windows cannot be resized, " +
-          "and some ask before they close.",
+          "(a resize) are in the same pixels. Yam reads the window back, and a change that did not take fails CHECK_FAILED with what it read back " +
+          "in details: some windows cannot be resized, and some ask before they close.",
         annotations: { title: "Arrange a window", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
         inputSchema: {
           session: z.string().min(1).describe("A display session from surface_connect"),

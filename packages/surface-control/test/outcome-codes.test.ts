@@ -13,6 +13,13 @@
  * driver's code stays in `details.outcome`. A refusal the owner did not decide
  * (`EXCLUDED`, `UNATTRIBUTABLE`) is `PERMISSION_REQUIRED` as before.
  *
+ * W4-76 (the owner's Q16 (a), 2026-10-25): a window change and a clipboard
+ * write that were sent and read back as not taken both failed their check,
+ * `CHECK_FAILED`, with `details.outcome` `NOT_TAKEN` and what was read back.
+ * A window's was refused `UNSUPPORTED_OPERATION`, which says the operation is
+ * not there at all. A change nothing on the screen can make (no window
+ * manager) is still refused: nothing was tried.
+ *
  * Each case is checked by the envelope the broker answered, from a display
  * surface that answers as the drivers do.
  */
@@ -29,7 +36,7 @@ const EDITOR = { pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "g
 /** What the display answers next: the batch's outcomes, a window change's refusal, a clipboard write's. */
 let outcomes: Array<Record<string, unknown>> = [];
 let windowAnswer: Record<string, unknown> = {};
-const clipboardAnswer: Record<string, unknown> = {};
+let clipboardAnswer: Record<string, unknown> = {};
 
 function displaySurface(): AgentSurface {
   let display = "primary";
@@ -173,5 +180,35 @@ describe("W4-50: NOT_HELD, BUTTON_HELD and OUT_OF_SCOPE are the contract's own c
       const answer = await input([{ type: "click", at: { x: 10, y: 10 } }]);
       expect(answer.error, code).toMatchObject({ code: "PERMISSION_REQUIRED", details: { outcome: code } });
     }
+  });
+});
+
+describe("W4-76: a window change and a clipboard write that did not take both fail CHECK_FAILED (design §14.1; CC-11)", () => {
+  it("fails a window change read back as not taken, with what was read back", async () => {
+    windowAnswer = { refused: { status: "failed", code: "NOT_TAKEN", message: "The window did not change size: it reads back at 0,0, 300×200, normal.", details: { state: "normal", bounds: { x: 0, y: 0, width: 300, height: 200 } } } };
+    const answer = (await callBroker(agent, "window", { session, action: "resize", window: "0x1", size: { width: 800, height: 600 } })) as Answer;
+    expect(answer.status).toBe("failed");
+    expect(answer.error).toMatchObject({ code: "CHECK_FAILED", details: { outcome: "NOT_TAKEN", state: "normal", bounds: { width: 300, height: 200 } } });
+  });
+
+  it("fails a window change a driver answers NOT_TAKEN without a status, as macOS's helper does", async () => {
+    windowAnswer = { refused: { code: "NOT_TAKEN", message: "That window has no close button, so Yam cannot close it. Nothing was changed." } };
+    const answer = (await callBroker(agent, "window", { session, action: "close", window: "0x1" })) as Answer;
+    expect(answer.status).toBe("failed");
+    expect(answer.error).toMatchObject({ code: "CHECK_FAILED", message: "That window has no close button, so Yam cannot close it. Nothing was changed.", details: { outcome: "NOT_TAKEN" } });
+  });
+
+  it("fails a clipboard write read back as something else, the same way", async () => {
+    clipboardAnswer = { refused: { status: "failed", code: "NOT_TAKEN", message: "The clipboard did not take the text: reading it back gave something else, so another program may have copied at the same moment." } };
+    const answer = (await callBroker(agent, "clipboard", { session, action: "write", text: "hello" })) as Answer;
+    expect(answer.status).toBe("failed");
+    expect(answer.error).toMatchObject({ code: "CHECK_FAILED", details: { outcome: "NOT_TAKEN" } });
+  });
+
+  it("still refuses a change nothing on this screen can make: no window manager", async () => {
+    windowAnswer = { refused: { code: "NO_WINDOW_MANAGER", message: "No window manager runs on this screen, so nothing can minimise, maximise or restore a window here. Nothing was changed." } };
+    const answer = (await callBroker(agent, "window", { session, action: "maximize", window: "0x1" })) as Answer;
+    expect(answer.status).toBe("refused");
+    expect(answer.error).toMatchObject({ code: "UNSUPPORTED_OPERATION", details: { outcome: "NO_WINDOW_MANAGER" } });
   });
 });

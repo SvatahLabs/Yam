@@ -1056,7 +1056,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       ],
       exitCodes: [
         { code: CLI_EXIT_CODES.OK, meaning: "Read, or written and read back" },
-        { code: CLI_EXIT_CODES.FAILED, meaning: "The clipboard did not take the text" },
+        { code: CLI_EXIT_CODES.CHECK_FAILED, meaning: "The clipboard did not take the text: it read back something else" },
         { code: CLI_EXIT_CODES.SESSION_ERROR, meaning: "Session not found" },
         { code: CLI_EXIT_CODES.ADAPTER_ERROR, meaning: "A permission it needs is not granted" },
         { code: CLI_EXIT_CODES.ACCESS_STOPPED, meaning: "Agents were stopped" },
@@ -1093,7 +1093,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       ],
       exitCodes: [
         { code: CLI_EXIT_CODES.OK, meaning: "Changed and read back" },
-        { code: CLI_EXIT_CODES.FAILED, meaning: "The window did not take the change" },
+        { code: CLI_EXIT_CODES.CHECK_FAILED, meaning: "The window did not take the change: it read back otherwise, or would not let itself be changed" },
         { code: CLI_EXIT_CODES.SESSION_ERROR, meaning: "Session not found" },
         { code: CLI_EXIT_CODES.ADAPTER_ERROR, meaning: "A permission it needs is not granted, or the window belongs to an application it may not use" },
         { code: CLI_EXIT_CODES.ACCESS_STOPPED, meaning: "Agents were stopped" },
