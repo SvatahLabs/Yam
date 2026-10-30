@@ -84,8 +84,12 @@ function applicationSurface(adapter: string): AgentSurface {
     open: async () => note(`${adapter}.open`),
     close: async () => undefined,
     snapshot: async () => ({ ref: "s0", nodes: [], text: "", tokensEstimate: 0, hash: "h" }),
-    act: async () => note(`${adapter}.act`),
+    // `act screenshot` is the adapter's own whole-screen `screenshot`, as adapter-ax (surface.ts:1053) and adapter-uia have it.
+    act: async (action: string) => note(action === "screenshot" ? `${adapter}.screenshot` : `${adapter}.act`),
     screenshot: async () => note(`${adapter}.screenshot`),
+    // What an action's evidence reads before it runs (T17).
+    read: async () => "",
+    describe: async () => ({ role: "window", name: "Untitled" }),
     targetProcesses: async () => [TEXTEDIT_PID],
   } as unknown as AgentSurface;
 }
@@ -460,6 +464,47 @@ describe("an agent's screenshot of an application's session (W4-146)", () => {
       expect(await pending()).toEqual([]);
       nothingCaptured();
       expect(made).toEqual([]);
+    } finally {
+      done();
+      await clean();
+    }
+  });
+
+  /*
+   * The same capture as an action (re-check of W4-146): `act` with
+   * `screenshot` reached the adapter's own whole-screen capture, unmasked,
+   * with `app.drive` alone — and with the Screen switch Off. MCP refuses the
+   * action (surface_act), the broker did not, so the CLI and `/op` took it.
+   */
+  it("refuses `act screenshot` on an application's session, which was the adapter's whole screen", async () => {
+    await clean();
+    const done = await watching();
+    try {
+      const { who, session } = await onTextEdit();
+      reset();
+      const acted = await call(who, "act", { session, action: "screenshot", args: {} });
+      expect(acted.status, JSON.stringify(acted)).toBe("refused");
+      expect(acted.error?.code).toBe("INVALID_ARGUMENT");
+      expect(acted.error?.message).toMatch(/the screenshot operation/);
+      expect(acted.error?.message).toMatch(/Nothing was captured\.$/);
+      nothingCaptured();
+      // Not even with screen.view on it: the action has no mask, so the operation is the way.
+      await grant({ permission: "screen.view", scope: ["TextEdit"], agent: "*" });
+      reset();
+      expect((await call(who, "act", { session, action: "screenshot", args: {} })).status).toBe("refused");
+      nothingCaptured();
+      // Nor on Windows.
+      await grant({ permission: "app.drive", scope: ["Notepad"], agent: "*" });
+      const notepad = await call(who, "connect", { app: "Notepad", adapter: "uia" });
+      expect(notepad.status, JSON.stringify(notepad)).toBe("succeeded");
+      reset();
+      expect((await call(who, "act", { session: notepad.sessionId, action: "screenshot", args: {} })).status).toBe("refused");
+      nothingCaptured();
+      // Its other actions are as they were.
+      reset();
+      const pressed = await call(who, "act", { session, action: "press", args: { key: "Enter" } });
+      expect(pressed.status, JSON.stringify(pressed)).toBe("succeeded");
+      expect(reached("ax.act")).toHaveLength(1);
     } finally {
       done();
       await clean();

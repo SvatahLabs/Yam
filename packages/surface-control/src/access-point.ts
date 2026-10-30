@@ -1077,6 +1077,24 @@ export function looksAtAnApplication(ctx: Pick<AccessPointContext, "sessions">, 
   return entry !== undefined && APPLICATION_ADAPTERS.has(entry.adapter) && (entry.targetId ?? "").startsWith("app:");
 }
 
+/**
+ * Whether an agent asks an application's session for a screenshot as an
+ * action (`act` with `screenshot`; W4-146, its re-check): the adapter's own
+ * capture, the whole screen and unmasked (adapter-ax `screencapture -x`,
+ * adapter-uia `CopyFromScreen`). Any ax or uia session, whatever its target:
+ * the action has no masked form.
+ */
+export function screenshotAsAnAction(ctx: Pick<AccessPointContext, "sessions">, connection: Connection, operation: BrokerOperation, args: Record<string, unknown>): boolean {
+  if (operation !== "act" || args["action"] !== "screenshot" || connection.principal.kind !== "agent") return false;
+  const session = sessionOf(args);
+  const entry = session === undefined ? undefined : ctx.sessions.get(session);
+  return entry !== undefined && APPLICATION_ADAPTERS.has(entry.adapter);
+}
+
+/** Why an agent's `act screenshot` on an application's session is refused (W4-146, its re-check). */
+export const APPLICATION_SCREENSHOT_AS_AN_ACTION =
+  "An agent takes a screenshot of an application with the screenshot operation, which asks first and shows that application alone. As an action it would show the whole screen. Nothing was captured.";
+
 /** Why an agent's screenshot of an application's session is refused on Windows (W4-146): no masked capture runs there yet. */
 export const NO_APPLICATION_SCREENSHOT_ON_WINDOWS =
   "On Windows, Yam cannot yet limit a screenshot to one application's windows, so an agent may not take one there: it would show everything on the screen. Nothing was captured.";
@@ -1670,6 +1688,17 @@ export async function admit(
         ? decide(principal, { permission: "app.drive", target: entry.targetId ?? "" }, { grants: [], personViewLive: false, known: { id: controls.known.id, effect: "deny", label: controls.known.label } })
         : undefined;
     if (decision !== undefined && decision.effect === "deny") return { refused: refusal(decision, { permission: "app.drive", target: entry.targetId ?? "" }, session) };
+  }
+  /*
+   * The same capture as an action (W4-146, its re-check): `act` with
+   * `screenshot` on an application's session is the adapter's own whole
+   * screen, unmasked, and it asked for nothing but the `app.drive` the
+   * session was opened with. The screenshot operation is decided and masked;
+   * the action has no masked form, so an agent is sent there. A person and an
+   * unattributed client keep today's (D4).
+   */
+  if (screenshotAsAnAction(ctx, connection, operation, args)) {
+    return { refused: refusedEnvelope(makeRequestId(), session, "INVALID_ARGUMENT", APPLICATION_SCREENSHOT_AS_AN_ACTION, { action: "screenshot" }) };
   }
 
   let access: { request: AccessRequest; decision: "approved" } | undefined;
