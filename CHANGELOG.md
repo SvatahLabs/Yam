@@ -534,6 +534,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A killed MCP server's held mouse button is let go as it dies.** A
+  button an agent held across calls was let go "when the agent's connection
+  ends", but a server killed with `SIGKILL` says no goodbye, and the broker
+  heard of it only at its thirty-second sweep: the button stayed down for the
+  ten-second bound (W4-77). Now a connection's close prompts the broker's
+  check of the agent it served, the broker keeps an idle connection open for
+  15 seconds (past the bound), and a server that has exited but is not yet
+  reaped — a zombie — counts as gone. The owner's choice, (a), 2026-10-30.
+
 - **`SIGUSR2` to a busy broker stops agents at once.** Every other way to
   stop agents writes the stop and tells the screen helpers itself, but
   `SIGUSR2` to the broker waited for the broker: while the broker was busy —

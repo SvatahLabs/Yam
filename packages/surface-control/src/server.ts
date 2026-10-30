@@ -263,6 +263,14 @@ export interface RunningBroker {
 export const CONNECTION_HEADER = "x-yam-connection";
 
 /**
+ * How long the broker keeps an idle connection open (W4-77): past a held
+ * button's 10 s bound and the broker's 1 s margin (CA-K11), with the 2 s a
+ * fetch client takes off the hint it is given, so a client that holds a
+ * button holds a connection too.
+ */
+export const KEEP_ALIVE_MS = 15_000;
+
+/**
  * The longest a grant that names Yam lasts, unless it is to a paired agent
  * (W2-35, the owner's answer of 2026-10-11), and the sentence that says so —
  * one, for a grant a person makes and for an approval (W2U-71).
@@ -826,6 +834,25 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * a token copied out of one process's memory is refused from another.
    */
   const checked = new WeakMap<Socket, Set<string>>();
+  /*
+   * A token proven on a connection, and the connection watched: when it
+   * closes, the agent it served is checked at once (W4-77; design §3.4). A
+   * server killed without a goodbye closes its connections as it dies, and
+   * the broker heard of it only at its sweep, thirty seconds on, while a
+   * button it held stayed down for the ten-second bound.
+   */
+  const provenOn = (socket: Socket, token: string): void => {
+    let seen = checked.get(socket);
+    if (seen === undefined) {
+      seen = new Set<string>();
+      checked.set(socket, seen);
+      const tokens = seen;
+      socket.once("close", () => {
+        for (const one of tokens) void principals.connectionClosed(one).catch(() => undefined);
+      });
+    }
+    seen.add(token);
+  };
   const withAdapterInfo = (args: Record<string, unknown>, connection: Connection): Record<string, unknown> => ({
     ...args,
     adapterFactory: connection.principal.kind === "agent" ? recordingLaunches(connection) : options.factory,
@@ -1949,9 +1976,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           send(401, { error: "unverified", message: answer.refused });
           return;
         }
-        const seen = checked.get(request.socket) ?? new Set<string>();
-        seen.add(answer.connection.token);
-        checked.set(request.socket, seen);
+        provenOn(request.socket, answer.connection.token);
         /*
          * The app's own connection, judged the app by its executable's real
          * path and the build beside it (§3.3): Yam's executable, whose
@@ -1990,14 +2015,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           "This client did not introduce itself to the broker (POST /hello). Update it to the same build of Yam."));
         return;
       }
-      const seen = checked.get(request.socket) ?? new Set<string>();
-      if (!seen.has(connection.token)) {
+      if (checked.get(request.socket)?.has(connection.token) !== true) {
         if (!(await principals.holdsSocket(connection, socket.clientPort, socket.serverPort))) {
           send(401, { error: "unverified", message: "This connection token belongs to another process." });
           return;
         }
-        seen.add(connection.token);
-        checked.set(request.socket, seen);
+        provenOn(request.socket, connection.token);
       }
       /*
        * A writer past what it may add to the audit (W1B-26) is refused before
@@ -2379,6 +2402,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     });
   });
 
+  /*
+   * An idle connection is kept open past a held button's bound (W4-77; design
+   * §12.1), so the holder's is open while a button is held and its close —
+   * the server killed — is heard. Five seconds, Node's own, let fetch's pool
+   * close it after three, and a server killed later closed nothing.
+   */
+  server.keepAliveTimeout = KEEP_ALIVE_MS;
   await new Promise<void>((done, fail) => {
     server.once("error", fail);
     server.listen(0, "127.0.0.1", () => done());

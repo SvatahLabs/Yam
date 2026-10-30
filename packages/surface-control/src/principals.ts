@@ -135,6 +135,13 @@ export function cleanName(name: string | undefined, cap = 80): string {
 /** The facts that identify a process across pid reuse. */
 const identity = (facts: { pid: number; start: string }): string => `${facts.pid}@${facts.start}`;
 
+/**
+ * How long after a connection's close an agent's server, still running then,
+ * is read once more (W4-77): a killed process's sockets close a moment before
+ * it is a zombie.
+ */
+const CLOSED_RECHECK_MS = 250;
+
 export interface PrincipalsOptions {
   readonly table: ProcessTable;
   /** The broker's own pid: a process it is an ancestor of is never a person. */
@@ -208,6 +215,8 @@ export class Principals {
   private readonly paired: PrincipalsOptions["paired"];
   /** Programs just started for an agent, still being read (W1A-03). */
   private readonly pending = new Set<Promise<void>>();
+  /** Agents being checked because a connection of theirs closed (W4-77). */
+  private readonly checking = new Set<AgentRecord>();
 
   constructor(options: PrincipalsOptions) {
     this.table = options.table;
@@ -494,6 +503,31 @@ export class Principals {
       } catch {
         // A table that could not answer now says nothing about the server: read again at the next sweep.
       }
+    }
+  }
+
+  /**
+   * A TCP connection that carried this token has closed (W4-77; design §3.4):
+   * the agent it served is checked now, not at the next sweep. A server killed
+   * without a goodbye closes its connections as it dies, and what its agent
+   * held — a button among them — goes when the check finds it gone. A server
+   * still running at the close is read once more a moment later, since the
+   * kernel closes a killed process's sockets before it is a zombie. One check
+   * at a time per agent; a connection that closed because it was idle finds
+   * the server running, and nothing changes.
+   */
+  async connectionClosed(token: string): Promise<void> {
+    const connection = this.byToken.get(token);
+    if (connection?.principal.kind !== "agent") return;
+    const record = this.agents.get(connection.principal.id);
+    if (record === undefined || !record.live || this.checking.has(record)) return;
+    this.checking.add(record);
+    try {
+      if (!(await this.live(record))) return;
+      await new Promise((done) => setTimeout(done, CLOSED_RECHECK_MS).unref());
+      await this.live(record);
+    } finally {
+      this.checking.delete(record);
     }
   }
 

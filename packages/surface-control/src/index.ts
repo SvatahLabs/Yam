@@ -268,6 +268,7 @@ export {
   stopProcessHelpers,
   darwinFacts,
   darwinToolRaw,
+  parseStat,
   darwinProcessTableFor,
   parseNetstat,
   parseWindowsProcesses,

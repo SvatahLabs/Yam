@@ -17,6 +17,7 @@ import {
   darwinProcessTableFor,
   darwinToolRaw,
   parseNetstat,
+  parseStat,
   parseWindowsProcesses,
   stopProcessHelpers,
   windowsChain,
@@ -112,6 +113,27 @@ describe("macOS without python3: what ps and lsof say, as facts (W4-10)", () => 
 
   it("is nothing for a process ps does not list", () => {
     expect(darwinToolRaw({ ps: "" })).toBeUndefined();
+  });
+
+  /*
+   * W4-77. A killed MCP server its host has not yet reaped keeps its pid and
+   * start time: read as running, the agent stayed connected and its held
+   * button down for the ten-second bound.
+   */
+  it("is nothing for a zombie, which has exited whatever its pid and start say (W4-77)", () => {
+    expect(darwinToolRaw({ ps: "  4242   100  4242     0   ??  ??  Z     Thu Oct 30 16:00:00 2026" })).toBeUndefined();
+    expect(darwinToolRaw({ ps: "  4242   100  4242     0   ??  ??  S     Thu Oct 30 16:00:00 2026" })).toBeDefined();
+  });
+});
+
+describe("Linux: what /proc/<pid>/stat says (W4-77)", () => {
+  const stat = (state: string): string => `4242 (node (mcp) x) ${state} 100 4242 4242 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 987654 0 0`;
+  it("reads a running process's parent, group, session and start, past a name with spaces and parentheses", () => {
+    expect(parseStat(stat("S"))).toEqual({ parent: 100, group: 4242, session: 4242, terminal: 0, foreground: -1, start: "987654" });
+  });
+  it("is nothing for a zombie or a dead process: it has exited, with the pid and start it had (W4-77)", () => {
+    expect(parseStat(stat("Z"))).toBeUndefined();
+    expect(parseStat(stat("X"))).toBeUndefined();
   });
 });
 

@@ -109,14 +109,20 @@ async function linkOf(path: string): Promise<string | undefined> {
   }
 }
 
-/** `/proc/<pid>/stat`, whose second field is a name that may contain spaces and parentheses. */
-function parseStat(text: string): { parent: number; group: number; session: number; terminal: number; foreground: number; start: string } | undefined {
+/**
+ * `/proc/<pid>/stat`, whose second field is a name that may contain spaces and
+ * parentheses. A process that has exited and is not yet reaped — a zombie
+ * (`Z`), or dead (`X`) — is nothing: it has the pid and start time it had
+ * while it ran, and the liveness check read a killed MCP server as running
+ * until its parent waited for it (W4-77).
+ */
+export function parseStat(text: string): { parent: number; group: number; session: number; terminal: number; foreground: number; start: string } | undefined {
   const close = text.lastIndexOf(")");
   if (close < 0) return undefined;
   const fields = text.slice(close + 2).trim().split(/\s+/);
   // After the name: state(0) ppid(1) pgrp(2) session(3) tty_nr(4) tpgid(5) … starttime(19)
   const number = (index: number): number => Number(fields[index]);
-  if (fields.length < 20) return undefined;
+  if (fields.length < 20 || fields[0] === "Z" || fields[0] === "X") return undefined;
   return {
     parent: number(1),
     group: number(2),
@@ -309,8 +315,9 @@ def bsd(pid):
     if libproc.proc_pidinfo(pid, 3, 0, buf, BSDINFO) != BSDINFO:
         return None
     raw = buf.raw
-    rpid, ppid = struct.unpack_from("<2I", raw, 12)
-    if rpid != pid:
+    # pbi_status 5 is SZOMB: a zombie has exited, whatever its pid and start say (W4-77).
+    status, _, rpid, ppid = struct.unpack_from("<4I", raw, 4)
+    if rpid != pid or status == 5:
         return None
     pgid, _, tdev, tpgid = struct.unpack_from("<4I", raw, 100)
     sec, usec = struct.unpack_from("<QQ", raw, 120)
@@ -579,6 +586,8 @@ export interface DarwinToolOutput {
 export function darwinToolRaw(output: DarwinToolOutput): { readonly raw: DarwinRaw; readonly cannot?: string } | undefined {
   const fields = output.ps.trim().split(/\s+/);
   if (fields.length < 8 || !/^\d+$/.test(fields[0] ?? "")) return undefined;
+  // A zombie has exited: nothing, as the helper answers it (W4-77).
+  if ((fields[6] ?? "").includes("Z")) return undefined;
   const [pid, ppid, pgid, tpgid] = fields.slice(0, 4).map(Number) as [number, number, number, number];
   const device = /^(\d+)\/(\d+)$/.exec(fields[4] ?? "");
   const tty = fields[5] ?? "??";
