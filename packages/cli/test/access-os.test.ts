@@ -5,8 +5,10 @@
  * that injects — with the doctor's own checks; `yam surface doctor --json`
  * measures in the command's process. Here both, on this machine: the same
  * permissions, in the same order, in the same state, held by the same kind of
- * program. A broker a terminal started is not held by Yam, so it offers no
- * ask (macOS would spend its one ask on the terminal) and says how to move it.
+ * program, wherever what they read held still between the doctor's two reads
+ * around the broker's (W5-32). A broker a terminal started is not held by
+ * Yam, so it offers no ask (macOS would spend its one ask on the terminal)
+ * and says how to move it.
  * Run as a person, in a terminal of its own, against a broker and a registry
  * of this file's own.
  */
@@ -20,6 +22,7 @@ import { discoverBroker } from "@svatah/yam-surface-control";
 import { connectToBroker } from "../src/commands/surface-control.js";
 import { accessOsRows, type AccessOsRow, type SurfaceCheck } from "../src/commands/surface-doctor.js";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
+import { comparedRows } from "./fixtures/steady-rows.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "..", "dist", "bin.js");
@@ -68,21 +71,25 @@ function asPerson(...args: string[]): { status: number | null; out: string } {
   return { status: ran.status, out: (ran.stdout ?? "").replace(/\r\n/g, "\n") };
 }
 
-const shape = (row: AccessOsRow) => [row.permission, row.state, row.holder?.program, row.holder?.isYam, row.canRequest];
+/** The doctor's rows for what Access shows: the desktop adapter's, and the whole screen's on Linux (CA-K04) and on macOS (W4-142). */
+function doctorRows(): AccessOsRow[] {
+  const checks = [ADAPTER, ...(process.platform === "linux" || process.platform === "darwin" ? ["display"] : [])].flatMap((adapter) => {
+    const doctor = spawnSync(process.execPath, [CLI, "surface", "doctor", "--adapter", adapter, "--json"], { encoding: "utf8", timeout: 60_000 });
+    return (JSON.parse(doctor.stdout) as { checks: SurfaceCheck[] }).checks.filter((one) => adapter === ADAPTER || one.adapter === adapter);
+  });
+  // Automation is the doctor's alone: it scripts System Events to know, and Access never scripts anything (W2-01, W3B-01).
+  return accessOsRows(checks).filter((one) => one.check !== "ax/automation");
+}
 
 describe("yam access os is the doctor's answer (PA-12, CA-U06)", () => {
   it.runIf(posix)("names the same permissions, states and holders as yam surface doctor", () => {
+    // Typing is live (it is denied while a password field holds Secure Event Input), so the doctor reads before the broker and after it, and a row's state is compared only where those two reads agree (W5-32).
+    const before = doctorRows();
     const broker = (JSON.parse(asPerson("os", "--json").out) as { rows: AccessOsRow[] }).rows;
-    // The broker's rows are the desktop adapter's and the whole screen's, on Linux (CA-K04) and on macOS (W4-142): the doctor's lines for both.
-    const checks = [ADAPTER, ...(process.platform === "linux" || process.platform === "darwin" ? ["display"] : [])].flatMap((adapter) => {
-      const doctor = spawnSync(process.execPath, [CLI, "surface", "doctor", "--adapter", adapter, "--json"], { encoding: "utf8", timeout: 60_000 });
-      return (JSON.parse(doctor.stdout) as { checks: SurfaceCheck[] }).checks.filter((one) => adapter === ADAPTER || one.adapter === adapter);
-    });
-    // Automation is the doctor's alone: it scripts System Events to know, and Access never scripts anything (W2-01, W3B-01).
-    const expected = accessOsRows(checks).filter((one) => one.check !== "ax/automation");
+    const expected = doctorRows();
     expect(expected.length, "the doctor had no permission row on this platform").toBeGreaterThan(0);
-    expect(broker.map(shape)).toEqual(expected.map(shape));
-    expect(broker.map((one) => one.check)).toEqual(expected.map((one) => one.check));
+    const compared = comparedRows(before, broker, expected);
+    expect(compared.broker).toEqual(compared.doctor);
   }, 120_000);
 
   it.runIf(process.platform === "darwin")("a broker a terminal started is not held by Yam, and asks for nothing", () => {
