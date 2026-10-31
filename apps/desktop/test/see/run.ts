@@ -135,17 +135,20 @@ async function saysOf(page: Page, state: SeeState, at: string): Promise<Array<Om
     if (drawn !== first.would.length) say(where, `${where} draws ${String(drawn)} of the ${String(first.would.length)} lines the batch would do`);
   }
   // The chip's words, as the model says them: whole to a screen reader, and fitted, never other words, on the screen (W3A-47).
+  // The model's own fewer words for what may be held (`shorter`, W4-61) are its words too: the chip may draw one of them, or cut it.
   if ((await page.locator("#access-chip").count()) > 0) {
     const chip = chipOf(model, Date.parse(SEE_NOW));
     const label = (await page.locator("#access-chip").getAttribute("aria-label")) ?? "";
     const shown = (await page.locator("#access-chip .sv-access-chip-words").innerText()).trim();
-    let from = 0;
     const pieces = shown.split("…").map((one) => one.trim()).filter((one) => one !== "");
-    const fitted = pieces.every((piece) => {
-      const at = chip.words.indexOf(piece, from);
-      if (at < 0) return false;
-      from = at + piece.length;
-      return true;
+    const fitted = [chip.words, ...(chip.shorter ?? [])].some((words) => {
+      let from = 0;
+      return pieces.every((piece) => {
+        const at = words.indexOf(piece, from);
+        if (at < 0) return false;
+        from = at + piece.length;
+        return true;
+      });
     });
     if (label !== `Access: ${chip.words}` || !fitted) say("#access-chip", `the chip says "${shown}" (to a screen reader "${label}"); the model says "${chip.words}"`);
   }
