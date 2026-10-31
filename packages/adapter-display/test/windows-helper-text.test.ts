@@ -242,6 +242,22 @@ describe("what §13.4 says the helper does", () => {
     expect(CS).toMatch(/Path\.Combine\(Path\.Combine\(state, "access"\), "stop\.json"\)/);
   });
 
+  it("names an owner by its long path: a process started by a short name (POWERS~1.EXE) is still powershell.exe (W5-122; §10.2)", () => {
+    // QueryFullProcessImageName gives the path a process was started by; by a short name, every rule by file name missed it.
+    const owner = written("static Dictionary<string, object> Owner(");
+    expect(owner).toContain("string executable = LongPath(name.ToString(0, (int)size));");
+    expect(owner.indexOf("LongPath(")).toBeLessThan(owner.indexOf('owner["name"] = Path.GetFileName(executable)'));
+    const long = body("static string LongPath(");
+    // Only a path with a `~` asks, never a share's (a share that does not answer would hold the helper), and a failed answer keeps the path.
+    expect(long).toMatch(/IndexOf\(' '\) < 0/);
+    expect(written("static string LongPath(")).toContain("IndexOf('~') < 0");
+    expect(long).toMatch(/StartsWith\("", StringComparison\.Ordinal\)\) return path;/);
+    expect(written("static string LongPath(")).toContain('StartsWith("\\\\\\\\", StringComparison.Ordinal)) return path;');
+    expect(long).toMatch(/Native\.GetLongPathNameW\(path, full, \(uint\)full\.Capacity\)/);
+    expect(long).toMatch(/got > 0 && got < full\.Capacity \? full\.ToString\(0, \(int\)got\) : path/);
+    expect(CODE).toMatch(/\[DllImport\("", CharSet = CharSet\.Unicode, SetLastError = true\)\] public static extern uint GetLongPathNameW\(string shortPath, StringBuilder longPath, uint size\);/);
+  });
+
   it("compares an executable's full path as Windows compares file names, without case, as scope.ts does (W5-120; §12.4)", () => {
     // A path in other case than QueryFullProcessImageName's missed an exclusion, a deny and the sensitive set: each failed open.
     for (const [signature, list] of [

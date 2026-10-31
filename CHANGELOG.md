@@ -89,6 +89,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   denial now holds through a link and by Windows' short names too. A grant
   still allows only the path as written, and an `exe:` that is not a full
   path is refused when it is given (W5-121).
+- **On Windows, a program started by its short name is known by its full
+  name.** Windows can name a process by the path it was started by, and a
+  path in short names (`POWERS~1.EXE` for `powershell.exe`) matched none of
+  the names Yam keeps out of reach or asks about. Yam now asks Windows for
+  the full name first (W5-122).
 - **You say on Access what Yam may control, and with whom.** Each of the
   screen, the pointer, the keyboard, the clipboard, windows, programs and apps
   has a switch: *Off* refuses every agent and script whatever it was allowed,

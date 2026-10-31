@@ -128,6 +128,7 @@ namespace YamScreen {
     [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
     [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr handle);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, StringBuilder name, ref uint size);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern uint GetLongPathNameW(string shortPath, StringBuilder longPath, uint size);
     [DllImport("kernel32.dll")] public static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
     [DllImport("kernel32.dll")] public static extern bool GetExitCodeProcess(IntPtr process, out uint code);
     [DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
@@ -418,7 +419,7 @@ namespace YamScreen {
           if (start != null) { owner["start"] = start; snap.Starts[pid] = start; }
           var name = new StringBuilder(1024); uint size = 1024;
           if (Native.QueryFullProcessImageNameW(h, 0, name, ref size)) {
-            string executable = name.ToString(0, (int)size);
+            string executable = LongPath(name.ToString(0, (int)size));
             owner["executable"] = executable;
             owner["name"] = Path.GetFileName(executable);
             string print = Fingerprint(executable);
@@ -430,6 +431,16 @@ namespace YamScreen {
       }
       snap.Owners[pid] = owner;
       return owner;
+    }
+
+    // A path in long names (W5-122): QueryFullProcessImageName gives the path a process was started by, which may be by
+    // short names (POWERS~1.EXE for powershell.exe), and every rule by file name — the sensitive set, the never-driven
+    // prompts, a grant's name — missed it. Only a path with a ~ asks, never a share's, and a failed answer keeps the path.
+    static string LongPath(string path) {
+      if (path.IndexOf('~') < 0 || path.StartsWith("\\\\", StringComparison.Ordinal)) return path;
+      var full = new StringBuilder(1024);
+      uint got = Native.GetLongPathNameW(path, full, (uint)full.Capacity);
+      return got > 0 && got < full.Capacity ? full.ToString(0, (int)got) : path;
     }
 
     // Every process it descends from, "pid@start", itself first. Windows does not reparent: a "parent" younger than its child is not its parent.
