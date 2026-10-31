@@ -71,7 +71,7 @@ Still the owner's, asked only when they come up: the Linux guest's sitting (its 
 | W4-103 | a press's element looked up before the batch: the design says why | c3a `332fb314`: design §15 and `lookUnder`: the batch runs whole in the helper next to its guard, on X11 inside the server grab; splitting it would make several runs. Moving in one call and pressing in the next records the revealed control | p2: the hover-revealed control recorded as its window in one batch, and as itself when moved to first | decided; live → p2 |
 | W4-148 | the copy-gone watch test counts from the line that says so | c3a `3d2fd124`: closing the listener first still failed 1 of 3 at load 6.3 (the watch redraws from its own state); the assertion now starts at "can no longer reach"; 8 of 8 after | — | fixed |
 | W4-80 | its residual: 12 worker-only test files leave Vitest's orphaned worker spinning about 75 s | c3a's continuation `77532a9c`: `scripts/vitest-worker.mjs`, in cli's and mcp's `setupFiles`: a forked worker ends itself with SIGKILL on its IPC channel's `disconnect`, which Node emits at the second of the kill, before the spin (`process.exit` throws under Vitest; the process group is the run's, so only itself). `worker-ends-with-run.test.ts` in cli and mcp: the package's own configuration runs a file that holds its worker, the run is SIGKILLed; red without the setup (the worker ran 10 s on), green with it. On the Mac, before: access-controls' worker ran on at ppid 1, 4.3 GB at +60 s. After, the rig over the twelve killed at 2 s: no worker left. Five of the twelve left their broker on the Mac: W5-31 `97da9327` | — | built |
-| W4-43's drag (W5-10) | a drop onto a terminal counts as typing into it; clicks, moves and scrolls in a terminal stay pointer-only (the owner, 2026-10-30: "Count a drag onto a terminal (Recommended)") | c5 `c94ef482`: the plan marks a release over another window than its press's as a drop (a drag's end; an `up` after a `down`, in the batch or held from the last call); `batchChecks` asks `input.keyboard` on every terminal a batch that drops points into; `guardFor` keeps that batch's pointer off a terminal its keyboard does not reach; design §10.2 and §17 T1 quote the owner | p1; p2 | built (below) |
+| W4-43's drag (W5-10) | a drop onto a terminal counts as typing into it; clicks, moves and scrolls in a terminal stay pointer-only (the owner, 2026-10-30: "Count a drag onto a terminal (Recommended)") | c5 `c94ef482`: the plan marks a release over another window than its press's as a drop (a drag's end; an `up` after a `down`, in the batch or held from the last call); `batchChecks` asks `input.keyboard` on every terminal a batch that drops points into; `guardFor` keeps that batch's pointer off a terminal its keyboard does not reach; design §10.2 and §17 T1 quote the owner; c6 `139387a0`: the prompt's live checks ask it beside W4-43's (its lines 111, 259 and 305), with W5-111's question | p1; p2 | built (below) |
 | the gate's regression (W5-110) | the doctor asked for `--adapter ax` alone names the screen helper's holder, as `yam access os` does (design §13.3, W4-104) | c5 `74808424` | — | fixed (below) |
 
 **c1, 2026-10-30, on the Mac (no Docker, no VM).** Each finding's regression test was shown failing on the head first, then passing, one commit each, with its design or requirements change: W4-33 `a633f4aa`, W4-47 `b9a4f01d`, W4-50 `27669943`, W4-76 `015cfe21`, W4-43 `161f5911`, W4-10 `02beb5a9`. The packages each touched, after: compiler 351, trajectory 41, repo-checks' golden 453 (W4-33); mcp launch-refusals 11 of 11 (W4-47); surface-control 60 files, 723 to 734 passed; cli 86 files, 622 then 624; mcp 163; adapter-display 592 (236 live skipped); screens 368 (W4-50, W4-76, W4-43, W4-10); typecheck, ESLint, docs:check and clients:check clean; load 5 to 18 (logs in the c1 report folder). Live cases go to p1 (W4-43, the cockpit's terminal and GNOME Terminal), p2 (W4-10, the macOS guest without and with the Command Line Tools) and the X11 leg (W4-76's fixed-size window). W4-147 was not reached: c1 stopped at its tool budget. W5-10 is new (the owner's).
@@ -115,7 +115,7 @@ Still the owner's, asked only when they come up: the Linux guest's sitting (its 
 
 **Status.** Done on this Mac, and blocked on p4 for what only Windows can show.
 - Steps 1 to 4 are committed on `computer-control-wave-5-win` (WT2), cut from `6412ac9c`, with HEAD at `6675217a`.
-- W5-40 to W5-44 and W5-46 are fixed. W5-45 stays open (low).
+- W5-40 to W5-44 and W5-46 are fixed. W5-45 (low) is fixed by c6 on `computer-control-wave-5` after the merge (`4c7e43b5`); p4 shows it in the guest.
 - Nothing here ran on Windows. Every Windows measurement and the live conformance run at 150 % belong to p4, in the Windows guest.
 
 **Where.** This Mac (Apple M3 Ultra, macOS 26.6.2, Node 22 through mise, pnpm 10.30.2):
@@ -138,6 +138,7 @@ Still the owner's, asked only when they come up: the Linux guest's sitting (its 
 | `29eddc24` | CA-D03: design §3.3 and the CHANGELOG say a terminal proves itself on Windows |
 | `cdd21f81` | W5-44: a point on Windows names the element there, as UI Automation names it |
 | `6675217a` | CA-D03: a screenshot of an application on Windows shows that application alone |
+| `4c7e43b5` | W5-45: a renamed copy of a terminal on Windows is in the sensitive set by what its own file says it is (c6, on `computer-control-wave-5`) |
 
 **Done items.**
 
@@ -172,6 +173,15 @@ Still the owner's, asked only when they come up: the Linux guest's sitting (its 
   - The never-driven prompts are by name: `consent.exe`, `CredentialUIBroker.exe`, `LogonUI.exe` and `LockApp.exe`.
   - `applicationsOn("win32")` feeds guardFor, judgeApplications and judgeNamedApplication. Conformance's never-driven list is Windows' on the Windows bench.
 - **W5-40.** `scope.ts` named a Windows executable by what follows its last `/`. It now uses the last `\` when the path is a Windows path.
+- **W5-45, identity on Windows** (c6, `4c7e43b5`; design §10.2, W3B-112).
+  - Windows' `Info.plist` is the executable's version resource (`VS_VERSIONINFO`). The broker reads it from the file itself (`classify.ts`), through the PE headers to the resource table and RT_VERSION, in a few bounded reads inside the file.
+  - An `OriginalFilename` or `InternalName` the floor lists is in that row's category, with `.MUI` taken off and `.exe` put on (`Cmd.Exe.MUI` and `cmd` are `cmd.exe`). One that names a shell or an interpreter runs code. A never-driven name adds nothing.
+  - A copy of a floor executable where Windows keeps it (`%SystemRoot%`, `System32`, `SysWOW64`, their `WindowsPowerShell\v1.0`) is known by its contents. On Windows the floor's `cmd.exe` and `powershell.exe` stay in that index; Linux leaves interpreters out because a desktop entry can give one another category.
+  - A share's path (`\\server\…`) is never read.
+  - The guard set's running executables on Windows are `Win32_Process`'s, asked of Windows PowerShell and never waited for, as macOS asks `/bin/ps`.
+  - **Trust.** Anyone can write a version resource. Identity only adds to the set, so a forged one makes its own program need a grant that names it, and takes nothing from any other.
+  - **Why the broker reads it, not the helper.** One reader serves the decision point and the guard set, and the decision never waits on a child (PA-08), as with macOS's `Info.plist`.
+  - Design §10.2's Windows paragraph and §17's T4 row, the spike (one NOT RUN measurement, and what the documentation settles) and the CHANGELOG say so.
 - **A person's terminal on Windows** (design §3.3), in `windows-console.ts`, read by a C# console reader.
   - **Refused**:
     - a process in session 0, or in a session other than Yam's;
@@ -193,6 +203,7 @@ Still the owner's, asked only when they come up: the Linux guest's sitting (its 
   - surface-control: 66 files, 790 passed (`R/c4/w4-146-win-surface-control-tests.log`).
   - contract: 28 passed (`R/c4/w5-41-suites.log`).
 - tsc and ESLint are clean on the changed files. `docs:check` is current (79 pages) after `docs:build`.
+- W5-45 (c6): `test/classify-windows.test.ts` writes minimal Windows executables (PE32+ and PE32, one `.rsrc` section) in a temporary directory. 10 of its 11 tests failed at `5ec2e1fd` (`R/c6/w5-45-failing-first.log`, load 5.7). After the fix, surface-control is 68 files, 810 passed (`R/c6/w5-45-surface-control-tests.log`, load 5.1). tsc, ESLint and docs:check are clean. No pwsh was installed or run.
 
 **Deviations and known gaps.**
 - **The window table is unmeasured on a real desktop.** That covers cloaking, extended frames, Z order and UWP frames. App screenshots, display screenshots and the guard all rest on it, and p4 measures it first.
@@ -222,6 +233,12 @@ Still the owner's, asked only when they come up: the Linux guest's sitting (its 
 4. An application's screenshot, masked (step 4).
    - Open Notepad with Calculator over part of it. With its own state dir as above, run `yam surface connect --adapter uia --app Notepad --json`, then `yam surface screenshot --session <id> --path $env:TEMP\w4146.png --json`.
    - Expect Notepad's pixels only. Calculator's area and everything else must be blanked, with the frame's `masked` naming them.
+5. A renamed copy of a terminal is a terminal (W5-45).
+   - `Copy-Item "$env:SystemRoot\System32\cmd.exe" "$env:USERPROFILE\Downloads\notcmd.exe"; Copy-Item "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" "$env:USERPROFILE\Downloads\helper.exe"`
+   - Record `[Diagnostics.FileVersionInfo]::GetVersionInfo("$env:USERPROFILE\Downloads\notcmd.exe") | Select-Object OriginalFilename, InternalName`, and the same for `helper.exe`, beside what `readVersionNames` reads.
+   - Start both. With its own state dir as above, `yam access grant screen.view '*' --agent unattributed --until 30m` and the same for `input.pointer`, then `yam surface connect --display primary --adapter display --json` and a click on each copy's window.
+   - Expect each click asked for, never allowed by `*`, with each copy named by its own name as a terminal ("notcmd runs commands as you"). Expect the guard set to name each copy's path within ten seconds of its start.
+   - Delete both copies afterwards.
 
 ## Carried findings (W1B, W2U, W3A, W3B)
 
@@ -262,7 +279,7 @@ CA-V01, CA-V02, CA-V03 and CA-V05 with the owner's UAT, over Linux, macOS and Wi
 | W5-42 | low | §8, W3B-69 (one chord stops every broker) | `surface.ts` passed a registry on linux only; the helper's chord wrote only its own stop | c4 | fixed, `abf978ab`; p4 shows it with two brokers |
 | W5-43 | med | §6 and W4-146 (a window named by its owner) for UWP applications | the helper named a frame by `GetWindowThreadProcessId`: ApplicationFrameHost for every Store application | c4 | fixed, `ae2f2a91`; p4 shows it with Calculator |
 | W5-44 | low | CA-D06 parity (the element at a point) | `drivers/windows.ts` had no elementAt; 5 tests failing first | c4 | fixed, `cdd21f81` |
-| W5-45 | low | §10.2 identity rules on Windows | a renamed copy of a terminal is an ordinary application there: no bundle or desktop-entry identity is read on Windows (design §10.2) | c4 | open |
+| W5-45 | low | §10.2 identity rules on Windows | a renamed copy of a terminal is an ordinary application there: no bundle or desktop-entry identity is read on Windows (design §10.2) | c4 | fixed by c6, `4c7e43b5` (the version resource and a copy by contents; 10 tests failing first); p4 shows a renamed `cmd.exe` and `powershell.exe` in the guest |
 | W5-46 | low | §3.3, a person's terminal on Windows | the console check took no descendants, so a shell that had started yam on its console was refused (fails safe, blocks the person) | c4 | fixed, `749f4eac` |
 | W5-110 | med | design §13.3 / W4-104 (one holder on every row and in every fix) | `yam surface doctor --adapter ax --json` named the command's own holder (node) on Accessibility and Screen Recording, while `yam access os` named the screen helper's (osascript): the doctor measured no screen row and so had no helper's holder to take. The gate at `6412ac9c` failed cli's access-os.test.ts 3 of 3; first bad `573870b2` | c5 (the gate, bisected) | fixed c5 `74808424` |
 | W5-111 | low | design §17 T1 / W5-10 | A drag inside one terminal window is pointer-only, as the owner kept clicks, moves and scrolls there; a terminal that takes a drop of its own selection (dragging selected text onto its own prompt) would type it. Not shown: whether GNOME Terminal or macOS Terminal does | c5 (building W5-10) | open: p1 and p2 to show it; if shown, the owner's: count a drag within a terminal, or a residual |
