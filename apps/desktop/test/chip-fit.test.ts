@@ -143,4 +143,25 @@ describe("the order the chip's words give way in (W3A-47), counted in characters
   it("shortens the name past its first words only when nothing else is left to give", () => {
     expect(fitChipWords(chip(LONG.agent, LONG.target), within(24))).toBe("Visual… is using docs…");
   });
+
+  /*
+   * W4-61: what may be held came cut in a narrow chip, "A key and the left
+   * mouse button may…", so the part to do (let go of it) was the part lost.
+   * The model gives the same in fewer words, each whole (`shorter`); the
+   * first that fits is drawn before anything is cut, and only the last, the
+   * fewest words, is cut, in a room too small for it. Counted in characters:
+   * no window's size is presumed.
+   */
+  it("draws the model's fewer words whole before it cuts any, and cuts only the fewest (W4-61)", () => {
+    const held = {
+      words: "A key and the left mouse button may still be held down: press and let go of each",
+      shorter: ["A key and a button may be held: press and let go of each", "Keys may be held: let go of each", "Keys may be held"],
+    };
+    expect(fitChipWords(held, within(90))).toBe(held.words);
+    expect(fitChipWords(held, within(60))).toBe("A key and a button may be held: press and let go of each");
+    expect(fitChipWords(held, within(40))).toBe("Keys may be held: let go of each");
+    expect(fitChipWords(held, within(20))).toBe("Keys may be held");
+    expect(fitChipWords(held, within(12))).toBe("Keys may be…");
+    for (const room of [90, 60, 40, 20, 12]) expect(fitChipWords(held, within(room)).length).toBeLessThanOrEqual(room);
+  });
 });

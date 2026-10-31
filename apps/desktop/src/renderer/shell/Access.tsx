@@ -793,10 +793,15 @@ const USING_KEPT = 40;
  * only then the name further. Whatever room is left goes back to what it is
  * using. The model names the two apart; what is between them is the model's
  * sentence, unchanged. A state without them is a few fixed words, shortened
- * only in a room too small for anything.
+ * only in a room too small for anything. Where the model gives the same in
+ * fewer words, each whole (`shorter`, what may be held), the first that fits
+ * is drawn before any is cut, and only the last, the fewest, is ever cut: a
+ * held key's sentence kept its subject and lost what to do about it (W4-61).
  */
-export function fitChipWords(chip: { readonly words: string; readonly agent?: string; readonly target?: string }, fits: (text: string) => boolean): string {
+export function fitChipWords(chip: { readonly words: string; readonly agent?: string; readonly target?: string; readonly shorter?: readonly string[] }, fits: (text: string) => boolean): string {
   if (fits(chip.words)) return chip.words;
+  const fewest = chip.shorter?.at(-1);
+  if (fewest !== undefined) return chip.shorter!.find(fits) ?? shortenUntil(fewest, fits);
   const { agent, target } = chip;
   if (agent === undefined || target === undefined || !chip.words.startsWith(agent) || !chip.words.endsWith(target)) return shortenUntil(chip.words, fits);
   const between = chip.words.slice(agent.length, chip.words.length - target.length);
