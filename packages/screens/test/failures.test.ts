@@ -371,3 +371,22 @@ describe("an answer the broker refused (W2U-11)", () => {
     }
   });
 });
+
+describe("Install the browser installs the one the failure named (W2U-63)", () => {
+  const missing = (path: string): string => `browserType.launch: Executable doesn't exist at ${path}`;
+  it.each([
+    ["/Users/a/Library/Caches/ms-playwright/firefox-1466/firefox/Nightly.app/Contents/MacOS/firefox", "firefox"],
+    ["/home/a/.cache/ms-playwright/webkit-2104/pw_run.sh", "webkit"],
+    ["/Users/a/Library/Caches/ms-playwright/chromium_headless_shell-1155/chrome-mac/headless_shell", "chromium"],
+    ["C:\\Users\\a\\AppData\\Local\\ms-playwright\\chromium-1134\\chrome-win\\chrome.exe", "chromium"],
+  ])("%s → %s", (path, browser) => {
+    const action = failureWords(missing(path)).action;
+    expect(action?.id).toBe("surface.install-browser");
+    expect(action?.args).toEqual({ browser });
+    expect(action?.cli).toBe(`yam surface install-browser --browser ${browser}`);
+  });
+
+  it("keeps the plain command where the failure names no browser", () => {
+    expect(failureWords(SAID["browser-missing"]!).action?.cli).toMatch(/^yam surface install-browser/);
+  });
+});

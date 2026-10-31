@@ -252,6 +252,19 @@ const YAML_CODES: ReadonlySet<string> = new Set([
 /** Installing the browser Yam drives, with the registry's own label and command. */
 const INSTALL: FailureAction = { id: "surface.install-browser", label: "Install the browser", cli: "yam surface install-browser" };
 
+/**
+ * Installing the browser the failure named (W2U-63): Playwright's missing
+ * executable is under `ms-playwright/<browser>-<revision>`, and *Install the
+ * browser* installed Chromium whichever it was. Chromium's headless shell is
+ * Chromium's. Where the words name none, the plain action.
+ */
+function installFor(said: string): FailureAction {
+  const named = /ms-playwright[\\/](chromium_headless_shell|chromium|firefox|webkit)-\d+/.exec(said)?.[1];
+  if (named === undefined) return INSTALL;
+  const browser = named === "chromium_headless_shell" ? "chromium" : named;
+  return { ...INSTALL, cli: `${INSTALL.cli!} --browser ${browser}`, args: { browser } };
+}
+
 /** Each runtime's words for a fetch that got no response at all: Chromium's, Node's, Firefox's, WebKit's. */
 const NO_ANSWER = /^(?:TypeError: )?(?:Failed to fetch|fetch failed|NetworkError when attempting to fetch resource\.?|Load failed)$/;
 
@@ -467,9 +480,9 @@ export const FAILURES: readonly Entry[] = [
      * not installed, run …", and a crash is not this.
      */
     when: (read) => /Executable doesn't exist at |Looks like Playwright (?:Test or Playwright )?was just installed or updated/.test(read.said),
-    words: () => ({
+    words: (read) => ({
       sentence: "The browser Yam drives is not installed on this computer, so the page could not open.",
-      action: INSTALL,
+      action: installFor(read.said),
     }),
   },
   {
