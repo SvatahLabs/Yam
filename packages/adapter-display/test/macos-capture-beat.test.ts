@@ -14,19 +14,21 @@ import { MACOS_HELPER } from "../src/drivers/macos-helper.js";
 import { MACOS_WATCHDOG_MS } from "../src/drivers/macos.js";
 
 type HelperFns = { capture: (request: Record<string, unknown>) => Record<string, unknown>; set: (overrides: Record<string, unknown>) => void };
-type Tool = { launchedAt: number | null; endedAt: number | null; terminatedAt: number | null; polls: number };
+type Tool = { launchedAt: number | null; endedAt: number | null; terminatedAt: number | null; killedAt: number | null; polls: number };
 
 /*
  * `runsFor`: the seconds the tool runs, by the helper's clock; Infinity for one that never ends of itself.
- * `deaf`: it goes on running after it is told to end.
+ * `deaf`: it goes on running after it is told to end (SIGTERM ignored); "stuck": after SIGKILL too, as a
+ * process in an uninterruptible wait does.
  */
-function helperWithTool(runsFor: number, deaf = false) {
+function helperWithTool(runsFor: number, deaf: boolean | "stuck" = false) {
   const clock = { t: 1000 };
   const beats: number[] = [];
-  const tool: Tool = { launchedAt: null, endedAt: null, terminatedAt: null, polls: 0 };
+  const tool: Tool = { launchedAt: null, endedAt: null, terminatedAt: null, killedAt: null, polls: 0 };
   const running = (): boolean => {
     if (tool.launchedAt === null) return false;
     if (tool.terminatedAt !== null && !deaf) return false;
+    if (tool.killedAt !== null && deaf !== "stuck") return false;
     return clock.t < tool.launchedAt + runsFor;
   };
   const task = (): Record<string, unknown> => ({
@@ -43,6 +45,9 @@ function helperWithTool(runsFor: number, deaf = false) {
     get terminate() {
       tool.terminatedAt = clock.t;
       return undefined;
+    },
+    get processIdentifier() {
+      return 4242;
     },
     get terminationStatus() {
       return tool.terminatedAt !== null ? 15 : 0;
@@ -69,6 +74,10 @@ function helperWithTool(runsFor: number, deaf = false) {
     },
     NSData: { dataWithContentsOfFile: () => image },
     CGPreflightScreenCaptureAccess: () => true,
+    kill: (pid: number, signal: number) => {
+      if (pid === 4242 && signal === 9 && tool.killedAt === null) tool.killedAt = clock.t;
+      return 0;
+    },
   };
   const bridge = new Proxy(function () {}, { get: (_target, key) => calls[key as string] ?? inert, apply: () => inert });
   const objc = { import() {}, bindFunction() {}, registerSubclass() {}, deepUnwrap: () => [], unwrap: () => undefined, castRefToObject: () => inert };
@@ -119,11 +128,32 @@ describe("a screenshot's tool is waited for with the helper still answering (W4-
     expect(longestSilence(tool, beats)).toBeLessThanOrEqual(0.3);
   });
 
-  it("answers within a bound even when the tool goes on running after it is told to end", () => {
+  /*
+   * W4-90's residual: a screencapture that ignores SIGTERM was left running
+   * after the helper answered. Past a second bound it is killed, and the
+   * answer says so; one that outlives even that is said to be running still.
+   */
+  it("kills a tool that goes on running after it is told to end, past a second bound, and says so (W4-90)", () => {
     const { helper, tool, clock } = helperWithTool(Infinity, true);
     const shot = helper.capture({ monitor: "primary" });
-    expect(shot).toEqual({ ok: false, error: "capture", message: "macOS did not give an image of the screen." });
+    expect(shot).toEqual({ ok: false, error: "capture", message: "macOS did not give an image of the screen: its screenshot tool did not end when told to, so Yam ended it." });
     expect(tool.terminatedAt).not.toBeNull();
-    expect(clock.t - tool.launchedAt!).toBeLessThanOrEqual(11.1);
+    expect(tool.killedAt).not.toBeNull();
+    expect(tool.killedAt! - tool.terminatedAt!).toBeGreaterThanOrEqual(1);
+    expect(tool.killedAt! - tool.terminatedAt!).toBeLessThan(1.1);
+    expect(tool.endedAt).not.toBeNull();
+    expect(clock.t - tool.launchedAt!).toBeLessThanOrEqual(12.1);
+  });
+
+  it("says a tool that outlives even being killed is still running, and answers within the bounds (W4-90)", () => {
+    const { helper, tool, clock } = helperWithTool(Infinity, "stuck");
+    const shot = helper.capture({ monitor: "primary" });
+    expect(shot).toEqual({
+      ok: false,
+      error: "capture",
+      message: "macOS did not give an image of the screen: its screenshot tool did not end when told to, or when Yam ended it, and was still running when Yam answered.",
+    });
+    expect(tool.killedAt).not.toBeNull();
+    expect(clock.t - tool.launchedAt!).toBeLessThanOrEqual(12.1);
   });
 });

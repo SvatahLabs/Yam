@@ -545,6 +545,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A screenshot on macOS that its tool would not end no longer leaves the
+  tool running unsaid.** Yam told macOS's screenshot tool to end after 10 s
+  and answered at once, so a tool deaf to that went on running with nothing
+  said (W4-90). Yam now ends it a second later, and the answer says so, or
+  that it was still running when Yam answered.
+
 - **A command run by a host with two agents is no longer either one by
   chance.** When one program — an IDE — started two Yam MCP servers, a
   command its shell tool ran was taken for whichever agent Yam met first, so

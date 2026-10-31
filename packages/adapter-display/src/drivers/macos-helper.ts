@@ -85,6 +85,7 @@ bind('CGPreflightListenEventAccess', ['bool', []]);
 bind('IsSecureEventInputEnabled', ['bool', []]);
 bind('AXIsProcessTrusted', ['bool', []]);
 bind('usleep', ['int', ['unsigned int']]);
+bind('kill', ['int', ['int', 'int']]);
 bind('signal', ['long', ['int', 'long']]);
 bind('proc_pidinfo', ['int', ['int', 'int', 'unsigned long long', 'void*', 'int']]);
 bind('proc_pidpath', ['int', ['int', 'void*', 'unsigned int']]);
@@ -1263,6 +1264,7 @@ function spawnTool(path, args) {
   task.currentDirectoryPath = $('/');
   task.standardOutput = $.NSFileHandle.fileHandleWithNullDevice;
   task.standardError = $.NSFileHandle.fileHandleWithNullDevice;
+  TOOL_LEFT = null;
   try { task.launch; } catch (e) { return -1; }
   var until = now() + TOOL_BOUND_MS / 1000;
   while (task.isRunning) {
@@ -1271,11 +1273,25 @@ function spawnTool(path, args) {
       try { task.terminate; } catch (e) { /* it ended as it was told to */ }
       var gone = now() + TOOL_END_MS / 1000;
       while (task.isRunning && now() < gone) { beat(); sleepMs(TOOL_POLL_MS); }
+      if (!task.isRunning) return -1;
+      // Deaf to SIGTERM (W4-90's residual): killed past a second bound, and the answer says so.
+      try { $.kill(Number(task.processIdentifier), 9); } catch (e) { /* it may have ended */ }
+      var dead = now() + TOOL_END_MS / 1000;
+      while (task.isRunning && now() < dead) { beat(); sleepMs(TOOL_POLL_MS); }
+      TOOL_LEFT = task.isRunning ? 'running' : 'killed';
       return -1;
     }
     sleepMs(TOOL_POLL_MS);
   }
   return Number(task.terminationStatus);
+}
+/* What the last tool that would not end was left as: "killed", or "running" past even that; null otherwise. */
+var TOOL_LEFT = null;
+function noImage() {
+  var said = 'macOS did not give an image of the screen';
+  if (TOOL_LEFT === 'killed') return said + ': its screenshot tool did not end when told to, so Yam ended it.';
+  if (TOOL_LEFT === 'running') return said + ': its screenshot tool did not end when told to, or when Yam ended it, and was still running when Yam answered.';
+  return said + '.';
 }
 function privateFolder() {
   var base = $.NSTemporaryDirectory().js;
@@ -1304,7 +1320,7 @@ function capture(request) {
     for (var attempt = 0; attempt < 3; attempt++) {
       before = table(false);
       png = captureTo(folder, 'display', ['-D' + monitor.index]);
-      if (png === null) return { ok: false, error: 'capture', message: 'macOS did not give an image of the screen.' };
+      if (png === null) return { ok: false, error: 'capture', message: noImage() };
       // A window above the applications that covers most of the display paints only part of it (the Dock's), and a
       // window the frame shows may paint only part of its box (a transparent part shows what is below): the shape of
       // each is where it paints, from a capture of it alone.
