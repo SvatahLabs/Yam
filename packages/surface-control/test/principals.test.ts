@@ -583,3 +583,26 @@ describe("what a principal changes about an operation (design §3.5)", () => {
     expect("refused" in gate(await whoIs(principals, 31), "act", { session: "s_1", action: "click", holder: "Yam desktop" })).toBe(true);
   });
 });
+
+/*
+ * W4-108 (the owner's acceptance, wave 5): a local program Yam cannot
+ * attribute was labelled "Unattributed command line · pid 4164", the
+ * principal kind's internal name, and that label is what the mark, the chip,
+ * Access and `yam access watch` draw. The glossary's word is *an unnamed
+ * program* (CA-X06): one wording, whichever way it reached Yam, with how it
+ * came and its pid after it, where each view may drop them.
+ */
+describe("a program Yam cannot attribute is an unnamed program, on every view (W4-108)", () => {
+  it("is labelled so, with how it reached Yam and its pid after it, never by the kind's name", async () => {
+    const principals = new Principals({ table: table([...DESK, proc(30, 10)]), brokerPid: 7 });
+    const labels: string[] = [];
+    for (const transport of ["cli", "stdio", "http"] as const) {
+      const made = await principals.hello({ kind: "unattributed", transport, pid: 30 }, SOCKET);
+      if ("refused" in made) throw new Error(made.refused);
+      expect(made.connection.principal.kind).toBe("unattributed");
+      labels.push(made.connection.principal.label);
+    }
+    expect(labels).toEqual(["An unnamed program · command line · pid 30", "An unnamed program · MCP over standard input · pid 30", "An unnamed program · MCP over HTTP · pid 30"]);
+    for (const label of labels) expect(label).not.toMatch(/unattributed/i);
+  });
+});

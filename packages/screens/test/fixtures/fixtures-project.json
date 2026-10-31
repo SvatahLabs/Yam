@@ -3492,7 +3492,7 @@
     "status": {
       "you": {
         "kind": "unattributed",
-        "label": "Unattributed service · pid <pid>"
+        "label": "An unnamed program · Yam's service · pid <pid>"
       },
       "stopped": false,
       "watched": false,

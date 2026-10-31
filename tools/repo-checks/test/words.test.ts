@@ -168,7 +168,7 @@ describe("every zero state names an action (AX-07, CX-04)", () => {
    */
   const PERSON = { you: { kind: "person", label: "You (Yam)", channel: "app" }, requests: [], grants: [] };
   const OS_EMPTY: ReadonlyArray<readonly [string, FakeResponses["access"]]> = [
-    ["a view that may not read them", { status: { you: { kind: "unattributed", label: "Unattributed service" } } }],
+    ["a view that may not read them", { status: { you: { kind: "unattributed", label: "An unnamed program · Yam's service" } } }],
     ["a broker that did not measure them", { status: PERSON, os: { rows: [], platform: "darwin", note: "unmeasured" } }],
     ["an operating system with none to ask for", { status: PERSON, os: { rows: [], platform: "freebsd", measuredAt: "2026-09-09T18:41:00.000Z", note: "none" } }],
   ];

@@ -586,7 +586,7 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
     const opened = await op(script, "connect", { app: "Yam", adapter: DESKTOP });
     expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
     await takeBack(grant);
-    expect(await drivers(), "a script's own session on Yam").toEqual([expect.stringContaining("Unattributed command line")]);
+    expect(await drivers(), "a script's own session on Yam").toEqual([expect.stringContaining("An unnamed program · command line")]);
     await op(person(), "close", { session: opened.result!.sessionId! });
     expect(await drivers()).toEqual([]);
 

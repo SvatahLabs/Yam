@@ -136,7 +136,7 @@ describe("the cockpit's access (CA-U05)", () => {
 
   /* Shown failing by mutation: with the channel check removed, `o` approved for a view that is not a person's. */
   it("takes decision keys only on a person channel", async () => {
-    const one = await cockpit("session", { ...QUIET, you: { kind: "unattributed", label: "Unattributed command line" } });
+    const one = await cockpit("session", { ...QUIET, you: { kind: "unattributed", label: "An unnamed program · command line" } });
     one.service.emit({ kind: "access.requested", request: REQUEST });
     await settle(900);
     expect(one.frame()).toContain("not a person's");
@@ -1006,7 +1006,7 @@ describe("`^o` keeps the request that is open (W2-40)", () => {
 /* ── `^o` where requests cannot be seen (design §3.3, §16.3; W2-28) ─────────── */
 
 describe("^o in a view that is not a person's (W2-28)", () => {
-  const NOT_A_PERSON = { ...QUIET, you: { kind: "unattributed", label: "Unattributed command line" } };
+  const NOT_A_PERSON = { ...QUIET, you: { kind: "unattributed", label: "An unnamed program · command line" } };
   for (const [columns, rows] of [
     [80, 24],
     [120, 40],
@@ -1100,7 +1100,7 @@ describe("the overlay offers always to a paired agent, and to nobody else (W2-30
     expect(decisions(early.service)).toEqual([]);
     expect(early.frame()).toContain("press it again to answer");
 
-    const notPerson = await withAgents({ ...QUIET, you: { kind: "unattributed", label: "Unattributed command line" } });
+    const notPerson = await withAgents({ ...QUIET, you: { kind: "unattributed", label: "An unnamed program · command line" } });
     notPerson.service.emit({ kind: "access.requested", request: asking("ar_elsewhere", "p_claude") });
     await settle(900);
     expect(overlayOf(notPerson.frame()).at(-1)).not.toContain("always");
@@ -1172,7 +1172,7 @@ describe("the cockpit's OS permissions (PA-12, CA-U06)", () => {
     const { paneModel } = await import("../src/rows.js");
     const { screenById } = await import("@svatah/yam-screens");
     for (const access of [
-      { status: { you: { kind: "unattributed", label: "Unattributed service" } } },
+      { status: { you: { kind: "unattributed", label: "An unnamed program · Yam's service" } } },
       { status: { ...PERSON.status, requests: [] }, agents: PERSON.agents, os: { rows: [], platform: "freebsd", measuredAt: "2026-09-09T18:41:00.000Z", note: "This operating system has no permission for Yam to ask for." } },
     ]) {
       const state = (await screenById("access").load(fakeService({ access }))) as { osNote?: string };

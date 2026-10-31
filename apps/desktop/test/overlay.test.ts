@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { wordsFindings } from "@svatah/yam-screens";
-import { compositorRuns, markBounds, markDisplayFor, markShower, OVERLAY_TITLE, overlayAgent, overlayHow, overlayPage, overlayPoint, overlayWords, type CompositorAsk, type MarkWindow } from "../src/main/overlay.js";
+import { compositorRuns, markBounds, markChord, markDisplayFor, markShower, OVERLAY_TITLE, overlayAgent, overlayHow, overlayPage, overlayPoint, overlayWords, type CompositorAsk, type MarkWindow } from "../src/main/overlay.js";
 
 const main = readFileSync(join(import.meta.dirname, "..", "src", "main", "index.ts"), "utf8");
 const shower = readFileSync(join(import.meta.dirname, "..", "src", "main", "overlay.ts"), "utf8");
@@ -261,5 +261,33 @@ describe("the mark on the screen (CA-D05)", () => {
     expect(main).toContain("markDisplayFor(");
     expect(main).toContain("overlayPoint(event)");
     expect(main).not.toContain("markBounds(screen.getPrimaryDisplay().bounds");
+  });
+});
+
+/*
+ * W4-108 (the owner's acceptance, wave 5): the mark read "Unattributed command
+ * line is using this screen. ⌃⌥⇧⎋ stops it.": the principal kind's internal
+ * name, and at the mark's 14 px ⎋ read as a circular arrow in the guest's VNC
+ * frame. A program Yam cannot attribute is "An unnamed program", as on the
+ * chip, in Access and in the watch; the chord ends in a word.
+ */
+describe("the mark names a program Yam cannot attribute, and the chord, in words a person reads (W4-108)", () => {
+  it("says an unnamed program, never the kind's name", () => {
+    const who = overlayAgent({ kind: "input.starting", by: "An unnamed program · command line · pid 4164" });
+    expect(who).toBe("An unnamed program");
+    const words = overlayWords(who!);
+    expect(words).toMatch(/^An unnamed program is using this screen\. .+ stops it\.$/);
+    expect(words).not.toMatch(/unattributed/i);
+  });
+
+  it("names the chord's last key in a word, on every platform", () => {
+    for (const platform of ["darwin", "linux", "win32"] as const) {
+      const chord = markChord(platform);
+      expect(chord, platform).not.toContain("⎋");
+      expect(chord, platform).toMatch(/Esc$/);
+    }
+    expect(markChord("darwin")).toBe("⌃⌥⇧ Esc");
+    expect(markChord("linux")).toBe("Ctrl+Alt+Shift+Esc");
+    expect(overlayWords("Claude")).toContain(`${markChord(process.platform)} stops it.`);
   });
 });

@@ -95,7 +95,7 @@ describe("the OS permissions with none to show (W2-27)", () => {
   it("draws the model's sentence for each reason, and nothing in front of it", async () => {
     const person = { you: { kind: "person", label: "You (Yam)", channel: "app" }, requests: [], grants: [] };
     for (const access of [
-      { status: { you: { kind: "unattributed", label: "Unattributed service" } } },
+      { status: { you: { kind: "unattributed", label: "An unnamed program · Yam's service" } } },
       { status: person, os: { rows: [], platform: "darwin", note: "This broker was started without the doctor's checks; yam surface doctor reports them." } },
       { status: person, os: { rows: [], platform: "freebsd", measuredAt: "2026-09-09T18:41:00.000Z", note: "This operating system has no permission for Yam to ask for." } },
     ]) {

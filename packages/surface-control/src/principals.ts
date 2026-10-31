@@ -712,7 +712,7 @@ export class Principals {
     const principal: Principal = {
       ...base,
       kind: "unattributed",
-      label: `Unattributed ${declared.transport === "cli" ? "command line" : declared.transport}${self === undefined ? "" : ` · pid ${self.pid}`}`,
+      label: unnamedProgram(declared.transport, self?.pid),
     };
     return this.issue({
       token,
@@ -1027,4 +1027,16 @@ export class Principals {
     if (self.group !== self.foreground) return "it is not in the foreground of its terminal";
     return undefined;
   }
+}
+
+/**
+ * What a program Yam cannot attribute is called (W4-108): *an unnamed
+ * program*, the glossary's word (CA-X06), never the principal kind's name
+ * ("Unattributed command line" was drawn on the mark, the chip, Access and
+ * `yam access watch`). How it reached Yam and its pid follow, after " · ",
+ * where a view that has no room drops them, as the mark does.
+ */
+export function unnamedProgram(transport: Principal["transport"], pid?: number): string {
+  const how = { cli: "command line", stdio: "MCP over standard input", http: "MCP over HTTP", service: "Yam's service" }[transport];
+  return `An unnamed program · ${how}${pid === undefined ? "" : ` · pid ${pid}`}`;
 }

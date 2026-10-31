@@ -504,6 +504,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- **A program Yam cannot attribute is "An unnamed program", everywhere it is
+  drawn.** Its label was "Unattributed command line · pid 4164", the
+  principal kind's internal name, and the mark, the chip, Access and `yam
+  access watch` drew it so. It is now "An unnamed program · command line ·
+  pid 4164" (or "· MCP over standard input", "· MCP over HTTP", "· Yam's
+  service"), and the mark says "An unnamed program is using this screen.".
+  The mark names the stop chord's last key in a word ("⌃⌥⇧ Esc" on a Mac),
+  since ⎋ read as a circular arrow at its size. `yam access status` says
+  "Yam cannot tell which agent or person this is." where it named the kind
+  (W4-108).
+
 - **An agent refused a target someone holds is no longer told to ask them to
   hand it over.** A second session on a browser, application or display that
   another agent or a person holds is refused as before (`CONTROL_BUSY`), but

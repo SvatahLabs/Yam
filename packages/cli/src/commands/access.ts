@@ -426,7 +426,7 @@ export function accessSentence(name: string, status: number, body: unknown): str
       const you = answer["you"] as { kind: string; label: string };
       const requests = (answer["requests"] ?? []) as unknown[];
       return [
-        drawn(`You are ${you.label} (${you.kind}).`),
+        drawn(you.kind === "unattributed" ? `You are ${you.label}: Yam cannot tell which agent or person this is.` : `You are ${you.label} (${you.kind}).`),
         answer["stopped"] === true ? "Agents are stopped." : "Agents are not stopped.",
         answer["watched"] === true ? "A person is watching." : "Nobody is watching: an agent that needs a person is refused at once.",
         `${String(((answer["grants"] ?? []) as unknown[]).length)} grants, ${String(requests.length)} requests.`,

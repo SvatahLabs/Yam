@@ -283,7 +283,7 @@ describe("the Access screen (CA-U02)", () => {
    */
   it("says why there are no OS permissions to show, and what to do, for each reason (W2-27)", async () => {
     const person = { ...FIXTURE.status, requests: [] };
-    const refused = await load({ status: { you: { kind: "unattributed", label: "Unattributed service" }, requests: [], grants: [] } });
+    const refused = await load({ status: { you: { kind: "unattributed", label: "An unnamed program · Yam's service" }, requests: [], grants: [] } });
     expect(refused.osNote).toBe("This view may not read the operating system's permissions. Run yam access os in a terminal of your own to see them.");
     const unmeasured = await load({ status: person, agents: FIXTURE.agents, os: { rows: [], platform: "darwin", note: "This broker was started without the doctor's checks; yam surface doctor reports them." } });
     expect(unmeasured.osNote).toBe("This copy of Yam was started without checking this computer's permissions, so it cannot say which ones Yam has. Run yam surface doctor to see them.");
@@ -332,7 +332,7 @@ describe("the Access screen (CA-U02)", () => {
 
   it("is a view that is not a person's when the broker refuses, and no failure (W2-26)", async () => {
     const refused = Object.assign(new Error("/access/agents answered 403"), { status: 403 });
-    const state = await load({ status: { you: { kind: "unattributed", label: "Unattributed service" }, requests: [], grants: [] }, agents: refused, os: refused });
+    const state = await load({ status: { you: { kind: "unattributed", label: "An unnamed program · Yam's service" }, requests: [], grants: [] }, agents: refused, os: refused });
     expect(state.error).toBeUndefined();
     expect(state.you.reason).toMatch(/not a person's/);
   });

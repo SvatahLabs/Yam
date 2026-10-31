@@ -17,7 +17,6 @@
  */
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { STOP_CHORD_SHOWN } from "./residency.js";
 
 /** How long the mark stays after the last batch of input: as long as the chip says "controlling" (design §16.2). */
 export const OVERLAY_SHOWN_MS = 10_000;
@@ -126,9 +125,18 @@ export function markDisplayFor(point: { readonly x: number; readonly y: number }
   return [...displays].sort((a, b) => away(a) - away(b))[0];
 }
 
+/**
+ * The stop chord as the mark says it (W4-108): the last key in a word. At the
+ * mark's 14 px, ⎋ read as a circular arrow in the macOS guest's VNC frame;
+ * the modifiers' glyphs are the ones macOS's menus draw, and read at that size.
+ */
+export function markChord(platform: NodeJS.Platform): string {
+  return platform === "darwin" ? "⌃⌥⇧ Esc" : "Ctrl+Alt+Shift+Esc";
+}
+
 /** What the mark says. */
 export function overlayWords(agent: string): string {
-  return `${agent} ${agent === "You" ? "are" : "is"} using this screen. ${STOP_CHORD_SHOWN} stops it.`;
+  return `${agent} ${agent === "You" ? "are" : "is"} using this screen. ${markChord(process.platform)} stops it.`;
 }
 
 /** What showing the mark needs of its window: Electron's BrowserWindow, or a stand-in in a test. */

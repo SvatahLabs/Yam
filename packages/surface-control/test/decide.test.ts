@@ -21,7 +21,7 @@ const SHELL: Principal = { id: "p_shell", kind: "agent", label: "Claude Code (MC
 const PAIRED: Principal = { ...AGENT, id: "p_paired", agent: "a_claude" };
 const PERSON: Principal = { id: "p_me", kind: "person", channel: "terminal", label: "You (terminal)", transport: "cli" };
 const APP: Principal = { id: "p_app", kind: "person", channel: "app", label: "You (Yam)", transport: "service" };
-const NOBODY: Principal = { id: "p_x", kind: "unattributed", label: "Unattributed command line", transport: "cli" };
+const NOBODY: Principal = { id: "p_x", kind: "unattributed", label: "An unnamed program · command line", transport: "cli" };
 
 let n = 0;
 function grant(principal: string, permission: Permission, scope: string[], extra: Partial<Grant> = {}): Grant {
