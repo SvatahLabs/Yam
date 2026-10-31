@@ -23,7 +23,7 @@ Surface and runtime conformance suites
 | `DesktopHealing` | interface | `export interface DesktopHealing` |  |
 | `HealCandidate` | interface | `export interface HealCandidate` | A relocalization candidate as a report shows it: what it is, and its scores. |
 | `HealOutcome` | interface | `export interface HealOutcome` | What model-free relocalization answered (LLD §6.4). |
-| `RecordedElement` | interface | `export interface RecordedElement` | What the desktop healing cases need, and this package will not import |
+| `RecordedElement` | interface | `export interface RecordedElement` | What the desktop healing cases need, and this package will not import (Draft 2.8 LLD §16, T7.1). |
 | `renderMarkdown` | function | `export function renderMarkdown(report: ConformanceReport): string` | A Markdown report, for the release notes (REQ-PKG-4). |
 | `renderReport` | function | `export function renderReport(report: ConformanceReport): string` | A plain-text report for a terminal. |
 | `RunOptions` | interface | `export interface RunOptions` |  |

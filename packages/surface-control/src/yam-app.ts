@@ -43,7 +43,7 @@ export function looksLikeYamApp(executable: string): boolean {
   return YAM_BINARY.test(basename(path)) || /\/(?:Yam|Yam[-_ ]Test)\.app\//i.test(path);
 }
 
-/** Electron run from a checkout of this repository, as `pnpm --filter @svatah/yam-desktop start` runs it. */
+/** Electron run from a checkout of this repository, as the desktop package's own `start` script runs it (`pnpm --filter` with its name). */
 export function checkoutOf(executable: string): string | undefined {
   return CHECKOUT_ELECTRON.exec(slashes(executable))?.[1];
 }

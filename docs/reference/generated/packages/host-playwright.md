@@ -24,7 +24,7 @@ Playwright Test host for Yam flows: the yam fixture, generated specs and the res
 | `generateSpecs` | function | `export function generateSpecs(options: GenerateOptions): GeneratedSpec[]` | Write one spec per flow that has something to run. |
 | `HEALED_ANNOTATION` | variable | `HEALED_ANNOTATION = "healed"` | The annotation a healed test leaves (REQ-HEAL-4). |
 | `modeFromEnvironment` | function | `declare function modeFromEnvironment(value: string \| undefined): BindMode;` | `YAM_MODE`, defaulting to `run` (LLD §6.5). |
-| `renderSpec` | function | `export function renderSpec(` | The spec's text for one flow. Pure, so it can be asserted without a disk. |
+| `renderSpec` | function | `export function renderSpec(` | The spec's text for one flow. |
 | `RESULTS_ATTACHMENT` | variable | `RESULTS_ATTACHMENT = "yam-results"` | The attachment name the fixture uses and the reporter reads. |
 | `retriesAllowed` | function | `export function retriesAllowed(plan: Plan, storyName: string): boolean` | Whether retries are permitted for a story (LLD §9.1). |
 | `specName` | function | `export function specName(flow: string): string` | A flow file path as a spec file name: `flows/simple.flow` → `simple`. |

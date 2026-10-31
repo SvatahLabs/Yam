@@ -32,11 +32,11 @@ The yam-bindings command line: bindings, heal, surface conform and the healing e
 | `ParsedArgs` | interface | `export interface ParsedArgs` | A small argument reader for the CLI (LLD §15). |
 | `registerAllAdapters` | function | `export function registerAllAdapters(): void` |  |
 | `resolveSessionTarget` | function | `export function resolveSessionTarget(` | The base URL and storage state a session should open with. |
-| `runBindingsCommand` | function | `export async function runBindingsCommand(` | The commands module (a) owns. Mounted by `@svatah/yam` under `yam` too. |
+| `runBindingsCommand` | function | `export async function runBindingsCommand(` | The commands module (a) owns. |
 | `sessionTarget` | function | `export function sessionTarget(` | `resolveSessionTarget` with the flag layer read off a command line. |
 | `SessionTarget` | interface | `export interface SessionTarget` |  |
 | `SessionTargetSources` | interface | `export interface SessionTargetSources` |  |
 | `STORAGE_STATE_ENV` | variable | `STORAGE_STATE_ENV = "YAM_STORAGE_STATE"` | `YAM_STORAGE_STATE`, the environment half of the precedence. |
-| `stringOption` | function | `export function stringOption(args: ParsedArgs, name: string): string \| undefined` | A string option, or `undefined` when absent. A bare flag is not a string. |
+| `stringOption` | function | `export function stringOption(args: ParsedArgs, name: string): string \| undefined` | A string option, or `undefined` when absent. |
 | `stringOptions` | function | `export function stringOptions(args: ParsedArgs, name: string): string[]` | Every value of a repeated option, in order. |
 | `surfaceCommand` | function | `export async function surfaceCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCode>` |  |

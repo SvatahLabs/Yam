@@ -18,7 +18,7 @@ The DOM walker adapters evaluate in a page: roles, names, states and refs (LLD �
 | `HANDLES` | variable | `HANDLES = "__yamHandles__"` | The in-page array `locate()` fills, for refs minted from a stored candidate. |
 | `locateInPage` | function | `export function locateInPage(options:` | `Candidate` → indices into the handle registry (LLD §6.3, REQ-RUN-5). |
 | `RawCandidate` | interface | `export interface RawCandidate` | The subset of `Candidate` a web adapter can honour, flattened for the wire. |
-| `RawDescription` | interface | `export interface RawDescription` | The shape `describeElement` returns. Mirrors `ElementDescription` minus `ref`. |
-| `RawNode` | interface | `export interface RawNode` | The shape `walkDocument` returns for one node. Mirrors `SnapshotNode`. |
-| `REGISTRY` | variable | `REGISTRY = "__yamRefs__"` | The in-page array `walkDocument` fills. Reset by every walk and lost on |
+| `RawDescription` | interface | `export interface RawDescription` | The shape `describeElement` returns. |
+| `RawNode` | interface | `export interface RawNode` | The shape `walkDocument` returns for one node. |
+| `REGISTRY` | variable | `REGISTRY = "__yamRefs__"` | The in-page array `walkDocument` fills. |
 | `walkDocument` | function | `export function walkDocument(options:` |  |

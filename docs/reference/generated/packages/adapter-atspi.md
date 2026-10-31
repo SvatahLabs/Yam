@@ -17,7 +17,7 @@ Linux AT-SPI accessibility adapter
 | `ATSPI_ADAPTER` | variable | `ATSPI_ADAPTER = "atspi"` |  |
 | `atspiAvailability` | function | `export async function atspiAvailability(` | For a caller that wants to know before it opens one. |
 | `AtspiAvailability` | interface | `export interface AtspiAvailability` |  |
-| `AtspiBridge` | interface | `export interface AtspiBridge` | What the adapter needs from Linux. Everything else is a pure function. |
+| `AtspiBridge` | interface | `export interface AtspiBridge` | What the adapter needs from Linux. |
 | `AtspiBridgeError` | class | `export class AtspiBridgeError extends Error` |  |
 | `AtspiCommand` | typealias | `export type AtspiCommand ` |  |
 | `AtspiNode` | interface | `export interface AtspiNode` | One element of an AT-SPI tree, flattened with parent indices. |
@@ -28,7 +28,7 @@ Linux AT-SPI accessibility adapter
 | `buildNodes` | function | `export function buildNodes(` | Turn a flattened AT-SPI tree into snapshot nodes with stable references. |
 | `BuiltNode` | interface | `export interface BuiltNode` |  |
 | `createAtspiSurface` | function | `export function createAtspiSurface(config: Config): AtspiSurface` |  |
-| `findAgain` | function | `export function findAgain(` | The element a reference was issued for, in a fresh read of the window |
+| `findAgain` | function | `export function findAgain(` | The element a reference was issued for, in a fresh read of the window (SF-10, SF-16). |
 | `FoundAgain` | typealias | `export type FoundAgain ` | What `findAgain` could say about an element it was asked to find in a fresh read. |
 | `isInteractive` | function | `export function isInteractive(node: AtspiNode): boolean` | Whether a node is worth showing when the caller asked for controls only. |
 | `nameOf` | function | `export function nameOf(node: AtspiNode): string` | What the element is called, in the order a screen reader would say it. |
@@ -37,7 +37,7 @@ Linux AT-SPI accessibility adapter
 | `pythonBridge` | function | `export function pythonBridge(options: AtspiBridgeOptions = {}): AtspiBridge` | The bridge as it runs on a Linux desktop. |
 | `registerAtspiAdapter` | function | `export function registerAtspiAdapter(): void` |  |
 | `roleOf` | function | `export function roleOf(node: AtspiNode): string` | The ARIA role an AT-SPI role name means. |
-| `Run` | typealias | `export type Run = (` | Run a program and answer with what it said. Injected, so tests need no bus. |
+| `Run` | typealias | `export type Run = (` | Run a program and answer with what it said. |
 | `runProcess` | variable | `runProcess: Run = (command, args, timeoutMs) =>` |  |
 | `statesOf` | function | `export function statesOf(node: AtspiNode): NodeState[]` |  |
 | `valueOf` | function | `export function valueOf(node: AtspiNode): string` | The value a `read` of kind `value` answers with. |

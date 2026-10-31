@@ -15,12 +15,12 @@ The yam CLI and MCP server
 | `bindingsCommand` | function | `declare function bindingsCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCode>;` |  |
 | `boolOption` | function | `declare function boolOption(args: ParsedArgs, name: string, fallback?: boolean): boolean;` | A boolean option: present as a bare flag, or `--name true\|false`. |
 | `CommandIo` | interface | `interface CommandIo` |  |
-| `COMMANDS` | variable | `COMMANDS: readonly CommandHelp[] = [` | Every command, with its own help. Order is the order `yam help` lists them, then the nouns. |
-| `compileProject` | function | `export function compileProject(` | Compile a loaded project with the grammar alone. Offline, always. |
+| `COMMANDS` | variable | `COMMANDS: readonly CommandHelp[] = [` | Every command, with its own help. |
+| `compileProject` | function | `export function compileProject(` | Compile a loaded project with the grammar alone. |
 | `CONFIG_FILES` | variable | `CONFIG_FILES: string[]` |  |
-| `connectToBroker` | function | `export async function connectToBroker(io: CommandIo, options: { readonly registry?: string } = {}): Promise<BrokerDescriptor>` | `registry` (PA-21): the broker registry a broker this starts joins, for a |
+| `connectToBroker` | function | `export async function connectToBroker(io: CommandIo, options: { readonly registry?: string } = {}): Promise<BrokerDescriptor>` | `registry` (PA-21): the broker registry a broker this starts joins, for a test that must not reach — or be reached by — every other broker on the machine. |
 | `defaultCasesPath` | function | `export function defaultCasesPath(): string` | Where the cases live, relative to the repository this package is built in. |
-| `depthOf` | function | `export function depthOf(` | How much colour this process should send. Measured once, per process. |
+| `depthOf` | function | `export function depthOf(` | How much colour this process should send. |
 | `diagnostic` | function | `export function diagnostic<C extends DiagnosticCode>(code: C, ...params: Parameters<(typeof CATALOGUE)[C]>): Diagnostic` | A row of the catalogue, with its parameters filled in. |
 | `DiagnosticCode` | typealias | `export type DiagnosticCode = keyof typeof CATALOGUE;` |  |
 | `DIAGNOSTICS` | variable | `DIAGNOSTICS: readonly Diagnostic[] = [` | Every row with example parameters, for the vocabulary check and the docs. |
@@ -48,7 +48,7 @@ The yam CLI and MCP server
 | `newRunId` | function | `declare function newRunId(now?: Date, random?: () => number): string;` | A lexicographically sortable id, which is what a run directory wants. |
 | `NOUNS` | variable | `NOUNS: ReadonlyArray<readonly [string, string]> = [` | The nouns, and the verbs under each, for `yam <noun>` alone. |
 | `numberOption` | function | `declare function numberOption(args: ParsedArgs, name: string): number \| undefined;` | A numeric option, or `undefined` when absent or unparseable. |
-| `paint` | function | `export function paint(what: StatusTone, text: string): string` | A status word, in the colour the design system gives that tone — for the |
+| `paint` | function | `export function paint(what: StatusTone, text: string): string` | A status word, in the colour the design system gives that tone — for the theme this terminal is on (`EX-02`). |
 | `parseArgs` | function | `declare function parseArgs(argv: readonly string[]): ParsedArgs;` |  |
 | `ParsedArgs` | interface | `interface ParsedArgs` | A small argument reader for the CLI (LLD §15). |
 | `ProjectRunnerOptions` | interface | `export interface ProjectRunnerOptions` |  |
@@ -56,7 +56,7 @@ The yam CLI and MCP server
 | `readCases` | function | `export function readCases(path = defaultCasesPath()): GroundingCase[]` |  |
 | `recordCommand` | function | `export async function recordCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCode>` |  |
 | `registerAllAdapters` | function | `export function registerAllAdapters(): void` |  |
-| `registerRuntimeReplayer` | function | `export function registerRuntimeReplayer(options: RuntimeReplayerOptions): void` | Register it. `yam heal --run <id>` calls this; nothing else does. |
+| `registerRuntimeReplayer` | function | `export function registerRuntimeReplayer(options: RuntimeReplayerOptions): void` | Register it. |
 | `runProject` | function | `export async function runProject(` | Run a project with the standalone executor. |
 | `RunProjectOptions` | interface | `export interface RunProjectOptions` | What `runProject` needs beyond the loaded project. |
 | `runtimeReplayer` | function | `export function runtimeReplayer(options: RuntimeReplayerOptions): Replayer` | A replayer over a compiled plan. |
@@ -67,11 +67,11 @@ The yam CLI and MCP server
 | `serviceRecord` | function | `export async function serviceRecord(` |  |
 | `serviceToolsFor` | function | `export async function serviceToolsFor(` | The tools a project would expose, and the reasons for the ones it would not. |
 | `serviceVerifyBindings` | function | `export async function serviceVerifyBindings(` | Dry-resolve the store, one binding at a time. |
-| `stringOption` | function | `declare function stringOption(args: ParsedArgs, name: string): string \| undefined;` | A string option, or `undefined` when absent. A bare flag is not a string. |
+| `stringOption` | function | `declare function stringOption(args: ParsedArgs, name: string): string \| undefined;` | A string option, or `undefined` when absent. |
 | `stringOptions` | function | `declare function stringOptions(args: ParsedArgs, name: string): string[];` | Every value of a repeated option, in order. |
 | `surfaceCommand` | function | `declare function surfaceCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCode>;` |  |
 | `TIER2_PROMPT_VERSION` | variable | `TIER2_PROMPT_VERSION = "c2-1"` | The prompt this tier is versioned by, in provenance (REQ-AGT-3). |
-| `TIER2_SYSTEM_PROMPT` | variable | `TIER2_SYSTEM_PROMPT = `You translate one sentence from a browser automation script into a JSON step.` | The instruction block. Stable, so the gateway's cache key is stable. |
+| `TIER2_SYSTEM_PROMPT` | variable | `TIER2_SYSTEM_PROMPT = `You translate one sentence from a browser automation script into a JSON step.` | The instruction block. |
 | `TOP_LEVEL` | variable | `TOP_LEVEL = `yam — describe a behaviour once, bind it to the real application, replay it without a model` | The top-level help, verbatim from the design; a test compares it. |
 | `topic` | function | `export function topic(name: string): string \| undefined` | `yam help <topic>`, or undefined for a topic that does not exist. |
 | `TOPICS` | variable | `TOPICS = ["flows", "bindings", "exit-codes", "session", "adapters", "agents"] as const` |  |

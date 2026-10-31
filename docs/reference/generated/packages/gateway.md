@@ -20,7 +20,7 @@ Model gateway: local and frontier backends, caching, redaction, provenance
 | `CacheKeyParts` | interface | `export interface CacheKeyParts` |  |
 | `costOf` | function | `export function costOf(model: string, tokens: TokenCounts): number` | Dollars for one call. |
 | `credentialInEnvironment` | function | `export function credentialInEnvironment(env: NodeJS.ProcessEnv = process.env): boolean` | Whether a credential is resolvable without asking for one. |
-| `DEFAULT_MAX_TOKENS` | variable | `DEFAULT_MAX_TOKENS = 4_096` | The default ceiling. Grounding answers are small; thinking is not billed against it. |
+| `DEFAULT_MAX_TOKENS` | variable | `DEFAULT_MAX_TOKENS = 4_096` | The default ceiling. |
 | `DEFAULT_MODEL` | variable | `DEFAULT_MODEL = "claude-opus-5"` |  |
 | `DiskCache` | class | `export class DiskCache implements GatewayCache` | One JSON file per answer, under a directory the caller names. |
 | `Effort` | typealias | `export type Effort = "low" \| "medium" \| "high" \| "xhigh" \| "max";` | How hard the model should think (`output_config.effort`). |
@@ -42,11 +42,11 @@ Model gateway: local and frontier backends, caching, redaction, provenance
 | `LocalProvider` | typealias | `export type LocalProvider = "ollama" \| "llamacpp";` |  |
 | `LocalRequestBody` | interface | `export interface LocalRequestBody` | The body sent to a local server, for the same reason `render()` exists. |
 | `MemoryCache` | class | `export class MemoryCache implements GatewayCache` | Answers in memory, for tests and for one process's repeated questions. |
-| `NO_CACHE` | variable | `NO_CACHE: GatewayCache ` | A cache that keeps nothing. The default when no directory is configured. |
+| `NO_CACHE` | variable | `NO_CACHE: GatewayCache ` | A cache that keeps nothing. |
 | `priced` | function | `export function priced(model: string): boolean` | Whether the cost of this model is a measured number rather than a zero. |
-| `Prices` | interface | `export interface Prices` | What a call cost (REQ-NFR-2: "estimated and actual tokens and cost printed per |
+| `Prices` | interface | `export interface Prices` | What a call cost (REQ-NFR-2: "estimated and actual tokens and cost printed per invocation", REQ-AGT-3: cost in provenance). |
 | `PRICES` | variable | `PRICES: Readonly<Record<string, Prices>> ` |  |
-| `REDACTED` | variable | `REDACTED = "«redacted»"` | The marker a redacted secret leaves behind. Matches the runtime's. |
+| `REDACTED` | variable | `REDACTED = "«redacted»"` | The marker a redacted secret leaves behind. |
 | `redactText` | function | `export function redactText(text: string, secrets: ReadonlySet<string> \| undefined): string` | Replace every secret occurrence in a string. |
 | `render` | function | `export function render<T>(request: GatewayRequest<T>, options: RenderOptions): RenderedRequest` |  |
 | `RenderedRequest` | interface | `export interface RenderedRequest` | The body `client.messages.create` is called with. |

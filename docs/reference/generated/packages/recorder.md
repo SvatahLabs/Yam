@@ -12,7 +12,7 @@ Grounding, record session and report
 
 | Export | Kind | Signature | |
 |---|---|---|---|
-| `assertRecordable` | function | `export function assertRecordable(options:` | Throws unless recording here is allowed. Called once per session, and here. |
+| `assertRecordable` | function | `export function assertRecordable(options:` | Throws unless recording here is allowed. |
 | `capture` | function | `export async function capture(options: CaptureOptions): Promise<CaptureOutcome>` | Run a capture on an open session until the signal aborts or the session closes. |
 | `CaptureOptions` | interface | `export interface CaptureOptions` |  |
 | `CaptureOutcome` | interface | `export interface CaptureOutcome` |  |
@@ -23,7 +23,7 @@ Grounding, record session and report
 | `ground` | function | `export async function ground(` |  |
 | `GROUNDING_THRESHOLD` | variable | `GROUNDING_THRESHOLD = 0.95` |  |
 | `GroundingAnswer` | typealias | `export type GroundingAnswer = z.infer<typeof groundingAnswerSchema>;` |  |
-| `groundingAnswerSchema` | variable | `groundingAnswerSchema = z` | The answer shape. `ref` is a reference from the snapshot, or null. |
+| `groundingAnswerSchema` | variable | `groundingAnswerSchema = z` | The answer shape. |
 | `GroundingCase` | interface | `export interface GroundingCase` |  |
 | `GroundingDecision` | interface | `export interface GroundingDecision` | Everything one grounding decision produced, for the record report (REQ-REC-8). |
 | `GroundingEvalOptions` | interface | `export interface GroundingEvalOptions` |  |
@@ -40,8 +40,8 @@ Grounding, record session and report
 | `pathOf` | function | `export function pathOf(url: string): string` | The path a person would write: `http://host/login?x=1` → `/login`. |
 | `phraseFor` | function | `export function phraseFor(description: ElementDescription): string` | The target phrase for an element, as a person would say it. |
 | `phraseFromId` | function | `export function phraseFromId(id: string): string` | `login.username-field` → "the username field". |
-| `PluginOptions` | interface | `export interface PluginOptions extends Omit<GroundOptions, "gateway" \| "snapshot">` | Everything both plugins need. The caller supplies the gateway and the config. |
-| `PROMPT_VERSION` | variable | `PROMPT_VERSION = "g-1"` | Bumped whenever `SYSTEM` changes. Recorded in every binding's provenance. |
+| `PluginOptions` | interface | `export interface PluginOptions extends Omit<GroundOptions, "gateway" \| "snapshot">` | Everything both plugins need. |
+| `PROMPT_VERSION` | variable | `PROMPT_VERSION = "g-1"` | Bumped whenever `SYSTEM` changes. |
 | `prune` | function | `export function prune(snapshot: Snapshot, options: PruneOptions): PrunedSnapshot` | Prune a snapshot to a token budget. |
 | `PrunedSnapshot` | interface | `export interface PrunedSnapshot` |  |
 | `PruneOptions` | interface | `export interface PruneOptions` |  |
@@ -62,4 +62,4 @@ Grounding, record session and report
 | `segmentOf` | function | `export function segmentOf(url: string \| undefined): string` | The page segment of an element id, from where the element was: `/login` → `login`, `/` → `home`. |
 | `storyOrder` | function | `export function storyOrder(plan: Plan, options: RecordSessionOptions): string[]` | The order the run blocks give, narrowed by `--flow` and `--story`. |
 | `STRUCTURAL_ROLES` | variable | `STRUCTURAL_ROLES: ReadonlySet<string> = new Set([` | Roles that give an element its address rather than being the answer. |
-| `SYSTEM` | variable | `SYSTEM = `You are grounding a plain-language target phrase to one element of a user interface.` | The instruction block. Stable, cached, and versioned. |
+| `SYSTEM` | variable | `SYSTEM = `You are grounding a plain-language target phrase to one element of a user interface.` | The instruction block. |

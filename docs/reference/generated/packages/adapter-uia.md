@@ -16,7 +16,7 @@ Windows UI Automation adapter: the Yam agent surface over UIAutomationClient
 | `childIndex` | function | `export function childIndex(nodes: readonly UiaNode[]): Map<number, number[]>` | Every node's children, by parent index. |
 | `controlPathOf` | function | `export function controlPathOf(` | `Window[Yam]/Group[2]/Button[Run]` (LLD §3.3, §7.5). |
 | `ConvertOptions` | interface | `export interface ConvertOptions` |  |
-| `convertTree` | function | `export function convertTree(nodes: readonly UiaNode[], options: ConvertOptions): UiaSnapshotNode[]` | Flatten one window's tree into snapshot nodes. See the AX sibling for the rule. |
+| `convertTree` | function | `export function convertTree(nodes: readonly UiaNode[], options: ConvertOptions): UiaSnapshotNode[]` | Flatten one window's tree into snapshot nodes. |
 | `createUiaSurface` | function | `export function createUiaSurface(config:` | The factory the registry calls (LLD §2.4). |
 | `encodePowershell` | function | `export function encodePowershell(script: string, argument: unknown): string` | The request, and the console, put where the script can reach them (T7.2). |
 | `escapeSendKeys` | function | `export function escapeSendKeys(text: string): string` | Escape a literal for `SendKeys`. |
@@ -30,7 +30,7 @@ Windows UI Automation adapter: the Yam agent surface over UIAutomationClient
 | `powershellBridge` | function | `export function powershellBridge(options: PowershellBridgeOptions): UiaBridge` | The real bridge: PowerShell, `UIAutomationClient`, and this machine. |
 | `PowershellBridgeOptions` | interface | `export interface PowershellBridgeOptions` |  |
 | `readablePowershellError` | function | `export function readablePowershellError(stderr: string): string` | PowerShell's stderr, made readable (T7.2). |
-| `registerUiaAdapter` | function | `export function registerUiaAdapter(): void` | Register the adapter. Idempotent, like every other registration. |
+| `registerUiaAdapter` | function | `export function registerUiaAdapter(): void` | Register the adapter. |
 | `roleOf` | function | `export function roleOf(` | `ControlType` → an ARIA role, with `LocalizedControlType` consulted first. |
 | `runPowershell` | function | `export async function runPowershell(` | Run one PowerShell script, with a hard deadline. |
 | `saidBy` | function | `export function saidBy(node:` | The words an element itself puts on the screen (native-feedback D3). |

@@ -32,12 +32,12 @@ Default web adapter: AgentSurface on Playwright
 | `InstallRunner` | typealias | `export type InstallRunner = (program: string, args: readonly string[]) => Promise<{ code: number; output: string }>;` | How the installer is run; a test passes its own and nothing is downloaded. |
 | `lengthBucket` | function | `declare function lengthBucket(value: string \| undefined): string;` | Names collapse to a length bucket: `0`, `1-8`, `9-32`, `33+` (LLD §6.2). |
 | `literalValue` | function | `export function literalValue(ref: ValueRef): string` |  |
-| `locatorFor` | function | `export function locatorFor(` | Build the locator a candidate names, or `null` when the candidate is one the |
-| `OBSERVED_ATTRIBUTE` | variable | `OBSERVED_ATTRIBUTE = "data-yam-observed"` | The in-page observer (Draft 2.23, REQ-REC-13): what a person does in the |
+| `locatorFor` | function | `export function locatorFor(` | Build the locator a candidate names, or `null` when the candidate is one the surface answers without a locator (`webmcp`). |
+| `OBSERVED_ATTRIBUTE` | variable | `OBSERVED_ATTRIBUTE = "data-yam-observed"` | The in-page observer (Draft 2.23, REQ-REC-13): what a person does in the driven session, reported as it happens. |
 | `OBSERVER_BINDING` | variable | `OBSERVER_BINDING = "__yamObserved"` |  |
 | `OBSERVER_SCRIPT` | variable | `OBSERVER_SCRIPT = `(() =>` |  |
 | `PAGE_KEY_NAMES` | variable | `PAGE_KEY_NAMES: readonly string[] = Object.keys(PAGE_KEYS)` | Every name this table takes, for the test that holds it to the display's. |
-| `PAGE_REFUSED_CHORDS` | variable | `PAGE_REFUSED_CHORDS ` | The chords a page is not sent: the contract's `OS_RESERVED_CHORDS`, |
+| `PAGE_REFUSED_CHORDS` | variable | `PAGE_REFUSED_CHORDS ` | The chords a page is not sent: the contract's `OS_RESERVED_CHORDS`, `CLIPBOARD_CHORDS` and `STOP_CHORD` (design §12.1, §8). |
 | `pageKeyOf` | function | `export function pageKeyOf(name: string): string` | One key name as the key a page's keyboard presses, or a refusal in words. |
 | `parseAiSnapshot` | function | `export function parseAiSnapshot(text: string): SnapshotNode[]` |  |
 | `PICKED_ATTRIBUTE` | variable | `PICKED_ATTRIBUTE = "data-yam-picked"` | The attribute the picker stamps on the clicked element. |
@@ -47,21 +47,21 @@ Default web adapter: AgentSurface on Playwright
 | `PlaywrightAdapterOptions` | interface | `export interface PlaywrightAdapterOptions` | Everything the adapter needs that is not in `SessionInit`. |
 | `playwrightMechanismAvailable` | function | `export async function playwrightMechanismAvailable(frame: Frame): Promise<boolean>` | Whether the Playwright mechanism answers on this frame. |
 | `PlaywrightSurface` | class | `export class PlaywrightSurface implements AgentSurface` |  |
-| `RawDescription` | interface | `export interface RawDescription` | The shape `describeElement` returns. Mirrors `ElementDescription` minus `ref`. |
-| `RawNode` | interface | `export interface RawNode` | The shape `walkDocument` returns for one node. Mirrors `SnapshotNode`. |
-| `RefSpace` | class | `export class RefSpace` | Everything `snapshot`, `locate`, `describe` and `act` need in order to turn a |
-| `registerPlaywrightAdapter` | function | `export function registerPlaywrightAdapter(): void` | Register the adapter. Idempotent, because the registry refuses a silent |
+| `RawDescription` | interface | `export interface RawDescription` | The shape `describeElement` returns. |
+| `RawNode` | interface | `export interface RawNode` | The shape `walkDocument` returns for one node. |
+| `RefSpace` | class | `export class RefSpace` | Everything `snapshot`, `locate`, `describe` and `act` need in order to turn a `Ref` back into an element. |
+| `registerPlaywrightAdapter` | function | `export function registerPlaywrightAdapter(): void` | Register the adapter. |
 | `REGISTRY` | variable | `REGISTRY = "__yamRefs__"` | The in-page array `walkDocument` fills; see `page-script.ts`. |
-| `renderForHash` | function | `declare function renderForHash(nodes: readonly SnapshotNode[]): string;` | The canonical rendering the hash is taken over: one line per node, indented by |
+| `renderForHash` | function | `declare function renderForHash(nodes: readonly SnapshotNode[]): string;` | The canonical rendering the hash is taken over: one line per node, indented by depth, carrying the role, the name's length bucket and the sorted states. |
 | `ScriptedAction` | interface | `export interface ScriptedAction` | One action a scripted person performs (`YAM_OBSERVE`, the test affordance). |
 | `SnapshotMechanism` | typealias | `export type SnapshotMechanism = "playwright" \| "own";` |  |
 | `SnapshotOptions` | interface | `export interface SnapshotOptions` |  |
 | `structuralHash` | function | `declare function structuralHash(nodes: readonly SnapshotNode[]): string;` | sha256 of `renderForHash`, hex encoded. |
 | `takeSnapshot` | function | `export async function takeSnapshot(` | Take a snapshot through the session's mechanism (LLD §2.2). |
 | `ToolCall` | interface | `export interface ToolCall` |  |
-| `translate` | function | `export function translate(error: unknown): unknown` | Playwright's errors carry their cause in the message. Mapping them onto the |
+| `translate` | function | `export function translate(error: unknown): unknown` | Playwright's errors carry their cause in the message. |
 | `VIEWPORT_DISPLAY` | variable | `VIEWPORT_DISPLAY = "viewport"` | What a viewport frame names as its display (design §11.1: the Viewport space). |
 | `VIEWPORT_FRAME_TTL_MS` | variable | `VIEWPORT_FRAME_TTL_MS = 10 * 60_000` | Frames are kept ten minutes (design §11.1), and invalidated sooner by a change of page or viewport size. |
-| `ViewportInput` | class | `export class ViewportInput` | A page's frames and its input (design §11.1, §12.1): one per session, over |
+| `ViewportInput` | class | `export class ViewportInput` | A page's frames and its input (design §11.1, §12.1): one per session, over whichever page the session has in front. |
 | `walkDocument` | function | `export function walkDocument(options:` |  |
 | `WHEEL_STEP_CSS_PX` | variable | `WHEEL_STEP_CSS_PX = 100` | CSS pixels one wheel click scrolls: what Chromium scrolls for one notch on Windows. |

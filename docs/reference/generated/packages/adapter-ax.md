@@ -17,9 +17,9 @@ macOS Accessibility adapter: the Yam agent surface over AXUIElement
 | `AX_ADAPTER_NAME` | variable | `AX_ADAPTER_NAME = "ax"` | The name this adapter is selected by in `yam.config.yaml` (LLD §2.4). |
 | `AX_CAPABILITIES` | variable | `AX_CAPABILITIES: Capabilities ` | What this adapter can do (LLD §2.4). |
 | `AX_SUBROLE_MAP` | variable | `AX_SUBROLE_MAP: Readonly<Record<string, string>> ` | The subroles that mean something different from their role (LLD §7.5). |
-| `AX_SUBROLE_NAME` | variable | `AX_SUBROLE_NAME: Readonly<Record<string, string>> ` | The accessible name a window-chrome control has by virtue of its subrole |
+| `AX_SUBROLE_NAME` | variable | `AX_SUBROLE_NAME: Readonly<Record<string, string>> ` | The accessible name a window-chrome control has by virtue of its subrole (P8-F3, LLD §7.5). |
 | `AxAdapterOptions` | interface | `export interface AxAdapterOptions` |  |
-| `AxBridge` | interface | `export interface AxBridge` | What the adapter needs from macOS. Everything else is a pure function. |
+| `AxBridge` | interface | `export interface AxBridge` | What the adapter needs from macOS. |
 | `AxBridgeError` | class | `export class AxBridgeError extends Error` |  |
 | `AxCheckContext` | interface | `export interface AxCheckContext` |  |
 | `AxCommand` | typealias | `export type AxCommand ` | An action the bridge performs on one element, addressed by its path. |
@@ -28,7 +28,7 @@ macOS Accessibility adapter: the Yam agent surface over AXUIElement
 | `AxPermission` | interface | `export interface AxPermission` |  |
 | `AxPermissionState` | typealias | `export type AxPermissionState ` | Why an accessibility call could not be made. |
 | `AxSession` | interface | `export interface AxSession` | Whether anything in this login session owns a window (Draft 2.12 §7.5, P9-F7). |
-| `AxSnapshotCost` | interface | `export interface AxSnapshotCost` | What one `snapshot()` cost, which Draft 2.8 §7.5 requires the desktop |
+| `AxSnapshotCost` | interface | `export interface AxSnapshotCost` | What one `snapshot()` cost, which Draft 2.8 §7.5 requires the desktop conformance report to publish: "The desktop conformance report records nodes read, wall time, and milliseconds per node." |
 | `AxSnapshotNode` | interface | `export interface AxSnapshotNode extends SnapshotNode` | A snapshot node, plus what only the walk knows. |
 | `AxSurface` | class | `export class AxSurface implements AgentSurface` |  |
 | `AxWindow` | interface | `export interface AxWindow` | What the bridge was asked to do, and what came back. |
@@ -55,9 +55,9 @@ macOS Accessibility adapter: the Yam agent surface over AXUIElement
 | `OsascriptLanguage` | typealias | `export type OsascriptLanguage = "JavaScript" \| "AppleScript";` | Which `osascript` dialect a script is written in. |
 | `parseWindow` | function | `export function parseWindow(stdout: string):` |  |
 | `PERFORM_SCRIPT` | variable | `PERFORM_SCRIPT = `function processWithWindow(se, name)` |  |
-| `registerAxAdapter` | function | `export function registerAxAdapter(): void` | Register the adapter. Idempotent, because the registry refuses a silent |
+| `registerAxAdapter` | function | `export function registerAxAdapter(): void` | Register the adapter. |
 | `requestAccessibility` | function | `export async function requestAccessibility(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean \| undefined>` | Ask macOS to show the Accessibility prompt, and answer whether it is granted. |
-| `requestScreenRecording` | function | `export async function requestScreenRecording(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean \| undefined>` | The same, for Screen Recording. Also once per application, forever. |
+| `requestScreenRecording` | function | `export async function requestScreenRecording(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean \| undefined>` | The same, for Screen Recording. |
 | `responsibleProgram` | function | `export async function responsibleProgram(` | The application that owns this process, by walking `ps` to launchd. |
 | `ResponsibleProgram` | interface | `export interface ResponsibleProgram` | The application a macOS permission would be attached to. |
 | `roleOf` | function | `export function roleOf(` | `AXRole` → an ARIA role, with the subrole consulted first. |

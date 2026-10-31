@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
+import { docSummary } from "./lib/doc-summary.mjs";
 import { publishablePackages } from "./lib/release-packages.mjs";
 
 /*
@@ -114,7 +115,7 @@ function exportsOf(file) {
       ?.replace(/\s*\{\s*$/, "")
       .replace(/=\s*$/, "")
       .slice(0, 160);
-    const doc = ts.displayPartsToString(resolved.getDocumentationComment(checker)).split("\n")[0]?.trim() ?? "";
+    const doc = docSummary(ts.displayPartsToString(resolved.getDocumentationComment(checker)));
     rows.push({ name: exported.getName(), kind, text: text ?? "", doc });
   }
   return rows.sort((a, b) => a.name.localeCompare(b.name));

@@ -18,7 +18,7 @@ The bind() fixture for an existing Playwright Test project
 | `BindMode` | typealias | `export type BindMode = "run" \| "record" \| "heal";` |  |
 | `BindOptions` | interface | `export interface BindOptions` |  |
 | `BindOutcome` | interface | `export interface BindOutcome` | How a `bind()` call was answered, for the reporter and the annotations. |
-| `clearBindGrounder` | function | `export function clearBindGrounder(): void` | Put the default back. For tests, and for a project without module (b). |
+| `clearBindGrounder` | function | `export function clearBindGrounder(): void` | Put the default back. |
 | `clearPickerStamp` | function | `export async function clearPickerStamp(page: Page): Promise<void>` | Remove the picker's stamp from wherever it landed. |
 | `currentBindGrounder` | function | `export function currentBindGrounder(): BindGrounder` |  |
 | `expect` | variable | `expect: Expect<{}>` |  |
@@ -31,7 +31,7 @@ The bind() fixture for an existing Playwright Test project
 | `pickInteractively` | function | `export async function pickInteractively(` | Ask a person to click the element, and return a selector for what they chose. |
 | `pickSelector` | function | `export function pickSelector(value: string, testIdAttribute = "data-testid"): string` | Read a pick's value as a selector. |
 | `PickSource` | typealias | `export type PickSource = "human" \| "programmatic";` | How an element was chosen. |
-| `registerBindGrounder` | function | `export function registerBindGrounder(grounder: BindGrounder): void` | Register module (b)'s grounder. `@svatah/yam-host-playwright` does this when the |
+| `registerBindGrounder` | function | `export function registerBindGrounder(grounder: BindGrounder): void` | Register module (b)'s grounder. |
 | `test` | variable | `test = base.extend<YamOptions & YamFixtures>(` |  |
 | `YamFixtures` | interface | `export interface YamFixtures` |  |
 | `YamOptions` | interface | `export interface YamOptions` |  |

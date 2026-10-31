@@ -13,14 +13,14 @@
 | Export | Kind | Signature | |
 |---|---|---|---|
 | `actionForKey` | variable | `actionForKey = (` | The action a key runs on this screen in this mode, if any binds it. |
-| `ALL_KEYS` | variable | `ALL_KEYS: ReadonlyArray<KeyBinding & { readonly screen: ScreenId }> = SCREEN_IDS.flatMap(` | Every binding, for the check that no key names an action the registry does |
+| `ALL_KEYS` | variable | `ALL_KEYS: ReadonlyArray<KeyBinding & { readonly screen: ScreenId }> = SCREEN_IDS.flatMap(` | Every binding, for the check that no key names an action the registry does not have (TV-T12). |
 | `ansi256Of` | function | `declare function ansi256Of(hex: string): number;` | The nearest xterm-256 index, computed. |
 | `App` | function | `export function App(props: AppProps): React.JSX.Element` |  |
 | `asJson` | function | `export function asJson(ui: UiState): Record<string, unknown>` | What `--json` prints, and what the model produces on its own. |
-| `Box` | interface | `export interface Box` | Where a pane ended up. Zero-based, in character cells. |
+| `Box` | interface | `export interface Box` | Where a pane ended up. |
 | `Capabilities` | interface | `export interface Capabilities` | What a terminal can do, as far as it will admit. |
 | `capabilitiesOf` | function | `export function capabilitiesOf(` | What this terminal can do (TV-05). |
-| `Cell` | interface | `export interface Cell` | One column of a line. `grow` takes whatever width is left over. |
+| `Cell` | interface | `export interface Cell` | One column of a line. |
 | `classicTree` | function | `export function classicTree(): Region` | The four numbered panes, as a tree (T9.4's artboard). |
 | `ColourDepth` | typealias | `type ColourDepth = "truecolor" \| "ansi256" \| "none";` | How much colour to send. |
 | `COMMAND_KEYS` | variable | `COMMAND_KEYS: readonly CommandKey[] = [` |  |
@@ -34,14 +34,14 @@
 | `focusPane` | function | `export function focusPane(ui: UiState, pane: Pane): UiState` | `1`–`4` and `Tab`: which pane the keys go to (LLD §13.7). |
 | `foreground` | function | `declare function foreground(hex: string, depth: ColourDepth): string;` | The escape that colours the foreground, for this depth. |
 | `Frame` | function | `export function Frame(props: FrameProps): React.JSX.Element` | A bordered region that fills its box exactly. |
-| `GLYPH` | variable | `GLYPH: Readonly<Record<StatusTone, string>> ` | The gutter glyph per tone. The word is always beside it (LLD §13.7). |
+| `GLYPH` | variable | `GLYPH: Readonly<Record<StatusTone, string>> ` | The gutter glyph per tone. |
 | `hexOf` | variable | `hexOf: (what: StatusTone, appearance?: Theme) => string` | The hexadecimal a tone is, for a renderer that colours its own way. |
 | `hitTest` | function | `export function hitTest(` | Which region was clicked, and which of its rows. |
 | `inkColour` | function | `export function inkColour(` | What Ink is told, which is a hexadecimal or a name. |
 | `INSPECTOR_MIN_COLUMNS` | variable | `INSPECTOR_MIN_COLUMNS = 120` | The width at which the inspector still has room to be read (Draft 2.12 §13.7). |
 | `isMouse` | variable | `isMouse = (chunk: string): boolean => /\u001b\[</.test(chunk)` | Whether a chunk of input is mouse reporting rather than something typed. |
 | `KeyBinding` | interface | `export interface KeyBinding` | One key, and the action it runs. |
-| `keyMap` | function | `export function keyMap():` | The whole key map, as `yam ui --keys --json` prints it and the `?` overlay |
+| `keyMap` | function | `export function keyMap():` | The whole key map, as `yam ui --keys --json` prints it and the `?` overlay draws it (TV-07). |
 | `keysFor` | variable | `keysFor = (screen: ScreenId, mode?: SessionMode): readonly KeyBinding[] =>` | The keys this screen binds in this mode, in the order the footer prints them. |
 | `Layout` | interface | `export interface Layout` |  |
 | `layoutFor` | function | `export function layoutFor(columns: number, rows: number): Layout` | The panes' sizes for a terminal of this size. |
@@ -87,6 +87,6 @@
 | `treeRows` | variable | `treeRows = (state: UiState["state"], now?: number): readonly Line[] =>` | The rows the tree pane lists, kept for the tests that read them directly. |
 | `UiOptions` | interface | `export interface UiOptions` |  |
 | `UiState` | interface | `export interface UiState` |  |
-| `unknownBindings` | variable | `unknownBindings = (): readonly string[] =>` | Every key that names an action nobody declared. Empty, and checked. |
+| `unknownBindings` | variable | `unknownBindings = (): readonly string[] =>` | Every key that names an action nobody declared. |
 | `View` | interface | `export interface View` | A screen's regions: the tree, what is in each, and the order `Tab` walks. |
 | `viewFor` | function | `export function viewFor(state: ScreenStateBase, now?: number, params: ScreenParams = {}): View` | The regions this screen is, and what is in them. |

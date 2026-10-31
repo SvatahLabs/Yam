@@ -16,7 +16,7 @@ v1/v2 to v3 migration and prototype database import
 | `extractPrototypeProject` | function | `export function extractPrototypeProject(options: FromPrototypeOptions): FromPrototypeResult` | Extract the prototype's database into the *inputs* a v2 migration takes. |
 | `FromPrototypeOptions` | interface | `export interface FromPrototypeOptions` |  |
 | `FromPrototypeResult` | interface | `export interface FromPrototypeResult` |  |
-| `hasInteriorPreposition` | function | `export function hasInteriorPreposition(phrase: string): boolean` | A phrase that still has a preposition inside it, which usually means the |
+| `hasInteriorPreposition` | function | `export function hasInteriorPreposition(phrase: string): boolean` | A phrase that still has a preposition inside it, which usually means the sigils left a seam: "the username in field" was "the username *…* in field". |
 | `LegacyBlock` | interface | `export interface LegacyBlock` |  |
 | `LegacyFlow` | interface | `export interface LegacyFlow` |  |
 | `LegacyLocator` | interface | `export interface LegacyLocator` | A locator, as v2 wrote it: `xpath://button`, `link text : Sign In`. |
@@ -28,7 +28,7 @@ v1/v2 to v3 migration and prototype database import
 | `MigratedLocator` | interface | `export interface MigratedLocator` |  |
 | `MigrateOptions` | interface | `export interface MigrateOptions` |  |
 | `MigrateResult` | interface | `export interface MigrateResult` |  |
-| `NOT_IMPORTED` | variable | `NOT_IMPORTED = ["results", "images", "executionHistory", "apihistory", "settings"]` | Tables REQ-ADE-9 excludes. Listed, not silently skipped. |
+| `NOT_IMPORTED` | variable | `NOT_IMPORTED = ["results", "images", "executionHistory", "apihistory", "settings"]` | Tables REQ-ADE-9 excludes. |
 | `parseLegacyStep` | function | `export function parseLegacyStep(raw: string, line: number): LegacyStep` | One legacy line, taken apart. |
 | `parseLocator` | function | `export function parseLocator(raw: string): LegacyLocator` | `xpath://button`, `link text : Sign In`, `css selector : #a` → by + value. |
 | `parseLocatorFile` | function | `export function parseLocatorFile(text: string): MigratedLocator[]` | Parse a whole `.locator` / `.properties` file. |

@@ -10,7 +10,11 @@ import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { fromRoot, REPO_ROOT } from "../src/repo.js";
+
+/** The summary rule the API reference is written with (scripts/lib/doc-summary.mjs). */
+const REFERENCE = (await import(pathToFileURL(fromRoot("scripts", "lib", "doc-summary.mjs")).href)) as { docSummary: (doc: string) => string };
 
 const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
@@ -64,5 +68,45 @@ describe("the documentation set (T13.5)", () => {
       encoding: "utf8",
     });
     expect(result).toContain("is current");
+  });
+});
+
+/*
+ * W4-141: the API reference took each doc comment's first line as its
+ * summary (scripts/docs.mjs), so about 191 of its rows ended mid-sentence:
+ * "What a window a case opens is like, beyond its box (W3A-11): what an X".
+ * A summary is the comment's first sentence, whole, across its lines; a
+ * first paragraph with no sentence end is whole as it is.
+ */
+describe("the API reference's summaries are whole sentences (W4-141)", () => {
+  const pages = readdirSync(fromRoot("docs/reference/generated/packages")).filter((one) => one.endsWith(".md"));
+  const rows = pages.flatMap((page) =>
+    readFileSync(fromRoot("docs/reference/generated/packages", page), "utf8")
+      .split("\n")
+      .filter((line) => line.startsWith("| `"))
+      .map((line) => ({ page, name: /^\| `([^`]+)`/.exec(line)?.[1] ?? "", summary: line.split(/(?<!\\)\|/).at(-2)!.trim() })),
+  );
+
+  it("reads the rows, or it is checking nothing", () => {
+    expect(rows.length).toBeGreaterThan(2000);
+  });
+
+  it("gives a comment's first sentence across its lines", () => {
+    expect(rows.find((one) => one.page === "adapter-display.md" && one.name === "BenchWindowOptions")?.summary).toBe(
+      "What a window a case opens is like, beyond its box (W3A-11): what an X server lets any application do, which a bench on another window system arranges as it can or refuses with `BenchCannot`.",
+    );
+  });
+
+  it("ends no summary on a line's end inside a sentence", () => {
+    // A summary ends as a sentence does, or as a paragraph that opens a list (":"); one that holds more than its first sentence was not cut where it ends.
+    const { docSummary } = REFERENCE;
+    const cut = rows.filter((one) => one.summary !== "" && (!/[.!?:]["'`)\]»]*$/.test(one.summary) || docSummary(one.summary) !== one.summary));
+    expect(cut.map((one) => `${one.page} ${one.name}: ${one.summary}`)).toEqual([]);
+    expect(docSummary("Register the adapter. Idempotent, because the registry refuses\na silent second.")).toBe("Register the adapter.");
+    expect(docSummary("What one `snapshot()` cost, which Draft 2.8 §7.5 requires the desktop\nadapter to report.\n\nMore.")).toBe(
+      "What one `snapshot()` cost, which Draft 2.8 §7.5 requires the desktop adapter to report.",
+    );
+    expect(docSummary("Pass e.g. a name, or i.e. none.")).toBe("Pass e.g. a name, or i.e. none.");
+    expect(docSummary("No end here\nbut it is whole")).toBe("No end here but it is whole");
   });
 });

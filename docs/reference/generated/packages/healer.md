@@ -12,8 +12,8 @@ Failure selection, model-free repair, verification and diff
 
 | Export | Kind | Signature | |
 |---|---|---|---|
-| `clearRegrounder` | function | `export function clearRegrounder(): void` | Put the default back. For tests, and for a CLI that ran without a gateway. |
-| `clearReplayer` | function | `export function clearReplayer(): void` | Put the default back. For tests, and for a CLI running without the runtime. |
+| `clearRegrounder` | function | `export function clearRegrounder(): void` | Put the default back. |
+| `clearReplayer` | function | `export function clearReplayer(): void` | Put the default back. |
 | `currentRegrounder` | function | `export function currentRegrounder(): Regrounder` | The registered `Regrounder`, or the no-op default. |
 | `currentReplayer` | function | `export function currentReplayer(): Replayer` |  |
 | `entryFrom` | function | `export function entryFrom(` | An entry a heal proposal would write, built from a relocalization. |
@@ -22,7 +22,7 @@ Failure selection, model-free repair, verification and diff
 | `FileChange` | interface | `export interface FileChange` | One file's before and after, as text. |
 | `hasRegrounder` | function | `export function hasRegrounder(): boolean` | Whether anything but the no-op is registered — the report says so. |
 | `hasReplayer` | function | `export function hasReplayer(): boolean` | Whether anything but the session-state default is registered. |
-| `heal` | function | `export async function heal(options: HealOptions): Promise<HealReport>` | Run the heal job. Nothing is written; the caller decides what to do with the diff. |
+| `heal` | function | `export async function heal(options: HealOptions): Promise<HealReport>` | Run the heal job. |
 | `HealingEvalOptions` | interface | `export interface HealingEvalOptions` |  |
 | `HealingEvalReport` | interface | `export interface HealingEvalReport` |  |
 | `HealInput` | interface | `export interface HealInput` | One failure to repair. |
@@ -37,9 +37,9 @@ Failure selection, model-free repair, verification and diff
 | `readRunFailures` | function | `export function readRunFailures(runDir: string): HealInput[]` | Read the `locator` failures out of a run directory (`runs/<id>/results.jsonl`). |
 | `reasonOf` | function | `export function reasonOf(outcome: ReplayOutcome): string \| undefined` | The explanation a replayer gave, when it gave one. |
 | `recordBaseline` | function | `export async function recordBaseline(` | Record bindings for every interactive element on every page, at variant 0. |
-| `registerRegrounder` | function | `export function registerRegrounder(regrounder: Regrounder): void` | Register the implementation module (b) provides. The CLI does this at start |
-| `registerReplayer` | function | `export function registerReplayer(replayer: Replayer): void` | Register module (b)'s runtime-backed replayer. `@svatah/yam` does this when |
-| `Regrounder` | interface | `export interface Regrounder` | The model half of REQ-HEAL-1, as an interface the healer depends on and module |
+| `registerRegrounder` | function | `export function registerRegrounder(regrounder: Regrounder): void` | Register the implementation module (b) provides. |
+| `registerReplayer` | function | `export function registerReplayer(replayer: Replayer): void` | Register module (b)'s runtime-backed replayer. |
+| `Regrounder` | interface | `export interface Regrounder` | The model half of REQ-HEAL-1, as an interface the healer depends on and module (b) satisfies. |
 | `RegroundRequest` | interface | `export interface RegroundRequest` | What the healer knows about the element it is trying to re-find. |
 | `RELOCALIZE_THRESHOLD` | variable | `RELOCALIZE_THRESHOLD = 0.6` | REQ-HEAL-5: "relocalization alone at least 60 percent". |
 | `renderHealingEvalMarkdown` | function | `export function renderHealingEvalMarkdown(` |  |

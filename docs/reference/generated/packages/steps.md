@@ -38,8 +38,8 @@ defineStep API and the Tier 0 matcher
 | `StepMeta` | interface | `export interface StepMeta` | What `defineStep`'s second argument may say. |
 | `StepRegistry` | class | `export class StepRegistry` |  |
 | `StepScope` | interface | `export interface StepScope` | The slice of the run's scope a custom step may touch (LLD §8.5). |
-| `t` | variable | `t ` | `t` — the placeholder types, named, for anyone writing a template in code |
-| `TargetResolver` | typealias | `export type TargetResolver = (phrase: string) => TargetRef;` | How a `target` placeholder's phrase becomes a `TargetRef`. Supplied by the compiler. |
+| `t` | variable | `t ` | `t` — the placeholder types, named, for anyone writing a template in code rather than in a string (LLD §5 imports it alongside `defineStep`). |
+| `TargetResolver` | typealias | `export type TargetResolver = (phrase: string) => TargetRef;` | How a `target` placeholder's phrase becomes a `TargetRef`. |
 | `TemplateError` | class | `export class TemplateError extends Error {}` |  |
 | `TemplateMatch` | interface | `export interface TemplateMatch` |  |
-| `ValueParser` | typealias | `export type ValueParser = (raw: string) => ValueRef;` | How a `value` placeholder's text becomes a `ValueRef`. Supplied by the compiler. |
+| `ValueParser` | typealias | `export type ValueParser = (raw: string) => ValueRef;` | How a `value` placeholder's text becomes a `ValueRef`. |

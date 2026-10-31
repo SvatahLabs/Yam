@@ -20,7 +20,7 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `ActionFieldType` | typealias | `export type ActionFieldType = "string" \| "number" \| "boolean" \| "url" \| "key";` | How a field is collected, and how it is typed on the way to `args`. |
 | `ActionForm` | interface | `export interface ActionForm` |  |
 | `actionFormFor` | function | `export function actionFormFor(action: string): ActionForm \| undefined` | One form by action name. |
-| `ACTIONS` | variable | `ACTIONS = [` | Every action a compiled step can carry. Order follows LLD §3.2 exactly. |
+| `ACTIONS` | variable | `ACTIONS = [` | Every action a compiled step can carry. |
 | `actionSchema` | variable | `actionSchema = z.enum(ACTIONS)` |  |
 | `ActResult` | typealias | `export type ActResult = z.infer<typeof actResultSchema>;` |  |
 | `actResultSchema` | variable | `actResultSchema = z` |  |
@@ -47,7 +47,7 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `bindingFileSchema` | variable | `bindingFileSchema = z` |  |
 | `BindingPlatform` | typealias | `export type BindingPlatform = z.infer<typeof bindingPlatformSchema>;` |  |
 | `bindingPlatformSchema` | variable | `bindingPlatformSchema = z.enum(["web", "mobile", "desktop"])` |  |
-| `bindingsHash` | function | `export function bindingsHash(files: Record<string, unknown>): string` | Hash of a whole bindings store: the id → file map, hashed canonically. Used in |
+| `bindingsHash` | function | `export function bindingsHash(files: Record<string, unknown>): string` | Hash of a whole bindings store: the id → file map, hashed canonically. |
 | `Box` | typealias | `export type Box = z.infer<typeof boxSchema>;` |  |
 | `boxSchema` | variable | `boxSchema = z.tuple([z.number(), z.number(), z.number(), z.number()])` | `[x, y, width, height]`. |
 | `Candidate` | typealias | `export type Candidate = z.infer<typeof candidateSchema>;` |  |
@@ -74,23 +74,23 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `checkSubjectSchema` | variable | `checkSubjectSchema = z.enum(["ref", "page", "dialog"])` |  |
 | `CLIPBOARD_TEXT_MAX` | variable | `CLIPBOARD_TEXT_MAX = 100_000` | The most text one clipboard write carries, and one read answers (CA-D06). |
 | `ClipboardRequest` | typealias | `export type ClipboardRequest = z.infer<typeof clipboardRequestSchema>;` |  |
-| `clipboardRequestSchema` | variable | `clipboardRequestSchema = z.discriminatedUnion("action", [` | The clipboard of a display session (design §14.1; CC-10, CA-D06): its text |
+| `clipboardRequestSchema` | variable | `clipboardRequestSchema = z.discriminatedUnion("action", [` | The clipboard of a display session (design §14.1; CC-10, CA-D06): its text read, or replaced, and read back. |
 | `ClipboardResult` | typealias | `export type ClipboardResult = z.infer<typeof clipboardResultSchema>;` |  |
 | `clipboardResultSchema` | variable | `clipboardResultSchema = z` |  |
 | `COMPILER_TIERS` | variable | `COMPILER_TIERS = [0, 1, 2, 3] as const` |  |
 | `Config` | typealias | `export type Config = z.infer<typeof configSchema>;` |  |
 | `configSchema` | variable | `configSchema = z` |  |
 | `CoordinateFinding` | interface | `export interface CoordinateFinding` | One coordinate found, by where it is in the value and what it looked like. |
-| `coordinatesIn` | function | `export function coordinatesIn(value: unknown, path = "$"): CoordinateFinding[]` | Every coordinate in `value`, with where it is. Empty: none. |
+| `coordinatesIn` | function | `export function coordinatesIn(value: unknown, path = "$"): CoordinateFinding[]` | Every coordinate in `value`, with where it is. |
 | `COORDS_CANDIDATE_KIND` | variable | `COORDS_CANDIDATE_KIND = "coords" as const` | Last resort: the element's box centre. |
 | `DEFAULT_CONFIG` | variable | `DEFAULT_CONFIG: Omit<Config, "project"> ` | The default configuration `yam init` writes; also the base a partial config merges onto. |
 | `DEFAULT_IGNORE_ATTRIBUTES` | variable | `DEFAULT_IGNORE_ATTRIBUTES = ["data-yam-eval"]` | The default of `bindings.ignoreAttributes` (LLD §3.5, §16, Draft 2.3). |
 | `defaultActionForRole` | function | `export function defaultActionForRole(role: string \| undefined): string` | The action an inspector opens on for an element of this role. |
 | `DESKTOP_CANDIDATE_KINDS` | variable | `DESKTOP_CANDIDATE_KINDS = ["automationId", "controlPath"] as const` | Desktop candidate kinds (Windows UIA, macOS AX). |
 | `DisplayPoint` | typealias | `export type DisplayPoint = z.infer<typeof displayPointSchema>;` |  |
-| `displayPointSchema` | variable | `displayPointSchema = z.union([` | A point in the batch's frame (the default), or in display space when it says |
+| `displayPointSchema` | variable | `displayPointSchema = z.union([` | A point in the batch's frame (the default), or in display space when it says so and names the display (design §11.1). |
 | `ElementDescription` | typealias | `export type ElementDescription = z.infer<typeof elementDescriptionSchema>;` |  |
-| `elementDescriptionSchema` | variable | `elementDescriptionSchema = z` | What `describe(ref)` returns: everything candidate synthesis and fingerprinting |
+| `elementDescriptionSchema` | variable | `elementDescriptionSchema = z` | What `describe(ref)` returns: everything candidate synthesis and fingerprinting need from one element (LLD §2.1, §3.3). |
 | `Environment` | typealias | `export type Environment = z.infer<typeof environmentSchema>;` |  |
 | `environmentSchema` | variable | `environmentSchema = z.enum(["test", "staging", "production"])` |  |
 | `Expectation` | typealias | `export type Expectation = z.infer<typeof expectationSchema>;` |  |
@@ -108,7 +108,7 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `Frame` | typealias | `export type Frame = z.infer<typeof frameSchema>;` |  |
 | `FrameRequest` | typealias | `export type FrameRequest = z.infer<typeof frameRequestSchema>;` |  |
 | `frameRequestSchema` | variable | `frameRequestSchema = z` | What a frame-carrying screenshot is asked for (design §11.2, §14.1). |
-| `frameSchema` | variable | `frameSchema = z` | A frame (design §11.1): the image an agent was given and where it sits on the |
+| `frameSchema` | variable | `frameSchema = z` | A frame (design §11.1): the image an agent was given and where it sits on the display. |
 | `GeneratedSchemas` | typealias | `export type GeneratedSchemas = Record<string, string>;` | Base name → generated JSON Schema text, exactly as it is written to disk. |
 | `generateJsonSchemas` | function | `export function generateJsonSchemas(): GeneratedSchemas` | Render every published schema (REQ-STD-1). |
 | `GEOMETRY_PREDICATE_KINDS` | variable | `GEOMETRY_PREDICATE_KINDS = ["location", "size", "box"] as const` |  |
@@ -134,10 +134,10 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `Invoker` | typealias | `export type Invoker = z.infer<typeof invokerSchema>;` |  |
 | `invokerSchema` | variable | `invokerSchema = z` |  |
 | `isHumanProvenance` | function | `export function isHumanProvenance(p: Provenance): boolean` | True when the provenance records a human decision rather than a model call. |
-| `isSecretField` | function | `export function isSecretField(describe: ElementDescription \| undefined): boolean` | Whether what a person types into this element is a secret, whatever the |
-| `lettersAsRead` | function | `export function lettersAsRead(name: string): string` | A name's letters as a person reads them: its blanks spaces, its |
+| `isSecretField` | function | `export function isSecretField(describe: ElementDescription \| undefined): boolean` | Whether what a person types into this element is a secret, whatever the caller declared (SF-15). |
+| `lettersAsRead` | function | `export function lettersAsRead(name: string): string` | A name's letters as a person reads them: its blanks spaces, its compatibility forms their letters, what draws as nothing gone, and every lookalike the letter it passes for. |
 | `MaskReason` | typealias | `export type MaskReason = z.infer<typeof maskReasonSchema>;` |  |
-| `maskReasonSchema` | variable | `maskReasonSchema = z.enum(["not shared", "secure field", "changed during capture"])` | Why a region of a frame is opaque (design §11.4). Names nothing of what was there. |
+| `maskReasonSchema` | variable | `maskReasonSchema = z.enum(["not shared", "secure field", "changed during capture"])` | Why a region of a frame is opaque (design §11.4). |
 | `MOBILE_CANDIDATE_KINDS` | variable | `MOBILE_CANDIDATE_KINDS = ["accessibilityId", "resourceId"] as const` | Mobile candidate kinds (Appium). |
 | `MODEL_TIERS` | variable | `MODEL_TIERS: readonly Tier[] = [2, 3]` | Tiers whose output came from a model and therefore requires provenance (REQ-STD-4). |
 | `NAMED_VALUE_PREDICATE_KINDS` | variable | `NAMED_VALUE_PREDICATE_KINDS = ["attribute", "css"] as const` |  |
@@ -150,8 +150,8 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `Origin` | typealias | `export type Origin = z.infer<typeof originSchema>;` |  |
 | `originSchema` | variable | `originSchema = z` |  |
 | `OUTPUT_TYPES` | variable | `OUTPUT_TYPES = ["string", "number", "boolean", "json"] as const` |  |
-| `PAGE_KEYS` | variable | `PAGE_KEYS: Readonly<Record<string, string \| null>> ` | Every name the display's table knows (its keysyms and its aliases, matched |
-| `pageChordOf` | function | `export function pageChordOf(keys: string): string \| undefined` | A key or a chord as a page's keyboard names it (`ctrl+s` → `Control+s`, |
+| `PAGE_KEYS` | variable | `PAGE_KEYS: Readonly<Record<string, string \| null>> ` | Every name the display's table knows (its keysyms and its aliases, matched without regard to case), as the key a page's keyboard presses for it. |
+| `pageChordOf` | function | `export function pageChordOf(keys: string): string \| undefined` | A key or a chord as a page's keyboard names it (`ctrl+s` → `Control+s`, `Return` → `Enter`), or `undefined` when one of its keys is not one a page's keyboard has: a function key past F12, a media key, a name the table does not know. |
 | `Plan` | typealias | `export type Plan = z.infer<typeof planSchema>;` |  |
 | `planHash` | function | `export function planHash(plan: Record<string, unknown>): string` | Hash of a plan's *content* (REQ-COMP-7, REQ-AUTO-3). |
 | `planSchema` | variable | `planSchema = z` |  |
@@ -159,7 +159,7 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `PointerButton` | typealias | `export type PointerButton = z.infer<typeof pointerButtonSchema>;` |  |
 | `pointerButtonSchema` | variable | `pointerButtonSchema = z.enum(["left", "right", "middle"])` |  |
 | `PointRequest` | typealias | `export type PointRequest = z.infer<typeof pointRequestSchema>;` |  |
-| `pointRequestSchema` | variable | `pointRequestSchema = z.object({ at: displayPointSchema, frame: z.string().min(1).optional() }).strict()` | What is at a point of a frame (design §14.1, §15; CA-D06): the application, |
+| `pointRequestSchema` | variable | `pointRequestSchema = z.object({ at: displayPointSchema, frame: z.string().min(1).optional() }).strict()` | What is at a point of a frame (design §14.1, §15; CA-D06): the application, its window and the element there — each only where `screen.view` shows that window; anything else is `shared: false`, and names nothing. |
 | `PointResult` | typealias | `export type PointResult = z.infer<typeof pointResultSchema>;` |  |
 | `pointResultSchema` | variable | `pointResultSchema = z` |  |
 | `Predicate` | typealias | `export type Predicate = z.infer<typeof predicateSchema>;` |  |
@@ -168,12 +168,12 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `PredicateSubject` | typealias | `export type PredicateSubject = z.infer<typeof predicateSubjectSchema>;` |  |
 | `predicateSubjectSchema` | variable | `predicateSubjectSchema = z.enum(["target", "page", "dialog", "scope", "set", "api"])` | What a predicate is asked about (LLD §3.2; `set` and `api` from Draft 2.15). |
 | `Proposal` | typealias | `export type Proposal = z.infer<typeof proposalSchema>;` |  |
-| `proposalSchema` | variable | `proposalSchema = z` | A proposal written to `proposals/<date>/` by the trajectory compiler (HLD §6.6, |
+| `proposalSchema` | variable | `proposalSchema = z` | A proposal written to `proposals/<date>/` by the trajectory compiler (HLD §6.6, REQ-BEH-4) — a story draft plus a plan fragment plus unverified bindings, for a person to review. |
 | `Provenance` | typealias | `export type Provenance = z.infer<typeof provenanceSchema>;` |  |
 | `provenanceSchema` | variable | `provenanceSchema = z` | Provenance of a model-produced artifact (LLD §3.5). |
 | `PUBLISHED_SCHEMAS` | variable | `PUBLISHED_SCHEMAS: readonly PublishedSchema[] = [` |  |
 | `publishedSchema` | function | `export function publishedSchema(name: string): PublishedSchema \| undefined` | Look one up by base name. |
-| `PublishedSchema` | interface | `export interface PublishedSchema` | Every schema that is published as a JSON Schema file under |
+| `PublishedSchema` | interface | `export interface PublishedSchema` | Every schema that is published as a JSON Schema file under `packages/schema/json/` (REQ-STD-1). |
 | `ReadKind` | typealias | `export type ReadKind = z.infer<typeof readKindSchema>;` |  |
 | `readKindSchema` | variable | `readKindSchema = z.enum(["text", "value", "attribute", "title", "url", "result"])` |  |
 | `REDACTED_VALUE` | variable | `REDACTED_VALUE = "[REDACTED]"` | What a withheld secret is recorded as (SF-15, REQ-NFR-6). |
@@ -188,7 +188,7 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `SessionInit` | typealias | `export type SessionInit = z.infer<typeof sessionInitSchema>;` |  |
 | `sessionInitSchema` | variable | `sessionInitSchema = z` |  |
 | `SessionState` | typealias | `export type SessionState = z.infer<typeof sessionStateSchema>;` |  |
-| `sessionStateSchema` | variable | `sessionStateSchema = z` | The restorable subset of session state (LLD §2.1). It is what a checkpoint |
+| `sessionStateSchema` | variable | `sessionStateSchema = z` | The restorable subset of session state (LLD §2.1). |
 | `Signature` | typealias | `export type Signature = z.infer<typeof signatureSchema>;` |  |
 | `signatureSchema` | variable | `signatureSchema = z` |  |
 | `Snapshot` | typealias | `export type Snapshot = z.infer<typeof snapshotSchema>;` |  |
@@ -210,7 +210,7 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `Summary` | typealias | `export type Summary = z.infer<typeof summarySchema>;` |  |
 | `summarySchema` | variable | `summarySchema = z` |  |
 | `SURFACE_ACTIONS` | variable | `SURFACE_ACTIONS: readonly SurfaceAction[] = surfaceActionSchema.options` |  |
-| `SURFACE_ONLY_EXCLUSIONS` | variable | `SURFACE_ONLY_EXCLUSIONS = ["api", "custom", "expect"] as const` | The actions an adapter implements: the IR action set minus `api`, `custom` and |
+| `SURFACE_ONLY_EXCLUSIONS` | variable | `SURFACE_ONLY_EXCLUSIONS = ["api", "custom", "expect"] as const` | The actions an adapter implements: the IR action set minus `api`, `custom` and `expect`, which are executor concerns (LLD §2.3). |
 | `SurfaceAction` | typealias | `export type SurfaceAction = Exclude<Action, (typeof SURFACE_ONLY_EXCLUSIONS)[number]>;` |  |
 | `surfaceActionSchema` | variable | `surfaceActionSchema = actionSchema.exclude(SURFACE_ONLY_EXCLUSIONS)` |  |
 | `SurfaceActMessage` | typealias | `export type SurfaceActMessage = z.infer<typeof surfaceActMessageSchema>;` |  |
@@ -244,7 +244,7 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `WindowAction` | typealias | `export type WindowAction = z.infer<typeof windowActionSchema>;` |  |
 | `windowActionSchema` | variable | `windowActionSchema = z.enum(WINDOW_ACTIONS)` |  |
 | `WindowRequest` | typealias | `export type WindowRequest = z.infer<typeof windowRequestSchema>;` |  |
-| `windowRequestSchema` | variable | `windowRequestSchema = z` | One window, changed and read back (CA-D06): named by its id as the display |
+| `windowRequestSchema` | variable | `windowRequestSchema = z` | One window, changed and read back (CA-D06): named by its id as the display snapshot gives it, or as the window under a point of a frame. |
 | `WindowResult` | typealias | `export type WindowResult = z.infer<typeof windowResultSchema>;` |  |
 | `windowResultSchema` | variable | `windowResultSchema = z` |  |
 | `WindowState` | typealias | `export type WindowState = z.infer<typeof windowStateSchema>;` |  |

@@ -30,7 +30,7 @@ WebDriver BiDi adapter (independence proof)
 | `BidiSession` | class | `export class BidiSession` |  |
 | `BidiSurface` | class | `export class BidiSurface implements AgentSurface` |  |
 | `ContextId` | typealias | `export type ContextId = string;` | A BiDi browsing context id: a top-level tab, or a frame inside one. |
-| `cookiesFor` | function | `export function cookiesFor(url: string, cookies: readonly BidiCookie[]): Record<string, string>` | The cookies a browser would send with a request to `url`, by name (RFC 6265 |
+| `cookiesFor` | function | `export function cookiesFor(url: string, cookies: readonly BidiCookie[]): Record<string, string>` | The cookies a browser would send with a request to `url`, by name (RFC 6265 §5.4, REQ-ADP-3). |
 | `createBidiSurface` | function | `export function createBidiSurface(` | Build a surface from a project config (LLD §2.4). |
 | `describeElement` | function | `declare function describeElement(el: Element, options:` |  |
 | `evaluateBidiPredicate` | function | `export async function evaluateBidiPredicate(` |  |
@@ -46,11 +46,11 @@ WebDriver BiDi adapter (independence proof)
 | `pointerClick` | function | `export async function pointerClick(` | One pointer action against an element. |
 | `pointerDrag` | function | `export async function pointerDrag(` | Press, hold, move and release: `dragTo` (LLD §7.1's action table). |
 | `RawCandidate` | interface | `interface RawCandidate` | The subset of `Candidate` a web adapter can honour, flattened for the wire. |
-| `RawDescription` | interface | `interface RawDescription` | The shape `describeElement` returns. Mirrors `ElementDescription` minus `ref`. |
-| `RawNode` | interface | `interface RawNode` | The shape `walkDocument` returns for one node. Mirrors `SnapshotNode`. |
-| `RefSpace` | class | `export class RefSpace` | Everything `snapshot`, `locate`, `describe` and `act` need to turn a `Ref` |
-| `registerBidiAdapter` | function | `export function registerBidiAdapter(): void` | Register the adapter. Idempotent, because the registry refuses a silent |
-| `REGISTRY` | variable | `REGISTRY = "__yamRefs__"` | The in-page array `walkDocument` fills. Reset by every walk and lost on |
+| `RawDescription` | interface | `interface RawDescription` | The shape `describeElement` returns. |
+| `RawNode` | interface | `interface RawNode` | The shape `walkDocument` returns for one node. |
+| `RefSpace` | class | `export class RefSpace` | Everything `snapshot`, `locate`, `describe` and `act` need to turn a `Ref` back into an element. |
+| `registerBidiAdapter` | function | `export function registerBidiAdapter(): void` | Register the adapter. |
+| `REGISTRY` | variable | `REGISTRY = "__yamRefs__"` | The in-page array `walkDocument` fills. |
 | `toLocalValue` | function | `export function toLocalValue(value: unknown): LocalValue` | Turn a plain JSON value into BiDi's tagged `LocalValue` form. |
 | `typeText` | function | `export async function typeText(session: BidiSession, text: string): Promise<void>` | Type text into whatever has focus, one key at a time. |
 | `walkDocument` | function | `declare function walkDocument(options:` |  |

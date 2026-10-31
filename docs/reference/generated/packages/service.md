@@ -22,7 +22,7 @@ Local HTTP and event-stream service (yam serve)
 | `MCP_TEST_COMMAND` | variable | `MCP_TEST_COMMAND: readonly string[] = ["npx", "-y", "@svatah/yam-mcp"]` | What the agent panel tells people to run (`AGENT_SERVER` in `@svatah/yam-screens`). |
 | `MCP_TEST_PROTOCOL` | variable | `MCP_TEST_PROTOCOL = "2025-11-25"` | The protocol this client asks for; the server answers with the one it speaks. |
 | `MCP_TEST_TIMEOUT_MS` | variable | `MCP_TEST_TIMEOUT_MS = 60_000` | Long enough for `npx -y` to fetch the package on a first run. |
-| `mcpTestCommand` | function | `export function mcpTestCommand(env: NodeJS.ProcessEnv = process.env): readonly string[]` | The command the service starts: the configuration's, unless its own |
+| `mcpTestCommand` | function | `export function mcpTestCommand(env: NodeJS.ProcessEnv = process.env): readonly string[]` | The command the service starts: the configuration's, unless its own environment says otherwise. |
 | `McpTestResult` | typealias | `export type McpTestResult ` |  |
 | `McpTestStage` | typealias | `export type McpTestStage = "start" \| "initialize" \| "tools/list";` | Where a failed test stopped. |
 | `mcpTestTimeout` | function | `export function mcpTestTimeout(env: NodeJS.ProcessEnv = process.env): number` | The deadline, from `YAM_MCP_TEST_TIMEOUT_MS` when the service's environment sets one. |
@@ -30,13 +30,13 @@ Local HTTP and event-stream service (yam serve)
 | `missingInputs` | function | `export function missingInputs(` | The declared inputs with no default that the run did not supply. |
 | `OPENAPI_VERSION` | variable | `OPENAPI_VERSION = "3.1.0"` |  |
 | `openApiDocument` | function | `export function openApiDocument(version: string): Record<string, unknown>` | Every path the service serves, in LLD §13.5's order. |
-| `ProjectHandle` | interface | `export interface ProjectHandle` | A project, as the CLI loaded it. Structural, so the service imports nothing. |
+| `ProjectHandle` | interface | `export interface ProjectHandle` | A project, as the CLI loaded it. |
 | `REDACTED` | variable | `REDACTED = "«redacted»"` | What `GET /data` puts where a resolved secret was. |
 | `RunningService` | interface | `export interface RunningService` |  |
 | `RunOutcome` | interface | `export interface RunOutcome` |  |
 | `ServeOptions` | interface | `export interface ServeOptions` |  |
 | `SERVICE_EVENT_KINDS` | variable | `SERVICE_EVENT_KINDS = [` |  |
-| `ServiceApi` | interface | `export interface ServiceApi` | The functions a handler may call. Every one of them is the CLI's own. |
+| `ServiceApi` | interface | `export interface ServiceApi` | The functions a handler may call. |
 | `ServiceEvent` | typealias | `export type ServiceEvent ` |  |
 | `storiesInvokedDirectly` | function | `export function storiesInvokedDirectly(` | The stories a run invokes directly (Draft 2.4, LLD §13.5). |
 | `testMcpServer` | function | `export async function testMcpServer(options:` | Start an MCP server over stdio, complete a handshake and list its tools. |

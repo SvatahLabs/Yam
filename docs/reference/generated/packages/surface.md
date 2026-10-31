@@ -17,7 +17,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `ActionabilityError` | class | `export class ActionabilityError extends SurfaceError` | The element was found but was not in a state that permits the action. |
 | `ActResult` | typealias | `type ActResult = z.infer<typeof actResultSchema>;` |  |
 | `actResultSchema` | variable | `actResultSchema: z.ZodObject<` |  |
-| `AdapterCheck` | interface | `export interface AdapterCheck` | One readiness check an adapter makes of the host (computer-control design |
+| `AdapterCheck` | interface | `export interface AdapterCheck` | One readiness check an adapter makes of the host (computer-control design §13.6): a line of `yam surface doctor`, and a row of the Access screen when the doctor maps it to one. |
 | `adapterDriver` | function | `export function adapterDriver(name: string): AdapterDriver \| undefined` | What `name` needs installed, when it needs anything. |
 | `AdapterDriver` | interface | `export interface AdapterDriver` | What an adapter needs installed before it can drive anything (PK-03). |
 | `adapterFactory` | function | `export function adapterFactory(name: string): AdapterFactory \| undefined` | The factory registered under a name, or `undefined`. |
@@ -39,11 +39,11 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `CAPABILITY_FLAGS` | variable | `CAPABILITY_FLAGS: readonly ["dialogs", "frames", "windows", "upload", "drag", "trace", "webmcp", "screenshot", "restore", "pick", "observe", "windowChrome", "po` |  |
 | `CapabilityFlag` | typealias | `type CapabilityFlag = (typeof CAPABILITY_FLAGS)[number];` |  |
 | `capabilityForAction` | function | `export function capabilityForAction(action: SurfaceAction): keyof Capabilities \| undefined` | The capability an action requires, or `undefined` when every adapter must support it. |
-| `CheckError` | class | `export class CheckError extends SurfaceError` | A `check()` predicate did not hold. Maps to the `assertion` failure class. |
+| `CheckError` | class | `export class CheckError extends SurfaceError` | A `check()` predicate did not hold. |
 | `CheckResult` | typealias | `type CheckResult = z.infer<typeof checkResultSchema>;` |  |
 | `checkResultSchema` | variable | `checkResultSchema: z.ZodObject<` |  |
 | `CheckSubject` | typealias | `type CheckSubject = z.infer<typeof checkSubjectSchema>;` |  |
-| `clearAdapters` | function | `export function clearAdapters(): void` | Drop every registration. For tests and for the REPL's session teardown. |
+| `clearAdapters` | function | `export function clearAdapters(): void` | Drop every registration. |
 | `ClipboardAnswer` | typealias | `export type ClipboardAnswer = DisplayAnswer<ClipboardResult>;` |  |
 | `cookiesFor` | function | `export function cookiesFor(url: string, cookies: readonly StoredCookie[]): Record<string, string>` |  |
 | `createSurface` | function | `export async function createSurface(config: Config): Promise<AgentSurface>` | Build the surface the configuration selects (LLD §2.4). |
@@ -51,23 +51,23 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `DEFAULT_PAGE_WAIT_MS` | variable | `DEFAULT_PAGE_WAIT_MS = 10_000` | How long a page wait waits when the caller does not say. |
 | `DialogError` | class | `export class DialogError extends SurfaceError` | A dialog was expected and absent, unexpected and present, or could not be handled. |
 | `DisplayAnswer` | typealias | `export type DisplayAnswer<T> = { readonly result: T } \| { readonly refused: DisplayRefusal };` | What a display operation answers the broker: its result, or why not. |
-| `DisplayGuardSet` | interface | `export interface DisplayGuardSet` | What the driver checks every event against (design §12.4), sent with each |
+| `DisplayGuardSet` | interface | `export interface DisplayGuardSet` | What the driver checks every event against (design §12.4), sent with each batch and each screenshot. |
 | `DisplayOpen` | interface | `export interface DisplayOpen` | What a display session is opened with, by the broker (design §6, §8). |
-| `DisplayPresence` | interface | `export interface DisplayPresence` | A person at the computer (CC-16; CA-D04): whether their keyboard and |
-| `DisplayRefusal` | interface | `export interface DisplayRefusal` | A refusal or a failure of a display operation that is not a batch |
+| `DisplayPresence` | interface | `export interface DisplayPresence` | A person at the computer (CC-16; CA-D04): whether their keyboard and pointer can be told from Yam's here — and why not, in a person's words, where they cannot (Xvfb; a guest without Input Monitoring) — and, while agent input is paused for them, until when. |
+| `DisplayRefusal` | interface | `export interface DisplayRefusal` | A refusal or a failure of a display operation that is not a batch (CA-D06): the contract's code, the words for the person or the agent, and what would change the answer. |
 | `ElementDescription` | typealias | `type ElementDescription = z.infer<typeof elementDescriptionSchema>;` |  |
-| `elementDescriptionSchema` | variable | `elementDescriptionSchema: z.ZodObject<` | What `describe(ref)` returns: everything candidate synthesis and fingerprinting |
-| `estimateTokens` | function | `export function estimateTokens(text: string): number` | A rough token estimate for `Snapshot.tokensEstimate`, used to keep grounding |
-| `Exclusions` | interface | `export interface Exclusions` | What no grant covers (design §10.2), by identity — what a program is, not |
+| `elementDescriptionSchema` | variable | `elementDescriptionSchema: z.ZodObject<` | What `describe(ref)` returns: everything candidate synthesis and fingerprinting need from one element (LLD §2.1, §3.3). |
+| `estimateTokens` | function | `export function estimateTokens(text: string): number` | A rough token estimate for `Snapshot.tokensEstimate`, used to keep grounding prompts under `record.maxSnapshotTokens` (REQ-NFR-2). |
+| `Exclusions` | interface | `export interface Exclusions` | What no grant covers (design §10.2), by identity — what a program is, not where it lies (W3A-10, the owner's answer of 2026-10-13): |
 | `executableFingerprint` | function | `export function executableFingerprint(path: string): string \| undefined` | The fingerprint of the file at `path`, or nothing when it cannot be read. |
 | `executableOf` | function | `export function executableOf(launch: LaunchConfig, platform: string): string \| undefined` | The executable a `pgrep -f` / `taskkill` addresses, for either shape. |
 | `failureClassOf` | function | `export function failureClassOf(error: unknown): FailureClass` | The failure class for any thrown value (LLD §8.4). |
 | `FALLBACK_ROLE` | variable | `FALLBACK_ROLE = "generic"` | What an unmapped source role becomes. |
 | `FINGERPRINT_SPAN` | variable | `FINGERPRINT_SPAN = 1 << 20` | How much of each end of a file the fingerprint reads. |
 | `hasAdapter` | function | `export function hasAdapter(name: string): boolean` |  |
-| `HitElement` | interface | `export interface HitElement` | An element hit-testing found under a point (design §15): its role, name and |
-| `InputHit` | interface | `export interface InputHit` | The evidence of one input event (design §15; CC-13, CC-21): the frame, the |
-| `InputPlan` | interface | `export interface InputPlan` | What a batch would do, resolved before anything is sent (design §12.1): |
+| `HitElement` | interface | `export interface HitElement` | An element hit-testing found under a point (design §15): its role, name and description, as AT-SPI's `getAccessibleAtPoint`, the page's `elementFromPoint` or their kin give them. |
+| `InputHit` | interface | `export interface InputHit` | The evidence of one input event (design §15; CC-13, CC-21): the frame, the display point, and — for an event that reached an application — the application, its window and the element where hit-testing found one. |
+| `InputPlan` | interface | `export interface InputPlan` | What a batch would do, resolved before anything is sent (design §12.1): the application under each point, the one that has the keyboard for keys, what each event needs beyond pointing and typing, and the text it types. |
 | `InputRun` | typealias | `export type InputRun = InputResult & { readonly hits?: readonly InputHit[] };` | What a display session's `input` answers the broker: the result, and the evidence beside it. |
 | `INTERACTIVE_ROLES` | variable | `INTERACTIVE_ROLES: ReadonlySet<string> = new Set([` | The roles that are worth acting on (LLD §2.2, §11). |
 | `isInteractiveRole` | function | `export function isInteractiveRole(role: string): boolean` |  |
@@ -79,19 +79,19 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `LifecycleStep` | interface | `export interface LifecycleStep` | What ran, so a caller can say what it did and a test can see it. |
 | `listAdapters` | function | `export function listAdapters(): string[]` | Every registered adapter name, sorted. |
 | `LOCATE_RETURN_MARGIN_MS` | variable | `LOCATE_RETURN_MARGIN_MS = 250` | How long an adapter's `locate` may keep asking. |
-| `locateDeadline` | function | `export function locateDeadline(candidateTimeoutMs: number \| undefined, now = Date.now()): number` | The instant an adapter's retrying `locate` must answer by, given the |
-| `LocateError` | class | `export class LocateError extends SurfaceError` | A candidate matched no element, or matched more than one where exactly one was |
+| `locateDeadline` | function | `export function locateDeadline(candidateTimeoutMs: number \| undefined, now = Date.now()): number` | The instant an adapter's retrying `locate` must answer by, given the resolver's per-candidate budget. |
+| `LocateError` | class | `export class LocateError extends SurfaceError` | A candidate matched no element, or matched more than one where exactly one was required (LLD §6.3). |
 | `looksGenerated` | function | `export function looksGenerated(value: string): boolean` | Whether a value looks machine-generated and so is not worth binding to. |
-| `missingCapabilities` | function | `export function missingCapabilities(` | The capabilities a set of actions needs but the adapter lacks. Empty means the |
+| `missingCapabilities` | function | `export function missingCapabilities(` | The capabilities a set of actions needs but the adapter lacks. |
 | `NavigationError` | class | `export class NavigationError extends SurfaceError` | Navigation failed, timed out, or landed somewhere unexpected. |
 | `NO_CAPABILITIES` | variable | `NO_CAPABILITIES: Capabilities ` | All capability flags default to false, so an adapter opts in to what it supports. |
 | `NODE_STATES` | variable | `NODE_STATES: readonly ["disabled", "checked", "unchecked", "selected", "expanded", "collapsed", "focused", "required", "hidden", "readonly"]` |  |
 | `NodeState` | typealias | `type NodeState = z.infer<typeof nodeStateSchema>;` |  |
-| `normalisedRoles` | function | `export function normalisedRoles(): string[]` | Every ARIA role any table maps onto, sorted. Useful for conformance assertions. |
+| `normalisedRoles` | function | `export function normalisedRoles(): string[]` | Every ARIA role any table maps onto, sorted. |
 | `normaliseRole` | function | `export function normaliseRole(map: RoleMapName, sourceRole: string): string` | Map one source role onto the ARIA vocabulary, falling back to `generic`. |
 | `ObservedEvent` | typealias | `export type ObservedEvent ` | One thing a person did in the driven session (Draft 2.23, REQ-REC-13). |
 | `PageWaitOptions` | interface | `export interface PageWaitOptions` |  |
-| `PermissionError` | class | `export class PermissionError extends SessionError {}` | A permission this platform grants per program has not been granted to the |
+| `PermissionError` | class | `export class PermissionError extends SessionError {}` | A permission this platform grants per program has not been granted to the program that is driving (SF-14) — macOS Accessibility, Screen Recording. |
 | `PlannedApplication` | interface | `export interface PlannedApplication` | A process that owns something a batch would touch, as the window system and the OS say who it is. |
 | `PointAnswer` | typealias | `export type PointAnswer = DisplayAnswer<PointResult>;` |  |
 | `Predicate` | typealias | `type Predicate = z.infer<typeof predicateSchema>;` |  |
@@ -100,28 +100,28 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `QuitConfig` | interface | `export interface QuitConfig` | How to stop it (`config.app.quit`). |
 | `ReadKind` | typealias | `type ReadKind = z.infer<typeof readKindSchema>;` |  |
 | `Ref` | typealias | `type Ref = z.infer<typeof refSchema>;` |  |
-| `registerAdapter` | function | `export function registerAdapter(name: string, factory: AdapterFactory, driver?: AdapterDriver): void` | Register an adapter under a name. Registering the same name twice is an error: |
+| `registerAdapter` | function | `export function registerAdapter(name: string, factory: AdapterFactory, driver?: AdapterDriver): void` | Register an adapter under a name. |
 | `registerAdapterProbe` | function | `export function registerAdapterProbe(name: string, probe: () => Promise<AdapterProbeAnswer>): void` | Register how an adapter answers readiness (computer-control design §13.6). |
-| `renderForHash` | function | `export function renderForHash(nodes: readonly SnapshotNode[]): string` | The canonical rendering the hash is taken over: one line per node, indented by |
+| `renderForHash` | function | `export function renderForHash(nodes: readonly SnapshotNode[]): string` | The canonical rendering the hash is taken over: one line per node, indented by depth, carrying the role, the name's length bucket and the sorted states. |
 | `renderNode` | function | `export function renderNode(node: SnapshotNode, options: RenderOptions = {}): string` | Render one node, without its children. |
 | `RenderOptions` | interface | `export interface RenderOptions` |  |
-| `renderSnapshot` | function | `export function renderSnapshot(` | Render a whole snapshot. Nodes are emitted in the order the adapter produced |
+| `renderSnapshot` | function | `export function renderSnapshot(` | Render a whole snapshot. |
 | `REQUIRED_SURFACE_METHODS` | variable | `REQUIRED_SURFACE_METHODS = SURFACE_METHODS.filter(` | The methods every adapter must implement; `trace`, `request`, `pick`, `observe` and `cookies` are optional. |
 | `ROLE_MAPS` | variable | `ROLE_MAPS ` | The published mapping tables, keyed by the adapter family they belong to. |
 | `RoleMapName` | typealias | `export type RoleMapName = keyof typeof ROLE_MAPS;` |  |
-| `Runner` | interface | `export interface Runner` | The commands this module runs. Injected, so every path above is testable; |
+| `Runner` | interface | `export interface Runner` | The commands this module runs. |
 | `ScriptError` | class | `export class ScriptError extends SurfaceError` | An `evaluate` or an injected script threw. |
 | `SessionError` | class | `export class SessionError extends SurfaceError` | The session could not be opened, was lost, or the driven process crashed. |
 | `SessionInit` | typealias | `type SessionInit = z.infer<typeof sessionInitSchema>;` |  |
 | `sessionInitSchema` | variable | `sessionInitSchema: z.ZodObject<` |  |
 | `SessionState` | typealias | `type SessionState = z.infer<typeof sessionStateSchema>;` |  |
-| `sessionStateSchema` | variable | `sessionStateSchema: z.ZodObject<` | The restorable subset of session state (LLD §2.1). It is what a checkpoint |
+| `sessionStateSchema` | variable | `sessionStateSchema: z.ZodObject<` | The restorable subset of session state (LLD §2.1). |
 | `Snapshot` | typealias | `type Snapshot = z.infer<typeof snapshotSchema>;` |  |
 | `SnapshotNode` | typealias | `type SnapshotNode = z.infer<typeof snapshotNodeSchema>;` |  |
 | `snapshotNodeSchema` | variable | `snapshotNodeSchema: z.ZodObject<` |  |
 | `snapshotSchema` | variable | `snapshotSchema: z.ZodObject<` |  |
 | `stableClassesOf` | function | `export function stableClassesOf(list: string \| undefined): string \| undefined` | A class list without the classes a build generated, or nothing. |
-| `StoredCookie` | interface | `export interface StoredCookie` | A cookie as a jar keeps it. `domain` has a leading dot for a domain cookie. |
+| `StoredCookie` | interface | `export interface StoredCookie` | A cookie as a jar keeps it. |
 | `structuralHash` | function | `export function structuralHash(nodes: readonly SnapshotNode[]): string` | sha256 of `renderForHash`, hex encoded. |
 | `SURFACE_ACTIONS` | variable | `SURFACE_ACTIONS: readonly SurfaceAction[]` |  |
 | `SURFACE_ERRORS` | variable | `SURFACE_ERRORS = [` | Every surface error class, in the order LLD §2.3 lists them. |
@@ -137,13 +137,13 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `SurfaceMethod` | typealias | `export type SurfaceMethod = (typeof SURFACE_METHODS)[number];` |  |
 | `surfaceReadMessageSchema` | variable | `surfaceReadMessageSchema: z.ZodObject<` | `surface.read.schema.json` — request and response of `read()`. |
 | `surfaceSnapshotMessageSchema` | variable | `surfaceSnapshotMessageSchema: z.ZodObject<` | `surface.snapshot.schema.json` — request and response of `snapshot()`. |
-| `systemRunner` | variable | `systemRunner: Runner ` | The real runner, asynchronous (PA-08, CA-F07): this was `spawnSync`, and the |
+| `systemRunner` | variable | `systemRunner: Runner ` | The real runner, asynchronous (PA-08, CA-F07): this was `spawnSync`, and the broker runs it — launching an application, quitting one, listing its processes — so the broker's event loop was held for as long as the command took, up to thirty seconds, and a stop waited behind it. |
 | `TimeoutError` | class | `export class TimeoutError extends SurfaceError` | An operation exceeded its configured timeout. |
 | `UIA_ROLE_MAP` | variable | `UIA_ROLE_MAP: Readonly<Record<string, string>> ` | Windows UI Automation `ControlType` → ARIA role (REQ-ADP-6). |
 | `UIA_WINDOW_CHROME_IDS` | variable | `UIA_WINDOW_CHROME_IDS: ReadonlySet<string> = new Set([` | What Windows calls the same three, as `AutomationId`s. |
-| `unregisterAdapter` | function | `export function unregisterAdapter(name: string): boolean` | Remove a registration. Returns false when the name was not registered. |
+| `unregisterAdapter` | function | `export function unregisterAdapter(name: string): boolean` | Remove a registration. |
 | `UnsupportedError` | class | `export class UnsupportedError extends SurfaceError` | This adapter cannot do this at all — not now, not after a wait (SF-11). |
 | `waitFor` | function | `export async function waitFor(` | Wait for a condition, and say how long it took. |
 | `waitForPage` | function | `export async function waitForPage(` |  |
 | `WindowAnswer` | typealias | `export type WindowAnswer = DisplayAnswer<WindowResult>;` |  |
-| `WindowPlan` | interface | `export interface WindowPlan` | The window a `window` operation would change, resolved before anything is |
+| `WindowPlan` | interface | `export interface WindowPlan` | The window a `window` operation would change, resolved before anything is changed (CA-D06): its application, for the decision point to decide `window.manage` on and ask about, as a batch's applications are. |

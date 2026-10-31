@@ -15,7 +15,7 @@ Compiler tiers, validation, lint and plan writer
 | `CaseResult` | interface | `export interface CaseResult` |  |
 | `checkSigils` | function | `export function checkSigils(` | The first retired form in a sentence, as a diagnostic. |
 | `clearTiers` | function | `export function clearTiers(): void` |  |
-| `comparable` | function | `export function comparable(step: Step): Record<string, unknown>` | The part of a step two compilers must agree on to have compiled the same |
+| `comparable` | function | `export function comparable(step: Step): Record<string, unknown>` | The part of a step two compilers must agree on to have compiled the same sentence the same way. |
 | `compile` | function | `export function compile(options: CompileOptions): CompileResult` |  |
 | `CompileOptions` | interface | `export interface CompileOptions` |  |
 | `CompileResult` | interface | `export interface CompileResult` |  |
@@ -35,7 +35,7 @@ Compiler tiers, validation, lint and plan writer
 | `materialise` | function | `export function materialise(entry: GoldenEntry, storyName = "Golden", line = 1): Step` | Build the full `Step` a compiler would emit for an entry. |
 | `ModelStep` | typealias | `export type ModelStep = z.infer<typeof modelStepSchema>;` |  |
 | `modelStepSchema` | variable | `modelStepSchema = z` | One step, as a model may describe it. |
-| `ModelTier` | interface | `export interface ModelTier` | A tier that a model backs. Registered by the CLI; absent by default. |
+| `ModelTier` | interface | `export interface ModelTier` | A tier that a model backs. |
 | `ModelTierAnswer` | interface | `export interface ModelTierAnswer` | What a model-backed tier answers with. |
 | `ModelTierOptions` | interface | `export interface ModelTierOptions` |  |
 | `ModelValue` | typealias | `export type ModelValue = z.infer<typeof rawValueSchema>;` |  |
@@ -46,9 +46,9 @@ Compiler tiers, validation, lint and plan writer
 | `RawTarget` | interface | `export interface RawTarget` |  |
 | `RawValue` | typealias | `export type RawValue ` | A value the grammar read, before it knows whether the path is secret. |
 | `rawValueSchema` | variable | `rawValueSchema = z` | A value the model may name. |
-| `readGolden` | function | `export function readGolden(path: string): GoldenEntry[]` | Read and parse a `golden.jsonl` file. Throws with the line number on bad input. |
+| `readGolden` | function | `export function readGolden(path: string): GoldenEntry[]` | Read and parse a `golden.jsonl` file. |
 | `referencesOf` | function | `export function referencesOf(step: Step): ValueRef[]` | Every `ValueRef` a step reads, wherever it sits. |
-| `registerTier` | function | `export function registerTier(tier: ModelTier): void` | Register a model-backed tier. Module (b)'s CLI does this when configured. |
+| `registerTier` | function | `export function registerTier(tier: ModelTier): void` | Register a model-backed tier. |
 | `renderPlan` | function | `export function renderPlan(plan: Plan): string` | `plan.json`'s bytes: canonical, so two compiles of one input are identical. |
 | `RETIRED_FORMS` | variable | `RETIRED_FORMS: readonly Form[] = [` | The retired forms, from the migration table. |
 | `scoreCase` | function | `export function scoreCase(entry: GoldenEntry, actual: Step \| undefined, error?: string): CaseResult` | Score one measured step against the golden entry it was measured for. |

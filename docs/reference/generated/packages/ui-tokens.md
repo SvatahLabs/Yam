@@ -20,8 +20,8 @@ The Yam design tokens: two themes, one type ramp, one status set (REQ-ADE-12)
 | `DARK` | variable | `DARK: Readonly<Record<TokenName, string>> ` | The dark theme (`docs/spec/design/base.css`, the `Tokens` artboard). |
 | `declarations` | function | `export function declarations(theme: Theme): string` | `--bg0: #111613; …` for one theme, in `TOKEN_NAMES` order. |
 | `depthFor` | function | `export function depthFor(capabilities: Capabilities, asked?: string): ColourDepth` | `--color`, and what the terminal says when nobody passed it. |
-| `FONT_FILES` | variable | `FONT_FILES = [` | The packaged font files (REQ-PKG-3, and the phase's environment note: "ship |
-| `FONTS` | variable | `FONTS ` | The font stacks. Monospace is for what the runtime wrote; sans for what we |
+| `FONT_FILES` | variable | `FONT_FILES = [` | The packaged font files (REQ-PKG-3, and the phase's environment note: "ship them as packaged font files under the OFL, never a runtime fetch"). |
+| `FONTS` | variable | `FONTS ` | The font stacks. |
 | `foreground` | function | `export function foreground(hex: string, depth: ColourDepth): string` | The escape that colours the foreground, for this depth. |
 | `hexOf` | variable | `hexOf = (what: StatusTone, appearance: Theme = "dark"): string =>` | The hexadecimal a tone is, for a renderer that colours its own way. |
 | `LIGHT` | variable | `LIGHT: Readonly<Record<TokenName, string>> ` | The light theme (the site's `:root`). |
@@ -32,7 +32,7 @@ The Yam design tokens: two themes, one type ramp, one status set (REQ-ADE-12)
 | `STATUS_TONES` | variable | `STATUS_TONES = ["pass", "fail", "skip", "healed", "abort", "info", "neutral"] as const` | The five status colours, and the word each must appear with (LLD §13.7). |
 | `StatusStyle` | interface | `export interface StatusStyle` |  |
 | `StatusTone` | typealias | `export type StatusTone = (typeof STATUS_TONES)[number];` |  |
-| `stylesheet` | function | `export function stylesheet(): string` | The whole stylesheet: the faces, the two themes, and how a machine chooses |
+| `stylesheet` | function | `export function stylesheet(): string` | The whole stylesheet: the faces, the two themes, and how a machine chooses between them (`EX-02`). |
 | `Theme` | typealias | `export type Theme = "dark" \| "light";` |  |
 | `THEMES` | variable | `THEMES: Readonly<Record<Theme, Readonly<Record<TokenName, string>>>> ` |  |
 | `TOKEN_NAMES` | variable | `TOKEN_NAMES = [` | Every token name, in the order `docs/spec/design/base.css` declares them. |

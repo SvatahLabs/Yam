@@ -14,8 +14,8 @@ The typed TypeScript client for the Yam local service, generated from its OpenAP
 |---|---|---|---|
 | `Action` | interface | `interface Action` | One action (LLD §13.7). |
 | `ActionArgs` | interface | `interface ActionArgs extends ScreenParams` | What an action was given: the screen's params, plus whatever the row supplied. |
-| `actionById` | function | `declare function actionById(id: string): Action \| undefined;` | One action by id, or `undefined`. The renderers and the SDK both use this. |
-| `ActionOutcome` | interface | `interface ActionOutcome` | What an action answered with. Renderers show `message`; agents read the rest. |
+| `actionById` | function | `declare function actionById(id: string): Action \| undefined;` | One action by id, or `undefined`. |
+| `ActionOutcome` | interface | `interface ActionOutcome` | What an action answered with. |
 | `ACTIONS` | variable | `ACTIONS: readonly Action[]` | Every action, in palette order: Actions first, then Go to (LLD §13.7). |
 | `connect` | function | `export function connect(connection?: Partial<ServiceConnection>): YamClient` | Where the service is (LLD §13.8). |
 | `ENDPOINTS` | variable | `ENDPOINTS: readonly ServiceEndpoint[] = [` |  |
@@ -23,9 +23,9 @@ The typed TypeScript client for the Yam local service, generated from its OpenAP
 | `EventKind` | typealias | `export type EventKind = (typeof EVENT_KINDS)[number];` |  |
 | `ScreenService` | interface | `interface ScreenService` |  |
 | `ServiceConnection` | interface | `export interface ServiceConnection` |  |
-| `ServiceEndpoint` | interface | `export interface ServiceEndpoint` | One route the service publishes. `actions` and the drift check read this. |
+| `ServiceEndpoint` | interface | `export interface ServiceEndpoint` | One route the service publishes. |
 | `ServiceError` | class | `export class ServiceError extends Error` | A non-2xx answer, with the body the service sent. |
 | `ServiceEvent` | interface | `export interface ServiceEvent` | One message off the stream. |
-| `StreamTransport` | typealias | `export type StreamTransport = "sse" \| "websocket";` | Which transport `subscribe()` should use. SSE by default: it survives proxies. |
+| `StreamTransport` | typealias | `export type StreamTransport = "sse" \| "websocket";` | Which transport `subscribe()` should use. |
 | `SubscribeOptions` | interface | `export interface SubscribeOptions` |  |
 | `YamClient` | class | `export class YamClient extends GeneratedClient implements ScreenService` | The client. |

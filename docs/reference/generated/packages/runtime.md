@@ -13,7 +13,7 @@ Runner-agnostic executor core: scope, guards, checkpoints, policies, results, au
 | Export | Kind | Signature | |
 |---|---|---|---|
 | `abortedByPolicy` | function | `export function abortedByPolicy(results: readonly StepResult[]): boolean` | Did a policy abort the flow these results belong to (LLD §8.3, Draft 2.7)? |
-| `ApiRunner` | typealias | `export type ApiRunner = (` | Runs an `api` step. Injected for the same reason. |
+| `ApiRunner` | typealias | `export type ApiRunner = (` | Runs an `api` step. |
 | `AuditContext` | interface | `export interface AuditContext` |  |
 | `Auditor` | class | `export class Auditor` |  |
 | `AuditSink` | interface | `export interface AuditSink` |  |
@@ -26,10 +26,10 @@ Runner-agnostic executor core: scope, guards, checkpoints, policies, results, au
 | `EXIT` | variable | `EXIT ` | Non-zero on failed, healed or aborted (REQ-RUN-9, LLD §15). |
 | `expandRuns` | function | `export function expandRuns(` | Which stories run, in which order (REQ-LANG-10, LLD §8.1). |
 | `GuardError` | class | `export class GuardError extends Error` | Thrown when a guard could not be evaluated (LLD §8.3). |
-| `JsonLinesLogger` | class | `export class JsonLinesLogger implements Logger` | Writes one JSON object per line to a stream. The default. |
+| `JsonLinesLogger` | class | `export class JsonLinesLogger implements Logger` | Writes one JSON object per line to a stream. |
 | `Logger` | interface | `export interface Logger` |  |
 | `LogLine` | interface | `export interface LogLine` | JSON-lines logging, and the OpenTelemetry hook (REQ-NFR-5). |
-| `MemoryAuditSink` | class | `export class MemoryAuditSink implements AuditSink` | Collects lines in memory. The runner writes them to `audit.jsonl`. |
+| `MemoryAuditSink` | class | `export class MemoryAuditSink implements AuditSink` | Collects lines in memory. |
 | `messageOf` | function | `export function messageOf(error: unknown): string` |  |
 | `newRunId` | function | `export function newRunId(now = new Date(), random = Math.random): string` | A lexicographically sortable id, which is what a run directory wants. |
 | `NO_TRACER` | variable | `NO_TRACER: Tracer = { startSpan: () => NO_SPAN }` | The tracer that does nothing, which is the default. |
@@ -37,7 +37,7 @@ Runner-agnostic executor core: scope, guards, checkpoints, policies, results, au
 | `planResume` | function | `export function planResume(options:` | Find the checkpoint a `--from` step resumes out of. |
 | `readCheckpoint` | function | `export function readCheckpoint(runDir: string, stepId: string): Checkpoint \| undefined` | Read one step's checkpoint out of a run directory (REQ-AUTO-3, T5.1). |
 | `REDACTED` | variable | `REDACTED = "«redacted»"` | What a secret becomes wherever it would otherwise be written. |
-| `Resolver` | typealias | `export type Resolver = (` | Resolves a target to a live reference. Supplied by the runner (LLD §6.3). |
+| `Resolver` | typealias | `export type Resolver = (` | Resolves a target to a live reference. |
 | `Resume` | interface | `export interface Resume` | Where a resumed run picks up. |
 | `ResumeMismatchError` | class | `export class ResumeMismatchError extends Error` | The plan or the bindings moved under a checkpoint (LLD §15, exit 12). |
 | `ResumeUnavailableError` | class | `export class ResumeUnavailableError extends Error` | `--resume` was asked for and the run directory cannot support it. |
@@ -51,7 +51,7 @@ Runner-agnostic executor core: scope, guards, checkpoints, policies, results, au
 | `ScopeOptions` | interface | `export interface ScopeOptions` |  |
 | `setTracer` | function | `export function setTracer(next: Tracer): void` | Register a tracer (REQ-NFR-5, "optional OpenTelemetry"). |
 | `signatureOf` | function | `export function signatureOf(story: Story): Signature \| undefined` | A story's signature, for the runner's own validation. |
-| `SILENT` | variable | `SILENT: Logger = { log: () => undefined }` | Discards everything. What a library-mode caller wants. |
+| `SILENT` | variable | `SILENT: Logger = { log: () => undefined }` | Discards everything. |
 | `Span` | interface | `export interface Span` | A span, as much of OpenTelemetry as the runtime needs to know about. |
 | `stackOf` | function | `export function stackOf(error: unknown): string \| undefined` |  |
 | `StepContext` | interface | `export interface StepContext` |  |

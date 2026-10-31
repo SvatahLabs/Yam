@@ -20,7 +20,7 @@ Flow reader, grammar, target dictionary, signatures
 | `Diagnostic` | interface | `export interface Diagnostic` |  |
 | `DiagnosticCode` | typealias | `export type DiagnosticCode = ErrorCode \| WarningCode;` |  |
 | `DictionaryEntry` | interface | `export interface DictionaryEntry` |  |
-| `elementId` | function | `export function elementId(phrase: string): string` | A target phrase's element id: the leading article dropped, lower-cased, every |
+| `elementId` | function | `export function elementId(phrase: string): string` | A target phrase's element id: the leading article dropped, lower-cased, every run of non-alphanumeric characters replaced with a hyphen. |
 | `EMPTY_APIS` | variable | `EMPTY_APIS: ApiCatalogue = { requests: new Map(), files: new Map() }` |  |
 | `EMPTY_DATA` | variable | `EMPTY_DATA: ProjectData = { values: {}, secrets: new Set() }` |  |
 | `ERROR_CODES` | variable | `ERROR_CODES = [` | Codes that fail a compile. |
@@ -37,7 +37,7 @@ Flow reader, grammar, target dictionary, signatures
 | `isStoryBlock` | function | `export function isStoryBlock(block: FlowBlock): block is StoryBlock` |  |
 | `ListBlock` | interface | `export interface ListBlock` | A `compose:` or `test:`/`run:` block: a name and an ordered list of names. |
 | `META_KEYS` | variable | `META_KEYS = [` | The keys REQ-LANG-2 allows, and nothing else. |
-| `normaliseWords` | function | `export function normaliseWords(text: string): string` | Lower-cased, whitespace collapsed. Nothing else. |
+| `normaliseWords` | function | `export function normaliseWords(text: string): string` | Lower-cased, whitespace collapsed. |
 | `parseMeta` | function | `export function parseMeta(raw: string, where: Where): { meta: StoryMeta; diagnostics: Diagnostic[] }` | Parse the metadata inside a header's parentheses. |
 | `parseOnFailure` | function | `export function parseOnFailure(` | `stop` \| `continue` \| `compensate:<story>` (REQ-AUTO-4). |
 | `parseTargets` | function | `export function parseTargets(` | Read a `targets.yaml` body. |
@@ -51,7 +51,7 @@ Flow reader, grammar, target dictionary, signatures
 | `readData` | function | `export function readData(` | Read `data.yaml` (or a JSON file with the same shape). |
 | `readFlow` | function | `export function readFlow(text: string, file: string): { flow: FlowFile; diagnostics: Diagnostic[] }` | Read one flow file. |
 | `readProject` | function | `export function readProject(source: ProjectSource):` |  |
-| `readProjectFrom` | function | `export function readProjectFrom(paths: ProjectPaths):` | Read a project from disk. Paths in diagnostics are relative to `root`. |
+| `readProjectFrom` | function | `export function readProjectFrom(paths: ProjectPaths):` | Read a project from disk. |
 | `readSignatureLine` | function | `export function readSignatureLine(` | Read one `inputs:` or `outputs:` line into the signature being built. |
 | `StoryBlock` | interface | `export interface StoryBlock` |  |
 | `TargetDeclaration` | typealias | `export type TargetDeclaration ` | What `targets.yaml` may say about one element. |

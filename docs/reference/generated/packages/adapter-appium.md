@@ -41,7 +41,7 @@ Appium adapter: Android Chrome and native
 | `nativeStrategy` | function | `export function nativeStrategy(candidate: Candidate): Strategy` | The strategy for a candidate in a **native** context. |
 | `parseBounds` | function | `export function parseBounds(bounds: string \| undefined): [number, number, number, number] \| undefined` | `[x, y, width, height]` from Android's `[left,top][right,bottom]`. |
 | `parsePageSource` | function | `export function parsePageSource(xml: string): SourceNode` | Parse a page source into a tree. |
-| `registerAppiumAdapter` | function | `export function registerAppiumAdapter(): void` | Register the adapter. Idempotent, because the registry refuses a silent |
+| `registerAppiumAdapter` | function | `export function registerAppiumAdapter(): void` | Register the adapter. |
 | `roleOf` | function | `export function roleOf(node: SourceNode): string` | The role a native class means, in the ARIA vocabulary (REQ-SURF-4). |
 | `SourceNode` | interface | `export interface SourceNode` | One element as the page source describes it, before any normalisation. |
 | `statesOf` | function | `export function statesOf(node: SourceNode): SnapshotNode["states"]` | The states LLD §2.2 publishes, read from the platform's boolean attributes. |
