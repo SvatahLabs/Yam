@@ -618,6 +618,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   terminal gets the same SIGHUP as before, and the session's exit state
   names SIGHUP rather than code 143.
 
+- **A broker that is stopped while it answers a call stops once it has
+  answered.** Yam keeps an idle connection to its broker open for 15 s, so
+  that it hears when an agent's server dies holding a button (W4-77). A
+  broker stopped, or idle, while a call was running then waited those 15 s
+  after answering it before it went, still listed and listening (W5-130).
+  Now each connection closes with its answer once the broker is stopping.
+
 - **A packaged Yam that refuses a debugging switch says why its developer
   setting did not count.** On Linux's packaged test build a setting its rig
   had just checked was refused in some launches, and the refusal said only

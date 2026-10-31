@@ -1918,7 +1918,18 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     idle.unref();
   };
 
+  /** Set as `close()` closes the server: a connection is closed as soon as its call is answered (W5-130). */
+  let closing = false;
   const server = createServer((request, response) => {
+    /*
+     * A call answered while the broker closes leaves its connection idle,
+     * and an idle connection is kept for KEEP_ALIVE_MS (W4-77): the server's
+     * close waited those 15 s for it (W5-130). Closed with its answer
+     * instead; one still running a call is not closed.
+     */
+    response.once("close", () => {
+      if (closing) server.closeIdleConnections();
+    });
     void (async () => {
       const send = (code: number, body: unknown): void => {
         const text = JSON.stringify(body);
@@ -2521,6 +2532,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       views.close();
       for (const unregister of unregisters) unregister();
       await sessions.closeAll();
+      /*
+       * The connections idle now close with the server; each still running a
+       * call closes as it is answered (W5-130), so the close waits for calls,
+       * each bounded by its own limit, and not for keep-alive.
+       */
+      closing = true;
       await new Promise<void>((done) => server.close(() => done()));
     },
   };
