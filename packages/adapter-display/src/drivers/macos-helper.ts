@@ -272,7 +272,7 @@ var HELD_FOR = {
   'out-of-scope': 'The keys held for that %s would go to the window that has the keyboard, which belongs to an application you were not allowed to use. Nothing was sent.'
 };
 function Refused(code, reason, extra) { this.code = code; this.reason = reason; this.extra = extra || {}; }
-function Abandon(code, reason) { this.code = code; this.reason = reason; }
+function Abandon(code, reason, extra) { this.code = code; this.reason = reason; this.extra = extra || {}; }
 
 // ── the window server's table, and Accessibility's word on a point ──────────
 
@@ -759,6 +759,31 @@ function holderName() {
   var app = one.executable ? /^(.*?\.app)\/Contents\/MacOS\//.exec(one.executable) : null;
   return app ? app[1].split('/').pop().replace(/\.app$/, '') : (one.name || null);
 }
+/*
+ * Where macOS routed Yam's own press (W4-102). The design's residual on macOS
+ * is a window that moves under the pointer between the check made just before
+ * each post and the window server's routing: in the guest 1 of 100 clicks
+ * reached an ungranted window jumping every 28 ms, and Yam said "succeeded".
+ * The monitor sees Yam's stamped press as the window server delivered it, and
+ * field 92 (kCGMouseEventWindowUnderMousePointerThatCanHandleThisEvent) names
+ * the window it went to. Without Input Monitoring there is no monitor: the
+ * residual stays as the design states it.
+ */
+var ROUTED = [];
+var ROUTED_FIELD = 92;
+var PRESS_TYPES = { 1: true, 3: true, 25: true };
+// The window a press posted after BEFORE was routed to, where it is not CHECKED; null where it was, or where nothing says.
+function routedElsewhere(checked, before) {
+  if (!PHYSICAL.watching || checked === null || checked === undefined) return null;
+  for (var waited = 0; ROUTED.length <= before && waited < 60; waited += 5) {
+    drainEvents();
+    if (ROUTED.length <= before) sleepMs(5);
+  }
+  for (var i = before; i < ROUTED.length; i++) {
+    if (ROUTED[i] > 0 && String(ROUTED[i]) !== String(checked)) return ROUTED[i];
+  }
+  return null;
+}
 // Yam's own events carry its stamp in kCGEventSourceUserData; a person's do not.
 function stampOf(event) {
   return Number($.CGEventGetIntegerValueField(event.CGEvent, 42));
@@ -771,6 +796,7 @@ function sensed(event) {
     var stamped = false;
     try { stamped = stampOf(event) === STAMP; } catch (e) { stamped = false; }
     if (!stamped) physical(kind);
+    else if (PRESS_TYPES[Number(event.type)]) ROUTED.push(Number($.CGEventGetIntegerValueField(event.CGEvent, ROUTED_FIELD)));
   } catch (e) {
     // A monitor's handler that throws would end the helper: an event it cannot read is let pass.
   }
@@ -1031,15 +1057,25 @@ function holdModifiers(codes, guard, carrying) {
 function letGoOfModifiers(codes) {
   codes.slice().reverse().forEach(function (kc) { if (PRESSED_KEYS.indexOf(kc) >= 0) fakeKey(null, kc, false); });
 }
+// A click; where macOS routed one of its presses to another window than the one checked, which (W4-102).
 function click(button, count, x, y, guard, expect) {
+  var elsewhere = null;
   for (var n = 0; n < count; n++) {
     if (n > 0) pause(30);
-    checkPointer(x, y, guard, n === 0 ? expect : null);
+    var hit = checkPointer(x, y, guard, n === 0 ? expect : null);
+    var checked = hit && hit.window ? hit.window.id : null;
+    var before = ROUTED.length;
     fakeButton(button, true, x, y);
     sleepMs(8);
     fakeButton(button, false, x, y);
+    if (elsewhere === null) {
+      var to = routedElsewhere(checked, before);
+      if (to !== null) elsewhere = { checked: checked, window: to };
+    }
   }
+  return elsewhere;
 }
+var ROUTED_WHY = 'The click reached another window than the one Yam checked: a window moved under the pointer as it was sent. Take a new screenshot before going on.';
 function graphemes(text) {
   if (typeof Intl !== 'undefined' && Intl.Segmenter) {
     return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), function (one) { return one.segment; });
@@ -1134,7 +1170,13 @@ function runEvent(index, event, guard, delayMs) {
     if (mods.length) checkKeys(guard, undefined, word);
     if (moved) moveTo(x, y);
     holdModifiers(mods, guard, word);
-    if (kind === 'click') click(BUTTONS[event.button], Number(event.count || 1), x, y, guard, moved ? null : event.expect);
+    if (kind === 'click') {
+      var routed = click(BUTTONS[event.button], Number(event.count || 1), x, y, guard, moved ? null : event.expect);
+      if (routed !== null) {
+        letGoOfModifiers(mods);
+        throw new Abandon('ROUTED_ELSEWHERE', ROUTED_WHY, { details: { kind: 'routed', checked: String(routed.checked), window: String(routed.window) } });
+      }
+    }
     else if (kind === 'down') {
       checkPointer(x, y, guard, null);
       dragBegan(BUTTONS[event.button], x, y, guard);
@@ -1220,6 +1262,7 @@ function runBatch(request) {
         for (var k in e.extra) failed[k] = e.extra[k];
       } else if (e instanceof Abandon) {
         failed = { index: index, type: kind, status: e.code === 'ACCESS_STOPPED' ? 'refused' : 'failed', code: e.code, reason: e.reason };
+        for (var a in e.extra) failed[a] = e.extra[a];
       } else {
         failed = { index: index, type: kind, status: 'failed', code: 'DRIVER_FAILED', reason: 'The display helper could not do that (' + plain(e && e.message ? e.message : e) + ').' };
       }

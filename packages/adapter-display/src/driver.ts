@@ -221,6 +221,8 @@ export const OUTCOME_CODES = {
   notTaken: "NOT_TAKEN",
   /** macOS: a password field has asked that no other program read the keys (Secure Event Input); nothing more is typed (CA-D02). */
   secureInput: "SECURE_INPUT",
+  /** macOS: the window server routed a click to another window than the one checked, which moved under the pointer as it was sent (W4-102). The click was sent: a failure, never "succeeded". */
+  routed: "ROUTED_ELSEWHERE",
   failed: "DRIVER_FAILED",
 } as const;
 
