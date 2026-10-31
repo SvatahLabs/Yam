@@ -137,8 +137,14 @@ export async function surfaceChecks(
    * which asks for Automation the first time a program does it. Quietly, the
    * Accessibility row is `AXIsProcessTrusted`, which shows nothing, and the
    * login-session row, which is not a permission, is left out.
+   *
+   * `screenHolder`: how the screen helper's holder is asked where no screen
+   * row answered it, as with `--adapter ax` (W5-110): the helper started once
+   * and closed, by default. `false` where the caller measures the screen's
+   * rows itself and names one holder over both, as the broker does, so the
+   * helper is not started twice.
    */
-  options: { readonly quiet?: boolean } = {},
+  options: { readonly quiet?: boolean; readonly screenHolder?: (() => Promise<SurfaceCheck["holder"]>) | false } = {},
 ): Promise<SurfaceCheck[]> {
   const checks: SurfaceCheck[] = [];
   checks.push({
@@ -207,7 +213,15 @@ export async function surfaceChecks(
     // The display's rows whatever the line above says (design §13.6): each says what is missing here.
     if (adapter === "display") checks.push(...(await displayChecks()));
   }
-  return oneHolder(checks);
+  /*
+   * One holder on every macOS row, the screen helper's, whichever adapters
+   * were asked for (W4-104; W5-110): asked for the accessibility adapter
+   * alone, no screen row carried the helper's answer, and its rows named the
+   * command's own holder, node, where `yam access os` named osascript.
+   */
+  const ask = options.screenHolder ?? screenHelperHolder;
+  const unanswered = process.platform === "darwin" && ask !== false && helperHolderOf(checks) === undefined && checks.some((one) => one.holder !== undefined);
+  return oneHolder(checks, process.platform, unanswered ? await ask() : undefined);
 }
 
 /** One OS permission as the Access screen shows it (design §16.1's `os`). */
@@ -453,6 +467,15 @@ function screenRecordingFix(who: FixHolder): string {
   );
 }
 
+/** The screen helper's holder, where the screen's rows carry it. */
+const helperHolderOf = (checks: readonly SurfaceCheck[]): SurfaceCheck["holder"] =>
+  checks.find((one) => one.adapter === "display" && one.name === "holder" && one.holder !== undefined)?.holder;
+
+/** Who macOS holds the screen helper to, asked of the helper itself: started once and closed, as the screen's rows are. */
+async function screenHelperHolder(): Promise<SurfaceCheck["holder"]> {
+  return helperHolderOf(await displayChecks());
+}
+
 /**
  * One holder on every macOS row, the screen helper's (W4-11, W4-104).
  *
@@ -461,11 +484,13 @@ function screenRecordingFix(who: FixHolder): string {
  * events and takes the screenshots, so its answer is the one macOS checks.
  * The two differ where no application holds the broker: over SSH the guest's
  * `yam access os` named node while the doctor and Access named osascript.
- * Where the helper answered, every row and each fix names its holder.
+ * Where the helper answered, every row and each fix names its holder: on the
+ * screen's `holder` row, or as `helper` where the caller asked it without the
+ * screen's rows (W5-110).
  */
-export function oneHolder(checks: readonly SurfaceCheck[], platform: NodeJS.Platform = process.platform): SurfaceCheck[] {
+export function oneHolder(checks: readonly SurfaceCheck[], platform: NodeJS.Platform = process.platform, helper?: SurfaceCheck["holder"]): SurfaceCheck[] {
   if (platform !== "darwin") return [...checks];
-  const held = checks.find((one) => one.adapter === "display" && one.name === "holder" && one.holder !== undefined)?.holder;
+  const held = helperHolderOf(checks) ?? helper;
   if (held === undefined) return [...checks];
   // The helper gives a path only for a program macOS named (W4-136).
   const who: FixHolder = held.path === undefined ? {} : { name: held.program, path: held.path };
@@ -653,8 +678,10 @@ export function brokerOsHooks(
        * Input Monitoring and a password field holding the keyboard (CA-D02,
        * W4-142: Access showed Accessibility and Screen Recording only).
        */
-      const own = await measure(adapter, { quiet: true });
-      const screen = platform === "linux" || platform === "darwin" ? (await measure("display", { quiet: true })).filter((one) => one.adapter === "display") : [];
+      const screened = platform === "linux" || platform === "darwin";
+      // The screen's rows carry the helper's holder: not asked a second time for the adapter's (W5-110).
+      const own = await measure(adapter, { quiet: true, ...(screened ? { screenHolder: false as const } : {}) });
+      const screen = screened ? (await measure("display", { quiet: true })).filter((one) => one.adapter === "display") : [];
       return accessOsRows(oneHolder([...own, ...screen], platform));
     },
     async requestOsPermission(check) {

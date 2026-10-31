@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { macReadiness } from "@svatah/yam-adapter-display";
 import { wordsFindings } from "@svatah/yam-screens";
-import { accessOsRows, brokerOsHooks, type SurfaceCheck } from "../src/commands/surface-doctor.js";
+import { accessOsRows, brokerOsHooks, surfaceChecks, type SurfaceCheck } from "../src/commands/surface-doctor.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -223,6 +223,26 @@ describe("one holder, named one way on every row (W4-11, W4-104)", () => {
       expect(fix).not.toMatch(/node|the program running Yam/);
     }
   });
+
+  /*
+   * And the doctor asked for the accessibility adapter alone (W5-110). Only
+   * the screen's rows carried the helper's answer, so `yam surface doctor
+   * --adapter ax` named the command's own holder, node, on Accessibility and
+   * Screen Recording, while `yam access os` named osascript: the gate at
+   * 6412ac9c failed access-os.test.ts on it, 3 of 3. The helper is asked for
+   * its holder wherever no screen row answered it.
+   */
+  it.runIf(process.platform === "darwin")("names the screen helper's holder when the doctor is asked for the accessibility adapter alone (W5-110)", async () => {
+    const helper = { program: "Screen Helper Holder", path: "/Applications/Screen Helper Holder.app", isYam: false };
+    const checks = await surfaceChecks("ax", { quiet: true, screenHolder: async () => helper });
+    const held = checks.filter((one) => one.holder !== undefined);
+    expect(held.map((one) => one.name)).toEqual(expect.arrayContaining(["accessibility", "screen-recording"]));
+    expect(held.map((one) => one.holder)).toEqual(held.map(() => helper));
+    for (const name of ["accessibility", "screen-recording"]) {
+      const fix = checks.find((one) => one.adapter === "ax" && one.name === name)?.fix ?? "";
+      expect(fix).toContain("Screen Helper Holder");
+    }
+  }, 60_000);
 });
 
 describe("the app's executable spawned directly (W4-12)", () => {
