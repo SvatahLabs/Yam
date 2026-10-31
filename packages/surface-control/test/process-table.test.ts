@@ -275,9 +275,10 @@ describe("Windows: Win32_Process says who started whom (W1A-04)", () => {
     expect(chain[1]?.command).toEqual(["C:\\Users\\me\\AppData\\Local\\yam\\app-0.1.0\\Yam.exe"]);
   });
 
-  it("says a terminal cannot prove itself there, and reads one object as one row", () => {
+  it("says a terminal cannot prove itself where Windows did not say what its console is, and reads one object as one row", () => {
     const [only] = windowsChain(parseWindowsProcesses(JSON.stringify(JSON.parse(CIM)[1])), 5120);
-    expect(only?.cannot?.terminal).toContain("only the app is the person");
+    // Its console, read by windows-console.ts, is what lets a terminal prove itself there (CA-D03).
+    expect(only?.cannot?.terminal).toContain("did not say what its console is");
     expect(parseWindowsProcesses("not json")).toEqual([]);
   });
 });

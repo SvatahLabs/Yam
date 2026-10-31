@@ -38,6 +38,7 @@ import { ancestry, type ProcessFacts, type ProcessTable } from "./process-table.
 import { capPolicy, launchGrants } from "./decide.js";
 import type { LaunchPolicy } from "./launch-rules.js";
 import { isYamAppExecutable } from "./yam-app.js";
+import { windowsTerminalCheck } from "./windows-console.js";
 
 /** What a client says about itself at `POST /hello`. A claim, checked. */
 export interface HelloDeclaration {
@@ -1022,6 +1023,8 @@ export class Principals {
     }
     // A fact the table could not read is never assumed (W1A-01, W1A-04).
     if (self.cannot?.terminal !== undefined) return self.cannot.terminal;
+    // Windows: the console, as Windows says it (design §3.2; CA-D03).
+    if (self.windows !== undefined) return windowsTerminalCheck(chain);
     if (!self.stdinTerminal || !self.stdoutTerminal) return "its input and output are not a terminal";
     if (self.terminal === 0) return "it has no controlling terminal";
     if (self.group !== self.foreground) return "it is not in the foreground of its terminal";
