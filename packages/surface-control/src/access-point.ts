@@ -1072,10 +1072,9 @@ const APPLICATION_ADAPTERS: ReadonlySet<string> = new Set(["ax", "uia"]);
  * accessibility interface. That was the whole screen, unmasked, and asked
  * nothing — through a stop, the Screen switch Off, Apps Off and Deny. It is
  * looking at the display as a display screenshot is, and decided so
- * (`admitApplicationScreenshot`). A person, the service and an unattributed
- * client keep today's capture (D4), refused only by a stop of everyone and,
- * for a script, the Screen switch (W4-147, `capturesAnApplication`); AT-SPI
- * takes no screenshot at all.
+ * (`admitApplicationScreenshot`). Anyone else's shows that application alone
+ * too, and asks nothing (W4-147, `showsAnApplication`); AT-SPI takes no
+ * screenshot at all.
  */
 export function looksAtAnApplication(ctx: Pick<AccessPointContext, "sessions">, connection: Connection, operation: BrokerOperation, args: Record<string, unknown>): boolean {
   if (operation !== "screenshot" || connection.principal.kind !== "agent") return false;
@@ -1086,14 +1085,30 @@ export function looksAtAnApplication(ctx: Pick<AccessPointContext, "sessions">, 
 }
 
 /**
- * Whether an agent asks an application's session for a screenshot as an
- * action (`act` with `screenshot`; W4-146, its re-check): the adapter's own
- * capture, the whole screen and unmasked (adapter-ax `screencapture -x`,
- * adapter-uia `CopyFromScreen`). Any ax or uia session, whatever its target:
- * the action has no masked form.
+ * Whether anyone's screenshot shows one application alone (W4-147; D4
+ * narrowed, the owner's "Mask it for everyone (Recommended)", 2026-10-30): the
+ * screenshot operation on a session opened on an application through its
+ * accessibility interface, whoever takes it. An agent's is decided first
+ * (`looksAtAnApplication`); a person's and a script's ask nothing, since
+ * `screen.view` is an agent's grant, and show the same: that application
+ * alone, never the adapter's whole screen.
  */
-export function screenshotAsAnAction(ctx: Pick<AccessPointContext, "sessions">, connection: Connection, operation: BrokerOperation, args: Record<string, unknown>): boolean {
-  if (operation !== "act" || args["action"] !== "screenshot" || connection.principal.kind !== "agent") return false;
+export function showsAnApplication(ctx: Pick<AccessPointContext, "sessions">, operation: BrokerOperation, args: Record<string, unknown>): boolean {
+  if (operation !== "screenshot") return false;
+  const session = sessionOf(args);
+  const entry = session === undefined ? undefined : ctx.sessions.get(session);
+  return entry !== undefined && APPLICATION_ADAPTERS.has(entry.adapter) && (entry.targetId ?? "").startsWith("app:");
+}
+
+/**
+ * Whether a call asks an application's session for a screenshot as an
+ * action (`act` with `screenshot`; W4-146, its re-check; W4-147 for anyone):
+ * the adapter's own capture, the whole screen and unmasked (adapter-ax
+ * `screencapture -x`, adapter-uia `CopyFromScreen`). Any ax or uia session,
+ * whatever its target, and whoever asks: the action has no masked form.
+ */
+export function screenshotAsAnAction(ctx: Pick<AccessPointContext, "sessions">, operation: BrokerOperation, args: Record<string, unknown>): boolean {
+  if (operation !== "act" || args["action"] !== "screenshot") return false;
   const session = sessionOf(args);
   const entry = session === undefined ? undefined : ctx.sessions.get(session);
   return entry !== undefined && APPLICATION_ADAPTERS.has(entry.adapter);
@@ -1103,11 +1118,10 @@ export function screenshotAsAnAction(ctx: Pick<AccessPointContext, "sessions">, 
  * Whether a call captures an application's session (W4-147; design §8 step
  * 1, §5.4): a screenshot of an ax or uia session, as the operation or as
  * `act screenshot`, by anyone. Whoever takes it, it is looking at the
- * display: an agent's is decided and masked (`looksAtAnApplication`) or
- * refused (`screenshotAsAnAction`); anyone else's is the adapter's own
- * capture, the whole screen, unmasked (D4). A stop of everyone refuses it to
- * anyone but the app's person, and the Screen switch a script's, as they
- * refuse a display screenshot.
+ * display, and shows that application alone (`showsAnApplication`) or is
+ * refused (`screenshotAsAnAction`); an agent's is decided first. A stop of
+ * everyone refuses it to anyone but the app's person, and the Screen switch a
+ * script's, as they refuse a display screenshot.
  */
 export function capturesAnApplication(ctx: Pick<AccessPointContext, "sessions">, operation: BrokerOperation, args: Record<string, unknown>): boolean {
   if (operation !== "screenshot" && !(operation === "act" && args["action"] === "screenshot")) return false;
@@ -1116,16 +1130,16 @@ export function capturesAnApplication(ctx: Pick<AccessPointContext, "sessions">,
   return entry !== undefined && APPLICATION_ADAPTERS.has(entry.adapter);
 }
 
-/** Why an agent's screenshot of an ax or uia session that names no application is refused (W4-147): nothing to show alone. */
+/** Why a screenshot of an ax or uia session that names no application is refused, whoever asks (W4-147): nothing to show alone. */
 export const NO_APPLICATION_TO_SHOW =
-  "This session names no application, so Yam cannot show one application alone, and it shows an agent nothing more. Nothing was captured.";
+  "This session names no application, so Yam cannot show one application alone, and it shows nobody the whole screen. Nothing was captured.";
 
 /**
  * The Screen switch, for a capture of an application's session by anyone
  * but an agent (W4-147; design §5.4): Off refuses a script's, with the
  * sentence a display screenshot gets, and is audited as the decision point
- * audits it (`source: "switch"`). Only the switch: what a script may capture
- * otherwise is today's (D4), and a person is held to no switch.
+ * audits it (`source: "switch"`). Only the switch: a script is asked for no
+ * grant to capture (D4), and a person is held to no switch.
  */
 function screenSwitchRefuses(ctx: AccessPointContext, connection: Connection, controls: Controls, entry: SessionEntry, session: string | undefined): Record<string, unknown> | undefined {
   const display = entry.surface.displayName?.() ?? "primary";
@@ -1140,13 +1154,13 @@ function screenSwitchRefuses(ctx: AccessPointContext, connection: Connection, co
   return refusal(decision, check, session);
 }
 
-/** Why an agent's `act screenshot` on an application's session is refused (W4-146, its re-check). */
+/** Why `act screenshot` on an application's session is refused, whoever asks (W4-146, its re-check; W4-147). */
 export const APPLICATION_SCREENSHOT_AS_AN_ACTION =
-  "An agent takes a screenshot of an application with the screenshot operation, which asks first and shows that application alone. As an action it would show the whole screen. Nothing was captured.";
+  "Take a screenshot of an application with the screenshot operation, which shows that application alone (and asks an agent first). As an action it would show the whole screen. Nothing was captured.";
 
-/** Why an agent's screenshot of an application's session is refused on Windows (W4-146): no masked capture runs there yet. */
+/** Why a screenshot of an application's session is refused on Windows, whoever asks (W4-146, W4-147): no masked capture runs there yet (CA-D03). */
 export const NO_APPLICATION_SCREENSHOT_ON_WINDOWS =
-  "On Windows, Yam cannot yet limit a screenshot to one application's windows, so an agent may not take one there: it would show everything on the screen. Nothing was captured.";
+  "On Windows, Yam cannot yet limit a screenshot to one application's windows, so it takes none of an application there: it would show everything on the screen. Nothing was captured.";
 
 /** The display a call names, as the window system names it: `primary` is the broker's own. */
 export function displayIdOf(id: string): string {
@@ -1425,15 +1439,18 @@ async function askerView(
 }
 
 /**
- * An agent's screenshot of an application's session, decided as looking at
- * the display (W4-146; CC-09, design.md:180, §11.4): `screen.view` on that
- * application — the check a batch makes of an application it would show
- * (`askerView`) — asked for once, and refused by the Screen switch, a stop
- * and a known program set to Deny with a display screenshot's sentences. What
- * it shows is that application alone: the guard set's `view` is the
- * application's own processes, whatever wider `screen.view` the agent holds,
- * and the dispatcher takes it through a display opened only to look. Windows
- * has no masked capture yet, so there it is refused before anything is asked.
+ * A screenshot of an application's session (W4-146; CC-09, design.md:180,
+ * §11.4; W4-147, D4 narrowed). An agent's is decided as looking at the
+ * display: `screen.view` on that application — the check a batch makes of an
+ * application it would show (`askerView`) — asked for once, and refused by
+ * the Screen switch, a stop and a known program set to Deny with a display
+ * screenshot's sentences. A person's and a script's ask nothing: `screen.view`
+ * is an agent's grant, and the Screen switch was read for a script before
+ * this. What any of them shows is that application alone: the guard set's
+ * `view` is the application's own processes, whatever wider view the
+ * principal holds — a person's is the whole screen — and the dispatcher takes
+ * it through a display opened only to look. Windows has no masked capture
+ * yet (CA-D03), so there it is refused to anyone before anything is asked.
  */
 async function admitApplicationScreenshot(
   ctx: AccessPointContext,
@@ -1448,8 +1465,12 @@ async function admitApplicationScreenshot(
   }
   const display = entry.surface.displayName?.() ?? "primary";
   const app = judgeNamedApplication(entry.label ?? (entry.targetId ?? "").slice("app:".length), ctx.platform ?? process.platform);
-  const answered = await decideAsking(ctx, connection, applicationCheck("screen.view", app, display), operation, args);
-  if ("refused" in answered) return { refused: answered.refused };
+  let answered: { access?: { request: AccessRequest; decision: "approved" }; spent?: Grant } = {};
+  if (connection.principal.kind === "agent") {
+    const asked = await decideAsking(ctx, connection, applicationCheck("screen.view", app, display), operation, args);
+    if ("refused" in asked) return { refused: asked.refused };
+    answered = asked;
+  }
   const agent = ctx.principals.agentOf(connection);
   const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
   const guard = await guardOf(ctx, connection, display, once);
@@ -1746,40 +1767,40 @@ export async function admit(
     if (decision !== undefined && decision.effect === "deny") return { refused: refusal(decision, { permission: "app.drive", target: entry.targetId ?? "" }, session) };
   }
   /*
-   * The same capture as an action (W4-146, its re-check): `act` with
-   * `screenshot` on an application's session is the adapter's own whole
-   * screen, unmasked, and it asked for nothing but the `app.drive` the
-   * session was opened with. The screenshot operation is decided and masked;
-   * the action has no masked form, so an agent is sent there. A person and an
-   * unattributed client keep today's (D4), but for a stop and the Screen
-   * switch (W4-147, below).
-   */
-  if (screenshotAsAnAction(ctx, connection, operation, args)) {
-    return { refused: refusedEnvelope(makeRequestId(), session, "INVALID_ARGUMENT", APPLICATION_SCREENSHOT_AS_AN_ACTION, { action: "screenshot" }) };
-  }
-  /*
-   * An agent's screenshot of an ax or uia session that names no application
-   * (W4-147, its low half): there is no application to show alone, and the
-   * adapter's own capture is the whole screen. Only a fake opens one today.
-   */
-  if (capturing && principal.kind === "agent" && !looking) {
-    return { refused: refusedEnvelope(makeRequestId(), session, "UNSUPPORTED_OPERATION", NO_APPLICATION_TO_SHOW) };
-  }
-  /*
    * A script's capture of an application's session, and a person's off the
    * app channel (W4-147): the Screen switch Off refuses it, as it refuses a
-   * display screenshot (§5.4). A person is held to no switch; what either
-   * captures otherwise is today's (D4).
+   * display screenshot (§5.4), in the switch's own words, as the operation
+   * or as the action. A person is held to no switch.
    */
   if (capturing && principal.kind !== "agent" && !onTheApp) {
     const off = screenSwitchRefuses(ctx, connection, await controlsFor(ctx, connection), entry!, session);
     if (off !== undefined) return { refused: off };
   }
+  /*
+   * The same capture as an action (W4-146, its re-check; W4-147 for anyone):
+   * `act` with `screenshot` on an application's session is the adapter's own
+   * whole screen, unmasked, and it asked for nothing but the `app.drive` the
+   * session was opened with. The screenshot operation shows that application
+   * alone; the action has no masked form, so whoever asks is sent there.
+   */
+  if (screenshotAsAnAction(ctx, operation, args)) {
+    return { refused: refusedEnvelope(makeRequestId(), session, "INVALID_ARGUMENT", APPLICATION_SCREENSHOT_AS_AN_ACTION, { action: "screenshot" }) };
+  }
+  /*
+   * A screenshot of an ax or uia session that names no application, whoever
+   * asks (W4-147): there is no application to show alone, and the adapter's
+   * own capture is the whole screen. Only a fake opens one today.
+   */
+  const shows = showsAnApplication(ctx, operation, args);
+  if (capturing && !shows) {
+    return { refused: refusedEnvelope(makeRequestId(), session, "UNSUPPORTED_OPERATION", NO_APPLICATION_TO_SHOW) };
+  }
 
   let access: { request: AccessRequest; decision: "approved" } | undefined;
   let audit: BatchAudit | undefined;
   let points: ReadonlyArray<{ readonly index: number; readonly at: { readonly x: number; readonly y: number } }> | undefined;
-  const display = looking ? await admitApplicationScreenshot(ctx, connection, operation, args) : await admitDisplay(ctx, connection, operation, args);
+  // Anyone's screenshot of an application's session shows that application alone (W4-146; W4-147, D4 narrowed).
+  const display = shows ? await admitApplicationScreenshot(ctx, connection, operation, args) : await admitDisplay(ctx, connection, operation, args);
   if (display !== undefined) {
     if ("refused" in display) return display;
     args = display.args;

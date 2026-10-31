@@ -14,13 +14,17 @@
  * sentences a display screenshot gets; and the image shows that application
  * alone — taken through a display opened only to look, masked by a guard set
  * whose `view` is the application's own processes. Windows has no masked
- * capture yet, so there it is refused. A person's own screenshot, and a
- * page's, are as they were.
+ * capture yet, so there it is refused. A page's is as it was.
+ *
+ * And whoever else takes one (W4-147; D4 narrowed, the owner's "Mask it for
+ * everyone (Recommended)", 2026-10-30): a person's, on the app or in a
+ * terminal, and an unattributed client's show that application alone too,
+ * through the same display opened only to look, and ask nobody anything.
  *
  * The surfaces are fakes that record what reached them; nothing is captured.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { holdView } from "./fixtures/hold-view.js";
@@ -153,11 +157,22 @@ const table: ProcessTable = { verifies: true, read: async (pid) => byPid.get(pid
 let broker: RunningBroker;
 let token: string;
 let state: string;
+let root: string;
 const clock = Date.parse("2026-10-30T10:00:00Z");
 
 let stateBefore: string | undefined;
 beforeAll(async () => {
   state = mkdtempSync(join(tmpdir(), "yam-app-screenshot-"));
+  // The app, as a build in a folder of the test's own: how the app's channel is proven (principals.test.ts).
+  root = mkdtempSync(join(tmpdir(), "yam-app-screenshot-app-"));
+  const bundle = join(root, "Yam Test.app");
+  mkdirSync(join(bundle, "Contents", "MacOS"), { recursive: true });
+  mkdirSync(join(bundle, "Contents", "Resources"), { recursive: true });
+  const appExecutable = join(bundle, "Contents", "MacOS", "Yam Test");
+  writeFileSync(appExecutable, "the app's own executable");
+  writeFileSync(join(bundle, "Contents", "Resources", "app.asar"), "");
+  byPid.set(600, proc(600, 1, { executable: appExecutable, session: 600, terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
+  byPid.set(601, proc(601, 600, { executable: appExecutable, terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
   // Nothing here may fall back to the person's own state.
   stateBefore = process.env["YAM_BROKER_STATE_DIR"];
   process.env["YAM_BROKER_STATE_DIR"] = state;
@@ -187,6 +202,7 @@ afterAll(async () => {
   if (stateBefore === undefined) delete process.env["YAM_BROKER_STATE_DIR"];
   else process.env["YAM_BROKER_STATE_DIR"] = stateBefore;
   rmSync(state, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true });
 });
 
 let n = 0;
@@ -512,18 +528,10 @@ describe("an agent's screenshot of an application's session (W4-146)", () => {
     }
   });
 
-  it("leaves a person's own screenshot of the session, and an agent's of a page, as they were", async () => {
+  it("leaves an agent's screenshot of a page as it was", async () => {
     await clean();
     const done = await watching();
     try {
-      const mine = await call(me(), "connect", { app: "TextEdit", adapter: "ax" });
-      expect(mine.status, JSON.stringify(mine)).toBe("succeeded");
-      reset();
-      const shot = await call(me(), "screenshot", { session: mine.sessionId });
-      expect(shot.status, JSON.stringify(shot)).toBe("succeeded");
-      expect(reached("ax.screenshot")).toHaveLength(1);
-      expect(made).toEqual([]);
-
       await grant({ permission: "web.open", scope: ["https://example.com/*"], agent: "*" });
       const who = agent();
       const page = await call(who, "connect", { url: "https://example.com/" });
@@ -550,10 +558,25 @@ describe("an agent's screenshot of an application's session (W4-146)", () => {
  * a display session was refused. A stop of everyone now refuses them to
  * anyone but the app's person, and the Screen switch refuses a script's, as
  * on the display; a person is held to no switch, there or on the display.
- * What they show otherwise is today's (D4): masking it is the owner's.
+ *
+ * And what they show (D4 narrowed; the owner, 2026-10-30: "Mask it for
+ * everyone (Recommended)"): that application alone, whoever asks — a person
+ * on the app or in a terminal, and a script — through the display opened
+ * only to look, as an agent's. A person is asked nothing (`screen.view` is an
+ * agent's grant), and neither is a script; `act screenshot`, which has no
+ * masked form, is refused to them as to an agent; Windows refuses it to
+ * anyone until its display driver can mask (CA-D03).
  */
 describe("a person's and an unattributed client's screenshot of an application's session (W4-147)", () => {
   const script = (): Address => ({ url: broker.url, token, instance: `script-${(n += 1)}`, hello: { kind: "unattributed", transport: "cli", pid: 40 } });
+  /** The person on the app: the service (601) under the app's own build (600). */
+  const onTheApp = (): Address => ({ url: broker.url, token, instance: `app-${(n += 1)}`, hello: { kind: "person", channel: "app", transport: "service", pid: 601 } });
+  /** Everyone but an agent, whose own is W4-146's above. */
+  const anyone = (): ReadonlyArray<readonly [Address, string]> => [
+    [script(), "unattributed"],
+    [me(), "person (terminal)"],
+    [onTheApp(), "person (app)"],
+  ];
 
   it("is refused during a stop of everyone, as a display screenshot is, and `act screenshot` with it", async () => {
     for (const [who, label] of [[script(), "unattributed"], [me(), "person (terminal)"]] as const) {
@@ -579,13 +602,13 @@ describe("a person's and an unattributed client's screenshot of an application's
         expect(display.status, `${label}: ${JSON.stringify(display)}`).toBe("refused");
         expect(display.error?.code, label).toBe("ACCESS_STOPPED");
         expect(display.error?.message, label).toBe(shot.error?.message);
-        // Once a person resumes, today's (D4): the adapter's own capture, unmasked.
+        // Once a person resumes: that application alone, never the adapter's whole screen (D4 narrowed).
         expect((await accessBroker(me() as never, "POST", "/access/resume", {})).status).toBe(200);
         reset();
         const again = await call(who, "screenshot", { session });
         expect(again.status, `${label}: ${JSON.stringify(again)}`).toBe("succeeded");
-        expect(reached("ax.screenshot"), label).toHaveLength(1);
-        expect(reached("screenshotFrame"), label).toEqual([]);
+        expect(reached("ax.screenshot"), label).toEqual([]);
+        expect(reached("screenshotFrame").map((one) => one.guard?.view), label).toEqual([{ pids: [TEXTEDIT_PID] }]);
         await call(who, "close", { session });
       } finally {
         await accessBroker(me() as never, "POST", "/access/resume", {});
@@ -627,18 +650,20 @@ describe("a person's and an unattributed client's screenshot of an application's
       reset();
       const pressed = await call(who, "act", { session, action: "press", args: { key: "Enter" } });
       expect(pressed.status, JSON.stringify(pressed)).toBe("succeeded");
-      // A person is held to no switch (§5.4), as their display screenshot is not.
+      // A person is held to no switch (§5.4), as their display screenshot is not; what they get is that application alone.
       reset();
       const own = await call(me(), "screenshot", { session: mine.sessionId });
       expect(own.status, JSON.stringify(own)).toBe("succeeded");
-      expect(reached("ax.screenshot")).toHaveLength(1);
-      // With the switch back at Ask, the script's is today's (D4): the adapter's own capture, unmasked.
+      expect(reached("ax.screenshot")).toEqual([]);
+      expect(reached("screenshotFrame").map((one) => one.guard?.view)).toEqual([{ pids: [TEXTEDIT_PID] }]);
+      // With the switch back at Ask, the script's is that application alone too (D4 narrowed), and asks nothing.
       await turn("screen", "ask");
       reset();
       const again = await call(who, "screenshot", { session });
       expect(again.status, JSON.stringify(again)).toBe("succeeded");
-      expect(reached("ax.screenshot")).toHaveLength(1);
-      expect(reached("screenshotFrame")).toEqual([]);
+      expect(reached("ax.screenshot")).toEqual([]);
+      expect(reached("screenshotFrame").map((one) => one.guard?.view)).toEqual([{ pids: [TEXTEDIT_PID] }]);
+      expect(await pending()).toEqual([]);
       await call(who, "close", { session });
       await call(me(), "close", { session: mine.sessionId });
     } finally {
@@ -671,6 +696,133 @@ describe("a person's and an unattributed client's screenshot of an application's
       await accessBroker(me() as never, "POST", "/access/resume", {});
       done();
       await clean();
+    }
+  });
+
+  it("shows that application alone, whoever asks: the display opened only to look, masked to the application's own process, and nobody asked", async () => {
+    for (const [who, label] of anyone()) {
+      await clean();
+      const done = await watching();
+      try {
+        const opened = await call(who, "connect", { app: "TextEdit", adapter: "ax" });
+        expect(opened.status, `${label}: ${JSON.stringify(opened)}`).toBe("succeeded");
+        reset();
+        const shot = await call(who, "screenshot", { session: opened.sessionId });
+        expect(shot.status, `${label}: ${JSON.stringify(shot)}`).toBe("succeeded");
+        // Never the application adapter's whole screen.
+        expect(reached("ax.screenshot"), label).toEqual([]);
+        expect(made, label).toEqual(["display"]);
+        expect(reached("openDisplay").map((one) => one.open), label).toEqual([{ id: "primary", lookOnly: true }]);
+        const frames = reached("screenshotFrame");
+        expect(frames, label).toHaveLength(1);
+        // TextEdit's own process: a person's view of everything is not widened into the image.
+        expect(frames[0]!.guard!.view, label).toEqual({ pids: [TEXTEDIT_PID] });
+        // Yam's own windows stay masked, whoever asks.
+        expect(frames[0]!.guard!.excluded.trees?.some((one) => one.pid === process.pid), label).toBe(true);
+        expect(reached("display.close"), label).toHaveLength(1);
+        expect(shot.result?.["frame"], label).toMatchObject({ id: "f_1" });
+        // `screen.view` is an agent's grant: nobody is asked.
+        expect(await pending(), label).toEqual([]);
+        await call(who, "close", { session: opened.sessionId });
+      } finally {
+        done();
+        await clean();
+      }
+    }
+  });
+
+  it("is refused, never the whole screen, whoever asks, where the screen's windows cannot be listed or macOS holds another program", async () => {
+    for (const [who, label] of anyone()) {
+      await clean();
+      try {
+        const opened = await call(who, "connect", { app: "TextEdit", adapter: "ax" });
+        expect(opened.status, `${label}: ${JSON.stringify(opened)}`).toBe("succeeded");
+        cannotOpen = "The screen helper could not start.";
+        reset();
+        const shot = await call(who, "screenshot", { session: opened.sessionId });
+        expect(shot.status, `${label}: ${JSON.stringify(shot)}`).toBe("refused");
+        expect(shot.error?.code, label).toBe("UNSUPPORTED_OPERATION");
+        expect(shot.error?.message, label).toMatch(/cannot show TextEdit alone/);
+        expect(shot.error?.message, label).toMatch(/Nothing was captured\.$/);
+        nothingCaptured();
+        cannotOpen = undefined;
+        holder = { program: "Terminal", isYam: false };
+        reset();
+        const held = await call(who, "screenshot", { session: opened.sessionId });
+        expect(held.status, `${label}: ${JSON.stringify(held)}`).toBe("refused");
+        expect(held.error?.details?.kind, label).toBe("os");
+        nothingCaptured();
+        await call(who, "close", { session: opened.sessionId });
+      } finally {
+        await clean();
+      }
+    }
+  });
+
+  it("refuses `act screenshot` to anyone, which has no masked form, and leaves their other actions as they were", async () => {
+    for (const [who, label] of anyone()) {
+      await clean();
+      try {
+        const opened = await call(who, "connect", { app: "TextEdit", adapter: "ax" });
+        expect(opened.status, `${label}: ${JSON.stringify(opened)}`).toBe("succeeded");
+        reset();
+        const acted = await call(who, "act", { session: opened.sessionId, action: "screenshot", args: {} });
+        expect(acted.status, `${label}: ${JSON.stringify(acted)}`).toBe("refused");
+        expect(acted.error?.code, label).toBe("INVALID_ARGUMENT");
+        expect(acted.error?.message, label).toMatch(/the screenshot operation/);
+        expect(acted.error?.message, label).toMatch(/Nothing was captured\.$/);
+        nothingCaptured();
+        const pressed = await call(who, "act", { session: opened.sessionId, action: "press", args: { key: "Enter" } });
+        expect(pressed.status, `${label}: ${JSON.stringify(pressed)}`).toBe("succeeded");
+        expect(reached("ax.act"), label).toHaveLength(1);
+        await call(who, "close", { session: opened.sessionId });
+      } finally {
+        await clean();
+      }
+    }
+  });
+
+  it("is refused to anyone on Windows, where no masked capture runs yet (CA-D03), and nothing is asked", async () => {
+    for (const [who, label] of anyone()) {
+      await clean();
+      try {
+        const opened = await call(who, "connect", { app: "Notepad", adapter: "uia" });
+        expect(opened.status, `${label}: ${JSON.stringify(opened)}`).toBe("succeeded");
+        reset();
+        const shot = await call(who, "screenshot", { session: opened.sessionId });
+        expect(shot.status, `${label}: ${JSON.stringify(shot)}`).toBe("refused");
+        expect(shot.error?.code, label).toBe("UNSUPPORTED_OPERATION");
+        expect(shot.error?.message, label).toMatch(/Windows/);
+        expect(shot.error?.message, label).toMatch(/Nothing was captured\.$/);
+        const acted = await call(who, "act", { session: opened.sessionId, action: "screenshot", args: {} });
+        expect(acted.status, `${label}: ${JSON.stringify(acted)}`).toBe("refused");
+        nothingCaptured();
+        expect(made, label).toEqual([]);
+        expect(await pending(), label).toEqual([]);
+        await call(who, "close", { session: opened.sessionId });
+      } finally {
+        await clean();
+      }
+    }
+  });
+
+  it("is refused to anyone on a desktop session that names no application, never the whole screen", async () => {
+    for (const [who, label] of anyone()) {
+      await clean();
+      try {
+        // Only a fake opens one: the real adapters need an application.
+        const opened = await call(who, "connect", { adapter: "ax" });
+        expect(opened.status, `${label}: ${JSON.stringify(opened)}`).toBe("succeeded");
+        reset();
+        const shot = await call(who, "screenshot", { session: opened.sessionId });
+        expect(shot.status, `${label}: ${JSON.stringify(shot)}`).toBe("refused");
+        expect(shot.error?.code, label).toBe("UNSUPPORTED_OPERATION");
+        expect(shot.error?.message, label).toMatch(/Nothing was captured\.$/);
+        nothingCaptured();
+        await call(who, "close", { session: opened.sessionId });
+      } finally {
+        await clean();
+      }
     }
   });
 });

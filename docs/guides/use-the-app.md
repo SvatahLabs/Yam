@@ -117,9 +117,11 @@ a control takes a new one. Its limits:
   one) there are none, and the caption says so. The tree still selects, and
   `YAM_PW_SNAPSHOT=own` in the environment of the Yam that keeps your sessions
   (the *broker*) brings the boxes back.
-- Connecting to an app on this computer captures the whole screen, and need the Screen Recording
-  permission on macOS; without it the preview says why there is no picture and
-  the tree carries on.
+- The picture of an app on this computer shows that app alone, with every other
+  window blacked out, and needs the Screen Recording permission on macOS; without
+  it, or when Yam cannot list the windows on the screen, the preview says why
+  there is no picture and the tree carries on. On Windows there is no picture of
+  an app yet.
 - The snapshot and the picture are two calls, so a page that moves between them
   can put a box over the wrong pixels.
 - There are still no pixel *actions*.

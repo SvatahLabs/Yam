@@ -9,6 +9,19 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **A screenshot of an application shows that application alone, whoever
+  takes it.** A screenshot of an application opened through its
+  accessibility interface showed the whole screen when a person or a script
+  took it; only an agent's was limited. Now a person's, on Yam or in a
+  terminal, and a script's show that application alone too, through the
+  same masked capture an agent's uses, and nobody is asked anything. The
+  `screenshot` action on such a session, which has no masked form, is
+  refused to anyone and points to the screenshot operation. Where Yam cannot
+  list the screen's windows it refuses, naming the application, rather than
+  show the whole screen. On Windows a screenshot of an application is
+  refused to anyone until Yam can mask there. The owner chose this on
+  2026-10-30 ("Mask it for everyone"), narrowing D4 (W4-147).
+
 - **A stop of everyone now stops a screenshot of an application from a
   terminal or a script.** A screenshot of an application opened through its
   accessibility interface (macOS, Windows) shows the whole screen when a
@@ -17,9 +30,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   their key presses in the same application. Now the stop refuses it, as
   the operation and as the `screenshot` action, and Screen turned Off on
   Access refuses a script's, with the sentences a screen screenshot gets. A
-  person is still not held to the switches. Otherwise the picture is
-  unchanged: whether to limit it to that application is still open.
-  An agent's screenshot of a desktop session that names no application is
+  person is still not held to the switches. The picture itself is now
+  limited to that application (above). An agent's screenshot of a desktop session that names no application is
   refused, since there is no application to show alone.
 
 - **An agent can no longer attach to Yam's own window on a Mac without the

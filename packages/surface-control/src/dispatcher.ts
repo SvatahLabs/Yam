@@ -1694,8 +1694,9 @@ export async function dispatchScreenshot(
     }
     if (input.guard !== undefined && !takesPointsInPage(entry)) {
       /*
-       * An agent's screenshot of an application's session (W4-146): that
-       * application alone, never the adapter's whole screen. The display is
+       * A screenshot of an application's session, whoever takes it (W4-146;
+       * W4-147, D4 narrowed): that application alone, never the adapter's
+       * whole screen. The display is
        * opened only to look and masked by the guard set the broker made, whose
        * `view` is the application's own processes — a window of another
        * application over it is masked too. Where the display cannot be opened
