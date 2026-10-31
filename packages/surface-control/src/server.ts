@@ -972,8 +972,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    *   Q10 (a)). Whose clipboard grant it is does not matter: an agent is named
    *   by its id, its configuration or every agent, and one agent may paste
    *   what another copied. The pointer alone is not counted, as the owner
-   *   decided; a drag of text from another window it reaches is W5-10, the
-   *   owner's question.
+   *   decided: clicks, moves and scrolls in a terminal stay pointer-only.
+   * - by a drop: a press on another window released over a terminal types
+   *   what was dragged there (W5-10, the owner's answer of 2026-10-30: "Count
+   *   a drag onto a terminal (Recommended)"). It needs `input.keyboard` on
+   *   the terminal, as typing there does (display-access.ts `batchChecks`,
+   *   and `guardFor` while the batch runs), so whoever may drop there is
+   *   counted by that grant, above.
    */
   const terminalTypistsNow = (): string[] => {
     const now = (options.now ?? Date.now)();

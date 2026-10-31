@@ -408,6 +408,8 @@ export class DisplaySurface implements AgentSurface {
       )),
       under: async (point) => (await driver.hitTest(point).catch(() => ({ window: undefined as WindowInfo | undefined }))).window,
       pointer: async () => await driver.pointer(),
+      // A button held from the last call: a release over another window than where it went down drops there (W5-10).
+      ...(driver.held() === undefined ? {} : { pressedAt: driver.held()!.origin }),
     });
     return { ...plan, display: this.display! };
   }

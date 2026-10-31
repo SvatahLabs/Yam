@@ -9,6 +9,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **Dropping something onto a terminal counts as typing into it.** An agent
+  allowed only to point at a terminal could press on another window and
+  release over the terminal. The terminal types what is dropped on it, such
+  as text or a file's path. Now such a drop needs the same permission as
+  typing there (`input.keyboard` naming the terminal), and the request says
+  "drop onto" the terminal. Clicks, moves and scrolls inside a terminal
+  still need only the pointer (W5-10).
+
 - **A screenshot of an application shows that application alone, whoever
   takes it.** A screenshot of an application opened through its
   accessibility interface showed the whole screen when a person or a script

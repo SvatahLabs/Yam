@@ -33,6 +33,7 @@ import {
   applicationView,
   batchAsks,
   batchChecks,
+  batchDrops,
   batchHides,
   batchPreview,
   bundleKey,
@@ -1178,7 +1179,7 @@ async function guardOf(
   ctx: AccessPointContext,
   connection: Connection,
   display: string,
-  extra: { batch?: string; allowed?: { system?: boolean; clipboardRead?: boolean; clipboardWrite?: boolean }; spent?: readonly Grant[] } = {},
+  extra: { batch?: string; allowed?: { system?: boolean; clipboardRead?: boolean; clipboardWrite?: boolean }; spent?: readonly Grant[]; drops?: boolean } = {},
 ): Promise<DisplayGuardSet> {
   const agent = ctx.principals.agentOf(connection);
   const controls = await controlsFor(ctx, connection);
@@ -1200,6 +1201,7 @@ async function guardOf(
     except: (await ctx.launchedForSessions?.()) ?? [],
     ...(ctx.platform === undefined ? {} : { platform: ctx.platform }),
     pids: (await ctx.viewHosts?.()) ?? [],
+    ...(extra.drops === true ? { drops: true } : {}),
   });
 }
 
@@ -1675,6 +1677,8 @@ async function admitDisplay(
     ...(decided.batch === undefined ? {} : { batch: decided.batch }),
     allowed: { system: decided.allowed.has("input.system"), clipboardRead: decided.allowed.has("clipboard.read"), clipboardWrite: decided.allowed.has("clipboard.write") },
     spent: decided.spent,
+    // A batch that drops reaches a terminal with the pointer only where it may type there (W5-10).
+    ...(batchDrops(plan) ? { drops: true } : {}),
   });
   // The frame the batch was decided against: a point resolves there, and nowhere else (§5.1's hash names it).
   /*

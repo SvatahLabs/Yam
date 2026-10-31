@@ -158,6 +158,13 @@ export interface InputPlan {
     readonly at?: { readonly x: number; readonly y: number };
     /** For a key event, or a pointer event's modifiers: the application with the keyboard; `null` when none Yam can name. */
     readonly keyboard?: number | null;
+    /**
+     * For a release — a drag's end, an `up` — over another window than the
+     * one its button went down on, in this batch or held from the last call:
+     * it drops what was dragged there. A terminal types what is dropped on it,
+     * so a drop there needs what typing there needs (W5-10).
+     */
+    readonly drop?: true;
     /** What it needs beyond pointing and typing. */
     readonly needs: ReadonlyArray<"input.system" | "clipboard.read" | "clipboard.write">;
     /** What it types: `type`'s text, `key`'s keys. */

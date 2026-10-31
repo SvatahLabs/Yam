@@ -47,7 +47,7 @@ import {
 } from "@svatah/yam-contract";
 import { executableFingerprint, type AppMatcher, type DisplayGuardSet, type Exclusions, type InputPlan, type PlannedApplication } from "@svatah/yam-surface";
 import { categoryByIdentity, type SensitiveCategory } from "./classify.js";
-import { displayName, grantLive, namesDisplay, namesPrincipal, wildcardEntry, type Check } from "./decide.js";
+import { displayName, grantLive, namesDisplay, namesPrincipal, terminalName, wildcardEntry, type Check } from "./decide.js";
 import { readPlainFile } from "./plain-file.js";
 import { withheldAt, withoutSecrets } from "./redaction.js";
 import { looksLikeYamApp } from "./yam-app.js";
@@ -319,11 +319,31 @@ export function applicationCheck(permission: Permission, app: JudgedApplication,
 }
 
 /**
+ * Whether an application a batch touches is a terminal, or may host one, as
+ * `terminalName` counts them for typing (design §10.2; W3B-56): by its
+ * category of the sensitive set, its names, or its executable.
+ */
+function judgedTerminal(app: JudgedApplication): boolean {
+  return app.sensitive === "terminals" || app.sensitive === "runs code" || app.names.some(terminalName) || (app.executable !== undefined && terminalName(app.executable));
+}
+
+/** Whether a batch drops: a release over another window than the one its button went down on (W5-10). */
+export const batchDrops = (plan: InputPlan): boolean => plan.events.some((one) => one.drop === true);
+
+/**
  * Every check a batch needs (design §4, §12.1): `input.pointer` on each
  * application a pointer event would land on, `input.keyboard` on each one a
  * key or a pointer event's modifiers would reach, and the chords' and the
  * middle click's own permissions on the display. Each once, in the order the
  * batch first needs it.
+ *
+ * A drop onto a terminal is typing into it (W5-10, the owner, 2026-10-30:
+ * "Count a drag onto a terminal (Recommended)"): in a batch that drops,
+ * `input.keyboard` too on every terminal a pointer event lands on — the one
+ * dropped onto, and any other, since the guard set keeps the pointer off a
+ * terminal the keyboard does not reach while such a batch runs (`guardFor`).
+ * Clicks, moves and scrolls in a batch that drops nothing stay pointer-only
+ * (W4-43's rule).
  */
 export function batchChecks(plan: InputPlan, apps: readonly JudgedApplication[]): Check[] {
   const checks: Check[] = [];
@@ -334,8 +354,12 @@ export function batchChecks(plan: InputPlan, apps: readonly JudgedApplication[])
     seen.add(key);
     checks.push(check);
   };
+  const drops = batchDrops(plan);
   for (const event of plan.events) {
-    if (typeof event.pointer === "number") add(applicationCheck("input.pointer", apps[event.pointer]!, plan.display));
+    if (typeof event.pointer === "number") {
+      add(applicationCheck("input.pointer", apps[event.pointer]!, plan.display));
+      if (drops && judgedTerminal(apps[event.pointer]!)) add(applicationCheck("input.keyboard", apps[event.pointer]!, plan.display));
+    }
     if (typeof event.keyboard === "number") add(applicationCheck("input.keyboard", apps[event.keyboard]!, plan.display));
     for (const need of event.needs) add({ permission: need, target: displayTarget(plan.display), display: plan.display });
   }
@@ -404,6 +428,12 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
   }
   const where = (index: number | null | undefined): string => (typeof index === "number" ? apps[index]!.name : "a window Yam cannot name");
   for (const event of plan.events) {
+    // What a release drops, and onto what: a terminal types it (W5-10).
+    if (event.drop === true) {
+      const onto = typeof event.pointer === "number" ? apps[event.pointer] : undefined;
+      lines.push(said(`drop onto ${where(event.pointer)}${onto !== undefined && judgedTerminal(onto) ? ", which types what is dropped there" : ""}`));
+      continue;
+    }
     switch (event.type) {
       case "type":
         lines.push([{ text: `type into ${where(event.keyboard)}: “` }, { text: event.text ?? "", typed: true }, { text: "”" }]);
@@ -500,6 +530,23 @@ export interface GuardContext {
   readonly platform?: NodeJS.Platform;
   /** What an application is by identity (W3B-112); the broker's own classifier unless said. */
   readonly classify?: ClassifyByIdentity;
+  /** The batch drops (W5-10): its pointer reaches a terminal only where its keyboard does. */
+  readonly drops?: boolean;
+}
+
+/**
+ * The pointer of a batch that drops (W5-10): every terminal its keyboard does
+ * not reach left out. The plan saw what was under each drop; while the batch
+ * runs, an earlier event may raise a terminal there, and a point on the
+ * display, unlike one in a screenshot, carries no window the helper checks
+ * the drop against. A wildcard never reaches a terminal (the sensitive set),
+ * so only the names and executables a grant gives say one.
+ */
+function dropping(pointer: AppMatcher, keyboard: AppMatcher): AppMatcher {
+  const reached = (one: string, typed: readonly string[] | undefined): boolean => !terminalName(one) || (typed?.includes(one) ?? false);
+  const names = pointer.names?.filter((one) => reached(one, keyboard.names));
+  const executables = pointer.executables?.filter((one) => reached(`exe:${one}`, keyboard.executables?.map((typed) => `exe:${typed}`)));
+  return { ...pointer, ...(names === undefined ? {} : { names }), ...(executables === undefined ? {} : { executables }) };
 }
 
 /**
@@ -587,10 +634,12 @@ export function guardFor(ctx: GuardContext): DisplayGuardSet {
       ...(exceptNames.size + exceptExecutables.size === 0 ? {} : { except: { ...(exceptNames.size === 0 ? {} : { names: [...exceptNames] }), ...(exceptExecutables.size === 0 ? {} : { executables: [...exceptExecutables] }) } }),
     };
   };
+  const keyboard = matcher("input.keyboard");
+  const pointer = matcher("input.pointer");
   return {
     view: matcher("screen.view"),
-    pointer: matcher("input.pointer"),
-    keyboard: matcher("input.keyboard"),
+    pointer: ctx.drops === true && !person ? dropping(pointer, keyboard) : pointer,
+    keyboard,
     // `window.manage` (CA-D06): whose windows the `window` operation may change.
     windows: matcher("window.manage"),
     excluded: {

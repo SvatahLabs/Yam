@@ -261,6 +261,8 @@ export interface PlanContext extends Omit<ResolveContext, "guard"> {
   readonly under?: (point: DisplayPoint) => Promise<WindowInfo | undefined>;
   /** Where the pointer is now, in display units. */
   readonly pointer?: () => Promise<DisplayPoint>;
+  /** Where a button held from the last call went down (CA-K11): a release over another window drops there (W5-10). */
+  readonly pressedAt?: DisplayPoint;
 }
 
 /**
@@ -296,11 +298,27 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
     });
     return applications.length - 1;
   };
-  const at = async (point: DisplayPoint | undefined): Promise<number | null> => {
-    if (point !== undefined) return indexOf(ctx.frame === undefined ? await ctx.under?.(point) : windowAt(ctx.frame.windows, point));
-    const now = await ctx.pointer?.();
-    return now === undefined ? null : indexOf(await ctx.under?.(now));
+  /*
+   * Where the pointer will be: an event that names no point lands where the
+   * events before it in the batch left the pointer, as `lookUnder` finds it,
+   * and only before any of them, where it is now. Planned from where it is
+   * now, `down` here, `move` there, `up` was a release where the pointer had
+   * been, and a drop onto the window under the move went unseen (W5-10).
+   */
+  let cursor: DisplayPoint | undefined;
+  const windowUnder = async (point: DisplayPoint | undefined): Promise<WindowInfo | undefined> => {
+    const there = point ?? cursor ?? (await ctx.pointer?.());
+    if (there === undefined) return undefined;
+    return ctx.frame === undefined ? await ctx.under?.(there) : windowAt(ctx.frame.windows, there);
   };
+  /*
+   * The window a button went down on (W5-10): a release over another one —
+   * another application's, another window of the same one, or nothing Yam
+   * can name — drops what was dragged there. Held from the last call, the
+   * window under where it went down.
+   */
+  const windowKey = (window: WindowInfo | undefined): string => window?.id ?? "root";
+  let pressed: string | undefined = ctx.pressedAt === undefined ? undefined : windowKey(await windowUnder(ctx.pressedAt));
   let keyboard: number | null = indexOf(ctx.focused);
   const held: string[] = [];
   const planned: Array<InputPlan["events"][number]> = [];
@@ -314,21 +332,29 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
       case "down":
       case "up":
       case "scroll": {
-        const pointer = await at(driven.at);
+        const window = await windowUnder(driven.at);
+        const pointer = indexOf(window);
         const modifiers = "modifiers" in driven && driven.modifiers.length > 0;
+        const drop = driven.type === "up" && pressed !== undefined && pressed !== windowKey(window);
         // Where it lands on the display, for the mark on the display being driven (PA-19; W4-69).
-        planned.push({ ...base, pointer, ...(modifiers ? { keyboard } : {}), ...(driven.at === undefined ? {} : { at: driven.at }) });
+        planned.push({ ...base, pointer, ...(modifiers ? { keyboard } : {}), ...(driven.at === undefined ? {} : { at: driven.at }), ...(drop ? { drop: true as const } : {}) });
         // A click gives the window it lands on the keyboard, with a window manager; without one the keyboard follows the pointer.
         if (driven.type !== "move" && driven.type !== "scroll") keyboard = pointer;
+        if (driven.type === "down") pressed = windowKey(window);
+        else if (driven.type === "up") pressed = undefined;
+        if (driven.at !== undefined) cursor = driven.at;
         break;
       }
       case "drag": {
-        const from = await at(driven.from);
-        const to = await at(driven.to);
+        const start = await windowUnder(driven.from);
+        const end = await windowUnder(driven.to);
+        const from = indexOf(start);
+        const to = indexOf(end);
         planned.push({ ...base, pointer: from, ...(driven.modifiers.length > 0 ? { keyboard } : {}), at: driven.from });
-        // Both ends are checked (§12.1): the end as an event of its own, so the request names what it drops onto.
-        planned.push({ ...base, pointer: to, at: driven.to });
+        // Both ends are checked (§12.1): the end as an event of its own, so the request names what it drops onto, and whether it drops (W5-10).
+        planned.push({ ...base, pointer: to, at: driven.to, ...(windowKey(start) !== windowKey(end) ? { drop: true as const } : {}) });
         keyboard = to;
+        cursor = driven.to;
         break;
       }
       case "type":
