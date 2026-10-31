@@ -21,7 +21,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentSurface } from "@svatah/yam-surface";
-import { accessBroker, createAdapterFactory, generateToken, readPolicy, startBroker, type ProcessFacts, type ProcessTable, type RunningBroker } from "../src/index.js";
+import { accessBroker, createAdapterFactory, generateToken, launchPolicyRefusal, readPolicy, startBroker, type ProcessFacts, type ProcessTable, type RunningBroker } from "../src/index.js";
 
 function displaySurface(): AgentSurface {
   return {
@@ -147,5 +147,35 @@ describe("a pattern of names for an application-scoped permission (W4-27's rest;
       expect((await grant("window.manage", scope)).status, scope.join(",")).toBe(200);
     }
     expect(kept("window.manage")).toEqual([["TextEdit"], ["exe:/usr/bin/gedit"], ["*"], ["display::99"]]);
+  });
+});
+
+/*
+ * And as a launch flag (W5-30; design §4). `--grant clipboard.read=TextEdit`
+ * and `--allow-app 'Term*'` were taken as given: `parseGrantFlags` skipped only
+ * a flag that named no permission, so a configuration carried a grant that
+ * never matched or a pattern that allowed nothing, while the grant and request
+ * routes refused both (W4-100, W4-27). Each is refused when it is given: the
+ * MCP server does not start with it, and the broker refuses an introduction
+ * that carries it.
+ */
+describe("a launch flag whose scope can never be held as it reads (W5-30; design §4)", () => {
+  it("names the flag and why, for a clipboard or shortcut grant for one application and for a pattern", () => {
+    expect(launchPolicyRefusal({ grants: ["clipboard.read=TextEdit"] })).toMatch(/--grant clipboard\.read=TextEdit.*The clipboard is the computer's/);
+    expect(launchPolicyRefusal({ grants: ["input.system=Terminal"] })).toMatch(/--grant input\.system=Terminal.*shortcuts your operating system keeps/);
+    expect(launchPolicyRefusal({ grants: ["input.pointer=gedit,Term*"] })).toMatch(/--grant input\.pointer=gedit,Term\*.*"Term\*" is a pattern of names/);
+    expect(launchPolicyRefusal({ allowApps: ["Terminal", "Term*"] })).toMatch(/--allow-app Term\*.*"Term\*" is a pattern of names/);
+  });
+
+  it("takes every flag that can be held, as before", () => {
+    expect(launchPolicyRefusal({ grants: ["clipboard.read", "clipboard.write=*", "input.system=display:primary", "input.pointer=gedit,exe:/usr/bin/xterm", "screen.view=*"], allowApps: ["Terminal", "*"], allowPrograms: ["/usr/bin/xterm"] })).toBeUndefined();
+    expect(launchPolicyRefusal({})).toBeUndefined();
+  });
+
+  it("refuses an introduction that carries one, and keeps no agent", async () => {
+    const carrying = { ...agent(), hello: { ...agent().hello, launch: { grants: ["clipboard.read=TextEdit"] } } };
+    await expect(accessBroker(carrying, "GET", "/access/status")).rejects.toThrow(/--grant clipboard\.read=TextEdit/);
+    const patterned = { ...agent(), hello: { ...agent().hello, launch: { allowApps: ["Term*"] } } };
+    await expect(accessBroker(patterned, "GET", "/access/status")).rejects.toThrow(/--allow-app Term\*/);
   });
 });

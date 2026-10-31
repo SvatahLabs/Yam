@@ -614,6 +614,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   refused with it in force (W4-100). Yam now refuses it when it is given and
   says why.
 
+- **A launch flag that can never take effect stops the server from starting.**
+  A clipboard or system-shortcut grant named for one application
+  (`--grant clipboard.read=TextEdit`), or a pattern of application names
+  (`--allow-app 'Term*'`), was taken when the MCP server started. It then
+  never matched, and the agent was refused with it in force. The server now
+  says which flag and why, and exits with status 64, over stdio and over
+  HTTP. The broker refuses a server that brings such a flag (W5-30).
+
 - **The approval link reaches the person while the agent's call still
   waits.** A client that supports URL-mode elicitation was shown the link to
   approve a request only when the call answered, after the 25 seconds the

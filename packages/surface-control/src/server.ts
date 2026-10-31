@@ -77,7 +77,7 @@ import {
   type AccessPointContext,
   type BatchAudit,
 } from "./access-point.js";
-import { heldUntilConfirmed, namesPrincipal, normalizeScope, scopeNeverHolds, terminalName, wildcardEntry } from "./decide.js";
+import { heldUntilConfirmed, launchPolicyRefusal, namesPrincipal, normalizeScope, scopeNeverHolds, terminalName, wildcardEntry } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
 import { confirmedConfigurations, forgetKnown, forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
 import { allowRefusedFor, asRead, codeSigner, executableLabel, realPathOf } from "./known-programs.js";
@@ -1992,6 +1992,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         }
         if (typeof declared.pid !== "number" || typeof declared.transport !== "string") {
           send(400, { error: "invalid-hello", message: "An introduction names the process and the transport." });
+          return;
+        }
+        // A launch flag that could never be held as it reads is refused where it is given, as the grant routes refuse its scope (W5-30).
+        const unholdable = declared.launch === undefined || declared.launch === null || typeof declared.launch !== "object" ? undefined : launchPolicyRefusal(declared.launch);
+        if (unholdable !== undefined) {
+          send(400, { error: "invalid-hello", message: unholdable });
           return;
         }
         const answer = await principals.hello(declared, socket);

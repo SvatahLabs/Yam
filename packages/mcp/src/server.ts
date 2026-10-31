@@ -68,6 +68,7 @@ import {
   helloBroker,
   AGENT_KEY_VARIABLE,
   isStopped,
+  launchPolicyRefusal,
   processStart,
   readStop,
   registerHelper,
@@ -1966,6 +1967,12 @@ export async function mcpCommand(args: ParsedArgs, io: CommandIo): Promise<ExitC
   const profiles = profilesFrom(stringOption(args, "profile"), root !== undefined);
   if ("unknown" in profiles) {
     io.err(`"${profiles.unknown}" is not a tool profile; use surface, computer or automation, comma-separated.`);
+    return EXIT.usage;
+  }
+  // A launch flag that could never be held as it reads is said, and nothing starts (W5-30).
+  const unholdable = launchPolicyRefusal(policyFrom(args));
+  if (unholdable !== undefined) {
+    io.err(unholdable);
     return EXIT.usage;
   }
   const key = process.env[AGENT_KEY_VARIABLE];

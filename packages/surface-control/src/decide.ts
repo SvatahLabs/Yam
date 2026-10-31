@@ -877,6 +877,35 @@ export function parseGrantFlags(flags: readonly string[]): Array<{ permission: P
 }
 
 /**
+ * Why a launch policy's flags could never be held as they read (W5-30; design
+ * §4), naming the first such flag, or `undefined` when every one can: a
+ * `--grant` whose scope `scopeNeverHolds` refuses — the clipboard or the
+ * system's shortcuts for one application (W4-100), a pattern of application
+ * names (W4-27) — and an `--allow-app` that is a pattern. They were taken as
+ * given: the grant never matched, or the pattern allowed nothing, while the
+ * grant and request routes refused the same scope. Refused where they are
+ * given: the MCP server does not start, and the broker refuses the
+ * introduction that carries them.
+ */
+export function launchPolicyRefusal(policy: LaunchPolicy): string | undefined {
+  // As a client declares them: only lists of words are flags.
+  const words = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : []);
+  for (const flag of words(policy.grants)) {
+    for (const one of parseGrantFlags([flag])) {
+      for (const entry of one.scope) {
+        const why = scopeNeverHolds(one.permission, entry);
+        if (why !== undefined) return `--grant ${flag.trim()} can never be held as it reads. ${why}`;
+      }
+    }
+  }
+  for (const app of words(policy.allowApps)) {
+    const why = scopeNeverHolds("app.drive", app);
+    if (why !== undefined) return `--allow-app ${app.trim()} can never be held as it reads. ${why}`;
+  }
+  return undefined;
+}
+
+/**
  * What a configuration's launch grants are held to until a person confirms it
  * (design §5.3, PA-06; D10, the owner's answer of 2026-10-12): computer
  * control, a program started, an application driven. Each such grant is

@@ -48,7 +48,7 @@
  */
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { createHash, randomUUID, randomBytes, timingSafeEqual } from "node:crypto";
-import { AGENT_KEY_HEADER, removeClient, writeClient } from "@svatah/yam-surface-control";
+import { AGENT_KEY_HEADER, launchPolicyRefusal, removeClient, writeClient } from "@svatah/yam-surface-control";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { EventStore } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { LATEST_PROTOCOL_VERSION, type JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
@@ -426,6 +426,12 @@ export async function httpMcpCommand(args: ParsedArgs, io: CommandIo): Promise<E
   const asked = profilesFrom(stringOption(args, "profile"), root !== undefined);
   if ("unknown" in asked) {
     io.err(`"${asked.unknown}" is not a tool profile; use surface, computer or automation, comma-separated.`);
+    return EXIT.usage;
+  }
+  // A launch flag that could never be held as it reads is said, and nothing starts (W5-30).
+  const unholdable = launchPolicyRefusal(policyFrom(args));
+  if (unholdable !== undefined) {
+    io.err(unholdable);
     return EXIT.usage;
   }
   const running = await startHttpMcp({

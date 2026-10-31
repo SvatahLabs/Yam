@@ -206,6 +206,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `KnownSubject` | interface | `export interface KnownSubject` | Who a connection is, as a known program would name it. |
 | `launchGrants` | function | `export function launchGrants(principal: string, policy: LaunchPolicy, root: string \| undefined, now: string): Grant[]` | The grants a server's flags make for the agent it introduces. |
 | `LaunchPolicy` | interface | `export interface LaunchPolicy` | What a person lets an agent start and open (SF-15): the MCP server's flags, which the server forwards to the broker when it introduces its agent. |
+| `launchPolicyRefusal` | function | `export function launchPolicyRefusal(policy: LaunchPolicy): string \| undefined` | Why a launch policy's flags could never be held as they read (W5-30; design §4), naming the first such flag, or `undefined` when every one can: a `--grant` whose scope `scopeNeverHolds` refuses — the clipboard or the system's shortcuts for one application (W4-100), a pattern of application names (W4-27) — and an `--allow-app` that is a pattern. |
 | `launchRefusal` | function | `export function launchRefusal(` | Why an agent may not open this session, or `undefined` when it may. |
 | `Lease` | interface | `export interface Lease` |  |
 | `linuxProcessTable` | variable | `linuxProcessTable: ProcessTable ` |  |
