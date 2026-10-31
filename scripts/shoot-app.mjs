@@ -14,7 +14,7 @@
  *     the window's box. Needs macOS and the Screen Recording grant; when the
  *     grant is missing the script says so with the `yam surface doctor` line
  *     and takes the other two, rather than fabricating one (the phase's
- *     environment rule).
+ *     environment rule). Taken only in a macOS virtual machine (W4-145).
  *
  * The application is the packaged one and it is opened on a copy of the fixtures
  * project through `YAM_APP_PROJECT` — the same way the desktop gate opens it
@@ -28,6 +28,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { startSampleApp } from "sample-web";
 import { endBrokerIn, throwawayProfile } from "./lib/app-profile.mjs";
+import { inGuest } from "./lib/guest.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
@@ -197,8 +198,12 @@ try {
    * row and screenshotted the wrong screen.
    */
   const goTo = async (screen) => {
-    /* `session-record` and `session-request` are Session, not rail rows. */
-    const target = screen === "session-record" || screen === "session-request" ? "session" : screen;
+    /*
+     * `session-request` is Session, not a rail row. `session-record` starts at
+     * Flows: Record is Flows' button now, and it records in Do (224d3c00,
+     * 2026-10-18; W4-145).
+     */
+    const target = screen === "session-request" ? "session" : screen === "session-record" ? "flows" : screen;
     const rail = page.locator(`#rail-${target}`);
     if ((await rail.count()) > 0) {
       await rail.click();
@@ -247,10 +252,13 @@ try {
     /*
      * Record is a *mode* of Session, not a screen (Draft 2.27). This asked the
      * palette for `go-record`, which has not existed since the merge, and the
-     * script waited thirty seconds and died.
+     * script waited thirty seconds and died. Then it clicked Session's Record
+     * tab, which 224d3c00 removed when Record became Flows' button, and a
+     * swallowed miss drew plain Session under Record's name (W4-145). It
+     * clicks the button a person clicks, and a miss stops the run.
      */
     ["session-record", async () => {
-      await page.locator("#session-mode-record").click().catch(() => undefined);
+      await page.locator("#action-record-start").click({ timeout: 30_000 });
       await sleep(400);
     }],
     ["heal", async () => undefined],
@@ -313,9 +321,23 @@ try {
 
   /* ── and the same window through the AX adapter (T9.5) ─────────────────── */
 
+  /*
+   * Only in a guest (W4-145): `screencapture` takes a box of the whole screen,
+   * whatever is drawn there, and retaken on the owner's Mac it captured the
+   * owner's own window.
+   */
+  const sysctl = (name) => {
+    const read = spawnSync("/usr/sbin/sysctl", ["-n", name], { encoding: "utf8" });
+    return read.status === 0 ? read.stdout : undefined;
+  };
   if (process.platform !== "darwin") {
     process.stderr.write(
       "The AX screenshot needs macOS; the two renderer screenshots above are what this host can take.\n",
+    );
+  } else if (!inGuest(process.platform, sysctl)) {
+    process.stderr.write(
+      "The AX screenshot is taken only in a macOS virtual machine: it captures a box of the whole screen, " +
+        "whatever is drawn there. Run this in the guest for app-flows-ax.png.\n",
     );
   } else {
     const doctor = spawnSync(process.execPath, [CLI, "surface", "doctor", "--adapter", "ax"], {
