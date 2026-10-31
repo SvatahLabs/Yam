@@ -14,7 +14,7 @@
  * terminal" fails.
  */
 import { describe, expect, it } from "vitest";
-import { covers, isExcluded, matches, type GuardSet } from "../src/scope.js";
+import { covers, isExcluded, matches, namesOf, type GuardSet } from "../src/scope.js";
 import type { ProcessIdentity, WindowInfo } from "../src/types.js";
 
 const YAM = "0123456789abcdef0123456789abcdef";
@@ -76,5 +76,20 @@ describe("the sensitive set and a grant's deny (design §10.2)", () => {
   it("never drives what the rule names by file name: an authentication prompt", () => {
     const prompt: ProcessIdentity = { pid: 50, executable: "/usr/libexec/polkit-gnome-authentication-agent-1", name: "polkit-gnome-au" };
     expect(isExcluded(prompt, { names: ["polkit-gnome-authentication-agent-1"] })).toBe(true);
+  });
+});
+
+describe("a Windows executable's file name (W5-40)", () => {
+  it("is what follows its last backslash, so a scope or an exclusion by file name reaches it", () => {
+    const consent: ProcessIdentity = { pid: 60, executable: "C:\\Windows\\System32\\consent.exe", start: "133000000000000000" };
+    expect(namesOf(consent)).toEqual(["consent.exe"]);
+    expect(isExcluded(consent, { names: ["consent.exe"] })).toBe(true);
+    const editor: ProcessIdentity = { pid: 61, executable: "C:\\Program Files\\Editor\\Editor.exe" };
+    expect(matches(editor, { names: ["editor.exe"] })).toBe(true);
+    expect(namesOf({ pid: 62, executable: "\\\\?\\C:\\Tools\\tool.exe" })).toEqual(["tool.exe"]);
+  });
+
+  it("leaves a backslash in a POSIX file name alone: only a path shaped like Windows' is split on it", () => {
+    expect(namesOf({ pid: 63, executable: "/opt/odd\\name" })).toEqual(["odd\\name"]);
   });
 });
