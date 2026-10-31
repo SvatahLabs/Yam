@@ -115,6 +115,7 @@ namespace YamScreen {
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT box);
     [DllImport("user32.dll")] public static extern int GetWindowLongW(IntPtr hwnd, int index);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr hwnd, StringBuilder text, int max);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr hwnd, StringBuilder name, int max);
     [DllImport("user32.dll")] public static extern bool GetLayeredWindowAttributes(IntPtr hwnd, out uint key, out byte alpha, out uint flags);
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hwnd, int how);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
@@ -569,6 +570,25 @@ namespace YamScreen {
       return r;
     }
 
+    // A UWP application's window is a frame ApplicationFrameHost draws, the application's own CoreWindow inside it (W5-43).
+    // The frame is named by that one window's process: by the host's, a grant of Calculator never reached Calculator's
+    // window, and a grant of the host would reach every UWP application at once. No CoreWindow inside (a suspended
+    // application's frame), two processes' in one frame, or a host that is not the one Windows ships: the frame's own.
+    static uint Framed(IntPtr hwnd, uint pid, Snapshot snap) {
+      string executable = Str(Get(Owner(pid, snap), "executable"));
+      if (executable == null || !string.Equals(executable, Path.Combine(Environment.SystemDirectory, "ApplicationFrameHost.exe"), StringComparison.OrdinalIgnoreCase)) return pid;
+      var pids = new HashSet<uint>();
+      Native.EnumChildWindows(hwnd, delegate (IntPtr child, IntPtr data) {
+        var name = new StringBuilder(64);
+        uint childPid;
+        if (Native.GetClassNameW(child, name, 64) > 0 && name.ToString() == "Windows.UI.Core.CoreWindow" && Native.GetWindowThreadProcessId(child, out childPid) != 0 && childPid != pid) pids.Add(childPid);
+        return pids.Count < 2;
+      }, IntPtr.Zero);
+      if (pids.Count != 1) return pid;
+      foreach (uint one in pids) return one;
+      return pid;
+    }
+
     static Dictionary<string, object> Row(IntPtr hwnd, Snapshot snap, bool titles) {
       if (hwnd == IntPtr.Zero) return null;
       int cloaked;
@@ -584,7 +604,7 @@ namespace YamScreen {
       var row = D("id", Id(hwnd), "bounds", Box(Drawn(hwnd)), "overrideRedirect", false, "opaque", opaque, "visible", visible);
       uint pid; Native.GetWindowThreadProcessId(hwnd, out pid);
       // A window whose cloaked state cannot be read is never revealed: it is listed with no owner, showing, so it masks what is under it.
-      var owner = cloakRead ? Owner(pid, snap) : null;
+      var owner = cloakRead ? Owner(Framed(hwnd, pid, snap), snap) : null;
       if (owner != null) row["owner"] = owner;
       if ((ex & WS_EX_LAYERED) != 0 && (ex & WS_EX_TRANSPARENT) != 0) row["inputShape"] = new object[0];
       IntPtr ownerWindow = Native.GetWindow(hwnd, GW_OWNER);

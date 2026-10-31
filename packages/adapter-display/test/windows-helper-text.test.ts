@@ -133,13 +133,29 @@ describe("what §13.4 says the helper does", () => {
     expect(CS).toMatch(/const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;/);
     const row = body("static Dictionary<string, object> Row(");
     expect(row).toMatch(/bool visible = Native\.IsWindowVisible\(hwnd\) && !Native\.IsIconic\(hwnd\) && \(!cloakRead \|\| cloaked == 0\);/);
-    expect(row).toMatch(/var owner = cloakRead \? Owner\(pid, snap\) : null;/);
+    expect(row).toMatch(/var owner = cloakRead \? Owner\(Framed\(hwnd, pid, snap\), snap\) : null;/);
     const table = body("static List<object> Table(");
     expect(table).toMatch(/Native\.EnumWindows\(/);
     expect(table).toMatch(/GetTopWindow\(IntPtr\.Zero\)/);
     expect(table).toMatch(/GW_HWNDNEXT/);
     // Bottom first, as every driver's table is.
     expect(table).toMatch(/rows\.Reverse\(\);/);
+  });
+
+  it("names a UWP application's frame by the one CoreWindow inside it, never by ApplicationFrameHost (W5-43)", () => {
+    // Calculator's, Settings' and every UWP application's top-level window is a frame ApplicationFrameHost.exe draws; the application is the CoreWindow inside it.
+    expect(CS).toMatch(/static extern int GetClassNameW\(IntPtr hwnd, StringBuilder name, int max\);/);
+    expect(CS).toMatch(/"Windows\.UI\.Core\.CoreWindow"/);
+    // Only the frame host Windows ships: a program named ApplicationFrameHost.exe elsewhere names its own frames.
+    expect(CS).toMatch(/Path\.Combine\(Environment\.SystemDirectory, "ApplicationFrameHost\.exe"\)/);
+    const framed = body("static uint Framed(");
+    expect(framed).toMatch(/StringComparison\.OrdinalIgnoreCase/);
+    expect(framed).toMatch(/Native\.EnumChildWindows\(hwnd,/);
+    expect(framed).toMatch(/childPid != pid/);
+    // No CoreWindow (a suspended application's frame), or two processes' in one frame: the frame stays the host's, which no grant of the application's covers.
+    expect(framed).toMatch(/if \(pids\.Count != 1\) return pid;/);
+    const row = body("static Dictionary<string, object> Row(");
+    expect(row).toMatch(/var owner = cloakRead \? Owner\(Framed\(hwnd, pid, snap\), snap\) : null;/);
   });
 
   it("captures by BitBlt with CAPTUREBLT into a top-down 32-bit DIB, and only a table that did not move while it looked", () => {

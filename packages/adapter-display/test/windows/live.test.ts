@@ -11,6 +11,7 @@
  *   pnpm --filter @svatah/yam-adapter-display exec vitest run test/windows/live.test.ts
  */
 import { describe, expect, it } from "vitest";
+import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -84,6 +85,28 @@ describe.skipIf(!LIVE)("the Windows helper on Windows (YAM_WINDOWS_LIVE=1; CA-D0
         expect(await driver.pointer()).toEqual(at);
       }
     } finally {
+      await driver.close();
+      rmSync(state, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("names Calculator's window by Calculator, not by the frame host that draws its frame (W5-43)", async () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-windows-live-"));
+    const driver = new WindowsDriver({ stateDir: state });
+    const isCalculator = (path: string | undefined): boolean => /\\CalculatorApp\.exe$/i.test(path ?? "");
+    let calculator: number | undefined;
+    try {
+      spawn(join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "calc.exe"), { detached: true, stdio: "ignore" }).unref();
+      for (let tries = 0; tries < 40 && calculator === undefined; tries += 1) {
+        await new Promise((done) => setTimeout(done, 250));
+        calculator = (await driver.windows()).find((one) => one.visible && isCalculator(one.owner?.executable))?.owner?.pid;
+      }
+      expect(calculator, "a showing window owned by CalculatorApp.exe").toBeDefined();
+      // No showing frame is the host's with Calculator inside it.
+      const hosts = (await driver.windows()).filter((one) => one.visible && /\\ApplicationFrameHost\.exe$/i.test(one.owner?.executable ?? ""));
+      for (const one of hosts) expect(one.embedded?.some((inside) => isCalculator(inside.owner?.executable)) ?? false, one.id).toBe(false);
+    } finally {
+      if (calculator !== undefined) process.kill(calculator);
       await driver.close();
       rmSync(state, { recursive: true, force: true });
     }
