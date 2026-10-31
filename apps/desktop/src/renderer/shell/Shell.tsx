@@ -73,6 +73,7 @@ import { acceleratorFor, keysFor as appKeysFor } from "./keys.js";
 import { SessionInspector, SessionScreen } from "./Session.js";
 import { AccessChecking, AccessCheckingInspector, AccessChip, AccessInspector, AccessScreen, AccessUncheckedBar, RequestPanel, isRequestKey } from "./Access.js";
 import { ACCESS_CHECKING, refusal, useAccess } from "./access-state.js";
+import { longWaitHere, useLongWait } from "./long-wait.js";
 import type { ServiceClient } from "../client.js";
 import { a11yVariant } from "../a11y-variant.js";
 import { bridge } from "../bridge.js";
@@ -202,6 +203,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
       : shown;
   }, [chosen, held, showing]);
   const [state, setState] = useState<ScreenStateBase | undefined>(undefined);
+  /* A first load that waits past the bound says why (W4-133): a keychain or keyring prompt may hold every request. */
+  const waitedLong = useLongWait(state === undefined);
   const [tab, setTab] = useState<"editor" | "plan" | "history">("editor");
   const [paletteOpen, setPaletteOpen] = useState(false);
   /* Whether a request's notification reaches the person, as the main process last heard from the system (W2-36). */
@@ -1172,7 +1175,9 @@ export function Shell(props: ShellProps): React.JSX.Element {
         */}
       <main className="sv-workspace" id="workspace" aria-label="Workspace">
         {state === undefined ? (
-          <p className="sv-empty">Loading…</p>
+          <p className="sv-empty" id="workspace-loading" role="status">
+            {waitedLong ? longWaitHere().sentence : "Loading…"}
+          </p>
         ) : state.error !== undefined ? (
           <>
             {/*
@@ -1193,7 +1198,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
 
       {/* ── inspector ─────────────────────────────────────────────────────── */}
       <aside className="sv-inspector" id="inspector" aria-label="Inspector">
-        {state === undefined ? <p className="sv-empty">Loading…</p> : inspectorBody()}
+        {state === undefined ? <p className="sv-empty">{waitedLong ? longWaitHere().short : "Loading…"}</p> : inspectorBody()}
       </aside>
 
       {/* ── status bar ────────────────────────────────────────────────────── */}

@@ -50,6 +50,7 @@ import {
 } from "@svatah/yam-screens";
 import { Breakable, EmptyInspector, Toolbar, rowId } from "./parts.js";
 import type { ScreenProps } from "./Secondary.js";
+import { longWaitHere, useLongWait } from "./long-wait.js";
 
 /** How long a new request ignores clicks (design §16.2, T5). */
 export const CLICK_GUARD_MS = 750;
@@ -894,7 +895,14 @@ export function AccessChip(props: {
   readonly onOpen: () => void;
   readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
 }): React.JSX.Element {
-  const chip = chipOf(props.state);
+  /*
+   * Unanswered past the bound, the chip says what holds it (W4-133): a keychain
+   * or keyring prompt the window's requests wait behind, the whole a hover away.
+   */
+  const waitedLong = useLongWait(props.state === undefined);
+  const waiting = waitedLong ? longWaitHere() : undefined;
+  const checked = chipOf(props.state);
+  const chip = waiting === undefined ? checked : { ...checked, words: waiting.short };
   /* "Controlling" for ten seconds after input (CA-K05): drawn again when that ends, with nothing else arriving. */
   const [, redraw] = useState(0);
   useEffect(() => {
@@ -924,7 +932,7 @@ export function AccessChip(props: {
   };
   return (
     <span className={CHIP_CLASS[chip.kind]} id="access-chip" role="status" aria-label={`Access: ${chip.words}`} data-chip={chip.kind} ref={chipRef}>
-      <button type="button" className="sv-access-chip-open" id="access-chip-open" aria-label={`Open Access: ${chip.words}`} title={chip.words} onClick={props.onOpen}>
+      <button type="button" className="sv-access-chip-open" id="access-chip-open" aria-label={`Open Access: ${chip.words}`} title={waiting?.sentence ?? chip.words} onClick={props.onOpen}>
         <span className={`sv-dot sv-tone-${DOT[chip.kind]}`} aria-hidden="true" />
         <span className="sv-access-chip-words" ref={wordsRef}>
           {shown}
@@ -968,11 +976,13 @@ export function AccessChecking(props: {
   readonly actions: readonly Action[];
   readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
 }): React.JSX.Element {
+  // Checking past the bound says what may hold it (W4-133).
+  const waitedLong = useLongWait(true);
   return (
     <>
       <Toolbar state={props.state} actions={props.actions.filter((one) => one.id === "access.stop")} danger="access.stop" onAction={props.onAction} />
       <p className="sv-empty" id="access-checking" role="status">
-        {props.state.status} Stopping every agent works without that check.
+        {props.state.status} Stopping every agent works without that check.{waitedLong ? ` ${longWaitHere().sentence}` : ""}
       </p>
     </>
   );

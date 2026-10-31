@@ -504,6 +504,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- **A window that waits for the keychain says so.** The app keeps Chromium's
+  cookie encryption, so its window's requests wait for the app's "Safe
+  Storage" key; with a build signed otherwise, macOS asks for it, and Access
+  said "Checking access…" and Session "Loading…" for as long as the prompt
+  was up, with no word why. Past eight seconds the chip says "Waiting for
+  the keychain…" ("the keyring" on Linux), and Access, Session and the
+  inspector say a prompt may be holding the window and to answer it (W4-133).
+
 - **A program Yam cannot attribute is "An unnamed program", everywhere it is
   drawn.** Its label was "Unattributed command line · pid 4164", the
   principal kind's internal name, and the mark, the chip, Access and `yam

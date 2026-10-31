@@ -1,0 +1,30 @@
+/**
+ * What a window says once its first load has waited past the bound (W4-133),
+ * for each system's keeper of the app's key, in a person's words.
+ */
+import { describe, expect, it } from "vitest";
+import { wordsFindings } from "@svatah/yam-screens";
+import { LONG_WAIT_MS, longWaitWords } from "../src/renderer/shell/long-wait.js";
+
+const findings = (said: string): string[] => wordsFindings(said).map((found) => `${found.rule} "${found.match}"`);
+
+describe("a long wait, said (W4-133)", () => {
+  it("names the keychain's prompt on macOS, the keyring's on Linux, and neither elsewhere, and says what to do", () => {
+    const mac = longWaitWords("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Yam/0.2.0 Chrome/138 Electron/37 Safari/537.36");
+    const linux = longWaitWords("Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Yam/0.2.0 Chrome/138 Electron/37 Safari/537.36");
+    const windows = longWaitWords("Mozilla/5.0 (Windows NT 10.0; ARM64) AppleWebKit/537.36 (KHTML, like Gecko) Yam/0.2.0 Chrome/138 Electron/37 Safari/537.36");
+    expect(mac.sentence).toMatch(/keychain.*"Safe Storage".*answer it/);
+    expect(linux.sentence).toMatch(/keyring.*answer it/);
+    expect(windows.sentence).not.toMatch(/keychain|keyring/);
+    for (const one of [mac, linux, windows]) {
+      expect(findings(one.short)).toEqual([]);
+      expect(findings(one.sentence)).toEqual([]);
+      expect(one.short.length).toBeLessThanOrEqual("Checking access…".length + 10);
+    }
+  });
+
+  it("waits long enough for a slow service's start, and not so long a person gives up", () => {
+    expect(LONG_WAIT_MS).toBeGreaterThanOrEqual(5_000);
+    expect(LONG_WAIT_MS).toBeLessThanOrEqual(15_000);
+  });
+});
