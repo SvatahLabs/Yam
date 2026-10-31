@@ -139,6 +139,9 @@ Still the owner's, asked only when they come up: the Linux guest's sitting (its 
 | `cdd21f81` | W5-44: a point on Windows names the element there, as UI Automation names it |
 | `6675217a` | CA-D03: a screenshot of an application on Windows shows that application alone |
 | `4c7e43b5` | W5-45: a renamed copy of a terminal on Windows is in the sensitive set by what its own file says it is (c6, on `computer-control-wave-5`) |
+| `803614eb` | W5-120: On Windows a full path names one program in any case, for the guard as for the decision point (c7) |
+| `3b445c3d` | W5-121: A denial by exe: holds by its real path, and the identity index's executables are real paths as the system spells them (c7) |
+| `db6c9543` | W5-122: On Windows a program started by its short name is known by its long one (c7) |
 
 **Done items.**
 
@@ -182,6 +185,12 @@ Still the owner's, asked only when they come up: the Linux guest's sitting (its 
   - **Trust.** Anyone can write a version resource. Identity only adds to the set, so a forged one makes its own program need a grant that names it, and takes nothing from any other.
   - **Why the broker reads it, not the helper.** One reader serves the decision point and the guard set, and the decision never waits on a child (PA-08), as with macOS's `Info.plist`.
   - Design §10.2's Windows paragraph and §17's T4 row, the spike (one NOT RUN measurement, and what the documentation settles) and the CHANGELOG say so.
+- **How a program's path is compared** (c7; design §4, §10.2, §12.4).
+  - **W5-120** (`803614eb`). A Windows full path names one program in any case and spelling. The contract's `executableKey` takes `/` to `\`, takes off `\\?\` and `\\.\` (and `UNC\`), folds runs of `\`, and upper-cases. scope.ts, the decision point's `exe:` and the keyboard's drop compare by it. The helper's C# compares `executables` by the same key with `OrdinalIgnoreCase`, and `names` without case. A path that does not look like a Windows path is compared exactly, as before, so Linux is unchanged. Fingerprints stay exact.
+  - **W5-121** (`3b445c3d`). On macOS the helper names a window's owner by `proc_pidpath`, the disk's spelling (`macos-helper.ts:151`); `ps` and a person's `exe:` give the path as typed or launched. A denial or an ask by `exe:` now also holds by the path's real path (`realpathSync.native`): the decision point compares both, and guardFor's except list carries both. An allowance compares only the path as written, so a link an agent can make never widens a grant. The identity index keys by real path. An `exe:` that is not a full path is refused when it is given.
+  - **W5-122** (`db6c9543`). `QueryFullProcessImageName` can give a short name (`POWERS~1.EXE`). The helper asks `GetLongPathName` for a path with a `~` that is not a share's, before it names the owner.
+  - **Checked, no defect** (at `dc44cd3d`): known-programs' paths are `realpathSync.native` on both sides (`known-programs.ts:49-51`, `:142`, `server.ts:1165`); classify's `byPath` is Linux-only (`classify.ts:849`, `:870`), and Windows and macOS go by fingerprint and identity; yam-app's patterns use `/i` (`yam-app.ts:25-43`); `yam-executables.json` holds fingerprints only (`display-access.ts:151-155`); names are lower-cased on both sides (contract `access.ts`, `scope.ts:38`, the helper's `NamesOf`). X11's helper compares exactly, as Linux does.
+  - **Left as documented, not refused.** A short name in an allowance's `exe:` (`C:\PROGRA~1\…`) never matches: telling one from a long name needs the file system. A denial by short name holds: the broker adds its real path (W5-121), in long names on Windows, and the helper names the owner in long names (W5-122).
 - **A person's terminal on Windows** (design §3.3), in `windows-console.ts`, read by a C# console reader.
   - **Refused**:
     - a process in session 0, or in a session other than Yam's;
@@ -204,6 +213,7 @@ Still the owner's, asked only when they come up: the Linux guest's sitting (its 
   - contract: 28 passed (`R/c4/w5-41-suites.log`).
 - tsc and ESLint are clean on the changed files. `docs:check` is current (79 pages) after `docs:build`.
 - W5-45 (c6): `test/classify-windows.test.ts` writes minimal Windows executables (PE32+ and PE32, one `.rsrc` section) in a temporary directory. 10 of its 11 tests failed at `5ec2e1fd` (`R/c6/w5-45-failing-first.log`, load 5.7). After the fix, surface-control is 68 files, 810 passed (`R/c6/w5-45-surface-control-tests.log`, load 5.1). tsc, ESLint and docs:check are clean. No pwsh was installed or run.
+- W5-120 to W5-122 (c7; `R/c7/`). W5-120: 8 of its 10 new tests failed at `dc44cd3d` (`w5-120-failing-first.log`, load 4.2); the 2 that passed say a path beginning with `/` is unchanged. W5-121: 4 of 5 failed at `803614eb` (`w5-121-failing-first.log`, load 4.2). W5-122: the helper text test failed at `3b445c3d` (`w5-122-failing-first.log`, load 8.2). After each: adapter-display 40 files, 755 passed (756 with W5-122's), 246 skipped; surface-control 70 files, 819 passed; contract 28 passed (`w5-12*-*-tests.log`, load 3.8 to 8.8). tsc, ESLint on the changed files, and docs:check after docs:build are clean. No pwsh was installed or run.
 
 **Deviations and known gaps.**
 - **The window table is unmeasured on a real desktop.** That covers cloaking, extended frames, Z order and UWP frames. App screenshots, display screenshots and the guard all rest on it, and p4 measures it first.
@@ -215,7 +225,7 @@ Still the owner's, asked only when they come up: the Linux guest's sitting (its 
 - **The CHANGELOG has no entry for the Windows driver itself.** Its Unreleased line ("macOS and Windows still say Yam cannot control the whole screen there yet") predates both drivers. Left for after p4 validates, as the coordinator's call.
 - **The owner's folder** was not touched. No broker or application was started on this Mac.
 
-**Findings.** W5-40 to W5-46, in the Findings table below.
+**Findings.** W5-40 to W5-46 and W5-120 to W5-122, in the Findings table below.
 
 **Live cases for p4** (in the Windows guest only, display at 150 %, signed in at the console; `YAM_WINDOWS_LIVE=1` in the guest only; each broker with its own `YAM_BROKER_STATE_DIR` and `YAM_TEST_REGISTRY=1`).
 1. The driver against Windows, including Calculator's frame (W5-43) and its element (W5-44): `$env:YAM_WINDOWS_LIVE = '1'; pnpm --filter @svatah/yam-adapter-display exec vitest run test/windows/live.test.ts`. Expect every case to pass and Calculator to be closed afterwards.
@@ -239,6 +249,19 @@ Still the owner's, asked only when they come up: the Linux guest's sitting (its 
    - Start both. With its own state dir as above, `yam access grant screen.view '*' --agent unattributed --until 30m` and the same for `input.pointer`, then `yam surface connect --display primary --adapter display --json` and a click on each copy's window.
    - Expect each click asked for, never allowed by `*`, with each copy named by its own name as a terminal ("notcmd runs commands as you"). Expect the guard set to name each copy's path within ten seconds of its start.
    - Delete both copies afterwards.
+6. A full path in other case, or other spelling (W5-120). With its own state dir as above:
+   - `yam access grant screen.view '*' --agent unattributed --until 30m` and the same for `input.pointer`. A denial by `exe:` has no command; it is the person's file. Add to the `grants` of `$env:YAM_BROKER_STATE_DIR\access\policy.json` (read on every decision; Windows skips the owner-only check) one grant: `{"id":"g_w5120","principal":"unattributed","permission":"input.pointer","scope":["exe:c:\\windows\\system32\\NOTEPAD.EXE"],"effect":"deny","lifetime":{"kind":"always"},"attendance":"attended","origin":"policy","createdBy":"p4","createdAt":"<now>"}`. Open Notepad. A click on it is refused. Repeat with the scope `exe:\\?\C:\Windows\System32\notepad.exe`, then `exe:C:/Windows/System32/notepad.exe`, each alone: refused each time; with the denial removed, the click is allowed by `*`.
+   - In a fresh state dir, with no `*` and no denial: `yam access grant screen.view 'exe:C:\WINDOWS\SYSTEM32\NOTEPAD.EXE' --agent unattributed --until 30m` and the same for `input.pointer`. A click on Notepad is allowed.
+   - `yam access grant input.pointer 'exe:notepad.exe' --agent unattributed --until 30m` is refused when given (INVALID_ARGUMENT, naming a full path), and nothing is granted.
+   - Record the helper's owner path for Notepad and `(Get-CimInstance Win32_Process -Filter "Name='notepad.exe'").ExecutablePath`.
+7. A program started by its short name (W5-122).
+   - Start `& ((New-Object -ComObject Scripting.FileSystemObject).GetFile("$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe").ShortPath)` and `c:\windows\system32\CMD.EXE`.
+   - Record for each the helper's owner path, `Win32_Process`'s `ExecutablePath` and `Get-Process`'s `Path`.
+   - With `*` for `screen.view` and `input.pointer`, a click on each is asked for as a terminal, never allowed by `*`; the guard set names each by its long path.
+   - Record `fsutil 8dot3name query C:`. A denial, in `policy.json` as in case 6, of an installed program under `Program Files` written by its short path (`(New-Object -ComObject Scripting.FileSystemObject).GetFile(<path>).ShortPath`, such as Edge's `C:\PROGRA~2\…\msedge.exe`) holds: a click on it is refused.
+   - Fill the spike's row "How Windows spells a window's program".
+8. A renamed copy, started in other case (W5-120 with W5-45): case 5's `notcmd.exe`, started as `$env:USERPROFILE\DOWNLOADS\NOTCMD.EXE`, is in the guard set and asked for as a terminal.
+9. On macOS (p2, not p4): with `*` for `screen.view` and `input.pointer`, and the same denial in the state dir's `policy.json` (0600 in a 0700 directory) scoped `exe:/applications/textedit.app/contents/macos/textedit`: a click on TextEdit is refused (W5-121).
 
 ## Carried findings (W1B, W2U, W3A, W3B)
 
@@ -283,6 +306,9 @@ CA-V01, CA-V02, CA-V03 and CA-V05 with the owner's UAT, over Linux, macOS and Wi
 | W5-46 | low | §3.3, a person's terminal on Windows | the console check took no descendants, so a shell that had started yam on its console was refused (fails safe, blocks the person) | c4 | fixed, `749f4eac` |
 | W5-110 | med | design §13.3 / W4-104 (one holder on every row and in every fix) | `yam surface doctor --adapter ax --json` named the command's own holder (node) on Accessibility and Screen Recording, while `yam access os` named the screen helper's (osascript): the doctor measured no screen row and so had no helper's holder to take. The gate at `6412ac9c` failed cli's access-os.test.ts 3 of 3; first bad `573870b2` | c5 (the gate, bisected) | fixed c5 `74808424` |
 | W5-111 | low | design §17 T1 / W5-10 | A drag inside one terminal window is pointer-only, as the owner kept clicks, moves and scrolls there; a terminal that takes a drop of its own selection (dragging selected text onto its own prompt) would type it. Not shown: whether GNOME Terminal or macOS Terminal does | c5 (building W5-10) | open: p1 and p2 to show it; if shown, the owner's: count a drag within a terminal, or a residual |
+| W5-120 | med | design §12.4 (the guard), §10.2 (the sensitive set), §6 (scope); fails open | The guard compared Windows paths case-sensitively: the helper's `Has` used `StringComparison.Ordinal`, scope.ts used exact `includes`, and the decision point's `exe:` compared exactly. A person's `exe:c:\windows\system32\NOTEPAD.EXE` or `\\?\…` or `C:/…` missed Notepad as Windows names it, so a denial did not hold | c6 (noted), the coordinator (confirmed) | fixed c7 `803614eb` (8 of 10 tests failing first); p4 case 6 |
+| W5-121 | med | design §4, §10.2 (macOS's and Linux's identity by path) | On macOS the helper names an owner by `proc_pidpath`, the disk's spelling, while a person's `exe:` and `ps` give a path as typed or launched (`/OPT/HOMEBREW/…`, a link): a denial by a path not in the disk's spelling missed. A relative `exe:` was taken | c7 | fixed c7 `3b445c3d` (deny and ask by real path too; allowance as written; relative refused; 4 of 5 failing first); p2 case 9 |
+| W5-122 | low | design §10.2, §12.4 on Windows | `QueryFullProcessImageName` gives the path a process was started by, possibly in short names (`POWERS~1.EXE`); no name or path rule matched it, so `*` could reach a terminal started that way | c7 | fixed c7 `db6c9543` (`GetLongPathName` first); p4 case 7 measures it |
 
 ## NOT RUN
 
