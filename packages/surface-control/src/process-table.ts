@@ -906,6 +906,31 @@ async function windowsProcesses(): Promise<WindowsRaw[]> {
   return out === undefined ? [] : parseWindowsProcesses(out);
 }
 
+/**
+ * What runs on Windows, for the guard set's identity (W5-45; design §10.2):
+ * each process's executable as `Win32_Process` gives it, one full path a
+ * line, as macOS's come from `/bin/ps`. A process this account may not read
+ * — another account's, an elevated one — gives none and is left out.
+ */
+export const WINDOWS_RUNNING_QUERY = "Get-CimInstance -ClassName Win32_Process -Property ExecutablePath | ForEach-Object { $_.ExecutablePath }";
+
+/** Each full path once, in the order given — a drive's (`C:\\…`) or a share's (`\\\\server\\…`) — and nothing else PowerShell may write. */
+export function parseWindowsExecutables(text: string): string[] {
+  const out = new Set<string>();
+  for (const line of text.split(/\r?\n/)) {
+    if (out.size >= 20_000) break;
+    const path = line.trim();
+    if (/^[A-Za-z]:\\/.test(path) || path.startsWith("\\\\")) out.add(path);
+  }
+  return [...out];
+}
+
+/** The executables running now on Windows: none where PowerShell does not answer in time. */
+export async function windowsRunningExecutables(): Promise<string[]> {
+  const out = await run(`${systemRoot()}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`, ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_RUNNING_QUERY], 10_000);
+  return out === undefined ? [] : parseWindowsExecutables(out);
+}
+
 /** A process's console, from the reader (windows-console.ts); undefined when it could not be read. */
 async function windowsConsoleOf(pid: number): Promise<WindowsConsole | undefined> {
   if (!Number.isInteger(pid) || pid <= 0) return undefined;

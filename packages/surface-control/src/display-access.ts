@@ -53,6 +53,7 @@ import { executableFingerprint, type AppMatcher, type DisplayGuardSet, type Excl
 import { categoryByIdentity, type SensitiveCategory } from "./classify.js";
 import { displayName, grantLive, namesDisplay, namesPrincipal, terminalName, wildcardEntry, type Check } from "./decide.js";
 import { readPlainFile } from "./plain-file.js";
+import { windowsRunningExecutables } from "./process-table.js";
 import { withheldAt, withoutSecrets } from "./redaction.js";
 import { looksLikeYamApp } from "./yam-app.js";
 
@@ -110,9 +111,11 @@ function applicationsOn(platform: NodeJS.Platform) {
  * The executables of the processes running now: Linux's /proc; macOS's
  * process table, as `/bin/ps` gives it (each process's executable path), run
  * by its absolute path with a clean environment and never waited on (PA-08);
- * elsewhere none (no display driver runs there yet).
+ * Windows' `Win32_Process`, asked of Windows PowerShell and never waited on
+ * either (W5-45); elsewhere none (no display driver runs there).
  */
 function runningExecutables(): readonly string[] | Promise<readonly string[]> {
+  if (process.platform === "win32") return windowsRunningExecutables();
   if (process.platform === "darwin") {
     return new Promise((done) => {
       execFile("/bin/ps", ["-axo", "comm="], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 5_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout) =>

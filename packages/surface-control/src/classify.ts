@@ -28,10 +28,18 @@
  *   short list knows; a handler for `http` or `https` addresses, which is what
  *   makes a browser one; a bundle that opens shell scripts and executables,
  *   which is what makes a terminal one; and the developer tools category.
+ * - **On Windows** (W5-45), the executable's own version resource
+ *   (`VS_VERSIONINFO`), Windows' `Info.plist`, read here from the file: an
+ *   `OriginalFilename` or `InternalName` the floor lists (`Cmd.Exe.MUI` and
+ *   `cmd` are `cmd.exe`) is in the floor's category, and one that names a
+ *   shell or an interpreter runs code. Anyone can write a version resource,
+ *   and that is why it only adds: a forged one makes its own program need a
+ *   grant that names it, and takes nothing from anything else.
  * - **A copy**: an executable whose contents are those of one the floor or a
  *   desktop entry puts in the sensitive set — the same fingerprint as Yam's
  *   own copies are caught by (W3A-10) — wherever it lies and whatever it is
- *   called.
+ *   called. On Windows, the floor's executables where Windows keeps them
+ *   (`%SystemRoot%`, `System32`, `SysWOW64`, and their `WindowsPowerShell`).
  *
  * The name lists stay the floor: identity only adds to the sensitive set,
  * never takes from it, and what it adds is covered only by a grant that names
@@ -42,8 +50,17 @@
  */
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync, statSync, type Stats } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
-import { LINUX_SENSITIVE_EXECUTABLES, MACOS_SENSITIVE_NAMES, linuxApplication, macApplication, runsAnyCode, type SENSITIVE_APPLICATIONS } from "@svatah/yam-contract";
+import { join, win32 } from "node:path";
+import {
+  LINUX_SENSITIVE_EXECUTABLES,
+  MACOS_SENSITIVE_NAMES,
+  WINDOWS_SENSITIVE_EXECUTABLES,
+  linuxApplication,
+  macApplication,
+  runsAnyCode,
+  windowsApplication,
+  type SENSITIVE_APPLICATIONS,
+} from "@svatah/yam-contract";
 import { executableFingerprint } from "@svatah/yam-surface";
 import { readPlainBytes, readPlainFile } from "./plain-file.js";
 
@@ -60,6 +77,8 @@ export interface IdentityOptions {
   readonly appDirs?: readonly string[];
   /** How a bundle's `Info.plist` is read; by default its XML or its binary form, read here. */
   readonly readPlist?: (path: string) => unknown;
+  /** Windows: where the floor's executables are looked for, so that a copy of one is known by its contents. */
+  readonly windowsDirs?: readonly string[];
   readonly now?: () => number;
 }
 
@@ -76,6 +95,20 @@ function linuxDesktopDirs(): string[] {
     "/var/lib/flatpak/exports/share/applications",
     "/var/lib/snapd/desktop/applications",
   ];
+}
+
+/**
+ * Windows' own folders, where the floor's executables that run from anywhere
+ * are kept (`cmd.exe`, `powershell.exe`, `conhost.exe`, `explorer.exe`, the
+ * script hosts): from `SystemRoot` only when it is a drive's folder, so the
+ * environment cannot point the look at a share or a relative path.
+ */
+export function windowsSystemFolders(env: NodeJS.ProcessEnv = process.env): string[] {
+  const root = env["SystemRoot"] ?? env["SYSTEMROOT"] ?? env["windir"] ?? env["WINDIR"];
+  if (root === undefined || !/^[A-Za-z]:\\[^\\/:*?"<>|]+(?:\\[^\\/:*?"<>|]+)*\\?$/.test(root)) return [];
+  if (root.split("\\").some((part) => part === "." || part === "..")) return [];
+  const at = root.replace(/\\$/, "");
+  return [at, win32.join(at, "System32"), win32.join(at, "System32", "WindowsPowerShell", "v1.0"), win32.join(at, "SysWOW64"), win32.join(at, "SysWOW64", "WindowsPowerShell", "v1.0")];
 }
 
 const MAC_APP_DIRS = (): string[] => ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", "/System/Library/CoreServices", join(homedir(), "Applications")];
@@ -459,6 +492,169 @@ function readPlistFile(path: string): unknown {
   return undefined;
 }
 
+/** RT_VERSION, the resource type of a Windows executable's version resource. */
+const RT_VERSION = 16;
+
+/**
+ * A Windows executable's version resources, by its PE headers (W5-45): the
+ * resource table's section, then RT_VERSION's first names and their first
+ * languages — four resources at most, each at most 64 KiB, which is all a
+ * `VS_VERSIONINFO`'s 16-bit length can say. `undefined` when the file is not
+ * a Windows executable; none when it has no version resource. Every read is
+ * inside the file, and one that is not throws.
+ */
+function versionResources(read: (offset: number, length: number) => Buffer): Buffer[] | undefined {
+  const dos = read(0, 64);
+  if (dos.readUInt16LE(0) !== 0x5a4d) return undefined;
+  const pe = dos.readUInt32LE(0x3c);
+  const coff = read(pe, 24);
+  if (coff.readUInt32LE(0) !== 0x00004550) return undefined;
+  const sections = coff.readUInt16LE(6);
+  const optionalSize = coff.readUInt16LE(20);
+  if (sections === 0 || sections > 96 || optionalSize < 2) return undefined;
+  const optional = read(pe + 24, optionalSize);
+  // The data directories follow PE32+'s optional header at 112, PE32's at 96; the resource table is the third.
+  const magic = optional.readUInt16LE(0);
+  const directories = magic === 0x20b ? 112 : magic === 0x10b ? 96 : undefined;
+  if (directories === undefined || optionalSize < directories + 24) return undefined;
+  if (optional.readUInt32LE(directories - 4) < 3) return [];
+  const resources = optional.readUInt32LE(directories + 16);
+  if (resources === 0) return [];
+  const table = read(pe + 24 + optionalSize, sections * 40);
+  const offsetOf = (rva: number, length: number): number => {
+    for (let at = 0; at < table.length; at += 40) {
+      const address = table.readUInt32LE(at + 12);
+      if (rva >= address && rva + length <= address + table.readUInt32LE(at + 16)) return table.readUInt32LE(at + 20) + (rva - address);
+    }
+    throw new Error("no section holds it");
+  };
+  const base = offsetOf(resources, 16);
+  const directory = (offset: number): Array<{ readonly id?: number; readonly to: number; readonly sub: boolean }> => {
+    const head = read(base + offset, 16);
+    const body = read(base + offset + 16, Math.min(head.readUInt16LE(12) + head.readUInt16LE(14), 256) * 8);
+    const out: Array<{ readonly id?: number; readonly to: number; readonly sub: boolean }> = [];
+    for (let at = 0; at < body.length; at += 8) {
+      const name = body.readUInt32LE(at);
+      const to = body.readUInt32LE(at + 4);
+      out.push({ ...(name >= 0x80000000 ? {} : { id: name & 0xffff }), to: to & 0x7fffffff, sub: to >= 0x80000000 });
+    }
+    return out;
+  };
+  const version = directory(0).find((one) => one.id === RT_VERSION && one.sub);
+  if (version === undefined) return [];
+  const out: Buffer[] = [];
+  for (const name of directory(version.to).filter((one) => one.sub).slice(0, 4)) {
+    for (const language of directory(name.to).filter((one) => !one.sub).slice(0, 4)) {
+      if (out.length >= 4) return out;
+      const entry = read(base + language.to, 16);
+      const size = entry.readUInt32LE(4);
+      if (size > 0 && size <= 0x10000) out.push(read(offsetOf(entry.readUInt32LE(0), size), size));
+    }
+  }
+  return out;
+}
+
+/**
+ * What a `VS_VERSIONINFO` says a file was built as: each `OriginalFilename`
+ * ("Original name of the file … whether a file has been renamed by a user",
+ * Microsoft's *VERSIONINFO resource*) and `InternalName` in its string
+ * tables, in the order written. Blocks nest by their own lengths, each on a
+ * 32-bit boundary; a value is read up to its terminating zero, whatever its
+ * length field says, since compilers count it in bytes or in characters.
+ */
+export function parseVersionInfo(bytes: Buffer): string[] {
+  interface Block {
+    readonly key: string;
+    readonly end: number;
+    readonly valueAt: number;
+    readonly childrenAt: number;
+  }
+  const align = (at: number): number => (at + 3) & ~3;
+  const block = (at: number, limit: number): Block | undefined => {
+    if (at + 6 > limit) return undefined;
+    const length = bytes.readUInt16LE(at);
+    const end = at + length;
+    if (length < 6 || end > limit) return undefined;
+    let keyEnd = at + 6;
+    while (keyEnd + 2 <= end && bytes.readUInt16LE(keyEnd) !== 0) keyEnd += 2;
+    const valueAt = align(keyEnd + 2);
+    const valueBytes = bytes.readUInt16LE(at + 2) * (bytes.readUInt16LE(at + 4) === 1 ? 2 : 1);
+    return { key: bytes.toString("utf16le", at + 6, keyEnd), end, valueAt, childrenAt: align(valueAt + valueBytes) };
+  };
+  const children = (of: Block): Block[] => {
+    const out: Block[] = [];
+    for (let at = of.childrenAt; out.length < 256; ) {
+      const one = block(at, of.end);
+      if (one === undefined) break;
+      out.push(one);
+      at = align(one.end);
+    }
+    return out;
+  };
+  const root = block(0, bytes.length);
+  if (root === undefined || root.key !== "VS_VERSION_INFO") return [];
+  const names: string[] = [];
+  for (const info of children(root).filter((one) => one.key === "StringFileInfo")) {
+    for (const table of children(info)) {
+      for (const string of children(table)) {
+        if (string.key !== "OriginalFilename" && string.key !== "InternalName") continue;
+        let stop = string.valueAt;
+        while (stop + 2 <= string.end && bytes.readUInt16LE(stop) !== 0) stop += 2;
+        const value = stop > string.valueAt ? bytes.toString("utf16le", string.valueAt, stop).trim() : "";
+        if (value !== "") names.push(value);
+      }
+    }
+  }
+  return names;
+}
+
+/**
+ * The names a Windows executable's version resources say it was built as
+ * (W5-45), read here from the file as a bundle's `Info.plist` is: opened so
+ * that nothing can make the read wait, a few small reads inside the file.
+ * `undefined` when it is not a Windows executable or cannot be read.
+ */
+export function readVersionNames(path: string): string[] | undefined {
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW | constants.O_NOCTTY);
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) return undefined;
+    const file = fd;
+    const read = (offset: number, length: number): Buffer => {
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset + length > stat.size) throw new Error("outside the file");
+      const out = Buffer.alloc(length);
+      if (readSync(file, out, 0, length, offset) !== length) throw new Error("read short");
+      return out;
+    };
+    return versionResources(read)?.flatMap((one) => parseVersionInfo(one));
+  } catch {
+    return undefined;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+/**
+ * What the names a version resource gives say (W5-45): a name the floor
+ * lists, with Windows' `.MUI` taken off and `.exe` put on where it is left
+ * out (`Cmd.Exe.MUI` and `cmd` are both `cmd.exe`), is in the floor's
+ * category; a shell or an interpreter runs code. Only a category: a name the
+ * floor never drives (`consent.exe`) adds nothing here.
+ */
+export function versionCategory(names: readonly string[]): SensitiveCategory | undefined {
+  for (const raw of names) {
+    let name = (raw.trim().split(/[\\/]/).pop() ?? "").toLowerCase();
+    if (name.endsWith(".mui")) name = name.slice(0, -4);
+    if (name === "") continue;
+    const executable = name.endsWith(".exe") ? name : `${name}.exe`;
+    const category = windowsApplication({ executable }).category;
+    if (category !== undefined) return category;
+    if (runsCode(executable)) return "runs code";
+  }
+  return undefined;
+}
+
 interface Known {
   readonly path: string;
   readonly category: SensitiveCategory;
@@ -485,10 +681,15 @@ export class IdentityClassifier {
 
   constructor(private readonly options: IdentityOptions = {}) {}
 
-  /** The category of the sensitive set an application is in by what it is, if any. Never throws. */
+  /**
+   * The category of the sensitive set an application is in by what it is, if
+   * any. Never throws. Only a full path is read: `/…`, or on Windows a
+   * drive's (`C:\…`) — never a share's (`\\server\…`), whose read could
+   * wait on the network.
+   */
   categoryOf(owner: { readonly executable?: string }, platform: NodeJS.Platform = process.platform): SensitiveCategory | undefined {
     const executable = owner.executable;
-    if (executable === undefined || !executable.startsWith("/")) return undefined;
+    if (executable === undefined || !(executable.startsWith("/") || (platform === "win32" && /^[A-Za-z]:\\/.test(executable)))) return undefined;
     if (runsCode(executable)) return "runs code";
     let real: string;
     let stat: Stats;
@@ -525,6 +726,10 @@ export class IdentityClassifier {
         const category = plistCategory(this.plist(join(bundle, "Contents", "Info.plist")));
         if (category !== undefined) return category;
       }
+    }
+    if (platform === "win32") {
+      const category = versionCategory(readVersionNames(real) ?? []);
+      if (category !== undefined) return category;
     }
     // A copy of one known to be sensitive, by its contents.
     const same = index.bySize.get(stat.size) ?? [];
@@ -574,8 +779,13 @@ export class IdentityClassifier {
       } catch {
         return;
       }
-      // An interpreter a desktop entry runs is judged as one already, and its fingerprint would put every copy of it in that category.
-      if (runsCode(real)) return;
+      /*
+       * An interpreter a desktop entry runs is judged as one already, and its
+       * fingerprint would put every copy of it in that category. Windows has
+       * no desktop entries: the floor's own `cmd.exe` and `powershell.exe`
+       * are the copies to know there, in the floor's category (W5-45).
+       */
+      if (runsCode(real) && platform !== "win32") return;
       if (described && !index.byPath.has(real)) index.byPath.set(real, category);
       const same = index.bySize.get(size) ?? [];
       if (!same.some((one) => one.path === real)) same.push({ path: real, category });
@@ -583,6 +793,7 @@ export class IdentityClassifier {
     };
     try {
       if (platform === "darwin") this.indexMac(add);
+      else if (platform === "win32") this.indexWindows(add);
       else this.indexLinux(add);
     } catch {
       // What was read is kept.
@@ -625,6 +836,17 @@ export class IdentityClassifier {
       for (const dir of pathDirs) {
         const candidate = join(dir, name);
         if (existsSync(candidate)) add(candidate, category, false);
+      }
+    }
+  }
+
+  /** Windows (W5-45): the floor's executables where Windows keeps them, so that a copy under another name is known by its contents. */
+  private indexWindows(add: (path: string, category: SensitiveCategory, described: boolean) => void): void {
+    for (const dir of this.options.windowsDirs ?? windowsSystemFolders()) {
+      for (const name of WINDOWS_SENSITIVE_EXECUTABLES) {
+        const category = windowsApplication({ executable: name }).category;
+        const candidate = join(dir, name);
+        if (category !== undefined && existsSync(candidate)) add(candidate, category, false);
       }
     }
   }

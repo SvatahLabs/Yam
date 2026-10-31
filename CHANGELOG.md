@@ -65,6 +65,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   `Info.plist` (a handler for web addresses is a browser), an interpreter a
   program or script runs under, and a copy's contents. The lists stay: this
   only adds to them (W3B-112).
+- **On Windows too, a renamed terminal is asked about by name.** On Windows
+  Yam read none of what the system says a program is, so a copy of `cmd.exe`
+  or PowerShell under another name was an ordinary application that `*`
+  covered. Yam now reads the name a Windows program was built under from its
+  own file (its version resource's original file name), and knows a copy of
+  Windows' own `cmd.exe` or PowerShell by its contents. As elsewhere, this
+  only adds to the lists (W5-45).
 - **You say on Access what Yam may control, and with whom.** Each of the
   screen, the pointer, the keyboard, the clipboard, windows, programs and apps
   has a switch: *Off* refuses every agent and script whatever it was allowed,
