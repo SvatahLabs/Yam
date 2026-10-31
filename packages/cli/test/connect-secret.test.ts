@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoverBroker } from "@svatah/yam-surface-control";
 import { connectToBroker } from "../src/commands/surface-control.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "bin.js");
 const io = { out: () => undefined, err: () => undefined };
@@ -27,6 +28,8 @@ beforeAll(async () => {
   before = process.env["YAM_BROKER_STATE_DIR"];
   root = mkdtempSync(join(tmpdir(), "yam-connect-secret-"));
   process.env["YAM_BROKER_STATE_DIR"] = join(root, "state");
+  // Ended with this file's process, or with the run, however either ends: killed part-way, the file left its broker running, re-parented to 1 (W5-31).
+  endWithThisProcess({ stateDir: join(root, "state") });
   // A registry of this file's own (PA-21), so no other suite's stop reaches its broker.
   await connectToBroker(io, { registry: join(root, "registry") });
 }, 60_000);

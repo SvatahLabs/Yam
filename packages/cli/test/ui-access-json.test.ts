@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { accessBroker, discoverBroker, helloBroker } from "@svatah/yam-surface-control";
 import { connectToBroker } from "../src/commands/surface-control.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "..", "dist", "bin.js");
@@ -75,6 +76,8 @@ describe("yam ui --screen access --json in a person's own terminal (W2-29)", () 
   it.runIf(posix)("prints the person's view: the requests waiting for them, and that they decide", async () => {
     const before = process.env["YAM_BROKER_STATE_DIR"];
     process.env["YAM_BROKER_STATE_DIR"] = state;
+    // Ended with this file's process, or with the run, however either ends: killed part-way, the file left its broker running, re-parented to 1 (W5-31).
+    endWithThisProcess({ stateDir: state });
     let asked: string;
     try {
       const broker = await connectToBroker(io, { registry });

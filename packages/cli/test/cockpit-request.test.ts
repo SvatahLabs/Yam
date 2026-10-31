@@ -15,6 +15,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "..", "dist", "bin.js");
@@ -46,6 +47,13 @@ describe("the cockpit hears a request raised elsewhere (PA-11, CA-U05)", () => {
     const env: Record<string, string | undefined> = { ...process.env, YAM_BROKER_STATE_DIR: state, CI: "false" };
     for (const name of Object.keys(env)) if (name === "CONTINUOUS_INTEGRATION" || name.startsWith("CI_")) delete env[name];
     const child = spawn("python3", ["-I", RUN_IN_PTY, process.execPath, CLI, "ui", FIXTURES, "--screen", "session", "--capture", "20000"], { env, stdio: ["ignore", "pipe", "pipe"] });
+    /*
+     * Ended with this file's process, or with the run, however either ends
+     * (W5-31): the broker the cockpit starts, which killed part-way the file
+     * left running, re-parented to 1, and the cockpit's terminal, which ran on
+     * until its capture ended.
+     */
+    endWithThisProcess({ stateDir: state, pids: child.pid === undefined ? [] : [child.pid] });
     let out = "";
     child.stdout.on("data", (chunk) => (out += String(chunk)));
     child.stderr.on("data", (chunk) => (out += String(chunk)));
