@@ -224,3 +224,20 @@ describe("one holder, named one way on every row (W4-11, W4-104)", () => {
     }
   });
 });
+
+describe("the app's executable spawned directly (W4-12)", () => {
+  /*
+   * Design §13.3 said such an executable was its own holder; in the guest it
+   * was its parent's. The naming follows macOS, which is what decides: the
+   * row names the holder the helper reads, here Terminal, and says it is
+   * not Yam.
+   */
+  it("names the holder macOS gives it, Terminal from Terminal, not Yam Test", async () => {
+    const hello = { accessibility: true, screenRecording: true, inputMonitoring: true, secureInput: false, responsible: { pid: 300, executable: "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal", name: "Terminal" } };
+    const answer = await macReadiness({ osascript: helperSaying(hello) });
+    const holder = (answer.checks ?? []).find((one) => one.name === "holder");
+    expect(holder?.ok).toBe(false);
+    expect(holder?.holder).toMatchObject({ program: "Terminal", isYam: false });
+    expect(holder?.detail).toContain("macOS holds Terminal");
+  });
+});
