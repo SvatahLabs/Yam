@@ -72,6 +72,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   own file (its version resource's original file name), and knows a copy of
   Windows' own `cmd.exe` or PowerShell by its contents. As elsewhere, this
   only adds to the lists (W5-45).
+- **On Windows, a program named by its full path in other case is still
+  that program.** Windows' file names are one file in any case, and Yam
+  compared full paths exactly. A denial, an exclusion, or the list of
+  programs `*` does not cover, written in other case than Windows gave the
+  window's program (`exe:c:\windows\system32\notepad.exe` for
+  `C:\Windows\System32\notepad.exe`), missed it, and an agent allowed
+  everything else could use that program. Yam now compares full paths on
+  Windows without case, and with `\\?\` or `/` too. Linux's are still
+  compared exactly, as its file systems tell case apart (W5-120).
 - **You say on Access what Yam may control, and with whom.** Each of the
   screen, the pointer, the keyboard, the clipboard, windows, programs and apps
   has a switch: *Off* refuses every agent and script whatever it was allowed,

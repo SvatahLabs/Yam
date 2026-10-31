@@ -55,6 +55,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `errorNextSchema` | variable | `errorNextSchema = z.object(` |  |
 | `eventsInputSchema` | variable | `eventsInputSchema = z.object(` | What a session did (T17, SF-19, SF-21). |
 | `eventsOutputSchema` | variable | `eventsOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `executableKey` | function | `export function executableKey(path: string): string` | An executable's full path as the guard compares two of them (design §4, §10.2, §12.4; W5-120): the exclusions, a grant's `exe:` and its denial, and the sensitive set's executables against the path the operating system gives a window's owner. |
 | `Grant` | typealias | `export type Grant = z.infer<typeof grantSchema>;` |  |
 | `grantLifetimeSchema` | variable | `grantLifetimeSchema = z.discriminatedUnion("kind", [` |  |
 | `grantSchema` | variable | `grantSchema = z.object(` |  |
@@ -115,6 +116,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `resultEnvelopeSchema` | variable | `resultEnvelopeSchema = z.object(` |  |
 | `RUNS_CODE_NOT_ALLOWED` | variable | `RUNS_CODE_NOT_ALLOWED ` | Why a program that runs whatever code it is handed is never *Allow* (D12): as the program that started an agent's server, it names every agent and script it runs, not one. |
 | `runsAnyCode` | function | `export function runsAnyCode(executable: string): boolean` | Whether an executable, by its path or its file name, runs whatever code it is handed: an interpreter, a shell or the dynamic loader. |
+| `sameExecutable` | function | `export function sameExecutable(a: string, b: string): boolean` | Whether two executables' full paths are one file as the guard compares them (`executableKey`). |
 | `screenshotInputSchema` | variable | `screenshotInputSchema = z.object(` |  |
 | `screenshotOutputSchema` | variable | `screenshotOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `SENSITIVE_APPLICATIONS` | variable | `SENSITIVE_APPLICATIONS = [` | Covered only by a grant that names the application; no wildcard reaches them. |

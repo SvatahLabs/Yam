@@ -93,3 +93,45 @@ describe("a Windows executable's file name (W5-40)", () => {
     expect(namesOf({ pid: 63, executable: "/opt/odd\\name" })).toEqual(["odd\\name"]);
   });
 });
+
+describe("a Windows executable's full path, compared as Windows compares file names (W5-120)", () => {
+  /*
+   * Windows' file names are one file in any case. QueryFullProcessImageName
+   * gives the path as the process was started by it, and a person's `exe:`
+   * scope, Win32_Process and the identity index each spell it their own way:
+   * compared exactly, an exclusion, a denial or the sensitive set written in
+   * other case missed the window, and each of them failed open.
+   */
+  const notepad: ProcessIdentity = { pid: 70, start: "70", executable: "C:\\Windows\\System32\\notepad.exe" };
+  const cmd: ProcessIdentity = { pid: 71, start: "71", executable: "C:\\WINDOWS\\system32\\CMD.EXE" };
+  const copy: ProcessIdentity = { pid: 72, start: "72", executable: "C:\\Users\\Me\\Downloads\\NotCmd.exe" };
+
+  it("excludes an executable an exclusion spells in other case", () => {
+    expect(isExcluded(cmd, { executables: ["C:\\Windows\\System32\\cmd.exe"] })).toBe(true);
+    expect(covers(window(cmd), { all: true }, { executables: ["c:\\windows\\system32\\cmd.exe"] })).toBe("excluded");
+  });
+
+  it("takes out what a deny names in other case, behind a long-path prefix, or with forward slashes", () => {
+    for (const denied of ["c:\\windows\\system32\\notepad.exe", "\\\\?\\C:\\Windows\\System32\\NOTEPAD.EXE", "C:/Windows/System32/Notepad.exe", "C:\\Windows\\\\System32\\notepad.exe"]) {
+      expect(matches(notepad, { all: true, except: { executables: [denied] } }), denied).toBe(false);
+    }
+    expect(matches({ ...notepad, executable: "\\\\?\\UNC\\server\\share\\Tool.exe" }, { all: true, except: { executables: ["\\\\SERVER\\share\\tool.exe"] } })).toBe(false);
+  });
+
+  it("keeps * off an executable the sensitive set names in other case", () => {
+    expect(matches(copy, { all: true }, { executables: ["c:\\users\\me\\downloads\\notcmd.exe"] })).toBe(false);
+    expect(covers(window(copy), { all: true }, {}, { executables: ["C:\\USERS\\ME\\DOWNLOADS\\NOTCMD.EXE"] })).toBe("out-of-scope");
+  });
+
+  it("covers what a grant names in other case: one file is one application", () => {
+    expect(matches(notepad, { executables: ["C:\\WINDOWS\\SYSTEM32\\NOTEPAD.EXE"] })).toBe(true);
+  });
+
+  it("still tells case apart in a path that begins with /, as Linux's file systems do", () => {
+    const tool: ProcessIdentity = { pid: 73, executable: "/opt/Tool/tool" };
+    expect(isExcluded(tool, { executables: ["/opt/tool/tool"] })).toBe(false);
+    expect(isExcluded(tool, { executables: ["/opt/Tool/tool"] })).toBe(true);
+    expect(matches(tool, { all: true, except: { executables: ["/OPT/Tool/tool"] } })).toBe(true);
+    expect(matches(tool, { executables: ["/opt/tool/TOOL"] })).toBe(false);
+  });
+});

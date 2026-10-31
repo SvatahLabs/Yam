@@ -419,6 +419,46 @@ const fileName = (path: string): string => {
   return parts[parts.length - 1] ?? "";
 };
 
+/** A full path shaped like Windows': a drive's (`C:\`, `C:/`), a share's or a device's (`\\server\…`, `\\?\…`). Linux's and macOS's begin with `/`. */
+const WINDOWS_SHAPED = /^(?:[A-Za-z]:[\\/]|\\\\|\/\/[?.]\/)/;
+
+/**
+ * An executable's full path as the guard compares two of them (design §4,
+ * §10.2, §12.4; W5-120): the exclusions, a grant's `exe:` and its denial, and
+ * the sensitive set's executables against the path the operating system gives
+ * a window's owner. Windows' file names are one file in any case, and each
+ * source spells a path its own way — `QueryFullProcessImageName` as the
+ * process was started by it, a person as they typed it, `Win32_Process` and
+ * the identity index as they read it — so compared exactly, an exclusion, a
+ * denial or the sensitive set written in other case missed the window, and
+ * each failed open. On a path shaped like Windows' the key is the path with
+ * the long-path and device prefixes off (`\\?\C:\…` is `C:\…`, `\\?\UNC\s\…`
+ * is `\\s\…`), every `/` a `\`, a run of them one, and each character upper
+ * case alone: the ordinal ignore-case comparison Windows' file systems make,
+ * and the helper's (`StringComparison.OrdinalIgnoreCase`). Any other path is
+ * its own key: Linux's file systems tell case apart, and macOS's paths are
+ * compared as real paths (W5-121). A short name (`PROGRA~1`) is not expanded
+ * here: that takes the file system.
+ */
+export function executableKey(path: string): string {
+  if (!WINDOWS_SHAPED.test(path)) return path;
+  let one = path.replace(/\//g, "\\");
+  if (/^\\\\[?.]\\UNC\\/i.test(one)) one = `\\\\${one.slice(8)}`;
+  else if (/^\\\\[?.]\\/.test(one)) one = one.slice(4);
+  one = one.slice(0, 2) + one.slice(2).replace(/\\{2,}/g, "\\");
+  let key = "";
+  for (const char of one) {
+    const upper = char.toUpperCase();
+    key += upper.length === char.length ? upper : char;
+  }
+  return key;
+}
+
+/** Whether two executables' full paths are one file as the guard compares them (`executableKey`). */
+export function sameExecutable(a: string, b: string): boolean {
+  return a === b || executableKey(a) === executableKey(b);
+}
+
 /**
  * What a process is as an application on Linux X11: the names a scope may name
  * it by (its executable's file name, the system's name for the process, and a

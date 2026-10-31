@@ -43,6 +43,7 @@ import {
   linuxNamesFor,
   macApplication,
   macNamesFor,
+  sameExecutable,
   windowsApplication,
   windowsNamesFor,
   type Grant,
@@ -552,9 +553,9 @@ export interface GuardContext {
  * so only the names and executables a grant gives say one.
  */
 function dropping(pointer: AppMatcher, keyboard: AppMatcher): AppMatcher {
-  const reached = (one: string, typed: readonly string[] | undefined): boolean => !terminalName(one) || (typed?.includes(one) ?? false);
-  const names = pointer.names?.filter((one) => reached(one, keyboard.names));
-  const executables = pointer.executables?.filter((one) => reached(`exe:${one}`, keyboard.executables?.map((typed) => `exe:${typed}`)));
+  const names = pointer.names?.filter((one) => !terminalName(one) || (keyboard.names?.includes(one) ?? false));
+  // One executable in any case on Windows, as the guard compares them (W5-120).
+  const executables = pointer.executables?.filter((one) => !terminalName(`exe:${one}`) || (keyboard.executables?.some((typed) => sameExecutable(typed, one)) ?? false));
   return { ...pointer, ...(names === undefined ? {} : { names }), ...(executables === undefined ? {} : { executables }) };
 }
 

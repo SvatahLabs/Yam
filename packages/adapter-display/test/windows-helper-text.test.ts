@@ -242,6 +242,29 @@ describe("what §13.4 says the helper does", () => {
     expect(CS).toMatch(/Path\.Combine\(Path\.Combine\(state, "access"\), "stop\.json"\)/);
   });
 
+  it("compares an executable's full path as Windows compares file names, without case, as scope.ts does (W5-120; §12.4)", () => {
+    // A path in other case than QueryFullProcessImageName's missed an exclusion, a deny and the sensitive set: each failed open.
+    for (const [signature, list] of [
+      ["static bool Named(", "matcher"],
+      ["static bool Excluded(", "excluded"],
+    ] as const) {
+      expect(written(signature)).toContain(`HasExecutable(Get(${list}, "executables"), executable)`);
+      expect(written(signature)).not.toMatch(/\bHas\(Get\(\w+, "executables"\)/);
+    }
+    expect(body("static bool SameExecutable(")).toMatch(/string\.Equals\(ExecutableKey\(\w+\), ExecutableKey\(\w+\), StringComparison\.OrdinalIgnoreCase\)/);
+    // The key is the contract's executableKey: the long-path and device prefixes off (a share's kept as one), every slash a backslash, a run of them one.
+    const key = written("static string ExecutableKey(");
+    expect(key).toMatch(/Replace\('\/', '\\\\'\)/);
+    expect(key).toContain('"\\\\\\\\?\\\\UNC\\\\"');
+    expect(key).toContain('"\\\\\\\\?\\\\"');
+    expect(key).toContain('"\\\\\\\\.\\\\"');
+    // Names are lower case on both sides, compared without case too; a fingerprint is hex, compared as it is.
+    expect(written("static bool Named(")).toContain('Has(Get(matcher, "names"), name, StringComparison.OrdinalIgnoreCase)');
+    expect(written("static bool Excluded(")).toContain('Has(Get(excluded, "names"), name, StringComparison.OrdinalIgnoreCase)');
+    expect(written("static bool Excluded(")).toContain('Has(Get(excluded, "fingerprints"), print, StringComparison.Ordinal)');
+    expect(CODE).not.toMatch(/static bool Has\(object list, string value\)/);
+  });
+
   it("fingerprints an executable as executableFingerprint does, so a copy of Yam at another path is still Yam (W3A-10)", () => {
     expect(CS).toMatch(/"yam-executable-v1\\n" \+ size\.ToString\(CultureInfo\.InvariantCulture\) \+ "\\n"/);
     expect(CS).toMatch(/long from = Math\.Max\(SPAN, size - SPAN\);/);

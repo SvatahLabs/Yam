@@ -20,7 +20,7 @@
 import { realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, normalize, sep } from "node:path";
 import type { Capability, ErrorNext, Grant, KnownEffect, Permission, Principal, SwitchState } from "@svatah/yam-contract";
-import { CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, LINUX_APPLICATIONS, PERMISSION_NAMES, SENSITIVE_APPLICATIONS, applicationSentence, capabilityOf, macApplication, permissionByName, runsAnyCode } from "@svatah/yam-contract";
+import { CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, LINUX_APPLICATIONS, PERMISSION_NAMES, SENSITIVE_APPLICATIONS, applicationSentence, capabilityOf, macApplication, permissionByName, runsAnyCode, sameExecutable } from "@svatah/yam-contract";
 import {
   APP_REFUSAL,
   ATTACH_REFUSAL,
@@ -269,7 +269,8 @@ function applicationCovered(scope: string, check: Check): boolean {
   const target = check.target.trim();
   if (target.startsWith("display:")) return !scope.startsWith("display:") || namesDisplay(scope, check.display ?? target.slice("display:".length));
   if (scope.startsWith("display:")) return check.display === undefined || namesDisplay(scope, check.display);
-  if (scope.startsWith("exe:")) return check.application?.executable !== undefined && scope.slice(4) === check.application.executable;
+  // As the guard compares them (W5-120): on Windows one file in any case, behind `\\?\` or with `/`.
+  if (scope.startsWith("exe:")) return check.application?.executable !== undefined && sameExecutable(scope.slice(4), check.application.executable);
   const wanted = scope.toLowerCase();
   return wanted === target.toLowerCase() || (check.application?.names.includes(wanted) ?? false);
 }

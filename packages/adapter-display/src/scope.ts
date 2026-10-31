@@ -17,6 +17,7 @@
  * or when it descends from a process of Yam's other than one the broker
  * started for a session (`trees`).
  */
+import { executableKey } from "@svatah/yam-contract";
 import type { AppMatcher, DisplayGuardSet, Exclusions } from "@svatah/yam-surface";
 import type { ProcessIdentity, WindowInfo } from "./types.js";
 
@@ -38,13 +39,33 @@ export function namesOf(owner: ProcessIdentity): string[] {
   return [owner.executable === undefined ? "" : fileName(owner.executable).toLowerCase(), (owner.name ?? "").toLowerCase(), (owner.bundle ?? "").toLowerCase()].filter((one) => one !== "");
 }
 
+/** Each list's executables by `executableKey`, made once per list: a guard set's lists are the same arrays for every window and event of a batch. */
+const keyed = new WeakMap<readonly string[], ReadonlySet<string>>();
+
+/**
+ * Whether a list of executables' full paths holds an owner's (W5-120): as the
+ * contract's `executableKey` compares them, so a path shaped like Windows' is
+ * one file in any case, behind `\\?\` or with `/`, as the helper's C# compares
+ * it too. A path that begins with `/` is compared exactly.
+ */
+function holds(list: readonly string[] | undefined, executable: string | undefined): boolean {
+  if (list === undefined || executable === undefined) return false;
+  if (list.includes(executable)) return true;
+  let keys = keyed.get(list);
+  if (keys === undefined) {
+    keys = new Set(list.map(executableKey));
+    keyed.set(list, keys);
+  }
+  return keys.has(executableKey(executable));
+}
+
 const within = (ancestors: readonly string[] | undefined, roots: Exclusions["trees"]): boolean =>
   (roots ?? []).some((root) => (ancestors ?? []).some((one) => (root.start === undefined ? one.startsWith(`${String(root.pid)}@`) : one === `${String(root.pid)}@${root.start}`)));
 
 export function isExcluded(owner: ProcessIdentity | undefined, excluded: Exclusions): boolean {
   if (owner === undefined) return false;
   if (excluded.pids?.includes(owner.pid) === true) return true;
-  if (owner.executable !== undefined && excluded.executables?.includes(owner.executable) === true) return true;
+  if (holds(excluded.executables, owner.executable)) return true;
   if (namesOf(owner).some((name) => excluded.names?.includes(name) === true)) return true;
   if (owner.fingerprint !== undefined && excluded.fingerprints?.includes(owner.fingerprint) === true) return true;
   return within(owner.ancestors, excluded.trees) && !within(owner.ancestors, excluded.treeExcept);
@@ -52,7 +73,7 @@ export function isExcluded(owner: ProcessIdentity | undefined, excluded: Exclusi
 
 function named(owner: ProcessIdentity, matcher: { readonly names?: readonly string[]; readonly executables?: readonly string[] } | undefined): boolean {
   if (matcher === undefined) return false;
-  if (owner.executable !== undefined && matcher.executables?.includes(owner.executable) === true) return true;
+  if (holds(matcher.executables, owner.executable)) return true;
   return namesOf(owner).some((name) => matcher.names?.includes(name) === true);
 }
 

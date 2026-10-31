@@ -491,13 +491,27 @@ namespace YamScreen {
       if (!string.IsNullOrEmpty(name)) names.Add(name.ToLowerInvariant());
       return names;
     }
-    static bool Has(object list, string value) { foreach (var one in List(list)) if (string.Equals(one as string, value, StringComparison.Ordinal)) return true; return false; }
+    static bool Has(object list, string value, StringComparison how) { foreach (var one in List(list)) if (string.Equals(one as string, value, how)) return true; return false; }
     static bool HasNumber(object list, long value) { foreach (var one in List(list)) { try { if (Convert.ToInt64(one, CultureInfo.InvariantCulture) == value) return true; } catch { } } return false; }
+    // An executable's full path as the guard compares two (the contract's executableKey; W5-120): the long-path and device
+    // prefixes off, every slash a backslash, a run of them one. Compared without case, as Windows' file systems compare names:
+    // QueryFullProcessImageName spells a path as the process was started by it, and a person, Win32_Process and the identity
+    // index each their own way, so an exclusion, a deny or the sensitive set in other case missed the window, and failed open.
+    static string ExecutableKey(string path) {
+      string one = path.Replace('/', '\\');
+      if (one.StartsWith("\\\\?\\UNC\\", StringComparison.OrdinalIgnoreCase) || one.StartsWith("\\\\.\\UNC\\", StringComparison.OrdinalIgnoreCase)) one = "\\\\" + one.Substring(8);
+      else if (one.StartsWith("\\\\?\\", StringComparison.Ordinal) || one.StartsWith("\\\\.\\", StringComparison.Ordinal)) one = one.Substring(4);
+      var key = new StringBuilder(one.Length);
+      for (int at = 0; at < one.Length; at++) if (at < 2 || one[at] != '\\' || one[at - 1] != '\\') key.Append(one[at]);
+      return key.ToString();
+    }
+    static bool SameExecutable(string a, string b) { return a != null && b != null && string.Equals(ExecutableKey(a), ExecutableKey(b), StringComparison.OrdinalIgnoreCase); }
+    static bool HasExecutable(object list, string value) { foreach (var one in List(list)) if (SameExecutable(one as string, value)) return true; return false; }
     static bool Named(Dictionary<string, object> owner, Dictionary<string, object> matcher) {
       if (matcher == null) return false;
       string executable = Str(Get(owner, "executable"));
-      if (executable != null && Has(Get(matcher, "executables"), executable)) return true;
-      foreach (var name in NamesOf(owner)) if (Has(Get(matcher, "names"), name)) return true;
+      if (executable != null && HasExecutable(Get(matcher, "executables"), executable)) return true;
+      foreach (var name in NamesOf(owner)) if (Has(Get(matcher, "names"), name, StringComparison.OrdinalIgnoreCase)) return true;
       return false;
     }
     static bool Within(Dictionary<string, object> owner, object roots) {
@@ -515,10 +529,10 @@ namespace YamScreen {
       if (owner == null || excluded == null) return false;
       if (HasNumber(Get(excluded, "pids"), Convert.ToInt64(Get(owner, "pid"), CultureInfo.InvariantCulture))) return true;
       string executable = Str(Get(owner, "executable"));
-      if (executable != null && Has(Get(excluded, "executables"), executable)) return true;
-      foreach (var name in NamesOf(owner)) if (Has(Get(excluded, "names"), name)) return true;
+      if (executable != null && HasExecutable(Get(excluded, "executables"), executable)) return true;
+      foreach (var name in NamesOf(owner)) if (Has(Get(excluded, "names"), name, StringComparison.OrdinalIgnoreCase)) return true;
       string print = Str(Get(owner, "fingerprint"));
-      if (print != null && Has(Get(excluded, "fingerprints"), print)) return true;
+      if (print != null && Has(Get(excluded, "fingerprints"), print, StringComparison.Ordinal)) return true;
       return Within(owner, Get(excluded, "trees")) && !Within(owner, Get(excluded, "treeExcept"));
     }
     static bool Matches(Dictionary<string, object> owner, Dictionary<string, object> matcher, Dictionary<string, object> sensitive) {
