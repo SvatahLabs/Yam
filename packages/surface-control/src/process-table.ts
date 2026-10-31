@@ -50,7 +50,7 @@ export interface ProcessFacts {
   readonly cannot?: { readonly terminal?: string; readonly executable?: string };
   /** Windows: the session it runs in (Win32_Process.SessionId). */
   readonly windowsSession?: number;
-  /** Windows: its console, as Windows says it, for the process being checked (design §3.2; CA-D03). */
+  /** Windows: its console, as Windows says it, for the process being checked (design §3.3; CA-D03). */
   readonly windows?: WindowsConsole;
   /**
    * Windows: the processes the one checked started, and theirs, from the same
@@ -804,7 +804,7 @@ const WINDOWS_TERMINAL = "Windows did not say what its console is, so it cannot 
 /**
  * One Windows process as facts. POSIX sessions, groups and terminals do not
  * apply; its Windows session does, and for the process being checked its
- * console (`console`), which the person check reads instead (design §3.2).
+ * console (`console`), which the person check reads instead (design §3.3).
  */
 export function windowsFacts(raw: WindowsRaw, console?: WindowsConsole): ProcessFacts {
   const commandLine = raw.CommandLine ?? "";
@@ -942,9 +942,10 @@ export function windowsOwns(rows: readonly NetstatRow[], pid: number, clientPort
  * Windows (W1A-04, the owner's decision of 2026-10-05: build the verification
  * now rather than leave Windows without a person). `netstat -ano` says who
  * holds a socket; `Win32_Process` says each process's parent, executable path
- * and creation time. A terminal cannot prove itself here, so the app is the
- * only person channel, as design §3.3 says. Written against the documented
- * output of both commands; this table has not run on Windows yet.
+ * and creation time; the console reader (`windows-console.ts`) says what the
+ * checked process's console is, so a terminal proves itself here too (design
+ * §3.3; CA-D03). Written against the documented output of each; this table
+ * has not run on Windows yet.
  */
 export const windowsProcessTable: ProcessTable = {
   verifies: true,
@@ -980,7 +981,6 @@ export const unverifiedProcessTable: ProcessTable = {
 export function processTableFor(platform: NodeJS.Platform = process.platform): ProcessTable {
   if (platform === "linux") return linuxProcessTable;
   if (platform === "darwin") return darwinProcessTable;
-  // The app is the only person channel on Windows: a terminal cannot prove itself there.
   if (platform === "win32") return windowsProcessTable;
   return unverifiedProcessTable;
 }

@@ -1023,7 +1023,7 @@ export class Principals {
     }
     // A fact the table could not read is never assumed (W1A-01, W1A-04).
     if (self.cannot?.terminal !== undefined) return self.cannot.terminal;
-    // Windows: the console, as Windows says it (design §3.2; CA-D03).
+    // Windows: the console, as Windows says it (design §3.3; CA-D03).
     if (self.windows !== undefined) return windowsTerminalCheck(chain);
     if (!self.stdinTerminal || !self.stdoutTerminal) return "its input and output are not a terminal";
     if (self.terminal === 0) return "it has no controlling terminal";

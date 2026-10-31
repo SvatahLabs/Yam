@@ -1,5 +1,5 @@
 /**
- * Whether a process on Windows is a person's terminal (design §3.2; CA-D03):
+ * Whether a process on Windows is a person's terminal (design §3.3; CA-D03):
  * the facts the POSIX checks read from a controlling terminal, read here from
  * Windows itself, so a terminal can prove itself on Windows too.
  *
