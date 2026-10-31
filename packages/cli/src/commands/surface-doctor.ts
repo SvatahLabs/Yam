@@ -207,7 +207,7 @@ export async function surfaceChecks(
     // The display's rows whatever the line above says (design §13.6): each says what is missing here.
     if (adapter === "display") checks.push(...(await displayChecks()));
   }
-  return checks;
+  return oneHolder(checks);
 }
 
 /** One OS permission as the Access screen shows it (design §16.1's `os`). */
@@ -420,9 +420,65 @@ async function holderHere(): Promise<NonNullable<SurfaceCheck["holder"]>> {
   return { program: who.name, ...(path === undefined ? {} : { path }), isYam: isYamProgram(who) };
 }
 
+/** Who a fix names: a program and where it is, or nobody where macOS named none ("the program running Yam"). */
+interface FixHolder {
+  readonly name?: string;
+  readonly path?: string;
+}
+
+/** The accessibility adapter's answer as a fix names it, as `nameFor` did. */
+function fixHolderOf(who: { readonly name: string; readonly bundlePath?: string; readonly isApplication: boolean }): FixHolder {
+  return who.isApplication ? { name: who.name, ...(who.bundlePath === undefined ? {} : { path: who.bundlePath }) } : {};
+}
+
+const fixNamed = (who: FixHolder): string => (who.name === undefined ? "the program running Yam" : who.path === undefined ? who.name : `${who.name} (\`${who.path}\`)`);
+
+function accessibilityFix(who: FixHolder): string {
+  return (
+    `macOS attaches Accessibility to ${fixNamed(who)}. Open System Settings → Privacy & Security → ` +
+    `Accessibility, switch it on for ${who.name ?? "the program running Yam"}, and restart it — ` +
+    "macOS does not re-read the setting for a process that is already running."
+  );
+}
+
+function screenRecordingFix(who: FixHolder): string {
+  return (
+    `Screenshots come from \`screencapture\`, which needs Screen Recording — a different ` +
+    `grant from Accessibility, and one macOS attaches to ${fixNamed(who)} rather than to Yam. ` +
+    "Run `yam surface grant` to be asked for it, or open System Settings → Privacy & Security " +
+    `→ Screen & System Audio Recording, switch it on for ` +
+    `${who.name ?? "the program running Yam"}, and restart it. Without it ` +
+    "the adapter still reads the accessibility tree; a run simply has no screenshots, and " +
+    "`surface screenshot` refuses rather than reporting one it did not take."
+  );
+}
+
+/**
+ * One holder on every macOS row, the screen helper's (W4-11, W4-104).
+ *
+ * The accessibility adapter asks macOS who holds the broker's own pid; the
+ * screen helper asks who holds itself, and it is the process that posts the
+ * events and takes the screenshots, so its answer is the one macOS checks.
+ * The two differ where no application holds the broker: over SSH the guest's
+ * `yam access os` named node while the doctor and Access named osascript.
+ * Where the helper answered, every row and each fix names its holder.
+ */
+export function oneHolder(checks: readonly SurfaceCheck[], platform: NodeJS.Platform = process.platform): SurfaceCheck[] {
+  if (platform !== "darwin") return [...checks];
+  const held = checks.find((one) => one.adapter === "display" && one.name === "holder" && one.holder !== undefined)?.holder;
+  if (held === undefined) return [...checks];
+  // The helper gives a path only for a program macOS named (W4-136).
+  const who: FixHolder = held.path === undefined ? {} : { name: held.program, path: held.path };
+  return checks.map((one) => {
+    if (one.holder === undefined) return one;
+    const fix = one.adapter !== "ax" ? one.fix : one.name === "accessibility" ? accessibilityFix(who) : one.name === "screen-recording" ? screenRecordingFix(who) : one.fix;
+    return { ...one, holder: held, ...(fix === undefined ? {} : { fix }) };
+  });
+}
+
 /** The Accessibility and Screen Recording rows, asked of macOS without a prompt (CA-U06). */
 async function quietAxChecks(): Promise<SurfaceCheck[]> {
-  const { accessibilityGranted, responsibleProgram, nameFor } = await import("@svatah/yam-adapter-ax");
+  const { accessibilityGranted, responsibleProgram } = await import("@svatah/yam-adapter-ax");
   const [granted, holder, who] = await Promise.all([accessibilityGranted(), holderHere(), responsibleProgram()]);
   return [
     {
@@ -432,10 +488,7 @@ async function quietAxChecks(): Promise<SurfaceCheck[]> {
       ...(granted === undefined ? { state: "unknown" } : {}),
       holder,
       detail: granted === true ? "granted" : granted === false ? "not granted" : "could not be asked",
-      fix:
-        `macOS attaches Accessibility to ${nameFor(who)}. Open System Settings → Privacy & Security → ` +
-        `Accessibility, switch it on for ${who.isApplication ? who.name : "the program running Yam"}, and restart it — ` +
-        "macOS does not re-read the setting for a process that is already running.",
+      fix: accessibilityFix(fixHolderOf(who)),
     },
     { ...(await screenRecordingCheck()), holder },
   ];
@@ -502,9 +555,7 @@ async function axChecks(): Promise<SurfaceCheck[]> {
  * results and loses its pictures, and this is the line that says which.
  */
 async function screenRecordingCheck(): Promise<SurfaceCheck> {
-  const { screenRecordingGranted, responsibleProgram, nameFor } = await import(
-    "@svatah/yam-adapter-ax"
-  );
+  const { screenRecordingGranted, responsibleProgram } = await import("@svatah/yam-adapter-ax");
   const granted = await screenRecordingGranted();
   const who = await responsibleProgram();
   return {
@@ -516,14 +567,7 @@ async function screenRecordingCheck(): Promise<SurfaceCheck> {
     advisory: true,
     detail:
       granted === true ? "granted" : granted === false ? "not granted" : "could not be asked",
-    fix:
-      `Screenshots come from \`screencapture\`, which needs Screen Recording — a different ` +
-      `grant from Accessibility, and one macOS attaches to ${nameFor(who)} rather than to Yam. ` +
-      "Run `yam surface grant` to be asked for it, or open System Settings → Privacy & Security " +
-      `→ Screen & System Audio Recording, switch it on for ` +
-      `${who.isApplication ? who.name : "the program running Yam"}, and restart it. Without it ` +
-      "the adapter still reads the accessibility tree; a run simply has no screenshots, and " +
-      "`surface screenshot` refuses rather than reporting one it did not take."
+    fix: screenRecordingFix(fixHolderOf(who)),
   };
 }
 
@@ -611,8 +655,7 @@ export function brokerOsHooks(
        */
       const own = await measure(adapter, { quiet: true });
       const screen = platform === "linux" || platform === "darwin" ? (await measure("display", { quiet: true })).filter((one) => one.adapter === "display") : [];
-      const checks = [...own, ...screen];
-      return accessOsRows(checks);
+      return accessOsRows(oneHolder([...own, ...screen], platform));
     },
     async requestOsPermission(check) {
       const { requestAccessibility, requestScreenRecording } = await import("@svatah/yam-adapter-ax");

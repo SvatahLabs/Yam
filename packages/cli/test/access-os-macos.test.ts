@@ -187,3 +187,40 @@ describe("the broker's rows on macOS are the doctor's (W4-142)", () => {
     expect(Object.fromEntries(broker.map((row) => [row.permission, row.state]))).toEqual(await rows(hello, accessibility));
   });
 });
+
+describe("one holder, named one way on every row (W4-11, W4-104)", () => {
+  /*
+   * Over SSH in the guest, `yam access os` named node — the accessibility
+   * adapter asks macOS about the broker's own pid — while the doctor and
+   * Access named osascript, which the screen helper is: the process that
+   * posts the events and takes the screenshots, and so the one macOS holds.
+   * Every row names the helper's answer, and each fix names it too.
+   */
+  it("names the screen helper's holder on the accessibility adapter's rows and in their fixes", async () => {
+    const hello = { accessibility: false, screenRecording: false, inputMonitoring: false, secureInput: false, responsible: { pid: 4200, executable: "/usr/bin/osascript", name: "osascript" } };
+    const node = { program: "node", path: "/opt/homebrew/bin/node", isYam: false };
+    const own = (name: string): SurfaceCheck => ({
+      adapter: "ax",
+      name,
+      ok: false,
+      detail: "not granted",
+      holder: node,
+      fix: `macOS attaches ${name} to the program running Yam. Switch it on for the program running Yam.`,
+    });
+    const measure = async (only?: string): Promise<SurfaceCheck[]> => {
+      if (only === "ax") return [own("accessibility"), { ...own("automation"), detail: "System Events: denied" }, own("screen-recording")];
+      if (only !== "display") return [];
+      const answer = await macReadiness({ osascript: helperSaying(hello) });
+      return (answer.checks ?? []).filter((one) => one.name !== "accessibility" && one.name !== "screen-recording").map((one) => ({ ...one, adapter: "display" }) as SurfaceCheck);
+    };
+    const broker = await brokerOsHooks("darwin", measure).osPermissions();
+    const held = broker.filter((row) => row.holder !== undefined);
+    expect(held.map((row) => row.permission)).toEqual(expect.arrayContaining(["Accessibility", "Screen Recording", "Computer control"]));
+    expect(new Set(held.map((row) => row.holder!.program))).toEqual(new Set(["osascript"]));
+    for (const permission of ["Accessibility", "Screen Recording"]) {
+      const fix = broker.find((row) => row.permission === permission)?.fix ?? "";
+      expect(fix).toContain("osascript");
+      expect(fix).not.toMatch(/node|the program running Yam/);
+    }
+  });
+});
