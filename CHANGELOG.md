@@ -94,8 +94,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   settings or your desktop's shell; Yam's own windows are refused by what Yam
   is, not where it lies — a copy of Yam's executable elsewhere is still Yam —
   and so are password prompts and screen locks. A grant made for when nobody
-  watches covers only its display, until its time. macOS and Windows still say
-  Yam cannot control the whole screen there yet (computer control, wave 3b).
+  watches covers only its display, until its time. On macOS the screen helper
+  does the same (computer control, wave 4). Windows has a screen driver too,
+  tested against what Windows documents; it has not yet run on Windows
+  (computer control, wave 5).
 - **What `--allow-program` and `--allow-app` allow now waits for you to confirm
   the agent's configuration once.** So does what the new `--grant
   <permission>[=<scope>]` allows. Until you confirm it (`yam access confirm`,
