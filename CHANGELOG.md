@@ -608,6 +608,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A terminal closed as it starts is gone at once, not five seconds
+  later.** Closing a terminal session, or its `quit`, sent `expect` (which
+  runs the terminal) SIGTERM and waited five seconds before killing it.
+  `expect` misses a SIGTERM that comes in its first few milliseconds, so a
+  `yam surface close` straight after `yam surface connect` took five
+  seconds in about one try in 25 (W5-131). Yam now sends SIGHUP, which a
+  closing terminal sends and `expect` never misses. The program in the
+  terminal gets the same SIGHUP as before, and the session's exit state
+  names SIGHUP rather than code 143.
+
 - **A packaged Yam that refuses a debugging switch says why its developer
   setting did not count.** On Linux's packaged test build a setting its rig
   had just checked was refused in some launches, and the refusal said only

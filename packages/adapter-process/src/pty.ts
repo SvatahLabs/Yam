@@ -58,7 +58,7 @@ export interface Pty {
   write(data: string): void;
   onData(handler: (chunk: string) => void): void;
   onExit(handler: (status: { code: number | null; signal: string | null }) => void): void;
-  /** SIGTERM, then SIGKILL if it will not go. Resolves when it has gone. */
+  /** SIGHUP, as a terminal's closing sends, then SIGKILL if it will not go. Resolves when it has gone. */
   stop(gracefulMs?: number): Promise<void>;
   readonly pid: number | undefined;
   readonly running: boolean;
@@ -324,7 +324,17 @@ export function openPty(options: PtyOptions & { allocator?: "expect" | "python3"
           clearTimeout(hard);
           done();
         });
-        child.kill("SIGTERM");
+        /*
+         * SIGHUP, what a terminal's closing sends, not SIGTERM (W5-130).
+         * `expect` takes SIGTERM with a trap of its own, and one that comes
+         * while it is still starting is lost: measured at load 7 to 10, a
+         * SIGTERM 8 to 15 ms after the spawn left it running, deaf to every
+         * SIGTERM after it, until the SIGKILL five seconds on. It does not
+         * trap SIGHUP, which ends it at once whenever it comes, and the
+         * program gets the SIGHUP it got before, when `expect` closed the
+         * terminal on its way out. Python's bridge traps neither.
+         */
+        child.kill("SIGHUP");
       });
     },
     get pid() {

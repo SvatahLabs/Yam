@@ -24,9 +24,10 @@
  * `0x03` to a pseudo-terminal is what a keyboard does, and the terminal's line
  * discipline turns it into `SIGINT` for the foreground process group. So the
  * signal semantics SF-22 asks for are the terminal's own, driven the way a
- * person drives them. `quit` is the graceful route — `SIGTERM`, then `SIGKILL`
- * if the program will not go — which is what the action already means for a
- * desktop application (pattern 31).
+ * person drives them. `quit` is the graceful route — the terminal closed, so
+ * the program gets `SIGHUP`, then `SIGKILL` to the allocator if it will not
+ * go (W5-130) — which is what the action already means for a desktop
+ * application (pattern 31).
  *
  * ## No shell, and no read outside the declared root
  *
