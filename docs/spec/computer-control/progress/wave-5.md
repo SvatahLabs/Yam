@@ -113,7 +113,115 @@ Still the owner's, asked only when they come up: the Linux guest's sitting (its 
 
 ## CA-D03 — Windows
 
-**Status.** Not started. The Windows 11 on Arm guest is g2's (QEMU and swtpm, 8 GiB; bases `yam-w5w-installed` and `yam-w5w-ready`). The spike (`spikes/windows-helper.md`, in macos-helper.md's form) and the driver against the fake and `DRIVER_CASES` are c4's; the conformance suite live in the guest at 150 % is p4's. To fill (g2, c4, p4).
+**Status.** Done on this Mac, and blocked on p4 for what only Windows can show.
+- Steps 1 to 4 are committed on `computer-control-wave-5-win` (WT2), cut from `6412ac9c`, with HEAD at `6675217a`.
+- W5-40 to W5-44 and W5-46 are fixed. W5-45 stays open (low).
+- Nothing here ran on Windows. Every Windows measurement and the live conformance run at 150 % belong to p4, in the Windows guest.
+
+**Where.** This Mac (Apple M3 Ultra, macOS 26.6.2, Node 22 through mise, pnpm 10.30.2):
+- No pwsh, no guest, no Docker.
+- Nothing was injected and nothing was drawn.
+- `YAM_WINDOWS_LIVE` was never set.
+
+**Commits.**
+
+| Commit | Subject |
+|---|---|
+| `3746b996` | CA-D03: the Windows helper's spike says what §13.4 decides, what only the guest can answer, and what the documentation settles |
+| `1b4db9cf` | CA-D03: Windows has a screen driver, chosen on win32, with its readiness rows |
+| `a5ee6698` | W5-40: a Windows executable is named by what follows its last backslash |
+| `77dbaaba` | CA-D03: a terminal on Windows proves itself from what Windows says of its console (§3.2) |
+| `17afba5e` | W5-41: Windows names its own applications: its never-driven prompts and its sensitive set |
+| `ae2f2a91` | W5-43: A UWP application's window is named by the application, not by its frame host |
+| `abf978ab` | W5-42: Windows' stop chord stops every broker the registry names, as yam stop does |
+| `749f4eac` | W5-46: a terminal on Windows counts what it started as its own on its console |
+| `29eddc24` | CA-D03: design §3.3 and the CHANGELOG say a terminal proves itself on Windows |
+| `cdd21f81` | W5-44: a point on Windows names the element there, as UI Automation names it |
+| `6675217a` | CA-D03: a screenshot of an application on Windows shows that application alone |
+
+**Done items.**
+
+- **The spike** ([spikes/windows-helper.md](../spikes/windows-helper.md)).
+  - It records what §13.4 decides: Windows PowerShell 5.1 with `Add-Type` (C# 5), started by `-EncodedCommand`, with its program read from stdin.
+  - It records what the documentation settles, now including UWP frames (W5-43) and UI Automation's element at a point (W5-44).
+  - It lists the 17 measurements only the guest can make, each one NOT RUN, with the guest's oracle and harness named as p4's.
+- **The driver** (`drivers/windows.ts`, `drivers/windows-helper.ts`). It follows MacDriver's pattern: the helper protocol, the watchdog, and a release-only replacement.
+  - **Display units** are physical pixels (per-monitor DPI v2). Each monitor reports a scale of 1.
+  - **The window table** is in Z order, bottom first.
+    - A window's bounds are the DWM extended frame.
+    - A cloaked window does not count as showing.
+    - A window whose cloak could not be read has no owner.
+    - A Store (UWP) application's frame is named by the one process that owns a `Windows.UI.Core.CoreWindow` inside it, and only when the frame's owner is `%SystemRoot%\System32\ApplicationFrameHost.exe` (W5-43).
+  - **Input** is stamped `0x59414D`, so the low-level hooks can tell Yam's input from a person's.
+  - **After each event** the helper checks:
+    - cancel, release and the stop file;
+    - the person's grace period (`CONTROL_BUSY`);
+    - the secure desktop (`SECURE_DESKTOP`);
+    - the integrity of the root window and of the deepest window (`ELEVATED`);
+    - where the event went (`ROUTED_ELSEWHERE`).
+  - **The stop chord** is registered with RegisterHotKey on the input thread. Keys still held are written to `windows-pressed/<pid>.json` and released by the next helper.
+    - The chord writes this broker's stop first, then every running broker's that the stop registry names, as `yam stop` and the X11 chord do (W5-42; W3B-69).
+    - The registry is passed only to a session that drives, never to one that only looks.
+  - **The element at a point** (CA-D06) comes from UI Automation's `AutomationElement.FromPoint`. It is named only when it is the window owner's, together with the nearest control a click acts on (W5-44).
+    - UI Automation is loaded by its full name through reflection on the first question, so a machine without it keeps the helper and its release-only replacement.
+    - Each question runs on its own thread, bounded at 2 s, with one question out at a time.
+  - **On spawn** the helper's environment is cut down to SystemRoot, windir, TEMP and TMP. PowerShell is taken from `%SystemRoot%` and nowhere else. Constrained Language Mode is refused, and says so.
+  - **Choice and readiness**: the driver is chosen on win32 (`surface.ts`). Readiness has five rows: powershell, integrity, session, desktop and dpi.
+- **Windows' own catalogue** (W5-41).
+  - The contract's `WINDOWS_APPLICATIONS` gives person names to executables, and holds the sensitive set's Windows rows.
+  - The never-driven prompts are by name: `consent.exe`, `CredentialUIBroker.exe`, `LogonUI.exe` and `LockApp.exe`.
+  - `applicationsOn("win32")` feeds guardFor, judgeApplications and judgeNamedApplication. Conformance's never-driven list is Windows' on the Windows bench.
+- **W5-40.** `scope.ts` named a Windows executable by what follows its last `/`. It now uses the last `\` when the path is a Windows path.
+- **A person's terminal on Windows** (design §3.3), in `windows-console.ts`, read by a C# console reader.
+  - **Refused**:
+    - a process in session 0, or in a session other than Yam's;
+    - one with no console, or whose console has neither a window nor a pseudo console;
+    - one whose stdin or stdout is not the console;
+    - one whose console is shared outside its chain and its own descendants;
+    - one whose console was not opened from the desktop.
+  - **Descendants** are read from the same Win32_Process snapshot, so Yam's own children on the person's console are not strangers (W5-46).
+  - **Documents**: design §3.3, §17 (the `explorer.exe cmd.exe` residual) and the CHANGELOG now say a terminal proves itself on Windows (`29eddc24`).
+- **Step 4, W4-146's Windows half** (`6675217a`).
+  - `NO_APPLICATION_SCREENSHOT_ON_WINDOWS` is gone. A screenshot of a `uia` session is the Windows driver's masked capture, opened only to look and masked to the session's processes.
+  - An agent is asked for screen.view, and a person or a script is not. `act screenshot` is still refused.
+  - **Why now.** In this branch a display screenshot on Windows already relies on the same masked capture. With W5-41 and W5-43 fixed, the refusal no longer protected anything that path does not already rest on, and keeping it only blocked p4 from measuring the real thing.
+
+**How each was shown.**
+- Each change failed first: `R/c4/{step2,w5-40,step3,w5-41,w5-43,w5-42,w5-46,w5-44,w4-146-win}-failing-first.log`. The §3.3 commit changes documents only.
+- Suites:
+  - adapter-display: 39 files, 744 passed, 246 skipped (guest only) (`R/c4/w5-44-adapter-display-tests.log`).
+  - surface-control: 66 files, 790 passed (`R/c4/w4-146-win-surface-control-tests.log`).
+  - contract: 28 passed (`R/c4/w5-41-suites.log`).
+- tsc and ESLint are clean on the changed files. `docs:check` is current (79 pages) after `docs:build`.
+
+**Deviations and known gaps.**
+- **The window table is unmeasured on a real desktop.** That covers cloaking, extended frames, Z order and UWP frames. App screenshots, display screenshots and the guard all rest on it, and p4 measures it first.
+- **Facts from the documentation, not yet measured**, all p4's:
+  - the Windows Terminal launcher names;
+  - the PEB and parameters offsets;
+  - Add-Type's compile time and AMSI;
+  - UI Automation's coordinates at 150 % and its load by full name.
+- **The CHANGELOG has no entry for the Windows driver itself.** Its Unreleased line ("macOS and Windows still say Yam cannot control the whole screen there yet") predates both drivers. Left for after p4 validates, as the coordinator's call.
+- **The owner's folder** was not touched. No broker or application was started on this Mac.
+
+**Findings.** W5-40 to W5-46, in the Findings table below.
+
+**Live cases for p4** (in the Windows guest only, display at 150 %, signed in at the console; `YAM_WINDOWS_LIVE=1` in the guest only; each broker with its own `YAM_BROKER_STATE_DIR` and `YAM_TEST_REGISTRY=1`).
+1. The driver against Windows, including Calculator's frame (W5-43) and its element (W5-44): `$env:YAM_WINDOWS_LIVE = '1'; pnpm --filter @svatah/yam-adapter-display exec vitest run test/windows/live.test.ts`. Expect every case to pass and Calculator to be closed afterwards.
+2. One chord stops two brokers (W5-42).
+   - Set up two PowerShell windows, A and B:
+     - A: `$env:YAM_BROKER_STATE_DIR="$env:TEMP\yam-w542-a"; $env:YAM_TEST_REGISTRY='1'; $env:YAM_STOP_REGISTRY="$env:TEMP\yam-w542-registry"; yam surface connect --display primary --adapter display --json`
+     - B: the same with `-b`.
+   - Press Ctrl+Alt+Shift+Esc on the VNC keyboard.
+   - Expect `$env:TEMP\yam-w542-a\access\stop.json` and `…-b\access\stop.json` to both exist. Then run `yam access resume` in each.
+   - Never run `yam stop` without `--registry $env:TEMP\yam-w542-registry`.
+3. A person's console with Yam's children (W5-46).
+   - Open Windows Terminal from Start, then run `$env:YAM_BROKER_STATE_DIR="$env:TEMP\yam-w546"; $env:YAM_TEST_REGISTRY='1'; yam access status --json`.
+   - Expect the person, channel terminal, while the broker that yam started from this shell shares the console.
+   - Then, from a shell that a script started (not the desktop), run `start cmd /k yam access status --json`. Expect unattributed in the new console, with the failed check named.
+4. An application's screenshot, masked (step 4).
+   - Open Notepad with Calculator over part of it. With its own state dir as above, run `yam surface connect --adapter uia --app Notepad --json`, then `yam surface screenshot --session <id> --path $env:TEMP\w4146.png --json`.
+   - Expect Notepad's pixels only. Calculator's area and everything else must be blanked, with the frame's `masked` naming them.
 
 ## Carried findings (W1B, W2U, W3A, W3B)
 
@@ -149,6 +257,13 @@ CA-V01, CA-V02, CA-V03 and CA-V05 with the owner's UAT, over Linux, macOS and Wi
 | W5-30 | low | design §5.3 / W4-100, W4-27 | A launch flag whose scope can never be held as it reads — `--grant clipboard.read=TextEdit`, `--allow-app 'Term*'` — is taken as given (`parseGrantFlags` skips only a flag that names no permission), so a configuration can carry a grant that never matches or a pattern that allows nothing; the broker's grant and request routes now refuse both | c3a, reading `parseGrantFlags` for W4-100 | fixed c5 `96775469`: refused at the MCP server's start (exit 64, stdio and HTTP) and at the broker's introduction; design §4 |
 | W5-31 | low | W4-80 (a killed suite file leaves nothing running) | Eleven suite files start a broker of their own without the ends-with fixture; five of them are among the twelve F1's container survey found leaving only Vitest's worker. On the Mac, Vitest killed at 2 s or 4 s: access-controls, access-watch-person, access-watch-stop and cockpit-request left their broker (and its python helper) at both, access-watch-typing at 2 s; cockpit-request's cockpit and its terminal ran on to the end of their 20 s capture | c3a's continuation, the rig in R/c3a/rig | fixed `97da9327`: `endWithThisProcess({ stateDir })` in the eleven before the broker starts (cockpit-request hands over its terminal's pid too); nothing of any of them running 5 s after the kill, at 2 s and at 4 s |
 | W5-32 | low | CA-U06 (the doctor and Access agree), `access-os.test.ts` | The case compares the doctor's and the broker's reads of the Mac's permissions taken at different moments. Typing (`display/secure-input`) is live: denied while any application's password field holds secure input. Once, in cli's suite at load 9, the doctor read it granted and the broker denied; 3 of 3 passed alone after | c3a's continuation, cli's suite for W5-31 | fixed c5 `09f366cf`: the doctor reads before and after the broker, and a row's state is compared only where those two reads agree |
+| W5-40 | low | §6 scope by executable name (an exclusion by name, such as `consent.exe`, missed on Windows) | scope tests with Windows paths, failing first (`R/c4/w5-40-failing-first.log`) | c4 | fixed, `a5ee6698` |
+| W5-41 | med | §5.3 never-driven and sensitive applications on Windows (`*` reached the terminals, nothing excluded `consent.exe` by name) | `display-access.ts` took Linux's catalogue on every platform but darwin; 4 tests failing first | c4 | fixed, `17afba5e` |
+| W5-42 | low | §8, W3B-69 (one chord stops every broker) | `surface.ts` passed a registry on linux only; the helper's chord wrote only its own stop | c4 | fixed, `abf978ab`; p4 shows it with two brokers |
+| W5-43 | med | §6 and W4-146 (a window named by its owner) for UWP applications | the helper named a frame by `GetWindowThreadProcessId`: ApplicationFrameHost for every Store application | c4 | fixed, `ae2f2a91`; p4 shows it with Calculator |
+| W5-44 | low | CA-D06 parity (the element at a point) | `drivers/windows.ts` had no elementAt; 5 tests failing first | c4 | fixed, `cdd21f81` |
+| W5-45 | low | §10.2 identity rules on Windows | a renamed copy of a terminal is an ordinary application there: no bundle or desktop-entry identity is read on Windows (design §10.2) | c4 | open |
+| W5-46 | low | §3.3, a person's terminal on Windows | the console check took no descendants, so a shell that had started yam on its console was refused (fails safe, blocks the person) | c4 | fixed, `749f4eac` |
 | W5-110 | med | design §13.3 / W4-104 (one holder on every row and in every fix) | `yam surface doctor --adapter ax --json` named the command's own holder (node) on Accessibility and Screen Recording, while `yam access os` named the screen helper's (osascript): the doctor measured no screen row and so had no helper's holder to take. The gate at `6412ac9c` failed cli's access-os.test.ts 3 of 3; first bad `573870b2` | c5 (the gate, bisected) | fixed c5 `74808424` |
 | W5-111 | low | design §17 T1 / W5-10 | A drag inside one terminal window is pointer-only, as the owner kept clicks, moves and scrolls there; a terminal that takes a drop of its own selection (dragging selected text onto its own prompt) would type it. Not shown: whether GNOME Terminal or macOS Terminal does | c5 (building W5-10) | open: p1 and p2 to show it; if shown, the owner's: count a drag within a terminal, or a residual |
 
