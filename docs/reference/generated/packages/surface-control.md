@@ -301,7 +301,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `ResultEnvelope` | typealias | `type ResultEnvelope = z.infer<typeof resultEnvelopeSchema>;` |  |
 | `resultEnvelopeSchema` | variable | `resultEnvelopeSchema: z.ZodObject<` |  |
 | `RunningBroker` | interface | `export interface RunningBroker` |  |
-| `scopeCovers` | function | `export function scopeCovers(permission: Permission, entry: string, check: Check): boolean` | Whether one scope entry covers a check's target, by the permission's scope type. |
+| `scopeCovers` | function | `export function scopeCovers(permission: Permission, entry: string, check: Check, refusing = false): boolean` | Whether one scope entry covers a check's target, by the permission's scope type. |
 | `SCREENSHOT_KEEP_MS` | variable | `SCREENSHOT_KEEP_MS = 10 * 60 * 1000` | How long an unconsumed screenshot is kept before the next one sweeps it. |
 | `screenshotInputSchema` | variable | `screenshotInputSchema: z.ZodObject<` |  |
 | `screenshotOutputSchema` | variable | `screenshotOutputSchema: z.ZodObject<` |  |

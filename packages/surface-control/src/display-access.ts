@@ -52,7 +52,7 @@ import {
 } from "@svatah/yam-contract";
 import { executableFingerprint, type AppMatcher, type DisplayGuardSet, type Exclusions, type InputPlan, type PlannedApplication } from "@svatah/yam-surface";
 import { categoryByIdentity, type SensitiveCategory } from "./classify.js";
-import { displayName, grantLive, namesDisplay, namesPrincipal, terminalName, wildcardEntry, type Check } from "./decide.js";
+import { displayName, grantLive, namesDisplay, namesPrincipal, realPath, terminalName, wildcardEntry, type Check } from "./decide.js";
 import { readPlainFile } from "./plain-file.js";
 import { windowsRunningExecutables } from "./process-table.js";
 import { withheldAt, withoutSecrets } from "./redaction.js";
@@ -574,9 +574,16 @@ function identified(ctx: GuardContext, platform: NodeJS.Platform): { executables
     if (out.size >= 4_096) break;
     if (application({ executable }).category !== undefined || classify({ executable }, platform) === undefined) continue;
     out.add(executable);
-    // The driver names an owner by its executable's real path.
+    /*
+     * The driver names an owner by its executable's real path as the system
+     * spells it (W5-121): macOS's `proc_pidpath` gives the volume's own
+     * spelling, while `ps -o comm=` gives the path a process was started by
+     * (`/OPT/HOMEBREW/…/LZ4` for `/opt/homebrew/…/lz4`), which Node's own
+     * `realpathSync` keeps; Windows' long names, likewise. Only the native
+     * one asks the system.
+     */
     try {
-      out.add(realpathSync(executable));
+      out.add(realpathSync.native(executable));
     } catch {
       // Gone since.
     }
@@ -628,7 +635,12 @@ export function guardFor(ctx: GuardContext): DisplayGuardSet {
            */
           if (entry.startsWith("display:") && !namesDisplay(entry, ctx.display)) continue;
           if (wildcardEntry(entry)) return {};
-          if (entry.startsWith("exe:")) exceptExecutables.add(entry.slice(4));
+          if (entry.startsWith("exe:")) {
+            // A denial holds by its real path too, as the decision point's does (W5-121): in other case, through a link, by a short name.
+            const named = entry.slice(4);
+            exceptExecutables.add(named);
+            exceptExecutables.add(realPath(named));
+          }
           else for (const one of namesFor(entry)) exceptNames.add(one);
           continue;
         }

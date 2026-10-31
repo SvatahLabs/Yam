@@ -81,6 +81,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   everything else could use that program. Yam now compares full paths on
   Windows without case, and with `\\?\` or `/` too. Linux's are still
   compared exactly, as its file systems tell case apart (W5-120).
+- **A program denied by its full path stays denied however the path is
+  written.** On a Mac, whose disks ignore case by default, a denial of
+  `exe:/applications/notes.app/contents/macos/notes` did not hold for Notes,
+  and a renamed terminal started by a path in other case slipped past the
+  screen driver's own check (Yam's decision still asked about it). A
+  denial now holds through a link and by Windows' short names too. A grant
+  still allows only the path as written, and an `exe:` that is not a full
+  path is refused when it is given (W5-121).
 - **You say on Access what Yam may control, and with whom.** Each of the
   screen, the pointer, the keyboard, the clipboard, windows, programs and apps
   has a switch: *Off* refuses every agent and script whatever it was allowed,

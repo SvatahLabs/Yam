@@ -197,7 +197,7 @@ export function normalizeScope(permission: Permission, entry: string): string | 
  * pointed at outside it. A path that is not absolute is left alone — `*`, the
  * upload that names no file, is one.
  */
-function realPath(path: string): string {
+export function realPath(path: string): string {
   if (!isAbsolute(path)) return path;
   try {
     return realpathSync.native(path);
@@ -207,8 +207,12 @@ function realPath(path: string): string {
   }
 }
 
-/** Whether one scope entry covers a check's target, by the permission's scope type. */
-export function scopeCovers(permission: Permission, entry: string, check: Check): boolean {
+/**
+ * Whether one scope entry covers a check's target, by the permission's scope
+ * type. `refusing` is a denial's or a person's *ask*: an `exe:` one holds by
+ * its real path too (W5-121).
+ */
+export function scopeCovers(permission: Permission, entry: string, check: Check, refusing = false): boolean {
   const scope = normalizeScope(permission, entry);
   if (scope === undefined) return false;
   if (scope === "*") return true;
@@ -236,7 +240,7 @@ export function scopeCovers(permission: Permission, entry: string, check: Check)
     case "input.pointer":
     case "input.keyboard":
     case "window.manage":
-      return applicationCovered(scope, check);
+      return applicationCovered(scope, check, refusing);
     case "file.upload": {
       // Both by their real paths: the file the adapter will read, and the folder as it is (on macOS `/tmp` is `/private/tmp`).
       const target = realPath(normalize(check.target));
@@ -265,12 +269,27 @@ export function scopeCovers(permission: Permission, entry: string, check: Check)
  * entry covered any display, so the person's screen allowed opened a session
  * on a second X server as well (W3B-94).
  */
-function applicationCovered(scope: string, check: Check): boolean {
+function applicationCovered(scope: string, check: Check, refusing = false): boolean {
   const target = check.target.trim();
   if (target.startsWith("display:")) return !scope.startsWith("display:") || namesDisplay(scope, check.display ?? target.slice("display:".length));
   if (scope.startsWith("display:")) return check.display === undefined || namesDisplay(scope, check.display);
-  // As the guard compares them (W5-120): on Windows one file in any case, behind `\\?\` or with `/`.
-  if (scope.startsWith("exe:")) return check.application?.executable !== undefined && sameExecutable(scope.slice(4), check.application.executable);
+  if (scope.startsWith("exe:")) {
+    const executable = check.application?.executable;
+    if (executable === undefined) return false;
+    // As the guard compares them (W5-120): on Windows one file in any case, behind `\\?\` or with `/`.
+    const named = scope.slice(4);
+    if (sameExecutable(named, executable)) return true;
+    /*
+     * A denial, or a person's *ask*, holds by its real path too (W5-121): the
+     * window's owner is named by its real path as the system spells it
+     * (proc_pidpath on macOS, whose volumes are case-insensitive by default),
+     * and a person spells a path as they typed it — in other case, through a
+     * link, by Windows' short names — so a denial missed its program and `*`
+     * covered it. Refusing is never wider than the person meant. An allowance
+     * holds as given: a link an agent can change never widens one.
+     */
+    return refusing && sameExecutable(realPath(named), executable);
+  }
   const wanted = scope.toLowerCase();
   return wanted === target.toLowerCase() || (check.application?.names.includes(wanted) ?? false);
 }
@@ -334,6 +353,9 @@ const GUARDED = new Set<Permission>(["screen.view", "input.pointer", "input.keyb
  */
 const NAMED_ONE_AT_A_TIME = new Set<Permission>([...GUARDED, "app.drive"]);
 
+/** A full path: Linux's and macOS's (`/…`), a Windows drive's (`C:\…`, `C:/…`) or a share's (`\\server\…`). */
+const FULL_PATH = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/;
+
 /** A pattern of names in an application scope: `*` with something beside it (`Term*`). */
 const namePattern = (entry: string): boolean => {
   const one = entry.trim();
@@ -382,6 +404,10 @@ export function scopeNeverHolds(permission: Permission, entry: string): string |
   if (WHOLE_COMPUTER.has(permission) && one !== "*" && !one.startsWith("display:")) {
     const what = permission === "input.system" ? "The shortcuts your operating system keeps for itself are" : "The clipboard is";
     return `${what} the computer's, not one application's: ${permission} is for every application (*) or for a display (display:<id>), never for "${one}" alone.`;
+  }
+  // A window's program is named by its full path (W5-121): an `exe:` that is none, `exe:notepad.exe`, could never match.
+  if (GUARDED.has(permission) && one.startsWith("exe:") && !FULL_PATH.test(one.slice(4).trim())) {
+    return `An exe: scope names one program by its full path, as the system gives a window's program, and "${one}" is not one, so it could never match. Give the full path (exe:/usr/bin/xterm, exe:C:\\Windows\\System32\\notepad.exe), or name the application without exe:.`;
   }
   // An application is named one at a time (W4-27's rest): what a pattern names cannot be kept out of reach by name.
   if (NAMED_ONE_AT_A_TIME.has(permission) && namePattern(one)) {
@@ -588,14 +614,14 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
       grant.permission === check.permission &&
       live(grant) &&
       namesPrincipal(grant, principal, context.actingFor, context.configuration ?? principal.configuration) &&
-      (grant.scope.some((entry) => scopeCovers(check.permission, entry, check)) || deniedByPattern(grant, check)) &&
+      (grant.scope.some((entry) => scopeCovers(check.permission, entry, check, grant.effect !== "allow")) || deniedByPattern(grant, check)) &&
       /*
        * The sensitive set (design §10.2): a terminal, a browser, a program
        * that runs code — covered only by a grant that names it. `*` and a whole
        * display never do; a deny still does, since refusing is never wider
        * than the person meant.
        */
-      (!sensitive || grant.effect === "deny" || grant.scope.some((entry) => !wildcardEntry(entry) && scopeCovers(check.permission, entry, check))) &&
+      (!sensitive || grant.effect === "deny" || grant.scope.some((entry) => !wildcardEntry(entry) && scopeCovers(check.permission, entry, check, grant.effect !== "allow"))) &&
       /*
        * And what a known program's *Allow* makes (D12) never covers an
        * application of the sensitive set driven through its accessibility
@@ -624,7 +650,7 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
   const deny = deciding.find((grant) => grant.effect === "deny");
   if (deny !== undefined) {
     // By a pattern only, and not by a name or everything: said so (W4-27).
-    const byPattern = deniedByPattern(deny, check) && !deny.scope.some((entry) => !namePattern(entry) && scopeCovers(check.permission, entry, check));
+    const byPattern = deniedByPattern(deny, check) && !deny.scope.some((entry) => !namePattern(entry) && scopeCovers(check.permission, entry, check, true));
     return denied(check, "grant", byPattern ? refusedByAPattern(check) : refusedByAPerson(check), { kind: "do-not-retry" }, deny);
   }
 
