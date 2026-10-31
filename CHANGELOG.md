@@ -553,6 +553,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A packaged Yam that refuses a debugging switch says why its developer
+  setting did not count.** On Linux's packaged test build a setting its rig
+  had just checked was refused in some launches, and the refusal said only
+  how to write one (W4-144). It now says which check failed: no file,
+  another user's, writable by others, not JSON, or not
+  `{"allowDebugging": true}`.
+
 - **A screenshot on macOS that its tool would not end no longer leaves the
   tool running unsaid.** Yam told macOS's screenshot tool to end after 10 s
   and answered at once, so a tool deaf to that went on running with nothing

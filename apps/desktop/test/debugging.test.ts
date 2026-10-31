@@ -12,7 +12,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { debuggingAllowed, debuggingRefusal, debuggingSwitchesIn, developerSettingPath } from "../src/main/debugging.js";
+import { debuggingAllowed, debuggingRefusal, debuggingSwitchesIn, developerSetting, developerSettingPath } from "../src/main/debugging.js";
 
 const settingPath = "/home/me/.config/Yam/developer.json";
 
@@ -61,6 +61,42 @@ describe("debugging switches in a packaged build (D11)", () => {
       expect(debuggingAllowed(path)).toBe(false);
       writeFileSync(path, "not json");
       expect(debuggingAllowed(path)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /*
+   * W4-144: Linux's packaged test build, with a setting its rig had just
+   * checked (the app's uid, mode 600, `{"allowDebugging": true}`, at the path
+   * the refusal named), refused in some launches and started in others, and
+   * the refusal said only how to write the setting: which check it failed was
+   * never said, so the cause was not found. Now the refusal says it.
+   */
+  it("says which check the setting failed, in the refusal (W4-144)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yam-developer-"));
+    try {
+      const path = developerSettingPath(dir);
+      const argv = ["yam", "--remote-debugging-port=9222"];
+      const why = (): string => {
+        const setting = developerSetting(path);
+        return setting.allowed ? "allowed" : setting.why;
+      };
+      expect(why()).toMatch(/no file/i);
+      writeFileSync(path, JSON.stringify({ allowDebugging: true }), { mode: 0o600 });
+      chmodSync(path, 0o600);
+      expect(developerSetting(path)).toEqual({ allowed: true });
+      if (process.platform !== "win32") {
+        chmodSync(path, 0o622);
+        expect(why()).toMatch(/others can write it.*622/);
+        chmodSync(path, 0o600);
+      }
+      writeFileSync(path, JSON.stringify({ allowDebugging: "yes" }));
+      expect(why()).toMatch(/does not say \{"allowDebugging": true\}/);
+      writeFileSync(path, "not json");
+      expect(why()).toMatch(/not JSON/);
+      const refusal = debuggingRefusal({ packaged: true, argv, allowed: false, settingPath: path, why: why() });
+      expect(refusal).toContain(`The setting at ${path} was not counted: ${why()}`);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

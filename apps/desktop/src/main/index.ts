@@ -32,7 +32,7 @@ import { join, resolve } from "node:path";
 import { DEFAULT_PREFERENCES, personsProjects, preferencesPath, readPreferences, type Preferences, withRecentProject, writePreferences } from "./preferences.js";
 import { openDebugLog, type DebugLog } from "./debug.js";
 import { testBuildBroker } from "../../build/packaged-name.js";
-import { DEBUGGING_SWITCHES, debuggingAllowed, debuggingRefusal, developerSettingPath } from "./debugging.js";
+import { DEBUGGING_SWITCHES, debuggingRefusal, developerSetting, developerSettingPath } from "./debugging.js";
 import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
 import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
@@ -859,11 +859,13 @@ Object.assign(process.env, testBuildBroker(app.getName(), app.getPath("userData"
  */
 {
   const settingPath = developerSettingPath(app.getPath("userData"));
+  const setting = developerSetting(settingPath);
   const refusal = debuggingRefusal({
     packaged: app.isPackaged,
     argv: process.argv,
-    allowed: debuggingAllowed(settingPath),
+    allowed: setting.allowed,
     settingPath,
+    ...(setting.allowed ? {} : { why: setting.why }),
   });
   if (refusal !== undefined) {
     for (const name of DEBUGGING_SWITCHES) app.commandLine.removeSwitch(name);
