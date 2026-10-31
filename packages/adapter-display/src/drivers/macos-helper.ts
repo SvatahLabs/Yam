@@ -288,20 +288,32 @@ function boundsOf(w) {
  * Yam's own mark on the screen while an agent drives it (CA-D05): a window over
  * the whole display that asks to be kept out of captures (sharing state none).
  * Listed, it would be Yam's, masked, and black out the frame it is kept out
- * of. Only the Yam app this helper answers to, by pid: another program's
- * window that asks the same is listed, and masked, as any other.
+ * of. The Yam app this helper answers to, by pid, or another copy of that
+ * same app, by its executable's fingerprint, inside a Yam app's bundle (W4-107:
+ * with a second copy up, its mark was listed and a click under it refused
+ * "excluded"): another program's window that asks the same, or a Yam app built
+ * otherwise, is listed, and masked, as any other.
  */
-var MARK_OWNER = { known: false, pid: null };
+var YAM_APP = /\/(?:Yam|Yam[-_ ]Test)\.app\//i;
+var MARK_OWNER = { known: false, pid: null, fingerprint: null };
 function markOwner() {
   if (!MARK_OWNER.known) {
     var them = responsible();
-    MARK_OWNER.pid = them !== null && /\/(?:Yam|Yam[-_ ]Test)\.app\//i.test(them.executable || '') ? them.pid : null;
+    var yams = them !== null && YAM_APP.test(them.executable || '');
+    MARK_OWNER.pid = yams ? them.pid : null;
+    MARK_OWNER.fingerprint = yams && typeof them.fingerprint === 'string' ? them.fingerprint : null;
     MARK_OWNER.known = true;
   }
-  return MARK_OWNER.pid;
+  return MARK_OWNER;
 }
 function isYamsMark(w) {
-  return Number(w.kCGWindowSharingState) === 0 && markOwner() !== null && Number(w.kCGWindowOwnerPID) === markOwner();
+  if (Number(w.kCGWindowSharingState) !== 0) return false;
+  var mine = markOwner(), pid = Number(w.kCGWindowOwnerPID);
+  if (mine.pid === null) return false;
+  if (pid === mine.pid) return true;
+  if (mine.fingerprint === null) return false;
+  var them = identity(pid);
+  return them !== undefined && them.fingerprint === mine.fingerprint && YAM_APP.test(them.executable || '');
 }
 function table(withTitles) {
   var rows = [];
