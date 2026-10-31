@@ -97,6 +97,12 @@ export type WindowsSpawn = (
 export interface WindowsDriverOptions {
   /** The broker state the helper registers in and reads the stop from (design §8). */
   readonly stateDir?: string;
+  /**
+   * The stop registry, as `yam stop` reads it (design §8; W3B-69, W5-42): the
+   * helper's own chord writes the stop into every broker state it names that
+   * still runs, not only its own. Absent: its own alone.
+   */
+  readonly registry?: string;
   readonly principal?: string;
   readonly principals?: readonly string[];
   readonly watchdogMs?: number;
@@ -265,6 +271,7 @@ export class WindowsDriver implements DisplayDriver {
       if (command === undefined || !(this.options.exists ?? existsSync)(command)) throw new HelperGone(command === undefined ? NO_POWERSHELL : `There is no ${command} to run the screen helper with.`);
       const config = {
         ...(this.options.stateDir === undefined ? {} : { state: this.options.stateDir }),
+        ...(this.options.registry === undefined ? {} : { registry: this.options.registry }),
         ...(this.options.principal === undefined ? {} : { principal: this.options.principal }),
         ...(this.options.principals === undefined ? {} : { principals: this.options.principals }),
         ...(this.options.lingerMs === undefined ? {} : { lingerMs: this.options.lingerMs }),

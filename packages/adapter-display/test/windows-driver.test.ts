@@ -233,3 +233,45 @@ describe("what no agent drives on the Windows bench (W5-41)", () => {
     }
   });
 });
+
+describe("the stop chord on Windows stops every broker the registry names (W5-42; W3B-69)", () => {
+  it("is given the registry `yam stop` reads on win32, and none for a session opened only to look", async () => {
+    const registry = mkdtempSync(join(tmpdir(), "yam-windows-registry-"));
+    const seen: Array<string | undefined> = [];
+    try {
+      for (const lookOnly of [false, true]) {
+        let inner: FakeDriver | undefined;
+        fakeBench((screen) => (inner = new FakeDriver(screen)));
+        const { spawn } = hostedSpawn(() => inner!);
+        const surface = new DisplaySurface({
+          platform: "win32",
+          env: { YAM_STOP_REGISTRY: registry },
+          driver: (options) => {
+            seen.push(options.registry);
+            return new WindowsDriver({ env: WINDOWS_ENV, spawn, exists: () => true, stateDir: options.stateDir, ...(options.registry === undefined ? {} : { registry: options.registry }) });
+          },
+        });
+        await surface.openDisplay({ id: "primary", stateDir: stateDir(), ...(lookOnly ? { lookOnly: true } : {}) });
+        await surface.close();
+      }
+      expect(seen).toEqual([registry, undefined]);
+    } finally {
+      rmSync(registry, { recursive: true, force: true });
+    }
+  });
+
+  it("hands the helper the registry in its configuration, beside its own state", async () => {
+    let inner: FakeDriver | undefined;
+    fakeBench((screen) => (inner = new FakeDriver(screen)));
+    const { spawn, starts } = hostedSpawn(() => inner!);
+    const state = stateDir();
+    const driver = new WindowsDriver({ env: WINDOWS_ENV, spawn, exists: () => true, stateDir: state, registry: "C:\\Users\\a\\AppData\\Roaming\\yam\\brokers" });
+    try {
+      await driver.monitors();
+      expect(starts[0]?.config).toMatchObject({ state, registry: "C:\\Users\\a\\AppData\\Roaming\\yam\\brokers" });
+    } finally {
+      await driver.close();
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+});

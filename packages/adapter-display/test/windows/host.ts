@@ -25,6 +25,8 @@ export interface HostStart {
   readonly env: NodeJS.ProcessEnv;
   readonly cwd: string;
   readonly windowsHide: boolean;
+  /** The configuration the bootstrap carries, decoded. */
+  readonly config: Record<string, unknown>;
   /** The program line, decoded; undefined until it arrives. */
   program?: string;
   /** The release-only configuration, where this start was one. */
@@ -86,9 +88,9 @@ export function hostedSpawn(driverFor: () => FakeDriver, options: HostOptions = 
   const starts: HostStart[] = [];
   const spawn: WindowsSpawn = (command, args, spawnOptions) => {
     const child = new HostedChild();
-    const start: HostStart = { command, args, env: spawnOptions.env, cwd: spawnOptions.cwd, windowsHide: spawnOptions.windowsHide, requests: [], child };
-    starts.push(start);
     const config = configOf(args);
+    const start: HostStart = { command, args, env: spawnOptions.env, cwd: spawnOptions.cwd, windowsHide: spawnOptions.windowsHide, config, requests: [], child };
+    starts.push(start);
     const say = (line: Record<string, unknown>): void => {
       if (!child.exited) child.stdout.write(`${JSON.stringify(line)}\n`);
     };

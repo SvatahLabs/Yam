@@ -171,12 +171,30 @@ describe("what §13.4 says the helper does", () => {
     const loop = body("static void InputLoop(");
     expect(loop).toMatch(/RegisterHotKey\(IntPtr\.Zero, 1, MOD_CONTROL \| MOD_ALT \| MOD_SHIFT \| MOD_NOREPEAT, VK_ESCAPE\)/);
     expect(loop).toMatch(/GetMessageW\(out msg, IntPtr\.Zero, 0, 0\)/);
-    expect(loop).toMatch(/if \(msg\.message == WM_HOTKEY\) \{ try \{ WriteStop\(""\); \}/);
+    expect(loop).toMatch(/if \(msg\.message == WM_HOTKEY\) \{ StopEveryBroker\(\);/);
     // The queue made before anyone may post to it.
     expect(loop.indexOf("PeekMessageW")).toBeLessThan(loop.indexOf("InputReady.Set()"));
-    const write = body("static void WriteStop(");
+    const write = body("static bool WriteStop(");
     expect(write).toMatch(/D\("", 1, "", true, "", agents/);
     expect(write).toMatch(/File\.Replace\(temporary, path, null\)/);
+  });
+
+  it("stops every broker the stop registry names with its chord, as yam stop does, asking no broker (W5-42; W3B-69)", () => {
+    expect(CS).toMatch(/string registry = Str\(Get\(Config, "registry"\)\);/);
+    const states = body("static List<string> RegisteredStates(");
+    // A link, an oversized record or one that will not parse is passed over; a broker that has exited stops nobody.
+    expect(states).toMatch(/FileAttributes\.ReparsePoint/);
+    expect(states).toMatch(/!Running\(\(uint\)pid\)/);
+    expect(states).not.toMatch(/File\.(Delete|Write|Move|Replace)/);
+    const running = body("static bool Running(");
+    expect(running).toMatch(/code == STILL_ACTIVE/);
+    const every = body("static void StopEveryBroker(");
+    // Its own state first, then each other one the registry names; one that will not take the stop stops none of the rest from being written.
+    expect(every.indexOf("WriteStop(")).toBeLessThan(every.indexOf("RegisteredStates()"));
+    expect(every).toMatch(/StringComparison\.OrdinalIgnoreCase\)\) continue;/);
+    expect(every).toMatch(/try \{[^}]*WriteStop\(/);
+    const loop = body("static void InputLoop(");
+    expect(loop).toMatch(/if \(msg\.message == WM_HOTKEY\) \{ StopEveryBroker\(\); StopPressed\(\); \}/);
   });
 
   it("reads the stop between events as every helper does, and a person's batch is not stopped by it", () => {

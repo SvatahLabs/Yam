@@ -161,10 +161,11 @@ const macDriver: DriverFactory = (options) =>
     ...(options.onStillHeld === undefined ? {} : { onStillHeld: options.onStillHeld }),
   });
 
-/** Windows (CA-D03): its helper writes the stop into this broker's state; there is no registry of brokers to stop there yet. */
+/** Windows (CA-D03): its helper's chord writes the stop into this broker's state, then into every state the registry names (W5-42). */
 const windowsDriver: DriverFactory = (options) =>
   new WindowsDriver({
     stateDir: options.stateDir,
+    ...(options.registry === undefined ? {} : { registry: options.registry }),
     ...(options.principals === undefined ? {} : { principals: options.principals }),
     ...(options.onStillHeld === undefined ? {} : { onStillHeld: options.onStillHeld }),
   });
@@ -224,7 +225,8 @@ export class DisplaySurface implements AgentSurface {
      */
     const look = options.lookOnly === true;
     // The registry `yam stop` reads, for the helper's own chord to stop every broker it names (W3B-69).
-    const registry = platform === "linux" && !look ? stopRegistryDir(this.options.env ?? process.env, platform) : undefined;
+    // Windows' too (W5-42): with two brokers there, the chord stopped only its own.
+    const registry = (platform === "linux" || platform === "win32") && !look ? stopRegistryDir(this.options.env ?? process.env, platform) : undefined;
     const { principals: _principals, onStillHeld: _onStillHeld, onPresence: _onPresence, ...looking } = options;
     const driver = (this.options.driver ?? (platform === "darwin" ? macDriver : platform === "win32" ? windowsDriver : x11Driver))({ ...(look ? looking : options), display, ...(registry === undefined ? {} : { registry }) });
     try {

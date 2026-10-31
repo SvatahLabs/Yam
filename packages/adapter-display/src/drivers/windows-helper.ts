@@ -180,6 +180,7 @@ namespace YamScreen {
     const long STAMP = 0x59414D;
     const int GRACE_MS = 3000;
     const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    const uint STILL_ACTIVE = 259;
     const uint TOKEN_QUERY = 0x0008;
     const int TOKEN_INTEGRITY_LEVEL = 25;
     const uint GA_ROOT = 2;
@@ -765,9 +766,9 @@ namespace YamScreen {
     }
 
     // Widen the stop on disk, as writeStop does: never narrow it (the stop chord's own write, asking no broker).
-    static void WriteStop(string by) {
-      string path = StopPath(Str(Get(Config, "state")));
-      if (path == null) return;
+    static bool WriteStop(string by, string into) {
+      string path = StopPath(into);
+      if (path == null) return false;
       Directory.CreateDirectory(Path.GetDirectoryName(path));
       Dictionary<string, object> was = null;
       try { if (File.Exists(path)) was = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(path, Encoding.UTF8)); } catch { was = null; }
@@ -778,6 +779,57 @@ namespace YamScreen {
       string temporary = path + "." + Me + "." + Now() + ".tmp";
       File.WriteAllText(temporary, Json.Serialize(state) + "\n", new UTF8Encoding(false));
       if (File.Exists(path)) File.Replace(temporary, path, null); else File.Move(temporary, path);
+      return true;
+    }
+
+    // Every broker state the stop registry names whose broker still runs, as yam stop finds them (design §8; W3B-69, W5-42):
+    // read here, asked of no broker. A link, a record past 64 KiB or one that will not parse is passed over; the registry is never changed.
+    static List<string> RegisteredStates() {
+      var states = new List<string>();
+      string registry = Str(Get(Config, "registry"));
+      if (registry == null || !Directory.Exists(registry)) return states;
+      string[] files;
+      try { files = Directory.GetFiles(registry, "*.json"); } catch { return states; }
+      Array.Sort(files, StringComparer.Ordinal);
+      foreach (string file in files) {
+        if (states.Count >= 64) break;
+        try {
+          var info = new FileInfo(file);
+          if ((info.Attributes & FileAttributes.ReparsePoint) != 0 || info.Length > 64 * 1024) continue;
+          var entry = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(file, Encoding.UTF8));
+          int pid = Int(Get(entry, "pid"), 0);
+          string state = Str(Get(entry, "stateDir"));
+          if (pid <= 0 || string.IsNullOrEmpty(state) || !Running((uint)pid)) continue;
+          if (!states.Contains(state)) states.Add(state);
+        } catch { }
+      }
+      return states;
+    }
+
+    // Whether a process runs: not when Windows says it exited or there is no such process; yes when it will not say (another account's).
+    static bool Running(uint pid) {
+      IntPtr h = Native.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+      if (h == IntPtr.Zero) return Marshal.GetLastWin32Error() == 5;
+      try { uint code; return !Native.GetExitCodeProcess(h, out code) || code == STILL_ACTIVE; } finally { Native.CloseHandle(h); }
+    }
+
+    // The chord (design §8): this broker's stop first, then every other state the registry names, as yam stop does (W3B-69, W5-42).
+    // With two brokers the chord stopped only its own. One state that will not take the stop keeps none of the rest from theirs (W1B-11).
+    // Their helpers read the stop between events and every 10 ms in a wait; Windows has no signal to hurry them.
+    static void StopEveryBroker() {
+      string own = Str(Get(Config, "state"));
+      bool wrote = false;
+      try { wrote = WriteStop("chord", own); } catch { }
+      string ownFull = null;
+      try { if (own != null) ownFull = Path.GetFullPath(own); } catch { }
+      var states = new List<object>();
+      foreach (string state in RegisteredStates()) {
+        try {
+          if (ownFull != null && string.Equals(Path.GetFullPath(state), ownFull, StringComparison.OrdinalIgnoreCase)) continue;
+          if (WriteStop("chord", state)) states.Add(state);
+        } catch { }
+      }
+      Say(D("event", "stopped", "by", "chord", "wrote", wrote, "states", states, "at", Now()));
     }
 
     static string Register() {
@@ -805,7 +857,7 @@ namespace YamScreen {
       Native.PeekMessageW(out msg, IntPtr.Zero, 0, 0, 0);
       InputReady.Set();
       while (Native.GetMessageW(out msg, IntPtr.Zero, 0, 0) > 0) {
-        if (msg.message == WM_HOTKEY) { try { WriteStop("chord"); } catch { } Say(D("event", "stopped", "by", "chord", "at", Now())); StopPressed(); }
+        if (msg.message == WM_HOTKEY) { StopEveryBroker(); StopPressed(); }
         else if (msg.message == WM_APP_HOTKEY) {
           bool ok = Native.RegisterHotKey(IntPtr.Zero, 1, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, VK_ESCAPE);
           InputAnswer = ok ? "registered" : "taken:" + Marshal.GetLastWin32Error();
