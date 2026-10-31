@@ -17,16 +17,19 @@ const CODE = CS.replace(/"(?:[^"\\\n]|\\.)*"/g, '""')
   .replace(/\/\/[^\n]*/g, "");
 
 /** One method's body, from its signature to the brace that closes it. */
-function body(signature: string): string {
-  const from = CODE.indexOf(signature);
+function body(signature: string, text = CODE): string {
+  const from = text.indexOf(signature);
   if (from < 0) throw new Error(`no ${signature}`);
   let depth = 0;
-  for (let at = CODE.indexOf("{", from); at < CODE.length; at += 1) {
-    if (CODE[at] === "{") depth += 1;
-    if (CODE[at] === "}" && --depth === 0) return CODE.slice(from, at + 1);
+  for (let at = text.indexOf("{", from); at < text.length; at += 1) {
+    if (text[at] === "{") depth += 1;
+    if (text[at] === "}" && --depth === 0) return text.slice(from, at + 1);
   }
   throw new Error(`${signature} never closes`);
 }
+
+/** One method's body as written, its strings kept: for the names reflection asks by. Its braces are code's alone. */
+const written = (signature: string): string => body(signature, CS);
 
 describe("the Windows helper is C# that Windows PowerShell 5.1's Add-Type compiles", () => {
   it("uses nothing past C# 5, which the .NET Framework's CodeDom compiler is", () => {
@@ -195,6 +198,39 @@ describe("what §13.4 says the helper does", () => {
     expect(every).toMatch(/try \{[^}]*WriteStop\(/);
     const loop = body("static void InputLoop(");
     expect(loop).toMatch(/if \(msg\.message == WM_HOTKEY\) \{ StopEveryBroker\(\); StopPressed\(\); \}/);
+  });
+
+  it("names the element at a point by UI Automation, the window's own application's only, asked on a thread it waits two seconds for (W5-44; CA-D06)", () => {
+    expect(CS).toMatch(/case "elementAt": return ElementAt\(Int\(Get\(request, "x"\), 0\), Int\(Get\(request, "y"\), 0\), \(uint\)Int\(Get\(request, "pid"\), 0\)\);/);
+    const at = body("static Dictionary<string, object> ElementAt(");
+    // A window Yam cannot attribute is asked nothing; a hung application holds no request, and a second question waits for no first.
+    expect(at.indexOf("pid == 0")).toBeLessThan(at.indexOf("new Thread("));
+    expect(at).toMatch(/Asking != null && Asking\.IsAlive/);
+    expect(at).toMatch(/\.Join\(2000\)/);
+    expect(at).toMatch(/IsBackground = true/);
+    // UI Automation's client is loaded by its full name when first asked, never referenced at the build: a helper, and the
+    // release-only one above all, builds and runs where it will not load.
+    expect(WINDOWS_HELPER).toMatch(/-ReferencedAssemblies 'System\.Web\.Extensions' -ErrorAction Stop/);
+    const load = written("static bool UiaLoaded(");
+    expect(load).toMatch(/Assembly\.Load\("UIAutomationClient" \+ UiaVersion\)/);
+    expect(load).toMatch(/Assembly\.Load\("WindowsBase" \+ UiaVersion\)/);
+    expect(CS).toMatch(/const string UiaVersion = ", Version=4\.0\.0\.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35";/);
+    expect(load).toMatch(/"ControlViewWalker"/);
+    const ask = written("static Dictionary<string, object> AskAt(");
+    expect(ask).toMatch(/GetMethod\("FromPoint"\)/);
+    // Named only when its process is the window's: anything else at that point is not the agent's to see.
+    expect(ask.indexOf("ProcessOf(element) != pid")).toBeGreaterThan(-1);
+    expect(ask.indexOf("ProcessOf(element) != pid")).toBeLessThan(ask.indexOf("UiaNamed("));
+    const named = written("static Dictionary<string, object> UiaNamed(");
+    expect(named).toMatch(/"ProgrammaticName"/);
+    expect(named).toMatch(/"ControlType\."/);
+    expect(named).toMatch(/"HelpText"/);
+    // The nearest control a click acts on, at or above it: twelve steps up at most, never past its window or its application.
+    const up = written("static Dictionary<string, object> ActionableAt(");
+    expect(up).toMatch(/depth < 12/);
+    expect(up).toMatch(/ProcessOf\(at\) != pid\) return null;/);
+    expect(up).toMatch(/role == "Window"\) return null;/);
+    expect(CS).toMatch(/static readonly string\[\] UiaActionable = \{ "Button", "CheckBox", "RadioButton", "SplitButton", "MenuItem", "Hyperlink", "Edit", "ComboBox", "Slider", "Spinner", "TabItem" \};/);
   });
 
   it("reads the stop between events as every helper does, and a person's batch is not stopped by it", () => {

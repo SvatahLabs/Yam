@@ -188,6 +188,14 @@ async function answer(driver: FakeDriver, request: Record<string, unknown>, cont
       const hit = await driver.hitTest({ x: Number(request["x"]), y: Number(request["y"]) });
       return { ok: true, ...(hit.window === undefined ? {} : { window: hit.window }) };
     }
+    case "elementAt": {
+      // As the helper asks UI Automation: what is topmost at the point, named only when its process is the one asked about.
+      const at = { x: Number(request["x"]), y: Number(request["y"]) };
+      const hit = await driver.hitTest(at);
+      if (hit.window === undefined) return { ok: true, unavailable: "UI Automation did not say what is at that point." };
+      if (hit.window.owner?.pid !== Number(request["pid"])) return { ok: true, unavailable: "What UI Automation found there belongs to another application, so it is not named." };
+      return { ok: true, ...(await driver.elementAt(at, hit.window)) };
+    }
     case "run": {
       const controller = new AbortController();
       const id = Number(request["id"]);

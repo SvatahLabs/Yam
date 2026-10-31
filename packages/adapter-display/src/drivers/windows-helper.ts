@@ -342,6 +342,7 @@ namespace YamScreen {
         case "pointer": { POINT p; Native.GetCursorPos(out p); return D("ok", true, "x", p.X, "y", p.Y); }
         case "focused": { IntPtr top = Native.GetForegroundWindow(); return D("ok", true, "window", top == IntPtr.Zero ? null : Row(Native.GetAncestor(top, GA_ROOT), new Snapshot(), true)); }
         case "hitTest": return HitTest(Int(Get(request, "x"), 0), Int(Get(request, "y"), 0));
+        case "elementAt": return ElementAt(Int(Get(request, "x"), 0), Int(Get(request, "y"), 0), (uint)Int(Get(request, "pid"), 0));
         case "run": return RunBatch(request);
         case "release": { ReleaseAsked = false; Holding = null; var freed = ReleaseAll(); return D("ok", true, "released", freed); }
         case "grabStop": return GrabStop();
@@ -730,6 +731,110 @@ namespace YamScreen {
       Dictionary<string, object> deepOwner;
       var row = Under(x, y, new Snapshot(), out deepOwner);
       return row == null ? D("ok", true) : D("ok", true, "window", row);
+    }
+
+    // ── the element at a point (design §15; CA-D06, W5-44) ─────────────────
+    // UI Automation's answer at a point (AutomationElement.FromPoint), named only when it belongs to the window's own
+    // application: anything else at that point is not the agent's to see. Its client is the .NET Framework's
+    // UIAutomationClient, loaded by its full name when first asked and reached by reflection, never referenced at the
+    // build, so the helper, and the release-only one above all, builds and runs where it will not load. It is asked on a
+    // thread of its own, waited for two seconds at most: an application that does not answer holds no request, and no
+    // second question is asked while the first is still out.
+    const string UiaVersion = ", Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35";
+    // The control types a click or a press acts on (W4-71; CC-12): a button, a box to tick, a menu's item, a link, a field, a control.
+    static readonly string[] UiaActionable = { "Button", "CheckBox", "RadioButton", "SplitButton", "MenuItem", "Hyperlink", "Edit", "ComboBox", "Slider", "Spinner", "TabItem" };
+    static Type UiaElement, UiaPoint;
+    static object UiaWalker;
+    static System.Reflection.MethodInfo UiaParent;
+    static string UiaWhy;
+    static Thread Asking;
+
+    static Dictionary<string, object> ElementAt(int x, int y, uint pid) {
+      if (pid == 0) return D("ok", true, "unavailable", "Yam cannot tell which application that window belongs to, so it names nothing there.");
+      if (Asking != null && Asking.IsAlive) return D("ok", true, "unavailable", "Windows has not answered the last question about an element yet, so Yam cannot say which element is there.");
+      Dictionary<string, object> found = null;
+      var asking = new Thread(delegate () {
+        try { found = AskAt(x, y, pid); } catch (Exception) { found = null; }
+      });
+      asking.IsBackground = true;
+      asking.SetApartmentState(ApartmentState.MTA);
+      Asking = asking;
+      asking.Start();
+      if (!asking.Join(2000)) return D("ok", true, "unavailable", "Windows did not say in time which element is there.");
+      return found ?? D("ok", true, "unavailable", "UI Automation did not say what is at that point.");
+    }
+
+    // On the asking thread, the only one at a time.
+    static Dictionary<string, object> AskAt(int x, int y, uint pid) {
+      if (!UiaLoaded()) return D("ok", true, "unavailable", UiaWhy);
+      object element = UiaElement.GetMethod("FromPoint").Invoke(null, new object[] { Activator.CreateInstance(UiaPoint, (double)x, (double)y) });
+      if (element == null) return D("ok", true, "unavailable", "UI Automation did not say what is at that point.");
+      if (ProcessOf(element) != pid) return D("ok", true, "unavailable", "What UI Automation found there belongs to another application, so it is not named.");
+      var named = UiaNamed(element);
+      if (named == null) return D("ok", true, "unavailable", "The element there does not say what it is.");
+      // And the nearest one at or above it that a click acts on: a button's, where the element is its label (W4-71).
+      var actionable = ActionableAt(element, pid);
+      return actionable == null ? D("ok", true, "element", named) : D("ok", true, "element", named, "actionable", actionable);
+    }
+
+    static object Property(object of, string name) {
+      var property = of == null ? null : of.GetType().GetProperty(name);
+      return property == null ? null : property.GetValue(of, null);
+    }
+
+    static uint ProcessOf(object element) {
+      object id = Property(Property(element, "Current"), "ProcessId");
+      return id is int && (int)id > 0 ? (uint)(int)id : 0;
+    }
+
+    // An element's control type and name as a point answers them (design §15), or null where it does not say what it is.
+    static Dictionary<string, object> UiaNamed(object element) {
+      object current = Property(element, "Current");
+      string role = Str(Property(Property(current, "ControlType"), "ProgrammaticName"));
+      if (string.IsNullOrEmpty(role)) return null;
+      if (role.StartsWith("ControlType.", StringComparison.Ordinal)) role = role.Substring("ControlType.".Length);
+      if (role.Length == 0) return null;
+      var named = D("role", role);
+      string name = Str(Property(current, "Name")), help = Str(Property(current, "HelpText"));
+      if (!string.IsNullOrEmpty(name)) named["name"] = name;
+      if (!string.IsNullOrEmpty(help)) named["description"] = help;
+      return named;
+    }
+
+    // The nearest element at or above one that a click or a press acts on, by the control view's parent.
+    // Never past its window or its application, and never more than 12 steps up.
+    static Dictionary<string, object> ActionableAt(object element, uint pid) {
+      object at = element;
+      for (int depth = 0; at != null && depth < 12; depth++) {
+        if (ProcessOf(at) != pid) return null;
+        var named = UiaNamed(at);
+        string role = named == null ? null : Str(named["role"]);
+        if (role == "Window") return null;
+        if (role != null && Array.IndexOf(UiaActionable, role) >= 0) return named;
+        at = UiaParent.Invoke(UiaWalker, new object[] { at });
+      }
+      return null;
+    }
+
+    static bool UiaLoaded() {
+      if (UiaElement != null) return true;
+      if (UiaWhy != null) return false;
+      try {
+        var client = System.Reflection.Assembly.Load("UIAutomationClient" + UiaVersion);
+        var bases = System.Reflection.Assembly.Load("WindowsBase" + UiaVersion);
+        var walker = client.GetType("System.Windows.Automation.TreeWalker", true);
+        var element = client.GetType("System.Windows.Automation.AutomationElement", true);
+        var field = walker.GetField("ControlViewWalker");
+        UiaWalker = field != null ? field.GetValue(null) : walker.GetProperty("ControlViewWalker").GetValue(null, null);
+        UiaParent = walker.GetMethod("GetParent", new Type[] { element });
+        UiaPoint = bases.GetType("System.Windows.Point", true);
+        if (UiaWalker == null || UiaParent == null || element.GetMethod("FromPoint") == null) throw new InvalidOperationException("its client is not the one Yam knows");
+        UiaElement = element;
+        return true;
+      } catch (Exception error) {
+        UiaWhy = "Windows UI Automation would not load, so Yam cannot say which element is there: " + error.Message;
+        return false;
+      }
     }
 
     // The window that has the keyboard: the foreground window, and the focus inside it where another process's window has it.

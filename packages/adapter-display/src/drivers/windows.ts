@@ -19,7 +19,7 @@
 import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join, win32 } from "node:path";
-import type { AdapterCheck, AdapterProbeAnswer } from "@svatah/yam-surface";
+import type { AdapterCheck, AdapterProbeAnswer, HitElement } from "@svatah/yam-surface";
 import {
   OUTCOME_CODES,
   type ClipboardOp,
@@ -420,6 +420,22 @@ export class WindowsDriver implements DisplayDriver {
     return { sent: false, code: String(answer["code"] ?? OUTCOME_CODES.notTaken), reason: String(answer["reason"] ?? "Windows did not take the change. Nothing was changed.") };
   }
 
+  /**
+   * The element at a point (design §15; CA-D06, W5-44): UI Automation's, named
+   * only when it belongs to the window's own application, and the nearest
+   * control at or above it that a click acts on (W4-71).
+   */
+  async elementAt(point: DisplayPoint, window: WindowInfo): Promise<{ readonly element?: HitElement; readonly actionable?: HitElement; readonly unavailable?: string }> {
+    if (window.owner === undefined) return { unavailable: "Yam cannot tell which application that window belongs to, so it names nothing there." };
+    const answer = await this.ask({ op: "elementAt", x: point.x, y: point.y, pid: window.owner.pid });
+    const element = uiaHitElement(answer["element"]);
+    if (element !== undefined) {
+      const actionable = uiaHitElement(answer["actionable"]);
+      return { element, ...(actionable === undefined ? {} : { actionable }) };
+    }
+    return { unavailable: typeof answer["unavailable"] === "string" ? answer["unavailable"] : "UI Automation did not say what is at that point." };
+  }
+
   run(batch: DriverBatch, signal?: AbortSignal): Promise<DriverOutcome[]> {
     const turn = this.queue.then(() => this.runNow(batch, signal));
     this.queue = turn.catch(() => undefined);
@@ -577,4 +593,16 @@ export async function windowsReadiness(options: WindowsDriverOptions = {}): Prom
   ];
   const missing = checks.find((one) => !one.ok);
   return missing === undefined ? { present: true, checks } : { present: false, reason: missing.detail, checks };
+}
+
+/** An element as the helper names it: UI Automation's control type without `ControlType.`, its name and its help text. */
+function uiaHitElement(value: unknown): HitElement | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  const one = value as { role?: unknown; name?: unknown; description?: unknown };
+  if (typeof one.role !== "string" || one.role === "") return undefined;
+  return {
+    role: one.role,
+    ...(typeof one.name === "string" && one.name !== "" ? { name: one.name } : {}),
+    ...(typeof one.description === "string" && one.description !== "" ? { description: one.description } : {}),
+  };
 }

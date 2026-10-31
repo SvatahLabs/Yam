@@ -11,7 +11,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DRIVER_CASES, onlyIn, runCase, type DriverBench } from "../src/conformance.js";
-import { FakeDriver, fakeBench } from "../src/drivers/fake.js";
+import { FakeDriver, fakeBench, type FakeScreen } from "../src/drivers/fake.js";
 import { NO_POWERSHELL, WindowsDriver, bgraToRgba, windowsHelperEnvironment, windowsPowerShell, windowsReadiness } from "../src/drivers/windows.js";
 import { CONSTRAINED_LANGUAGE, WINDOWS_HELPER } from "../src/drivers/windows-helper.js";
 import { displayReadiness } from "../src/readiness.js";
@@ -271,6 +271,83 @@ describe("the stop chord on Windows stops every broker the registry names (W5-42
       expect(starts[0]?.config).toMatchObject({ state, registry: "C:\\Users\\a\\AppData\\Roaming\\yam\\brokers" });
     } finally {
       await driver.close();
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the element at a point on Windows, as UI Automation names it (W5-44; CA-D06)", () => {
+  const editor = { pid: 1001, start: "t1001", executable: "C:\\Program Files\\Editor\\Editor.exe", name: "Editor.exe" };
+  const mail = { pid: 1002, start: "t1002", executable: "C:\\Program Files\\Mail\\Mail.exe", name: "Mail.exe" };
+  const save = { box: { x: 10, y: 10, width: 100, height: 30 }, role: "Button", name: "Save", actionable: true };
+
+  /** The Windows driver over the stand-in, the screen behind it, and what it asked the helper about elements. */
+  function hosted(): { driver: WindowsDriver; screen: FakeScreen; asked: () => Array<Record<string, unknown>> } {
+    let screen: FakeScreen | undefined;
+    let inner: FakeDriver | undefined;
+    fakeBench((made) => (inner = new FakeDriver((screen = made))));
+    const { spawn, starts } = hostedSpawn(() => inner!);
+    const driver = new WindowsDriver({ env: WINDOWS_ENV, spawn, exists: () => true });
+    return { driver, screen: screen!, asked: () => starts.flatMap((one) => one.requests).filter((one) => one["op"] === "elementAt") };
+  }
+
+  it("names the element and the control a click acts on, asking only about the window's own application", async () => {
+    const { driver, screen, asked } = hosted();
+    const id = screen.open({ bounds: { x: 0, y: 0, width: 300, height: 200 }, owner: editor, elements: [save, { box: { x: 20, y: 15, width: 40, height: 20 }, role: "Text", name: "Save" }] });
+    try {
+      const window = (await driver.windows()).find((one) => one.id === id)!;
+      expect(await driver.elementAt({ x: 12, y: 12 }, window)).toEqual({ element: { role: "Button", name: "Save" }, actionable: { role: "Button", name: "Save" } });
+      // The label inside the button: the element is the label, and a click acts on the button (W4-71).
+      expect(await driver.elementAt({ x: 25, y: 20 }, window)).toEqual({ element: { role: "Text", name: "Save" }, actionable: { role: "Button", name: "Save" } });
+      expect(asked()[0]).toMatchObject({ x: 12, y: 12, pid: 1001 });
+    } finally {
+      await driver.close();
+    }
+  });
+
+  it("names nothing of another application's window over the point, and says why", async () => {
+    const { driver, screen } = hosted();
+    const id = screen.open({ bounds: { x: 0, y: 0, width: 300, height: 200 }, owner: editor, elements: [save] });
+    screen.open({ bounds: { x: 0, y: 0, width: 50, height: 50 }, owner: mail, elements: [{ box: { x: 0, y: 0, width: 50, height: 50 }, role: "Button", name: "Send", actionable: true }] });
+    try {
+      const window = (await driver.windows()).find((one) => one.id === id)!;
+      const answer = await driver.elementAt({ x: 12, y: 12 }, window);
+      expect(answer.element).toBeUndefined();
+      expect(answer.unavailable).toMatch(/another application/);
+    } finally {
+      await driver.close();
+    }
+  });
+
+  it("asks nothing about a window it cannot attribute", async () => {
+    const { driver, asked } = hosted();
+    try {
+      const unowned = { id: "0x1", bounds: { x: 0, y: 0, width: 300, height: 200 }, overrideRedirect: false, opaque: true, visible: true };
+      expect((await driver.elementAt({ x: 3, y: 4 }, unowned)).unavailable).toMatch(/cannot tell which application/);
+      expect(asked()).toEqual([]);
+    } finally {
+      await driver.close();
+    }
+  });
+
+  it("is what a point on Windows says of the element there, as on macOS and Linux", async () => {
+    let screen: FakeScreen | undefined;
+    let inner: FakeDriver | undefined;
+    fakeBench((made) => (inner = new FakeDriver((screen = made))));
+    const { spawn } = hostedSpawn(() => inner!);
+    const surface = new DisplaySurface({ platform: "win32", env: {}, driver: () => new WindowsDriver({ env: WINDOWS_ENV, spawn, exists: () => true }) });
+    const state = stateDir();
+    try {
+      await surface.openDisplay({ id: "primary", stateDir: state, lookOnly: true });
+      screen!.open({ bounds: { x: 0, y: 0, width: 300, height: 200 }, owner: editor, elements: [save] });
+      const guard = { view: { names: ["editor.exe"] }, pointer: { names: ["editor.exe"] }, keyboard: { names: ["editor.exe"] }, excluded: {} };
+      await surface.screenshotFrame(join(state, "one.png"), {}, { guard });
+      const answer = await surface.point({ at: { x: 12, y: 12 } }, { guard });
+      const result = "result" in answer ? answer.result : undefined;
+      expect(result).toMatchObject({ shared: true, element: { role: "Button", name: "Save" }, actionable: { role: "Button", name: "Save" } });
+      expect(result?.noElement).toBeUndefined();
+    } finally {
+      await surface.close();
       rmSync(state, { recursive: true, force: true });
     }
   });

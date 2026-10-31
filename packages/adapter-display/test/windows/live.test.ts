@@ -111,4 +111,35 @@ describe.skipIf(!LIVE)("the Windows helper on Windows (YAM_WINDOWS_LIVE=1; CA-D0
       rmSync(state, { recursive: true, force: true });
     }
   }, 60_000);
+
+  it("names the element at the centre of Calculator by UI Automation, and nothing for another application (W5-44; CA-D06)", async () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-windows-live-"));
+    const driver = new WindowsDriver({ stateDir: state });
+    const isCalculator = (path: string | undefined): boolean => /\\CalculatorApp\.exe$/i.test(path ?? "");
+    let calculator: number | undefined;
+    try {
+      spawn(join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "calc.exe"), { detached: true, stdio: "ignore" }).unref();
+      let window: Awaited<ReturnType<WindowsDriver["windows"]>>[number] | undefined;
+      for (let tries = 0; tries < 40 && window === undefined; tries += 1) {
+        await new Promise((done) => setTimeout(done, 250));
+        window = (await driver.windows()).find((one) => one.visible && isCalculator(one.owner?.executable));
+      }
+      expect(window, "a showing window owned by CalculatorApp.exe").toBeDefined();
+      calculator = window!.owner!.pid;
+      // Its centre, in physical pixels at 150 %: an element of Calculator's own, asked and answered in time.
+      const centre = { x: Math.round(window!.bounds.x + window!.bounds.width / 2), y: Math.round(window!.bounds.y + window!.bounds.height / 2) };
+      const asked = Date.now();
+      const there = await driver.elementAt(centre, window!);
+      expect(Date.now() - asked).toBeLessThan(2_500);
+      expect(there.unavailable, "Calculator's own element at its centre").toBeUndefined();
+      expect(there.element?.role).toMatch(/^[A-Za-z]+$/);
+      // The same point asked about another application: nothing named.
+      const other = { ...window!, owner: { ...window!.owner!, pid: process.pid } };
+      expect((await driver.elementAt(centre, other)).unavailable).toMatch(/another application/);
+    } finally {
+      if (calculator !== undefined) process.kill(calculator);
+      await driver.close();
+      rmSync(state, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
