@@ -2381,7 +2381,21 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         // What a person view shows as it happens (design §16.4): who holds what, and a screen captured.
         const succeeded = (answer as { status?: string } | null)?.status === "succeeded";
         if (succeeded && operation === "control" && (args["action"] === "take" || args["action"] === "release")) {
-          views.broadcast("control.changed", { session: args["session"], action: args["action"], by: connection.principal.label });
+          /*
+           * With the target, and a take's holder and what it is on, so a view
+           * folds it as it happens rather than at its next reload (W2U-77).
+           */
+          const key = typeof args["session"] === "string" ? sessions.targetKeyOf(args["session"]) : undefined;
+          const held = key === undefined ? undefined : coordination.listControls().find((one) => one.targetKey === key);
+          const on = key === undefined ? {} : heldOn(key);
+          views.broadcast("control.changed", {
+            session: args["session"],
+            action: args["action"],
+            by: connection.principal.label,
+            ...(key === undefined ? {} : { target: key }),
+            ...(args["action"] === "take" && held !== undefined ? { holder: held.holder, ...("label" in on ? { label: on["label"] } : {}), ...("kind" in on ? { sessionKind: on["kind"] } : {}), ...("adapter" in on ? { adapter: on["adapter"] } : {}) } : {}),
+            ...(args["action"] === "release" ? { released: "released" } : {}),
+          });
         }
         if (succeeded && operation === "screenshot") views.broadcast("screenshot.taken", { session: args["session"], by: connection.principal.label });
         /*

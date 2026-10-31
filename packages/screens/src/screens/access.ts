@@ -1595,10 +1595,25 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
     // A person at the computer, as a screen session opens and as a pause for them starts and ends (CC-16; CA-D04).
     case "display.person":
       return fromAnotherCopy(event) ? state : withPresence(state, event as Raw);
+    /*
+     * A take and a release as they happen (W2U-77): the broker names the
+     * target and, for a take, its holder and what it is on. A release, or a
+     * hold the broker let go of, takes the row away; a take puts its row in.
+     */
     case "control.changed": {
       const target = text(event["target"]);
-      if (target === "" || event["released"] === undefined) return state;
-      return { ...state, holds: state.holds.filter((one) => one.target !== target) };
+      if (target === "") return state;
+      const others = state.holds.filter((one) => one.target !== target);
+      if (event["released"] !== undefined || event["action"] === "release") return { ...state, holds: others };
+      const holder = text(event["holder"]);
+      if (event["action"] !== "take" || holder === "") return state;
+      const targetName = heldName({
+        target,
+        ...(typeof event["label"] === "string" ? { label: event["label"] } : {}),
+        ...(typeof event["sessionKind"] === "string" ? { kind: event["sessionKind"] } : {}),
+        ...(typeof event["adapter"] === "string" ? { adapter: event["adapter"] } : {}),
+      });
+      return { ...state, holds: [...others, { target, holder, targetName }] };
     }
     default:
       return state;
