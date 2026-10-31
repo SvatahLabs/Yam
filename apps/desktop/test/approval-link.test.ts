@@ -45,12 +45,22 @@ describe("the approval link (CA-D08)", () => {
  */
 describe("a second copy of the app hands what it was started with to the first, and quits (W4-84)", () => {
   /** An app as Electron gives it, with the lock taken or not, recording what is asked of it. */
-  const fake = (locked: boolean): { app: OneCopyApp; exits: number[]; second: () => ((argv: readonly string[]) => void) | undefined } => {
+  const fake = (locked: boolean, packaged = true): { app: OneCopyApp; exits: number[]; locks: () => number; second: () => ((argv: readonly string[]) => void) | undefined } => {
     const exits: number[] = [];
     let listener: ((argv: readonly string[]) => void) | undefined;
+    let locks = 0;
     return {
-      app: { lock: () => locked, onSecond: (one) => (listener = one), exit: (code) => exits.push(code) },
+      app: {
+        packaged,
+        lock: () => {
+          locks += 1;
+          return locked;
+        },
+        onSecond: (one) => (listener = one),
+        exit: (code) => exits.push(code),
+      },
       exits,
+      locks: () => locks,
       second: () => listener,
     };
   };
@@ -79,8 +89,26 @@ describe("a second copy of the app hands what it was started with to the first, 
     expect(called).toBe(0);
   });
 
+  /*
+   * The owner, 2026-10-30 (FIRST 4c): the lock stays in the packaged app
+   * only. A run from source is named "Yam", as the person's own app is, so it
+   * shares that profile: with the lock it would hand itself to the person's
+   * app and quit. It takes no lock, listens for no later copy, and goes on.
+   */
+  it("a run from source takes no lock, listens for no later copy, and goes on, whatever another holds (W4-84)", () => {
+    for (const locked of [true, false]) {
+      const { app, exits, locks, second } = fake(locked, false);
+      let called = 0;
+      expect(oneCopy(app, { open: () => (called += 1), show: () => (called += 1) })).toBe(true);
+      expect(locks()).toBe(0);
+      expect(exits).toEqual([]);
+      expect(second()).toBeUndefined();
+      expect(called).toBe(0);
+    }
+  });
+
   it("is how the app starts, before it is ready, and the second copy goes no further", () => {
-    expect(main).toMatch(/oneCopy\(\s*\{\s*lock: \(\) => app\.requestSingleInstanceLock\(\)/);
+    expect(main).toMatch(/oneCopy\(\s*\{\s*packaged: app\.isPackaged,\s*lock: \(\) => app\.requestSingleInstanceLock\(\)/);
     expect(main).toContain('app.on("second-instance"');
     expect(main).toContain("open: openLink");
     // Before whenReady: a second copy opens no window, no log and no service.

@@ -911,21 +911,25 @@ app.on("open-url", (event, link) => {
  * it opens anything, and quits; the first opens the link and comes forward.
  * The lock is the profile's, so every run on a profile of its own (the
  * packaged tests, the smoke check, the screenshots, the gates) is a first
- * copy. A packaged app only: it is what the link starts (the scheme is the
- * packaged app's, forge.config.ts), and a run from source is named "Yam" as
- * the person's own app is, so it shares that profile and would quit into it.
+ * copy. A packaged app only (the owner, 2026-10-30): it is what the link
+ * starts (the scheme is the packaged app's, forge.config.ts), and a run from
+ * source is named "Yam" as the person's own app is, so it shares that profile
+ * and would quit into it. `oneCopy` decides both, where a test holds them.
  */
-const firstCopy =
-  !app.isPackaged ||
-  oneCopy(
-    { lock: () => app.requestSingleInstanceLock(), onSecond: (listener) => app.on("second-instance", (_event, argv) => listener(argv)), exit: (code) => app.exit(code) },
-    {
-      open: openLink,
-      show: () => {
-        if (app.isReady()) showMainWindow();
-      },
+const firstCopy = oneCopy(
+  {
+    packaged: app.isPackaged,
+    lock: () => app.requestSingleInstanceLock(),
+    onSecond: (listener) => app.on("second-instance", (_event, argv) => listener(argv)),
+    exit: (code) => app.exit(code),
+  },
+  {
+    open: openLink,
+    show: () => {
+      if (app.isReady()) showMainWindow();
     },
-  );
+  },
+);
 
 void app.whenReady().then(() => {
   if (!firstCopy) return;

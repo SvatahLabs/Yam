@@ -30,6 +30,8 @@ export function linkInArguments(argv: readonly string[]): string | undefined {
 
 /** What `oneCopy` needs of Electron's app: its profile's lock, a later copy's arguments, and a way out. */
 export type OneCopyApp = {
+  /** `app.isPackaged`: only a packaged app takes the lock (the owner, 2026-10-30). */
+  readonly packaged: boolean;
   /** `app.requestSingleInstanceLock()`: true for the first copy on this profile. */
   readonly lock: () => boolean;
   /** `second-instance`: the arguments a later copy on this profile was started with. */
@@ -48,8 +50,15 @@ export type OneCopyApp = {
  * the first and quits before it opens anything; the first opens a link among
  * them, and comes forward either way, as an app started again does. True for
  * the copy that goes on.
+ *
+ * A packaged app only (the owner, 2026-10-30, FIRST 4c): it is what a link
+ * starts, since the `yam:` scheme is the packaged app's (forge.config.ts). A
+ * run from source is named "Yam", as the person's own app is, so it shares
+ * that profile and with the lock would hand itself to the person's app and
+ * quit; it takes no lock, listens for no later copy, and goes on, as before.
  */
 export function oneCopy(app: OneCopyApp, then: { readonly open: (link: string) => void; readonly show: () => void }): boolean {
+  if (!app.packaged) return true;
   if (!app.lock()) {
     app.exit(0);
     return false;
