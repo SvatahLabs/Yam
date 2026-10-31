@@ -440,7 +440,7 @@ describe("the words check", () => {
     ]) {
       expect(rules(said), said).toContain("macos-term");
     }
-    for (const said of ["Accessibility", "Screen Recording", "Input Monitoring", "Secure typing", "Held by Yam", "the main display", "Display 2", "A password field has asked macOS to keep every key from other programs (Secure Event Input)", "AX-17", "CGI scripts", "NSFW"]) {
+    for (const said of ["Accessibility", "Screen Recording", "Input Monitoring", "Typing", "Computer control", "the main display", "Display 2", "A password field has asked macOS to keep every key from other programs (Secure Event Input)", "AX-17", "CGI scripts", "NSFW"]) {
       expect(rules(said).filter((one) => one === "macos-term"), said).toEqual([]);
     }
   });

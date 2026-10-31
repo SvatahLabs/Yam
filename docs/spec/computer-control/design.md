@@ -662,7 +662,7 @@ A long-lived Windows PowerShell 5.1 helper (not `pwsh`, as the UIA adapter requi
 
 | Platform | Rows |
 |---|---|
-| macOS | Accessibility (event posting), Screen Recording, Input Monitoring (optional, for CC-16), the program that holds them and whether it is Yam, Secure Event Input state |
+| macOS | Accessibility (event posting), Screen Recording, Input Monitoring (optional, for CC-16), "Computer control" (the program that holds them and whether it is Yam), "Typing" (Secure Event Input state: no password field holds the keyboard). The two names are the owner's (2026-10-30, W4-66): each row says what is allowed, with who holds it |
 | Windows | integrity level and what is above it, the session (console or remote), DPI awareness |
 | Linux X11 | display reachable, XTEST present, X Resource extension present, `python3` with `ctypes` at a fixed path |
 | Linux Wayland | portal service present, RemoteDesktop version, restore token present |

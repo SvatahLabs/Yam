@@ -46,6 +46,22 @@ describe("this computer's permissions, in words (W2U-65)", () => {
     expect(found).toEqual([]);
   });
 
+  /*
+   * W4-66: the owner named macOS's own two rows on 2026-10-30 ("Computer
+   * control" and "Typing", the names wave 4's fixer proposed). The design's
+   * readiness table (§13.6) is where a row's name is decided, so it says them
+   * as the doctor draws them, or a rename in one is a change nobody decided.
+   */
+  it("names macOS's own rows in the design's readiness table as the doctor draws them (W4-66)", () => {
+    const design = readFileSync(fromRoot("docs/spec/computer-control/design.md"), "utf8");
+    const section = design.slice(design.indexOf("### 13.6 Readiness rows"), design.indexOf("## 14."));
+    const macos = section.split("\n").find((line) => line.startsWith("| macOS |")) ?? "";
+    const named = (check: string): string => ROWS.find((one) => one.check === check)?.permission ?? `(no ${check})`;
+    expect([named("display/holder"), named("display/secure-input")]).toEqual(["Computer control", "Typing"]);
+    expect(macos).toContain(`"${named("display/holder")}"`);
+    expect(macos).toContain(`"${named("display/secure-input")}"`);
+  });
+
   it("draws Linux's row in the fixtures as the doctor names it", () => {
     expect(LINUX.platform).toBe("linux");
     // macOS's screen rows are found, or Linux's would be every display row.
