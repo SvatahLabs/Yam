@@ -18,9 +18,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   `screenshot` action on such a session, which has no masked form, is
   refused to anyone and points to the screenshot operation. Where Yam cannot
   list the screen's windows it refuses, naming the application, rather than
-  show the whole screen. On Windows a screenshot of an application is
-  refused to anyone until Yam can mask there. The owner chose this on
-  2026-10-30 ("Mask it for everyone"), narrowing D4 (W4-147).
+  show the whole screen. On Windows it is the same masked capture, through
+  Windows' own screen driver. The owner chose this on 2026-10-30 ("Mask it
+  for everyone"), narrowing D4 (W4-147).
 
 - **A stop of everyone now stops a screenshot of an application from a
   terminal or a script.** A screenshot of an application opened through its

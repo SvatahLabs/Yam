@@ -13,8 +13,8 @@
  * stop of everyone and the operating system's holder refuse it with the
  * sentences a display screenshot gets; and the image shows that application
  * alone — taken through a display opened only to look, masked by a guard set
- * whose `view` is the application's own processes. Windows has no masked
- * capture yet, so there it is refused. A page's is as it was.
+ * whose `view` is the application's own processes; on Windows too, through
+ * the Windows driver's masked capture (CA-D03). A page's is as it was.
  *
  * And whoever else takes one (W4-147; D4 narrowed, the owner's "Mask it for
  * everyone (Recommended)", 2026-10-30): a person's, on the app or in a
@@ -464,7 +464,7 @@ describe("an agent's screenshot of an application's session (W4-146)", () => {
     }
   });
 
-  it("is refused on Windows, where no masked capture runs yet, and nothing is asked", async () => {
+  it("on Windows too, asks for screen.view on the application, and with it shows that application alone (CA-D03)", async () => {
     await clean();
     const done = await watching();
     try {
@@ -473,14 +473,23 @@ describe("an agent's screenshot of an application's session (W4-146)", () => {
       const opened = await call(who, "connect", { app: "Notepad", adapter: "uia" });
       expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
       reset();
-      const shot = await call(who, "screenshot", { session: opened.sessionId });
-      expect(shot.status, JSON.stringify(shot)).toBe("refused");
-      expect(shot.error?.code).toBe("UNSUPPORTED_OPERATION");
-      expect(shot.error?.message).toMatch(/Windows/);
-      expect(shot.error?.message).toMatch(/Nothing was captured\.$/);
-      expect(await pending()).toEqual([]);
+      const asked = await call(who, "screenshot", { session: opened.sessionId });
+      expect(asked.status, JSON.stringify(asked)).toBe("refused");
+      expect(asked.error?.code).toBe("PERMISSION_REQUIRED");
+      expect(JSON.stringify(await pending())).toMatch(/Notepad/);
       nothingCaptured();
-      expect(made).toEqual([]);
+      await clean();
+      await grant({ permission: "app.drive", scope: ["Notepad"], agent: "*" });
+      await grant({ permission: "screen.view", scope: ["Notepad"], agent: "*" });
+      reset();
+      const shot = await call(who, "screenshot", { session: opened.sessionId });
+      expect(shot.status, JSON.stringify(shot)).toBe("succeeded");
+      // Through the Windows driver's masked capture, opened only to look: never UI Automation's whole screen.
+      expect(reached("uia.screenshot")).toEqual([]);
+      expect(made).toEqual(["display"]);
+      expect(reached("openDisplay").map((one) => one.open)).toEqual([{ id: "primary", lookOnly: true }]);
+      expect(reached("screenshotFrame")[0]!.guard!.view).toEqual({ pids: [TEXTEDIT_PID] });
+      expect(reached("display.close")).toHaveLength(1);
     } finally {
       done();
       await clean();
@@ -782,7 +791,7 @@ describe("a person's and an unattributed client's screenshot of an application's
     }
   });
 
-  it("is refused to anyone on Windows, where no masked capture runs yet (CA-D03), and nothing is asked", async () => {
+  it("shows anyone that application alone on Windows too, through the Windows driver's masked capture, and asks nobody (CA-D03)", async () => {
     for (const [who, label] of anyone()) {
       await clean();
       try {
@@ -790,15 +799,17 @@ describe("a person's and an unattributed client's screenshot of an application's
         expect(opened.status, `${label}: ${JSON.stringify(opened)}`).toBe("succeeded");
         reset();
         const shot = await call(who, "screenshot", { session: opened.sessionId });
-        expect(shot.status, `${label}: ${JSON.stringify(shot)}`).toBe("refused");
-        expect(shot.error?.code, label).toBe("UNSUPPORTED_OPERATION");
-        expect(shot.error?.message, label).toMatch(/Windows/);
-        expect(shot.error?.message, label).toMatch(/Nothing was captured\.$/);
+        expect(shot.status, `${label}: ${JSON.stringify(shot)}`).toBe("succeeded");
+        expect(reached("uia.screenshot"), label).toEqual([]);
+        expect(reached("openDisplay").map((one) => one.open), label).toEqual([{ id: "primary", lookOnly: true }]);
+        // Notepad's own processes, whatever wider view a person holds.
+        expect(reached("screenshotFrame")[0]!.guard!.view, label).toEqual({ pids: [TEXTEDIT_PID] });
+        expect(await pending(), label).toEqual([]);
+        // The action is still not a screenshot: it has no masked form.
+        reset();
         const acted = await call(who, "act", { session: opened.sessionId, action: "screenshot", args: {} });
         expect(acted.status, `${label}: ${JSON.stringify(acted)}`).toBe("refused");
         nothingCaptured();
-        expect(made, label).toEqual([]);
-        expect(await pending(), label).toEqual([]);
         await call(who, "close", { session: opened.sessionId });
       } finally {
         await clean();
