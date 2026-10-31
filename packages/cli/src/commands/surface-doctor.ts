@@ -299,6 +299,17 @@ const PERMISSION_ROWS: Readonly<Record<string, { permission: string; enables: st
     settings: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
   },
   "display/secure-input": { permission: "Typing", enables: ["typing, while no password field holds the keyboard"] },
+  /*
+   * The whole screen on Windows (design §13.6, CA-D03): its helper's rows,
+   * each named by what it lets Yam do. "Run as you" is the integrity level:
+   * Yam as administrator could reach programs run as administrator, and Yam in
+   * a sandbox reaches nothing (Windows drops what it sends).
+   */
+  "display/powershell": { permission: "Screen helper", enables: ["running the small program that points, types and takes screenshots"] },
+  "display/integrity": { permission: "Run as you", enables: ["pointing and typing as you, never as administrator"] },
+  "display/session": { permission: "Your desktop", enables: ["reaching the desktop you are signed in to, here or over Remote Desktop"] },
+  "display/desktop": { permission: "Unlocked", enables: ["pointing and typing while Windows shows no lock, sign-in or permission screen"] },
+  "display/dpi": { permission: "Display scale", enables: ["clicking the pixel asked for at every display's scale"] },
 };
 
 /** Whether the check `key` is among `checks` and failed. */

@@ -18,6 +18,7 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { access, readFile, readdir, readlink } from "node:fs/promises";
 import { constants } from "node:fs";
+import { WINDOWS_CONSOLE_READER, parseWindowsConsole, type WindowsConsole } from "./windows-console.js";
 
 export interface ProcessFacts {
   readonly pid: number;
@@ -47,6 +48,16 @@ export interface ProcessFacts {
    * channel, `executable` the app channel.
    */
   readonly cannot?: { readonly terminal?: string; readonly executable?: string };
+  /** Windows: the session it runs in (Win32_Process.SessionId). */
+  readonly windowsSession?: number;
+  /** Windows: its console, as Windows says it, for the process being checked (design §3.3; CA-D03). */
+  readonly windows?: WindowsConsole;
+  /**
+   * Windows: the processes the one checked started, and theirs, from the same
+   * snapshot, each younger than its parent (W5-46): its own on its console,
+   * never a stranger there.
+   */
+  readonly windowsDescendants?: readonly number[];
 }
 
 export interface ProcessTable {
@@ -775,6 +786,7 @@ export interface WindowsRaw {
    * localised date, and past JavaScript's safe integers as a number.
    */
   readonly Created: string | number | null;
+  readonly SessionId?: number | null;
 }
 
 /** `ConvertTo-Json` writes one object without the array around it. */
@@ -787,11 +799,14 @@ export function parseWindowsProcesses(text: string): WindowsRaw[] {
   }
 }
 
-const WINDOWS_TERMINAL =
-  "a terminal cannot prove itself on Windows: there is no POSIX terminal to read, so only the app is the person there";
+const WINDOWS_TERMINAL = "Windows did not say what its console is, so it cannot prove itself a terminal";
 
-/** One Windows process as facts. Sessions, groups and terminals are POSIX ideas; none applies. */
-export function windowsFacts(raw: WindowsRaw): ProcessFacts {
+/**
+ * One Windows process as facts. POSIX sessions, groups and terminals do not
+ * apply; its Windows session does, and for the process being checked its
+ * console (`console`), which the person check reads instead (design §3.3).
+ */
+export function windowsFacts(raw: WindowsRaw, console?: WindowsConsole): ProcessFacts {
   const commandLine = raw.CommandLine ?? "";
   return {
     pid: raw.ProcessId,
@@ -805,8 +820,10 @@ export function windowsFacts(raw: WindowsRaw): ProcessFacts {
     foreground: -1,
     stdinTerminal: false,
     stdoutTerminal: false,
+    ...(typeof raw.SessionId === "number" ? { windowsSession: raw.SessionId } : {}),
+    ...(console === undefined ? {} : { windows: console }),
     cannot: {
-      terminal: WINDOWS_TERMINAL,
+      ...(console === undefined ? { terminal: WINDOWS_TERMINAL } : {}),
       ...(raw.ExecutablePath === null || raw.ExecutablePath === "" ? { executable: "Windows did not say which program it runs" } : {}),
     },
   };
@@ -821,7 +838,7 @@ const fileTime = (value: string | number | null | undefined): bigint => {
 };
 
 /** The chain from `pid` upward over one snapshot of the process table, nearest first. */
-export function windowsChain(processes: readonly WindowsRaw[], pid: number, limit = 64): ProcessFacts[] {
+export function windowsChain(processes: readonly WindowsRaw[], pid: number, limit = 64, console?: WindowsConsole): ProcessFacts[] {
   const byPid = new Map(processes.map((one) => [one.ProcessId, one]));
   const chain: ProcessFacts[] = [];
   const seen = new Set<number>();
@@ -830,7 +847,7 @@ export function windowsChain(processes: readonly WindowsRaw[], pid: number, limi
     seen.add(at);
     const raw = byPid.get(at);
     if (raw === undefined) break;
-    const facts = windowsFacts(raw);
+    const facts = windowsFacts(raw, chain.length === 0 ? console : undefined);
     /*
      * Windows does not reparent: a parent id can name a process that has since
      * gone and whose id was reused. A "parent" younger than its child is not
@@ -841,12 +858,43 @@ export function windowsChain(processes: readonly WindowsRaw[], pid: number, limi
     chain.push(facts);
     at = facts.parent;
   }
+  if (console !== undefined && chain[0] !== undefined) chain[0] = { ...chain[0], windowsDescendants: windowsDescendants(processes, pid) };
   return chain;
+}
+
+/**
+ * Every process `pid` started, and theirs, over one snapshot (W5-46), nearest
+ * first: a child is one that names its parent and is younger than it, as
+ * Windows does not reparent and reuses ids. At most 256.
+ */
+export function windowsDescendants(processes: readonly WindowsRaw[], pid: number): number[] {
+  const children = new Map<number, WindowsRaw[]>();
+  for (const one of processes) {
+    if (one.ProcessId === one.ParentProcessId) continue;
+    const list = children.get(one.ParentProcessId) ?? [];
+    list.push(one);
+    children.set(one.ParentProcessId, list);
+  }
+  const root = processes.find((one) => one.ProcessId === pid);
+  if (root === undefined) return [];
+  const out: number[] = [];
+  const seen = new Set<number>([pid]);
+  const queue: WindowsRaw[] = [root];
+  while (queue.length > 0 && out.length < 256) {
+    const parent = queue.shift()!;
+    for (const child of children.get(parent.ProcessId) ?? []) {
+      if (seen.has(child.ProcessId) || fileTime(child.Created) <= fileTime(parent.Created)) continue;
+      seen.add(child.ProcessId);
+      out.push(child.ProcessId);
+      queue.push(child);
+    }
+  }
+  return out;
 }
 
 const systemRoot = (): string => process.env["SystemRoot"] ?? "C:\\Windows";
 const WINDOWS_QUERY =
-  "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,ExecutablePath,CommandLine," +
+  "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,ExecutablePath,CommandLine,SessionId," +
   "@{n='Created';e={$_.CreationDate.ToFileTimeUtc().ToString()}} | ConvertTo-Json -Compress";
 
 async function windowsProcesses(): Promise<WindowsRaw[]> {
@@ -856,6 +904,18 @@ async function windowsProcesses(): Promise<WindowsRaw[]> {
     10_000,
   );
   return out === undefined ? [] : parseWindowsProcesses(out);
+}
+
+/** A process's console, from the reader (windows-console.ts); undefined when it could not be read. */
+async function windowsConsoleOf(pid: number): Promise<WindowsConsole | undefined> {
+  if (!Number.isInteger(pid) || pid <= 0) return undefined;
+  const script = `$YamPid = ${String(pid)}\n${WINDOWS_CONSOLE_READER}`;
+  const out = await run(
+    `${systemRoot()}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`,
+    ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")],
+    20_000,
+  );
+  return out === undefined ? undefined : parseWindowsConsole(out.trim());
 }
 
 const netstat = async (): Promise<NetstatRow[] | undefined> => {
@@ -882,18 +942,21 @@ export function windowsOwns(rows: readonly NetstatRow[], pid: number, clientPort
  * Windows (W1A-04, the owner's decision of 2026-10-05: build the verification
  * now rather than leave Windows without a person). `netstat -ano` says who
  * holds a socket; `Win32_Process` says each process's parent, executable path
- * and creation time. A terminal cannot prove itself here, so the app is the
- * only person channel, as design §3.3 says. Written against the documented
- * output of both commands; this table has not run on Windows yet.
+ * and creation time; the console reader (`windows-console.ts`) says what the
+ * checked process's console is, so a terminal proves itself here too (design
+ * §3.3; CA-D03). Written against the documented output of each; this table
+ * has not run on Windows yet.
  */
 export const windowsProcessTable: ProcessTable = {
   verifies: true,
   costly: true,
   async read(pid: number): Promise<ProcessFacts | undefined> {
-    return windowsChain(await windowsProcesses(), pid, 1)[0];
+    const [processes, console] = await Promise.all([windowsProcesses(), windowsConsoleOf(pid)]);
+    return windowsChain(processes, pid, 1, console)[0];
   },
   async chain(pid: number, limit: number): Promise<ProcessFacts[]> {
-    return windowsChain(await windowsProcesses(), pid, limit);
+    const [processes, console] = await Promise.all([windowsProcesses(), windowsConsoleOf(pid)]);
+    return windowsChain(processes, pid, limit, console);
   },
   async ownsConnection(pid: number, clientPort: number, serverPort: number): Promise<boolean | undefined> {
     const rows = await netstat();
@@ -918,7 +981,6 @@ export const unverifiedProcessTable: ProcessTable = {
 export function processTableFor(platform: NodeJS.Platform = process.platform): ProcessTable {
   if (platform === "linux") return linuxProcessTable;
   if (platform === "darwin") return darwinProcessTable;
-  // The app is the only person channel on Windows: a terminal cannot prove itself there.
   if (platform === "win32") return windowsProcessTable;
   return unverifiedProcessTable;
 }

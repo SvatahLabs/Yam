@@ -26,9 +26,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   `screenshot` action on such a session, which has no masked form, is
   refused to anyone and points to the screenshot operation. Where Yam cannot
   list the screen's windows it refuses, naming the application, rather than
-  show the whole screen. On Windows a screenshot of an application is
-  refused to anyone until Yam can mask there. The owner chose this on
-  2026-10-30 ("Mask it for everyone"), narrowing D4 (W4-147).
+  show the whole screen. On Windows it is the same masked capture, through
+  Windows' own screen driver. The owner chose this on 2026-10-30 ("Mask it
+  for everyone"), narrowing D4 (W4-147).
 
 - **A stop of everyone now stops a screenshot of an application from a
   terminal or a script.** A screenshot of an application opened through its
@@ -312,7 +312,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   in your policy file.
 - **The app is proven on Windows too.** The broker checks which process holds
   the connection with `netstat` and who started the app's service, so the app
-  is you there; a terminal cannot prove itself on Windows.
+  is you there. A terminal is you there too when Windows says its console is
+  yours: a console window you see, or Windows Terminal's, opened from the
+  desktop, in your own Windows session, and shared with nothing but what you
+  started from it. Both are tested against what Windows documents until they
+  run on Windows.
 - **An address's password and tokens are not drawn.** Connecting to an
   address with a password in it put the password on the status line, and
   when the address did not answer *Details* showed it and every token in the

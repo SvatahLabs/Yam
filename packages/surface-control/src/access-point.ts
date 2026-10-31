@@ -1159,10 +1159,6 @@ function screenSwitchRefuses(ctx: AccessPointContext, connection: Connection, co
 export const APPLICATION_SCREENSHOT_AS_AN_ACTION =
   "Take a screenshot of an application with the screenshot operation, which shows that application alone (and asks an agent first). As an action it would show the whole screen. Nothing was captured.";
 
-/** Why a screenshot of an application's session is refused on Windows, whoever asks (W4-146, W4-147): no masked capture runs there yet (CA-D03). */
-export const NO_APPLICATION_SCREENSHOT_ON_WINDOWS =
-  "On Windows, Yam cannot yet limit a screenshot to one application's windows, so it takes none of an application there: it would show everything on the screen. Nothing was captured.";
-
 /** The display a call names, as the window system names it: `primary` is the broker's own. */
 export function displayIdOf(id: string): string {
   return id === "primary" ? primaryDisplay() : id;
@@ -1451,8 +1447,9 @@ async function askerView(
  * this. What any of them shows is that application alone: the guard set's
  * `view` is the application's own processes, whatever wider view the
  * principal holds — a person's is the whole screen — and the dispatcher takes
- * it through a display opened only to look. Windows has no masked capture
- * yet (CA-D03), so there it is refused to anyone before anything is asked.
+ * it through a display opened only to look: on Windows the Windows driver's
+ * masked capture, whose window table names a Store application's frame by the
+ * application (CA-D03, W5-43), with Windows' catalogue (W5-41).
  */
 async function admitApplicationScreenshot(
   ctx: AccessPointContext,
@@ -1462,9 +1459,6 @@ async function admitApplicationScreenshot(
 ): Promise<Admission> {
   const session = sessionOf(args)!;
   const entry = ctx.sessions.get(session)!;
-  if (entry.adapter === "uia" || ctx.platform === "win32") {
-    return { refused: refusedEnvelope(makeRequestId(), session, "UNSUPPORTED_OPERATION", NO_APPLICATION_SCREENSHOT_ON_WINDOWS) };
-  }
   const display = entry.surface.displayName?.() ?? "primary";
   const app = judgeNamedApplication(entry.label ?? (entry.targetId ?? "").slice("app:".length), ctx.platform ?? process.platform);
   let answered: { access?: { request: AccessRequest; decision: "approved" }; spent?: Grant } = {};

@@ -58,6 +58,7 @@ import { FrameRefused, takeFrame } from "./capture.js";
 import { OUTCOME_CODES, PHYSICAL_GRACE_MS, type DisplayDriver, type PhysicalInput, type PhysicalWatch, type StopChord, type WindowChange, type WindowStatus } from "./driver.js";
 import { MacDriver, holderOf } from "./drivers/macos.js";
 import { X11Driver } from "./drivers/x11.js";
+import { WindowsDriver } from "./drivers/windows.js";
 import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, toDisplay, toFrame, windowAt, type FrameRecord } from "./frames.js";
 import { EventRate, placePoint, planBatch, runInput } from "./resolve.js";
 import { NOTHING, covers, revealable, type Refusal } from "./scope.js";
@@ -160,6 +161,15 @@ const macDriver: DriverFactory = (options) =>
     ...(options.onStillHeld === undefined ? {} : { onStillHeld: options.onStillHeld }),
   });
 
+/** Windows (CA-D03): its helper's chord writes the stop into this broker's state, then into every state the registry names (W5-42). */
+const windowsDriver: DriverFactory = (options) =>
+  new WindowsDriver({
+    stateDir: options.stateDir,
+    ...(options.registry === undefined ? {} : { registry: options.registry }),
+    ...(options.principals === undefined ? {} : { principals: options.principals }),
+    ...(options.onStillHeld === undefined ? {} : { onStillHeld: options.onStillHeld }),
+  });
+
 type Stale = { readonly code: string; readonly message: string; readonly next: { readonly kind: "screenshot" }; readonly details: Record<string, unknown> };
 
 export class DisplaySurface implements AgentSurface {
@@ -198,10 +208,10 @@ export class DisplaySurface implements AgentSurface {
 
   async openDisplay(options: DisplayOpen): Promise<void> {
     const platform = this.options.platform ?? hostPlatform();
-    if (platform !== "linux" && platform !== "darwin") throw new UnsupportedError(NOT_ON_THIS_COMPUTER);
+    if (platform !== "linux" && platform !== "darwin" && platform !== "win32") throw new UnsupportedError(NOT_ON_THIS_COMPUTER);
     let display: string | undefined;
-    if (platform === "darwin") {
-      // One window server, its displays named by the driver: the main one is "primary".
+    if (platform === "darwin" || platform === "win32") {
+      // One window server (one desktop on Windows), its displays named by the driver: the main one is "primary".
       display = "primary";
     } else {
       const env = this.options.env ?? process.env;
@@ -215,9 +225,10 @@ export class DisplaySurface implements AgentSurface {
      */
     const look = options.lookOnly === true;
     // The registry `yam stop` reads, for the helper's own chord to stop every broker it names (W3B-69).
-    const registry = platform === "linux" && !look ? stopRegistryDir(this.options.env ?? process.env, platform) : undefined;
+    // Windows' too (W5-42): with two brokers there, the chord stopped only its own.
+    const registry = (platform === "linux" || platform === "win32") && !look ? stopRegistryDir(this.options.env ?? process.env, platform) : undefined;
     const { principals: _principals, onStillHeld: _onStillHeld, onPresence: _onPresence, ...looking } = options;
-    const driver = (this.options.driver ?? (platform === "darwin" ? macDriver : x11Driver))({ ...(look ? looking : options), display, ...(registry === undefined ? {} : { registry }) });
+    const driver = (this.options.driver ?? (platform === "darwin" ? macDriver : platform === "win32" ? windowsDriver : x11Driver))({ ...(look ? looking : options), display, ...(registry === undefined ? {} : { registry }) });
     try {
       // Started now, so a screen that cannot be reached is said as the session opens, not at its first call.
       await driver.monitors();
@@ -360,7 +371,7 @@ export class DisplaySurface implements AgentSurface {
   async displaySnapshot(guard: DisplayGuardSet): Promise<Snapshot> {
     const driver = this.ready();
     const monitors = await driver.monitors();
-    const windows = driver instanceof X11Driver || driver instanceof MacDriver ? await driver.windowsWithTitles() : await driver.windows();
+    const windows = driver instanceof X11Driver || driver instanceof MacDriver || driver instanceof WindowsDriver ? await driver.windowsWithTitles() : await driver.windows();
     let ref = 0;
     const next = (): string => `s${String(ref++)}`;
     const lines = [`display "Primary display" [ref=${next()}]`];
@@ -761,7 +772,7 @@ export class DisplaySurface implements AgentSurface {
     if (window === undefined) return { result: { shared: false } };
     if (covers(window, options.guard.view, options.guard.excluded, options.guard.sensitive) !== undefined) return { result: { shared: false } };
     const application = applicationName(window.owner);
-    const titled = driver instanceof X11Driver || driver instanceof MacDriver ? driver.windowsWithTitles() : driver.windows();
+    const titled = driver instanceof X11Driver || driver instanceof MacDriver || driver instanceof WindowsDriver ? driver.windowsWithTitles() : driver.windows();
     const title = (window.title ?? (await titled.catch(() => [] as WindowInfo[])).find((one) => one.id === window.id)?.title)?.replace(/[\p{Cc}\p{Cf}]/gu, "").slice(0, 200);
     const found: { element?: HitElement; actionable?: HitElement; unavailable?: string } =
       hit.element !== undefined ? { element: hit.element, ...(hit.actionable === undefined ? {} : { actionable: hit.actionable }) } : driver.elementAt === undefined ? { unavailable: "This screen has no accessibility to ask what element is there." } : await driver.elementAt(placed.at, window);

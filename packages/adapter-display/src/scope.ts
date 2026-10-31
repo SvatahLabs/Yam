@@ -28,7 +28,10 @@ export type GuardSet = DisplayGuardSet;
 /** A guard set that covers nothing: every event is refused and every window masked. */
 export const NOTHING: GuardSet = { view: {}, pointer: {}, keyboard: {}, excluded: {} };
 
-const fileName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
+/** A path shaped like Windows': a drive (`C:\`), a share or a long path (`\\server\`, `\\?\`). Elsewhere a backslash is part of a file name. */
+const WINDOWS_PATH = /^(?:[A-Za-z]:\\|\\\\)/;
+
+const fileName = (path: string): string => path.slice(Math.max(path.lastIndexOf("/"), WINDOWS_PATH.test(path) ? path.lastIndexOf("\\") : -1) + 1);
 
 /** The names a scope may name a process by: its executable's file name, its process name and, on macOS, its bundle identifier, lower case. */
 export function namesOf(owner: ProcessIdentity): string[] {

@@ -251,7 +251,7 @@ export const HARD_EXCLUSIONS = [
     ],
   },
   { platform: "darwin", never: ["SecurityAgent", "coreautha", "UserNotificationCenter", "loginwindow", "any window while Secure Event Input is on"] },
-  { platform: "win32", never: ["consent.exe", "CredentialUIBroker.exe", "LogonUI.exe", "the secure desktop"] },
+  { platform: "win32", never: ["consent.exe", "CredentialUIBroker.exe", "LogonUI.exe", "LockApp.exe", "the secure desktop"] },
   { platform: "linux", never: ["polkit authentication agents", "gcr-prompter", "screen lockers"] },
 ] as const;
 
@@ -618,6 +618,151 @@ export const MACOS_SENSITIVE_NAMES: readonly string[] = MACOS_APPLICATIONS.filte
 
 /** The bundle identifiers and executable names never driven on macOS, lower case (§10.2's hard exclusions). */
 export const MACOS_NEVER_NAMES: readonly string[] = MACOS_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => [...one.bundles, ...one.executables]);
+
+/* ── applications on Windows, by what Windows says a process runs ─────────── */
+
+/**
+ * How an application is known on Windows (design §4, §10.2, §13.4; CA-D03,
+ * W5-41).
+ *
+ * Windows gives a window's owner as a process (`GetWindowThreadProcessId`),
+ * and the process's executable by its full path (`QueryFullProcessImageName`)
+ * — never a class or a title a program writes on its own window. So an
+ * application is named on Windows by its executable's file name
+ * (`WindowsTerminal.exe`), and a scope may leave out the `.exe`; a person's
+ * name for it ("Windows Terminal") is this table's row. `exe:<path>` names one
+ * executable by its full path.
+ *
+ * A row's `category` puts it in the sensitive set, and `never` makes it a hard
+ * exclusion, as on Linux and macOS. Anything not in the table is an ordinary
+ * application, which `*` covers. The table is the floor, and an addition here
+ * is a reviewed change. Until p4 runs it in the Windows guest it is from
+ * Microsoft's documentation and each program's own, not from a process table
+ * read on Windows (spikes/windows-helper.md).
+ */
+export interface WindowsApplication {
+  /** What a person calls it: what a request and a refusal say. */
+  readonly name: string;
+  /** The executable file names it runs as, lower case, with `.exe`. */
+  readonly executables: readonly string[];
+  readonly category?: (typeof SENSITIVE_APPLICATIONS)[number]["category"];
+  /** A hard exclusion: never driven, whatever is granted. */
+  readonly never?: true;
+}
+
+export const WINDOWS_APPLICATIONS: readonly WindowsApplication[] = [
+  // Terminals: the console host owns a classic console's window, OpenConsole a Windows Terminal's own.
+  { name: "Windows Terminal", executables: ["windowsterminal.exe", "wt.exe", "openconsole.exe"], category: "terminals" },
+  { name: "Console Window Host", executables: ["conhost.exe"], category: "terminals" },
+  { name: "Command Prompt", executables: ["cmd.exe"], category: "terminals" },
+  { name: "PowerShell", executables: ["powershell.exe", "pwsh.exe"], category: "terminals" },
+  { name: "Windows Subsystem for Linux", executables: ["wsl.exe", "wslhost.exe", "bash.exe"], category: "terminals" },
+  { name: "Git Bash", executables: ["mintty.exe", "git-bash.exe"], category: "terminals" },
+  { name: "ConEmu", executables: ["conemu.exe", "conemu64.exe"], category: "terminals" },
+  { name: "Alacritty", executables: ["alacritty.exe"], category: "terminals" },
+  { name: "WezTerm", executables: ["wezterm.exe", "wezterm-gui.exe"], category: "terminals" },
+  { name: "Warp", executables: ["warp.exe"], category: "terminals" },
+  { name: "Tabby", executables: ["tabby.exe"], category: "terminals" },
+  { name: "Hyper", executables: ["hyper.exe"], category: "terminals" },
+  { name: "PuTTY", executables: ["putty.exe", "kitty_portable.exe"], category: "terminals" },
+  { name: "MobaXterm", executables: ["mobaxterm.exe"], category: "terminals" },
+  // Programs that run code: editors with terminals, IDEs, script hosts, the file manager.
+  { name: "Visual Studio Code", executables: ["code.exe", "code - insiders.exe", "vscodium.exe"], category: "runs code" },
+  { name: "Cursor", executables: ["cursor.exe"], category: "runs code" },
+  { name: "Visual Studio", executables: ["devenv.exe"], category: "runs code" },
+  {
+    name: "JetBrains IDEs",
+    executables: ["idea64.exe", "pycharm64.exe", "webstorm64.exe", "goland64.exe", "clion64.exe", "rider64.exe", "phpstorm64.exe", "rubymine64.exe", "datagrip64.exe", "studio64.exe"],
+    category: "runs code",
+  },
+  { name: "Zed", executables: ["zed.exe"], category: "runs code" },
+  { name: "PowerShell ISE", executables: ["powershell_ise.exe"], category: "runs code" },
+  { name: "Windows Script Host", executables: ["wscript.exe", "cscript.exe", "mshta.exe"], category: "runs code" },
+  // Explorer is the file manager, the taskbar and the Run dialog at once.
+  { name: "File Explorer", executables: ["explorer.exe"], category: "runs code" },
+  // Browsers: an address bar opens local files and script addresses, and a drop puts a file into a page.
+  { name: "Chrome", executables: ["chrome.exe"], category: "browsers" },
+  { name: "Edge", executables: ["msedge.exe"], category: "browsers" },
+  { name: "Firefox", executables: ["firefox.exe"], category: "browsers" },
+  { name: "Brave", executables: ["brave.exe"], category: "browsers" },
+  { name: "Opera", executables: ["opera.exe"], category: "browsers" },
+  { name: "Vivaldi", executables: ["vivaldi.exe"], category: "browsers" },
+  { name: "Arc", executables: ["arc.exe"], category: "browsers" },
+  { name: "Zen", executables: ["zen.exe"], category: "browsers" },
+  { name: "LibreWolf", executables: ["librewolf.exe"], category: "browsers" },
+  { name: "Waterfox", executables: ["waterfox.exe"], category: "browsers" },
+  { name: "Floorp", executables: ["floorp.exe"], category: "browsers" },
+  { name: "Thorium", executables: ["thorium.exe"], category: "browsers" },
+  { name: "Internet Explorer", executables: ["iexplore.exe"], category: "browsers" },
+  // Credentials.
+  { name: "1Password", executables: ["1password.exe"], category: "credentials" },
+  { name: "Bitwarden", executables: ["bitwarden.exe"], category: "credentials" },
+  { name: "KeePassXC", executables: ["keepassxc.exe"], category: "credentials" },
+  { name: "KeePass", executables: ["keepass.exe"], category: "credentials" },
+  { name: "Dashlane", executables: ["dashlane.exe"], category: "credentials" },
+  { name: "LastPass", executables: ["lastpass.exe"], category: "credentials" },
+  // System settings.
+  { name: "Settings", executables: ["systemsettings.exe"], category: "system settings" },
+  { name: "Control Panel", executables: ["control.exe"], category: "system settings" },
+  { name: "Microsoft Management Console", executables: ["mmc.exe"], category: "system settings" },
+  { name: "Registry Editor", executables: ["regedit.exe"], category: "system settings" },
+  { name: "Task Manager", executables: ["taskmgr.exe"], category: "system settings" },
+  // The operating system's shell.
+  { name: "Start menu", executables: ["startmenuexperiencehost.exe"], category: "operating system shell" },
+  { name: "Windows Search", executables: ["searchhost.exe", "searchapp.exe", "searchui.exe"], category: "operating system shell" },
+  { name: "Windows shell", executables: ["shellexperiencehost.exe", "shellhost.exe"], category: "operating system shell" },
+  { name: "PowerToys Run", executables: ["powertoys.powerlauncher.exe"], category: "operating system shell" },
+  // Never driven (§10.2): what asks for elevation or a password, and the sign-in and lock screens.
+  { name: "a permission prompt", executables: ["consent.exe"], never: true },
+  { name: "a password prompt", executables: ["credentialuibroker.exe", "pinentry.exe", "pinentry-w32.exe", "pinentry-qt.exe", "pinentry-basic.exe"], never: true },
+  { name: "the sign-in screen", executables: ["logonui.exe"], never: true },
+  { name: "the lock screen", executables: ["lockapp.exe"], never: true },
+];
+
+const withoutExe = (name: string): string => (name.toLowerCase().endsWith(".exe") ? name.slice(0, -4) : name);
+
+/**
+ * What a process is as an application on Windows: the names a scope may name
+ * it by (its executable's file name, with and without `.exe`, and a person's
+ * name for it), the name a person reads, and whether it is in the sensitive
+ * set or never driven. By the executable Windows gives — never by what a
+ * window calls itself.
+ */
+export function windowsApplication(owner: { readonly executable?: string; readonly name?: string }): {
+  readonly name: string;
+  readonly names: readonly string[];
+  readonly category?: WindowsApplication["category"];
+  readonly never?: true;
+} {
+  const file = owner.executable === undefined ? "" : fileName(owner.executable).toLowerCase();
+  const comm = (owner.name ?? "").trim().toLowerCase();
+  const exe = (one: string): string => (one === "" || one.endsWith(".exe") ? one : `${one}.exe`);
+  const row = WINDOWS_APPLICATIONS.find(
+    (one) => (file !== "" && one.executables.includes(file)) || (comm !== "" && (one.executables.includes(exe(comm)) || one.name.toLowerCase() === comm)),
+  );
+  const names = [...new Set([file, withoutExe(file), comm, exe(comm), withoutExe(comm), ...(row === undefined ? [] : [row.name.toLowerCase()])].filter((one) => one !== ""))];
+  const shown = file !== "" ? withoutExe(fileName(owner.executable!)) : owner.name !== undefined && owner.name.trim() !== "" ? withoutExe(owner.name.trim()) : "an application";
+  return {
+    name: row?.name ?? shown,
+    names,
+    ...(row?.category === undefined ? {} : { category: row.category }),
+    ...(row?.never === true ? { never: true as const } : {}),
+  };
+}
+
+/** Every executable name a person's name for an application stands for on Windows, lower case, each with `.exe`: what a scope entry matches. */
+export function windowsNamesFor(entry: string): string[] {
+  const wanted = entry.trim().toLowerCase();
+  const exe = wanted.endsWith(".exe") ? wanted : `${wanted}.exe`;
+  const row = WINDOWS_APPLICATIONS.find((one) => one.name.toLowerCase() === wanted || one.executables.includes(exe));
+  return [...new Set([wanted, exe, ...(row === undefined ? [] : row.executables)])];
+}
+
+/** The executable names of the sensitive set on Windows, lower case: what `*` does not cover there. */
+export const WINDOWS_SENSITIVE_EXECUTABLES: readonly string[] = WINDOWS_APPLICATIONS.filter((one) => one.category !== undefined).flatMap((one) => one.executables);
+
+/** The executable names never driven on Windows, lower case (§10.2's hard exclusions). */
+export const WINDOWS_NEVER_EXECUTABLES: readonly string[] = WINDOWS_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => one.executables);
 
 /** Chords the operating system or window manager consumes; they need `input.system`. */
 export const OS_RESERVED_CHORDS = ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"] as const;
