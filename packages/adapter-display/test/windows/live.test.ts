@@ -1,0 +1,91 @@
+/**
+ * The Windows driver against Windows itself (CA-D03; design §13.4), in the
+ * Windows guest only: `YAM_WINDOWS_LIVE=1`, signed in at the console, the
+ * display at 150 %. Never set on a computer a person is using: it moves the
+ * pointer, though nothing here clicks or types. The conformance suite against
+ * a native oracle, the elevated oracle and the measurements of
+ * spikes/windows-helper.md are the guest harness's (p4), with each run's
+ * output kept beside it.
+ *
+ *   $env:YAM_WINDOWS_LIVE = '1'
+ *   pnpm --filter @svatah/yam-adapter-display exec vitest run test/windows/live.test.ts
+ */
+import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { WindowsDriver, windowsReadiness } from "../../src/drivers/windows.js";
+
+const LIVE = process.platform === "win32" && process.env["YAM_WINDOWS_LIVE"] === "1";
+
+describe.skipIf(!LIVE)("the Windows helper on Windows (YAM_WINDOWS_LIVE=1; CA-D03)", () => {
+  it("is ready: Windows PowerShell 5.1 in full language mode, as you, at the console, unlocked, per-monitor DPI aware", async () => {
+    const answer = await windowsReadiness();
+    expect((answer.checks ?? []).map((one) => [one.name, one.ok, one.state])).toEqual([
+      ["powershell", true, undefined],
+      ["integrity", true, "as you"],
+      ["session", true, "console"],
+      ["desktop", true, undefined],
+      ["dpi", true, undefined],
+    ]);
+  }, 60_000);
+
+  it("names each monitor in physical pixels at a scale of 1, and captures the primary one at that size, its table bottom first", async () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-windows-live-"));
+    const driver = new WindowsDriver({ stateDir: state });
+    try {
+      const hello = await driver.start();
+      expect(hello.dpi).toBe("per-monitor-v2");
+      const monitors = await driver.monitors();
+      const primary = monitors.find((one) => one.id === "primary");
+      expect(primary?.scaleFactor).toBe(1);
+      const { image, windows } = await driver.capture("primary");
+      expect([image.width, image.height]).toEqual([primary!.bounds.width, primary!.bounds.height]);
+      // The table is Windows' Z order, bottom first; the foreground window is above the desktop's.
+      const focused = await driver.focused();
+      if (focused !== undefined) expect(windows.findIndex((one) => one.id === focused.id)).toBeGreaterThan(0);
+      // Every showing window with an owner is named by the OS: an executable path and a start time.
+      for (const one of windows.filter((row) => row.visible && row.owner !== undefined)) {
+        expect(one.owner?.executable, one.id).toMatch(/^[A-Za-z]:\\|^\\\\/);
+        expect(one.owner?.start, one.id).toMatch(/^\d+$/);
+      }
+    } finally {
+      await driver.close();
+      rmSync(state, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("registers the stop chord, or says which program holds it", async () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-windows-live-"));
+    const driver = new WindowsDriver({ stateDir: state });
+    try {
+      const chord = await driver.grabStop();
+      expect(chord.registered || typeof chord.reason === "string").toBe(true);
+    } finally {
+      await driver.close();
+      rmSync(state, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("moves the pointer to the pixel asked for, at the centre and the corners of the virtual screen", async () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-windows-live-"));
+    const driver = new WindowsDriver({ stateDir: state });
+    try {
+      const monitors = await driver.monitors();
+      const all = monitors.map((one) => one.bounds);
+      const left = Math.min(...all.map((one) => one.x));
+      const top = Math.min(...all.map((one) => one.y));
+      const right = Math.max(...all.map((one) => one.x + one.width)) - 1;
+      const bottom = Math.max(...all.map((one) => one.y + one.height)) - 1;
+      for (const at of [{ x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2) }, { x: left, y: top }, { x: right, y: bottom }]) {
+        // Pointer moves are guarded like any event: every application is in scope for the pointer, nothing for the keys.
+        const outcomes = await driver.run({ events: [{ type: "move", at }], guard: { view: { all: true }, pointer: { all: true }, keyboard: {}, excluded: {} }, person: true });
+        if (outcomes[0]?.status !== "succeeded") continue; // a window of a higher integrity there: refused, and said so
+        expect(await driver.pointer()).toEqual(at);
+      }
+    } finally {
+      await driver.close();
+      rmSync(state, { recursive: true, force: true });
+    }
+  }, 60_000);
+});

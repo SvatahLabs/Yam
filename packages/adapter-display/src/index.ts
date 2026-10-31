@@ -37,3 +37,19 @@ export { HelperGone, PYTHON_CANDIDATES, WATCHDOG_MS, X11Driver, endHelpersStillH
 export { X11_HELPER } from "./drivers/x11-helper.js";
 export { CAPTURE_CONFIRMED, MACOS_PRESSED, MACOS_WATCHDOG_MS, MacDriver, OSASCRIPT, captureConfirmed, forgetCaptureConfirmed, holderOf, isYamAppPath, macEndHelpersStillHolding, macReadiness, macReleaseLeftPressed, paintedShape, toPoints, type MacDriverOptions, type MacHello } from "./drivers/macos.js";
 export { MACOS_HELPER } from "./drivers/macos-helper.js";
+export {
+  INTEGRITY,
+  NO_POWERSHELL,
+  WINDOWS_PRESSED,
+  WINDOWS_WATCHDOG_MS,
+  WindowsDriver,
+  bgraToRgba,
+  powershellArguments,
+  windowsHelperEnvironment,
+  windowsPowerShell,
+  windowsReadiness,
+  type WindowsDriverOptions,
+  type WindowsHello,
+  type WindowsSpawn,
+} from "./drivers/windows.js";
+export { CONSTRAINED_LANGUAGE, WINDOWS_HELPER, WINDOWS_HELPER_SOURCE, windowsBootstrap, windowsProgramLine } from "./drivers/windows-helper.js";

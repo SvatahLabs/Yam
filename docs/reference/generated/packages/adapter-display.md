@@ -17,6 +17,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `BenchCannot` | class | `export class BenchCannot extends Error` | A bench that cannot arrange what a case needs here: the case is skipped, saying why, not failed. |
 | `BenchWindow` | interface | `export interface BenchWindow` |  |
 | `BenchWindowOptions` | interface | `export interface BenchWindowOptions` | What a window a case opens is like, beyond its box (W3A-11): what an X server lets any application do, which a bench on another window system arranges as it can or refuses with `BenchCannot`. |
+| `bgraToRgba` | function | `export function bgraToRgba(bgra: Buffer, width: number, height: number): RawImage` | A capture's pixels, BGRA top-down from `BitBlt`, as RGBA, every pixel opaque (the desktop has no transparency). |
 | `Box` | interface | `export interface Box` | A rectangle in display units: its top-left corner, width and height. |
 | `CANNOT_TELL` | variable | `CANNOT_TELL = "This screen cannot tell a person's input from Yam's"` | Where a driver has no way to tell a person's input from Yam's (CA-D04): the row then says "not detectable here". |
 | `CAPTURE_CONFIRMED` | variable | `CAPTURE_CONFIRMED = join("access", "macos-capture-confirmed.json")` | Where the broker notes that a screenshot has been taken without macOS asking (design §13.3: a readiness row). |
@@ -26,6 +27,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `Chord` | typealias | `export type Chord = readonly string[];` | A chord: the keysyms pressed together, modifiers first, in the order given. |
 | `chordKey` | function | `export function chordKey(chord: Chord): string` | A chord as a comparable string: modifiers in a fixed order, then the key, lower case. |
 | `chordNeeds` | function | `export function chordNeeds(chord: Chord): Array<"input.system" \| "clipboard.read" \| "clipboard.write">` | What a chord needs beyond the keyboard (design §12.1): `input.system`, `clipboard.read`, `clipboard.write`. |
+| `CONSTRAINED_LANGUAGE` | variable | `CONSTRAINED_LANGUAGE ` | What the hello says where PowerShell is held to Constrained Language Mode (AppLocker, WDAC): no `Add-Type`, so no helper. |
 | `countColour` | function | `export function countColour(image: RawImage, rgb: readonly [number, number, number]): number` | How many pixels of an image are exactly this colour (a canary's, in a test). |
 | `covers` | function | `export function covers(window: WindowInfo \| undefined, matcher: AppMatcher, excluded: Exclusions, sensitive?: GuardSet["sensitive"]): Refusal \| undefined` | Whether a permission covers a window's application (design §12.4): attributed, not excluded, in scope. |
 | `createDisplaySurface` | function | `export function createDisplaySurface(options: DisplaySurfaceOptions = {}): DisplaySurface` |  |
@@ -79,6 +81,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `HitTest` | interface | `export interface HitTest` | What is under a display point (design §12.4). |
 | `holderOf` | function | `export function holderOf(hello: MacHello \| undefined): { readonly program: string; readonly isYam: boolean } \| undefined` | The program macOS holds to the permissions, and whether it is Yam (design §13.3); unknown before the helper has said. |
 | `inFrame` | function | `export function inFrame(frame: Pick<Frame, "width" \| "height">, point: DisplayPoint): boolean` | Whether a frame point is inside the frame. |
+| `INTEGRITY` | variable | `INTEGRITY = { untrusted: 0x0000, low: 0x1000, medium: 0x2000, mediumPlus: 0x2100, high: 0x3000, system: 0x4000 } as const` | The integrity levels' RIDs (`SECURITY_MANDATORY_*_RID`). |
 | `isExcluded` | function | `export function isExcluded(owner: ProcessIdentity \| undefined, excluded: Exclusions): boolean` |  |
 | `isYamAppPath` | function | `export function isYamAppPath(path: string \| undefined): boolean` | Whether a path is Yam's app by its shape (as `looksLikeYamApp` in surface-control, which this package cannot import). |
 | `KEY_ALIASES` | variable | `KEY_ALIASES: Readonly<Record<string, string>> ` | The aliases agents send, and the key each is (CC-04's "published table"). |
@@ -106,6 +109,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `modifierOf` | function | `export function modifierOf(keysym: string): ModifierName \| undefined` | Which modifier a keysym is, when it is one. |
 | `Monitor` | interface | `export interface Monitor` | A monitor (design §13.1): one per X screen; on macOS, one per active display, the main one "primary". |
 | `namesOf` | function | `export function namesOf(owner: ProcessIdentity): string[]` | The names a scope may name a process by: its executable's file name, its process name and, on macOS, its bundle identifier, lower case. |
+| `NO_POWERSHELL` | variable | `NO_POWERSHELL = "Yam runs its screen helper with Windows PowerShell 5.1, which is part of Windows, and found it nowhere in this computer's system folder."` | Said where Windows PowerShell is not where Windows keeps it. |
 | `NOT_ON_THIS_COMPUTER` | variable | `NOT_ON_THIS_COMPUTER = "Yam cannot control the whole screen on this kind of computer yet."` | On a computer this version has no driver for: Windows, until CA-D03. macOS (CA-D02) and Linux with X11 have theirs. |
 | `NOTHING` | variable | `NOTHING: GuardSet = { view: {}, pointer: {}, keyboard: {}, excluded: {} }` | A guard set that covers nothing: every event is refused and every window masked. |
 | `onlyIn` | function | `export function onlyIn(bench: DriverBench, extra: Partial<GuardSet> = {}): GuardSet` | A guard set that lets the batch use `in` and nothing else. |
@@ -124,6 +128,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `PlanContext` | interface | `export interface PlanContext extends Omit<ResolveContext, "guard">` | Who owns what a batch would touch, as the plan names it: an index into its applications, or nobody. |
 | `planFrame` | function | `export function planFrame(region: Pick<Box, "width" \| "height">, limits: { readonly maxLongEdge?: number; readonly maxPixels?: number } = {}): FramePlan` | The size an image of `region` is scaled to under the limits (design §11.2). |
 | `PointerButtonName` | typealias | `export type PointerButtonName = "left" \| "right" \| "middle";` |  |
+| `powershellArguments` | function | `export function powershellArguments(config: Record<string, unknown>): string[]` | The arguments the helper starts with: no profile, no prompt, the bootstrap encoded. |
 | `ProcessIdentity` | interface | `export interface ProcessIdentity` | A process, as the operating system says who it is — never as a window says. |
 | `PROGRAM_WORDS` | variable | `PROGRAM_WORDS = "Another program on this computer is sending keys or clicks. Nothing was sent; try again once it has stopped for 3 seconds."` | What an agent paused for another program's injected input is told (W4-51): another program, never a person. |
 | `PYTHON_CANDIDATES` | variable | `PYTHON_CANDIDATES = ["/usr/bin/python3", "/usr/local/bin/python3", "/bin/python3"] as const` | Where a system's python3 lives. |
@@ -161,6 +166,19 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `WATCHDOG_MS` | variable | `WATCHDOG_MS = 2_000` | How long a helper may say nothing while a call waits before it is killed (design §8). |
 | `windowAt` | function | `export function windowAt(windows: readonly WindowInfo[], point: DisplayPoint): WindowInfo \| undefined` | The window under a display point, from a table in stacking order (bottom first): the topmost visible one whose frame, or client area, holds it — and, when it is shaped, one of its parts: in a shaped window's hole the point is on what is below it. |
 | `WindowInfo` | interface | `export interface WindowInfo` | One top-level window, in stacking order (design §13.1). |
+| `WINDOWS_HELPER` | variable | `WINDOWS_HELPER = `$YamWatch = [System.Diagnostics.Stopwatch]::StartNew()` | The helper's program: PowerShell that compiles the C# above and hands it the standard input it was started on. |
+| `WINDOWS_HELPER_SOURCE` | variable | `WINDOWS_HELPER_SOURCE = String.raw`` | The C# the helper's program compiles with `Add-Type`. |
+| `WINDOWS_PRESSED` | variable | `WINDOWS_PRESSED = "windows-pressed"` | Where a broker keeps the Windows helpers' notes of what they pressed (W3A-30), beside X11's and macOS's. |
+| `WINDOWS_WATCHDOG_MS` | variable | `WINDOWS_WATCHDOG_MS = 2_000` | How long a helper may say nothing while a call waits before it is killed (design §8). |
+| `windowsBootstrap` | function | `export function windowsBootstrap(config: Record<string, unknown>): string` | The bootstrap the driver passes by `-EncodedCommand` (base64 of UTF-16LE): the language mode checked first, the configuration assigned (single quotes doubled, PowerShell's own literal escape, as the UIA bridge does), and the program read from the first line of standard input and run in this scope. |
+| `WindowsDriver` | class | `export class WindowsDriver implements DisplayDriver` |  |
+| `WindowsDriverOptions` | interface | `export interface WindowsDriverOptions` |  |
+| `WindowsHello` | interface | `export interface WindowsHello extends HelperHello` | What the Windows helper says as it starts (design §13.6). |
+| `windowsHelperEnvironment` | function | `export function windowsHelperEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv` | The environment the helper gets: the system's folders and a place for `Add-Type`'s compiler to write, nothing of the caller's — but `YAM_TEST_PHYSICAL=1`, which a test sets (CA-D04), as on macOS. |
+| `windowsPowerShell` | function | `export function windowsPowerShell(env: NodeJS.ProcessEnv = process.env): string \| undefined` | `powershell.exe` by absolute path under `SystemRoot` (`windir` where it is not set), or nothing where neither is a drive's folder: a relative path, a share or a `..` would let the environment choose what runs the guard. |
+| `windowsProgramLine` | function | `export function windowsProgramLine(program: string = WINDOWS_HELPER): string` | The first line the driver writes: the program, base64 of UTF-8, which the bootstrap runs. |
+| `windowsReadiness` | function | `export async function windowsReadiness(options: WindowsDriverOptions = {}): Promise<AdapterProbeAnswer>` | Windows' readiness rows (design §13.6): the helper and its language mode, the integrity level and what is above it, the session (console or remote, never a service's), the input desktop, and DPI awareness. |
+| `WindowsSpawn` | typealias | `export type WindowsSpawn = (` | How the driver starts a process: node's `spawn`, or a test's stand-in for `powershell.exe`. |
 | `X11_HELPER` | variable | `X11_HELPER = String.raw`` | The X11 helper (computer-control design §13.2; CA-K04), as the program it is. |
 | `X11Driver` | class | `export class X11Driver implements DisplayDriver` |  |
 | `X11DriverOptions` | interface | `export interface X11DriverOptions` |  |

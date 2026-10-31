@@ -11,7 +11,7 @@ One page per workspace package, generated from its entry point. `@svatah/yam` is
 | [`@svatah/yam-adapter-atspi`](adapter-atspi.md) | 30 | Linux AT-SPI accessibility adapter |
 | [`@svatah/yam-adapter-ax`](adapter-ax.md) | 55 | macOS Accessibility adapter: the Yam agent surface over AXUIElement |
 | [`@svatah/yam-adapter-bidi`](adapter-bidi.md) | 42 | WebDriver BiDi adapter (independence proof) |
-| [`@svatah/yam-adapter-display`](adapter-display.md) | 154 | The display surface: frames, masking, input and the platform drivers that inject and capture |
+| [`@svatah/yam-adapter-display`](adapter-display.md) | 172 | The display surface: frames, masking, input and the platform drivers that inject and capture |
 | [`@svatah/yam-adapter-http`](adapter-http.md) | 22 | HTTP/API adapter |
 | [`@svatah/yam-adapter-playwright`](adapter-playwright.md) | 53 | Default web adapter: AgentSurface on Playwright |
 | [`@svatah/yam-adapter-process`](adapter-process.md) | 12 | Process and pseudo-terminal adapter |

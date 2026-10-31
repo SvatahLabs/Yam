@@ -223,6 +223,10 @@ export const OUTCOME_CODES = {
   secureInput: "SECURE_INPUT",
   /** macOS: the window server routed a click to another window than the one checked, which moved under the pointer as it was sent (W4-102). The click was sent: a failure, never "succeeded". */
   routed: "ROUTED_ELSEWHERE",
+  /** Windows: the window belongs to a program of a higher integrity level than Yam (run as administrator), or one whose level cannot be read; User Interface Privilege Isolation would drop what was sent silently, so nothing was (CA-D03). */
+  elevated: "ELEVATED",
+  /** Windows: the input desktop is not the person's (the lock, sign-in or a permission screen, which are Windows' own); nothing is sent there (CA-D03). */
+  secureDesktop: "SECURE_DESKTOP",
   failed: "DRIVER_FAILED",
 } as const;
 

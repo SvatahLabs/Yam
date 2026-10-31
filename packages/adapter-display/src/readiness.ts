@@ -6,14 +6,17 @@
  * On Linux X11 the rows are the X server's own answers, asked by the helper
  * (CA-K04): the display, XTEST, the X Resource extension and python3. On
  * macOS they are the helper's (CA-D02): the permissions, the program macOS
- * holds to them, Secure Event Input. Windows has no driver until CA-D03, and
- * its rows say so in a person's words. A display session opens as a person's
+ * holds to them, Secure Event Input. On Windows they are its helper's
+ * (CA-D03): PowerShell's language mode, the integrity level and what is above
+ * it, the session, the input desktop and DPI awareness. Elsewhere the one row
+ * says so in a person's words. A display session opens as a person's
  * grants allow (CA-K05); the rows say what this computer has, whether or not
  * one is open.
  */
 import { platform as hostPlatform } from "node:os";
 import type { AdapterProbeAnswer } from "@svatah/yam-surface";
 import { macReadiness } from "./drivers/macos.js";
+import { windowsReadiness, type WindowsDriverOptions } from "./drivers/windows.js";
 import { x11Readiness } from "./drivers/x11.js";
 import { NOT_ON_THIS_COMPUTER } from "./words.js";
 
@@ -25,12 +28,15 @@ export interface DisplayReadinessOptions {
   readonly python?: readonly string[];
   /** macOS: the broker state, where it notes a screenshot taken without macOS asking. */
   readonly stateDir?: string;
+  /** Windows: tests' stand-in for `powershell.exe`, and the environment `SystemRoot` is read from. */
+  readonly windows?: Pick<WindowsDriverOptions, "powershell" | "env" | "spawn" | "exists">;
 }
 
 /** The display adapter's answer for this host. */
 export async function displayReadiness(options: DisplayReadinessOptions = {}): Promise<AdapterProbeAnswer> {
   const platform = options.platform ?? hostPlatform();
   if (platform === "darwin") return await macReadiness(options.stateDir === undefined ? {} : { stateDir: options.stateDir });
+  if (platform === "win32") return await windowsReadiness(options.windows ?? {});
   if (platform !== "linux") {
     return { present: false, reason: NOT_ON_THIS_COMPUTER, checks: [] };
   }
