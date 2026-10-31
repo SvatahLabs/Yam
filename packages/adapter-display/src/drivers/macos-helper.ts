@@ -1627,6 +1627,36 @@ function wholeDisplay(row) {
   var box = boundsOf(row);
   return displays().some(function (d) { return d.bounds.x === box.x && d.bounds.y === box.y && d.bounds.width === box.width && d.bounds.height === box.height; });
 }
+/*
+ * Whether the window server has a window on a full-screen Space (W4-98's
+ * residual): a window a person or another session made full screen, on a
+ * Space not showing, is listed by the window server off screen at its
+ * display's whole box, and by Accessibility not at all, so it read as closed
+ * unless the driver had made it full screen itself. The window server says
+ * which Spaces a window is on (CGSCopySpacesForWindows, every Space) and which
+ * Spaces are full-screen ones (CGSCopyManagedDisplaySpaces, type 4). Private
+ * calls, bound as the rest are; where they are not there or answer nothing,
+ * false, and the residual stays as it was.
+ */
+var SPACES = { bound: null };
+function onFullScreenSpace(id) {
+  if (SPACES.bound === null) {
+    SPACES.bound = bind('CGSMainConnectionID', ['int', []]) && bind('CGSCopySpacesForWindows', ['id', ['int', 'int', 'id']]) && bind('CGSCopyManagedDisplaySpaces', ['id', ['int']]);
+  }
+  if (!SPACES.bound) return false;
+  try {
+    var conn = $.CGSMainConnectionID();
+    var on = ObjC.deepUnwrap($.CGSCopySpacesForWindows(conn, 7, $([Number(id)])));
+    if (!Array.isArray(on) || on.length === 0) return false;
+    var full = {};
+    (ObjC.deepUnwrap($.CGSCopyManagedDisplaySpaces(conn)) || []).forEach(function (display) {
+      (display.Spaces || []).forEach(function (space) { if (Number(space.type) === 4) full[Number(space.id64 !== undefined ? space.id64 : space.ManagedSpaceID)] = true; });
+    });
+    return on.some(function (one) { return full[Number(one)] === true; });
+  } catch (e) {
+    return false;
+  }
+}
 function windowStatus(request) {
   var id = String(request.window);
   var row = cgWindow(id);
@@ -1635,7 +1665,7 @@ function windowStatus(request) {
   var element = $.AXIsProcessTrusted() ? axWindowOf(id, row) : null;
   var onScreen = !!row.kCGWindowIsOnscreen;
   var away = element === null && !onScreen;
-  if (away && !(request.fullScreen === true && wholeDisplay(row))) return { ok: true, state: 'closed', focused: false };
+  if (away && !((request.fullScreen === true || onFullScreenSpace(id)) && wholeDisplay(row))) return { ok: true, state: 'closed', focused: false };
   var alpha = Number(row.kCGWindowAlpha === undefined ? 1 : row.kCGWindowAlpha), layer = Number(row.kCGWindowLayer || 0);
   var window = { id: id, owner: identity(pid), bounds: boundsOf(row), overrideRedirect: layer !== 0, opaque: alpha >= 1, visible: onScreen };
   if (row.kCGWindowName) window.title = String(row.kCGWindowName);
