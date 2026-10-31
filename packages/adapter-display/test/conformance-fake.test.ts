@@ -263,3 +263,57 @@ describe("release-on-stop stops a hold once it has begun, not at a time (W3B-12)
     expect(failed, "a hold deaf to a stop passed release-on-stop when its batch began late").toBeInstanceOf(Mismatch);
   }, 30_000);
 });
+
+describe("which side lost an event (W4-14, W4-91)", () => {
+  /*
+   * In the guest at load 17–19, `scroll` read two wheel presses of three and
+   * `move` an intermediate motion: the bench read the window before the
+   * window server had delivered the rest, so nothing was lost but the read
+   * was early. A case reads until the window holds what was sent, and says
+   * "lost, not late" only when it still does not two seconds on.
+   */
+  const late = (drop: "first-read" | "always") => async (): Promise<DriverBench> => {
+    const bench = fakeBench();
+    let reads = 0;
+    return {
+      ...bench,
+      clear: async () => {
+        reads = 0;
+        await bench.clear();
+      },
+      received: async (window) => {
+        const got = await bench.received(window);
+        reads += 1;
+        const hide = drop === "always" || reads === 1;
+        const last = got.findLastIndex((one) => one.kind === "button-press" || one.kind === "motion");
+        return hide && last >= 0 ? got.filter((_one, index) => index !== last) : got;
+      },
+    };
+  };
+
+  it.each(["scroll", "move"])("%s passes when the window's first read is early", async (id) => {
+    const one = DRIVER_CASES.find((each) => each.id === id)!;
+    expect((await runCase(late("first-read"), one)).skipped).toBeUndefined();
+  }, 20_000);
+
+  it.each(["scroll", "move"])("%s says lost, not late, when the event never comes", async (id) => {
+    const one = DRIVER_CASES.find((each) => each.id === id)!;
+    const failed = await runCase(late("always"), one).then(() => undefined, (error: unknown) => error);
+    expect(failed).toBeInstanceOf(Mismatch);
+    expect((failed as Error).message).toMatch(/lost, not late/);
+  }, 20_000);
+
+  it.each(["release-on-refusal", "focus-moves"])("%s says it was the driver's reading of the focus, when Yam never reads the window as holding the keyboard", async (id) => {
+    const one = DRIVER_CASES.find((each) => each.id === id)!;
+    const unseen = async (): Promise<DriverBench> => {
+      const bench = fakeBench();
+      const driver = bench.driver as FakeDriver;
+      const status = driver.windowStatus.bind(driver);
+      driver.windowStatus = async (id: string) => ({ ...(await status(id)), focused: false });
+      return bench;
+    };
+    const failed = await runCase(unseen, one).then(() => undefined, (error: unknown) => error);
+    expect(failed).toBeInstanceOf(Mismatch);
+    expect((failed as Error).message).toMatch(/the bench gave .* the keyboard, and Yam's driver did not read it as focused/);
+  }, 20_000);
+});

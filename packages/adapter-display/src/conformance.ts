@@ -192,6 +192,43 @@ async function nothingDown(bench: DriverBench, when: string): Promise<void> {
   check(down.keys.length === 0 && down.buttons.length === 0, `${when}: still down on the server ${json(down)}`);
 }
 
+/**
+ * What a window received once it holds what was sent, read again for up to
+ * two seconds (W4-14, W4-91). In the guest at load 17–19 the bench read a
+ * window before the window server had delivered the rest — two wheel presses
+ * of three, a motion short of the last — and the case said the driver had
+ * lost one. Late is the bench's side; an event still missing two seconds on
+ * is lost, and the failure says which it was.
+ */
+async function receivedWhole(bench: DriverBench, window: BenchWindow, whole: (events: readonly OracleEvent[]) => boolean): Promise<{ readonly events: OracleEvent[]; readonly whole: boolean }> {
+  let events = await bench.received(window);
+  for (let waited = 0; !whole(events) && waited < 2_000; waited += 100) {
+    await new Promise((done) => setTimeout(done, 100));
+    events = await bench.received(window);
+  }
+  return { events, whole: whole(events) };
+}
+
+const LOST = "lost, not late: still so two seconds after the batch";
+
+/**
+ * The bench gives `window` the keyboard, and the driver reads it so before
+ * the case goes on, for up to two seconds (W4-91). In the guest under load the
+ * oracle's window was key while macOS's accessibility reading, which is the
+ * driver's, still named none ("No application window has the keyboard"), and
+ * `focus-moves` typed nothing. Where the driver never reads it, the failure
+ * says that side, not the case's.
+ */
+async function focusSeen(bench: DriverBench, window: BenchWindow): Promise<void> {
+  await bench.focus(window);
+  if (bench.driver.windowStatus === undefined) return;
+  for (let waited = 0; waited <= 2_000; waited += 100) {
+    if ((await bench.driver.windowStatus(window.id)).focused) return;
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  check(false, `the bench gave window ${window.id} the keyboard, and Yam's driver did not read it as focused within two seconds: the side that lost it is the driver's reading of the focus, before any event was sent`);
+}
+
 /* ── a button held across calls (CA-K11; design §12.1) ── */
 
 /** A batch that asks to keep the button its `down` pressed past its end, let go after `idleMs` with no call. */
@@ -397,8 +434,12 @@ export const DRIVER_CASES: readonly DriverCase[] = [
       const at = centre(window.box, 17, -23);
       const outcomes = await run(bench, [{ type: "move", at }]);
       check(succeeded(outcomes), `outcomes ${json(outcomes)}`);
-      const motions = (await bench.received(window)).filter((one) => one.kind === "motion");
-      check(motions.length > 0 && near(motions.at(-1)!, at), `the window saw ${json(motions.at(-1))}, not ${json(at)}`);
+      const lands = (events: readonly OracleEvent[]): boolean => {
+        const last = events.filter((one) => one.kind === "motion").at(-1);
+        return last !== undefined && near(last, at);
+      };
+      const got = await receivedWhole(bench, window, lands);
+      check(got.whole, `the window saw ${json(got.events.filter((one) => one.kind === "motion").at(-1))}, not ${json(at)}: ${LOST}`);
     },
   },
   {
@@ -476,8 +517,9 @@ export const DRIVER_CASES: readonly DriverCase[] = [
         await bench.clear();
         const outcomes = await run(bench, [{ type: "scroll", at: centre(window.box), direction, amount: 3, modifiers: [] }]);
         check(succeeded(outcomes), json(outcomes));
-        const got = presses(await bench.received(window));
-        check(got.length === 3 && got.every((one) => one.button === button), `${direction}: ${json(got.map((one) => one.button))}`);
+        const read = await receivedWhole(bench, window, (events) => presses(events).length >= 3);
+        const got = presses(read.events);
+        check(got.length === 3 && got.every((one) => one.button === button), `${direction}: ${json(got.map((one) => one.button))}${read.whole ? "" : `: ${LOST}`}`);
       }
     },
   },
@@ -556,7 +598,7 @@ export const DRIVER_CASES: readonly DriverCase[] = [
     async run(bench) {
       const mine = await bench.open("in", LEFT);
       const theirs = await bench.open("out", RIGHT);
-      await bench.focus(mine);
+      await focusSeen(bench, mine);
       await bench.focusAfterKeys(mine, 5, theirs);
       await bench.clear();
       const text = "abcdefghijklmnop";
@@ -1055,7 +1097,7 @@ export const DRIVER_CASES: readonly DriverCase[] = [
     async run(bench) {
       const mine = await bench.open("in", LEFT);
       const theirs = await bench.open("out", RIGHT);
-      await bench.focus(mine);
+      await focusSeen(bench, mine);
       const outcomes = await run(bench, [{ type: "keyDown", keysym: "Shift_L" }, { type: "down", button: "left", at: centre(mine.box) }, { type: "move", at: centre(theirs.box) }]);
       check(outcomes[2]!.status === "refused", json(outcomes));
       await nothingDown(bench, "after a refusal holding shift and the left button");
