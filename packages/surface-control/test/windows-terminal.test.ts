@@ -150,6 +150,23 @@ describe("the table and the reader (CA-D03)", () => {
     expect(windowsTerminalCheck(chain)).toBeUndefined();
   });
 
+  it("counts what the checked process started, from the same snapshot, as its own on the console: never a stranger (W5-46)", async () => {
+    const family: WindowsRaw[] = [
+      ...raws,
+      // Yam's own children on the console: a child of the checked process and its child, each younger than its parent.
+      { ProcessId: 530, ParentProcessId: 520, ExecutablePath: "C:\\x\\node.exe", CommandLine: "node child", Created: "133000000000000530", SessionId: 1 },
+      { ProcessId: 531, ParentProcessId: 530, ExecutablePath: "C:\\Windows\\System32\\cmd.exe", CommandLine: "cmd /c", Created: "133000000000000531", SessionId: 1 },
+      // A reused pid: it names 520 as its parent but is older than 520, so it is not 520's child.
+      { ProcessId: 540, ParentProcessId: 520, ExecutablePath: "C:\\x\\other.exe", CommandLine: "other", Created: "133000000000000400", SessionId: 1 },
+    ];
+    const chain = windowsChain(family, 520, 64, console_([510, 520, 530, 531]));
+    expect(chain[0]?.windowsDescendants).toEqual([530, 531]);
+    expect(windowsTerminalCheck(chain)).toBeUndefined();
+    expect(windowsTerminalCheck(windowsChain(family, 520, 64, console_([510, 520, 530, 531, 540])))).toBe("another program shares its console (pid 540), so it is not in the foreground of it");
+    // And through the person check, which passes them on.
+    expect(await personOrNot(windowsChain(family, 520, 64, console_([510, 520, 530, 531])), 520)).toBe("person");
+  });
+
   it("reads the reader's answer strictly", () => {
     expect(parseWindowsConsole('{"session":1,"yamSession":1,"console":{"window":true,"pseudo":false,"attached":[5,6]},"stdin":"console","stdout":"console"}')).toEqual(console_([5, 6]));
     expect(parseWindowsConsole('{"session":1,"yamSession":1,"console":null,"stdin":"tty","stdout":"console"}')).toBeUndefined();

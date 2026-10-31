@@ -7,8 +7,9 @@
  * - A console with a window a person sees, or a pseudo console (Windows
  *   Terminal's), which its standard input and output both are.
  * - Its console shared with nothing but itself, the processes it descends
- *   from and the ones it started: POSIX's "in the foreground of its
- *   terminal". An agent's background process on that console is refused.
+ *   from and the ones it started (from the table's snapshot, W5-46): POSIX's
+ *   "in the foreground of its terminal". An agent's background process on
+ *   that console is refused.
  * - The console's shell started by the desktop: Explorer, or Windows
  *   Terminal. A console an agent made (`start cmd` from its shell tool) has
  *   the agent above its shell, and is refused; so is one whose shell's parent
@@ -56,9 +57,10 @@ const fileName = (path: string): string => path.slice(Math.max(path.lastIndexOf(
 /**
  * Why `chain` (nearest first, as the process table reads it, with the
  * console facts on its first) is not a person's terminal on Windows, or
- * undefined when it is.
+ * undefined when it is. `descendants`, the processes the first started, are
+ * its own on the console: by default what the table read with it (W5-46).
  */
-export function windowsTerminalCheck(chain: readonly ProcessFacts[], descendants: readonly number[] = []): string | undefined {
+export function windowsTerminalCheck(chain: readonly ProcessFacts[], descendants: readonly number[] = chain[0]?.windowsDescendants ?? []): string | undefined {
   const self = chain[0];
   const facts = self?.windows;
   if (self === undefined || facts === undefined) return "Windows did not say what its console is";

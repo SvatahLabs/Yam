@@ -52,6 +52,12 @@ export interface ProcessFacts {
   readonly windowsSession?: number;
   /** Windows: its console, as Windows says it, for the process being checked (design §3.2; CA-D03). */
   readonly windows?: WindowsConsole;
+  /**
+   * Windows: the processes the one checked started, and theirs, from the same
+   * snapshot, each younger than its parent (W5-46): its own on its console,
+   * never a stranger there.
+   */
+  readonly windowsDescendants?: readonly number[];
 }
 
 export interface ProcessTable {
@@ -852,7 +858,38 @@ export function windowsChain(processes: readonly WindowsRaw[], pid: number, limi
     chain.push(facts);
     at = facts.parent;
   }
+  if (console !== undefined && chain[0] !== undefined) chain[0] = { ...chain[0], windowsDescendants: windowsDescendants(processes, pid) };
   return chain;
+}
+
+/**
+ * Every process `pid` started, and theirs, over one snapshot (W5-46), nearest
+ * first: a child is one that names its parent and is younger than it, as
+ * Windows does not reparent and reuses ids. At most 256.
+ */
+export function windowsDescendants(processes: readonly WindowsRaw[], pid: number): number[] {
+  const children = new Map<number, WindowsRaw[]>();
+  for (const one of processes) {
+    if (one.ProcessId === one.ParentProcessId) continue;
+    const list = children.get(one.ParentProcessId) ?? [];
+    list.push(one);
+    children.set(one.ParentProcessId, list);
+  }
+  const root = processes.find((one) => one.ProcessId === pid);
+  if (root === undefined) return [];
+  const out: number[] = [];
+  const seen = new Set<number>([pid]);
+  const queue: WindowsRaw[] = [root];
+  while (queue.length > 0 && out.length < 256) {
+    const parent = queue.shift()!;
+    for (const child of children.get(parent.ProcessId) ?? []) {
+      if (seen.has(child.ProcessId) || fileTime(child.Created) <= fileTime(parent.Created)) continue;
+      seen.add(child.ProcessId);
+      out.push(child.ProcessId);
+      queue.push(child);
+    }
+  }
+  return out;
 }
 
 const systemRoot = (): string => process.env["SystemRoot"] ?? "C:\\Windows";
