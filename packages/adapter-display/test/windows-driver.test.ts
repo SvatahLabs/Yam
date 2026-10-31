@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DRIVER_CASES, runCase, type DriverBench } from "../src/conformance.js";
+import { DRIVER_CASES, onlyIn, runCase, type DriverBench } from "../src/conformance.js";
 import { FakeDriver, fakeBench } from "../src/drivers/fake.js";
 import { NO_POWERSHELL, WindowsDriver, bgraToRgba, windowsHelperEnvironment, windowsPowerShell, windowsReadiness } from "../src/drivers/windows.js";
 import { CONSTRAINED_LANGUAGE, WINDOWS_HELPER } from "../src/drivers/windows-helper.js";
@@ -219,4 +219,17 @@ describe("the driver conformance suite through the Windows driver's protocol (CA
     const answer = await runCase(async () => windowsBench().bench, one);
     expect(answer.skipped).toBeUndefined();
   }, 20_000);
+});
+
+describe("what no agent drives on the Windows bench (W5-41)", () => {
+  it("is Windows' never-driven set, not Linux's: the elevation, credential, sign-in and lock prompts", async () => {
+    const { bench } = windowsBench();
+    try {
+      const names = onlyIn(bench).excluded.names ?? [];
+      expect(names).toEqual(expect.arrayContaining(["consent.exe", "credentialuibroker.exe", "logonui.exe", "lockapp.exe"]));
+      expect(names).not.toContain("gcr-prompter");
+    } finally {
+      await bench.dispose?.();
+    }
+  });
 });

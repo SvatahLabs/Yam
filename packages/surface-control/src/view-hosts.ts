@@ -29,7 +29,7 @@
 import { execFile } from "node:child_process";
 import { lstatSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
-import { linuxApplication, macApplication } from "@svatah/yam-contract";
+import { linuxApplication, macApplication, windowsApplication } from "@svatah/yam-contract";
 import { categoryByIdentity } from "./classify.js";
 import { ancestry, type ProcessFacts, type ProcessTable } from "./process-table.js";
 
@@ -175,7 +175,7 @@ function tmuxSocketsOf(server: ProcessFacts, chain: readonly ProcessFacts[]): st
 
 /** Whether an executable is a terminal: by the contract's names, or by what it is (W3B-112). */
 function isTerminal(executable: string, platform: NodeJS.Platform): boolean {
-  const named = platform === "darwin" ? macApplication({ executable }) : linuxApplication({ executable });
+  const named = platform === "darwin" ? macApplication({ executable }) : platform === "win32" ? windowsApplication({ executable }) : linuxApplication({ executable });
   if (named.category !== undefined) return named.category === "terminals";
   return categoryByIdentity({ executable }, platform) === "terminals";
 }

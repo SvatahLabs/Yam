@@ -353,7 +353,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `VIEW_HEARTBEAT_MS` | variable | `VIEW_HEARTBEAT_MS = 10_000` | How often a person view's stream says it is still there (W3A-85). |
 | `visibleTo` | function | `export function visibleTo(ctx: AccessPointContext, connection: Connection, session: { sessionId: string; owner?: SessionOwner }): boolean` | What an agent may list: the sessions it opened and the ones shared with it. |
 | `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE: string` | What `*` means in an application scope, said in full wherever `*` is offered (design §4). |
-| `windowsChain` | function | `export function windowsChain(processes: readonly WindowsRaw[], pid: number, limit = 64): ProcessFacts[]` | The chain from `pid` upward over one snapshot of the process table, nearest first. |
+| `windowsChain` | function | `export function windowsChain(processes: readonly WindowsRaw[], pid: number, limit = 64, console?: WindowsConsole): ProcessFacts[]` | The chain from `pid` upward over one snapshot of the process table, nearest first. |
 | `windowsOwns` | function | `export function windowsOwns(rows: readonly NetstatRow[], pid: number, clientPort: number, serverPort: number): boolean \| undefined` | Whether `pid` owns the client end of `clientPort → serverPort`, over netstat's rows. |
 | `windowsProcessTable` | variable | `windowsProcessTable: ProcessTable ` | Windows (W1A-04, the owner's decision of 2026-10-05: build the verification now rather than leave Windows without a person). |
 | `WindowsRaw` | interface | `export interface WindowsRaw` | One process from `Win32_Process`, as the CIM query below writes it. |

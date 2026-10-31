@@ -37,10 +37,14 @@ import {
   LINUX_SENSITIVE_EXECUTABLES,
   MACOS_NEVER_NAMES,
   MACOS_SENSITIVE_NAMES,
+  WINDOWS_NEVER_EXECUTABLES,
+  WINDOWS_SENSITIVE_EXECUTABLES,
   linuxApplication,
   linuxNamesFor,
   macApplication,
   macNamesFor,
+  windowsApplication,
+  windowsNamesFor,
   type Grant,
   type Permission,
   type Principal,
@@ -77,14 +81,16 @@ const tag = (one: { readonly pid: number; readonly start?: string }): string => 
 
 /**
  * How applications are named where the display is (design §4, §10.2): on
- * macOS by bundle identifier, executable and process name (CA-D02), elsewhere
- * by Linux X11's executable and process name (CA-K05). The platform is the
- * broker's own unless a caller says otherwise.
+ * macOS by bundle identifier, executable and process name (CA-D02), on
+ * Windows by executable file name (CA-D03), elsewhere by Linux X11's
+ * executable and process name (CA-K05). The platform is the broker's own
+ * unless a caller says otherwise. Windows took Linux's tables before W5-41:
+ * `*` reached its terminals, and nothing excluded `consent.exe` by name.
  */
 function applicationsOn(platform: NodeJS.Platform) {
-  return platform === "darwin"
-    ? { application: macApplication, namesFor: macNamesFor, never: MACOS_NEVER_NAMES, sensitive: MACOS_SENSITIVE_NAMES }
-    : { application: linuxApplication, namesFor: linuxNamesFor, never: LINUX_NEVER_EXECUTABLES, sensitive: LINUX_SENSITIVE_EXECUTABLES };
+  if (platform === "darwin") return { application: macApplication, namesFor: macNamesFor, never: MACOS_NEVER_NAMES, sensitive: MACOS_SENSITIVE_NAMES };
+  if (platform === "win32") return { application: windowsApplication, namesFor: windowsNamesFor, never: WINDOWS_NEVER_EXECUTABLES, sensitive: WINDOWS_SENSITIVE_EXECUTABLES };
+  return { application: linuxApplication, namesFor: linuxNamesFor, never: LINUX_NEVER_EXECUTABLES, sensitive: LINUX_SENSITIVE_EXECUTABLES };
 }
 
 /**
@@ -496,7 +502,7 @@ export interface GuardContext {
   readonly pids?: readonly number[];
   /** The permissions a switch the person turned *Off* covers (D12): none of them, whatever the grants say. */
   readonly off?: readonly Permission[];
-  /** Whose applications the scopes name: the broker's own platform unless said (macOS's table on `darwin`, Linux's elsewhere). */
+  /** Whose applications the scopes name: the broker's own platform unless said (macOS's table on `darwin`, Windows' on `win32`, Linux's elsewhere). */
   readonly platform?: NodeJS.Platform;
   /** What an application is by identity (W3B-112); the broker's own classifier unless said. */
   readonly classify?: ClassifyByIdentity;

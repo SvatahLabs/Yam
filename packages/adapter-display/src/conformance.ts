@@ -13,7 +13,7 @@
  * No test framework here: a case throws `Mismatch` when the oracle disagrees,
  * and a test file wraps each one.
  */
-import { LINUX_NEVER_EXECUTABLES, MACOS_NEVER_NAMES } from "@svatah/yam-contract";
+import { LINUX_NEVER_EXECUTABLES, MACOS_NEVER_NAMES, WINDOWS_NEVER_EXECUTABLES } from "@svatah/yam-contract";
 import { takeFrame } from "./capture.js";
 import { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverEvent, type DriverOutcome } from "./driver.js";
 import type { OracleEvent } from "./drivers/fake.js";
@@ -163,7 +163,7 @@ export interface DriverCase {
  * into (W4-132).
  */
 function neverDriven(bench: DriverBench, guard: GuardSet): GuardSet {
-  const never = bench.name === "macos" ? MACOS_NEVER_NAMES : LINUX_NEVER_EXECUTABLES;
+  const never = bench.name === "macos" ? MACOS_NEVER_NAMES : bench.name === "windows" ? WINDOWS_NEVER_EXECUTABLES : LINUX_NEVER_EXECUTABLES;
   return { ...guard, excluded: { ...guard.excluded, names: [...new Set([...(guard.excluded.names ?? []), ...never])] } };
 }
 
