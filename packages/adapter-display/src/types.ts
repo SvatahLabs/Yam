@@ -119,9 +119,10 @@ export interface EmbeddedWindow {
 export interface Monitor {
   readonly id: string;
   /**
-   * The first monitor's own name, where the driver calls it "primary" (W5-62): RandR's
-   * primary on X11, or, with no monitor flagged, the one nearest the top left. A display
-   * is named by either.
+   * The first monitor's own name, where the driver calls it "primary": on X11 RandR's
+   * primary or, with no monitor flagged, the one nearest the top left (W5-62); on macOS
+   * the main display's CGDirectDisplayID, and on Windows the primary's device name
+   * (W5-165). A display is named by either.
    */
   readonly alias?: string;
   readonly name: string;
