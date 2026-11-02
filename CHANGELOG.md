@@ -894,6 +894,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   middle of that half, and no edge of it is drawn on the other, nor on a
   monitor beside it (W5-60, W5-167).
 
+- **On Linux, the mark no longer takes a click on the corner of another
+  monitor on the same output.** With two monitors on one output, one up and
+  to the left of the other, the mark over the lower one put the pixel that
+  takes its clicks, and a pixel of its border, on the upper one's
+  bottom-right corner, where a click reached the mark instead of the window
+  beneath. The broker now tells the app every monitor the agent's screen
+  has, and that pixel and the border are on none of them (W5-67).
+
 - **On Linux, the mark lets clicks through after it moves to another
   monitor.** When the agent moved from one monitor to another, the mark
   followed it but then caught every click on the new monitor for the ten

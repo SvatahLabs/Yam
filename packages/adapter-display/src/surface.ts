@@ -435,7 +435,8 @@ export class DisplaySurface implements AgentSurface {
       const on = one.at === undefined ? undefined : monitorAt(one.at);
       return on === undefined ? one : { ...one, monitor: { x: on.bounds.x, y: on.bounds.y, width: on.bounds.width, height: on.bounds.height } };
     });
-    return { ...plan, events, display: this.display! };
+    // And every monitor, so the mark's corner keeps its input pixel and its border off each (W5-67).
+    return { ...plan, events, display: this.display!, monitors: monitors.map(({ bounds }) => ({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height })) };
   }
 
   /**

@@ -37,7 +37,7 @@ import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection }
 import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
 import { linkInArguments, oneCopy, requestOfLink } from "./links.js";
-import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShower, monitorInDips, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, overlayHow, overlayMonitor, overlayPoint, overlayWords, type MarkBounds, type OverlayHow } from "./overlay.js";
+import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShower, monitorInDips, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, overlayHow, overlayMonitor, overlayMonitors, overlayPoint, overlayWords, type MarkBounds, type OverlayHow } from "./overlay.js";
 import {
   STOP_CHORD,
   callService,
@@ -391,11 +391,11 @@ const markHere = async (): Promise<OverlayHow> => {
   markKnown = overlayHow(process.platform, process.platform === "linux" ? await compositorRuns() : false);
   return markKnown;
 };
-function markScreen(agent: string, point: { x: number; y: number } | undefined, monitor: MarkBounds | undefined): void {
+function markScreen(agent: string, point: { x: number; y: number } | undefined, monitor: MarkBounds | undefined, monitors: readonly MarkBounds[] | undefined): void {
   const up = overlay !== undefined && !overlay.isDestroyed() && overlay.isVisible();
   const how = up ? Promise.resolve<OverlayHow>({ shown: true }) : markHere();
   void how.then((one) => {
-    if (one.shown) drawMark(agent, point, monitor);
+    if (one.shown) drawMark(agent, point, monitor, monitors);
   });
 }
 /*
@@ -407,31 +407,44 @@ function markScreen(agent: string, point: { x: number; y: number } | undefined, 
  * keys alone leaves it where it is.
  */
 let markOn: Electron.Rectangle | undefined;
+/*
+ * The driver's monitors, in Electron's units, as the last batch that drove a
+ * point named them (W5-67): the mark's corner keeps its input pixel and its
+ * border off every one, where Electron's displays, the outputs, cannot tell
+ * two monitors on one output apart. A batch of keys alone keeps them.
+ */
+let markAround: readonly MarkBounds[] = [];
+/** The bounds the mark's window was last given, so it is moved only when they change: each move undoes its click-through on X11 (W5-66). */
+let markPlaced: MarkBounds | undefined;
+function toDip(one: { x: number; y: number }): { x: number; y: number } {
+  if (process.platform === "darwin") return one;
+  try {
+    return screen.screenToDipPoint(one);
+  } catch {
+    return one;
+  }
+}
+const inDips = (monitor: MarkBounds): MarkBounds => monitorInDips(monitor, process.platform, toDip, (at) => screen.getDisplayNearestPoint({ x: Math.round(at.x), y: Math.round(at.y) }).scaleFactor);
 function markDisplay(point: { x: number; y: number } | undefined, monitor: MarkBounds | undefined): Electron.Rectangle {
-  const toDip = (one: { x: number; y: number }): { x: number; y: number } => {
-    if (process.platform === "darwin") return one;
-    try {
-      return screen.screenToDipPoint(one);
-    } catch {
-      return one;
-    }
-  };
   const dip = point === undefined ? undefined : toDip(point);
-  const on = monitor === undefined ? undefined : monitorInDips(monitor, process.platform, toDip, (at) => screen.getDisplayNearestPoint({ x: Math.round(at.x), y: Math.round(at.y) }).scaleFactor);
+  const on = monitor === undefined ? undefined : inDips(monitor);
   const primary = screen.getPrimaryDisplay().bounds;
   const displays = [primary, ...screen.getAllDisplays().map((one) => one.bounds).filter((one) => one.x !== primary.x || one.y !== primary.y)];
   return markDisplayFor(dip, displays, markOn, on) ?? primary;
 }
-function drawMark(agent: string, point: { x: number; y: number } | undefined, monitor: MarkBounds | undefined): void {
+function drawMark(agent: string, point: { x: number; y: number } | undefined, monitor: MarkBounds | undefined, monitors: readonly MarkBounds[] | undefined): void {
   const words = overlayWords(agent);
-  const before = markOn;
   markOn = markDisplay(point, monitor);
-  if (overlay !== undefined && !overlay.isDestroyed() && before !== undefined && (before.x !== markOn.x || before.y !== markOn.y || before.width !== markOn.width || before.height !== markOn.height)) {
-    overlay.setBounds(markBounds(markOn, process.platform, screen.getAllDisplays().map((one) => one.bounds)));
+  if (point !== undefined) markAround = (monitors ?? []).map(inDips);
+  const placed = markBounds(markOn, process.platform, screen.getAllDisplays().map((one) => one.bounds), markAround);
+  const before = markPlaced;
+  markPlaced = placed;
+  if (overlay !== undefined && !overlay.isDestroyed() && before !== undefined && (before.x !== placed.x || before.y !== placed.y || before.width !== placed.width || before.height !== placed.height)) {
+    overlay.setBounds(placed);
   }
   if (overlay === undefined || overlay.isDestroyed()) {
     overlay = new BrowserWindow({
-      ...markBounds(markOn, process.platform, screen.getAllDisplays().map((one) => one.bounds)),
+      ...placed,
       title: OVERLAY_TITLE,
       transparent: true,
       frame: false,
@@ -487,7 +500,7 @@ function startAccess(): void {
     (event) => {
       if (event.kind.startsWith("access.") || event.kind.startsWith("agent.")) void refreshTray();
       const driving = overlayAgent(event);
-      if (driving !== undefined) markScreen(driving, overlayPoint(event), overlayMonitor(event));
+      if (driving !== undefined) markScreen(driving, overlayPoint(event), overlayMonitor(event), overlayMonitors(event));
       if (event.kind === "access.stopped") overlay?.hide();
       // A request, when no Yam window has focus (design §7.1): the person may be anywhere.
       const said = notificationFor(event);
