@@ -33,6 +33,7 @@ import {
   exactly,
   relative,
   untilWords,
+  UNNAMED_HOLDER,
   scopeArguments,
   scopePieces,
   visibleScope,
@@ -1542,6 +1543,9 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                     "—"
                   ) : row.holder.isYam ? (
                     "Yam"
+                  ) : row.holder.named === false ? (
+                    // Where macOS named none, Yam cannot tell, as the doctor says (W5-76).
+                    UNNAMED_HOLDER
                   ) : (
                     <>
                       {row.holder.program}, <span className="sv-together">not Yam</span>

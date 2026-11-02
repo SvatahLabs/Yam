@@ -1167,6 +1167,23 @@ describe("the cockpit's OS permissions (PA-12, CA-U06)", () => {
     expect(lines).toContain("Screen Recording not allowed, for Terminal (not Yam)");
   });
 
+  /*
+   * W5-76: over SSH macOS named no holder. The doctor said Yam "cannot tell
+   * whether it is Yam"; Access said "a program macOS did not name, not Yam"
+   * on every row. Where macOS names none, Access says it cannot tell too.
+   */
+  it("says Yam cannot tell whether it is Yam where macOS named no holder (W5-76)", async () => {
+    const { paneModel } = await import("../src/rows.js");
+    const { screenById } = await import("@svatah/yam-screens");
+    const nobody = { program: "a program macOS did not name", isYam: false, named: false };
+    const rows = (PERSON.os as { rows: Array<Record<string, unknown>> }).rows.map((one) => ({ ...one, holder: nobody }));
+    const status = { ...PERSON.status, requests: [] };
+    const state = await screenById("access").load(fakeService({ access: { status, agents: PERSON.agents, os: { ...(PERSON.os as object), rows } } }));
+    const said = paneModel(state).inspector.lines.map((line) => line.cells.map((cell) => ("text" in cell ? cell.text : "")).join(" ")).join("\n");
+    expect(said).not.toContain("not Yam");
+    expect(said).toContain("Accessibility allowed, for a program macOS did not name: Yam cannot tell whether it is Yam");
+  });
+
   /* W2-27: the cockpit drew no OS zero state; with no rows, the section was simply not there. */
   it("says why there are none to show, where they would be (W2-27)", async () => {
     const { paneModel } = await import("../src/rows.js");

@@ -21,6 +21,7 @@ import {
   NEEDS_PROJECT,
   relative,
   untilWords,
+  UNNAMED_HOLDER,
   visibleScope,
   pausedUntil,
   pausedSentence,
@@ -1543,7 +1544,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
                   cells: [
                     dim(row.permission, { width: osWidth }),
                     {
-                      text: `${osWords[row.state] ?? row.state}${row.holder === undefined ? "" : row.holder.isYam ? ", for Yam" : `, for ${row.holder.program} (not Yam)`}`,
+                      text: `${osWords[row.state] ?? row.state}${row.holder === undefined ? "" : row.holder.isYam ? ", for Yam" : row.holder.named === false ? `, for ${UNNAMED_HOLDER}` : `, for ${row.holder.program} (not Yam)`}`,
                       grow: true,
                       tone: (row.state === "granted" ? "pass" : row.state === "denied" ? "fail" : "abort") as StatusTone,
                     },

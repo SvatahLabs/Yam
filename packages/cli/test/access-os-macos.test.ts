@@ -16,7 +16,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { macReadiness } from "@svatah/yam-adapter-display";
 import { wordsFindings } from "@svatah/yam-screens";
-import { accessOsRows, brokerOsHooks, surfaceChecks, type SurfaceCheck } from "../src/commands/surface-doctor.js";
+import { accessOsRows, brokerOsHooks, oneHolder, surfaceChecks, type SurfaceCheck } from "../src/commands/surface-doctor.js";
+import { accessSentence } from "../src/commands/access.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -259,5 +260,24 @@ describe("the app's executable spawned directly (W4-12)", () => {
     expect(holder?.ok).toBe(false);
     expect(holder?.holder).toMatchObject({ program: "Terminal", isYam: false });
     expect(holder?.detail).toContain("macOS holds Terminal");
+  });
+});
+
+/*
+ * W5-76: over SSH macOS named no holder. The doctor said Yam "cannot tell
+ * whether it is Yam"; `yam access os` and Access said "a program macOS did
+ * not name (not Yam)". Every row carries that macOS named none, and each
+ * view says Yam cannot tell.
+ */
+describe("a holder macOS did not name (W5-76)", () => {
+  it("is carried as unnamed on every row, and `yam access os` says Yam cannot tell", async () => {
+    const answer = await macReadiness({ osascript: helperSaying({ accessibility: true, screenRecording: true, inputMonitoring: true, secureInput: false, responsible: null }) });
+    const display: SurfaceCheck[] = (answer.checks ?? []).filter((one) => one.name !== "accessibility" && one.name !== "screen-recording").map((one) => ({ adapter: "display", name: one.name, ok: one.ok, detail: one.detail, ...(one.holder === undefined ? {} : { holder: one.holder }) }));
+    const rows = accessOsRows(oneHolder([ax("accessibility", true, "granted"), ax("screen-recording", true, "granted"), ...display], "darwin"));
+    expect(rows.length).toBeGreaterThan(2);
+    for (const row of rows) expect(row.holder, row.check).toEqual({ program: "a program macOS did not name", isYam: false, named: false });
+    const said = accessSentence("os", 200, { rows });
+    expect(said).not.toContain("not Yam");
+    expect(said).toContain("Accessibility: granted, held by a program macOS did not name: Yam cannot tell whether it is Yam");
   });
 });

@@ -211,6 +211,14 @@ export function relative(at: string | undefined, now: number): string | undefine
 }
 
 /**
+ * Whom a permission is given to, where macOS named no program (W5-76): the
+ * doctor says Yam cannot tell whether it is Yam, and so does every view. It
+ * was "a program macOS did not name, not Yam" on Access, which claimed what
+ * Yam could not tell.
+ */
+export const UNNAMED_HOLDER = "a program macOS did not name: Yam cannot tell whether it is Yam";
+
+/**
  * How long a permission for a while still lasts: "for 2 hours more", "for a
  * moment more", or "ended 4 minutes ago" once it has. It was "until" and the
  * relative time, which read "until in 2 hours" on Access in the cockpit and

@@ -68,7 +68,19 @@ export interface SurfaceCheck {
    * same, because the Access screen's rows are these, measured in the
    * broker's process.
    */
-  readonly holder?: { readonly program: string; readonly path?: string; readonly isYam: boolean };
+  readonly holder?: Holder;
+}
+
+/**
+ * The program macOS attaches the permissions to, and whether it is Yam.
+ * `named: false` where macOS named none (W5-76): Yam cannot tell whether it
+ * is Yam, and every view says so rather than "not Yam".
+ */
+export interface Holder {
+  readonly program: string;
+  readonly path?: string;
+  readonly isYam: boolean;
+  readonly named?: false;
 }
 
 /**
@@ -228,7 +240,7 @@ export async function surfaceChecks(
 export interface AccessOsRow {
   readonly permission: string;
   readonly state: "granted" | "denied" | "unknown" | "not-applicable" | "prompt-pending";
-  readonly holder?: { readonly program: string; readonly path?: string; readonly isYam: boolean };
+  readonly holder?: Holder;
   readonly enables: readonly string[];
   readonly fix?: string;
   readonly canRequest: boolean;
@@ -501,8 +513,14 @@ async function screenHelperHolder(): Promise<SurfaceCheck["holder"]> {
  */
 export function oneHolder(checks: readonly SurfaceCheck[], platform: NodeJS.Platform = process.platform, helper?: SurfaceCheck["holder"]): SurfaceCheck[] {
   if (platform !== "darwin") return [...checks];
-  const held = helperHolderOf(checks) ?? helper;
-  if (held === undefined) return [...checks];
+  const answered = helperHolderOf(checks) ?? helper;
+  if (answered === undefined) return [...checks];
+  /*
+   * The helper gives a path for every program macOS named (W4-136), so one
+   * without a path is one macOS named none: Yam cannot tell whether it is Yam,
+   * and the rows say so for each view to say it (W5-76).
+   */
+  const held: Holder = answered.path === undefined && !answered.isYam ? { ...answered, named: false } : answered;
   // The helper gives a path only for a program macOS named (W4-136).
   const who: FixHolder = held.path === undefined ? {} : { name: held.program, path: held.path };
   return checks.map((one) => {

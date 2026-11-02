@@ -608,6 +608,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Where macOS names no program for the permissions, Access says Yam
+  cannot tell whether it is Yam.** Over SSH, macOS named no program. The
+  doctor said Yam could not tell whether it was Yam, but Access's "Given
+  to", `yam access os` and the cockpit said "a program macOS did not name,
+  not Yam". Now each says "a program macOS did not name: Yam cannot tell
+  whether it is Yam" (W5-76).
+
 - **Access says each thing once, and how long in words.** In the cockpit,
   Access's status line said "1 agent connected" twice: the chip and the
   screen's own counts beside it. A permission for a while lasted "until in 2

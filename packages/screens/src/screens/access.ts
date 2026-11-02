@@ -243,7 +243,8 @@ export interface AccessState extends ScreenStateBase {
   readonly os: ReadonlyArray<{
     readonly permission: string;
     readonly state: "granted" | "denied" | "unknown" | "not-applicable" | "prompt-pending";
-    readonly holder?: { readonly program: string; readonly path?: string; readonly isYam: boolean };
+    /** `named: false` where macOS named no program: Yam cannot tell whether it is Yam (W5-76). */
+    readonly holder?: { readonly program: string; readonly path?: string; readonly isYam: boolean; readonly named?: false };
     readonly enables: readonly string[];
     readonly fix?: string;
     readonly canRequest: boolean;
@@ -1190,7 +1191,7 @@ const accessScreen: Screen<AccessState> = {
       return {
         permission: text(one["permission"]),
         state: (["granted", "denied", "unknown", "not-applicable", "prompt-pending"].includes(state) ? state : "unknown") as AccessState["os"][number]["state"],
-        ...(holder === undefined ? {} : { holder: { program: text(holder["program"]), ...(typeof holder["path"] === "string" ? { path: holder["path"] } : {}), isYam: holder["isYam"] === true } }),
+        ...(holder === undefined ? {} : { holder: { program: text(holder["program"]), ...(typeof holder["path"] === "string" ? { path: holder["path"] } : {}), isYam: holder["isYam"] === true, ...(holder["named"] === false ? { named: false as const } : {}) } }),
         enables: strings(one["enables"]),
         ...(typeof one["fix"] === "string" ? { fix: one["fix"] } : {}),
         canRequest: one["canRequest"] === true,

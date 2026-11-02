@@ -202,3 +202,22 @@ describe("Access counts what it lists, and says how long in words (W5-73)", () =
     expect(text).toMatch(/for 2 hours more/);
   });
 });
+
+/*
+ * W5-76: over SSH macOS named no holder. The doctor said Yam "cannot tell
+ * whether it is Yam"; Access's Given to said "a program macOS did not name,
+ * not Yam" on every row.
+ */
+describe("Given to, where macOS named no holder (W5-76)", () => {
+  it("says Yam cannot tell whether it is Yam, never not Yam", async () => {
+    const nobody = { program: "a program macOS did not name", isYam: false, named: false };
+    const os = { platform: "darwin", rows: [{ permission: "Accessibility", state: "granted", holder: nobody, enables: ["pointing and typing"], canRequest: false, check: "ax/accessibility" }] };
+    const state = (await screenById("access").load(
+      fakeService({ access: { status: { you, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [], controls }, agents, os } as FakeResponses["access"] }),
+      {},
+    )) as AccessState;
+    const table = render(<AccessScreen state={state} {...shared} onAction={() => undefined} />).container.querySelector("#access-os")?.textContent ?? "";
+    expect(table).not.toContain("not Yam");
+    expect(table).toContain("a program macOS did not name: Yam cannot tell whether it is Yam");
+  });
+});
