@@ -674,6 +674,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   "Read and allow", which opens the request in the inspector at its answers,
   focus on the request itself. Allow still waits there until the whole
   request has been read (W5-151).
+- **`yam access watch` breaks its lines between words.** A request's line
+  ran past the terminal's edge and broke mid-word ("in T" / "erminal"). Each
+  line is now broken between words at the terminal's width, a continued line
+  under its first word, and the keys line between one key and the next. With
+  no terminal (a pipe or a file), each line stays whole (W5-154).
 
 - **A terminal closed as it starts is gone at once, not five seconds
   later.** Closing a terminal session, or its `quit`, sent `expect` (which
