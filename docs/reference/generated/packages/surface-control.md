@@ -160,6 +160,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `EventStore` | interface | `export interface EventStore` |  |
 | `EXCLUDED_WINDOW` | variable | `EXCLUDED_WINDOW = "That would reach a window no agent may use."` | What every refusal about a window no agent may use says: never which application it was (design §7.3). |
 | `excludedSession` | function | `export async function excludedSession(` | Whether the application an agent's new session drives is Yam, whatever name it was asked for by (design §10.2). |
+| `exeNamesNoProgram` | function | `export function exeNamesNoProgram(permission: Permission, entry: string, rule: "denial" \| "ask" \| "request", places: ProgramPlaces = programPlaces()): string \| ` | Why a denial, an ask or an agent's request by `exe:` would hold nothing (W5-78; design §10.2), or `undefined` when it can. |
 | `failedEnvelope` | function | `export function failedEnvelope(` |  |
 | `forgetKnown` | function | `export function forgetKnown(stateDir: string, id: string): KnownProgram \| undefined` | Remove a known program (D12); whether there was one. |
 | `forgetPaired` | function | `export function forgetPaired(stateDir: string, id: string): boolean` | Forget a paired agent: its record, its credential and every grant naming it. |
@@ -269,6 +270,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `ProcessTable` | interface | `export interface ProcessTable` |  |
 | `processTableFor` | function | `export function processTableFor(platform: NodeJS.Platform = process.platform): ProcessTable` |  |
 | `programAllowed` | function | `export function programAllowed(program: string, allowed: readonly string[], path: string = process.env["PATH"] ?? ""): boolean` | Whether a list a person wrote names this program (SF-15). |
+| `programPlaces` | function | `export function programPlaces(platform: NodeJS.Platform = process.platform, home: string = homedir()): ProgramPlaces` | The places a platform keeps its applications and programs (W5-78). |
+| `ProgramPlaces` | interface | `export interface ProgramPlaces` | Where a program is looked for when an `exe:` names none (W5-78): the folders a system keeps its applications and programs in — never the broker's `PATH`, which an agent's configuration can set. |
 | `programsStarted` | function | `export function programsStarted(input: { adapter?: string; app?: string; launch?: { bundle?: string; path?: string } }): string[]` | Every program an adapter might start for this connect, not the one it reads first. |
 | `PromotionStep` | interface | `export interface PromotionStep` | One recorded step, shaped as `@svatah/yam-trajectory`'s `TrajectoryLine`. |
 | `PromotionStore` | interface | `export interface PromotionStore` |  |
@@ -300,6 +303,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `REQUEST_LIFETIME_MS` | variable | `REQUEST_LIFETIME_MS = 10 * 60_000` | How long a request waits for an answer at all (design §7.1). |
 | `ResultEnvelope` | typealias | `type ResultEnvelope = z.infer<typeof resultEnvelopeSchema>;` |  |
 | `resultEnvelopeSchema` | variable | `resultEnvelopeSchema: z.ZodObject<` |  |
+| `rulesStoppingNothing` | function | `export function rulesStoppingNothing(grants: readonly Grant[], places: ProgramPlaces = programPlaces()): RuleStoppingNothing[]` | Each denial or ask already kept whose `exe:` names no program (W5-78): kept, never dropped — the person's denial stays theirs, and the program may yet be put there — and said, by the broker's list of grants, `yam access grants` and the doctor. |
+| `RuleStoppingNothing` | interface | `export interface RuleStoppingNothing` | A denial or ask kept in a person's policy whose `exe:` names no program, and what to say of it (W5-78). |
 | `RunningBroker` | interface | `export interface RunningBroker` |  |
 | `scopeCovers` | function | `export function scopeCovers(permission: Permission, entry: string, check: Check, refusing = false): boolean` | Whether one scope entry covers a check's target, by the permission's scope type. |
 | `SCREENSHOT_KEEP_MS` | variable | `SCREENSHOT_KEEP_MS = 10 * 60 * 1000` | How long an unconsumed screenshot is kept before the next one sweeps it. |

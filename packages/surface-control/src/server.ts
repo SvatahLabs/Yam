@@ -77,7 +77,7 @@ import {
   type AccessPointContext,
   type BatchAudit,
 } from "./access-point.js";
-import { heldUntilConfirmed, launchPolicyRefusal, namesPrincipal, normalizeScope, scopeNeverHolds, terminalName, wildcardEntry } from "./decide.js";
+import { exeNamesNoProgram, heldUntilConfirmed, launchPolicyRefusal, namesPrincipal, normalizeScope, rulesStoppingNothing, scopeNeverHolds, terminalName, wildcardEntry } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
 import { confirmedConfigurations, forgetKnown, forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
 import { allowRefusedFor, asRead, codeSigner, executableLabel, realPathOf } from "./known-programs.js";
@@ -1384,6 +1384,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       // Nor one that could never be held as the person reads it (W4-100).
       const never = asks.flatMap((one) => one.scope.map((entry) => scopeNeverHolds(one.permission, entry!))).find((why) => why !== undefined);
       if (never !== undefined) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${never} Nothing was asked.`)];
+      // Nor one whose exe: names no program (W5-78): denied for good, it would be a person's denial that stops nothing.
+      const nothing = asks.flatMap((one) => one.scope.map((entry) => exeNamesNoProgram(one.permission, entry!, "request"))).find((why) => why !== undefined);
+      if (nothing !== undefined) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${nothing} Nothing was asked.`)];
       const made = requests.ask(
         {
           agent: agent.id,
@@ -1481,6 +1484,15 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           return [403, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [] })];
         }
       }
+      /*
+       * A denial for good by an `exe:` that names no program would stop
+       * nothing (W5-78): the program asked for may be gone since. Refused
+       * before anything is denied, so the request still waits to be denied once.
+       */
+      if (input["always"] === true) {
+        const nothing = requests.get(id)?.asks.flatMap((one) => one.scope.map((entry) => exeNamesNoProgram(one.permission, entry, "denial"))).find((why) => why !== undefined);
+        if (nothing !== undefined) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${nothing} Nothing was denied: deny it once instead.`)];
+      }
       const answered = requests.deny(id, connection.principal.label);
       if ("refused" in answered) {
         return [requests.get(id) === undefined ? 404 : 409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", answered.refused)];
@@ -1552,7 +1564,10 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       });
       const all = [...readPolicy(stateDir).grants, ...launch, ...requests.grants()];
       const configuration = agent === undefined ? undefined : principals.agentOfId(agent)?.configuration;
-      return [200, { grants: all.filter((one) => agent === undefined || one.principal === agent || one.principal === configuration || one.principal === "agent:*") }];
+      const grants = all.filter((one) => agent === undefined || one.principal === agent || one.principal === configuration || one.principal === "agent:*");
+      // A denial or ask kept whose exe: names no program is kept, and said (W5-78).
+      const stopsNothing = rulesStoppingNothing(grants);
+      return [200, { grants, ...(stopsNothing.length === 0 ? {} : { stopsNothing }) }];
     },
 
     /*
