@@ -293,6 +293,28 @@ p3 fills W3B-63's X11 half, W3A-90 and W3A-93. W1B-15, W1B-29 and W1B-30 are CA-
 
 CA-V01, CA-V02, CA-V03 and CA-V05 with the owner's UAT, over Linux, macOS and Windows (the owner, 2026-10-30). Nothing is built for them here beyond what a decision or a finding needs.
 
+## p2 — the macOS guest (partial)
+
+**p2, 2026-11-01, in the macOS guest at `4f4e1462`** (macOS 26.6.2, Lume 0.6.1, 8 GiB; one copy of the new base `yam-w5m-ready`, built from a copy of yam-v4v-final5-base with this head's Yam Test, which holds Accessibility, Screen Recording and Input Monitoring, as `yam access os` says). Harness and evidence: the wave's report folder, p2/ (REPORT.md, shots/run1/, out/run1-guest-out.tgz). Shown live:
+
+- W4-77: an MCP server SIGKILLed while its left button was held, at once and after 6 s. The window server's button state cleared 51 and 81 ms after the kill, and the oracle saw the up 13 and 42 ms after it.
+- W4-103: a control that hover reveals was pressed, in one batch and in two calls.
+- W4-98: a window that a person made full screen, with another Space showing: `restore --window` succeeded and was verified. `maximize`, then `restore --window <id>`, came back to 420×250 (verified).
+- W4-12: Yam Test's executable, started from Terminal. Access names Terminal as the holder: Terminal appears 5 times, Yam Test none.
+- W5-20, shown: a click on a granted window under a window that ignores the mouse (P2Glass, `ignoresMouseEvents`) is refused PERMISSION_REQUIRED, "move and click your pointer in P2Glass". It is not refused STALE, because the frame was fresh. The agent's screenshot masks the overlay as a dark hole over the target. The owner's question is in p2's report.
+- W5-111, shown: with `input.pointer` alone on Terminal, a drag of Terminal's own selection onto its prompt typed that selection ("sers/lume/g3/term-b"), with no ask. This is the owner's to decide.
+- W4-18 ×10: SIGUSR2 to a broker under the block preload. Each time the batch was refused ACCESS_STOPPED, nothing was sent, nothing was left down, and the next call was refused ACCESS_STOPPED. The batch never began before the signal, so the 200 ms bound was not measured.
+- W4-71: a point on a window's title (AXStaticText, nothing to press above it) answered the element alone, through the CLI and through `surface_point`. The button half is not shown: the Save sheet never opened, because the harness's click landed on a window it had not been granted.
+- The access screens a person sees, in the allowed and stopped states: Access in the app, the cockpit, `yam access watch`, `yam access os` and `yam surface doctor`. The pending state was not reached, because the agent's click landed on Yam's own window and was refused "excluded".
+
+Not shown, and why:
+
+- W4-146, W4-147 and every `--adapter ax` session: the AX adapter acts through System Events, and the guest's Automation prompt "Yam Test wants access to control System Events" is unanswered. Answering it is the owner's.
+- CA-D03 case 9, W5-10's two drags (the drop fell on the Dock), W4-108 and W4-97's mark (a batch of 60 events), and W4-71's button: harness faults. They are fixed in p2/in/ and were not re-run.
+- W4-133, W4-10 (both copies) and W4-11 over SSH: not reached.
+
+The findings are W5-70 to W5-74, below.
+
 ## Findings
 
 | Id | Sev | Where | Finding | Found by | State |
@@ -317,6 +339,11 @@ CA-V01, CA-V02, CA-V03 and CA-V05 with the owner's UAT, over Linux, macOS and Wi
 | W5-122 | low | design §10.2, §12.4 on Windows | `QueryFullProcessImageName` gives the path a process was started by, possibly in short names (`POWERS~1.EXE`); no name or path rule matched it, so `*` could reach a terminal started that way | c7 | fixed c7 `db6c9543` (`GetLongPathName` first); p4 case 7 measures it |
 | W5-130 | med | design §12.1 / W4-77 (keep-alive), §8 (a stop ends the broker) | `broker.close()` waited `KEEP_ALIVE_MS` (15 s) after answering a call that was running when it closed: `server.close()` closes only the connections idle at that moment. A broker stopped, idle or adopted kept its port and descriptor that long; the gate's process-connect.test.ts timed out in afterAll at 10 s. Entered with W4-77 `f2279b7c` (forced: 13,210 ms against 3,209 ms at its parent) | the gate at `682fe727` (the coordinator); c8 (cause) | fixed c8 `5a9c849c` (1 test failing first); 200 of 200 after |
 | W5-131 | low | SF-22 (`quit` and close end the program), the process adapter | `pty.stop()` sent `expect` SIGTERM, which it loses when it comes in its first 8 to 15 ms (and every SIGTERM after), so a close or `quit` straight after a connect took 5 s, to the SIGKILL; process-connect.test.ts timed out at 5 s in 2 of 100 runs at `3e1d6598`. Older than wave 5 (pty.ts since T22) | c8 (chasing W5-130) | fixed c8 `1bec3a36` (SIGHUP; 2 tests failing first) |
+| W5-70 | med | W4-77 (a held button is let go) | The macOS helper held a left button for a drag whose drop was refused (`letGoAfterMs` 10000). After the helper and the broker were sent SIGTERM, the button stayed down in the window server: `CGEventSourceButtonState` still read it down at the press point 100 s later, so a person's next move would have been a drag. W4-77 covers the death of the MCP server, not of the helper or the broker | p2 (W5-10's harness ending its leg) | open: a failing test first (the helper lets go of what it holds on SIGTERM and when its parent goes), then live |
+| W5-71 | low | the input operation's refusals | An event of the wrong shape (a scroll with `dy` instead of `direction` and `amount`) is refused INVALID_ARGUMENT with the batch's sentence, "A batch is one to fifty events…", which names neither the event nor the field | p2 | open |
+| W5-72 | low | CA-U06 (the doctor and Access agree) | In one person's Terminal, against one broker, `yam ui --screen access` says Accessibility and Screen Recording are "allowed, for Yam". `yam surface doctor --adapter display` says FAIL on display/reachable and display/holder: "macOS holds Terminal to the permissions below, not Yam". The doctor's lines also break mid-word ("Ya" / "m refuses") | p2 (shots doctor-allowed, cockpit-pending) | open |
+| W5-73 | low | the cockpit's Access | The header says "1 agent connected" twice. A grant reads "until in 2 hours". "KNOWN PROGRAMS · 0 LISTED" sits above a listed row (p2-agent-screens, Ask) | p2 (shot cockpit-pending) | open |
+| W5-74 | low | W4-98, W4-97 | After `maximize` (AX full screen), `restore` at a point on the title bar answered CHECK_FAILED "it is gone" (state closed, NOT_TAKEN), but the window was back at 420×250. `restore --window <id>` then succeeded. The cause may be W5-70's held button, which was still down at the time | p2 | open: re-run once W5-70 is fixed |
 
 ## NOT RUN
 
