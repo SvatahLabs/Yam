@@ -311,6 +311,12 @@ class XResClient(ctypes.Structure):
 proto(x11.XQueryExtension, c_int, c_void_p, c_char_p, POINTER(c_int), POINTER(c_int), POINTER(c_int))
 _o, _e, _r = c_int(), c_int(), c_int()
 server_xres = bool(x11.XQueryExtension(dpy, b"X-Resource", byref(_o), byref(_e), byref(_r)))
+# Whether the server has XTEST, read through libX11: a server that has it, where libXtst is not installed, needs the library,
+# not another server (W5-64).
+server_xtest = bool(x11.XQueryExtension(dpy, b"XTEST", byref(_o), byref(_e), byref(_r)))
+NO_XTEST = ("The XTEST client library (libXtst.so.6) is not installed, so Yam cannot point or type here. Install it from your "
+            "system's packages: on Debian and Ubuntu it is libxtst6. Nothing was sent." if xtst is None and server_xtest
+            else "This X server has no XTEST extension, so Yam cannot point or type here. Nothing was sent.")
 have_xres = False
 RESOURCE_MASK = None  # the bits of an id that its client chose; the rest say which client it is
 if xres is not None and server_xres:
@@ -3194,7 +3200,7 @@ def run_batch(request):
             say({"e": index})  # which event is running, so an owner that has to end it can say how far it got
             checkpoint()
             if not have_xtest:
-                raise Refused("DRIVER_FAILED", "This X server has no XTEST extension, so Yam cannot point or type here. Nothing was sent.")
+                raise Refused("DRIVER_FAILED", NO_XTEST)
             still = [b for b in carried if b in PRESSED_BUTTONS]
             if still and kind not in ("move", "up", "wait"):
                 raise Refused("BUTTON_HELD", "The %s mouse button is held down from your last call, so only moving the pointer, waiting or letting go of the button can come next. Yam let go of it where it was pressed, so nothing was dropped." % NAMES[still[0]])
@@ -3448,6 +3454,7 @@ def hello():
     return {
         "hello": True, "ok": True, "pid": os.getpid(), "start": process_start(os.getpid()),
         "display": display_name, "xtest": have_xtest, "xtestVersion": xtest_version,
+        "xtestServer": server_xtest, "xtestLibrary": xtst is not None,
         "xresServer": server_xres, "xresLibrary": xres is not None, "xres": have_xres,
         "shapeServer": server_shape, "shape": have_shape,
         "python": sys.version.split()[0], "isolated": bool(sys.flags.isolated), "executable": sys.executable,

@@ -103,6 +103,9 @@ export interface X11Hello {
   readonly start?: string;
   readonly xtest?: boolean;
   readonly xtestVersion?: string;
+  /** Whether the server has XTEST, and whether libXtst.so.6 loaded: either may be missing (W5-64). */
+  readonly xtestServer?: boolean;
+  readonly xtestLibrary?: boolean;
   readonly xresServer?: boolean;
   readonly xresLibrary?: boolean;
   readonly xres?: boolean;
@@ -698,12 +701,12 @@ export async function endHelpersStillHolding(stateDir: string, options: { readon
 const row = (name: string, ok: boolean, detail: string, fix?: string, state?: string): AdapterCheck => ({ name, ok, detail, ...(fix === undefined ? {} : { fix }), ...(state === undefined ? {} : { state }) });
 
 /**
- * Readiness on Linux X11 (design §13.6): the display reachable, XTEST, the X
- * Resource extension — the server's and the client library both — and
+ * Readiness on Linux X11 (design §13.6): the display reachable, XTEST and the
+ * X Resource extension — for each, the server's and the client library (W5-64) — and
  * python3 with ctypes at a fixed path. Asked of the helper itself, started
  * once and closed, so the rows are what the helper would find.
  */
-export async function x11Readiness(options: { readonly display?: string; readonly python?: readonly string[] } = {}): Promise<AdapterProbeAnswer> {
+export async function x11Readiness(options: { readonly display?: string; readonly python?: readonly string[]; readonly script?: string } = {}): Promise<AdapterProbeAnswer> {
   const python = findPython(options.python);
   const display = options.display ?? process.env["DISPLAY"];
   // Read in this order: the screen, pointing and typing, telling apps apart, and the helper that does it.
@@ -734,7 +737,7 @@ export async function x11Readiness(options: { readonly display?: string; readonl
     checks.push(row("x-resource", false, "Not checked: there is no python3.", undefined, "unknown"));
     return done();
   }
-  const driver = new X11Driver({ display, ...(options.python === undefined ? {} : { python: options.python }) });
+  const driver = new X11Driver({ display, ...(options.python === undefined ? {} : { python: options.python }), ...(options.script === undefined ? {} : { script: options.script }) });
   let hello: X11Hello | undefined;
   let failure: string | undefined;
   try {
@@ -754,7 +757,9 @@ export async function x11Readiness(options: { readonly display?: string; readonl
   checks.push(
     hello.xtest === true
       ? row("xtest", true, `the XTEST extension ${hello.xtestVersion ?? ""}`.trim())
-      : row("xtest", false, "This X server has no XTEST extension, so Yam cannot move the pointer or type here.", "Start the X server with XTEST (Xvfb and Xorg have it unless it is turned off with -extension XTEST)."),
+      : hello.xtestServer === true && hello.xtestLibrary === false
+        ? row("xtest", false, "The XTEST client library (libXtst.so.6) is not installed, so Yam cannot move the pointer or type here.", "Install libXtst (Debian and Ubuntu: libxtst6).")
+        : row("xtest", false, "This X server has no XTEST extension, so Yam cannot move the pointer or type here.", "Start the X server with XTEST (Xvfb and Xorg have it unless it is turned off with -extension XTEST)."),
   );
   checks.push(
     hello.xres === true

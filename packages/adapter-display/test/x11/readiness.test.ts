@@ -117,6 +117,29 @@ describe.skipIf(!linux)(`X11 readiness and the helper's start${linux ? "" : " â€
     }
   }, 60_000);
 
+  it("without libXtst on a server that has XTEST, the row and a batch say to install libxtst6, not to restart the X server (W5-64)", async () => {
+    // The helper as it is where libXtst.so.6 is not installed: its library loads as None. The server still has XTEST.
+    const noLibrary = X11_HELPER.replace('xtst = lib("libXtst.so.6")', "xtst = None");
+    expect(noLibrary).not.toBe(X11_HELPER);
+    const answer = await x11Readiness({ display: display!, script: noLibrary });
+    const row = answer.checks?.find((one) => one.name === "xtest");
+    expect(row?.ok).toBe(false);
+    expect(row?.detail).toMatch(/libXtst\.so\.6/);
+    expect(row?.detail).not.toMatch(/no XTEST extension/);
+    expect(row?.fix).toMatch(/libxtst6/);
+    expect(answer.reason ?? "").not.toMatch(/no XTEST extension/);
+    const driver = new X11Driver({ display: display!, script: noLibrary });
+    try {
+      const outcomes = await driver.run({ events: [{ type: "move", at: { x: 10, y: 10 } }, { type: "type", text: "x" }], guard: GUARD });
+      expect(outcomes.map((one) => one.status)).toEqual(["refused", "not-run"]);
+      expect(outcomes[0]!.reason).toMatch(/libxtst6/);
+      expect(outcomes[0]!.reason).not.toMatch(/no XTEST extension/);
+      note(`no libXtst on ${display!}\t${JSON.stringify(row)}; a batch: ${JSON.stringify(outcomes.map((one) => [one.status, one.reason]))}`);
+    } finally {
+      await driver.close();
+    }
+  }, 60_000);
+
   it.skipIf(!haveXvfb || !haveXdpyinfo)("on a server without XTEST, the row says so and input is refused before anything is sent", async () => {
     const plain = await xvfb(97, ["-screen", "0", "800x600x24", "-extension", "XTEST"]);
     expect(spawnSync("xdpyinfo", ["-display", plain, "-queryExtensions"], { encoding: "utf8" }).stdout).not.toMatch(/\bXTEST\b/);

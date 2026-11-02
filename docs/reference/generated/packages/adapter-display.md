@@ -183,4 +183,4 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `X11Driver` | class | `export class X11Driver implements DisplayDriver` |  |
 | `X11DriverOptions` | interface | `export interface X11DriverOptions` |  |
 | `X11Hello` | interface | `export interface X11Hello` |  |
-| `x11Readiness` | function | `export async function x11Readiness(options: { readonly display?: string; readonly python?: readonly string[] } = {}): Promise<AdapterProbeAnswer>` | Readiness on Linux X11 (design §13.6): the display reachable, XTEST, the X Resource extension — the server's and the client library both — and python3 with ctypes at a fixed path. |
+| `x11Readiness` | function | `export async function x11Readiness(options: { readonly display?: string; readonly python?: readonly string[]; readonly script?: string } = {}): Promise<AdapterP` | Readiness on Linux X11 (design §13.6): the display reachable, XTEST and the X Resource extension — for each, the server's and the client library (W5-64) — and python3 with ctypes at a fixed path. |
