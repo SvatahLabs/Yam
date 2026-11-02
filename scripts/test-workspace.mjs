@@ -23,10 +23,17 @@ import { spawnPnpmSync } from "./lib/pnpm.mjs";
 /** The packages whose tests time what they start, run after the rest and one at a time. */
 export const TIMED_PACKAGES = ["@svatah/yam-mcp", "@svatah/yam-desktop", "@svatah/yam-repo-checks"];
 
+/**
+ * Leaves out the workspace's root (W5-68). A filter that only excludes selects
+ * the root too, and the root's own `test` is `pnpm -r test`: the first part
+ * would then run every package again, the timed ones among them, at once.
+ */
+export const NOT_THE_ROOT = "!{.}";
+
 /** pnpm's arguments for each part, in order. */
 export function testSteps() {
   return [
-    ["-r", "--no-bail", ...TIMED_PACKAGES.flatMap((name) => ["--filter", `!${name}`]), "test"],
+    ["-r", "--no-bail", ...TIMED_PACKAGES.flatMap((name) => ["--filter", `!${name}`]), "--filter", NOT_THE_ROOT, "test"],
     ["-r", "--no-bail", "--workspace-concurrency=1", ...TIMED_PACKAGES.flatMap((name) => ["--filter", name]), "test"],
   ];
 }

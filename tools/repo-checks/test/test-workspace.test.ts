@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { runSteps, TIMED_PACKAGES, testSteps } from "../../../scripts/test-workspace.mjs";
+import { NOT_THE_ROOT, runSteps, TIMED_PACKAGES, testSteps } from "../../../scripts/test-workspace.mjs";
 import { fromRoot } from "../src/repo.js";
 
 const SCRIPT = fromRoot("scripts", "test-workspace.mjs");
@@ -28,15 +28,20 @@ describe("the workspace's tests, the timed packages after the rest (W5-63)", () 
   it("runs the rest first, then mcp, apps/desktop and repo-checks one at a time, each part with --no-bail", () => {
     expect([...TIMED_PACKAGES].sort()).toEqual(["@svatah/yam-desktop", "@svatah/yam-mcp", "@svatah/yam-repo-checks"]);
     const [rest, timed] = testSteps();
-    expect(rest).toEqual(["-r", "--no-bail", ...TIMED_PACKAGES.flatMap((name) => ["--filter", `!${name}`]), "test"]);
+    expect(rest).toEqual(["-r", "--no-bail", ...TIMED_PACKAGES.flatMap((name) => ["--filter", `!${name}`]), "--filter", NOT_THE_ROOT, "test"]);
     expect(timed).toEqual(["-r", "--no-bail", "--workspace-concurrency=1", ...TIMED_PACKAGES.flatMap((name) => ["--filter", name]), "test"]);
   });
 
-  it("selects, between its two parts, every package of the workspace once", () => {
+  it("selects, between its two parts, every package of the workspace once, and not the workspace's root (W5-68)", () => {
     const [rest, timed] = testSteps();
-    const all = selected(["-r"]);
+    const root = (JSON.parse(readFileSync(fromRoot("package.json"), "utf8")) as { name: string }).name;
+    // `pnpm -r ls` lists the root as well; `pnpm -r test` alone leaves it out, but a filter that only excludes keeps it.
+    const all = selected(["-r"]).filter((name) => name !== root);
     const first = selected(rest!);
     const second = selected(timed!);
+    // The root's own `test` is `pnpm -r test`: selected, it would run every package again, the timed ones with the rest.
+    expect(first).not.toContain(root);
+    expect(second).not.toContain(root);
     expect(second).toEqual([...TIMED_PACKAGES].sort());
     expect(first.filter((name) => (TIMED_PACKAGES as readonly string[]).includes(name))).toEqual([]);
     expect([...first, ...second].sort()).toEqual(all);
