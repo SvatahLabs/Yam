@@ -608,6 +608,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam surface doctor` says what Access says about who holds the
+  permissions on macOS.** In a person's Terminal, against a broker the Yam
+  app had started, Access said the permissions were "allowed, for Yam". The
+  doctor measured its own process instead, and failed display/holder because
+  macOS held Terminal. Computer control runs in the broker. Where a broker
+  serves, the doctor's rows are now that broker's, and display/reachable
+  names the broker and this terminal's own holder. The doctor never starts a
+  broker to check. Its lines also wrap between words at the terminal's
+  width; they used to break mid-word ("Ya" / "m refuses") (W5-72).
 - **Where macOS names no program for the permissions, Access says Yam
   cannot tell whether it is Yam.** Over SSH, macOS named no program. The
   doctor said Yam could not tell whether it was Yam, but Access's "Given
