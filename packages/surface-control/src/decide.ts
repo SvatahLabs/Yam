@@ -17,8 +17,9 @@
  * existing permission refuses with today's message, byte for byte (design §4):
  * the launch-refusal fixture holds that.
  */
-import { realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, normalize, sep } from "node:path";
+import { readdirSync, realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, isAbsolute, join, normalize, sep } from "node:path";
 import type { Capability, ErrorNext, Grant, KnownEffect, Permission, Principal, SwitchState } from "@svatah/yam-contract";
 import { CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, LINUX_APPLICATIONS, PERMISSION_NAMES, SENSITIVE_APPLICATIONS, applicationSentence, capabilityOf, macApplication, permissionByName, runsAnyCode, sameExecutable } from "@svatah/yam-contract";
 import {
@@ -414,6 +415,164 @@ export function scopeNeverHolds(permission: Permission, entry: string): string |
     return `Yam names applications one at a time, and "${one}" is a pattern of names: allowed, it would let nothing through; denied, it would refuse every application. Name each application, or use * for every one.`;
   }
   return undefined;
+}
+
+/**
+ * Where a program is looked for when an `exe:` names none (W5-78): the
+ * folders a system keeps its applications and programs in — never the
+ * broker's `PATH`, which an agent's configuration can set. Only a refusal's
+ * words read them; nothing is decided by them.
+ */
+export interface ProgramPlaces {
+  /** Folders that hold application bundles (`*.app`). */
+  readonly applications: readonly string[];
+  /** Folders that hold programs by their file name. */
+  readonly programs: readonly string[];
+}
+
+/** The places a platform keeps its applications and programs (W5-78). */
+export function programPlaces(platform: NodeJS.Platform = process.platform, home: string = homedir()): ProgramPlaces {
+  if (platform === "darwin") {
+    return {
+      applications: ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", join(home, "Applications"), "/System/Library/CoreServices", "/System/Library/CoreServices/Applications"],
+      programs: ["/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin", "/opt/homebrew/bin"],
+    };
+  }
+  if (platform === "win32") {
+    const windows = process.env["SystemRoot"] ?? "C:\\Windows";
+    return { applications: [], programs: [join(windows, "System32"), windows, join(windows, "SysWOW64")] };
+  }
+  return { applications: [], programs: ["/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin", "/usr/games", "/snap/bin"] };
+}
+
+const isFile = (path: string): boolean => {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+};
+const isFolder = (path: string): boolean => {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+/** A macOS application bundle's own program, as the system spells it: the one its name says, or the only one in `Contents/MacOS`. */
+function bundleProgram(bundle: string): string | undefined {
+  if (!/\.app$/i.test(basename(bundle))) return undefined;
+  const inside = join(bundle, "Contents", "MacOS");
+  const named = join(inside, basename(bundle).replace(/\.app$/i, ""));
+  if (isFile(named)) return realPath(named);
+  try {
+    const files = readdirSync(inside).map((one) => join(inside, one)).filter(isFile);
+    return files.length === 1 ? realPath(files[0]!) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The one program in the usual places that a path naming none may have meant
+ * (W5-78), as the system spells it, or `undefined` for none or more than one:
+ * by its application bundle and what follows it — `TextEdit.app/Contents/
+ * MacOS/TextEdit` is in /System/Applications on macOS 26, where Finder shows
+ * /Applications — or else by its file name in the program folders.
+ */
+function programElsewhere(path: string, places: ProgramPlaces): string | undefined {
+  const parts = path.split(/[\\/]+/).filter((one) => one !== "");
+  const bundle = parts.findIndex((one) => /\.app$/i.test(one));
+  const found = new Set<string>();
+  if (bundle !== -1) {
+    for (const folder of places.applications) {
+      const candidate = join(folder, ...parts.slice(bundle));
+      const program = isFile(candidate) ? realPath(candidate) : bundleProgram(candidate);
+      if (program !== undefined) found.add(program);
+    }
+  } else if (parts.length > 0) {
+    for (const folder of places.programs) {
+      const candidate = join(folder, parts[parts.length - 1]!);
+      if (isFile(candidate)) found.add(realPath(candidate));
+    }
+  }
+  return found.size === 1 ? [...found][0] : undefined;
+}
+
+/** Where an `exe:` points when it names no program (W5-78), and the one program it may have meant; `undefined` when it names one. */
+function noProgramAt(permission: Permission, entry: string, places: ProgramPlaces): { readonly path: string; readonly folder: boolean; readonly meant?: string } | undefined {
+  const one = entry.trim();
+  if (!GUARDED.has(permission) || !one.startsWith("exe:")) return undefined;
+  const path = one.slice(4).trim();
+  // One that is no full path is `scopeNeverHolds`'s (W5-121). A share is never read, so one that does not answer cannot hold the broker (W5-45).
+  if (!FULL_PATH.test(path) || SHARE.test(path)) return undefined;
+  // A file is a program, in other case or through a link too.
+  if (isFile(path)) return undefined;
+  const folder = isFolder(path);
+  const meant = folder ? bundleProgram(path) : programElsewhere(path, places);
+  return { path, folder, ...(meant === undefined ? {} : { meant }) };
+}
+
+/** A path on a Windows share (`\\server\…`, `\\?\UNC\…`), not a local long path (`\\?\C:\…`). */
+const SHARE = /^(?:\\\\|\/\/)(?!\?\\[A-Za-z]:)/;
+
+/** What a rule by an `exe:` that names no program would do, by who gives it (W5-78). */
+const WOULD: Readonly<Record<"denial" | "ask" | "request", string>> = {
+  denial: "a denial of it would stop nothing",
+  ask: "Yam would never ask about it",
+  request: "a person could neither allow nor deny it",
+};
+
+/**
+ * Why a denial, an ask or an agent's request by `exe:` would hold nothing
+ * (W5-78; design §10.2), or `undefined` when it can. A window's owner is a
+ * program, so an `exe:` whose path is no file, or is a folder, never
+ * matches: a denial of `exe:/applications/textedit.app/contents/macos/
+ * textedit`, where Finder shows TextEdit, was kept, said nothing, and let a
+ * click on TextEdit through on macOS 26, which keeps it in
+ * /System/Applications. It is refused when it is given, as a known program
+ * by a path that is not there is, naming the one program it may have meant.
+ * An agent's request is held to it too, because deny-always makes a
+ * person's denial of what it asked for.
+ */
+export function exeNamesNoProgram(permission: Permission, entry: string, rule: "denial" | "ask" | "request", places: ProgramPlaces = programPlaces()): string | undefined {
+  const found = noProgramAt(permission, entry, places);
+  if (found === undefined) return undefined;
+  const head = found.folder ? `${found.path} is a folder, not a program, so ${WOULD[rule]}.` : `There is no program at ${found.path}, so ${WOULD[rule]}.`;
+  return found.meant === undefined ? head : `${head} ${found.folder ? "Its program is" : "There is one at"} ${found.meant}: give that path.`;
+}
+
+/** A denial or ask kept in a person's policy whose `exe:` names no program, and what to say of it (W5-78). */
+export interface RuleStoppingNothing {
+  readonly grant: string;
+  readonly permission: Permission;
+  readonly effect: "deny" | "ask";
+  readonly entry: string;
+  readonly sentence: string;
+}
+
+/**
+ * Each denial or ask already kept whose `exe:` names no program (W5-78):
+ * kept, never dropped — the person's denial stays theirs, and the program may
+ * yet be put there — and said, by the broker's list of grants, `yam access
+ * grants` and the doctor. An allowance that names none allows nothing, and a
+ * configuration's flag held as *ask* is an allowance, so neither is said.
+ */
+export function rulesStoppingNothing(grants: readonly Grant[], places: ProgramPlaces = programPlaces()): RuleStoppingNothing[] {
+  const out: RuleStoppingNothing[] = [];
+  for (const one of grants) {
+    if ((one.effect !== "deny" && one.effect !== "ask") || one.origin === "launch") continue;
+    for (const entry of one.scope) {
+      const found = noProgramAt(one.permission, entry, places);
+      if (found === undefined) continue;
+      const what = one.effect === "deny" ? "This denial names no program, so it stops nothing" : "This ask names no program, so it asks about nothing";
+      const where = found.folder ? `${found.path} is a folder` : `there is no program at ${found.path}`;
+      const meant = found.meant === undefined ? "" : ` ${found.folder ? "Its program is" : "There is one at"} ${found.meant}.`;
+      out.push({ grant: one.id, permission: one.permission, effect: one.effect, entry, sentence: `${what}: ${where}.${meant}` });
+    }
+  }
+  return out;
 }
 
 /** How narrow a grant is: a named target beats a pattern, a pattern beats `*`. */

@@ -390,3 +390,22 @@ describe("Install the browser installs the one the failure named (W2U-63)", () =
     expect(failureWords(SAID["browser-missing"]!).action?.cli).toMatch(/^yam surface install-browser/);
   });
 });
+
+/*
+ * The broker's refusal of a denial whose `exe:` names no program (W5-78),
+ * said as the broker says it, with the place the program is: past 240
+ * characters the general rule gave "That did not work", and the path the
+ * person needs was only in Details.
+ */
+describe("a denial that names no program, refused (W5-78)", () => {
+  it("is said in the broker's words, naming where the program is, with no connection to test", () => {
+    const said =
+      "There is no program at /applications/textedit.app/contents/macos/textedit, so a denial of it would stop nothing. There is one at /System/Applications/TextEdit.app/Contents/MacOS/TextEdit: give that path. Nothing was denied: deny it once instead.";
+    const words = failureWords({ message: said, code: "INVALID_ARGUMENT" });
+    expect(words.kind).toBe("program-missing");
+    expect(words.sentence).toBe(said);
+    expect(words.action).toBeUndefined();
+    const folder = "/System/Applications/TextEdit.app is a folder, not a program, so a person could neither allow nor deny it. Its program is /System/Applications/TextEdit.app/Contents/MacOS/TextEdit: give that path. Nothing was asked.";
+    expect(failureWords(folder)).toMatchObject({ kind: "program-missing", sentence: folder });
+  });
+});

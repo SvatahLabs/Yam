@@ -36,3 +36,21 @@ describe("the grants' lines (W3B-55, L17)", () => {
     expect(line).toBe("g_launch_1  p_1  allow input.pointer gedit  disconnect  (launch)");
   });
 });
+
+/*
+ * A denial or ask kept in a person's policy whose `exe:` names no program
+ * (W5-78): it is kept, and the list says, under its line, that it stops
+ * nothing and how to change it, in the broker's words.
+ */
+describe("a denial that names no program, in the grants' lines (W5-78)", () => {
+  it("says, under the denial's line, that it stops nothing, and how to change or revoke it", () => {
+    const denial = { ...grant("deny"), id: "g_dead", principal: "agent:*", scope: ["exe:/applications/textedit.app/contents/macos/textedit"], lifetime: { kind: "always" }, origin: "policy" };
+    const sentence = "This denial names no program, so it stops nothing: there is no program at /applications/textedit.app/contents/macos/textedit. There is one at /System/Applications/TextEdit.app/Contents/MacOS/TextEdit.";
+    const line = accessSentence("grants", 200, { grants: [denial, grant("allow")], stopsNothing: [{ grant: "g_dead", permission: "input.pointer", effect: "deny", entry: denial.scope[0], sentence }] });
+    expect(line.split("\n")).toEqual([
+      "g_dead  agent:*  deny input.pointer exe:/applications/textedit.app/contents/macos/textedit  always  (policy)",
+      `  ${sentence} Change its path in the policy file, or revoke it: yam access revoke g_dead.`,
+      "g_launch_1  p_1  allow input.pointer gedit  disconnect  (launch)",
+    ]);
+  });
+});

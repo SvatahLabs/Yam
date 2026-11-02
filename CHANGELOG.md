@@ -102,6 +102,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   everything else could use that program. Yam now compares full paths on
   Windows without case, and with `\\?\` or `/` too. Linux's are still
   compared exactly, as its file systems tell case apart (W5-120).
+- **A denial of a program that is not there is refused, not kept.** On a
+  Mac, Finder shows TextEdit in Applications, but on macOS 26 it is in
+  /System/Applications. A denial of
+  `exe:/applications/textedit.app/contents/macos/textedit` named no file:
+  it was kept, said nothing, and a click on TextEdit went through. Now an
+  `exe:` that names no program, or names a folder, is refused when it is
+  given, in an agent's request and in a denial for good, and the refusal
+  names where the program is when one of that name is found
+  (`/System/Applications/TextEdit.app/Contents/MacOS/TextEdit`). One already
+  in your policy is kept, and `yam access grants` and `yam surface doctor`
+  say it names no program, so it stops nothing (W5-78).
 - **A program denied by its full path stays denied however the path is
   written.** On a Mac, whose disks ignore case by default, a denial of
   `exe:/applications/notes.app/contents/macos/notes` did not hold for Notes,
