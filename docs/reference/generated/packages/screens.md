@@ -231,7 +231,9 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `ToolsResponse` | interface | `export interface ToolsResponse` | `GET /tools` — `{ tools: { tools, refused }, invocations }`. |
 | `TREE_MAX_NODES` | variable | `TREE_MAX_NODES = 200` | How many nodes the inspector's tree asks for. |
 | `treeLines` | function | `export function treeLines(` | A snapshot's flat nodes → the indented lines the tree pane draws. |
+| `UNNAMED_HOLDER` | variable | `UNNAMED_HOLDER = "a program macOS did not name: Yam cannot tell whether it is Yam"` | Whom a permission is given to, where macOS named no program (W5-76): the doctor says Yam cannot tell whether it is Yam, and so does every view. |
 | `unpairedMark` | function | `export function unpairedMark(name: string, pairedNames: readonly string[]): string` | The mark beside an unpaired asker's name, for a view that has the names of the agents the person paired (W2U-32): `NOT_PAIRED_NAME` when its name is, or reads as, one of theirs, `NOT_PAIRED` otherwise. |
+| `untilWords` | function | `export function untilWords(at: string \| undefined, now: number): string \| undefined` | How long a permission for a while still lasts: "for 2 hours more", "for a moment more", or "ended 4 minutes ago" once it has. |
 | `visibleScope` | function | `export function visibleScope(scope: string): string` | A scope with every character a person could not see drawn as its mark: for a view that draws text, a terminal's (W2U-35). |
 | `whileStopped` | function | `export function whileStopped(` | What an answer does while its agent is stopped, in words (design §8; W1B-06; W2U-12): nothing yet. |
 | `whyOf` | function | `export function whyOf(permission: string): string` | Why a permission matters, in the second person. |

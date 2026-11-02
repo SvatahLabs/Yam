@@ -358,6 +358,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `windowsOwns` | function | `export function windowsOwns(rows: readonly NetstatRow[], pid: number, clientPort: number, serverPort: number): boolean \| undefined` | Whether `pid` owns the client end of `clientPort → serverPort`, over netstat's rows. |
 | `windowsProcessTable` | variable | `windowsProcessTable: ProcessTable ` | Windows (W1A-04, the owner's decision of 2026-10-05: build the verification now rather than leave Windows without a person). |
 | `WindowsRaw` | interface | `export interface WindowsRaw` | One process from `Win32_Process`, as the CIM query below writes it. |
+| `WITHDRAWN_BY_STOP` | variable | `WITHDRAWN_BY_STOP = "the stop"` | What a stop withdraws a request by, in the views and the audit (W5-75). |
 | `withholdFieldValues` | function | `export function withholdFieldValues<T>(answer: T, describe: unknown): T` | What a call about a secret field may keep of the field's own value (SF-15). |
 | `withholdSecrets` | function | `export function withholdSecrets(` | An action's arguments as they may be kept: in a trajectory, in the promotion store, in a proposal (SF-15). |
 | `writeBrokerDescriptor` | function | `export function writeBrokerDescriptor(` |  |
