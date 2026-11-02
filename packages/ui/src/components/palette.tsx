@@ -169,6 +169,8 @@ export function CommandPalette(props: PaletteProps): React.JSX.Element {
                        * rather than one being a substring of the other.
                        */
                       aria-label={row.label}
+                      // The label is its name; the second line, a greyed row's reason among them (W5-164), is read after it.
+                      {...(row.detail === undefined ? {} : { "aria-description": row.detail })}
                       aria-selected={false}
                       className="sv-palette-row"
                       disabled={!row.available}

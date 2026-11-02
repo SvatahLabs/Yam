@@ -727,15 +727,25 @@ export function Shell(props: ShellProps): React.JSX.Element {
 
   const paletteRows = useMemo<PaletteRow[]>(
     () =>
-      ACTIONS.map((action: Action) => ({
-        id: action.id,
-        label: action.label,
-        group: action.group,
-        area: action.id.split(".")[0]!,
-        ...(acceleratorFor(action.id) === undefined ? {} : { key: acceleratorFor(action.id)! }),
-        ...(action.cli === undefined ? {} : { cli: action.cli }),
-        available: state === undefined ? action.group === "Go to" : action.availableWhen(state),
-      })),
+      ACTIONS.map((action: Action) => {
+        const available = state === undefined ? action.group === "Go to" : action.availableWhen(state);
+        return {
+          id: action.id,
+          label: action.label,
+          group: action.group,
+          area: action.id.split(".")[0]!,
+          ...(acceleratorFor(action.id) === undefined ? {} : { key: acceleratorFor(action.id)! }),
+          ...(action.cli === undefined ? {} : { cli: action.cli }),
+          available,
+          /*
+           * Why it is grey (W5-164; TV-08: listed, greyed, with why): the
+           * action's own reason, "Nothing is stopped.", as the cockpit's
+           * palette gives it since W5-162; where it gives none, that it is not
+           * this screen's. The rows were greyed and said nothing.
+           */
+          ...(available ? {} : { detail: (state === undefined ? undefined : action.unavailable?.(state)) ?? "Not available on this screen." }),
+        };
+      }),
     [state],
   );
 

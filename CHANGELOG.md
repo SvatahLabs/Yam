@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The app's command palette says why a command is greyed out.** It
+  greyed the commands that cannot run and said nothing. Each greyed row now
+  gives the command's own reason, such as "Nothing is stopped." under "Let
+  agents act again", or "Not available on this screen.", as the cockpit's
+  palette does, and a screen reader reads it after the row's name (W5-164).
 - **The app's Heal heals the run the screen shows.** On Flows and Runs, H,
   and on Run opened from the palette, the Heal button, answered "No run is
   selected." though the screen showed a run and offered Heal for it. They
