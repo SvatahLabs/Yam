@@ -216,16 +216,16 @@ const isThe = (one: { readonly id: string; readonly broker?: string }, named: { 
 
 /**
  * A key whose action would change nothing in the state the screen is in
- * (W5-158), which the footer does not offer: Access said "R let agents act
- * again" with nothing stopped, and "r take back the permission" and "C confirm
- * the agent's configuration" with no permission to take back or confirm. Each
- * ran, and changed nothing. The key still works from the help and the palette.
+ * (W5-158), which the footer does not offer: Access said "r take back the
+ * permission" and "C confirm the agent's configuration" with no permission to
+ * take back or confirm. Each ran, and changed nothing. The key still works
+ * from the help and the palette. R is the registry's now (W5-162): "Let agents
+ * act again" is not available with nothing stopped.
  */
 function idleOn(screen: ScreenId, action: string, state: unknown): boolean {
   if (screen !== "access") return false;
   const access = state as Partial<AccessState>;
   const grants = access.grants ?? [];
-  if (action === "access.resume") return access.stop?.global !== true && (access.stop?.agents ?? []).length === 0;
   // What an agent's configuration allows is changed there, not taken back (PA-06; W2U-74).
   if (action === "access.revoke") return !grants.some((one) => one.takeBack === undefined);
   // Only what waits for its configuration to be confirmed (D10; CA-K05).

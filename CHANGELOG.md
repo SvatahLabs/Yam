@@ -729,6 +729,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   Runs, Heal and Run said "No run is selected." over the run drawn as chosen,
   and on Flows "h heal the last run" said the same: it now heals that run.
   Each key is still listed under `?` (W5-161).
+- "Let agents act again" is offered only while an agent is stopped. With
+  nothing stopped, the palette, in the app and in the cockpit, and the app's
+  Access toolbar offered it, and it changed nothing. The palette now lists it
+  greyed, saying "Nothing is stopped."; every greyed command there gives its
+  own reason where it has one (W5-162).
 - On the cockpit's Access, the stopped chip says "R resumes": it said "R on
   Access resumes" to a person already there. Elsewhere it still names Access
   (W5-159).

@@ -1482,6 +1482,19 @@ const takeBackable = (state: ScreenStateBase): string | undefined => {
   return `Yam cannot take back what ${chosen.name}'s configuration allows: ${chosen.takeBack.charAt(0).toLowerCase()}${chosen.takeBack.slice(1)}.`;
 };
 
+/**
+ * Letting agents act again: raising, and only while an agent is stopped
+ * (W5-162). Gated by `raising` alone, the palette and the app's Access toolbar
+ * offered "Let agents act again" with nothing stopped, and it changed nothing.
+ */
+const resumable = (state: ScreenStateBase): string | undefined => {
+  const raised = raising(state);
+  if (raised !== undefined) return raised;
+  const stop = (state as { stop?: { global?: unknown; agents?: unknown } }).stop;
+  const one = Array.isArray(stop?.agents) && stop.agents.length > 0;
+  return stop?.global !== true && !one ? "Nothing is stopped." : undefined;
+};
+
 /** Moving the broker under the app: only when a program other than Yam holds its permissions. */
 const adoptable = (state: ScreenStateBase): string | undefined => {
   const raised = raising(state);
@@ -1805,7 +1818,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
         return await accessCall(() => service.postAccessResume(agent === undefined ? {} : { agent }), "Agents may act again.");
       },
     },
-    raising,
+    resumable,
   ),
   accessAction(
     {
