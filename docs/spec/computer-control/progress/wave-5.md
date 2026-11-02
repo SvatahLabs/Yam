@@ -366,6 +366,67 @@ Also seen in the cockpit's Access and not filed:
 - "r take back the permission" shows with 0 permissions.
 - The stopped chip says "R on Access resumes" while Access is already open.
 
+## p1 — X11 in Docker (partial)
+
+**p1, 2026-11-01, in colima's own `yam` profile (8 CPUs, 8 GiB): the cases at `e8eac906`, the legs at `08b62efb`.** The images are yam-w5p1-x11 (wave 4's X11 image plus libxtst6), yam-w5p1-gnome (the same plus gedit and GNOME Terminal) and yam-verify-linux-full. The rig is wave 4's cx11a rig plus p1's cases. Evidence is in the wave's report folder, p1/ (REPORT.md, out/, legs/, rig/). The VM's load stayed between 0.1 and 1.1 during the timed cases; the host's was 6 to 13.
+
+- **W4-18, ×10 with no window manager and ×10 under openbox: 20 of 20.** SIGUSR2 came while a 50-event batch was injecting.
+  - The last XTEST event came 2 to 122 ms before the signal, and none came after it.
+  - The batch exited ACCESS_STOPPED: 5 to 7 events done, 1 refused, 42 to 44 not run.
+  - Nothing was left down, and the next call was refused ACCESS_STOPPED.
+- **W4-77, through MCP:** the MCP server was SIGKILLed with the left button held, once at once and once 6 s after its last call, with and without openbox. Each time the button was up 20 to 25 ms after the kill (xinput query-state), and the server's ButtonRelease came 5 to 6 ms after the kill.
+- **W4-76:**
+  - Resizing a window of fixed size answered CHECK_FAILED, outcome NOT_TAKEN, with the bounds read back.
+  - Maximize with no window manager answered UNSUPPORTED_OPERATION, NO_WINDOW_MANAGER. Under openbox it answered NOT_TAKEN.
+  - clipboard-window.test.ts: 17 passed and 4 skipped with no window manager; 16 passed and 5 skipped under openbox.
+  - The live case's `yam surface window <session> resize` is out of date. The command is `yam surface window --session S --frame F --action resize --at x,y --size WxH`.
+- **W4-51:**
+  - physical.test.ts passed 6 of 6, both with no window manager and under openbox.
+  - With the helper's own-client check removed (`on_intercept`), 3 of 6 failed, both W4-51 cases among them. The tree was then restored.
+  - The case without libxtst6 was not run.
+- **W4-35, under xcompmgr:**
+  - conformance-x11.test.ts passed 62 of 62 with no window manager, click-through included.
+  - Under openbox it passed 61 of 62. embedded-mask failed once, then passed 3 of 3 reruns (W5-61).
+- **W4-71, over AT-SPI:** Chromium, with no window manager and under openbox.
+  - A point at the centre of "Send report" answered both the element (static "Send report") and the actionable (push button "Send report").
+  - A point at its edge answered the push button as both element and actionable.
+  - A point on the heading answered the heading "Monthly figures" and no actionable.
+- **W4-69 and W4-114's live half:** the packaged Yam Test ran with xcompmgr and two RandR monitors on one output, in two layouts: 3840×1080 side by side, and 3840×2160 with one up-left.
+  - The driver frames each monitor and sends input to each.
+  - Electron sees one display, the whole screen, so the mark covers both monitors whichever one is driven (W5-60).
+  - The mark's input shape is one pixel at (−1,−1), on no monitor.
+  - The agent's frames hold none of the mark's orange.
+  - With no RandR primary flag, the up-left monitor is "primary" and loses its own name (W5-62).
+- **W5-10, with gedit and GNOME Terminal under openbox.** The grants: `input.pointer` on both, and `input.keyboard` on gedit only.
+  - (b) A click and a scroll in the terminal ran, pointer only, and nothing was typed.
+  - (a) The drag of gedit's selection onto the terminal was refused PERMISSION_REQUIRED in 10 ms. It made a request for input.keyboard on GNOME Terminal, risk high, with the preview "drop onto GNOME Terminal, which types what is dropped there, so it needs the keyboard". Nothing was typed, and nothing was left down.
+  - (c) A down on gedit, a move onto the terminal, then an up: the up was refused the same way.
+  - (d) With the keyboard granted on the terminal, the drop typed "second line" there.
+  - (e) The batch [a click on the terminal, then a drag from gedit to a point gedit covered] was refused at plan time. The refusal was PERMISSION_REQUIRED for input.keyboard, at the click, and the drag did not run.
+    - This is the design (display-drop.test.ts, "asks for it on every terminal a batch that drops points into"). The case expected "refused at injection".
+  - (e2) Here the terminal was raised from outside the batch, during the batch's wait (XRaiseWindow, no window manager).
+    - The drag was refused at injection: STALE_REFERENCE, "Something else is at that point than in the screenshot". Nothing was sent.
+    - Under openbox, the drag's own press raised gedit again, so the drop went to gedit.
+    - The pointer guard's own refusal is for a point with no frame, and on X11 neither the CLI nor MCP sends one.
+- **W5-111, under openbox:** 111-1 (a drag inside the terminal) and 111-2 (a down, two moves and an up inside it) were each refused PERMISSION_REQUIRED for input.keyboard at the drop. Nothing was typed, and nothing was left down.
+- **Not shown here: W4-43's cockpit, and W5-10 (d)'s inert keys and terminalTypists.** Under a pty in the container, `yam access watch` says "This terminal cannot answer requests: the broker does not take it for you". A person's terminal is not proven there, so these go to p3.
+- **The legs at `08b62efb`, each from a clean clone:**
+  - The X11 suite (yam-w5p1-x11): install, browsers and build all exited 0. The display-conformance-x11 job's steps: with no window manager, 60 passed, 0 failed, 2 skipped; under openbox, 61 passed, 0 failed, 1 skipped; scenarios, 45 of 45. click-through passed in both. run-suite: with no window manager, vitest 234 passed and 8 skipped of 242, plus 11 of 11, and the report 60 passed, 0 failed; under openbox, 233 passed and 9 skipped of 242, plus 11 of 11, and the report 61 passed, 0 failed. The VM's load stayed between 0.4 and 1.7.
+  - The Linux leg, `linux-run.sh`, ran in yam-w5p1-x11 and in yam-verify-linux-full. Install, browsers, build and typecheck exited 0, and the tree stayed clean.
+    - test exited 1 in both images. With every package's tests at once, the VM's load average reached 60 on its 8 CPUs.
+    - 15 tests (X11 image) and 16 (full image) timed out or did not settle, all in three packages:
+      - mcp: registry, asking, ends-with, stop;
+      - apps/desktop: failures and window-scroll, and in the full image four more files;
+      - repo-checks: three tui-pty tests, where `yam ui` still said "starting the surface broker".
+    - Nothing was killed for memory (dmesg). The other 35 packages passed in both: 5,780 passed, 260 skipped and 1 todo, plus 288 Playwright tests (W5-63).
+  - Those three packages were rerun one at a time from a clean clone (wave 4's `linux-rerun.sh`), with 7.1 to 7.3 GiB free before each. All exited 0 in both images:
+    - apps/desktop: 515 passed, 1 skipped;
+    - mcp: 167 passed, 11 skipped;
+    - repo-checks: 1,413 passed.
+  - So each image's total is 7,875 passed, 272 skipped and 0 failed in vitest, plus 288 in Playwright.
+
+What a person would see: the mark's banner, "An unnamed program is using this screen. Ctrl+Alt+Shift+Esc stops it.", is centred on the whole screen. On two monitors side by side it straddles the seam (p1/out/mark/root-side-openbox.png).
+
 ## Findings
 
 | Id | Sev | Where | Finding | Found by | State |
@@ -391,6 +452,10 @@ Also seen in the cockpit's Access and not filed:
 | W5-130 | med | design §12.1 / W4-77 (keep-alive), §8 (a stop ends the broker) | `broker.close()` waited `KEEP_ALIVE_MS` (15 s) after answering a call that was running when it closed: `server.close()` closes only the connections idle at that moment. A broker stopped, idle or adopted kept its port and descriptor that long; the gate's process-connect.test.ts timed out in afterAll at 10 s. Entered with W4-77 `f2279b7c` (forced: 13,210 ms against 3,209 ms at its parent) | the gate at `682fe727` (the coordinator); c8 (cause) | fixed c8 `5a9c849c` (1 test failing first); 200 of 200 after |
 | W5-131 | low | SF-22 (`quit` and close end the program), the process adapter | `pty.stop()` sent `expect` SIGTERM, which it loses when it comes in its first 8 to 15 ms (and every SIGTERM after), so a close or `quit` straight after a connect took 5 s, to the SIGKILL; process-connect.test.ts timed out at 5 s in 2 of 100 runs at `3e1d6598`. Older than wave 5 (pty.ts since T22) | c8 (chasing W5-130) | fixed c8 `1bec3a36` (SIGHUP; 2 tests failing first) |
 | W5-140 | low | design §11.3 (W4-35, W5-20) | §11.3's last sentence, "Where the input shape cannot be read the window is taken to take input wherever it is drawn, and is never looked through", is still true of the frame's table, but no longer of the point: on macOS, where no input shape can be read, a point under another program's window that ignores the mouse resolves to the window below it where macOS's hit test names that window (W5-20, §11.4, §12.4). §11.3 is not c9's to amend. Proposed: "…and the table never looks through it; on macOS a point there resolves below it only where the platform's hit test names the window below (§12.4, W5-20)." | c9 | fixed by the coordinator in this commit: §11.3 says the table never looks through such a window, and that macOS resolves below it only where its own hit test names the window below |
+| W5-60 | low | W4-69, W4-114 (the mark on the display being driven) | On X11 the mark's displays are Electron's, which come from RandR outputs, while the driver's are RandR 1.5 monitors. When one output holds two monitors (`xrandr --setmonitor`, as with an ultrawide split or a tiled display), Electron sees one display. So the mark covers both monitors whichever one is driven, and its banner straddles the seam. Following the display, and W4-114's corner, cannot be shown in Xvfb | p1 (p1/out/mark) | open: place the mark from the driver's display bounds, which input.starting and input.dispatched already carry, or have the design say the mark's unit on X11 is the output. The live half → p3 (two real outputs) |
+| W5-61 | low | W4-35 (conformance-x11, embedded-mask) | Under openbox with xcompmgr, embedded-mask failed once in four runs: "with both applications in the view, 0 pixels of the window inside are in the frame". It passed 3 of 3 reruns there, and 1 of 1 with no compositor | p1 (p1/out/suite, p1/out/emb) | open: likely a capture racing the compositor's first paint. p3 watches for it under mutter |
+| W5-62 | low | the display's names | With no RandR primary flag (monitors made by `--setmonitor`), the driver calls the up-left monitor "primary", and that monitor's own name is refused: `--display p1upleft` answers UNSUPPORTED_OPERATION "There is no display called p1upleft here." | p1 (p1/out/mark/mark-upleft-*.jsonl) | open: accept a monitor's own name beside "primary" |
+| W5-63 | low | the Linux leg (CA-K08's gate) | `pnpm -r --no-bail test` in an 8-CPU VM failed 15 tests in one image and 16 in the other, all in mcp, apps/desktop and repo-checks. Their timed tests ran out of time with every package's tests running at once (load average 60). Nothing was killed for memory, and each package passed alone in both images. Wave 4 put the same failures down to memory | p1 (p1/legs/linux-*, p1/legs/rerun-*) | open: limit the test step's concurrency (`pnpm -r --workspace-concurrency=…`), or run these three packages after the rest, so the gate does not depend on load |
 | W5-70 | med | W4-77 (a held button is let go) | The macOS helper held a left button for a drag whose drop was refused (`letGoAfterMs` 10000). After the helper and the broker were sent SIGTERM, the button stayed down in the window server: `CGEventSourceButtonState` still read it down at the press point 100 s later, so a person's next move would have been a drag. W4-77 covers the death of the MCP server, not of the helper or the broker | p2 (W5-10's harness ending its leg) | fixed p2 `05fa555d` (the helper reads SIGTERM, SIGINT and SIGHUP from a kqueue and lets go; 3 of 4 tests failing first); live ×5: clear 14 to 62 ms after, the helper gone |
 | W5-71 | low | the input operation's refusals | An event of the wrong shape (a scroll with `dy` instead of `direction` and `amount`) is refused INVALID_ARGUMENT with the batch's sentence, "A batch is one to fifty events…", which names neither the event nor the field | p2 | fixed p2 `c6221378` (`batchShapeWhy` names the event, its type and the field; 3 of 4 tests failing first) |
 | W5-72 | low | CA-U06 (the doctor and Access agree) | In one person's Terminal, against one broker, `yam ui --screen access` says Accessibility and Screen Recording are "allowed, for Yam". `yam surface doctor --adapter display` says FAIL on display/reachable and display/holder: "macOS holds Terminal to the permissions below, not Yam". The doctor's lines also break mid-word ("Ya" / "m refuses") | p2 (shots doctor-allowed, cockpit-pending; again doctor-pending and access-os-pending at `c6221378`) | fixed c10 `6c98731e` (where a broker serves, the doctor's macOS rows are the broker's; its lines wrap between words); live → p2b |
