@@ -1490,6 +1490,12 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                     {/* Held until its configuration is confirmed (D10): what it would allow, beside Confirm — not a refusal, whether or not the configuration can be named just now. */}
                     {row.effect === "allow" || row.confirm !== undefined || (row.origin === "launch" && row.effect === "ask") ? null : <span>not </span>}
                     <Ask ask={row.said} />
+                    {/* A rule whose exe: names no program stops nothing: said under it, with how to change it or take it back (W5-78; W5-160). */}
+                    {row.stopsNothing === undefined ? null : (
+                      <div className="sv-access-warn" id={rowId("access-grants-stops-nothing", row.id)} role="note">
+                        {row.stopsNothing}
+                      </div>
+                    )}
                   </>
                 ),
               },

@@ -173,6 +173,8 @@ export interface ScreenService {
   getAccessAgents(): Promise<unknown>;
   /** `GET /access/os` — the operating system's permissions, measured where the broker runs. */
   getAccessOs(): Promise<unknown>;
+  /** `GET /access/grants` — every grant, and the rules that stop nothing (W5-78; W5-160). Absent from a service that cannot ask. */
+  getAccessGrants?(): Promise<unknown>;
   /** `GET /access/log` */
   getAccessLog(): Promise<unknown>;
   /** `POST /access/requests/{id}/approve` */

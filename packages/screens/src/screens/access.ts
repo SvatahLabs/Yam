@@ -225,6 +225,11 @@ export interface AccessState extends ScreenStateBase {
     readonly createdAt?: string;
     /** When the agent it was given to is not paired, the mark that says so, as beside a request (W2U-33). */
     readonly unpaired?: string;
+    /**
+     * For a denial or ask that stops nothing, its exe: naming no program: the
+     * broker's sentence, and how to change it or take it back (W5-78; W5-160).
+     */
+    readonly stopsNothing?: string;
   }>;
   readonly shares: ReadonlyArray<{
     readonly session: string;
@@ -1058,6 +1063,22 @@ const accessScreen: Screen<AccessState> = {
      */
     const heldGrant = (one: Raw): boolean => one["origin"] === "launch" && one["effect"] === "ask";
     const held = (one: Raw): string | undefined => (heldGrant(one) ? configurationOf(text(one["principal"])) : undefined);
+    /*
+     * A denial or ask whose exe: names no program stops nothing (W5-78): the
+     * broker says which beside GET /access/grants, not in the status. Asked
+     * only when a grant could be one; unanswered, nothing more is said (W5-160).
+     */
+    const deadRules = new Map<string, string>();
+    if (service.getAccessGrants !== undefined && list(status["grants"]).some((one) => one["effect"] === "deny" || one["effect"] === "ask")) {
+      try {
+        const answer = ((await service.getAccessGrants()) ?? {}) as Raw;
+        for (const dead of list(answer["stopsNothing"])) {
+          if (typeof dead["grant"] === "string" && typeof dead["sentence"] === "string") deadRules.set(dead["grant"], `${dead["sentence"]} Change its path in the policy file, or take it back.`);
+        }
+      } catch {
+        // Not answered: the rule is drawn as before.
+      }
+    }
     const grants = list(status["grants"]).map((one) => ({
       id: text(one["id"]),
       agent: label(text(one["principal"])),
@@ -1080,6 +1101,7 @@ const accessScreen: Screen<AccessState> = {
       suspended: stop["global"] === true || stoppedAgents.includes(text(one["principal"])),
       ...(typeof one["createdAt"] === "string" ? { createdAt: one["createdAt"] } : {}),
       ...(markOf(text(one["principal"])) === undefined ? {} : { unpaired: markOf(text(one["principal"]))! }),
+      ...(deadRules.has(text(one["id"])) ? { stopsNothing: deadRules.get(text(one["id"]))! } : {}),
     }));
     // What each hold is on, from the session the broker gives with it — never the key it files the hold under (W2U-75).
     const holds = list(status["holds"]).map((one) => ({

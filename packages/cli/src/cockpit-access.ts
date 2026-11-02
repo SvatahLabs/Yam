@@ -203,6 +203,8 @@ export async function withPersonAccess<S extends Subscribable>(
       ),
     getAccessAgents: () => read("/access/agents"),
     getAccessOs: () => read("/access/os"),
+    /* Every grant, and which rules stop nothing (W5-78), as the person reads them (W5-160). */
+    getAccessGrants: () => read("/access/grants"),
     getAccessLog: () => call("GET", "/access/log"),
     postAccessRequestsByIdApprove: (request: string, body?: unknown) => answerAt(request, "approve", body),
     postAccessRequestsByIdDeny: (request: string, body?: unknown) => answerAt(request, "deny", body),

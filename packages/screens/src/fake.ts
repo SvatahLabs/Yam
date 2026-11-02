@@ -82,6 +82,8 @@ export interface FakeResponses {
     readonly agents?: unknown;
     readonly os?: unknown;
     readonly log?: unknown;
+    /** `GET /access/grants`: asked only when a grant denies or asks, for the rules that stop nothing (W5-160). */
+    readonly grants?: unknown;
     /**
      * `POST /access/requests/:id/approve`, when it is not a plain yes: an
      * `Error` is thrown as it is — a broker's refusal, which is how a client
@@ -179,6 +181,7 @@ export function fakeService(responses: FakeResponses = {}): FakeService {
     getAccess: () => accessAnswer("getAccess", responses.access?.status, "GET /access"),
     getAccessAgents: () => accessAnswer("getAccessAgents", responses.access?.agents, "GET /access/agents"),
     getAccessOs: () => accessAnswer("getAccessOs", responses.access?.os, "GET /access/os"),
+    getAccessGrants: () => accessAnswer("getAccessGrants", responses.access?.grants, "GET /access/grants"),
     getAccessLog: () => accessAnswer("getAccessLog", responses.access?.log, "GET /access/log"),
     async postAccessRequestsByIdApprove(id, body) {
       const given = responses.access?.approve;

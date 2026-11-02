@@ -713,6 +713,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   and not to retry, as one whose request was approved is, instead of
   PERMISSION_REQUIRED and to wait for a person who could no longer answer: the
   stop had withdrawn the request (W5-150).
+- A denial or ask kept whose exe: names no program is said under its rule in
+  the app's Access and in the cockpit, in the broker's words, with how to change
+  it or take it back, as \`yam access grants\` and the doctor say it (W5-160).
 
 - **A terminal closed as it starts is gone at once, not five seconds
   later.** Closing a terminal session, or its `quit`, sent `expect` (which

@@ -2465,3 +2465,31 @@ describe("the cockpit's Access says each thing once, and in words (W5-73)", () =
     });
   }
 });
+
+/*
+ * A denial kept whose exe: names no program stops nothing (W5-78). The broker
+ * says so beside GET /access/grants, and `yam access grants` and the doctor
+ * draw it; the cockpit drew the rule as if it held (W5-160).
+ */
+describe("a rule that stops nothing is said under it (W5-160)", () => {
+  const dead = { id: "g_dead", principal: "p_cursor", permission: "input.pointer", scope: ["exe:/opt/nowhere/notepad"], effect: "deny", lifetime: { kind: "persistent" }, origin: "person", attendance: "unattended", createdAt: new Date().toISOString() };
+  const sentence = "This denial names no program, so it stops nothing: there is no program at /opt/nowhere/notepad.";
+  it("draws the broker's sentence under the rule, with how to change it or take it back", async () => {
+    const status = { ...QUIET, grants: [dead] };
+    const view = await cockpit("access", status, { columns: 120, rows: 40 }, {
+      status,
+      agents: PERSON.agents,
+      os: PERSON.os,
+      grants: { grants: [dead], stopsNothing: [{ grant: "g_dead", permission: "input.pointer", effect: "deny", entry: "exe:/opt/nowhere/notepad", sentence }] },
+    });
+    // Wrapped in the pane, beside the others: read by its lines.
+    const shown = view.frame().replace(/[│┃▌]/g, " ").replace(/\s+/g, " ");
+    expect(shown).toContain("This denial names no");
+    expect(shown).toContain("Change its path in the policy file, or take it back.");
+  });
+  it("draws nothing more for a rule the broker does not name", async () => {
+    const status = { ...QUIET, grants: [dead] };
+    const view = await cockpit("access", status, { columns: 120, rows: 40 }, { status, agents: PERSON.agents, os: PERSON.os, grants: { grants: [dead] } });
+    expect(view.frame()).not.toContain("stops nothing");
+  });
+});
