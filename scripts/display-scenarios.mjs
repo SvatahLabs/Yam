@@ -57,6 +57,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { ownBroker } from "./lib/app-profile.mjs";
+import { requestIn } from "./lib/watch-said.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
@@ -372,7 +373,7 @@ function personWatch() {
 async function askedOf(agent, watch, name, args, key) {
   const mark = watch.said().length;
   const answer = call(agent, name, args);
-  const raised = await Promise.race([answer.then(() => undefined), watch.until((said) => /(ar_[0-9a-z]+)\s/.exec(said.slice(mark))?.[1], 30_000)]);
+  const raised = await Promise.race([answer.then(() => undefined), watch.until((said) => requestIn(said.slice(mark)), 30_000)]);
   if (raised !== undefined && key !== undefined) {
     await new Promise((done) => setTimeout(done, 1_500));
     watch.press(key);
