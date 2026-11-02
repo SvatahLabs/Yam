@@ -118,6 +118,12 @@ export interface EmbeddedWindow {
 /** A monitor (design §13.1): one per X screen; on macOS, one per active display, the main one "primary". */
 export interface Monitor {
   readonly id: string;
+  /**
+   * The first monitor's own name, where the driver calls it "primary" (W5-62): RandR's
+   * primary on X11, or, with no monitor flagged, the one nearest the top left. A display
+   * is named by either.
+   */
+  readonly alias?: string;
   readonly name: string;
   readonly bounds: Box;
   /** Physical pixels per display unit: 1 on X11, 2 on a Retina display in macOS's points. */

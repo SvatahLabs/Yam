@@ -379,7 +379,9 @@ export class DisplaySurface implements AgentSurface {
     const lines = [`display "Primary display" [ref=${next()}]`];
     for (const monitor of monitors) {
       const { x, y, width, height } = monitor.bounds;
-      lines.push(`  monitor "${monitor.name}" ${String(width)}x${String(height)} origin ${String(x)},${String(y)} [ref=${next()}]`);
+      // What a screenshot or a display point names it by (W5-62): its id, and the first one's own name beside "primary".
+      const called = `display=${monitor.id}${monitor.alias === undefined ? "" : ` (or ${monitor.alias})`}`;
+      lines.push(`  monitor "${monitor.name}" ${String(width)}x${String(height)} origin ${String(x)},${String(y)} ${called} [ref=${next()}]`);
     }
     for (const window of [...windows].reverse()) {
       if (!window.visible) continue;

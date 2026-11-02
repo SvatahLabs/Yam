@@ -12,7 +12,7 @@
  * first event that is wrong is refused and every other is `not-run`.
  */
 import type { DisplayPoint as WirePoint, InputEvent, InputModifier, InputOutcome } from "@svatah/yam-schema";
-import { inFrame, onMonitor, toDisplay, toFrame, windowAt, type FrameRecord } from "./frames.js";
+import { inFrame, monitorCalled, onMonitor, toDisplay, toFrame, windowAt, type FrameRecord } from "./frames.js";
 import { MODIFIER_KEYSYMS, UnknownKey, chordNeeds, keysymOf, modifierOf, parseChord, parseKeys } from "./keys.js";
 import type { GuardSet } from "./scope.js";
 import type { InputHit, InputPlan, InputRun, PlannedApplication } from "@svatah/yam-surface";
@@ -148,7 +148,7 @@ const asked = (text: string, held: readonly string[]): string => (held.length ==
 /** The display point a wire point means, and what the frame recorded there. */
 function place(point: WirePoint, ctx: ResolveContext): { at: DisplayPoint; expect?: Expectation } {
   if ("space" in point) {
-    const monitor = point.display === "primary" ? ctx.monitors[0] : ctx.monitors.find((one) => one.id === point.display);
+    const monitor = monitorCalled(ctx.monitors, point.display);
     if (monitor === undefined) throw new Refused({ code: "INVALID_ARGUMENT", message: `There is no display called ${point.display} here. Nothing was sent.` });
     if (!onMonitor(monitor, point)) throw new Refused({ code: "INVALID_ARGUMENT", message: `(${String(point.x)}, ${String(point.y)}) is not on the display. Nothing was sent.` });
     return { at: { x: point.x, y: point.y } };
@@ -161,7 +161,7 @@ function place(point: WirePoint, ctx: ResolveContext): { at: DisplayPoint; expec
     throw new Refused({ code: "INVALID_ARGUMENT", message: `(${String(point.x)}, ${String(point.y)}) is not inside the ${String(record.frame.width)}×${String(record.frame.height)} screenshot. Nothing was sent.` });
   }
   const at = toDisplay(record.frame, point);
-  const monitor = ctx.monitors.find((one) => one.id === record.frame.display) ?? ctx.monitors[0];
+  const monitor = monitorCalled(ctx.monitors, record.frame.display) ?? ctx.monitors[0];
   if (monitor === undefined || !onMonitor(monitor, at)) {
     throw new Refused({ code: "INVALID_ARGUMENT", message: `(${String(point.x)}, ${String(point.y)}) is not on the display any more. Take a new screenshot. Nothing was sent.`, next: { kind: "screenshot" } });
   }

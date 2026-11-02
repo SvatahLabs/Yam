@@ -2824,7 +2824,9 @@ def screen_size():
 
 def monitors_now():
     """The monitors on this screen (design §13.1; CA-D07): RandR 1.5's, the primary first as "primary", the rest by
-    their names; one, the whole screen, where RandR lists fewer than two. An X root's origin is never negative."""
+    their names; one, the whole screen, where RandR lists fewer than two. An X root's origin is never negative.
+    The first keeps its own name as "alias" beside "primary" (W5-62): with no primary flag it is the one nearest
+    the top left, and xrandr lists it under its name."""
     w, h = screen_size()
     depth = x11.XDefaultDepth(dpy, 0)
     whole = [{"id": "primary", "name": "Screen 0", "bounds": {"x": 0, "y": 0, "width": w, "height": h}, "scaleFactor": 1, "depth": depth}]
@@ -2852,12 +2854,23 @@ def monitors_now():
     rows.sort(key=lambda one: one[:3])
     out, taken = [], set(["primary"])
     for index, (_, _, _, name, bounds) in enumerate(rows):
-        ident = "primary" if index == 0 else re.sub(r"[^a-z0-9._-]+", "-", name.lower()).strip("-") or "monitor-%d" % index
+        own = re.sub(r"[^a-z0-9._-]+", "-", name.lower()).strip("-")
+        ident = "primary" if index == 0 else own or "monitor-%d" % index
         while index > 0 and ident in taken:
             ident += "-%d" % index
         taken.add(ident)
-        out.append({"id": ident, "name": name, "bounds": bounds, "scaleFactor": 1, "depth": depth})
+        row = {"id": ident, "name": name, "bounds": bounds, "scaleFactor": 1, "depth": depth}
+        if index == 0 and own and own != "primary":
+            row["alias"] = own
+            taken.add(own)
+        out.append(row)
     return out
+
+def monitor_called(listed, wanted):
+    """The monitor a display name names: "primary" the first, else an id, or the first one's own name (W5-62)."""
+    if wanted == "primary":
+        return listed[0] if listed else None
+    return next((one for one in listed if wanted in (one["id"], one.get("alias"))), None)
 
 def on_screen(p):
     w, h = screen_size()
@@ -3382,7 +3395,7 @@ def capture(request):
     # One monitor's rectangle, its top-left at the monitor's origin (CA-D07); the whole screen where it names none.
     wanted = request.get("monitor")
     listed = monitors_now()
-    monitor = next((one for one in listed if one["id"] == wanted), None) if isinstance(wanted, str) else listed[0]
+    monitor = monitor_called(listed, wanted) if isinstance(wanted, str) else listed[0]
     if monitor is None:
         return {"ok": False, "error": "no-monitor", "message": "There is no display called %s here." % wanted}
     if monitor is listed[0] and len(listed) == 1:
