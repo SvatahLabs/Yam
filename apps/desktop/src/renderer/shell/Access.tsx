@@ -32,6 +32,7 @@ import {
   everythingSentence,
   exactly,
   relative,
+  untilWords,
   scopeArguments,
   scopePieces,
   visibleScope,
@@ -100,6 +101,16 @@ const LINK_GONE = "The request the link opened is no longer waiting: it was answ
 
 const riskTone = (risk: AccessRequestRow["risk"]): "fail" | "abort" | "neutral" => (risk === "high" ? "fail" : risk === "medium" ? "abort" : "neutral");
 const riskWords = (risk: AccessRequestRow["risk"]): string => (risk === "high" ? "high risk" : risk === "medium" ? "some risk" : "low risk");
+
+/**
+ * How long a permission for a while lasts — "for 2 hours more" — with the
+ * exact time a hover away (EX-04). It was "until" and When: "until in 2 hours"
+ * (W5-73).
+ */
+function Until(props: { readonly at: string }): React.JSX.Element | null {
+  const words = untilWords(props.at, Date.now());
+  return words === undefined ? null : <span title={exactly(props.at)}>{words}</span>;
+}
 
 /** When, relative to now, with the exact time a hover away (EX-04). */
 function When(props: { readonly at: string | undefined; readonly id?: string }): React.JSX.Element | null {
@@ -719,7 +730,7 @@ function JustAllowed(props: {
                 grant.lifetime
               ) : (
                 <>
-                  until <When at={grant.untilAt} />
+                  <Until at={grant.untilAt} />
                 </>
               )}
               .{stopped === undefined ? null : <span id={rowId("receipt-stopped", grant.id)}> {stopped}</span>}
@@ -1086,7 +1097,7 @@ function ControlsSections(props: { readonly state: AccessState; readonly onActio
         />
       </Section>
 
-      <Section id="access-known-section" title="Known programs" note={`${state.known.filter((one) => one.listed).length} listed`}>
+      <Section id="access-known-section" title="Known programs" note={String(state.known.length)}>
         <p className="sv-access-note" id="access-known-unlisted">
           {state.unlisted}
         </p>
@@ -1416,7 +1427,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                         row.lifetime
                       ) : (
                         <>
-                          until <When at={row.untilAt} />
+                          <Until at={row.untilAt} />
                         </>
                       )}
                       {row.from === "" ? null : <span className="sv-muted"> · {row.from}</span>}

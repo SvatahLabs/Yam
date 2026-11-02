@@ -608,6 +608,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Access says each thing once, and how long in words.** In the cockpit,
+  Access's status line said "1 agent connected" twice: the chip and the
+  screen's own counts beside it. A permission for a while lasted "until in 2
+  hours", and "Known programs · 0 listed" sat over the agents it listed.
+  Now the counts leave out what the chip says, a permission lasts "for 2
+  hours more", and the known programs are counted as drawn, in the cockpit
+  and in the app (W5-73).
+
 - **A terminal closed as it starts is gone at once, not five seconds
   later.** Closing a terminal session, or its `quit`, sent `expect` (which
   runs the terminal) SIGTERM and waited five seconds before killing it.

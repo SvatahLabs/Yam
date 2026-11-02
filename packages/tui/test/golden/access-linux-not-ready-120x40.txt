@@ -1,4 +1,4 @@
- yam Access  yam-fixtures                                                  ● 2 agents connected · ^x stop  live  120×40
+ yam Access  yam-fixtures        ● 2 agents connected · ^x stop  0 requests waiting · 3 permissions given  live  120×40
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 2 connected      │┃ 2 What agents may do · 3                   ┃│ 3 You                                   │
@@ -8,7 +8,7 @@
 │                             │┃                its configuration           ┃│ Accessibility not known                 │
 │                             │┃ cursor         open                        ┃│               Yam could not reach this  │
 │                             │┃                https://docs.example.com    ┃│               desktop's accessibility   │
-│                             │┃                until in 1 hour             ┃│               features. Run Yam inside  │
+│                             │┃                for 1 hour more             ┃│               features. Run Yam inside  │
 │                             │┃               not paired — this is the     ┃│               your desktop session,     │
 │                             │┃               name it gives itself         ┃│               and if it already is,     │
 │                             │┃ SESSIONS YOU SHARED                        ┃│               yam surface doctor says   │

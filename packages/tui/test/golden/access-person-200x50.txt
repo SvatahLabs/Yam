@@ -6,7 +6,7 @@
 │ cursor            connected    │┃ WHAT AGENTS MAY DO · 3                                                                                               ┃│ wants to      start bash -c npm run build  │
 │                                │┃ Claude Code    use the app TextEdit                                                             until it disconnects ┃│ why           high risk: A program runs    │
 │                                │┃ Claude Code    start git                                                                        its configuration    ┃│               as you. A program that runs  │
-│                                │┃ cursor         open https://docs.example.com                                                    until in 1 hour      ┃│               other programs runs          │
+│                                │┃ cursor         open https://docs.example.com                                                    for 1 hour more      ┃│               other programs runs          │
 │                                │┃               not paired — this is the name it gives itself                                                          ┃│               anything.                    │
 │                                │┃ SESSIONS YOU SHARED                                                                                                  ┃│ in its words  "run the build to check it"  │
 │                                │┃ a session     shared with cursor                                                                                     ┃│ goes away     in 10 minutes                │
