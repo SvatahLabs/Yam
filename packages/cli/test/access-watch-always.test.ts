@@ -162,10 +162,40 @@ async function ask(address: BrokerAddress): Promise<string> {
   return id!;
 }
 
-/** The keys the watch offered with this request: the line after it was shown, the last time it was. */
+/**
+ * What the watch showed for this request the last time it did, as lines: from
+ * the first of its sentence, which leads with who asks and ends with "id
+ * <id>)" (W5-155), to the end of what it wrote. A terminal's width can break
+ * the sentence between words (W5-154): its continued lines are indented.
+ */
+function shownFrom(output: string, id: string): string[] {
+  const lines = output.split(/\r?\n/);
+  let end = lines.length - 1;
+  while (end >= 0 && !lines[end]!.includes(`id ${id})`)) end -= 1;
+  if (end < 0) return [];
+  let start = end;
+  while (start > 0 && /^ {4}\S/.test(lines[start]!)) start -= 1;
+  return lines.slice(start);
+}
+
+/** Lines as a person reads them: their breaks and indents as one space. */
+const asRead = (lines: readonly string[]): string => lines.join(" ").replace(/\s+/g, " ").trim();
+
+/** The request's sentence, as one line: who asks, what, its risk and its id. */
+function sentenceOf(output: string, id: string): string {
+  const lines = shownFrom(output, id);
+  const end = lines.findIndex((line) => line.includes(`id ${id})`));
+  return asRead(lines.slice(0, end + 1));
+}
+
+/** The keys the watch offered with this request, the last time it was shown, as one line, however the terminal's width broke them. */
 function offeredWith(output: string, id: string): string {
-  const shown = output.lastIndexOf(`${id}  `);
-  return output.slice(shown).split("\n").find((line) => line.includes("[t] allow until it disconnects")) ?? "";
+  const lines = shownFrom(output, id);
+  const first = lines.findIndex((line) => line.includes("[t] allow until it disconnects"));
+  if (first < 0) return "";
+  let last = first;
+  while (last + 1 < lines.length && /^ {2}\[/.test(lines[last + 1]!)) last += 1;
+  return lines.slice(first, last + 1).join("  ");
 }
 
 const always = (): Array<{ principal: string; permission: string }> =>
@@ -187,16 +217,17 @@ describe("yam access watch names who asks (W2-44)", () => {
     await new Promise((done) => setTimeout(done, 50));
     const impostor = await ask(agent("lister"));
     const view = await watching();
-    const line = (id: string): string => view.output().slice(view.output().lastIndexOf(`${id}  `)).split("\n")[0] ?? "";
+    const line = (id: string): string => sentenceOf(view.output(), id);
     await view.seen(paired);
-    expect(line(paired)).toContain("lister (MCP)");
+    // Named first, as every view names it: without its label's "(MCP)", and, beside another of its name, in which folder (W5-155, W5-156).
+    expect(line(paired)).toMatch(/^lister( in \S+)? wants to: /);
     expect(line(paired)).not.toContain("not paired");
     // No to the first, and the second is on screen: the same name, and the mark.
     await new Promise((done) => setTimeout(done, 1_000));
     const before = view.output().length;
     view.press("n");
     await view.seen(impostor, before);
-    expect(line(impostor)).toContain("lister (MCP)");
+    expect(line(impostor)).toMatch(/^lister( in \S+)? \(/);
     // It uses the paired agent's very name, and the mark says so (W2U-32).
     expect(line(impostor)).toContain("not paired — it uses the name of an agent you paired");
     asPerson("deny", impostor);
@@ -213,7 +244,7 @@ describe("yam access watch names who asks (W2-44)", () => {
     try {
       const [lookalike = "", other = ""] = served.ids;
       const view = await watching();
-      const line = (id: string): string => view.output().slice(view.output().lastIndexOf(`${id}  `)).split("\n")[0] ?? "";
+      const line = (id: string): string => sentenceOf(view.output(), id);
       await view.seen(lookalike);
       expect(line(lookalike)).toContain("not paired — it uses the name of an agent you paired");
       await new Promise((done) => setTimeout(done, 1_000));
@@ -284,7 +315,7 @@ describe("yam access watch and hidden characters (W2U-35)", () => {
     expect(id, JSON.stringify(asked.body)).toMatch(/^ar_/);
     const view = await watching();
     await view.seen(id!);
-    const shown = view.output().slice(view.output().lastIndexOf(`${id!}  `));
+    const shown = asRead(shownFrom(view.output(), id!));
     expect(shown).toContain("start git ⟨U+202E⟩hs- o/nib/ ⟨U+202C⟩status");
     expect(shown).not.toContain(rlo);
     expect(shown).toContain("What it asks for has characters in it you could not see, that would change the order of what you read, or that look like Yam's own marks.");

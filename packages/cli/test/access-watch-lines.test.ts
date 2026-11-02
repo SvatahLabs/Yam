@@ -1,0 +1,106 @@
+/**
+ * The watch's request, as a terminal shows it (W5-154..157; EX-04, CA-X04).
+ *
+ * p2's macOS guest shot `yam access watch` with a request waiting
+ * (watch-pending, 172×44):
+ *
+ *   ar_f3c979f3a0044c9830ca6dd1  p2-agent-screens (MCP) · ~ (not paired — this is the name it gives itself) wants: see the windows of Terminal; move and click your pointer in T
+ *   erminal; type and press keys in Terminal  (risk high)
+ *       it would: Terminal runs commands as you: allowing it allows everything you can do.
+ *                 click in Terminal
+ *
+ * The line broke mid-word at the terminal's edge (W5-154); a raw id led it,
+ * before who asks and what (W5-155); "· ~", the agent's folder, followed its
+ * name unexplained (W5-156); and "click in Terminal", what the batch would do,
+ * sat unlabelled under a risk drawn as the first thing it would do (W5-157).
+ */
+import { describe, expect, it } from "vitest";
+import { answerKeys, fitKeys, watchLines } from "../src/commands/access.js";
+
+const LABEL = "p2-agent-screens (MCP) · ~";
+const REQUEST = {
+  id: "ar_f3c979f3a0044c9830ca6dd1",
+  principal: "p_screens",
+  asks: [
+    { permission: "screen.view", scope: ["Terminal"] },
+    { permission: "input.pointer", scope: ["Terminal"] },
+    { permission: "input.keyboard", scope: ["Terminal"] },
+  ],
+  preview: ["Terminal runs commands as you: allowing it allows everything you can do.", "click in Terminal"],
+  risk: "high",
+  reason: { text: "check the terminal" },
+};
+const ASKER = { who: LABEL, paired: false, mark: "not paired — this is the name it gives itself", others: [LABEL] };
+
+/** The request's sentence, the lines before what it would do, as one line, its spaces as a person reads them. */
+const sentence = (lines: readonly string[]): string =>
+  lines
+    .slice(0, lines.findIndex((line) => line.trimStart().startsWith("it would:")))
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+describe("the watch's request line (W5-154..157)", () => {
+  it("wraps between words at the terminal's width, never inside one (W5-154)", () => {
+    for (const columns of [172, 120, 80]) {
+      const lines = watchLines(REQUEST, ASKER, { columns });
+      for (const line of lines) expect(line.length, `${String(columns)}: ${line}`).toBeLessThanOrEqual(columns);
+      // Every word the request says is drawn whole on one line.
+      const words = lines.flatMap((line) => line.trim().split(/\s+/));
+      for (const word of ["Terminal;", "Terminal", "everything", "ar_f3c979f3a0044c9830ca6dd1)", "p2-agent-screens"]) expect(words, `${String(columns)}: ${lines.join("\n")}`).toContain(word);
+      expect(lines.join("\n")).not.toMatch(/ T\n|\nerminal/);
+    }
+  });
+
+  it("leads with who asks and what, and keeps the id at the end of the request's sentence (W5-155)", () => {
+    const lines = watchLines(REQUEST, ASKER, { columns: 172 });
+    expect(lines[0]).toMatch(/^p2-agent-screens \(not paired — this is the name it gives itself\) wants to: see the windows of Terminal; /);
+    const head = sentence(lines);
+    expect(head).toMatch(/type and press keys in Terminal \(risk high, id ar_f3c979f3a0044c9830ca6dd1\)$/);
+    expect(lines[0]).not.toMatch(/^ar_/);
+  });
+
+  it("says no unexplained folder: the name alone, and where two agents share it, in which folder (W5-156)", () => {
+    const alone = watchLines(REQUEST, ASKER, { columns: 172 }).join("\n");
+    expect(alone).not.toMatch(/·\s*~|\(MCP\)/);
+    const twins = watchLines(REQUEST, { ...ASKER, others: [LABEL, "p2-agent-screens (MCP) · ~/proj"] }, { columns: 172 }).join("\n");
+    expect(twins).toMatch(/^p2-agent-screens in your home folder \(not paired/);
+  });
+
+  it("labels what the batch would do, each line as one, and says the application's risk apart (W5-157)", () => {
+    const lines = watchLines({ ...REQUEST, preview: [...REQUEST.preview, "type “ls”"] }, ASKER, { columns: 172 });
+    const at = lines.findIndex((line) => /^\s+it would: · click in Terminal$/.test(line));
+    expect(at, lines.join("\n")).toBeGreaterThan(0);
+    expect(lines[at + 1]).toMatch(/^\s+· type “ls”$/);
+    expect(lines[at + 1]!.indexOf("·")).toBe(lines[at]!.indexOf("·"));
+    // The risk is Yam's warning, said once on its own line, never as a thing the batch would do (W3B-54).
+    const risk = lines.filter((line) => line.includes("runs commands as you"));
+    expect(risk).toHaveLength(1);
+    expect(risk[0]).not.toMatch(/it would|·/);
+  });
+
+  it("says how many wait in the request's sentence, before what it would do, wrapped with it", () => {
+    const lines = watchLines(REQUEST, ASKER, { columns: 80, waiting: 3 });
+    expect(sentence(lines)).toMatch(/\(risk high, id ar_f3c979f3a0044c9830ca6dd1\) \(1 of 3 waiting\)$/);
+    // Said as one: never "(1 of" on one line and "3 waiting)" on the next.
+    expect(lines.some((line) => line.replace(/\u00a0/g, " ").includes("(1 of 3 waiting)"))).toBe(true);
+    // A line broken in a run of spaces ends at its last word, and the next starts at its first.
+    for (const line of lines) expect(line).toBe(line.trimEnd());
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(80);
+  });
+
+  it("keeps each line whole where no width is known, as a pipe or a file gets it", () => {
+    const lines = watchLines(REQUEST, ASKER, {});
+    expect(lines[0]).toMatch(/wants to: .*type and press keys in Terminal\s+\(risk high, id ar_f3c979f3a0044c9830ca6dd1\)$/);
+  });
+
+  it("breaks the keys line between keys, never between a key and its word", () => {
+    const keys = answerKeys({ batch: "sha256:5f1c" }, true);
+    for (const columns of [172, 80, 40]) {
+      const lines = fitKeys(keys, columns);
+      for (const line of lines) expect(line).toMatch(/^ {2}\[[^\]]+\] \S/);
+      expect(lines.map((line) => line.trim()).join("  ")).toBe(keys.trim());
+      if (columns >= 80) for (const line of lines) expect(line.length).toBeLessThanOrEqual(columns);
+    }
+  });
+});

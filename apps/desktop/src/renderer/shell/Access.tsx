@@ -377,7 +377,7 @@ function Decisions(props: {
   const inView = props.inView === true ? { data: { "in-view": "true" } } : {};
   return (
     <>
-      <div className="sv-request-acts sv-access-decide">
+      <div className="sv-request-acts sv-access-decide" id={`${props.prefix}-answers`}>
         <Button
           id={`${props.prefix}-allow-disconnect`}
           label="Allow until it disconnects"
@@ -415,6 +415,42 @@ function Decisions(props: {
         </p>
       )}
     </>
+  );
+}
+
+/**
+ * A request's answers in its row of Waiting for you (W5-151): p2's guest drew
+ * the row with who asks, what it wants and its risk, and nothing to press —
+ * the answers were in the inspector, below its fold in a small window. Deny
+ * lowers, so it acts from here, after the guard every answer keeps (W2U-43).
+ * Allow does not: what a person allows is what they read (design §7.1;
+ * W3A-20), and a row draws less than the request. "Read and allow" opens the
+ * request in the inspector, at its answers, where every Allow waits for it to
+ * be read.
+ */
+function RowAnswers(props: {
+  readonly request: AccessRequestRow;
+  readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
+  readonly onRead: (request: AccessRequestRow) => void;
+}): React.JSX.Element {
+  const { request } = props;
+  const guarded = useArrivalGuard(requestKey(request));
+  // Two copies of Yam can give one id (W3A-53): each row's buttons are told apart by the copy too.
+  const which = request.broker === undefined ? request.id : `${request.id} ${request.broker}`;
+  return (
+    <span className="sv-request-acts sv-access-row-answers">
+      <Button id={rowId("access-requests-read", which)} label="Read and allow" title="Open this request beside the list, at its answers: Allow waits until you have read all of it" onPress={() => props.onRead(request)} />
+      <Button
+        id={rowId("access-requests-deny", which)}
+        label="Deny"
+        variant="danger"
+        title="Deny this request once"
+        onPress={() => {
+          if (guarded()) return;
+          props.onAction("access.deny", { request: request.id, ...(request.broker === undefined ? {} : { broker: request.broker }), for: "once" });
+        }}
+      />
+    </span>
   );
 }
 
@@ -902,6 +938,12 @@ function useFitted(chip: ReturnType<typeof chipOf>, chipRef: React.RefObject<HTM
  * is: the words give way to it, shortened to the room, the whole of them a
  * hover away and in what a screen reader hears (W3A-47).
  */
+/** What the chip's Stop says on hover: what it does, and the chord that does it from anywhere, in words (W5-152). */
+function stopTitle(state: AccessState | undefined): string {
+  const chord = state?.stop.chord;
+  return chord?.registered === true ? `Stop every agent. ${chord.keys} stops them from anywhere.` : "Stop every agent.";
+}
+
 export function AccessChip(props: {
   readonly state: AccessState | undefined;
   readonly onOpen: () => void;
@@ -961,7 +1003,12 @@ export function AccessChip(props: {
           onPress={pressed("access.resume")}
         />
       ) : chip.kind === "none" ? null : (
-        <Button id="access-chip-stop" label="Stop" variant="danger" accelerator="⌃⌥⇧⎋" data={{ "in-view": "true" }} onPress={pressed("access.stop")} />
+        /*
+         * "Stop", and the chord in words on its hover (W5-152): its key cap drew
+         * ⌃⌥⇧⎋, which read "^⌥⇧⊘" at that size, and the chord's words do not
+         * fit beside the chip. Access says it too, where it says how to stop.
+         */
+        <Button id="access-chip-stop" label="Stop" variant="danger" title={stopTitle(props.state)} data={{ "in-view": "true" }} onPress={pressed("access.stop")} />
       )}
     </span>
   );
@@ -1229,6 +1276,26 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
     if (props.params.selected === undefined || chosenKey === "") return;
     document.querySelector<HTMLElement>('#access-requests tr[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   }, [props.params.selected, chosenKey]);
+  /*
+   * A row's "Read and allow" (W5-151): once the inspector shows the request,
+   * its answers are brought into sight — at the foot, the request above them
+   * — and focus goes to the request itself, never to one of its answers, as
+   * ⌘⇧A does (W2U-45). Nothing is allowed until it has been read.
+   */
+  const [reading, setReading] = useState<string | undefined>(undefined);
+  const choose = (row: AccessRequestRow): void => {
+    // Chosen by the person, not the link (W4-110).
+    const { broker: _was, linked: _link, ...params } = props.params;
+    void _was;
+    void _link;
+    props.onParams({ ...params, selected: row.id, ...(row.broker === undefined ? {} : { broker: row.broker }) });
+  };
+  useEffect(() => {
+    if (reading === undefined || reading !== chosenKey) return;
+    setReading(undefined);
+    document.getElementById("inspector-request-answers")?.scrollIntoView({ block: "end" });
+    document.getElementById("inspector-request-body")?.focus({ preventScroll: true });
+  }, [reading, chosenKey]);
   return (
     <>
       <Toolbar state={state} actions={toolbar} onAction={props.onAction} />
@@ -1291,12 +1358,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             selected={chosen === undefined ? "" : requestKey(chosen)}
             onSelect={(key) => {
               const row = state.requests.find((one) => requestKey(one) === key);
-              if (row === undefined) return;
-              // Chosen by the person, not the link (W4-110).
-              const { broker: _was, linked: _link, ...params } = props.params;
-              void _was;
-              void _link;
-              props.onParams({ ...params, selected: row.id, ...(row.broker === undefined ? {} : { broker: row.broker }) });
+              if (row !== undefined) choose(row);
             }}
             empty={state.unreached === undefined ? "Nothing is waiting for you." : "Nothing is waiting on the copies of Yam this view could reach."}
             columns={[
@@ -1333,6 +1395,22 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                 ),
               },
               { key: "risk", header: "Risk", cell: (row) => <Pill tone={riskTone(row.risk)} label={riskWords(row.risk)} /> },
+              {
+                key: "answer",
+                header: "Answer",
+                // As wide as "Read and allow" on one line, with the cell's padding.
+                floor: 140,
+                cell: (row) => (
+                  <RowAnswers
+                    request={row}
+                    onAction={props.onAction}
+                    onRead={(one) => {
+                      setReading(requestKey(one));
+                      choose(one);
+                    }}
+                  />
+                ),
+              },
             ]}
           />
         </Section>
@@ -1412,6 +1490,12 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                     {/* Held until its configuration is confirmed (D10): what it would allow, beside Confirm — not a refusal, whether or not the configuration can be named just now. */}
                     {row.effect === "allow" || row.confirm !== undefined || (row.origin === "launch" && row.effect === "ask") ? null : <span>not </span>}
                     <Ask ask={row.said} />
+                    {/* A rule whose exe: names no program stops nothing: said under it, with how to change it or take it back (W5-78; W5-160). */}
+                    {row.stopsNothing === undefined ? null : (
+                      <div className="sv-access-warn" id={rowId("access-grants-stops-nothing", row.id)} role="note">
+                        {row.stopsNothing}
+                      </div>
+                    )}
                   </>
                 ),
               },

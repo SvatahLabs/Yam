@@ -33,6 +33,7 @@ import {
   agentName,
   hasHidden,
   presenceWords,
+  risksApart,
   said,
   stillHeldSentence,
   unpairedMark,
@@ -761,14 +762,129 @@ async function agentsOn(broker: BrokerAddress): Promise<ReadonlyMap<string, { re
  * label, whether it is paired, and — when it is not — the mark that says so,
  * read against the names of the agents the person paired (W2U-32).
  */
+/**
+ * Words broken onto lines no wider than `first` (the first) and `rest` (the
+ * others), only between words (W5-154). Split at single spaces, so a run of
+ * spaces in what an agent asked is kept as it was, never closed up. A word
+ * wider than a line stays whole on its own.
+ */
+function wrapWords(text: string, first: number, rest: number): string[] {
+  const lines: string[] = [];
+  let line: string | undefined;
+  for (const word of text.split(" ")) {
+    const width = lines.length === 0 ? first : rest;
+    if (line === undefined) line = word;
+    else if (line.length + 1 + word.length <= width) line += ` ${word}`;
+    else {
+      // A break in a run of spaces takes the run: the line ends at its last word, the next starts at its first.
+      lines.push(line.trimEnd());
+      line = word;
+    }
+  }
+  if (line !== undefined) lines.push(line);
+  return lines.map((one, at) => (at === 0 ? one : one.trimStart()));
+}
+
+/**
+ * A line of the watch as a terminal `columns` wide shows it (W5-154): broken
+ * between words, each continued line under the column `hang` names (the
+ * line's own indent unless said). The terminal broke it mid-word before: "in
+ * T" / "erminal". With no width known (a pipe, a file), the line stays whole.
+ */
+export function fitLine(line: string, columns: number | undefined, hang?: number): string[] {
+  if (columns === undefined) return [line];
+  const indent = line.length - line.trimStart().length;
+  const under = hang ?? indent;
+  return wrapWords(line.slice(indent), Math.max(24, columns - indent), Math.max(24, columns - under)).map((text, at) => `${" ".repeat(at === 0 ? indent : under)}${text}`);
+}
+
+/** The keys line, broken only between one key and the next, never between a key and its word (W5-154). */
+export function fitKeys(line: string, columns: number | undefined): string[] {
+  if (columns === undefined) return [line];
+  const indent = line.length - line.trimStart().length;
+  const keys = line.trim().split(/ {2}(?=\[)/);
+  const lines: string[] = [];
+  let now: string | undefined;
+  for (const key of keys) {
+    if (now === undefined) now = key;
+    else if (indent + now.length + 2 + key.length <= columns) now += `  ${key}`;
+    else {
+      lines.push(now);
+      now = key;
+    }
+  }
+  if (now !== undefined) lines.push(now);
+  return lines.map((one) => `${" ".repeat(indent)}${one}`);
+}
+
+/** The width of the terminal the watch writes to, read as it writes (a terminal can be resized); none for a pipe or a file. */
+function watchColumns(): number | undefined {
+  if (process.stdout.isTTY && process.stdout.columns > 0) return process.stdout.columns;
+  const said = Number(process.env["COLUMNS"]);
+  return Number.isInteger(said) && said > 0 ? said : undefined;
+}
+
+/** The words before what a batch would do, and the column its lines hang from (W5-157). */
+const WOULD = "    it would: ";
+
+/**
+ * The watch's lines for the request it shows, as a terminal `columns` wide
+ * shows them (W5-154): broken between words.
+ *
+ * Who asks and what lead (W5-155), as the app and the cockpit say it: a raw
+ * id led the line before, which a person cannot read; it is kept at the end
+ * of the sentence, for a script's `yam access allow <id>`, and whole in
+ * `--json`. Who asks is the agent's name as every view says it (W5-156):
+ * its label's "(MCP) · ~", the folder it was started in, was printed
+ * unexplained, and says where only when two agents share the name — "in your
+ * home folder" for `~`. What a batch would do is labelled, a line each under
+ * "it would:" (W5-157), and an application's risk, which the broker says
+ * first among those lines, is said apart, once, never as a thing it would do
+ * (W3B-54), as the app and the cockpit say it.
+ */
+export function watchLines(
+  request: Parameters<typeof describe>[0],
+  asker: { readonly who: string; readonly paired: boolean; readonly mark?: string; readonly others?: readonly string[] } | undefined,
+  options: { readonly columns?: number; readonly waiting?: number } = {},
+): string[] {
+  const { columns } = options;
+  const named = agentName(asker?.who ?? "an agent", asker?.others ?? []);
+  const where = named.folder === undefined ? "" : ` in ${named.folder === "~" ? "your home folder" : named.folder}`;
+  const name = named.name === "an agent" ? "An agent" : named.name;
+  const mark = asker === undefined || asker.paired || asker.mark === undefined ? "" : ` (${asker.mark})`;
+  const asks =
+    request.asks === undefined || request.asks.length === 0
+      ? request.preview
+      : request.asks.map((one) => {
+          const parts = said(one.permission, one.scope);
+          return parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
+        });
+  const batch = (request.asks ?? []).some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard.")) ? request.preview : [];
+  const { risks, would } = risksApart(batch);
+  // Said as one, never broken across lines: its spaces do not break.
+  const waiting = (options.waiting ?? 1) > 1 ? `   (1 of ${String(options.waiting)} waiting)`.replace(/(?<=\S) /g, "\u00a0") : "";
+  const lines = fitLine(`${name}${where}${mark} wants to: ${asks.join("; ")}  (risk ${request.risk}, id ${request.id})${waiting}`, columns, 4);
+  // Every line whole, its hidden characters marked (CA-K05); a long one hangs under its own first word.
+  would.forEach((line, at) => {
+    const lead = `${at === 0 ? WOULD : " ".repeat(WOULD.length)}· `;
+    lines.push(...fitLine(`${lead}${visibleScope(line)}`, columns, lead.length));
+  });
+  for (const risk of risks) lines.push(...fitLine(`    ${visibleScope(risk)}`, columns));
+  if (request.reason !== undefined) lines.push(...fitLine(`    in its words: “${request.reason.text}”`, columns));
+  if ((request.asks ?? []).some((one) => one.scope.some(hasHidden)) || batch.some(hasHidden)) lines.push(...fitLine(`    ${HIDDEN_CHARACTERS}`, columns));
+  return lines;
+}
+
 function askerOf(
   agents: ReadonlyMap<string, { readonly label: string; readonly paired: boolean; readonly configuration?: string }>,
   principal: string,
-): { who: string; paired: boolean; mark: string; configuration?: string } {
+): { who: string; others: string[]; paired: boolean; mark: string; configuration?: string } {
   const known = agents.get(principal);
   const pairedNames = [...agents.values()].filter((one) => one.paired).map((one) => agentName(one.label).name);
   return {
     who: known?.label ?? "an agent",
+    // Every agent's label on that copy: a name two of them share is told apart by its folder (W5-156).
+    others: [...agents.values()].map((one) => one.label),
     paired: known?.paired === true,
     mark: unpairedMark(agentName(known?.label ?? "").name, pairedNames),
     ...(known?.configuration === undefined ? {} : { configuration: known.configuration }),
@@ -807,7 +923,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
    * screen took its place without the request on screen changing id, so the
    * guard below saw no replacement, and the person's key answered that broker.
    */
-  const waiting = new Map<string, { request: Waiting; broker: BrokerAddress; who: string; paired: boolean; mark: string; configuration?: string }>();
+  const waiting = new Map<string, { request: Waiting; broker: BrokerAddress; who: string; others: string[]; paired: boolean; mark: string; configuration?: string }>();
   /*
    * While agents are stopped, what an answer does then (design §8; W1B-06;
    * W2U-12, W3A-24): read from the stop each broker keeps in its state, as the
@@ -876,11 +992,16 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
       replacedAt = shown !== undefined || Date.now() - goneAt < REPLACED_GUARD_MS ? Date.now() : 0;
       shown = key;
     }
-    human.out(`${describe(first.request, first)}${waiting.size > 1 ? `   (1 of ${String(waiting.size)} waiting)` : ""}`);
+    // Each line broken between words at the terminal's width, read as it is drawn (W5-154).
+    const columns = watchColumns();
+    for (const line of watchLines(first.request, first, { ...(columns === undefined ? {} : { columns }), waiting: waiting.size })) human.out(line);
     const stopped = stopWords(first, "before");
-    if (stopped !== undefined) human.out(`    ${stopped}`);
+    if (stopped !== undefined) for (const line of fitLine(`    ${stopped}`, columns)) human.out(line);
     // While an agent may type here, the keys that allow are not offered, and why is said (W3B-56).
-    human.out(typing.length > 0 ? `  [n] no  [N] no, for good  [^x] stop every agent  [q] leave\n    ${typingWords(typing)}` : answerKeys(first.request, first.paired));
+    if (typing.length > 0) {
+      for (const line of fitKeys("  [n] no  [N] no, for good  [^x] stop every agent  [q] leave", columns)) human.out(line);
+      for (const line of fitLine(`    ${typingWords(typing)}`, columns)) human.out(line);
+    } else for (const line of fitKeys(answerKeys(first.request, first.paired), columns)) human.out(line);
   };
   const answer = async (key: string): Promise<void> => {
     const first = shown === undefined ? undefined : waiting.get(shown);

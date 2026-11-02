@@ -312,8 +312,8 @@ describe("what a stop does in the broker (design §8)", () => {
       expect(approved.status).toBe(409);
       expect(JSON.stringify(approved.body)).toMatch(/withdrawn by the stop/);
       const answer = await waiting;
-      // Refused, and nothing ran. Its code is PERMISSION_REQUIRED until the access point re-decides a withdrawn request (W5-150, access-point.ts).
-      expect(answer.error?.code).toMatch(/^(ACCESS_STOPPED|PERMISSION_REQUIRED)$/);
+      // Refused as stopped, and nothing ran (W5-150).
+      expect(answer.error?.code).toBe("ACCESS_STOPPED");
       expect(reached.slice(before).filter((one) => one.startsWith("evaluate"))).toEqual([]);
     } finally {
       watching.abort();
@@ -322,8 +322,42 @@ describe("what a stop does in the broker (design §8)", () => {
     }
   });
 
-  // W5-150: the call waiting on a request the stop withdrew is told ACCESS_STOPPED, not to wait for the person. Needs access-point.ts to re-decide a cancelled request.
-  it.todo("tells a call whose request a stop withdrew that agents are stopped (W5-150)");
+  /*
+   * W5-150: a call waiting on a request that a stop withdrew was told
+   * PERMISSION_REQUIRED, "wait-for-person", naming the withdrawn request.
+   * Nothing ran, but the agent was told to wait for a person while it was
+   * stopped, on a request nobody could answer any more. It is decided again,
+   * as an approved request is, and told what the stop tells any call.
+   */
+  it("tells a call whose request a stop withdrew that it is stopped, and to wait for no one (W5-150)", async () => {
+    const watching = new AbortController();
+    const view = await openAccessEvents(person(), watching.signal);
+    expect(view.status).toBe(200);
+    const one = await ready(agent(100, "withdrawn"));
+    const opened = await op(one, "connect", { url: "https://example.com/" });
+    const session = opened.result!.sessionId!;
+    const before = reached.length;
+    try {
+      const waiting = op(one, "act", { session, action: "evaluate", args: { script: "2 + 2" } });
+      let id: string | undefined;
+      for (let tries = 0; tries < 200 && id === undefined; tries += 1) {
+        const listed = (await accessBroker(person(), "GET", "/access/requests")).body as { requests?: Array<{ id: string }> };
+        id = listed.requests?.[0]?.id;
+        if (id === undefined) await new Promise((done) => setTimeout(done, 10));
+      }
+      expect(id).toBeDefined();
+      // Only this agent is stopped: its request is withdrawn, and its call is answered at once.
+      expect((await accessBroker(unattributed(), "POST", "/access/stop", { agent: await idOf(one) })).status).toBe(200);
+      const answer = await waiting;
+      expect(answer.error).toMatchObject({ code: "ACCESS_STOPPED", next: { kind: "do-not-retry" } });
+      expect(JSON.stringify(answer.error)).not.toMatch(/wait-for-person/);
+      expect(reached.slice(before).filter((each) => each.startsWith("evaluate"))).toEqual([]);
+    } finally {
+      watching.abort();
+      await accessBroker(person(), "POST", "/access/resume", { agent: await idOf(one) });
+      await op(one, "close", { session });
+    }
+  });
 
   /*
    * W2-48: a trigger writes the stop into the broker's state, then tells the

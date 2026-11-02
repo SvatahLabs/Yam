@@ -1464,6 +1464,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
           },
           // Given to an agent nobody paired: said under it, as under a request (W2U-33).
           ...(one.unpaired === undefined ? [] : [{ ...kv("", one.unpaired, "abort"), key: `grant-unpaired:${one.id}`, wrap: true }]),
+          // A rule whose exe: names no program stops nothing: said under it, as `yam access grants` says it (W5-78; W5-160).
+          ...(one.stopsNothing === undefined ? [] : [{ ...kv("", one.stopsNothing, "abort"), key: `grant-stops-nothing:${one.id}`, wrap: true }]),
         ]),
         ...(state.shares.length === 0
           ? []

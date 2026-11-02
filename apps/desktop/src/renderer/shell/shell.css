@@ -460,7 +460,7 @@ body {
   overflow-wrap: break-word;
 }
 
-/** "⌘K +2": how many of this bar's actions are only in the palette. */
+/** "2 more in ⌘K": how many of this bar's actions are only in the palette (W5-153). */
 .sv-toolbar-shed {
   color: var(--muted);
   font-size: 12.5px;
@@ -1564,6 +1564,24 @@ body {
   min-height: var(--control-h);
   text-align: left;
   max-width: 100%;
+}
+
+/*
+ * A request's answers in its row of Waiting for you (W5-151): one above the
+ * other, each said on one line, in a column wide enough for "Read and allow"
+ * (its floor), so neither is drawn a word to a line.
+ */
+.sv-access-row-answers {
+  /* As wide as its widest answer, so both are one width, and never the stacked row's whole width. */
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.sv-access-row-answers .sv-btn {
+  white-space: nowrap;
+  justify-content: center;
+  text-align: center;
 }
 
 /* ── Session, task first (CA-X03) ─────────────────────────────────────────── */

@@ -678,6 +678,44 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   Now the counts leave out what the chip says, a permission lasts "for 2
   hours more", and the known programs are counted as drawn, in the cockpit
   and in the app (W5-73).
+- **A request waiting in the app's Access can be answered from its row.**
+  The "Waiting for you" card said who asks, what it wants and its risk, and
+  offered no answer: Allow and Deny were only in the inspector, below its
+  fold in a small window. Each row now has Deny, which denies it once, and
+  "Read and allow", which opens the request in the inspector at its answers,
+  focus on the request itself. Allow still waits there until the whole
+  request has been read (W5-151).
+- **`yam access watch` breaks its lines between words.** A request's line
+  ran past the terminal's edge and broke mid-word ("in T" / "erminal"). Each
+  line is now broken between words at the terminal's width, a continued line
+  under its first word, and the keys line between one key and the next. With
+  no terminal (a pipe or a file), each line stays whole (W5-154).
+- **`yam access watch` leads a request with who asks and what.** Its line
+  began with the request's raw id, then the agent's label with an
+  unexplained "· ~" (the folder the agent was started in), and "click in
+  Terminal" sat unlabelled under an application's risk drawn as the first
+  thing the request would do. Now the line starts with the agent's name, as
+  the app and the cockpit say it, and the folder only when two agents share
+  the name ("in your home folder" for `~`). The id ends the sentence, for
+  `yam access allow <id>`, and stays in `--json`. What a batch would do is
+  listed under "it would:", a line each, and the risk is said once on its
+  own line (W5-155, W5-156, W5-157).
+- **The app says the stop chord in words.** The top bar's Stop button drew
+  the chord as glyphs, ⌃⌥⇧⎋, which read "^⌥⇧⊘" at that size. The button now
+  says "Stop", and its hover and Access's "Stop every agent" say the chord
+  in the platform's names for its keys: "Control-Option-Shift-Escape" on a
+  Mac, "Ctrl+Alt+Shift+Esc" elsewhere (W5-152).
+- **The app's toolbars say in words what is only in the command palette.**
+  A screen's bar said "⌘K +3" where three of its actions had no room. It
+  now says "3 more in ⌘K", and its hover says they are in the command
+  palette (W5-153).
+- A call waiting on its request when agents were stopped is told ACCESS_STOPPED
+  and not to retry, as one whose request was approved is, instead of
+  PERMISSION_REQUIRED and to wait for a person who could no longer answer: the
+  stop had withdrawn the request (W5-150).
+- A denial or ask kept whose exe: names no program is said under its rule in
+  the app's Access and in the cockpit, in the broker's words, with how to change
+  it or take it back, as \`yam access grants\` and the doctor say it (W5-160).
 
 - **A terminal closed as it starts is gone at once, not five seconds
   later.** Closing a terminal session, or its `quit`, sent `expect` (which

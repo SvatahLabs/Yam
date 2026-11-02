@@ -97,6 +97,16 @@ export interface ToolbarProps {
  * window is widened again. The palette hint holds its space whether or not
  * anything is shed, so showing it can never be what makes the bar overflow.
  */
+/**
+ * How many of a bar's actions had no room and are only in the command
+ * palette, in words (W5-153): "⌘K +3" beside "Stop every agent" said nothing
+ * a person could read as that.
+ */
+export const shedWords = (shed: number): string => `${String(shed)} more in ⌘K`;
+
+/** The same, on its hover, said whole. */
+export const shedTitle = (shed: number): string => `${String(shed)} more of this screen's actions ${shed === 1 ? "is" : "are"} in the command palette: press ⌘K`;
+
 export function Toolbar(props: ToolbarProps): React.JSX.Element {
   const [shed, setShed] = useState(0);
 
@@ -198,10 +208,10 @@ export function Toolbar(props: ToolbarProps): React.JSX.Element {
         <span
           className="sv-toolbar-shed"
           id="toolbar-in-palette"
-          {...(shed === 0 ? { "aria-hidden": true } : {})}
+          {...(shed === 0 ? { "aria-hidden": true } : { title: shedTitle(shed) })}
           style={shed === 0 ? { visibility: "hidden" } : undefined}
         >
-          ⌘K +{shed}
+          {shedWords(shed)}
         </span>
       </ShedBar>
     </div>

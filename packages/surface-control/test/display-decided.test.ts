@@ -944,6 +944,35 @@ describe("what a display call needs, and nothing reaches the display without it 
     }
   });
 
+  // W5-150: a batch waiting on its request when agents are stopped is told so, not to wait for a person.
+  it("tells a batch whose request a stop withdrew that agents are stopped (W5-150)", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      reset();
+      const waiting = callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] }) as Promise<Answer>;
+      let asked: string | undefined;
+      for (let tries = 0; tries < 100 && asked === undefined; tries += 1) {
+        asked = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests?: Array<{ id: string }> }).requests?.[0]?.id;
+        if (asked === undefined) await new Promise((resolved) => setTimeout(resolved, 10));
+      }
+      expect(asked).toMatch(/^ar_/);
+      await accessBroker(me(), "POST", "/access/stop", {});
+      const answer = await waiting;
+      expect(answer.status).toBe("refused");
+      expect(answer.error?.code).toBe("ACCESS_STOPPED");
+      expect(answer.error?.next?.kind).toBe("do-not-retry");
+      expect(reached("input")).toEqual([]);
+    } finally {
+      await accessBroker(me(), "POST", "/access/resume", {});
+      done();
+      await revokeAll();
+    }
+  });
+
   it("cancels a batch whose caller went away, rather than running it to its end", async () => {
     await revokeAll();
     const done = await watching();
