@@ -302,6 +302,14 @@ export interface DisplayDriver extends FrameSource {
   touchHeld?(): void;
   focused(): Promise<WindowInfo | undefined>;
   hitTest(point: DisplayPoint): Promise<HitTest>;
+  /**
+   * Its window table cannot say where a window takes no input — macOS's
+   * window server lists none (W5-20) — and its hit test can: a frame's point
+   * whose topmost window there is another program's is asked of the hit test
+   * when it is planned and again when it is sent (`lookThrough`), and
+   * resolves to the window under it that the hit test names, only that one.
+   */
+  readonly looksThrough?: boolean;
   pointer(): Promise<DisplayPoint>;
   grabStop?(onStop: () => void): Promise<StopChord>;
   /**

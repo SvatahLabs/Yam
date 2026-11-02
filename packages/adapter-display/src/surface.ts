@@ -59,8 +59,8 @@ import { OUTCOME_CODES, PHYSICAL_GRACE_MS, type DisplayDriver, type PhysicalInpu
 import { MacDriver, holderOf } from "./drivers/macos.js";
 import { X11Driver } from "./drivers/x11.js";
 import { WindowsDriver } from "./drivers/windows.js";
-import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, toDisplay, toFrame, windowAt, type FrameRecord } from "./frames.js";
-import { EventRate, placePoint, planBatch, runInput } from "./resolve.js";
+import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, toDisplay, toFrame, windowAt, windowMeant, type FrameRecord } from "./frames.js";
+import { EventRate, lookThrough, movedWhileHeld, placePoint, planBatch, runInput } from "./resolve.js";
 import { NOTHING, covers, revealable, type Refusal } from "./scope.js";
 import { stopRegistryDir } from "./stop-registry.js";
 import type { Box, Monitor, ProcessIdentity, WindowInfo } from "./types.js";
@@ -180,6 +180,8 @@ export class DisplaySurface implements AgentSurface {
   private readonly rate = new EventRate();
   /** The broker's bound on a held button, kept as well as the helper's so a helper that stopped answering is let go too (CA-K11). */
   private heldClock: NodeJS.Timeout | undefined;
+  /** The pointer moved while the button held from the last call was down (W5-111): its release drops, over any window. */
+  private heldMoved = false;
   /** Whether a person's hand can be told apart here, as the driver answered when the session opened (CA-D04). */
   private watch: PhysicalWatch = { watching: false, reason: CANNOT_TELL };
   /** When a person last used the keyboard or pointer, and when the pause for it ends, which the broker is told of (CC-16). */
@@ -410,17 +412,20 @@ export class DisplaySurface implements AgentSurface {
     const monitors = await driver.monitors();
     const frame = this.frameFor(request.frame, monitors);
     if ("stale" in frame) return { display: this.display!, applications: [], events: [], refused: { index: 0, ...frame.stale } };
+    // Where the table cannot say a window takes no input, what the platform's own hit test looks through (W5-20).
+    const through = await lookThrough(request.events, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }) }, driver);
     const plan = await planBatch(request.events, {
       monitors,
       ...(frame.record === undefined ? {} : { frame: frame.record }),
+      ...(through === undefined ? {} : { through }),
       ...(await driver.focused().then(
         (focused) => (focused === undefined ? {} : { focused }),
         () => ({}),
       )),
       under: async (point) => (await driver.hitTest(point).catch(() => ({ window: undefined as WindowInfo | undefined }))).window,
       pointer: async () => await driver.pointer(),
-      // A button held from the last call: a release over another window than where it went down drops there (W5-10).
-      ...(driver.held() === undefined ? {} : { pressedAt: driver.held()!.origin }),
+      // A button held from the last call: a release over another window than where it went down drops there (W5-10), and over the same one once the pointer moved (W5-111).
+      ...(driver.held() === undefined ? {} : { pressedAt: driver.held()!.origin, ...(this.heldMoved ? { pressedMoved: true } : {}) }),
     });
     return { ...plan, display: this.display! };
   }
@@ -486,6 +491,7 @@ export class DisplaySurface implements AgentSurface {
         verified: false,
       };
     }
+    const heldBefore = driver.held() !== undefined;
     const run = await runInput(driver, request.events, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS, ...(options.person === true ? { person: true } : {}) }, options.signal);
     // The helper's own refusal for a person, mid-batch or in the grace (CC-16): what to do next, and until when, as the surface's says.
     const ran = run.outcomes.some((one) => one.code === OUTCOME_CODES.person)
@@ -499,6 +505,8 @@ export class DisplaySurface implements AgentSurface {
      */
     if (ran.outcomes.some((one) => one.status === "refused" || one.status === "failed")) await this.letGo("refused");
     const held = driver.held();
+    // Whether the pointer moved while the button this call leaves held was down, for the plan of the call that lets it go (W5-111).
+    this.heldMoved = held !== undefined && movedWhileHeld(request.events, heldBefore ? this.heldMoved : undefined);
     clearTimeout(this.heldClock);
     this.heldClock = undefined;
     if (held !== undefined) this.armHeld();
@@ -612,8 +620,12 @@ export class DisplaySurface implements AgentSurface {
     if (request.at === undefined) return { refused: { code: "INVALID_ARGUMENT", message: "Name the window: its id from the display snapshot, or a point on it in a screenshot. Nothing was changed." } };
     const placed = placePoint(request.at, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }) });
     if ("refused" in placed) return { refused: { ...placed.refused, message: placed.refused.message.replace("Nothing was sent.", "Nothing was changed.") } };
-    const window = (await driver.hitTest(placed.at)).window ?? windowAt(await driver.windows(), placed.at);
-    if (window === undefined) return { refused: { code: "INVALID_ARGUMENT", message: "There is no window at that point: it is the desktop. Nothing was changed." } };
+    const table = await driver.windows();
+    const there = (await driver.hitTest(placed.at)).window ?? windowAt(table, placed.at);
+    if (there === undefined) return { refused: { code: "INVALID_ARGUMENT", message: "There is no window at that point: it is the desktop. Nothing was changed." } };
+    // A full-screen window's title-bar strip means the window it is the title bar of: the one a restore restores (W5-74).
+    const status = driver.windowStatus?.bind(driver);
+    const window = status === undefined ? there : await windowMeant(there, table, monitors, async (one) => (await status(one.id)).state === "maximized");
     return { window, ...(frame.record === undefined ? {} : { record: frame.record }) };
   }
 

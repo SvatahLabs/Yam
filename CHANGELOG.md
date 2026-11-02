@@ -17,6 +17,27 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   "drop onto" the terminal. Clicks, moves and scrolls inside a terminal
   still need only the pointer (W5-10).
 
+- **Dragging inside a terminal counts as typing into it, too.** A terminal
+  types a selection dragged onto its own prompt, so an agent allowed only to
+  point at it could make it type with a drag inside one window. Now a press
+  and a release in one terminal window with the pointer moved between them
+  needs `input.keyboard` naming the terminal, as a drop from another window
+  does, and the request says "drag in Terminal, which can type what is
+  dragged there, so it needs the keyboard". A click, a move and a scroll
+  still need only the pointer. The owner chose this on 2026-11-01 ("Count it
+  as typing") (W5-111).
+
+- **On macOS, a click goes through another program's window that ignores
+  the mouse only where macOS itself says so.** A see-through overlay or a
+  key-cast over an allowed application used to take the click in Yam's
+  plan, so the click was refused as touching the overlay's program. Now,
+  when the overlay belongs to another program, the click is planned at the
+  window under it only if macOS's own hit test names that window, and its
+  process, at that point, when the click is planned and again when it is
+  sent. Otherwise it is refused as before. The overlay stays masked in every
+  screenshot. The owner chose this on 2026-11-01 ("Look through such
+  windows") (W5-20).
+
 - **A screenshot of an application shows that application alone, whoever
   takes it.** A screenshot of an application opened through its
   accessibility interface showed the whole screen when a person or a script
@@ -607,6 +628,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+
+- **Restoring a full-screen Mac window at a point on its title bar answers
+  for that window.** In full screen, macOS shows the title bar as a window
+  of its own, which closes when full screen ends. A `restore` at a point on
+  it named that strip, so the answer was read back from a window that was
+  gone: it said "it is gone" though the window was back at its size. Now a
+  window operation at a point on such a strip means the full-screen window
+  it belongs to (W5-74).
 
 - **A terminal closed as it starts is gone at once, not five seconds
   later.** Closing a terminal session, or its `quit`, sent `expect` (which

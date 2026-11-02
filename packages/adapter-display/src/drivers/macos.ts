@@ -166,6 +166,12 @@ export function paintedShape(png: Buffer, bounds: Box, scale: number): Box[] {
 
 export class MacDriver implements DisplayDriver {
   readonly name = "macos";
+  /**
+   * The window server's list has no input shape, and Accessibility's hit test
+   * answers what the window server routes a point to: a window that ignores
+   * the mouse over a granted one is looked through by it (W5-20).
+   */
+  readonly looksThrough = true;
   private helper: Helper | undefined;
   private starting: Promise<Helper> | undefined;
   private queue: Promise<unknown> = Promise.resolve();

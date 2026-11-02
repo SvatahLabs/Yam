@@ -26,6 +26,59 @@ export interface ResolveContext {
   readonly guard: GuardSet;
   /** Compare the window under a point, not only its application (design §11.3). */
   readonly strict?: boolean;
+  /** The frame's points the platform's own hit test looks through another program's window at, and to what (`lookThrough`; W5-20). */
+  readonly through?: ReadonlyMap<string, WindowInfo>;
+}
+
+/** A display point as `through` keys it. */
+const pointKey = (point: DisplayPoint): string => `${String(point.x)},${String(point.y)}`;
+
+/** The window of a frame's table at a display point: the one the hit test looks through to there (W5-20), or the topmost. */
+function frameWindowAt(ctx: Pick<ResolveContext, "frame" | "through">, at: DisplayPoint): WindowInfo | undefined {
+  return ctx.through?.get(pointKey(at)) ?? (ctx.frame === undefined ? undefined : windowAt(ctx.frame.windows, at));
+}
+
+const sameProcess = (a: WindowInfo["owner"], b: WindowInfo["owner"]): boolean => a !== undefined && b !== undefined && a.pid === b.pid && a.start === b.start;
+
+/**
+ * Where a driver's table cannot say a window takes no input (macOS: W5-20,
+ * the owner, 2026-11-01: "Look through such windows"), the frame's points it
+ * looks through: each point of the batch whose topmost window in the frame
+ * belongs to another program than the window the platform's own hit test
+ * names there now, mapped to that window — only when it is in the frame's
+ * table under the topmost one at that point, the same window and the same
+ * process, as the topmost of that process's windows there. A hit test that
+ * cannot answer, fails, or names anything else maps nothing: the point stays
+ * on the topmost window, refused there unless its program is allowed. Asked
+ * when the batch is planned and again when it is sent, where the helper's
+ * guard then checks the hit at each event, as it always has (§12.4). The
+ * frame's table is not changed: the overlay stays masked (§11.4).
+ */
+export async function lookThrough(
+  events: readonly InputEvent[],
+  ctx: Pick<ResolveContext, "monitors" | "frame">,
+  driver: Pick<DisplayDriver, "hitTest" | "looksThrough">,
+): Promise<ReadonlyMap<string, WindowInfo> | undefined> {
+  const frame = ctx.frame;
+  if (driver.looksThrough !== true || frame === undefined) return undefined;
+  const points: WirePoint[] = events.flatMap((event) => (event.type === "drag" ? [event.from, event.to] : "at" in event && event.at !== undefined ? [event.at] : []));
+  const through = new Map<string, WindowInfo>();
+  const asked = new Set<string>();
+  for (const point of points) {
+    const placed = placePoint(point, ctx);
+    if ("refused" in placed) continue;
+    const key = pointKey(placed.at);
+    if (asked.has(key)) continue;
+    asked.add(key);
+    const top = windowAt(frame.windows, placed.at);
+    if (top?.owner === undefined) continue;
+    const named = (await driver.hitTest(placed.at).catch(() => undefined))?.window;
+    if (named?.owner === undefined || named.owner.pid === top.owner.pid) continue;
+    const below = frame.windows.slice(0, frame.windows.indexOf(top)).filter((one) => sameProcess(one.owner, named.owner));
+    const under = windowAt(below, placed.at);
+    if (under !== undefined && under.id === named.id) through.set(key, under);
+  }
+  return through.size === 0 ? undefined : through;
 }
 
 export interface Refusal {
@@ -112,7 +165,7 @@ function place(point: WirePoint, ctx: ResolveContext): { at: DisplayPoint; expec
   if (monitor === undefined || !onMonitor(monitor, at)) {
     throw new Refused({ code: "INVALID_ARGUMENT", message: `(${String(point.x)}, ${String(point.y)}) is not on the display any more. Take a new screenshot. Nothing was sent.`, next: { kind: "screenshot" } });
   }
-  const there = windowAt(record.windows, at);
+  const there = frameWindowAt(ctx, at);
   const owner = there?.owner;
   const expect: Expectation = {
     ...(owner === undefined ? {} : { owner: { pid: owner.pid, ...(owner.start === undefined ? {} : { start: owner.start }) } }),
@@ -263,6 +316,34 @@ export interface PlanContext extends Omit<ResolveContext, "guard"> {
   readonly pointer?: () => Promise<DisplayPoint>;
   /** Where a button held from the last call went down (CA-K11): a release over another window drops there (W5-10). */
   readonly pressedAt?: DisplayPoint;
+  /** The pointer moved, in an earlier call, while that button was held: its release drops, even over the window pressed (W5-111). */
+  readonly pressedMoved?: boolean;
+}
+
+const samePoint = (a: DisplayPoint | undefined, b: DisplayPoint | undefined): boolean => a !== undefined && b !== undefined && a.x === b.x && a.y === b.y;
+
+/**
+ * Whether the pointer moved after the button a batch leaves held went down
+ * (W5-111): a `move` or a `drag` after the batch's last `down`, or, with the
+ * button held from the last call and pressed again by none of its events,
+ * anywhere in it, or in a call before it (`before`). The surface keeps it
+ * beside the held button, for the plan of the call that lets it go.
+ */
+export function movedWhileHeld(events: readonly InputEvent[], before: boolean | undefined): boolean {
+  let pressing = before !== undefined;
+  let moved = before === true;
+  for (const event of events) {
+    if (event.type === "down") {
+      pressing = true;
+      moved = false;
+    } else if (event.type === "up") {
+      pressing = false;
+      moved = false;
+    } else if (pressing && (event.type === "move" || event.type === "drag" || ((event.type === "click" || event.type === "scroll") && event.at !== undefined))) {
+      moved = true;
+    }
+  }
+  return moved;
 }
 
 /**
@@ -306,19 +387,33 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
    * been, and a drop onto the window under the move went unseen (W5-10).
    */
   let cursor: DisplayPoint | undefined;
+  const whereIs = async (point: DisplayPoint | undefined): Promise<DisplayPoint | undefined> => point ?? cursor ?? (await ctx.pointer?.());
   const windowUnder = async (point: DisplayPoint | undefined): Promise<WindowInfo | undefined> => {
-    const there = point ?? cursor ?? (await ctx.pointer?.());
+    const there = await whereIs(point);
     if (there === undefined) return undefined;
-    return ctx.frame === undefined ? await ctx.under?.(there) : windowAt(ctx.frame.windows, there);
+    return ctx.frame === undefined ? await ctx.under?.(there) : frameWindowAt(ctx, there);
   };
   /*
-   * The window a button went down on (W5-10): a release over another one —
-   * another application's, another window of the same one, or nothing Yam
-   * can name — drops what was dragged there. Held from the last call, the
-   * window under where it went down.
+   * The window a button went down on, where, and whether the pointer moved
+   * since. A release over another window — another application's, another
+   * window of the same one, or nothing Yam can name — drops what was dragged
+   * there (W5-10). So does one over the window pressed once the pointer moved
+   * between them: a `move` or a `drag` in between, or the press and the
+   * release at different points (W5-111, the owner, 2026-11-01: "Count it as
+   * typing (Recommended)"): a terminal takes a drop of its own selection onto
+   * its prompt and types it. Held from the last call: the window under where
+   * it went down, and moved when the surface says the pointer moved while it
+   * was held, or it is not where it went down now.
    */
   const windowKey = (window: WindowInfo | undefined): string => window?.id ?? "root";
-  let pressed: string | undefined = ctx.pressedAt === undefined ? undefined : windowKey(await windowUnder(ctx.pressedAt));
+  let pressed: { key: string; at: DisplayPoint | undefined; moved: boolean } | undefined =
+    ctx.pressedAt === undefined
+      ? undefined
+      : {
+          key: windowKey(await windowUnder(ctx.pressedAt)),
+          at: ctx.pressedAt,
+          moved: ctx.pressedMoved === true || (await ctx.pointer?.().then((now) => !samePoint(now, ctx.pressedAt), () => false)) === true,
+        };
   let keyboard: number | null = indexOf(ctx.focused);
   const held: string[] = [];
   const planned: Array<InputPlan["events"][number]> = [];
@@ -332,16 +427,19 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
       case "down":
       case "up":
       case "scroll": {
+        const there = await whereIs(driven.at);
         const window = await windowUnder(driven.at);
         const pointer = indexOf(window);
         const modifiers = "modifiers" in driven && driven.modifiers.length > 0;
-        const drop = driven.type === "up" && pressed !== undefined && pressed !== windowKey(window);
+        const drop = driven.type === "up" && pressed !== undefined && (pressed.key !== windowKey(window) || pressed.moved || (there !== undefined && pressed.at !== undefined && !samePoint(there, pressed.at)));
         // Where it lands on the display, for the mark on the display being driven (PA-19; W4-69).
         planned.push({ ...base, pointer, ...(modifiers ? { keyboard } : {}), ...(driven.at === undefined ? {} : { at: driven.at }), ...(drop ? { drop: true as const } : {}) });
         // A click gives the window it lands on the keyboard, with a window manager; without one the keyboard follows the pointer.
         if (driven.type !== "move" && driven.type !== "scroll") keyboard = pointer;
-        if (driven.type === "down") pressed = windowKey(window);
+        if (driven.type === "down") pressed = { key: windowKey(window), at: there, moved: false };
         else if (driven.type === "up") pressed = undefined;
+        // A move while the button is down drags; so does any event that takes the pointer elsewhere (W5-111).
+        else if (pressed !== undefined && (driven.type === "move" || (there !== undefined && pressed.at !== undefined && !samePoint(there, pressed.at)))) pressed.moved = true;
         if (driven.at !== undefined) cursor = driven.at;
         break;
       }
@@ -351,10 +449,15 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
         const from = indexOf(start);
         const to = indexOf(end);
         planned.push({ ...base, pointer: from, ...(driven.modifiers.length > 0 ? { keyboard } : {}), at: driven.from });
-        // Both ends are checked (§12.1): the end as an event of its own, so the request names what it drops onto, and whether it drops (W5-10).
-        planned.push({ ...base, pointer: to, at: driven.to, ...(windowKey(start) !== windowKey(end) ? { drop: true as const } : {}) });
+        /*
+         * Both ends are checked (§12.1): the end as an event of its own, so the request names what it drops onto, and
+         * whether it drops: onto another window (W5-10), or anywhere it ends but where it began (W5-111).
+         */
+        const drops = windowKey(start) !== windowKey(end) || !samePoint(driven.from, driven.to);
+        planned.push({ ...base, pointer: to, at: driven.to, ...(drops ? { drop: true as const } : {}) });
         keyboard = to;
         cursor = driven.to;
+        if (pressed !== undefined) pressed.moved = true;
         break;
       }
       case "type":
@@ -420,7 +523,9 @@ export async function runInput(
     const refusal: Refusal = { index: 0, code: "RATE_LIMITED", message: `More than ${String(EVENTS_PER_SECOND)} events in a second. Wait a moment and send the rest. Nothing was sent.` };
     return { outcomes: refusedOutcomes(events, refusal), verified: false };
   }
-  const resolved = resolveBatch(events, ctx);
+  // Asked again where it is sent (W5-20): what the hit test looks through now, not when the batch was planned.
+  const through = await lookThrough(events, ctx, driver);
+  const resolved = resolveBatch(events, through === undefined ? ctx : { ...ctx, through });
   if ("refused" in resolved) return { outcomes: refusedOutcomes(events, resolved.refused), verified: false };
   const looked = await lookUnder(driver, resolved.batch.events);
   // A button the batch's `down` leaves down stays down for the next call, bounded (CA-K11; design §12.1).

@@ -515,6 +515,14 @@ class Stop extends Error {
 export interface FakeDriverOptions {
   /** How long a double click's presses are apart, in ms. */
   readonly clickGapMs?: number;
+  /**
+   * The table as macOS's window server lists it (W5-20): with no input
+   * shape, so a window that ignores the mouse is the window at its points
+   * there, while the hit test — Accessibility's, as the window server routes
+   * the point — looks through it, as `chainAt` does. The driver then looks
+   * through by its hit test (`looksThrough`).
+   */
+  readonly noInputShapes?: boolean;
 }
 
 /** The fake driver: the guard and the release paths, as the X11 helper has them. */
@@ -532,10 +540,15 @@ export class FakeDriver implements DisplayDriver {
   private idle: NodeJS.Timeout | undefined;
   private running = false;
 
+  /** Its table has no input shape, and its hit test looks through a window that ignores the mouse (W5-20). */
+  readonly looksThrough: boolean;
+
   constructor(
     readonly screen: FakeScreen,
     protected readonly options: FakeDriverOptions = {},
-  ) {}
+  ) {
+    this.looksThrough = options.noInputShapes === true;
+  }
 
   async readiness(): Promise<AdapterProbeAnswer> {
     return { present: true, version: "fake", checks: [{ name: "screen", ok: true, detail: "a fake screen, in memory" }] };
@@ -566,7 +579,9 @@ export class FakeDriver implements DisplayDriver {
    * can get one of them wrong.
    */
   protected rows(): WindowInfo[] {
-    return this.screen.table();
+    const table = this.screen.table();
+    // macOS's list says nothing of where a window takes the mouse (W5-20).
+    return this.options.noInputShapes === true ? table.map(({ inputShape: _none, ...row }) => row) : table;
   }
 
   /** A window as a table row: a top-level's own row, or a child's box and owner. */

@@ -337,7 +337,7 @@ function judgedTerminal(app: JudgedApplication): boolean {
   return app.sensitive === "terminals" || app.sensitive === "runs code" || app.names.some(terminalName) || (app.executable !== undefined && terminalName(app.executable));
 }
 
-/** Whether a batch drops: a release over another window than the one its button went down on (W5-10). */
+/** Whether a batch drops: a release over another window than the one its button went down on (W5-10), or over that one after the pointer moved (W5-111). */
 export const batchDrops = (plan: InputPlan): boolean => plan.events.some((one) => one.drop === true);
 
 /**
@@ -352,8 +352,10 @@ export const batchDrops = (plan: InputPlan): boolean => plan.events.some((one) =
  * `input.keyboard` too on every terminal a pointer event lands on — the one
  * dropped onto, and any other, since the guard set keeps the pointer off a
  * terminal the keyboard does not reach while such a batch runs (`guardFor`).
- * Clicks, moves and scrolls in a batch that drops nothing stay pointer-only
- * (W4-43's rule).
+ * A drag inside one terminal window drops there too (W5-111, the owner,
+ * 2026-11-01: "Count it as typing (Recommended)"): the terminal types a
+ * selection dragged onto its own prompt. Clicks, moves and scrolls in a batch
+ * that drops nothing stay pointer-only (W4-43's rule).
  */
 export function batchChecks(plan: InputPlan, apps: readonly JudgedApplication[]): Check[] {
   const checks: Check[] = [];
@@ -437,11 +439,25 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
     if (app.sensitive !== undefined) lines.push(said(`${app.name} ${RISK[app.sensitive] ?? "is one Yam asks about by name"}.`));
   }
   const where = (index: number | null | undefined): string => (typeof index === "number" ? apps[index]!.name : "a window Yam cannot name");
-  for (const event of plan.events) {
-    // What a release drops, and onto what: a terminal types it (W5-10).
+  for (const [at, event] of plan.events.entries()) {
+    /*
+     * What a release drops, and onto what: a terminal types it (W5-10), and
+     * says why it needs the keyboard. Released over the application it was
+     * pressed on, it is said as the drag it is (W5-111): "drag in Terminal,
+     * which can type what is dragged there"; in any other application it is
+     * a drag there and nothing more.
+     */
     if (event.drop === true) {
       const onto = typeof event.pointer === "number" ? apps[event.pointer] : undefined;
-      lines.push(said(`drop onto ${where(event.pointer)}${onto !== undefined && judgedTerminal(onto) ? ", which types what is dropped there" : ""}`));
+      const terminal = onto !== undefined && judgedTerminal(onto);
+      const pressed = event.type === "drag" ? plan.events[at - 1] : plan.events.slice(0, at).findLast((one) => one.type === "down");
+      const inside = pressed !== undefined && typeof event.pointer === "number" && pressed.pointer === event.pointer;
+      const verb = event.type === "drag" ? "drag in" : "let go of the mouse button in";
+      // A drag said once: its start's line is its end's, said with why.
+      const last = lines.at(-1);
+      if (inside && event.type === "drag" && last?.length === 1 && last[0]!.text === `${verb} ${where(event.pointer)}`) lines.pop();
+      if (inside) lines.push(said(`${verb} ${where(event.pointer)}${terminal ? ", which can type what is dragged there, so it needs the keyboard" : ""}`));
+      else lines.push(said(`drop onto ${where(event.pointer)}${terminal ? ", which types what is dropped there, so it needs the keyboard" : ""}`));
       continue;
     }
     switch (event.type) {

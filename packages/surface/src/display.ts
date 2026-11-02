@@ -160,9 +160,10 @@ export interface InputPlan {
     readonly keyboard?: number | null;
     /**
      * For a release — a drag's end, an `up` — over another window than the
-     * one its button went down on, in this batch or held from the last call:
-     * it drops what was dragged there. A terminal types what is dropped on it,
-     * so a drop there needs what typing there needs (W5-10).
+     * one its button went down on, in this batch or held from the last call,
+     * or over that one after the pointer moved (W5-111): it drops what was
+     * dragged there. A terminal types what is dropped on it, its own
+     * selection too, so a drop there needs what typing there needs (W5-10).
      */
     readonly drop?: true;
     /** What it needs beyond pointing and typing. */
