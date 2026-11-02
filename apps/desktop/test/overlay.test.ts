@@ -305,6 +305,29 @@ describe("the mark on the screen (CA-D05)", () => {
     expect(main).toContain("overlayMonitor(event)");
   });
 
+  /*
+   * W4-114's corner put the mark's one input pixel above and left of the
+   * monitor, off every display, and the window one column wider to its left.
+   * With a monitor or display beside it on the left, that column was on it:
+   * the mark's border drawn down the other monitor's edge, beside the one
+   * driven (c16, from W5-60's split output). Of the corners off every
+   * display, the mark takes one whose extra row and column are off them too.
+   */
+  it("draws nothing of the mark on a monitor beside the one driven, where a corner allows (W5-167)", () => {
+    const output = { x: 0, y: 0, width: 3840, height: 1080 };
+    const left = { x: 0, y: 0, width: 1920, height: 1080 };
+    const right = { x: 1920, y: 0, width: 1920, height: 1080 };
+    // The right half of a split output: the pixel above, not above and left, which was over the left half's last column.
+    expect(markBounds(right, "linux", [output])).toEqual({ x: 1920, y: -1, width: 1920, height: 1081 });
+    expect(markBounds(left, "linux", [output])).toEqual({ x: -1, y: -1, width: 1921, height: 1081 });
+    // Two outputs, one to the left (W4-114's arrangement): the same.
+    expect(markBounds(left, "linux", [left, { x: -1920, y: 0, width: 1920, height: 1080 }])).toEqual({ x: 0, y: -1, width: 1920, height: 1081 });
+    // One above: the pixel to the left, and no row of the mark on the one above.
+    expect(markBounds(left, "linux", [left, { x: 0, y: -1080, width: 1920, height: 1080 }])).toEqual({ x: -1, y: 0, width: 1921, height: 1080 });
+    // Displays on all three sides: no corner is clear, and W4-114's choice stands.
+    expect(markBounds(left, "linux", [left, { x: -1920, y: -1080, width: 1920, height: 1080 }, { x: 0, y: -1080, width: 1920, height: 1080 }, { x: -1920, y: 0, width: 1920, height: 1080 }])).toEqual({ x: -1, y: -1, width: 1921, height: 1081 });
+  });
+
   it("reads a monitor's bounds from an input event, and nothing else (W5-60)", () => {
     expect(overlayMonitor({ kind: "input.dispatched", point: { x: 1, y: 2 }, monitor: { x: -1920, y: 0, width: 1920, height: 1080 } })).toEqual({ x: -1920, y: 0, width: 1920, height: 1080 });
     expect(overlayMonitor({ kind: "input.starting", monitor: { x: 0, y: 0, width: 0, height: 1080 } })).toBeUndefined();

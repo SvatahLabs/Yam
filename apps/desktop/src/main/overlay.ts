@@ -222,11 +222,21 @@ export type MarkBounds = { readonly x: number; readonly y: number; readonly widt
  * pixel is on no display. With a display on each of the three sides of the
  * corner none is, and it starts above and left, as it did: another display's
  * corner, never this one's.
+ *
+ * Of those, the one whose extra row and column are on no display either
+ * (W5-167): with a monitor beside the drawn one — the other half of an output
+ * that holds two, or another output — a column to the left was drawn down
+ * that monitor's edge.
  */
 export function markBounds(display: MarkBounds, platform: NodeJS.Platform, displays: readonly MarkBounds[] = [display]): MarkBounds {
   if (platform !== "linux") return display;
   const onOne = (x: number, y: number): boolean => displays.some((one) => x >= one.x && y >= one.y && x < one.x + one.width && y < one.y + one.height);
-  const [left, up] = ([[1, 1], [0, 1], [1, 0]] as const).find(([dx, dy]) => !onOne(display.x - dx, display.y - dy)) ?? [1, 1];
+  // Whether any display has a pixel in the columns x0..x1 and the rows y0..y1.
+  const meets = (x0: number, y0: number, x1: number, y1: number): boolean => displays.some((one) => one.x <= x1 && x0 < one.x + one.width && one.y <= y1 && y0 < one.y + one.height);
+  const clear = ([dx, dy]: readonly [number, number]): boolean =>
+    (dx === 0 || !meets(display.x - 1, display.y - dy, display.x - 1, display.y + display.height - 1)) && (dy === 0 || !meets(display.x - dx, display.y - 1, display.x + display.width - 1, display.y - 1));
+  const off = ([[1, 1], [0, 1], [1, 0]] as const).filter(([dx, dy]) => !onOne(display.x - dx, display.y - dy));
+  const [left, up] = off.find(clear) ?? off[0] ?? [1, 1];
   return { x: display.x - left, y: display.y - up, width: display.width + left, height: display.height + up };
 }
 
