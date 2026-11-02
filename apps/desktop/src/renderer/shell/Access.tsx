@@ -938,6 +938,12 @@ function useFitted(chip: ReturnType<typeof chipOf>, chipRef: React.RefObject<HTM
  * is: the words give way to it, shortened to the room, the whole of them a
  * hover away and in what a screen reader hears (W3A-47).
  */
+/** What the chip's Stop says on hover: what it does, and the chord that does it from anywhere, in words (W5-152). */
+function stopTitle(state: AccessState | undefined): string {
+  const chord = state?.stop.chord;
+  return chord?.registered === true ? `Stop every agent. ${chord.keys} stops them from anywhere.` : "Stop every agent.";
+}
+
 export function AccessChip(props: {
   readonly state: AccessState | undefined;
   readonly onOpen: () => void;
@@ -997,7 +1003,12 @@ export function AccessChip(props: {
           onPress={pressed("access.resume")}
         />
       ) : chip.kind === "none" ? null : (
-        <Button id="access-chip-stop" label="Stop" variant="danger" accelerator="⌃⌥⇧⎋" data={{ "in-view": "true" }} onPress={pressed("access.stop")} />
+        /*
+         * "Stop", and the chord in words on its hover (W5-152): its key cap drew
+         * ⌃⌥⇧⎋, which read "^⌥⇧⊘" at that size, and the chord's words do not
+         * fit beside the chip. Access says it too, where it says how to stop.
+         */
+        <Button id="access-chip-stop" label="Stop" variant="danger" title={stopTitle(props.state)} data={{ "in-view": "true" }} onPress={pressed("access.stop")} />
       )}
     </span>
   );

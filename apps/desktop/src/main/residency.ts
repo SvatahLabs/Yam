@@ -14,9 +14,19 @@
  * `Tray`, `Notification` and the windows.
  */
 
-/** The default stop chord (design §8): `Ctrl+Alt+Shift+Esc`, ⌃⌥⇧⎋ on a Mac. */
+/** The default stop chord (design §8): `Ctrl+Alt+Shift+Esc`, Control-Option-Shift-Escape on a Mac. */
 export const STOP_CHORD = "Control+Alt+Shift+Escape";
-export const STOP_CHORD_SHOWN = process.platform === "darwin" ? "⌃⌥⇧⎋" : "Ctrl+Alt+Shift+Esc";
+
+/**
+ * The stop chord as a person reads it, in the platform's own names for its
+ * keys (W5-152): macOS's are Control, Option, Shift and Escape. It was drawn
+ * as macOS's menu glyphs, ⌃⌥⇧⎋, which the app's key cap drew too small to
+ * read: the guest's shot read "^⌥⇧⊘".
+ */
+export function stopChordShown(platform: NodeJS.Platform): string {
+  return platform === "darwin" ? "Control-Option-Shift-Escape" : "Ctrl+Alt+Shift+Esc";
+}
+export const STOP_CHORD_SHOWN = stopChordShown(process.platform);
 
 /** The permissions that touch the screen (design §4): what "computer control" means for residency. */
 export const COMPUTER_CONTROL = new Set([

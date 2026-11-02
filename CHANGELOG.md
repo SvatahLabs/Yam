@@ -689,6 +689,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   `yam access allow <id>`, and stays in `--json`. What a batch would do is
   listed under "it would:", a line each, and the risk is said once on its
   own line (W5-155, W5-156, W5-157).
+- **The app says the stop chord in words.** The top bar's Stop button drew
+  the chord as glyphs, ⌃⌥⇧⎋, which read "^⌥⇧⊘" at that size. The button now
+  says "Stop", and its hover and Access's "Stop every agent" say the chord
+  in the platform's names for its keys: "Control-Option-Shift-Escape" on a
+  Mac, "Ctrl+Alt+Shift+Esc" elsewhere (W5-152).
 
 - **A terminal closed as it starts is gone at once, not five seconds
   later.** Closing a terminal session, or its `quit`, sent `expect` (which
