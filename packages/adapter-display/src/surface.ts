@@ -60,7 +60,7 @@ import { MacDriver, holderOf } from "./drivers/macos.js";
 import { X11Driver } from "./drivers/x11.js";
 import { WindowsDriver } from "./drivers/windows.js";
 import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, toDisplay, toFrame, windowAt, type FrameRecord } from "./frames.js";
-import { EventRate, movedWhileHeld, placePoint, planBatch, runInput } from "./resolve.js";
+import { EventRate, lookThrough, movedWhileHeld, placePoint, planBatch, runInput } from "./resolve.js";
 import { NOTHING, covers, revealable, type Refusal } from "./scope.js";
 import { stopRegistryDir } from "./stop-registry.js";
 import type { Box, Monitor, ProcessIdentity, WindowInfo } from "./types.js";
@@ -412,9 +412,12 @@ export class DisplaySurface implements AgentSurface {
     const monitors = await driver.monitors();
     const frame = this.frameFor(request.frame, monitors);
     if ("stale" in frame) return { display: this.display!, applications: [], events: [], refused: { index: 0, ...frame.stale } };
+    // Where the table cannot say a window takes no input, what the platform's own hit test looks through (W5-20).
+    const through = await lookThrough(request.events, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }) }, driver);
     const plan = await planBatch(request.events, {
       monitors,
       ...(frame.record === undefined ? {} : { frame: frame.record }),
+      ...(through === undefined ? {} : { through }),
       ...(await driver.focused().then(
         (focused) => (focused === undefined ? {} : { focused }),
         () => ({}),

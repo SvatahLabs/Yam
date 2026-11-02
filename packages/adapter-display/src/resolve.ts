@@ -26,8 +26,60 @@ export interface ResolveContext {
   readonly guard: GuardSet;
   /** Compare the window under a point, not only its application (design §11.3). */
   readonly strict?: boolean;
+  /** The frame's points the platform's own hit test looks through another program's window at, and to what (`lookThrough`; W5-20). */
+  readonly through?: ReadonlyMap<string, WindowInfo>;
 }
 
+/** A display point as `through` keys it. */
+const pointKey = (point: DisplayPoint): string => `${String(point.x)},${String(point.y)}`;
+
+/** The window of a frame's table at a display point: the one the hit test looks through to there (W5-20), or the topmost. */
+function frameWindowAt(ctx: Pick<ResolveContext, "frame" | "through">, at: DisplayPoint): WindowInfo | undefined {
+  return ctx.through?.get(pointKey(at)) ?? (ctx.frame === undefined ? undefined : windowAt(ctx.frame.windows, at));
+}
+
+const sameProcess = (a: WindowInfo["owner"], b: WindowInfo["owner"]): boolean => a !== undefined && b !== undefined && a.pid === b.pid && a.start === b.start;
+
+/**
+ * Where a driver's table cannot say a window takes no input (macOS: W5-20,
+ * the owner, 2026-11-01: "Look through such windows"), the frame's points it
+ * looks through: each point of the batch whose topmost window in the frame
+ * belongs to another program than the window the platform's own hit test
+ * names there now, mapped to that window — only when it is in the frame's
+ * table under the topmost one at that point, the same window and the same
+ * process, as the topmost of that process's windows there. A hit test that
+ * cannot answer, fails, or names anything else maps nothing: the point stays
+ * on the topmost window, refused there unless its program is allowed. Asked
+ * when the batch is planned and again when it is sent, where the helper's
+ * guard then checks the hit at each event, as it always has (§12.4). The
+ * frame's table is not changed: the overlay stays masked (§11.4).
+ */
+export async function lookThrough(
+  events: readonly InputEvent[],
+  ctx: Pick<ResolveContext, "monitors" | "frame">,
+  driver: Pick<DisplayDriver, "hitTest" | "looksThrough">,
+): Promise<ReadonlyMap<string, WindowInfo> | undefined> {
+  const frame = ctx.frame;
+  if (driver.looksThrough !== true || frame === undefined) return undefined;
+  const points: WirePoint[] = events.flatMap((event) => (event.type === "drag" ? [event.from, event.to] : "at" in event && event.at !== undefined ? [event.at] : []));
+  const through = new Map<string, WindowInfo>();
+  const asked = new Set<string>();
+  for (const point of points) {
+    const placed = placePoint(point, ctx);
+    if ("refused" in placed) continue;
+    const key = pointKey(placed.at);
+    if (asked.has(key)) continue;
+    asked.add(key);
+    const top = windowAt(frame.windows, placed.at);
+    if (top?.owner === undefined) continue;
+    const named = (await driver.hitTest(placed.at).catch(() => undefined))?.window;
+    if (named?.owner === undefined || named.owner.pid === top.owner.pid) continue;
+    const below = frame.windows.slice(0, frame.windows.indexOf(top)).filter((one) => sameProcess(one.owner, named.owner));
+    const under = windowAt(below, placed.at);
+    if (under !== undefined && under.id === named.id) through.set(key, under);
+  }
+  return through.size === 0 ? undefined : through;
+}
 
 export interface Refusal {
   readonly index: number;
@@ -113,7 +165,7 @@ function place(point: WirePoint, ctx: ResolveContext): { at: DisplayPoint; expec
   if (monitor === undefined || !onMonitor(monitor, at)) {
     throw new Refused({ code: "INVALID_ARGUMENT", message: `(${String(point.x)}, ${String(point.y)}) is not on the display any more. Take a new screenshot. Nothing was sent.`, next: { kind: "screenshot" } });
   }
-  const there = windowAt(record.windows, at);
+  const there = frameWindowAt(ctx, at);
   const owner = there?.owner;
   const expect: Expectation = {
     ...(owner === undefined ? {} : { owner: { pid: owner.pid, ...(owner.start === undefined ? {} : { start: owner.start }) } }),
@@ -339,7 +391,7 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
   const windowUnder = async (point: DisplayPoint | undefined): Promise<WindowInfo | undefined> => {
     const there = await whereIs(point);
     if (there === undefined) return undefined;
-    return ctx.frame === undefined ? await ctx.under?.(there) : windowAt(ctx.frame.windows, there);
+    return ctx.frame === undefined ? await ctx.under?.(there) : frameWindowAt(ctx, there);
   };
   /*
    * The window a button went down on, where, and whether the pointer moved
@@ -471,7 +523,9 @@ export async function runInput(
     const refusal: Refusal = { index: 0, code: "RATE_LIMITED", message: `More than ${String(EVENTS_PER_SECOND)} events in a second. Wait a moment and send the rest. Nothing was sent.` };
     return { outcomes: refusedOutcomes(events, refusal), verified: false };
   }
-  const resolved = resolveBatch(events, ctx);
+  // Asked again where it is sent (W5-20): what the hit test looks through now, not when the batch was planned.
+  const through = await lookThrough(events, ctx, driver);
+  const resolved = resolveBatch(events, through === undefined ? ctx : { ...ctx, through });
   if ("refused" in resolved) return { outcomes: refusedOutcomes(events, resolved.refused), verified: false };
   const looked = await lookUnder(driver, resolved.batch.events);
   // A button the batch's `down` leaves down stays down for the next call, bounded (CA-K11; design §12.1).

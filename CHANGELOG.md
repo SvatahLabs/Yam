@@ -27,6 +27,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   still need only the pointer. The owner chose this on 2026-11-01 ("Count it
   as typing") (W5-111).
 
+- **On macOS, a click goes through another program's window that ignores
+  the mouse only where macOS itself says so.** A see-through overlay or a
+  key-cast over an allowed application used to take the click in Yam's
+  plan, so the click was refused as touching the overlay's program. Now,
+  when the overlay belongs to another program, the click is planned at the
+  window under it only if macOS's own hit test names that window, and its
+  process, at that point, when the click is planned and again when it is
+  sent. Otherwise it is refused as before. The overlay stays masked in every
+  screenshot. The owner chose this on 2026-11-01 ("Look through such
+  windows") (W5-20).
+
 - **A screenshot of an application shows that application alone, whoever
   takes it.** A screenshot of an application opened through its
   accessibility interface showed the whole screen when a person or a script
