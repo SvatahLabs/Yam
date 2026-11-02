@@ -3,6 +3,24 @@ import { join } from "node:path";
 /** The test build's own product name, used for its bundle and for the folder its data is kept in (W2U-92). */
 export const TEST_PRODUCT_NAME = "Yam Test";
 
+/**
+ * The name the packager gives a build's folder and executable
+ * (`<name>-<platform>-<arch>/<name>`; on macOS the bundle, `<name>.app`).
+ *
+ * On Linux the test build's is `yam-test` (W5-51). Packaged as "Yam
+ * Test-linux-arm64/Yam Test", it could not start on Ubuntu 24.04: Chromium
+ * starts its sandbox helper by a path it splits at spaces ("failed to execvp:
+ * …/out-test/Yam"). What the app calls itself is its product name, which
+ * stays "Yam Test" there too: the window's title, Access, and the folder its
+ * data is kept in. macOS and Windows keep "Yam Test", as their bundle, their
+ * executable and their Squirrel package already say; the person's build is
+ * "Yam" everywhere, which has no space to split at.
+ */
+export function packagerName(testBuild: boolean, platform: NodeJS.Platform): string {
+  if (!testBuild) return "Yam";
+  return platform === "darwin" || platform === "win32" ? TEST_PRODUCT_NAME : "yam-test";
+}
+
 /** The package.json packed into the app: the test build's under its own product name, so Electron keeps its data apart from the person's Yam. */
 export function packagedManifest<M extends { productName: string }>(manifest: M, testBuild: boolean): M {
   return testBuild ? { ...manifest, productName: TEST_PRODUCT_NAME } : manifest;

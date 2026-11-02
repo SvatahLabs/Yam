@@ -14,7 +14,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { TEST_PRODUCT_NAME, packagedManifest, testBuildBroker } from "../build/packaged-name.js";
+import { TEST_PRODUCT_NAME, packagedManifest, packagerName, testBuildBroker } from "../build/packaged-name.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(readFileSync(join(here, "..", "package.json"), "utf8")) as { name: string; productName: string };
@@ -37,13 +37,40 @@ describe("the test build keeps its data apart from the person's Yam (W2U-92)", (
   });
 
   const out = join(here, "..", "out-test");
-  const app = existsSync(out) ? readdirSync(out).map((one) => join(out, one, `${TEST_PRODUCT_NAME}.app`, "Contents", "Resources", "app.asar")).find((one) => existsSync(one)) : undefined;
+  // The macOS bundle, or the Linux and Windows folder (`yam-test-linux-arm64/resources`, W5-51).
+  const app = existsSync(out)
+    ? readdirSync(out)
+        .flatMap((one) => [join(out, one, `${TEST_PRODUCT_NAME}.app`, "Contents", "Resources", "app.asar"), join(out, one, "resources", "app.asar")])
+        .find((one) => existsSync(one))
+    : undefined;
   it.runIf(app !== undefined)("a packaged test build names its data folder for itself, never the person's", () => {
     const packed = JSON.parse(fromAsar(app!, "package.json")) as { productName?: string; name: string };
     // Electron's app.getName(): the productName, else the name.
     const folder = packed.productName ?? packed.name;
     expect(folder.toLowerCase(), "the test build's data folder is the person's Yam folder").not.toBe(manifest.productName.toLowerCase());
     expect(folder).toBe(TEST_PRODUCT_NAME);
+  });
+});
+
+/*
+ * W5-51: on Ubuntu 24.04 the packaged test build could not start. Its folder
+ * and executable were "Yam Test-linux-arm64/Yam Test", and Chromium starts its
+ * sandbox helper by a path it splits at spaces: "failed to execvp:
+ * …/out-test/Yam" (g1, R/g1/run1/smoke-2-setuid.txt). A copy at ~/yam-test,
+ * with no space, started. So on Linux the packager names it `yam-test`; the
+ * product name, which the window, Access and the data folder say, stays
+ * "Yam Test", and macOS keeps "Yam Test.app".
+ */
+describe("the test build's folder and executable on Linux (W5-51)", () => {
+  it("is yam-test there, with no space for Chromium to split the helper's path at, and Yam Test elsewhere", () => {
+    expect(packagerName(true, "linux")).toBe("yam-test");
+    expect(packagerName(true, "darwin")).toBe(TEST_PRODUCT_NAME);
+    expect(packagerName(true, "win32")).toBe(TEST_PRODUCT_NAME);
+    // The person's build has no space to split at, so it keeps its name everywhere.
+    for (const platform of ["linux", "darwin", "win32"] as const) expect(packagerName(false, platform)).toBe("Yam");
+    for (const platform of ["linux", "freebsd"] as const) expect(packagerName(true, platform)).not.toMatch(/\s/);
+    // What the app calls itself is unchanged: the packed manifest still says Yam Test.
+    expect(packagedManifest(manifest, true).productName).toBe(TEST_PRODUCT_NAME);
   });
 });
 

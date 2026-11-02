@@ -646,6 +646,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   the window said only "If a window asks for your password to unlock it,
   answer it." It now names both, with each one's button: Unlock, or
   Continue (W5-52).
+- **The Linux test build starts on Ubuntu 24.04.** Packaged as "Yam
+  Test-linux-arm64/Yam Test", it stopped before it opened a window, even
+  with its sandbox helper set up: Chromium starts the helper by a path it
+  splits at spaces. On Linux the test build's folder and program are now
+  `yam-test` (`out-test/yam-test-linux-<arch>/yam-test`), and its Debian
+  package runs that. It still says "Yam Test" on screen and in Access, and
+  keeps its data apart under that name. The person's build, "Yam", and the
+  test build on macOS and Windows are unchanged (W5-51).
 - **The app's command palette says why a command is greyed out.** It
   greyed the commands that cannot run and said nothing. Each greyed row now
   gives the command's own reason, such as "Nothing is stopped." under "Let

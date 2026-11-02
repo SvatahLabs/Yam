@@ -171,6 +171,13 @@ node packages/cli/dist/bin.js surface doctor --adapter atspi
 node scripts/desktop-conformance.mjs --adapter atspi --report reports/adapter-atspi.md
 ```
 
+The suite's own build (`pnpm --filter @svatah/yam-desktop package:test`) is
+`apps/desktop/out-test/yam-test-linux-<arch>/yam-test` on Linux, and its
+`chrome-sandbox` takes the same two lines. It is "Yam Test" on screen and in
+Access, but its folder and executable have no space: Chromium starts the sandbox
+helper by a path it splits at spaces, and "Yam Test-linux-arm64" did not start
+(W5-51).
+
 Without a desktop — a server, a container, or what CI does — make the session
 first, in the shell that will run the two commands above:
 

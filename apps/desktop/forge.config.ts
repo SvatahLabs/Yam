@@ -31,7 +31,7 @@ import { FusesPlugin } from "@electron-forge/plugin-fuses";
 import { VitePlugin } from "@electron-forge/plugin-vite";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
 import type { ForgeConfig, ForgePackagerOptions } from "@electron-forge/shared-types";
-import { TEST_PRODUCT_NAME, packagedManifest } from "./build/packaged-name.js";
+import { TEST_PRODUCT_NAME, packagedManifest, packagerName } from "./build/packaged-name.js";
 
 /**
  * The test build's own identity (P10-F7, T11.1).
@@ -58,6 +58,13 @@ import { TEST_PRODUCT_NAME, packagedManifest } from "./build/packaged-name.js";
  */
 const testBuild = process.env["YAM_APP_TEST_BUILD"] === "1";
 const productName = testBuild ? TEST_PRODUCT_NAME : "Yam";
+/*
+ * The packaged folder's and executable's name: the product name, except the
+ * test build's on Linux, `yam-test`, which has no space for Chromium to split
+ * its sandbox helper's path at (W5-51). By the platform Forge runs on, which is
+ * the one it packages for: nothing here passes `--platform`.
+ */
+const packaged = packagerName(testBuild, process.platform);
 const here = dirname(fileURLToPath(import.meta.url));
 /** `app-icon.icns`, `.ico` and `.png` — see `packages/ui/brand/README.md`. */
 const appIcon = resolve(here, "..", "..", "packages", "ui", "brand", "app-icon");
@@ -255,7 +262,8 @@ const config: ForgeConfig = {
   },
   outDir: testBuild ? "out-test" : "out",
   packagerConfig: {
-    name: productName,
+    name: packaged,
+    ...(packaged === productName ? {} : { executableName: packaged }),
     appBundleId: testBuild ? "com.svatah.yam.test" : "com.svatah.yam",
     /*
      * Yam's approval link, `yam://access/requests/<id>` (PA-18; CA-D08), in
@@ -373,17 +381,18 @@ const config: ForgeConfig = {
       ["win32"],
     ),
     /*
-     * `bin` is the executable's name inside the packaged app, and the packager
-     * names it after `packagerConfig.name`. Unset, the Debian maker assumes the
+     * `bin` is the executable's name inside the packaged app, which the
+     * packager wrote as `packaged` above. Unset, the Debian maker assumes the
      * npm name, `@svatah/yam-desktop`, and `make` on Linux failed looking for
-     * `out/Yam-linux-x64/@svatah/yam-desktop`.
+     * `out/Yam-linux-x64/@svatah/yam-desktop`. The test build's is `yam-test`
+     * (W5-51); its product name, what the menu entry says, stays "Yam Test".
      */
     new MakerDeb(
       {
         options: {
           name: testBuild ? "yam-test" : "yam",
           productName,
-          bin: productName,
+          bin: packaged,
           icon: `${appIcon}.png`,
           // The same link on Linux (CA-D08): the desktop entry handles the scheme.
           ...(testBuild ? {} : { mimeType: ["x-scheme-handler/yam"] }),

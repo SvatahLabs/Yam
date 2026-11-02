@@ -70,6 +70,7 @@ interface Maker {
   configOrConfigFetcher: Record<string, unknown>;
 }
 interface LoadedConfig {
+  outDir?: string;
   packagerConfig: Record<string, unknown> & {
     osxSign?: {
       identity?: string;
@@ -86,18 +87,21 @@ interface LoadedConfig {
 
 const saved = new Map<string, string | undefined>();
 let loads = 0;
+const PLATFORM = Object.getOwnPropertyDescriptor(process, "platform")!;
 
 /**
  * The configuration Forge would get, under exactly `env` and nothing inherited.
  * Every signing variable not named is removed first, so a developer's shell or
  * a CI job cannot make a case pass or fail.
  */
-async function configWith(env: Partial<Record<(typeof SIGNING_VARIABLES)[number], string>>): Promise<LoadedConfig> {
+async function configWith(env: Partial<Record<(typeof SIGNING_VARIABLES)[number], string>>, platform?: NodeJS.Platform): Promise<LoadedConfig> {
   for (const name of SIGNING_VARIABLES) {
     if (!saved.has(name)) saved.set(name, process.env[name]);
     delete process.env[name];
   }
   Object.assign(process.env, env);
+  // The platform the configuration is for: Forge packages for the one it runs on (W5-51).
+  if (platform !== undefined) Object.defineProperty(process, "platform", { ...PLATFORM, value: platform });
   loads += 1;
   const url = `${pathToFileURL(fromRoot("apps/desktop/forge.config.ts")).href}?case=${String(loads)}`;
   const module = (await import(/* @vite-ignore */ url)) as { default: LoadedConfig };
@@ -105,6 +109,7 @@ async function configWith(env: Partial<Record<(typeof SIGNING_VARIABLES)[number]
 }
 
 afterEach(() => {
+  Object.defineProperty(process, "platform", PLATFORM);
   for (const [name, value] of saved) {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
@@ -225,13 +230,44 @@ describe("Windows: Authenticode", () => {
 
 describe("the test build", () => {
   it("is never signed, whatever the environment holds", async () => {
-    const config = await configWith({ ...APPLE_ID_ENV, ...API_KEY_ENV, ...WINDOWS_ENV, YAM_APP_TEST_BUILD: "1" });
+    const config = await configWith({ ...APPLE_ID_ENV, ...API_KEY_ENV, ...WINDOWS_ENV, YAM_APP_TEST_BUILD: "1" }, "darwin");
     expect(config.packagerConfig["name"]).toBe("Yam Test");
     for (const key of ["osxSign", "osxNotarize", "windowsSign", "extendInfo"]) {
       expect(Object.keys(config.packagerConfig), `the test build has packagerConfig.${key}`).not.toContain(key);
     }
     expect(maker(config, "squirrel").configOrConfigFetcher).not.toHaveProperty("windowsSign");
     expect(maker(config, "dmg").configOrConfigFetcher).not.toHaveProperty("additionalDMGOptions");
+  });
+});
+
+/*
+ * W5-51: on Ubuntu 24.04 (g1), the test build packaged as "Yam Test-linux-arm64/Yam
+ * Test" could not start: Chromium starts its sandbox helper by a path it
+ * splits at spaces, "failed to execvp: …/out-test/Yam". On Linux the folder,
+ * the executable and the Debian package's `bin` are `yam-test`; the product
+ * name stays "Yam Test", which is what the window, Access and the data folder
+ * say. The person's build, "Yam", has no space, and is as it was.
+ */
+describe("the Linux builds' folder and executable (W5-51)", () => {
+  it("packages the test build as yam-test, with no space in its path, and keeps Yam Test as what it calls itself", async () => {
+    const config = await configWith({ YAM_APP_TEST_BUILD: "1" }, "linux");
+    const executable = String(config.packagerConfig["executableName"] ?? config.packagerConfig["name"]);
+    expect(config.packagerConfig["name"]).toBe("yam-test");
+    expect(executable).toBe("yam-test");
+    // The Debian package runs the executable the packager wrote; a `bin` that differs is a package that installs nothing runnable.
+    const deb = maker(config, "deb").configOrConfigFetcher["options"] as Record<string, unknown>;
+    expect(deb).toMatchObject({ name: "yam-test", productName: "Yam Test", bin: executable });
+    expect(config.outDir ?? "out").toBe("out-test");
+  });
+
+  it("leaves the person's build as Yam, which has no space to split at, and the macOS test build as Yam Test", async () => {
+    const release = await configWith({}, "linux");
+    expect(release.packagerConfig["name"]).toBe("Yam");
+    expect(String(release.packagerConfig["executableName"] ?? release.packagerConfig["name"])).not.toMatch(/\s/);
+    expect((maker(release, "deb").configOrConfigFetcher["options"] as Record<string, unknown>)["bin"]).toBe("Yam");
+    const mac = await configWith({ YAM_APP_TEST_BUILD: "1" }, "darwin");
+    expect(mac.packagerConfig["name"]).toBe("Yam Test");
+    expect(mac.packagerConfig).not.toHaveProperty("executableName");
   });
 });
 
