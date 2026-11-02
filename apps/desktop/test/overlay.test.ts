@@ -5,9 +5,9 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { wordsFindings } from "@svatah/yam-screens";
-import { compositorRuns, markBounds, markChord, markDisplayFor, markShower, monitorInDips, OVERLAY_TITLE, overlayAgent, overlayHow, overlayMonitor, overlayPage, overlayPoint, overlayWords, type CompositorAsk, type MarkWindow } from "../src/main/overlay.js";
+import { CLICK_THROUGH_AGAIN_MS, compositorRuns, keepClickThrough, markBounds, markChord, markDisplayFor, markShower, monitorInDips, OVERLAY_TITLE, overlayAgent, overlayHow, overlayMonitor, overlayPage, overlayPoint, overlayWords, type CompositorAsk, type MarkWindow, type MarkWindowEvents } from "../src/main/overlay.js";
 
 const main = readFileSync(join(import.meta.dirname, "..", "src", "main", "index.ts"), "utf8");
 const shower = readFileSync(join(import.meta.dirname, "..", "src", "main", "overlay.ts"), "utf8");
@@ -226,6 +226,71 @@ describe("the mark on the screen (CA-D05)", () => {
     pending.shift()!();
     await tick();
     expect(calls).toEqual(["load", "loaded", "click-through true"]);
+  });
+
+  /*
+   * Moved while shown, the mark took every click on the monitor it moved to
+   * (W5-66; p1's mark rig: the packaged app on Xvfb with xcompmgr and two
+   * monitors on one output, with and without openbox). On X11, Electron's
+   * handling of a move, a resize or a show, a moment after it, gives the
+   * window the whole of itself as its input shape again, undoing the
+   * click-through set with it: a re-apply in the same task, or on the event
+   * itself, was undone too; one a task after the event held (p1's shapeexp).
+   * For the ten seconds the mark stayed, a person's click on that monitor
+   * went to the mark, and the agent's was refused.
+   */
+  it("is made click-through again a task after each move, resize and show on Linux, and only there (W5-66)", () => {
+    const listeners = new Map<string, Array<() => void>>();
+    const calls: string[] = [];
+    const queued: Array<() => void> = [];
+    const window: MarkWindowEvents = {
+      on: (event, listener) => listeners.set(event, [...(listeners.get(event) ?? []), listener]),
+      isDestroyed: () => false,
+      setIgnoreMouseEvents: (ignore) => calls.push(`click-through ${String(ignore)}`),
+    };
+    keepClickThrough(window, "linux", (run) => queued.push(run));
+    expect([...listeners.keys()].sort()).toEqual(["move", "resize", "show"]);
+    for (const event of ["move", "resize", "show"]) {
+      calls.length = 0;
+      for (const listener of listeners.get(event) ?? []) listener();
+      expect(calls, `not on the ${event} event itself, which Electron undoes`).toEqual([]);
+      for (const run of queued.splice(0)) run();
+      expect(calls).toEqual(["click-through true"]);
+    }
+    const elsewhere = new Map<string, Array<() => void>>();
+    for (const platform of ["darwin", "win32"] as const) keepClickThrough({ ...window, on: (event, listener) => elsewhere.set(event, [listener]) }, platform);
+    expect(elsewhere.size).toBe(0);
+    // The app keeps its mark so, from the moment it makes it.
+    expect(main).toContain("keepClickThrough(overlay, process.platform)");
+  });
+
+  /*
+   * A monitor taken away under a mark at the origin only resized it: the
+   * re-apply a task after Electron's resize event came before the server's
+   * answer, which brings no event of its own, and the mark took every click
+   * on the whole screen again (W5-66; p1's mark rig, the up-left layout with
+   * RandR's primary flag, both window managers). So the re-apply repeats.
+   */
+  it("makes the mark click-through again a task later, then at 10, 25, 50 and 250 ms and a second, after each event (W5-66)", () => {
+    vi.useFakeTimers();
+    try {
+      let resized = (): void => undefined;
+      let applied = 0;
+      keepClickThrough({ on: (event, listener) => (event === "resize" ? (resized = listener) : undefined), isDestroyed: () => false, setIgnoreMouseEvents: () => (applied += 1) }, "linux");
+      resized();
+      expect(applied).toBe(0);
+      const seen: number[] = [];
+      let now = 0;
+      for (const ms of [0, 10, 25, 50, 250, 1000]) {
+        vi.advanceTimersByTime(ms - now);
+        now = ms;
+        seen.push(applied);
+      }
+      expect(seen).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(CLICK_THROUGH_AGAIN_MS).toEqual([0, 10, 25, 50, 250, 1000]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   /*

@@ -206,6 +206,46 @@ export function markShower(window: MarkWindow): (words: string, shown: () => voi
   };
 }
 
+/** What keeping the mark click-through needs of its window: its own events, as Electron's BrowserWindow gives them. */
+export type MarkWindowEvents = {
+  on(event: "move" | "resize" | "show", listener: () => void): unknown;
+  isDestroyed(): boolean;
+  setIgnoreMouseEvents(ignore: boolean): void;
+};
+
+/**
+ * Keeps the mark click-through on X11 (W5-66). Electron's own handling of a
+ * move, a resize or a show, a moment after it, gives the window the whole of
+ * itself as its input shape again, undoing the click-through set with it. A
+ * mark moved to another monitor while shown took every click there for the
+ * ten seconds it stayed: a person's went to the mark, and an agent's was
+ * refused, "Something else is at that point", then "a window no agent may
+ * use". So after each of those events the mark is made click-through
+ * again: a task later, once Electron has handled the event, and then at
+ * 10, 25, 50 and 250 ms and a second, for the server's answer to a resize
+ * that leaves the window where it was, which comes later still with no
+ * event of its own (a monitor taken away under a mark at the origin): an
+ * agent's click in that moment is refused, "Something else is at that
+ * point", and nothing is sent. Elsewhere click-through holds through them.
+ */
+export const CLICK_THROUGH_AGAIN_MS: readonly number[] = [0, 10, 25, 50, 250, 1000];
+export function keepClickThrough(
+  window: MarkWindowEvents,
+  platform: NodeJS.Platform,
+  later: (run: () => void) => void = (run) => {
+    for (const ms of CLICK_THROUGH_AGAIN_MS) setTimeout(run, ms);
+  },
+): void {
+  if (platform !== "linux") return;
+  for (const event of ["move", "resize", "show"] as const) {
+    window.on(event, () =>
+      later(() => {
+        if (!window.isDestroyed()) window.setIgnoreMouseEvents(true);
+      }),
+    );
+  }
+}
+
 /** A rectangle in the desktop's coordinates, as Electron gives a display's bounds. */
 export type MarkBounds = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 

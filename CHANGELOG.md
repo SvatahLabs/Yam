@@ -880,6 +880,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   middle of that half, and no edge of it is drawn on the other, nor on a
   monitor beside it (W5-60, W5-167).
 
+- **On Linux, the mark lets clicks through after it moves to another
+  monitor.** When the agent moved from one monitor to another, the mark
+  followed it but then caught every click on the new monitor for the ten
+  seconds it stayed: a person's click there did nothing, and the agent's was
+  refused. It now lets every click through wherever it moves (W5-66).
+
 - **A click passes through another program's click-through window on
   Linux.** An on-screen display, a key-cast or a desktop widget that lets
   clicks through to the window below it made that spot unusable: every
