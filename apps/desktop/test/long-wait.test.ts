@@ -23,6 +23,15 @@ describe("a long wait, said (W4-133)", () => {
     }
   });
 
+  it("on macOS, says what the keychain's own prompt asks for: the login password, then Always Allow or Allow (W5-77)", () => {
+    // The macOS guest's prompt (p2, 2026-11-01): "To allow this, enter the "login" keychain password.", with Always Allow, Deny and Allow.
+    const mac = longWaitWords("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Yam/0.2.0 Chrome/138 Electron/37 Safari/537.36");
+    expect(mac.sentence).toMatch(/login password/);
+    expect(mac.sentence).toMatch(/Always Allow/);
+    expect(mac.sentence).not.toMatch(/Allow for this time/);
+    expect(findings(mac.sentence)).toEqual([]);
+  });
+
   it("waits long enough for a slow service's start, and not so long a person gives up", () => {
     expect(LONG_WAIT_MS).toBeGreaterThanOrEqual(5_000);
     expect(LONG_WAIT_MS).toBeLessThanOrEqual(15_000);

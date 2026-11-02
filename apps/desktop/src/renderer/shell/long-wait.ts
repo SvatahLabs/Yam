@@ -23,7 +23,7 @@ export function longWaitWords(userAgent: string): { readonly short: string; read
     return {
       short: "Waiting for the keychain…",
       sentence:
-        'Yam is waiting for macOS\'s keychain before this window can load. If a window asks to let Yam use its "Safe Storage" key, answer it: Always Allow, or Allow for this time. This window loads as soon as it is answered.',
+        'Yam is waiting for macOS\'s keychain before this window can load. If a window asks to let Yam use its "Safe Storage" key, answer it: type your Mac\'s login password, then choose Always Allow (or Allow, to be asked again next time). This window loads as soon as it is answered.',
     };
   if (/Linux|X11/i.test(userAgent))
     return {
