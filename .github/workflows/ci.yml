@@ -78,9 +78,13 @@ jobs:
       # with "Looks like you launched a headed browser without having a XServer
       # running". xvfb is on the runner already, so Linux runs the suite on a
       # virtual display, as the installer job's smoke check does.
+      # The timed packages (mcp, apps/desktop, repo-checks) run after the rest,
+      # one at a time: with every package's suite at once, an 8-CPU VM reached
+      # load 60 and their timed tests ran out of time, though each passed alone
+      # (W5-63). `scripts/test-workspace.mjs` keeps `--no-bail` in both parts.
       - name: Test (Linux, on a virtual display)
         if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum pnpm -r --no-bail test
+        run: xvfb-run --auto-servernum pnpm test:workspace
 
       # T2.10's milestone: the four migrated fixtures against apps/sample-web,
       # four times, checking determinism (REQ-RUN-2), that both hosts agree

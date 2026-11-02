@@ -24,6 +24,7 @@
     "migrate:legacy": "node scripts/migrate-legacy.mjs",
     "seed:bindings": "node scripts/seed-fixture-bindings.mjs",
     "test": "pnpm -r test",
+    "test:workspace": "node scripts/test-workspace.mjs",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
     "check:licenses": "node scripts/check-licenses.mjs",
