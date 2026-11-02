@@ -133,7 +133,7 @@ Nothing was injected on this Mac. The live cases are in the wave's report folder
 
 **Status.** Not started. The guest is g1's (Ubuntu 24.04 LTS desktop arm64 under Lume; bases `yam-w5l-installed` and `yam-w5l-ready`, the owner's sitting giving `yam-w5l-portal`); the runs are p3's, in its Xorg session after the sitting.
 
-- The guest, by the server's own answers (`_NET_SUPPORTING_WM_CHECK` and mutter's name, `_NET_WM_CM_S0`, `xwininfo -tree`, the AT-SPI bus): to fill (g1, p3).
+- The guest, by the server's own answers: g1's run copies of `yam-w5l-ready` (see g1 below). mutter's check window is "GNOME Shell", it owns `_NET_WM_CM_S0`, it frames xterm but not gedit (a header bar), and the AT-SPI bus lists gedit. The runs are p3's.
 - The X11 suite with `--wm mutter`, and each case that differs from Docker: to fill (p3).
 - Never stuck on a desktop; a reparenting frame and scenario 9: to fill (p3).
 - W3A-93 (depth-32 windows masked whole) and W3A-90 (a frame's time at 1, 50 and up to 3,500 windows): to fill (p3).
@@ -531,6 +531,34 @@ Each layout was run with no window manager and under openbox. Every step's VM lo
 - **The Linux leg at `836b27e1`, in the full image:** every step returned 0, and `pnpm test:workspace` returned 0 in 16 min. **7,951 passed, 0 failed, 272 skipped**: W5-69's two, see-reach and watch-said's two now pass. adapter-playwright passed 228 and playwright-test 38. The load peaked at 25.4 in the one-at-a-time part, with 0.7 GiB at its lowest. The X11 image's leg at `836b27e1` was stopped for p1's tool budget; at `ef5a2f8a` it failed only W5-69's two.
 - **Still open:** W5-67, for a c-part. p3 has the cockpit cases (r, the watch's t, o and n, a paste with clipboard.read), 111-4, and W5-66 and L16-1 on two real RandR outputs under mutter.
 
+## g1 — the Linux guest (blocked on the owner)
+
+**g1, 2026-11-01 23:49 to 2026-11-02 00:24, under Lume 0.6.1, WT at `ceaffd0d` and then `feca2569`.** g1 holds no slot now. The Mac's load was 3 to 8. The record is R/g1/RECORD.md.
+
+- **The install ran unattended.**
+  - Ubuntu 24.04.5 desktop arm64 was installed by autoinstall, from a NoCloud seed with a patched grub.cfg. It powered itself off in 5 min.
+  - yam-w5l-installed was then cloned. That is Ubuntu as installed: kernel 7.0.0-42, 8 CPUs, 8 GiB, 64 GB.
+- **yam-w5l-ready.**
+  - GNOME 46 on Xorg by GDM autologin (`ubuntu-xorg`, logind Type x11), one 2560x1600 output (Virtual-1). An X server keeps two `--setmonitor` monitors on it.
+  - Added: libxres1, xinput, x11-utils, x11-xserver-utils, xclip, AT-SPI with pyatspi, xdotool (an oracle only), gedit, gnome-terminal, xterm, gstreamer1.0-pipewire, Node v22.23.4 (its SHA-256 checked) and pnpm 10.30.2.
+  - Yam was built in the guest at `feca2569`: install, browsers, build and package:test all exit 0. The guest also has `~/yam-test`, the packaged Yam Test (W5-51).
+  - Snaps are held. The Activities overview no longer opens at login.
+- **A run copy of ready, desktop-check.sh (R/g1/run2/desktop-check.txt).**
+  - `_NET_SUPPORTING_WM_CHECK` says "GNOME Shell". `_NET_WM_CM_S0`'s owner is 0x400006.
+  - gedit's window is a child of the root, because it draws its own header bar. xterm's parent is mutter's frame, 0x600004.
+  - The AT-SPI registry lists gedit with GNOME's own programs. An xclip round trip holds.
+- **The packaged Yam Test in the session.**
+  - With `--password-store=basic` it starts under the setuid sandbox and Session loads (run2/run2-yamtest-basic-20s.png).
+  - With the default store it waits for the keyring. GNOME's "Choose password for new keyring" comes up. That is W5-52, now fixed; the prompt is the owner's and was left unanswered.
+- **The Wayland portal's first call is ready, not run.**
+  - R/g1/portal-first-call.sh refuses in an Xorg session with exit 4, before any portal call (portal-dry-run.txt).
+  - The sitting's steps are in RECORD.md §5. yam-w5l-portal comes from it.
+- **Owner:**
+  - the sitting;
+  - the keyring decision: (a) an empty-password "Default keyring" made in ready by a script (g1 recommends this), (b) p3 starts Yam Test with `--password-store=basic`, or (c) the owner answers the prompt at each run.
+- **UX:** Session's default choice says "A page — not here" and gives no reason (run2-yamtest-basic-20s.png). Yet `yam surface doctor --adapter playwright` there says reachable 1.62.1. This is p3's to read. W3B-44 (⌘K on Linux) is still open.
+- **Not run here:** DESKTOP's cases (p3's), CA-V04 (it needs yam-w5l-portal), and Windows (g2 and p4).
+
 ## Findings
 
 | Id | Sev | Where | Finding | Found by | State |
@@ -592,6 +620,9 @@ Each layout was run with no window manager and under openbox. Every step's VM lo
 | W5-164 | low | TV-08 | The app's palette greyed a command and did not say why: its rows carried no `detail` (Shell.tsx:726), where the cockpit's gives the action's own reason (W5-162). The shared row's `aria-label` hid any second line from a screen reader too | c14 (R/c14/REPORT.md); c15's DOM test (3 of 3 failing before) | aae41d32: a greyed row's detail is the action's reason, or "Not available on this screen."; the row carries it as `aria-description` |
 | W5-165 | low | the display's names on macOS and Windows (CA-D07) | W5-62's kind, read, not run: the macOS helper calls the main display "primary" and the others by their CGDirectDisplayID (macos-helper.ts:506), and Windows' helper the primary "primary" and the others by `\\.\DISPLAYn` (windows-helper.ts:687), so the main display's own id is refused where the others' are taken. On Windows the list is in EnumDisplayMonitors' order, which need not put the primary first, though "primary" is the first monitor everywhere else | c15 (reading); c17 (the order) | 466934f4: each helper gives its main display its own id as `alias` and looks a display up by "primary", an id or that alias (`displayCalled`, `MonitorCalled`); Windows lists the primary first; windows.ts keeps `alias`. macos-display-names.test.ts (3 of 4 failing before), a helper-text and a driver case (both failing before) |
 | W5-167 | low | W4-82, W4-114 (the mark's corner), PA-19 | On X11 the mark's window starts a pixel above and left of its monitor so its one input pixel is on no display, which makes it a column wider on the left and a row taller on top. With a monitor beside it there (the other half of a split output, or another output to the left or above), that column or row was on it, so the mark's border was drawn down the other monitor's edge | c16 (overlay.test.ts, while fixing W5-60: the right half's mark started at x 1919) | fixed 4da285dc: of the corners W4-114 allows, the mark takes the first whose extra row and column are on no display either; with displays on all three sides, W4-114's choice stands. The live half → p3 (L16-1's pixel count on the other monitor) |
+| W5-50 | low | the local prompt's THE LINUX GUEST against this wave's plan | The local prompt names the base after the owner's sitting yam-w5l-ready. This wave's plan names it yam-w5l-portal, and has yam-w5l-ready before the sitting. A CA-V04 run following the prompt would raise the portal's dialog again | g1 | answered by the coordinator: the plan stands. p3 clones yam-w5l-ready, CA-V04 clones yam-w5l-portal |
+| W5-51 | low | the packaged Linux test build (forge.config out-test), Ubuntu 24.04 | `kernel.apparmor_restrict_unprivileged_userns=1` makes Electron use chrome-sandbox. From out-test, Yam Test aborts: the helper is not root:root 4755. With the bits set, it still fails ("failed to execvp: …/out-test/Yam"), because Chromium splits the helper's path at the space in "Yam Test-linux-arm64". Proposed fix: on Linux, package it as `yam-test` and keep productName "Yam Test" | g1 (R/g1/run1/smoke-1-default.txt, smoke-2-setuid.txt, smoke-3-nospace.txt) | open, for a c-part. The guest uses `~/yam-test` (no space, bits set) |
+| W5-52 | low | W4-133 (say why the window waits), long-wait.ts | With autologin no login keyring exists. The first start therefore raises GNOME's "Choose password for new keyring" (Cancel / Continue), while the window said only "If a window asks for your password to unlock it" | g1 (R/g1/run1/run1-yamtest-nospace-20s.png) | fixed `feca2569`; shown live in R/g1/run2/run2-yamtest-default-20s.png |
 
 ## NOT RUN
 
