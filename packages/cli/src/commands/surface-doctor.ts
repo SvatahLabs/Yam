@@ -32,7 +32,7 @@
 import { boolOption, stringOption, EXIT, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import { describeRuntime, resolveNodeRuntime, SUPPORTED_NODE_MAJOR } from "@svatah/yam-service/runtime";
 import { fileURLToPath } from "node:url";
-import { accessBroker, brokerState, checkAdapterReadiness, discoverBroker, probeAdapter } from "@svatah/yam-surface-control";
+import { accessBroker, brokerState, brokerStateDir, checkAdapterReadiness, discoverBroker, policyPath, probeAdapter, readPolicy, rulesStoppingNothing } from "@svatah/yam-surface-control";
 
 export interface SurfaceCheck {
   readonly adapter: string;
@@ -123,7 +123,10 @@ export async function surfaceDoctorCommand(
    * started for it.
    */
   const broker = process.platform === "darwin" && (only === undefined || only === "ax" || only === "display") ? await deps.broker() : undefined;
-  const checks = broker === undefined ? measured : asTheBrokerSees(measured, broker);
+  const checks = broker === undefined ? [...measured] : asTheBrokerSees(measured, broker);
+  // A denial that names no program, wherever computer control is asked about (W5-78).
+  const policy = only === undefined || COMPUTER_CONTROL.has(only) ? policyCheck() : undefined;
+  if (policy !== undefined) checks.push(policy);
 
   if (boolOption(args, "json")) {
     io.out(JSON.stringify({ checks }, null, 2));
@@ -134,6 +137,33 @@ export async function surfaceDoctorCommand(
   return checks.every((check) => check.ok || check.skipped === true || check.advisory === true)
     ? EXIT.ok
     : EXIT.failed;
+}
+
+/** The adapters computer control drives, whose doctor says the person's rules for it too. */
+const COMPUTER_CONTROL = new Set(["display", "ax", "atspi", "uia"]);
+
+/**
+ * A denial or ask in the person's policy whose `exe:` names no program
+ * (W5-78), as a warning, or `undefined` when there is none or no policy to
+ * read. It is kept, never dropped, so the doctor says it stops nothing, which
+ * rule, and how to change it: a denial of TextEdit by the place Finder shows
+ * it, /Applications, named no file on macOS 26, and a click on TextEdit went
+ * through with it in force. Not one of `surfaceChecks`: the broker's OS rows
+ * are the operating system's permissions, and its list of grants says this.
+ */
+export function policyCheck(stateDir: string = brokerStateDir()): SurfaceCheck | undefined {
+  const policy = readPolicy(stateDir);
+  if (!policy.ok) return undefined;
+  const dead = rulesStoppingNothing(policy.grants);
+  if (dead.length === 0) return undefined;
+  return {
+    adapter: "access",
+    name: "denials",
+    ok: false,
+    advisory: true,
+    detail: dead.length === 1 ? "1 denial or ask names no program, so it stops nothing" : `${String(dead.length)} denials or asks name no program, so they stop nothing`,
+    fix: `${dead.map((one) => `${one.grant} (${one.effect} ${one.permission} ${one.entry}): ${one.sentence}`).join(" ")} Change its path in ${policyPath(stateDir)}, or revoke it: yam access revoke <id>.`,
+  };
 }
 
 /**

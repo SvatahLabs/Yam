@@ -17,7 +17,11 @@ import { EXIT } from "@svatah/yam-bindings-cli";
 import { listAdapters } from "@svatah/yam-surface";
 import { main, registerAllAdapters } from "../src/index.js";
 import { checkAdapterReadiness } from "@svatah/yam-surface-control";
-import { ADAPTERS, forAnotherPlatform } from "../src/commands/surface-doctor.js";
+import { ADAPTERS, forAnotherPlatform, policyCheck } from "../src/commands/surface-doctor.js";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { writePolicy } from "@svatah/yam-surface-control";
 
 async function cli(...argv: string[]): Promise<{ code: number; out: string; err: string }> {
   let out = "";
@@ -116,4 +120,51 @@ describe("surface doctor asks about every adapter (native-feedback D7)", () => {
     expect(code).toBe(reachable?.ok === true ? EXIT.ok : EXIT.failed);
   });
 
+});
+
+/*
+ * A denial or ask in the person's policy whose `exe:` names no program
+ * (W5-78): kept, and said by the doctor as a warning, with each rule and how
+ * to change it. A denial of TextEdit by the place Finder shows it,
+ * /Applications, named no file on macOS 26, and a click on TextEdit went
+ * through with it in force.
+ */
+describe("the doctor says a denial that names no program (W5-78)", () => {
+  const rule = (id: string, scope: string[]) => ({
+    id,
+    principal: "agent:*",
+    permission: "input.pointer" as const,
+    scope,
+    effect: "deny" as const,
+    lifetime: { kind: "always" as const },
+    attendance: "attended" as const,
+    origin: "policy" as const,
+    createdBy: "a person",
+    createdAt: "2026-11-01T00:00:00.000Z",
+  });
+
+  it("warns, naming the denial, that it stops nothing, and how to change it", () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-doctor-policy-"));
+    try {
+      const nowhere = join(state, "Not Here.app", "Contents", "MacOS", "Not Here");
+      writePolicy(state, [rule("g_dead", [`exe:${nowhere}`]), rule("g_live", [`exe:${process.execPath}`])]);
+      const check = policyCheck(state);
+      expect(check).toMatchObject({ adapter: "access", name: "denials", ok: false, advisory: true, detail: "1 denial or ask names no program, so it stops nothing" });
+      expect(check?.fix).toContain(`g_dead (deny input.pointer exe:${nowhere}): This denial names no program, so it stops nothing: there is no program at ${nowhere}.`);
+      expect(check?.fix).toContain(`Change its path in ${join(state, "access", "policy.json")}, or revoke it: yam access revoke <id>.`);
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+
+  it("says nothing when every denial names a program, or there is no policy", () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-doctor-policy-"));
+    try {
+      expect(policyCheck(state)).toBeUndefined();
+      writePolicy(state, [rule("g_live", [`exe:${process.execPath}`, "TextEdit"])]);
+      expect(policyCheck(state)).toBeUndefined();
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
 });

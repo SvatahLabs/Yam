@@ -316,9 +316,16 @@ export function accessSentence(name: string, status: number, body: unknown): str
       if (grants.length === 0) return "No agent may do anything beyond the defaults. yam access grant allows one.";
       // What a configuration's flags allow, held as *ask* until a person confirms it (D10; W3B-55, L17).
       const held = (one: (typeof grants)[number]): boolean => one.origin === "launch" && one.effect === "ask" && one.reason !== undefined;
+      // A denial or ask kept whose exe: names no program, said under its line in the broker's words (W5-78).
+      const stopsNothing = (answer["stopsNothing"] ?? []) as Array<{ grant: string; sentence: string }>;
+      const said = (one: (typeof grants)[number]): string[] =>
+        stopsNothing.filter((dead) => dead.grant === one.id).map((dead) => `  ${drawn(`${dead.sentence} Change its path in the policy file, or revoke it: yam access revoke ${one.id}.`)}`);
       // A scope is what an agent asked for, drawn and not obeyed (W4-28).
       return grants
-        .map((one) => drawn(`${one.id}  ${one.principal}  ${one.effect} ${one.permission} ${one.scope.join(",")}  ${one.lifetime.kind === "until" ? `until ${one.lifetime.until ?? ""}` : one.lifetime.kind}  (${one.origin})${held(one) ? ` — asked about until a person confirms this agent's configuration: yam access agents names it, yam access confirm <configuration> confirms it.` : ""}`))
+        .flatMap((one) => [
+          drawn(`${one.id}  ${one.principal}  ${one.effect} ${one.permission} ${one.scope.join(",")}  ${one.lifetime.kind === "until" ? `until ${one.lifetime.until ?? ""}` : one.lifetime.kind}  (${one.origin})${held(one) ? ` — asked about until a person confirms this agent's configuration: yam access agents names it, yam access confirm <configuration> confirms it.` : ""}`),
+          ...said(one),
+        ])
         .join("\n");
     }
     case "grant":

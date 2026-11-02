@@ -294,7 +294,7 @@ export {
   programsStarted,
   type LaunchPolicy,
 } from "./launch-rules.js";
-export { decide, scopeCovers, normalizeScope, launchGrants, launchPolicyRefusal, capPolicy, knownGrants, switchedOff, KNOWN_DENIED, KNOWN_ALLOWED, type Check, type Decision, type DecisionContext } from "./decide.js";
+export { decide, scopeCovers, normalizeScope, launchGrants, launchPolicyRefusal, capPolicy, knownGrants, switchedOff, KNOWN_DENIED, KNOWN_ALLOWED, exeNamesNoProgram, rulesStoppingNothing, programPlaces, type Check, type Decision, type DecisionContext, type ProgramPlaces, type RuleStoppingNothing } from "./decide.js";
 /** What a person keeps ahead of time on Access (D12): the known programs. */
 export { knownFor, codeSigner, realPathOf, type KnownSubject, type SignerOf } from "./known-programs.js";
 export { EXCLUDED_WINDOW, YamIdentity, applicationCheck, batchAsks, batchChecks, batchPreview, displayTarget, guardFor, judgeApplications, type GuardContext, type JudgedApplication } from "./display-access.js";

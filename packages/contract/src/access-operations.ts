@@ -176,7 +176,11 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     cli: { command: "access grants", flags: [AGENT] },
     service: { method: "GET", path: "/access/grants" },
     inputSchema: z.object({ agent: z.string().optional() }),
-    outputSchema: z.object({ grants: z.array(grantSchema) }),
+    outputSchema: z.object({
+      grants: z.array(grantSchema),
+      /** Each denial or ask kept whose `exe:` names no program, so it stops nothing (W5-78): kept, and said. */
+      stopsNothing: z.array(z.object({ grant: z.string(), permission: permissionSchema, effect: z.enum(["deny", "ask"]), entry: z.string(), sentence: z.string() })).optional(),
+    }),
   },
   {
     name: "grant",
