@@ -2377,6 +2377,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
             by: connection.principal.label,
             ...ownedBy,
             ...(points[0] === undefined ? {} : { point: points[0].at }),
+            // With the monitor that holds it, by the driver's bounds: on X11 one output can hold two, and the mark covers only the one driven (W5-60).
+            ...(points[0]?.monitor === undefined ? {} : { monitor: points[0].monitor }),
             at: new Date((options.now ?? Date.now)()).toISOString(),
           });
         }
@@ -2453,6 +2455,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
               by: connection.principal.label,
               ...ownedBy,
               ...(last === undefined ? {} : { point: last.at }),
+              ...(last?.monitor === undefined ? {} : { monitor: last.monitor }),
               applications: [...new Set(outcomes.filter((one) => one.status === "succeeded" && one.application !== undefined).map((one) => one.application!))],
               at: new Date((options.now ?? Date.now)()).toISOString(),
             };

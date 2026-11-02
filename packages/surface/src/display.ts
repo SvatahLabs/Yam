@@ -156,6 +156,13 @@ export interface InputPlan {
      * views, so the app's mark is on the display being driven (PA-19; W4-69).
      */
     readonly at?: { readonly x: number; readonly y: number };
+    /**
+     * For a pointer event: the bounds of the monitor its point is on, as the
+     * driver knows it, in the same units (X11: a RandR 1.5 monitor, which may
+     * be half of one output). The broker passes it on with the point, and the
+     * app's mark covers that monitor alone (W5-60).
+     */
+    readonly monitor?: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
     /** For a key event, or a pointer event's modifiers: the application with the keyboard; `null` when none Yam can name. */
     readonly keyboard?: number | null;
     /**

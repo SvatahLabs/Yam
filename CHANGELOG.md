@@ -848,6 +848,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   or move lands on, and follows the agent to another one. Keys alone leave
   it where it was (W4-69).
 
+- **On Linux, the mark covers only the monitor the agent drives, when one
+  output is split in two.** With an ultrawide monitor split into two
+  (`xrandr --setmonitor`), the mark naming the agent covered both halves
+  whichever one the agent drove, and its banner sat across the line between
+  them. It now covers the half the agent is driving, with its banner in the
+  middle of that half, and no edge of it is drawn on the other, nor on a
+  monitor beside it (W5-60, W5-167).
+
 - **A click passes through another program's click-through window on
   Linux.** An on-screen display, a key-cast or a desktop widget that lets
   clicks through to the window below it made that spot unusable: every

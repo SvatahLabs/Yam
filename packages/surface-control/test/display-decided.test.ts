@@ -111,7 +111,9 @@ function displaySurface(): AgentSurface {
           const pointer = (event.at?.x ?? 0) < 640 ? 0 : 1;
           keyboard = pointer;
           // Placed on the display, as the display surface places it (W4-69): the frame is the display at scale 1 here.
-          return { index, type: event.type, pointer, needs: [], ...(event.at === undefined ? {} : { at: event.at }) };
+          // And the monitor it is on, by the driver's bounds (W5-60): two side by side here, the editor's and the right one's.
+          const monitor = pointer === 0 ? { x: 0, y: 0, width: 640, height: 800 } : { x: 640, y: 0, width: 640, height: 800 };
+          return { index, type: event.type, pointer, needs: [], ...(event.at === undefined ? {} : { at: event.at, monitor }) };
         }
         if (event.type === "key") return { index, type: event.type, keyboard, needs: event.keys === "super" ? (["input.system"] as const) : [], keys: event.keys! };
         return { index, type: event.type, keyboard, needs: [], text: event.text ?? "" };
@@ -376,7 +378,7 @@ describe("what a display call needs, and nothing reaches the display without it 
     const response = await openAccessEvents(me(), stop.signal, "watch");
     expect(response.status).toBe(200);
     const kinds: string[] = [];
-    const events: Array<{ kind: string; agent?: string; paired?: boolean; point?: unknown }> = [];
+    const events: Array<{ kind: string; agent?: string; paired?: boolean; point?: unknown; monitor?: unknown }> = [];
     const reader = response.body!.getReader();
     const decoder = new TextDecoder();
     let buffered = "";
@@ -411,6 +413,8 @@ describe("what a display call needs, and nothing reaches the display without it 
       for (const event of events.filter((one) => one.kind.startsWith("input."))) expect(event, event.kind).toMatchObject({ agent: expect.any(String), paired: false });
       // Where the batch drives, placed on the display, so the app's mark is on the display being driven (W4-69).
       for (const event of events.filter((one) => one.kind.startsWith("input."))) expect(event.point, event.kind).toEqual({ x: 100, y: 100 });
+      // With the bounds of the monitor that point is on, as the driver knows it, which the mark covers (W5-60).
+      for (const event of events.filter((one) => one.kind.startsWith("input."))) expect(event.monitor, event.kind).toEqual({ x: 0, y: 0, width: 640, height: 800 });
       await revokeAll();
       kinds.length = 0;
       const refused = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;

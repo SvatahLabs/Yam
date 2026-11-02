@@ -595,6 +595,13 @@ export interface BatchAudit {
   readonly decisions?: ReadonlyArray<Record<string, unknown>>;
 }
 
+/** Where one pointer event of a batch lands, placed on the display, and the monitor that holds it by the driver's bounds (PA-19; W4-69, W5-60). */
+export type PlacedPoint = {
+  readonly index: number;
+  readonly at: { readonly x: number; readonly y: number };
+  readonly monitor?: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+};
+
 export type Admission =
   | { readonly refused: Record<string, unknown>; readonly audit?: BatchAudit }
   | {
@@ -602,7 +609,7 @@ export type Admission =
       readonly access?: { readonly request: AccessRequest; readonly decision: "approved" };
       readonly audit?: BatchAudit;
       /** An input batch's pointer events, placed on the display, in order: what the person's views are told it drives (PA-19; W4-69). */
-      readonly points?: ReadonlyArray<{ readonly index: number; readonly at: { readonly x: number; readonly y: number } }>;
+      readonly points?: ReadonlyArray<PlacedPoint>;
     };
 
 /** A refusal by a stop, as a batch's entry holds it: no permission was decided, the stop decided it (W3B-38). */
@@ -1732,7 +1739,7 @@ async function admitDisplay(
   const person = connection.principal.kind === "person" && connection.principal.channel === "app";
   const admitted = { ...args, ...(plan.frame === undefined ? {} : { frame: plan.frame }), guard, ...(person ? { person: true } : {}) };
   // Where its pointer events land on the display, for the mark on the display being driven (PA-19; W4-69).
-  const points = plan.events.flatMap((one) => (one.at === undefined ? [] : [{ index: one.index, at: { x: one.at.x, y: one.at.y } }]));
+  const points: PlacedPoint[] = plan.events.flatMap((one) => (one.at === undefined ? [] : [{ index: one.index, at: { x: one.at.x, y: one.at.y }, ...(one.monitor === undefined ? {} : { monitor: one.monitor }) }]));
   const placed = points.length === 0 ? {} : { points };
   return decided.access === undefined ? { args: admitted, audit, ...placed } : { args: admitted, access: decided.access, audit, ...placed };
 }
@@ -1845,7 +1852,7 @@ export async function admit(
 
   let access: { request: AccessRequest; decision: "approved" } | undefined;
   let audit: BatchAudit | undefined;
-  let points: ReadonlyArray<{ readonly index: number; readonly at: { readonly x: number; readonly y: number } }> | undefined;
+  let points: ReadonlyArray<PlacedPoint> | undefined;
   // Anyone's screenshot of an application's session shows that application alone (W4-146; W4-147, D4 narrowed).
   const display = shows ? await admitApplicationScreenshot(ctx, connection, operation, args) : await admitDisplay(ctx, connection, operation, args);
   if (display !== undefined) {

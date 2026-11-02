@@ -51,4 +51,42 @@ describe("a batch's plan places its pointer events on the display (W4-69)", () =
       [3, "move", placed({ x: 50, y: 60 })],
     ]);
   });
+
+  /*
+   * Two RandR monitors on one output (`xrandr --setmonitor`): Electron sees
+   * the output, one display, so the app's mark covered both whichever was
+   * driven (W5-60). Each pointer event names the monitor its point is on, by
+   * the driver's own bounds, which the app covers instead.
+   */
+  it("names the monitor each pointer event lands on, by the driver's bounds, and none for a key (W5-60)", async () => {
+    const left = { id: "primary", name: "left half", bounds: { x: 0, y: 0, width: 960, height: 800 }, scaleFactor: 1, depth: 24 };
+    const right = { id: "m1", name: "right half", bounds: { x: 960, y: 0, width: 960, height: 800 }, scaleFactor: 1, depth: 24 };
+    const driver = new FakeDriver(new FakeScreen([left, right]));
+    driver.screen.focus = driver.screen.open({ owner: EDITOR, bounds: { x: 0, y: 0, width: 1920, height: 800 }, colour: [10, 200, 10], title: "Notes — gedit" });
+    const surface = createDisplaySurface({ platform: "linux", env: { DISPLAY: ":99" }, driver: () => driver });
+    const state = mkdtempSync(join(tmpdir(), "yam-display-plan-monitor-"));
+    dirs.push(state);
+    await surface.openDisplay({ id: "primary", stateDir: state });
+    const frame = await surface.screenshotFrame(join(state, "left.png"), {}, { guard: onlyEditor });
+    const plan = await surface.resolveInput({
+      frame: frame.id,
+      events: [
+        { type: "click", at: { x: 100, y: 120 } },
+        { type: "type", text: "hi" },
+        { type: "drag", from: { x: 10, y: 20 }, to: { x: 900, y: 400 } },
+      ],
+    });
+    expect(plan.refused).toBeUndefined();
+    expect(plan.events.map((one) => [one.index, one.type, one.monitor])).toEqual([
+      [0, "click", left.bounds],
+      [1, "type", undefined],
+      [2, "drag", left.bounds],
+      [2, "drag", left.bounds],
+    ]);
+    // The right half's frame: its points land on the right half, and say so.
+    const other = await surface.screenshotFrame(join(state, "right.png"), { display: "m1" }, { guard: onlyEditor });
+    const there = await surface.resolveInput({ frame: other.id, events: [{ type: "move", at: { x: 10, y: 10 } }] });
+    expect(there.refused).toBeUndefined();
+    expect(there.events.map((one) => [one.at, one.monitor])).toEqual([[{ x: 970, y: 10 }, right.bounds]]);
+  });
 });
