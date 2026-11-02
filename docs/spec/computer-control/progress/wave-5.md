@@ -461,6 +461,43 @@ What a person would see: the mark's banner, "An unnamed program is using this sc
 
 What a person would see: with two requests from one agent waiting, the "Waiting for you" list shows both as "generic-compu… move and click your… high risk" (W5-65). The inspector shows one and the answer box below shows the other.
 
+## p1 (continuation 2) — X11 in Docker
+
+**p1's second continuation, 2026-11-01, in colima's `yam` profile (8 CPUs, 8 GiB), WT at `ead63aa7` (c16 merged), then `ed7b05d1`.** The rig is the packaged Linux test build on Xvfb with xcompmgr. Two monitors were made with `xrandr --setmonitor` on one output, in three layouts:
+- side by side;
+- one up and to the left of the other;
+- the same, with the lower-right one flagged primary (`*`).
+
+Each layout was run with no window manager and under openbox. Every step's VM load is in R/p1/out/c2/*/mark-*.jsonl.
+
+- **W4-69 and W4-114 after c16's W5-60 fix, and L16-1.** In all 6 runs:
+  - the mark covers only the monitor being driven, with 0 of its pixels on the other;
+  - it follows the agent from one monitor to the other, and keys alone keep it where it is;
+  - after `--delmonitor` it covers the whole output;
+  - the agent's own screenshots hold none of its pixels.
+  
+  The load was 0.4 to 0.7. Evidence: R/p1/out/c2/mark2-fix4.
+- **W5-62 after c15's fix.**
+  - The snapshot reads `display=primary (or p1left)` and `display=primary (or p1upleft)`. With the flag it reads `display=primary (or p1primary)`, and p1upleft keeps its own name.
+  - Either name gives the same frame.
+  - An unknown name is refused: "There is no display called p1elsewhere here."
+- **The mark took clicks after moving to another monitor (W5-66, fixed `ed7b05d1`).** Before the fix, at `ead63aa7`:
+  - In all 6 runs, every click after the mark had moved was refused: to the other monitor, back, or over the whole output after `--delmonitor`. The first click, when the mark was made, passed. The agent got STALE_REFERENCE ("Something else is at that point"), and after a new screenshot PERMISSION_REQUIRED ("That would reach a window no agent may use").
+  - The person's pointer at that point was over "Yam mark" at +1.2 s and +4.2 s. Only when the mark hid, 10 s later, did clicks pass through.
+
+  Cause: on X11, a moment after a move, a resize or a show, Electron sets the window's input shape back to the whole window. A probe window like the mark, outside the app, showed when the one-pixel shape is lost and which re-apply holds (R/p1/out/c2/shapeexp*).
+
+  After the fix all 30 steps succeeded, with a one-pixel input shape after every move (load 0.4 to 0.7, mark2-fix4). The pointer on the driven monitor was over the window beneath, and the retry after a new screenshot succeeded (load 0.9 to 1.6, mark3-fix3).
+- **The input pixel lands on another monitor (W5-67, open).** With p1upleft at 0,0 and p1primary at 1920,1080 on one output, driving p1primary puts the mark at 1919,1079. Its input pixel, and one orange pixel of its border, are on p1upleft's corner.
+  - Cause: the corner rule (W4-114, W5-167) reads Electron's displays, and Electron sees one display there, not the driver's two monitors.
+  - In the side-by-side layout the corner is off every monitor, as it should be.
+- **Observation, not numbered:** the first mark made on p1right is 1920×1080 at y −1 rather than 1920×1081. Its bottom row, y 1079, has no border until the next move. This is cosmetic.
+- **The Linux leg ran every suite twice (W5-68, fixed `ef5a2f8a`).** The leg at `ed7b05d1` ran W5-63's `pnpm test:workspace`. Its first part also ran the workspace root's `test`, which is `pnpm -r test`, so every package ran again, mcp and apps/desktop with the rest.
+  - The load rose to 56.8 and available memory fell to 33 MiB.
+  - mcp failed 5 timed tests and apps/desktop 1.
+  - The run was stopped and the fix made, with its test failing first.
+- **The legs at `ef5a2f8a`:** in progress when this was written; their counts follow in the next commit.
+
 ## Findings
 
 | Id | Sev | Where | Finding | Found by | State |
@@ -492,6 +529,9 @@ What a person would see: with two requests from one agent waiting, the "Waiting 
 | W5-63 | low | the Linux leg (CA-K08's gate) | `pnpm -r --no-bail test` in an 8-CPU VM failed 15 tests in one image and 16 in the other, all in mcp, apps/desktop and repo-checks. Their timed tests ran out of time with every package's tests running at once (load average 60). Nothing was killed for memory, and each package passed alone in both images. Wave 4 put the same failures down to memory | p1 (p1/legs/linux-*, p1/legs/rerun-*) | 82626344: the Linux step runs `xvfb-run --auto-servernum pnpm test:workspace` (scripts/test-workspace.mjs): the other 42 packages first, then those three with `--workspace-concurrency=1`, `--no-bail` in both, failing if either did. macOS, Windows and the Mac gate keep `pnpm -r (--no-bail) test`. Shown by a script test and a dry run; the Linux run is the coordinator's |
 | W5-64 | low | design §13.6 (the X11 doctor's rows), W4-51 | Without the XTEST client library (libXtst.so.6, Debian's libxtst6), on an X server that has XTEST, the doctor's xtest and reachable rows said "This X server has no XTEST extension" and "Start the X server with XTEST", and a batch was refused with the same words. The advice could not help | p1 (R/p1/out/w451-noxtst, R/p1/out/w564) | fixed 484cfa33 |
 | W5-65 | low | the cockpit's Access, "Waiting for you" | Two requests from one agent read the same once cut to the column ("generic-compu… move and click your… high risk"), so a person cannot tell which row is which. The inspector then showed one request while the answer box showed the other | p1 (R/p1/out/cockpit/10d-openbox-7-watch-after-t.png) | open: cut what the request would do, not the agent's name, or add the request's time or target to each row |
+| W5-66 | med | W4-82, PA-19 (the mark lets clicks through), W5-60 | On X11, a moment after the mark's window is moved, resized or shown, Electron makes its input shape the whole window again, undoing the one-pixel click-through. Since W5-60 the mark moves while shown whenever the agent drives another monitor. For the 10 s it stayed, it took every click there: the person's pointer was over "Yam mark", and the agent's click was refused STALE_REFERENCE, then PERMISSION_REQUIRED ("That would reach a window no agent may use") | p1 (R/p1/out/c2/mark2, mark3, shapeexp*) | fixed ed7b05d1: on Linux the mark is made click-through again after each move, resize and show, a task later and then at 10, 25, 50 and 250 ms and 1 s (`keepClickThrough`). overlay.test.ts (2, failing before). Live: 30 of 30 steps succeeded, with a one-pixel input shape after every move (c2/mark2-fix4, mark3-fix3). Still open: the broker injects without waiting for the mark, so in the first 10 ms after a resize at the same origin, a click under heavy load may be refused once (not seen at load 0.4 to 0.7) |
+| W5-67 | low | W4-114, W5-167 (the mark's corner) | With two RandR 1.5 monitors on one output, one up and to the left of the other (p1upleft at 0,0, p1primary at 1920,1080), driving p1primary puts the mark at 1919,1079. Its input pixel, and one orange pixel of its border, are on p1upleft's bottom-right corner, so a click there, the person's or an agent's, reaches the mark while it shows. The corner rule reads Electron's displays, which are one display here, not the driver's monitors | p1 (R/p1/out/c2/mark2-fix4, mark-upleft-*.jsonl: `A` has 1 pixel at 1919,1079) | open: the corner should be chosen from the driver's monitors when `input.starting` carries one. That needs the monitors list in the app as well as the driven monitor (surface-control, the broker and the app). For a c-part |
+| W5-68 | med | W5-63, the Linux leg (CA-K08's gate) | `pnpm test:workspace`'s first part selected the workspace's root, because a filter that only excludes keeps it ("Scope: 42 of 45"). The root's `test` is `pnpm -r test`, so that part ran all 44 packages again, mcp and apps/desktop among them, alongside the rest. In the X11 image (8 CPUs, 8 GiB), load rose from 1.9 to 56.8 in two minutes and available memory fell to 33 MiB. mcp failed 5 timed tests and apps/desktop its EX-03/04 ledger test (88 s). W5-63's test compared `pnpm ls` selections, which list the root on both sides | p1 (R/p1/legs-ed7b05d1/linux-x11img-stopped) | fixed ef5a2f8a: the first part adds `--filter !{.}` (NOT_THE_ROOT). test-workspace.test.ts: neither part selects the root (failing before). The legs at ef5a2f8a are the live re-run |
 | W5-70 | med | W4-77 (a held button is let go) | The macOS helper held a left button for a drag whose drop was refused (`letGoAfterMs` 10000). After the helper and the broker were sent SIGTERM, the button stayed down in the window server: `CGEventSourceButtonState` still read it down at the press point 100 s later, so a person's next move would have been a drag. W4-77 covers the death of the MCP server, not of the helper or the broker | p2 (W5-10's harness ending its leg) | fixed p2 `05fa555d` (the helper reads SIGTERM, SIGINT and SIGHUP from a kqueue and lets go; 3 of 4 tests failing first); live ×5: clear 14 to 62 ms after, the helper gone |
 | W5-71 | low | the input operation's refusals | An event of the wrong shape (a scroll with `dy` instead of `direction` and `amount`) is refused INVALID_ARGUMENT with the batch's sentence, "A batch is one to fifty events…", which names neither the event nor the field | p2 | fixed p2 `c6221378` (`batchShapeWhy` names the event, its type and the field; 3 of 4 tests failing first) |
 | W5-72 | low | CA-U06 (the doctor and Access agree) | In one person's Terminal, against one broker, `yam ui --screen access` says Accessibility and Screen Recording are "allowed, for Yam". `yam surface doctor --adapter display` says FAIL on display/reachable and display/holder: "macOS holds Terminal to the permissions below, not Yam". The doctor's lines also break mid-word ("Ya" / "m refuses") | p2 (shots doctor-allowed, cockpit-pending; again doctor-pending and access-os-pending at `c6221378`) | fixed c10 `6c98731e` (where a broker serves, the doctor's macOS rows are the broker's; its lines wrap between words); live → p2b |
