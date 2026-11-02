@@ -1566,6 +1566,24 @@ body {
   max-width: 100%;
 }
 
+/*
+ * A request's answers in its row of Waiting for you (W5-151): one above the
+ * other, each said on one line, in a column wide enough for "Read and allow"
+ * (its floor), so neither is drawn a word to a line.
+ */
+.sv-access-row-answers {
+  /* As wide as its widest answer, so both are one width, and never the stacked row's whole width. */
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.sv-access-row-answers .sv-btn {
+  white-space: nowrap;
+  justify-content: center;
+  text-align: center;
+}
+
 /* ── Session, task first (CA-X03) ─────────────────────────────────────────── */
 
 .sv-surfaces-connect {

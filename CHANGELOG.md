@@ -667,6 +667,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   Now the counts leave out what the chip says, a permission lasts "for 2
   hours more", and the known programs are counted as drawn, in the cockpit
   and in the app (W5-73).
+- **A request waiting in the app's Access can be answered from its row.**
+  The "Waiting for you" card said who asks, what it wants and its risk, and
+  offered no answer: Allow and Deny were only in the inspector, below its
+  fold in a small window. Each row now has Deny, which denies it once, and
+  "Read and allow", which opens the request in the inspector at its answers,
+  focus on the request itself. Allow still waits there until the whole
+  request has been read (W5-151).
 
 - **A terminal closed as it starts is gone at once, not five seconds
   later.** Closing a terminal session, or its `quit`, sent `expect` (which
