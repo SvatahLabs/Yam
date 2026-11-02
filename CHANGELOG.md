@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The app's Heal heals the run the screen shows.** On Flows and Runs, H,
+  and on Run opened from the palette, the Heal button, answered "No run is
+  selected." though the screen showed a run and offered Heal for it. They
+  now heal that run: Flows' newest, the one Runs draws as chosen, and the
+  one Run shows, as the cockpit's h does (W5-163).
 - **A display is named by its own name as well as "primary".** On Linux,
   Yam calls the first monitor "primary". Where no monitor is RandR's
   primary, that is the one nearest the top left, and its own name was
