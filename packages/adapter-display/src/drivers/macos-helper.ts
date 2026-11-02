@@ -52,6 +52,8 @@
  * a record in `<state>/helpers/`, and the stop file read between events and
  * every 50 ms while a button is held across calls. `SIGUSR2` is ignored: a
  * script cannot take a signal, and every stop writes the file first.
+ * `SIGTERM`, `SIGINT` and `SIGHUP` are read from a kqueue: told to end, the
+ * helper lets go of what it holds and ends (W5-70).
  *
  * Run by absolute path, `/usr/bin/osascript`, with an environment of its own
  * (no `PATH`, `DYLD_*` or `OSA_LIBRARY_PATH` of the caller's) and `/` as its
@@ -133,6 +135,50 @@ function bytesOf(data) {
 }
 function u32(a, o) { return (a[o] | (a[o + 1] << 8) | (a[o + 2] << 16)) + a[o + 3] * 16777216; }
 function hex(a) { return a.map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
+
+// ── told to end (W5-70) ──────────────────────────────────────────────────
+
+// SIGTERM, SIGINT and SIGHUP: a script cannot take a signal, so one of them killed the helper outright, and a button it
+// held for a drag stayed down in the window server. A kqueue records every signal sent to the process, even one that
+// is ignored: the three are watched there and only then ignored, and the loop and every checkpoint read the queue, let
+// go of what is held and end. Without the queue they keep their default, so the helper is never deaf to them.
+bind('kqueue', ['int', []]);
+bind('kevent', ['int', ['int', 'void*', 'int', 'void*', 'int', 'void*']]);
+var ENDING = [15, 2, 1];
+var ENDED = { kq: -1, come: false, zero: null, out: null };
+function base64Of(bytes) {
+  var out = '';
+  for (var i = 0; i < bytes.length; i += 3) {
+    var n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0);
+    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + (i + 1 < bytes.length ? B64[(n >> 6) & 63] : '=') + (i + 2 < bytes.length ? B64[n & 63] : '=');
+  }
+  return out;
+}
+function watchEnding() {
+  try {
+    var kq = Number($.kqueue());
+    if (!(kq >= 0)) return;
+    // struct kevent: ident (8 bytes), filter EVFILT_SIGNAL (-6, 2), flags EV_ADD | EV_ENABLE (2), fflags (4), data (8), udata (8)
+    var bytes = [];
+    ENDING.forEach(function (signal) { bytes.push(signal, 0, 0, 0, 0, 0, 0, 0, 0xfa, 0xff, 5, 0); for (var z = 0; z < 20; z++) bytes.push(0); });
+    var changes = $.NSData.alloc.initWithBase64EncodedStringOptions($(base64Of(bytes)), 0);
+    var zero = $.NSMutableData.dataWithLength(32);
+    if (Number($.kevent(kq, changes.bytes, ENDING.length, zero.mutableBytes, 0, zero.mutableBytes)) !== 0) return;
+    ENDED.kq = kq; ENDED.zero = zero; ENDED.out = $.NSMutableData.dataWithLength(32 * ENDING.length);
+    endingIgnored(true);
+  } catch (e) { /* they keep their default */ }
+}
+// While a tool starts, the three are at their default, so it does not begin deaf to them.
+function endingIgnored(ignored) {
+  if (ENDED.kq < 0) return;
+  ENDING.forEach(function (signal) { $.signal(signal, ignored ? 1 : 0); });
+}
+function ended() {
+  if (ENDED.come || ENDED.kq < 0) return ENDED.come;
+  if (Number($.kevent(ENDED.kq, ENDED.zero.mutableBytes, 0, ENDED.out.mutableBytes, ENDING.length, ENDED.zero.mutableBytes)) > 0) ENDED.come = true;
+  return ENDED.come;
+}
+watchEnding();
 
 // ── who a process is (design §10.2, W3A-10): the kernel's word, never a window's ──
 
@@ -924,6 +970,7 @@ function checkpoint() {
   pump(0);
   beat();
   if (INPUT.closed) throw new Abandon('DRIVER_FAILED', 'Its owner went away. Everything it held was released.');
+  if (ended()) throw new Abandon('DRIVER_FAILED', 'It was told to end. Everything it held was released.');
   if (STOP.why !== null || stoppedByFile()) {
     STOP.why = STOP.why || 'file';
     throw new Abandon('ACCESS_STOPPED', 'Agents were stopped by a person. Nothing more was sent.');
@@ -1308,7 +1355,9 @@ function spawnTool(path, args) {
   task.standardOutput = $.NSFileHandle.fileHandleWithNullDevice;
   task.standardError = $.NSFileHandle.fileHandleWithNullDevice;
   TOOL_LEFT = null;
-  try { task.launch; } catch (e) { return -1; }
+  endingIgnored(false);
+  try { task.launch; } catch (e) { endingIgnored(true); return -1; }
+  endingIgnored(true);
   var until = now() + TOOL_BOUND_MS / 1000;
   while (task.isRunning) {
     beat();
@@ -1870,6 +1919,7 @@ function main() {
         say({ event: 'let-go', why: why, released: releaseAll(), at: now() });
       }
     }
+    if (ended()) finish(0);
     if (INPUT.queue.length) { answer(INPUT.queue.shift()); continue; }
     if (INPUT.closed) finish(0);
   }
