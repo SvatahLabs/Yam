@@ -1447,7 +1447,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
           },
           ...(one.elsewhere === true ? [{ ...kv("", "on another copy of Yam"), key: `request-elsewhere:${requestKey(one)}`, select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) } }] : []),
         ]),
-        ...(state.requests.length === 0 ? [] : [heading(`what agents may do · ${state.grants.length}`)]),
+        // Under a waiting request, and only over rows (W5-158): "WHAT AGENTS MAY DO · 0" stood over nothing.
+        ...(state.requests.length === 0 || state.grants.length === 0 ? [] : [heading(`what agents may do · ${state.grants.length}`)]),
         ...state.grants.flatMap((one) => [
           {
             key: `grant:${one.id}`,

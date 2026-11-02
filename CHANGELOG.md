@@ -716,6 +716,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - A denial or ask kept whose exe: names no program is said under its rule in
   the app's Access and in the cockpit, in the broker's words, with how to change
   it or take it back, as \`yam access grants\` and the doctor say it (W5-160).
+- The cockpit's Access offers a key only where it does something. Its footer
+  said "R let agents act again" with nothing stopped, and "r take back the
+  permission" and "C confirm the agent's configuration" with no permission to
+  take back or confirm; and under a waiting request, "WHAT AGENTS MAY DO · 0"
+  headed no rows. The keys still work from the help and the palette (W5-158).
+- On the cockpit's Access, the stopped chip says "R resumes": it said "R on
+  Access resumes" to a person already there. Elsewhere it still names Access
+  (W5-159).
 
 - **A terminal closed as it starts is gone at once, not five seconds
   later.** Closing a terminal session, or its `quit`, sent `expect` (which

@@ -2493,3 +2493,59 @@ describe("a rule that stops nothing is said under it (W5-160)", () => {
     expect(view.frame()).not.toContain("stops nothing");
   });
 });
+
+/* ── a hint only where its key does something (W5-158) ──────────────────── */
+
+/*
+ * W5-158: Access's footer said "R let agents act again" with nothing stopped,
+ * and "r take back the permission" and "C confirm the agent's configuration"
+ * with no permission to take back or confirm; and while a request waited,
+ * "WHAT AGENTS MAY DO · 0" stood over no rows. Each key ran and changed
+ * nothing. Drawn at 200 columns, where the footer has room for every key.
+ */
+describe("Access offers a key only where it does something (W5-158)", () => {
+  const STOP = { global: true, agents: [], by: "You (Yam)" };
+  const footer = (frame: string): string => plain(frame).replace(/\n$/, "").split("\n").at(-1) ?? "";
+  const wide = { columns: 200, rows: 50 };
+
+  it("offers R only while agents are stopped", async () => {
+    const quiet = await cockpit("access", QUIET, wide);
+    expect(footer(quiet.frame())).not.toContain("R let agents act again");
+    const stopped = await cockpit("access", { ...QUIET, stopped: true, stop: STOP }, wide);
+    expect(footer(stopped.frame())).toContain("R let agents act again");
+    const one = await cockpit("access", { ...QUIET, stop: { global: false, agents: ["p_cursor"] } }, wide);
+    expect(footer(one.frame())).toContain("R let agents act again");
+  });
+
+  it("offers r and C only with a permission they act on", async () => {
+    const none = await cockpit("access", { ...QUIET, grants: [] }, wide);
+    expect(footer(none.frame())).not.toContain("r take back the permission");
+    expect(footer(none.frame())).not.toContain("C confirm the agent's configuration");
+    const some = await cockpit("access", QUIET, wide);
+    expect(footer(some.frame())).toContain("r take back the permission");
+  });
+
+  it("heads no empty list of permissions under a waiting request", async () => {
+    const one = await cockpit("access", { ...QUIET, stopped: true, stop: STOP, grants: [], requests: [REQUEST] }, wide);
+    expect(plain(one.frame())).toContain("Waiting for you · 1");
+    expect(plain(one.frame())).not.toMatch(/what agents may do · 0/i);
+    const some = await cockpit("access", { ...QUIET, requests: [REQUEST] }, wide);
+    expect(plain(some.frame())).toMatch(/what agents may do · 3/i);
+  });
+});
+
+/* ── the stopped chip where R is (W5-159) ───────────────────────────────── */
+
+/* W5-159: on Access, the chip said "R on Access resumes", sending a person to the screen they were on. */
+describe("the stopped chip says where R resumes (W5-159)", () => {
+  const STOPPED = { ...QUIET, stopped: true, stop: { global: true, agents: [], by: "You (Yam)" } };
+  const top = (frame: string): string => plain(frame).split("\n")[0] ?? "";
+
+  it("says R resumes on Access, and R on Access resumes elsewhere", async () => {
+    const access = await cockpit("access", STOPPED);
+    expect(top(access.frame())).toContain("Agents stopped · R resumes");
+    expect(top(access.frame())).not.toContain("on Access");
+    const flows = await cockpit("flows", STOPPED);
+    expect(top(flows.frame())).toContain("Agents stopped · R on Access resumes");
+  });
+});

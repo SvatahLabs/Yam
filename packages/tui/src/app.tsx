@@ -214,6 +214,25 @@ function belowWords(below: { readonly asks: number; readonly lines: number }, sh
 const isThe = (one: { readonly id: string; readonly broker?: string }, named: { readonly id: string; readonly broker?: string }): boolean =>
   one.id === named.id && (one.broker ?? undefined) === (named.broker ?? undefined);
 
+/**
+ * A key whose action would change nothing in the state the screen is in
+ * (W5-158), which the footer does not offer: Access said "R let agents act
+ * again" with nothing stopped, and "r take back the permission" and "C confirm
+ * the agent's configuration" with no permission to take back or confirm. Each
+ * ran, and changed nothing. The key still works from the help and the palette.
+ */
+function idleOn(screen: ScreenId, action: string, state: unknown): boolean {
+  if (screen !== "access") return false;
+  const access = state as Partial<AccessState>;
+  const grants = access.grants ?? [];
+  if (action === "access.resume") return access.stop?.global !== true && (access.stop?.agents ?? []).length === 0;
+  // What an agent's configuration allows is changed there, not taken back (PA-06; W2U-74).
+  if (action === "access.revoke") return !grants.some((one) => one.takeBack === undefined);
+  // Only what waits for its configuration to be confirmed (D10; CA-K05).
+  if (action === "access.confirm") return !grants.some((one) => one.confirm !== undefined);
+  return false;
+}
+
 export function App(props: AppProps): React.JSX.Element {
   const { exit } = useApp();
   const { stdout } = useStdout();
@@ -1265,8 +1284,10 @@ export function App(props: AppProps): React.JSX.Element {
    * nothing — a stop needs no answer from the broker, and `^x` makes one.
    */
   const chip = chipOf(access);
+  // Where R resumes: on Access, R itself (W5-159), which said "R on Access resumes" to a person already there.
+  const resumes = ui.screen === "access" ? "R resumes" : "R on Access resumes";
   const chipLine = (words: string): string =>
-    chip.kind === "stopped" ? `● ${words} · R on Access resumes` : chip.kind === "requests" ? `● ${words} · ^o` : `● ${words} · ^x stop`;
+    chip.kind === "stopped" ? `● ${words} · ${resumes}` : chip.kind === "requests" ? `● ${words} · ^o` : `● ${words} · ^x stop`;
   const chipText = chip.kind === "none" ? undefined : chipLine(chip.words);
   const request = overlay === undefined ? undefined : access?.requests.find((one) => isThe(one, overlay));
 
@@ -1424,7 +1445,7 @@ export function App(props: AppProps): React.JSX.Element {
                  * with nothing connected. Every key still works from the help
                  * and the palette, and says why when it cannot.
                  */
-                keys.filter((one) => actionById(one.action)?.availableWhen(ui.state) !== false),
+                keys.filter((one) => actionById(one.action)?.availableWhen(ui.state) !== false && !idleOn(ui.screen, one.action, ui.state)),
               );
 
   return (
