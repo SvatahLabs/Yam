@@ -1010,6 +1010,11 @@ export async function decideAsking(
     }
     return { refused: refusal(tell(asDeny(again)), check, session) };
   }
+  if (answered.status === "cancelled") {
+    // Withdrawn: decided again, a call a stop withdrew it for is told what the stop tells any call, not to wait for an answer that cannot come (W5-150).
+    const again = await decideCheck(ctx, connection, asked);
+    if (again.effect === "deny" && again.code === "ACCESS_STOPPED") return { refused: refusal(tell(again), check, session) };
+  }
   if (answered.status === "denied") {
     return { refused: askRefusal(session, "The person said no. Nothing was done.", check, { kind: "do-not-retry" }, answered, false) };
   }
@@ -1426,6 +1431,12 @@ async function decideBatch(
     }
     const still = again.findIndex((one) => one.effect !== "allow");
     return { ...refuse(asDeny(again[still]!), checks[still]!, answered), decisions: after };
+  }
+  if (answered.status === "cancelled") {
+    // A stop withdrew it: what the stop tells any call (W5-150; see decideAsking).
+    const again = await decideAll();
+    const stopped = again.findIndex((one) => one.effect === "deny" && one.code === "ACCESS_STOPPED");
+    if (stopped >= 0) return { ...refuse(asDeny(again[stopped]!), checks[stopped]!, answered), decisions: kept({ request: answered, waiting: waitingAt }) };
   }
   if (answered.status === "denied") return waitRefusal("The person said no. Nothing was done.", { kind: "do-not-retry" }, false, answered);
   return waitRefusal(asked, { kind: "wait-for-person", request: answered.id, checkWith: "access_status" }, true, answered);

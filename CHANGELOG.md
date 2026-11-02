@@ -698,6 +698,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   A screen's bar said "⌘K +3" where three of its actions had no room. It
   now says "3 more in ⌘K", and its hover says they are in the command
   palette (W5-153).
+- A call waiting on its request when agents were stopped is told ACCESS_STOPPED
+  and not to retry, as one whose request was approved is, instead of
+  PERMISSION_REQUIRED and to wait for a person who could no longer answer: the
+  stop had withdrawn the request (W5-150).
 
 - **A terminal closed as it starts is gone at once, not five seconds
   later.** Closing a terminal session, or its `quit`, sent `expect` (which
