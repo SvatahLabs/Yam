@@ -79,7 +79,13 @@ const agent = (name: string): BrokerAddress => ({
 });
 
 describe("yam access watch says a stop (W3A-24)", () => {
-  it.runIf(process.platform !== "win32")("says the stop under a request, and that an answer applies when agents may act again", async () => {
+  /*
+   * W5-75: a stop withdraws what the stopped agents asked (the owner,
+   * 2026-11-01: "Withdraw them (Recommended)"), so no request from before a
+   * stop is left for the watch to answer while agents are stopped: the
+   * watch shows none, and allowing it does nothing.
+   */
+  it.runIf(process.platform !== "win32")("shows no request a stop withdrew, and allowing it does nothing (W5-75)", async () => {
     // Wave 3a's permission, asked ahead (access_request), before the stop.
     const asked = await accessBroker(agent("cursor"), "POST", "/access/requests", { asks: [{ permission: "input.pointer", scope: ["Terminal"] }], reason: "point at the build output" });
     const id = (asked.body as { request?: { id?: string } }).request?.id;
@@ -87,16 +93,11 @@ describe("yam access watch says a stop (W3A-24)", () => {
     // Every agent stopped, written into this test's own state only (no account-wide stop).
     writeStop(state, { by: "recheck-panel" });
     const view = await watching();
-    await view.seen(id!);
     await new Promise((done) => setTimeout(done, 1_200));
     const shown = view.output();
-    const at = view.output().length;
-    view.press("t");
-    await view.seen(id!, at).catch(() => undefined);
-    await new Promise((done) => setTimeout(done, 1_500));
-    const answered = view.output().slice(at);
+    const approved = await accessBroker({ ...broker, hello: { kind: "person", transport: "http", client: { name: "watch-stop" }, pid: process.pid } } as BrokerAddress, "POST", `/access/requests/${id!}/approve`, { until: "disconnect" });
     writeResume(state, {});
-    expect(shown, "the watch said nothing of the stop with the request").toContain("Every agent is stopped. An answer now applies when you let agents act again.");
-    expect(answered, "t during a stop said Allowed with no word that it applies later").toContain(`Allowed ${id!}. Every agent is stopped: this applies when you let agents act again.`);
+    expect(shown, "the watch showed a request the stop withdrew").not.toContain(id!);
+    expect(approved.status, JSON.stringify(approved.body)).not.toBe(200);
   }, 120_000);
 });
