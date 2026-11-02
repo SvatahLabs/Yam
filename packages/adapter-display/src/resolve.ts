@@ -28,6 +28,7 @@ export interface ResolveContext {
   readonly strict?: boolean;
 }
 
+
 export interface Refusal {
   readonly index: number;
   readonly code: "INVALID_ARGUMENT" | "PERMISSION_REQUIRED" | "STALE_REFERENCE" | "RATE_LIMITED";
@@ -263,6 +264,34 @@ export interface PlanContext extends Omit<ResolveContext, "guard"> {
   readonly pointer?: () => Promise<DisplayPoint>;
   /** Where a button held from the last call went down (CA-K11): a release over another window drops there (W5-10). */
   readonly pressedAt?: DisplayPoint;
+  /** The pointer moved, in an earlier call, while that button was held: its release drops, even over the window pressed (W5-111). */
+  readonly pressedMoved?: boolean;
+}
+
+const samePoint = (a: DisplayPoint | undefined, b: DisplayPoint | undefined): boolean => a !== undefined && b !== undefined && a.x === b.x && a.y === b.y;
+
+/**
+ * Whether the pointer moved after the button a batch leaves held went down
+ * (W5-111): a `move` or a `drag` after the batch's last `down`, or, with the
+ * button held from the last call and pressed again by none of its events,
+ * anywhere in it, or in a call before it (`before`). The surface keeps it
+ * beside the held button, for the plan of the call that lets it go.
+ */
+export function movedWhileHeld(events: readonly InputEvent[], before: boolean | undefined): boolean {
+  let pressing = before !== undefined;
+  let moved = before === true;
+  for (const event of events) {
+    if (event.type === "down") {
+      pressing = true;
+      moved = false;
+    } else if (event.type === "up") {
+      pressing = false;
+      moved = false;
+    } else if (pressing && (event.type === "move" || event.type === "drag" || ((event.type === "click" || event.type === "scroll") && event.at !== undefined))) {
+      moved = true;
+    }
+  }
+  return moved;
 }
 
 /**
@@ -306,19 +335,33 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
    * been, and a drop onto the window under the move went unseen (W5-10).
    */
   let cursor: DisplayPoint | undefined;
+  const whereIs = async (point: DisplayPoint | undefined): Promise<DisplayPoint | undefined> => point ?? cursor ?? (await ctx.pointer?.());
   const windowUnder = async (point: DisplayPoint | undefined): Promise<WindowInfo | undefined> => {
-    const there = point ?? cursor ?? (await ctx.pointer?.());
+    const there = await whereIs(point);
     if (there === undefined) return undefined;
     return ctx.frame === undefined ? await ctx.under?.(there) : windowAt(ctx.frame.windows, there);
   };
   /*
-   * The window a button went down on (W5-10): a release over another one —
-   * another application's, another window of the same one, or nothing Yam
-   * can name — drops what was dragged there. Held from the last call, the
-   * window under where it went down.
+   * The window a button went down on, where, and whether the pointer moved
+   * since. A release over another window — another application's, another
+   * window of the same one, or nothing Yam can name — drops what was dragged
+   * there (W5-10). So does one over the window pressed once the pointer moved
+   * between them: a `move` or a `drag` in between, or the press and the
+   * release at different points (W5-111, the owner, 2026-11-01: "Count it as
+   * typing (Recommended)"): a terminal takes a drop of its own selection onto
+   * its prompt and types it. Held from the last call: the window under where
+   * it went down, and moved when the surface says the pointer moved while it
+   * was held, or it is not where it went down now.
    */
   const windowKey = (window: WindowInfo | undefined): string => window?.id ?? "root";
-  let pressed: string | undefined = ctx.pressedAt === undefined ? undefined : windowKey(await windowUnder(ctx.pressedAt));
+  let pressed: { key: string; at: DisplayPoint | undefined; moved: boolean } | undefined =
+    ctx.pressedAt === undefined
+      ? undefined
+      : {
+          key: windowKey(await windowUnder(ctx.pressedAt)),
+          at: ctx.pressedAt,
+          moved: ctx.pressedMoved === true || (await ctx.pointer?.().then((now) => !samePoint(now, ctx.pressedAt), () => false)) === true,
+        };
   let keyboard: number | null = indexOf(ctx.focused);
   const held: string[] = [];
   const planned: Array<InputPlan["events"][number]> = [];
@@ -332,16 +375,19 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
       case "down":
       case "up":
       case "scroll": {
+        const there = await whereIs(driven.at);
         const window = await windowUnder(driven.at);
         const pointer = indexOf(window);
         const modifiers = "modifiers" in driven && driven.modifiers.length > 0;
-        const drop = driven.type === "up" && pressed !== undefined && pressed !== windowKey(window);
+        const drop = driven.type === "up" && pressed !== undefined && (pressed.key !== windowKey(window) || pressed.moved || (there !== undefined && pressed.at !== undefined && !samePoint(there, pressed.at)));
         // Where it lands on the display, for the mark on the display being driven (PA-19; W4-69).
         planned.push({ ...base, pointer, ...(modifiers ? { keyboard } : {}), ...(driven.at === undefined ? {} : { at: driven.at }), ...(drop ? { drop: true as const } : {}) });
         // A click gives the window it lands on the keyboard, with a window manager; without one the keyboard follows the pointer.
         if (driven.type !== "move" && driven.type !== "scroll") keyboard = pointer;
-        if (driven.type === "down") pressed = windowKey(window);
+        if (driven.type === "down") pressed = { key: windowKey(window), at: there, moved: false };
         else if (driven.type === "up") pressed = undefined;
+        // A move while the button is down drags; so does any event that takes the pointer elsewhere (W5-111).
+        else if (pressed !== undefined && (driven.type === "move" || (there !== undefined && pressed.at !== undefined && !samePoint(there, pressed.at)))) pressed.moved = true;
         if (driven.at !== undefined) cursor = driven.at;
         break;
       }
@@ -351,10 +397,15 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
         const from = indexOf(start);
         const to = indexOf(end);
         planned.push({ ...base, pointer: from, ...(driven.modifiers.length > 0 ? { keyboard } : {}), at: driven.from });
-        // Both ends are checked (§12.1): the end as an event of its own, so the request names what it drops onto, and whether it drops (W5-10).
-        planned.push({ ...base, pointer: to, at: driven.to, ...(windowKey(start) !== windowKey(end) ? { drop: true as const } : {}) });
+        /*
+         * Both ends are checked (§12.1): the end as an event of its own, so the request names what it drops onto, and
+         * whether it drops: onto another window (W5-10), or anywhere it ends but where it began (W5-111).
+         */
+        const drops = windowKey(start) !== windowKey(end) || !samePoint(driven.from, driven.to);
+        planned.push({ ...base, pointer: to, at: driven.to, ...(drops ? { drop: true as const } : {}) });
         keyboard = to;
         cursor = driven.to;
+        if (pressed !== undefined) pressed.moved = true;
         break;
       }
       case "type":

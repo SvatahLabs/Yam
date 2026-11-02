@@ -975,10 +975,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    *   decided: clicks, moves and scrolls in a terminal stay pointer-only.
    * - by a drop: a press on another window released over a terminal types
    *   what was dragged there (W5-10, the owner's answer of 2026-10-30: "Count
-   *   a drag onto a terminal (Recommended)"). It needs `input.keyboard` on
-   *   the terminal, as typing there does (display-access.ts `batchChecks`,
-   *   and `guardFor` while the batch runs), so whoever may drop there is
-   *   counted by that grant, above.
+   *   a drag onto a terminal (Recommended)"), and a drag inside one terminal
+   *   window, which types a selection dragged onto its own prompt (W5-111,
+   *   the owner's answer of 2026-11-01: "Count it as typing (Recommended)").
+   *   It needs `input.keyboard` on the terminal, as typing there does
+   *   (display-access.ts `batchChecks`, and `guardFor` while the batch runs),
+   *   so whoever may drop there is counted by that grant, above.
    */
   const terminalTypistsNow = (): string[] => {
     const now = (options.now ?? Date.now)();

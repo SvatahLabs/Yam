@@ -8,6 +8,10 @@
  * terminal, which `*` never covers (§4). An agent that may drop there
  * therefore counts among those who may type into a terminal, and the
  * cockpit's and the watch's answers that raise access are off (W3B-56).
+ * A drag inside one terminal window is a drop too (W5-111, the owner,
+ * 2026-11-01: "Count it as typing (Recommended)"): a terminal takes a drop of
+ * its own selection onto its prompt and types it, so the plan marks a
+ * release after the pointer moved, over the window pressed or another.
  * Clicks, moves and scrolls inside a terminal stay pointer-only, as W4-43's
  * rule (the owner, 2026-10-25) keeps them.
  *
@@ -72,7 +76,7 @@ describe("a drop onto a terminal needs what typing there needs (W5-10)", () => {
     expect(keyboard(plan([{ index: 0, type: "down", pointer: 0, needs: [] }, { index: 1, type: "up", pointer: 1, needs: [], drop: true }]))).toEqual(["GNOME Terminal"]);
   });
 
-  it("leaves a click, a scroll and a drag inside one terminal pointer-only, and a drop onto another application from outside every terminal", () => {
+  it("leaves a click, a scroll and a drag that drops nothing pointer-only, and a drop onto another application from outside every terminal", () => {
     expect(keyboard(plan([{ index: 0, type: "click", pointer: 1, needs: [] }, { index: 1, type: "scroll", pointer: 1, needs: [] }]))).toEqual([]);
     expect(keyboard(plan([{ index: 0, type: "drag", pointer: 1, needs: [] }, { index: 0, type: "drag", pointer: 1, needs: [] }]))).toEqual([]);
     expect(keyboard(plan([{ index: 0, type: "drag", pointer: null, needs: [] }, { index: 0, type: "drag", pointer: 0, needs: [], drop: true }]))).toEqual([]);
@@ -92,7 +96,42 @@ describe("a drop onto a terminal needs what typing there needs (W5-10)", () => {
   it("says the drop, and onto what, in the request a person reads", () => {
     const lines = batchPreview(dragOnto, judged(dragOnto), []);
     expect(lines).toContain("drag in gedit");
-    expect(lines).toContain("drop onto GNOME Terminal, which types what is dropped there");
+    expect(lines).toContain("drop onto GNOME Terminal, which types what is dropped there, so it needs the keyboard");
+  });
+});
+
+describe("a drag inside one terminal is a drop there too (W5-111)", () => {
+  const within = plan([
+    { index: 0, type: "drag", pointer: 1, needs: [] },
+    { index: 0, type: "drag", pointer: 1, needs: [], drop: true },
+  ]);
+  const pressed = plan([
+    { index: 0, type: "down", pointer: 1, needs: [] },
+    { index: 1, type: "move", pointer: 1, needs: [] },
+    { index: 2, type: "up", pointer: 1, needs: [], drop: true },
+  ]);
+
+  it("asks for input.keyboard on the terminal, for a drag and for a down, a move and an up", () => {
+    expect(keyboard(within)).toEqual(["GNOME Terminal"]);
+    expect(keyboard(pressed)).toEqual(["GNOME Terminal"]);
+  });
+
+  it("says in plain words that dragging there can type there, so it needs the keyboard", () => {
+    const lines = batchPreview(within, judged(within), []);
+    expect(lines).toEqual([
+      "GNOME Terminal runs commands as you: allowing it allows everything you can do.",
+      "drag in GNOME Terminal, which can type what is dragged there, so it needs the keyboard",
+    ]);
+    expect(batchPreview(pressed, judged(pressed), [])).toContain("let go of the mouse button in GNOME Terminal, which can type what is dragged there, so it needs the keyboard");
+  });
+
+  it("says a drag inside an application that is no terminal as a drag, and asks nothing more for it", () => {
+    const editor = plan([
+      { index: 0, type: "drag", pointer: 0, needs: [] },
+      { index: 0, type: "drag", pointer: 0, needs: [], drop: true },
+    ]);
+    expect(batchPreview(editor, judged(editor), [])).toEqual(["drag in gedit"]);
+    expect(keyboard(editor)).toEqual([]);
   });
 });
 

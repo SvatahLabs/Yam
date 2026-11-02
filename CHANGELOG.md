@@ -17,6 +17,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   "drop onto" the terminal. Clicks, moves and scrolls inside a terminal
   still need only the pointer (W5-10).
 
+- **Dragging inside a terminal counts as typing into it, too.** A terminal
+  types a selection dragged onto its own prompt, so an agent allowed only to
+  point at it could make it type with a drag inside one window. Now a press
+  and a release in one terminal window with the pointer moved between them
+  needs `input.keyboard` naming the terminal, as a drop from another window
+  does, and the request says "drag in Terminal, which can type what is
+  dragged there, so it needs the keyboard". A click, a move and a scroll
+  still need only the pointer. The owner chose this on 2026-11-01 ("Count it
+  as typing") (W5-111).
+
 - **A screenshot of an application shows that application alone, whoever
   takes it.** A screenshot of an application opened through its
   accessibility interface showed the whole screen when a person or a script
