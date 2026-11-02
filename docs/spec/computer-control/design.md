@@ -473,7 +473,7 @@ The broker's in-memory event store (`packages/surface-control/src/events.ts`) st
 
 ```
 display "Primary display" [ref=s0]
-  monitor "Built-in Retina Display" 1512x982 @2x origin 0,0 [ref=s1]
+  monitor "Built-in Retina Display" 1512x982 @2x origin 0,0 display=primary [ref=s1]
     window "Untitled — TextEdit" app=TextEdit box=412,120,640,480 focused [ref=s2]
     window (not shared) [ref=s3]
     window (not shared) [ref=s4]

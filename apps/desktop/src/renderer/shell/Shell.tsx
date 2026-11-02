@@ -496,7 +496,19 @@ export function Shell(props: ShellProps): React.JSX.Element {
        * had a field for one; the action names it now, and neither view invents
        * the other's half.
        */
-      const given = { ...(params as Record<string, unknown>), ...extra };
+      /*
+       * Heal heals the run the screen shows when nothing names one (W5-163),
+       * as the cockpit's h does since W5-161 and the Heal screen's button
+       * did: Flows names its newest run, Runs the one drawn as chosen, and Run
+       * opened from the palette its latest, and none of them is a parameter.
+       * Heal is offered there because the screen shows a run, and it answered
+       * "No run is selected."
+       */
+      const shown =
+        id === "heal.run" && (params as Record<string, unknown>)["runId"] === undefined && extra["runId"] === undefined
+          ? (state as { runId?: unknown }).runId
+          : undefined;
+      const given: Record<string, unknown> = { ...(params as Record<string, unknown>), ...(typeof shown === "string" ? { runId: shown } : {}), ...extra };
       const has = (name: string): boolean =>
         given[name] !== undefined && String(given[name]).trim() !== "";
       const missing = (action.needs ?? []).find(
@@ -518,8 +530,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
          * other action is unaffected.
          */
         const outcome = await action.run(props.client, {
-          ...params,
-          ...extra,
+          ...given,
           // Whether the service is on the app's private workspace rather than
           // a project (T14, T17): an action that writes into a project needs
           // to know, and the main process is the one that knows.
@@ -716,15 +727,25 @@ export function Shell(props: ShellProps): React.JSX.Element {
 
   const paletteRows = useMemo<PaletteRow[]>(
     () =>
-      ACTIONS.map((action: Action) => ({
-        id: action.id,
-        label: action.label,
-        group: action.group,
-        area: action.id.split(".")[0]!,
-        ...(acceleratorFor(action.id) === undefined ? {} : { key: acceleratorFor(action.id)! }),
-        ...(action.cli === undefined ? {} : { cli: action.cli }),
-        available: state === undefined ? action.group === "Go to" : action.availableWhen(state),
-      })),
+      ACTIONS.map((action: Action) => {
+        const available = state === undefined ? action.group === "Go to" : action.availableWhen(state);
+        return {
+          id: action.id,
+          label: action.label,
+          group: action.group,
+          area: action.id.split(".")[0]!,
+          ...(acceleratorFor(action.id) === undefined ? {} : { key: acceleratorFor(action.id)! }),
+          ...(action.cli === undefined ? {} : { cli: action.cli }),
+          available,
+          /*
+           * Why it is grey (W5-164; TV-08: listed, greyed, with why): the
+           * action's own reason, "Nothing is stopped.", as the cockpit's
+           * palette gives it since W5-162; where it gives none, that it is not
+           * this screen's. The rows were greyed and said nothing.
+           */
+          ...(available ? {} : { detail: (state === undefined ? undefined : action.unavailable?.(state)) ?? "Not available on this screen." }),
+        };
+      }),
     [state],
   );
 

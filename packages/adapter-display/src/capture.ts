@@ -13,7 +13,7 @@
  * and only the masked, scaled PNG and its frame are returned (D8).
  */
 import type { FrameRequest } from "@svatah/yam-schema";
-import { displayConfiguration, makeFrame, planFrame, type FrameRecord } from "./frames.js";
+import { displayConfiguration, makeFrame, monitorCalled, planFrame, type FrameRecord } from "./frames.js";
 import { frameMasked, maskImage } from "./mask.js";
 import { encodePng } from "./png.js";
 import { cropImage, scaleImage } from "./scale.js";
@@ -96,7 +96,7 @@ export async function takeFrame(
 ): Promise<TakenFrame> {
   const monitors = await source.monitors();
   const wanted = request.display ?? "primary";
-  const monitor = wanted === "primary" ? monitors[0] : monitors.find((one) => one.id === wanted);
+  const monitor = monitorCalled(monitors, wanted);
   if (monitor === undefined) throw new FrameRefused("no such display", `There is no display called ${wanted} here.`);
   const configuration = displayConfiguration(monitors);
   const region: Box = request.region === undefined

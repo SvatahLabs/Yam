@@ -22,7 +22,7 @@
  */
 import type { AdapterProbeAnswer, HitElement } from "@svatah/yam-surface";
 import type { DriverBench } from "../conformance.js";
-import { applicationOf, windowAt } from "../frames.js";
+import { applicationOf, monitorCalled, windowAt } from "../frames.js";
 import { cropImage } from "../scale.js";
 import { modifierOf } from "../keys.js";
 import { covers, type GuardSet, type Refusal } from "../scope.js";
@@ -565,7 +565,7 @@ export class FakeDriver implements DisplayDriver {
   /** One monitor's image, its top-left at the monitor's origin (CA-D07). */
   async capture(monitor?: string): Promise<{ image: RawImage; windows: WindowInfo[] }> {
     const image = this.screen.draw();
-    const wanted = monitor === undefined || monitor === "primary" ? this.screen.monitor : this.screen.monitors.find((one) => one.id === monitor);
+    const wanted = monitor === undefined ? this.screen.monitor : monitorCalled(this.screen.monitors, monitor);
     if (wanted === undefined) throw new Error(`There is no display called ${monitor ?? ""} here.`);
     const { x, y, width, height } = wanted.bounds;
     const whole = x === 0 && y === 0 && width === image.width && height === image.height;

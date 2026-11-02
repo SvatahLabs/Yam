@@ -95,6 +95,14 @@ export function onMonitor(monitor: Pick<Monitor, "bounds">, point: DisplayPoint)
 }
 
 /**
+ * The monitor a display name names (CA-D07): "primary" is the first; any other name is a
+ * monitor's id, or the first one's own name beside "primary" (W5-62).
+ */
+export function monitorCalled<M extends Pick<Monitor, "id" | "alias">>(monitors: readonly M[], name: string): M | undefined {
+  return name === "primary" ? monitors[0] : monitors.find((one) => one.id === name || one.alias === name);
+}
+
+/**
  * The display configuration a frame belongs to (design §11.3): every
  * monitor's place, size and scale. A change of any of them invalidates every
  * frame of the display.

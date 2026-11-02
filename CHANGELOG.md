@@ -640,6 +640,23 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The app's command palette says why a command is greyed out.** It
+  greyed the commands that cannot run and said nothing. Each greyed row now
+  gives the command's own reason, such as "Nothing is stopped." under "Let
+  agents act again", or "Not available on this screen.", as the cockpit's
+  palette does, and a screen reader reads it after the row's name (W5-164).
+- **The app's Heal heals the run the screen shows.** On Flows and Runs, H,
+  and on Run opened from the palette, the Heal button, answered "No run is
+  selected." though the screen showed a run and offered Heal for it. They
+  now heal that run: Flows' newest, the one Runs draws as chosen, and the
+  one Run shows, as the cockpit's h does (W5-163).
+- **A display is named by its own name as well as "primary".** On Linux,
+  Yam calls the first monitor "primary". Where no monitor is RandR's
+  primary, that is the one nearest the top left, and its own name was
+  refused: `--display p1upleft` answered "There is no display called
+  p1upleft here." though xrandr lists it so. Now a screenshot, a display
+  point and `point` take either name, and the display's snapshot says what
+  each monitor is called (`display=primary (or p1upleft)`) (W5-62).
 - **Restoring a full-screen Mac window at a point on its title bar answers
   for that window.** In full screen, macOS shows the title bar as a window
   of its own, which closes when full screen ends. A `restore` at a point on

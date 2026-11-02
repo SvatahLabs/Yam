@@ -472,6 +472,40 @@ describe("two displays (CC-18; CA-D07)", () => {
     expect(crossed.outcomes[0]?.status, JSON.stringify(crossed)).toBe("refused");
     expect(presses(screen), "nothing more was sent").toEqual([[1320, 30]]);
   });
+
+  /*
+   * W5-62: with no RandR primary flag, the driver calls the up-left monitor
+   * "primary", and its own name was refused everywhere a display is named
+   * ("There is no display called p1upleft here."). The list now says what
+   * each display is called, and "primary" and the first one's own name both
+   * name it.
+   */
+  it("names the first display by \"primary\" and by its own name, in the list, a screenshot, a display point and `point` (W5-62)", async () => {
+    const screen = new FakeScreen([
+      { id: "primary", alias: "p1upleft", name: "p1upleft", bounds: { x: 0, y: 0, width: 1280, height: 800 }, scaleFactor: 1, depth: 24 },
+      { id: "p1primary", name: "p1primary", bounds: { x: 1280, y: 0, width: 1024, height: 768 }, scaleFactor: 1, depth: 24 },
+    ]);
+    screen.focus = screen.open({ owner: EDITOR, bounds: { x: 0, y: 0, width: 2304, height: 800 }, colour: [10, 200, 10], title: "Notes — gedit" });
+    const surface = createDisplaySurface({ platform: "linux", env: { DISPLAY: ":99" }, driver: () => new FakeDriver(screen) });
+    const state = mkdtempSync(join(tmpdir(), "yam-display-"));
+    dirs.push(state);
+    await surface.openDisplay({ id: "primary", stateDir: state });
+    const listed = await surface.displaySnapshot!(onlyEditor);
+    expect(listed.text).toContain(`monitor "p1upleft" 1280x800 origin 0,0 display=primary (or p1upleft) [ref=`);
+    expect(listed.text).toContain(`monitor "p1primary" 1024x768 origin 1280,0 display=p1primary [ref=`);
+    const own = await surface.screenshotFrame(join(state, "own.png"), { display: "p1upleft" }, { guard: onlyEditor });
+    expect(own).toMatchObject({ display: "primary", origin: { x: 0, y: 0 }, width: 1280, height: 800 });
+    const ran = await surface.input({ events: [{ type: "click", at: { x: 100, y: 100, space: "display", display: "p1upleft" } }] }, { guard: onlyEditor });
+    expect(ran.outcomes.map((one) => one.status), JSON.stringify(ran)).toEqual(["succeeded"]);
+    expect(presses(screen)).toEqual([[100, 100]]);
+    const pointed = await surface.point({ at: { x: 100, y: 100, space: "display", display: "p1upleft" } }, { guard: onlyEditor });
+    expect(pointed, JSON.stringify(pointed)).toMatchObject({ result: { shared: true } });
+    // Another display keeps its own id, and a name no display has is still refused.
+    const other = await surface.screenshotFrame(join(state, "other.png"), { display: "p1primary" }, { guard: onlyEditor });
+    expect(other).toMatchObject({ display: "p1primary", origin: { x: 1280, y: 0 } });
+    await expect(surface.screenshotFrame(join(state, "none.png"), { display: "p1elsewhere" }, { guard: onlyEditor })).rejects.toThrow("There is no display called p1elsewhere here.");
+    await surface.close();
+  });
 });
 
 /*
