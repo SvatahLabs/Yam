@@ -1223,6 +1223,44 @@ async function bundleSettled(ctx: AccessPointContext, connection: Connection, wa
 }
 
 /** A refusal of a whole batch before anything was sent: the envelope, and every event's outcome. */
+const BATCH_SHAPE = "A batch is one to fifty events, each a pointer or key event as the input operation describes them. Nothing was sent.";
+const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+
+/**
+ * Why a batch that does not parse was refused: the first event that is wrong,
+ * by its number and type, and its fields that are missing, not taken or
+ * wrong (W5-71). The batch's own sentence when it is the batch that is wrong:
+ * not a list, or not one to fifty events.
+ */
+export function batchShapeWhy(
+  events: unknown,
+  issues: readonly { readonly code: string; readonly path: readonly (string | number)[]; readonly message: string; readonly keys?: readonly string[]; readonly received?: unknown; readonly options?: readonly unknown[] }[],
+): string {
+  if (!Array.isArray(events) || events.length < 1 || events.length > 50) return BATCH_SHAPE;
+  const first = issues.find((issue) => issue.path[0] === "events" && typeof issue.path[1] === "number");
+  if (first === undefined) return BATCH_SHAPE;
+  const index = first.path[1] as number;
+  const event: unknown = events[index];
+  const type = typeof event === "object" && event !== null && typeof (event as { type?: unknown }).type === "string" ? (event as { type: string }).type : undefined;
+  const mine = issues.filter((issue) => issue.path[0] === "events" && issue.path[1] === index);
+  const field = (issue: (typeof mine)[number]): string => issue.path.slice(2).join(".");
+  const unknownType = mine.find((issue) => issue.code === "invalid_union_discriminator");
+  if (unknownType !== undefined) {
+    const types = (unknownType.options ?? []).map(String);
+    const named = type === undefined ? "has no type" : `has the type "${type}", which is not one the input operation knows`;
+    return `Event ${index + 1} ${named}${types.length ? `: it is one of ${listed(types)}` : ""}. Nothing was sent.`;
+  }
+  const missing = mine.filter((issue) => issue.code === "invalid_type" && issue.received === "undefined").map(field);
+  const extra = mine.flatMap((issue) => (issue.code === "unrecognized_keys" ? [...(issue.keys ?? [])] : []));
+  const wrong = mine.filter((issue) => !(issue.code === "invalid_type" && issue.received === "undefined") && issue.code !== "unrecognized_keys").map((issue) => `${field(issue) || "type"} is wrong (${issue.message.replace(/\.$/, "")})`);
+  const parts = [
+    ...(extra.length ? [`it has ${listed(extra)}, which ${type === undefined ? "it does" : `a ${type} event does`} not take`] : []),
+    ...(missing.length ? [`it is missing ${listed(missing)}`] : []),
+    ...wrong.map((one) => `its ${one}`),
+  ];
+  return `Event ${index + 1}${type === undefined ? "" : ` (${type})`} is not as the input operation describes it: ${parts.length ? parts.join("; ") : first.message.replace(/\.$/, "")}. Nothing was sent.`;
+}
+
 function batchRefusal(
   session: string | undefined,
   events: readonly unknown[],
@@ -1617,7 +1655,7 @@ async function admitDisplay(
   });
   const events = Array.isArray(args["events"]) ? (args["events"] as unknown[]) : [];
   if (!parsed.success) {
-    return { refused: batchRefusal(session, events, "INVALID_ARGUMENT", "A batch is one to fifty events, each a pointer or key event as the input operation describes them. Nothing was sent.") };
+    return { refused: batchRefusal(session, events, "INVALID_ARGUMENT", batchShapeWhy(args["events"], parsed.error.issues)) };
   }
   if (entry.surface.resolveInput === undefined) {
     return { refused: batchRefusal(session, events, "UNSUPPORTED_OPERATION", "This session cannot take input on the screen. Nothing was sent.") };
