@@ -721,6 +721,19 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   permission" and "C confirm the agent's configuration" with no permission to
   take back or confirm; and under a waiting request, "WHAT AGENTS MAY DO · 0"
   headed no rows. The keys still work from the help and the palette (W5-158).
+- The other screens offer a key only where it does something. Over a project
+  with nothing in it, the hint bars offered "Enter open run" and "h heal the
+  selected run" on Runs, "r run the same thing again" and "h heal this run" on
+  Run, "h heal the selected run" on Heal, "Enter open run" on Agents and "v
+  dry-resolve every binding" on Bindings. And where there was a run, `h` on
+  Runs, Heal and Run said "No run is selected." over the run drawn as chosen,
+  and on Flows "h heal the last run" said the same: it now heals that run.
+  Each key is still listed under `?` (W5-161).
+- "Let agents act again" is offered only while an agent is stopped. With
+  nothing stopped, the palette, in the app and in the cockpit, and the app's
+  Access toolbar offered it, and it changed nothing. The palette now lists it
+  greyed, saying "Nothing is stopped."; every greyed command there gives its
+  own reason where it has one (W5-162).
 - On the cockpit's Access, the stopped chip says "R resumes": it said "R on
   Access resumes" to a person already there. Elsewhere it still names Access
   (W5-159).

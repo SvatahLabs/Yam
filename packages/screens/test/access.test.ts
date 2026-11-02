@@ -54,7 +54,9 @@ describe("the Access screen (CA-U02)", () => {
     expect(state.recent[0]).toEqual({ at: "2026-09-09T09:00:00.000Z", agent: "Yam", summary: "stopped keeping the record of 9 August 2026", outcome: "it was older than Yam keeps" });
     // No id and no permission identifier in a line a person reads (EX-04).
     for (const one of state.recent) expect(`${one.summary} ${one.outcome}`).not.toMatch(/\bar_|\bg_|\bs_\d|[a-z]+\.[a-z]+ /);
-    for (const id of [...RAISING, ...LOWERING].filter((one) => one !== "access.adopt-broker")) expect(action(id).availableWhen(state), id).toBe(true);
+    for (const id of [...RAISING, ...LOWERING].filter((one) => one !== "access.adopt-broker" && one !== "access.resume")) expect(action(id).availableWhen(state), id).toBe(true);
+    // Nothing is stopped here, so there is nothing to let act again (W5-162).
+    expect(action("access.resume").unavailable?.(state)).toBe("Nothing is stopped.");
     // Yam already holds the permissions here, so there is nothing to move (CA-U06).
     expect(action("access.adopt-broker").unavailable?.(state)).toBe("This copy of Yam already runs under the app.");
   });

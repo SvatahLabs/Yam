@@ -127,6 +127,12 @@ export interface FlowsState extends ScreenStateBase {
   readonly files: readonly FlowRow[];
   /** The open file, project-relative (`flows/…`), when one is open. */
   readonly file?: string;
+  /**
+   * The newest run, whose results the gutter draws: what "h heal the last run"
+   * heals (W5-161). Without it, Heal on Flows said "No run is selected."
+   * whatever had run.
+   */
+  readonly runId?: string;
   readonly lines: readonly FlowLine[];
   /**
    * The open file's text, exactly as `GET /flows/:file` answered (K6, T11.1).
@@ -467,6 +473,7 @@ export const flowsScreen: Screen<FlowsState> = {
       counts,
       files,
       ...(file === undefined ? {} : { file }),
+      ...(latest?.runId === undefined ? {} : { runId: latest.runId }),
       lines,
       text,
       lint: diagnostics,

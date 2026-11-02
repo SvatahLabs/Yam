@@ -103,7 +103,8 @@ export function rowsFor(actions: readonly Action[], options: PaletteOptions): Pa
       ...(action.cli === undefined ? {} : { cli: action.cli }),
       hits: best.hits,
       available,
-      ...(available ? {} : { why: "not available on this screen" }),
+      // The action's own reason where it gives one (W5-162): "Nothing is stopped.", not a guess about the screen.
+      ...(available ? {} : { why: (options.state === undefined ? undefined : action.unavailable?.(options.state)) ?? "not available on this screen" }),
       score:
         best.score +
         (recent >= 0 ? 40 - recent * 4 : 0) +

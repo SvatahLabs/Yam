@@ -97,6 +97,24 @@ const inMode =
     return typeof mode !== "string" || modes.includes(mode);
   };
 
+/**
+ * The run an action is about: the one the screen shows or has chosen (W5-161).
+ *
+ * Runs, Run and Heal name it as `runId` (the first listed when none is chosen),
+ * and Flows names its newest run. Heal and Run again were available whenever
+ * the screen had loaded, so over a project with no runs the hint bars offered
+ * "h heal the selected run" and "r run the same thing again", and each changed
+ * nothing. The renderers hand this run to the action when the person named
+ * none, as the app's Heal screen did.
+ */
+const NO_RUN = "There is no run here yet.";
+const runShown = (state: ScreenStateBase): string | undefined =>
+  !loaded(state) ? undefined : typeof (state as { runId?: unknown }).runId === "string" ? undefined : NO_RUN;
+
+/** Bindings with none listed: nothing for a dry-resolve to resolve. */
+const noBindings = (state: ScreenStateBase): string | undefined =>
+  state.screen === "bindings" && ((state as { rows?: readonly unknown[] }).rows ?? []).length === 0 ? "There are no bindings to check yet." : undefined;
+
 /** Both, and in this order: the cheap question first. */
 const both =
   (a: (state: ScreenStateBase) => boolean, b: (state: ScreenStateBase) => boolean) =>
@@ -1016,7 +1034,9 @@ const ACTIONS_ONLY: readonly Action[] = [
     group: "Actions",
     screen: "run",
     cli: "yam run --flow <file>",
-    availableWhen: loaded,
+    // On Run, the run it repeats (W5-161); elsewhere, what the screen's file names.
+    availableWhen: (state) => loaded(state) && (state.screen !== "run" || runShown(state) === undefined),
+    unavailable: (state) => (state.screen === "run" ? runShown(state) : undefined),
     async run(service, args): Promise<ActionOutcome> {
       const value = await service.postRun(
         typeof args.file === "string" ? { flows: [args.file] } : {},
@@ -1200,7 +1220,8 @@ const ACTIONS_ONLY: readonly Action[] = [
     group: "Actions",
     screen: "run",
     cli: "yam heal --run <id>",
-    availableWhen: loaded,
+    availableWhen: (state) => loaded(state) && runShown(state) === undefined,
+    unavailable: runShown,
     async run(service, args): Promise<ActionOutcome> {
       if (typeof args.runId !== "string") return refused("No run is selected.");
       const value = await service.postHeal({ runId: args.runId });
@@ -1237,7 +1258,13 @@ const ACTIONS_ONLY: readonly Action[] = [
     group: "Actions",
     screen: "bindings",
     cli: "yam bindings verify",
-    availableWhen: loaded,
+    /*
+     * Not over an empty store (W5-161): Bindings offered "v dry-resolve every
+     * binding" with none to resolve. Elsewhere the palette runs it against the
+     * whole store, whatever that screen lists.
+     */
+    availableWhen: (state) => loaded(state) && noBindings(state) === undefined,
+    unavailable: noBindings,
     async run(service, args): Promise<ActionOutcome> {
       const value = await service.postBindingsVerify(
         typeof args.bindingId === "string" ? { id: args.bindingId } : {},
@@ -1453,6 +1480,19 @@ const takeBackable = (state: ScreenStateBase): string | undefined => {
   const chosen = grants.find((one) => one.id === selected && one.takeBack !== undefined);
   if (chosen?.takeBack === undefined) return undefined;
   return `Yam cannot take back what ${chosen.name}'s configuration allows: ${chosen.takeBack.charAt(0).toLowerCase()}${chosen.takeBack.slice(1)}.`;
+};
+
+/**
+ * Letting agents act again: raising, and only while an agent is stopped
+ * (W5-162). Gated by `raising` alone, the palette and the app's Access toolbar
+ * offered "Let agents act again" with nothing stopped, and it changed nothing.
+ */
+const resumable = (state: ScreenStateBase): string | undefined => {
+  const raised = raising(state);
+  if (raised !== undefined) return raised;
+  const stop = (state as { stop?: { global?: unknown; agents?: unknown } }).stop;
+  const one = Array.isArray(stop?.agents) && stop.agents.length > 0;
+  return stop?.global !== true && !one ? "Nothing is stopped." : undefined;
 };
 
 /** Moving the broker under the app: only when a program other than Yam holds its permissions. */
@@ -1778,7 +1818,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
         return await accessCall(() => service.postAccessResume(agent === undefined ? {} : { agent }), "Agents may act again.");
       },
     },
-    raising,
+    resumable,
   ),
   accessAction(
     {
