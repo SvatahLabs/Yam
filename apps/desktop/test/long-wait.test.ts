@@ -32,6 +32,17 @@ describe("a long wait, said (W4-133)", () => {
     expect(findings(mac.sentence)).toEqual([]);
   });
 
+  it("on Linux, names both of the keyring's prompts: unlock it, or choose a password for a new one (W5-52)", () => {
+    // The Linux guest's prompt (g1, 2026-11-02), GNOME 46 on Xorg after autologin, with no keyring yet:
+    // "Choose password for new keyring", with Cancel and Continue. A keyring that exists but is locked asks to unlock it, with Unlock.
+    const linux = longWaitWords("Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Yam/0.2.0 Chrome/138 Electron/37 Safari/537.36");
+    expect(linux.sentence).toMatch(/unlock/);
+    expect(linux.sentence).toMatch(/choose a password for a new keyring/);
+    expect(linux.sentence).toMatch(/Continue/);
+    expect(linux.sentence).toMatch(/Unlock/);
+    expect(findings(linux.sentence)).toEqual([]);
+  });
+
   it("waits long enough for a slow service's start, and not so long a person gives up", () => {
     expect(LONG_WAIT_MS).toBeGreaterThanOrEqual(5_000);
     expect(LONG_WAIT_MS).toBeLessThanOrEqual(15_000);

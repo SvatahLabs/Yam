@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **On Linux, a window that waits for the keyring names GNOME's first
+  prompt too.** After an automatic login, with no keyring yet, GNOME asks
+  the person to choose a password for a new keyring, not to unlock one, and
+  the window said only "If a window asks for your password to unlock it,
+  answer it." It now names both, with each one's button: Unlock, or
+  Continue (W5-52).
 - **The app's command palette says why a command is greyed out.** It
   greyed the commands that cannot run and said nothing. Each greyed row now
   gives the command's own reason, such as "Nothing is stopped." under "Let

@@ -25,10 +25,16 @@ export function longWaitWords(userAgent: string): { readonly short: string; read
       sentence:
         'Yam is waiting for macOS\'s keychain before this window can load. If a window asks to let Yam use its "Safe Storage" key, answer it: type your Mac\'s login password, then choose Always Allow (or Allow, to be asked again next time). This window loads as soon as it is answered.',
     };
+  /*
+   * GNOME asks one of two things (W5-52): a keyring that exists but is locked asks for its password, with Unlock;
+   * with no keyring yet — the first start after an automatic login, as in the Linux guest — it asks the person to
+   * choose a password for a new keyring, with Continue.
+   */
   if (/Linux|X11/i.test(userAgent))
     return {
       short: "Waiting for the keyring…",
-      sentence: "Yam is waiting for your desktop's keyring before this window can load. If a window asks for your password to unlock it, answer it. This window loads as soon as it is answered.",
+      sentence:
+        "Yam is waiting for your desktop's keyring before this window can load. If a window asks for your password to unlock it, or asks you to choose a password for a new keyring, answer it: type the password, then choose Unlock or Continue. This window loads as soon as it is answered.",
     };
   return { short: "Still loading…", sentence: "Yam is taking longer than usual to load this window. It loads as soon as Yam answers." };
 }
