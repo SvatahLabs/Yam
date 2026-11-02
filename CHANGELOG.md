@@ -721,6 +721,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   permission" and "C confirm the agent's configuration" with no permission to
   take back or confirm; and under a waiting request, "WHAT AGENTS MAY DO · 0"
   headed no rows. The keys still work from the help and the palette (W5-158).
+- On the cockpit's Access, the stopped chip says "R resumes": it said "R on
+  Access resumes" to a person already there. Elsewhere it still names Access
+  (W5-159).
 
 - **A terminal closed as it starts is gone at once, not five seconds
   later.** Closing a terminal session, or its `quit`, sent `expect` (which

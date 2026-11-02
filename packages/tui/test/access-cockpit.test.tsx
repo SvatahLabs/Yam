@@ -2533,3 +2533,19 @@ describe("Access offers a key only where it does something (W5-158)", () => {
     expect(plain(some.frame())).toMatch(/what agents may do · 3/i);
   });
 });
+
+/* ── the stopped chip where R is (W5-159) ───────────────────────────────── */
+
+/* W5-159: on Access, the chip said "R on Access resumes", sending a person to the screen they were on. */
+describe("the stopped chip says where R resumes (W5-159)", () => {
+  const STOPPED = { ...QUIET, stopped: true, stop: { global: true, agents: [], by: "You (Yam)" } };
+  const top = (frame: string): string => plain(frame).split("\n")[0] ?? "";
+
+  it("says R resumes on Access, and R on Access resumes elsewhere", async () => {
+    const access = await cockpit("access", STOPPED);
+    expect(top(access.frame())).toContain("Agents stopped · R resumes");
+    expect(top(access.frame())).not.toContain("on Access");
+    const flows = await cockpit("flows", STOPPED);
+    expect(top(flows.frame())).toContain("Agents stopped · R on Access resumes");
+  });
+});

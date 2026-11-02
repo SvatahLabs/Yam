@@ -1284,8 +1284,10 @@ export function App(props: AppProps): React.JSX.Element {
    * nothing — a stop needs no answer from the broker, and `^x` makes one.
    */
   const chip = chipOf(access);
+  // Where R resumes: on Access, R itself (W5-159), which said "R on Access resumes" to a person already there.
+  const resumes = ui.screen === "access" ? "R resumes" : "R on Access resumes";
   const chipLine = (words: string): string =>
-    chip.kind === "stopped" ? `● ${words} · R on Access resumes` : chip.kind === "requests" ? `● ${words} · ^o` : `● ${words} · ^x stop`;
+    chip.kind === "stopped" ? `● ${words} · ${resumes}` : chip.kind === "requests" ? `● ${words} · ^o` : `● ${words} · ^x stop`;
   const chipText = chip.kind === "none" ? undefined : chipLine(chip.words);
   const request = overlay === undefined ? undefined : access?.requests.find((one) => isThe(one, overlay));
 
