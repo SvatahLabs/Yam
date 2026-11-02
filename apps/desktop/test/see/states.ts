@@ -459,6 +459,25 @@ const clickIf = async (page: Page, selector: string): Promise<void> => {
   await settle(page);
 };
 
+/**
+ * Press a screen's action as a person does: its button on the bar, or, where
+ * the bar has shed it (P10-F3), its row in the palette, which is where the bar
+ * says it went (W5-69). Below about 1280 wide the Flows bar sheds Bind targets,
+ * and on Linux, whose text draws a few pixels wider, at 1280 too: clicking the
+ * hidden button failed quietly, and the record states stayed on Flows.
+ */
+const press = async (page: Page, action: string): Promise<void> => {
+  const id = action.replace(/[^a-zA-Z0-9]+/g, "-");
+  const button = page.locator(`#action-${id}`).first();
+  if (await button.isVisible()) {
+    await button.click();
+  } else {
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+    await page.locator(`#palette-${id}`).click();
+  }
+  await settle(page);
+};
+
 export const connect = async (page: Page): Promise<void> => {
   await page.locator("#surfaces-url, #connect-target").first().fill("http://127.0.0.1:4173/checkout");
   await page.locator("#action-surface-connect").click();
@@ -497,7 +516,7 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "session-record", kind: "mode", screen: "session", responses: project(), reach: async (page) => {
       // The record view is Bind targets' now: Flows' Record records in Do (owner's UAT, 2026-10-18).
       await goTo(page, "flows");
-      await clickIf(page, "#action-record-start");
+      await press(page, "record.start");
     } },
   /*
    * Record as most people first meet it (W2U-82): Yam's service on their own
@@ -514,7 +533,7 @@ export const SEE_STATES: readonly SeeState[] = [
     reach: async (page) => {
       // The record view is Bind targets' now: Flows' Record records in Do (owner's UAT, 2026-10-18).
       await goTo(page, "flows");
-      await clickIf(page, "#action-record-start");
+      await press(page, "record.start");
     },
   },
   /*
