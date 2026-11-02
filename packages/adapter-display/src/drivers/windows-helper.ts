@@ -684,7 +684,10 @@ namespace YamScreen {
         try { Native.GetDpiForMonitor(monitor, 0, out dpiX, out dpiY); } catch { }
         bool primary = (info.dwFlags & 1) != 0;
         // Display units are physical pixels here (per-monitor v2), so a monitor's scale is 1; its DPI is said beside it.
-        monitors.Add(D("id", primary ? "primary" : info.szDevice, "name", info.szDevice, "bounds", Box(info.rcMonitor), "scaleFactor", 1, "dpi", (long)dpiX, "depth", 32));
+        var row = D("id", primary ? "primary" : info.szDevice, "name", info.szDevice, "bounds", Box(info.rcMonitor), "scaleFactor", 1, "dpi", (long)dpiX, "depth", 32);
+        // The primary first, as "primary" is the first monitor everywhere (EnumDisplayMonitors' order need not put it
+        // there), its own szDevice its alias beside "primary", as the others are named by theirs (W5-165).
+        if (primary) { row["alias"] = info.szDevice; monitors.Insert(0, row); } else monitors.Add(row);
         return true;
       }, IntPtr.Zero);
       return monitors;
@@ -698,9 +701,15 @@ namespace YamScreen {
 
     // One monitor's pixels, BGRA, top-down, its top-left at the monitor's origin (CA-D07), and the table that matches them:
     // read before and after, taken again while they differ.
+    // The monitor a display name names (W5-165): "primary" the primary, else a monitor's id, or the primary's own szDevice.
+    static Dictionary<string, object> MonitorCalled(string name) {
+      foreach (var one in Monitors()) { var row = Map(one); if (Str(Get(row, "id")) == name || Str(Get(row, "alias")) == name) return row; }
+      return null;
+    }
+
     static Dictionary<string, object> Capture(string monitor) {
-      Dictionary<string, object> screen = null;
-      foreach (var one in Monitors()) if (Str(Get(Map(one), "id")) == monitor) screen = Map(Get(Map(one), "bounds"));
+      var called = MonitorCalled(monitor);
+      var screen = called == null ? null : Map(Get(called, "bounds"));
       if (screen == null) return D("ok", false, "message", "There is no display called " + monitor + " here.");
       for (int attempt = 0; attempt < 3; attempt++) {
         var before = Table(false);

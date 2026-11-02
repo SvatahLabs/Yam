@@ -17,6 +17,7 @@ import type { ChildProcess } from "node:child_process";
 import type { FakeDriver } from "../../src/drivers/fake.js";
 import type { WindowsSpawn } from "../../src/drivers/windows.js";
 import { WINDOWS_HELPER } from "../../src/drivers/windows-helper.js";
+import { monitorCalled } from "../../src/frames.js";
 
 /** What each start of the stand-in was given, and what it did. */
 export interface HostStart {
@@ -168,7 +169,7 @@ async function answer(driver: FakeDriver, request: Record<string, unknown>, cont
     case "capture": {
       const { image, windows } = await driver.capture(typeof request["monitor"] === "string" ? request["monitor"] : undefined);
       const monitors = await driver.monitors();
-      const wanted = monitors.find((one) => one.id === (request["monitor"] ?? "primary")) ?? monitors[0]!;
+      const wanted = monitorCalled(monitors, typeof request["monitor"] === "string" ? request["monitor"] : "primary") ?? monitors[0]!;
       const bgra = Buffer.alloc(image.data.length);
       for (let at = 0; at < bgra.length; at += 4) {
         bgra[at] = image.data[at + 2]!;

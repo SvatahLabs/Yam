@@ -11,9 +11,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DRIVER_CASES, onlyIn, runCase, type DriverBench } from "../src/conformance.js";
-import { FakeDriver, fakeBench, type FakeScreen } from "../src/drivers/fake.js";
+import { FakeDriver, FakeScreen, fakeBench } from "../src/drivers/fake.js";
 import { NO_POWERSHELL, WindowsDriver, bgraToRgba, windowsHelperEnvironment, windowsPowerShell, windowsReadiness } from "../src/drivers/windows.js";
 import { CONSTRAINED_LANGUAGE, WINDOWS_HELPER } from "../src/drivers/windows-helper.js";
+import { monitorCalled } from "../src/frames.js";
 import { displayReadiness } from "../src/readiness.js";
 import { DisplaySurface } from "../src/surface.js";
 import { NOT_ON_THIS_COMPUTER } from "../src/words.js";
@@ -174,6 +175,24 @@ describe("what the helper sends back (CA-D03)", () => {
       expect(monitors.every((one) => one.scaleFactor === 1 && !("dpi" in one))).toBe(true);
     } finally {
       await bench.dispose?.();
+    }
+  });
+
+  it("keeps the primary's own name, its szDevice, as its alias, which a display is looked up by (W5-165)", async () => {
+    const screen = new FakeScreen([
+      { id: "primary", alias: "\\\\.\\DISPLAY2", name: "\\\\.\\DISPLAY2", bounds: { x: 0, y: 0, width: 1280, height: 800 }, scaleFactor: 1, depth: 32 },
+      { id: "\\\\.\\DISPLAY1", name: "\\\\.\\DISPLAY1", bounds: { x: -1024, y: 0, width: 1024, height: 768 }, scaleFactor: 1, depth: 32 },
+    ]);
+    const { spawn } = hostedSpawn(() => new FakeDriver(screen));
+    const driver = new WindowsDriver({ env: WINDOWS_ENV, spawn, exists: () => true });
+    try {
+      const monitors = await driver.monitors();
+      expect(monitors.map((one) => [one.id, one.alias])).toEqual([["primary", "\\\\.\\DISPLAY2"], ["\\\\.\\DISPLAY1", undefined]]);
+      // What a screenshot, a display point and `point` look a display up by.
+      expect(monitorCalled(monitors, "\\\\.\\DISPLAY2")).toBe(monitors[0]);
+      expect(monitorCalled(monitors, "\\\\.\\DISPLAY1")).toBe(monitors[1]);
+    } finally {
+      driver.kill();
     }
   });
 });

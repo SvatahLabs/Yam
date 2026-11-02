@@ -657,6 +657,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   p1upleft here." though xrandr lists it so. Now a screenshot, a display
   point and `point` take either name, and the display's snapshot says what
   each monitor is called (`display=primary (or p1upleft)`) (W5-62).
+- **The main display on a Mac or a Windows PC is named by its own id as
+  well as "primary".** A Mac's other displays are named by their display
+  ids and a Windows PC's by their device names (`\\.\DISPLAY1`), but the
+  main one's own was refused: "There is no display called 69734662 here."
+  Now a screenshot, a display point and `point` take either name, and on
+  Windows "primary" is the primary monitor wherever Windows lists it
+  (W5-165).
 - **Restoring a full-screen Mac window at a point on its title bar answers
   for that window.** In full screen, macOS shows the title bar as a window
   of its own, which closes when full screen ends. A `restore` at a point on
