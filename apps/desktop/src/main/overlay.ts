@@ -109,14 +109,49 @@ export function overlayPoint(event: { readonly kind: string; readonly [key: stri
 }
 
 /**
- * The display the mark goes on (PA-19; W4-69): the one that holds the point
- * being driven, or the nearest where it is on none; for keys alone, the one
- * it is on now, while that display is still there; else the first, which the
- * caller makes the primary.
+ * The monitor an input event's point is on, by the driver's bounds in the
+ * window system's units (W5-60): on X11 a RandR 1.5 monitor, which may be
+ * half of one output that Electron counts as one display. Undefined where the
+ * broker gave none, and for anything that is not four finite numbers with a
+ * width and a height.
  */
-export function markDisplayFor(point: { readonly x: number; readonly y: number } | undefined, displays: readonly MarkBounds[], last?: MarkBounds): MarkBounds | undefined {
-  const same = (a: MarkBounds, b: MarkBounds): boolean => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
-  if (point === undefined) return (last === undefined ? undefined : displays.find((one) => same(one, last))) ?? displays[0];
+export function overlayMonitor(event: { readonly kind: string; readonly [key: string]: unknown }): MarkBounds | undefined {
+  if (event.kind !== "input.starting" && event.kind !== "input.dispatched") return undefined;
+  const monitor = event["monitor"] as { x?: unknown; y?: unknown; width?: unknown; height?: unknown } | undefined;
+  if (monitor === null || typeof monitor !== "object") return undefined;
+  const { x, y, width, height } = monitor;
+  const finite = (one: unknown): one is number => typeof one === "number" && Number.isFinite(one);
+  return finite(x) && finite(y) && finite(width) && finite(height) && width > 0 && height > 0 ? { x, y, width, height } : undefined;
+}
+
+/**
+ * A monitor's bounds in Electron's units (W5-60). macOS's driver speaks
+ * points, which are Electron's; elsewhere its corner is converted as Electron
+ * converts a point, and its size is over the scale of the display there.
+ */
+export function monitorInDips(monitor: MarkBounds, platform: NodeJS.Platform, toDip: (point: { x: number; y: number }) => { x: number; y: number }, scaleAt: (point: { x: number; y: number }) => number): MarkBounds {
+  if (platform === "darwin") return monitor;
+  const corner = toDip({ x: monitor.x, y: monitor.y });
+  const scale = scaleAt(corner);
+  const by = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  return { x: Math.round(corner.x), y: Math.round(corner.y), width: Math.round(monitor.width / by), height: Math.round(monitor.height / by) };
+}
+
+/**
+ * The display the mark goes on (PA-19; W4-69): the driver's monitor that
+ * holds the point being driven, where the broker named one and it is on the
+ * screen (W5-60); else Electron's display that holds the point, or the
+ * nearest where it is on none; for keys alone, the one it is on now, while
+ * that is still on the screen; else the first, which the caller makes the
+ * primary. Electron's displays are the screen's outputs, and on X11 one
+ * output can hold two monitors, which the driver tells apart.
+ */
+export function markDisplayFor(point: { readonly x: number; readonly y: number } | undefined, displays: readonly MarkBounds[], last?: MarkBounds, monitor?: MarkBounds): MarkBounds | undefined {
+  const onOne = (x: number, y: number): boolean => displays.some((one) => x >= one.x && y >= one.y && x < one.x + one.width && y < one.y + one.height);
+  // On the screen: each of its corners on one of Electron's displays, as two monitors on one output are, and one monitor over two outputs.
+  const onScreen = (box: MarkBounds): boolean => [[box.x, box.y], [box.x + box.width - 1, box.y], [box.x, box.y + box.height - 1], [box.x + box.width - 1, box.y + box.height - 1]].every(([x, y]) => onOne(x!, y!));
+  if (point !== undefined && monitor !== undefined && onScreen(monitor)) return monitor;
+  if (point === undefined) return (last === undefined || !onScreen(last) ? undefined : last) ?? displays[0];
   const away = (one: MarkBounds): number => {
     const dx = point.x < one.x ? one.x - point.x : point.x >= one.x + one.width ? point.x - (one.x + one.width - 1) : 0;
     const dy = point.y < one.y ? one.y - point.y : point.y >= one.y + one.height ? point.y - (one.y + one.height - 1) : 0;

@@ -63,7 +63,7 @@ import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfigura
 import { EventRate, lookThrough, movedWhileHeld, placePoint, planBatch, runInput } from "./resolve.js";
 import { NOTHING, covers, revealable, type Refusal } from "./scope.js";
 import { stopRegistryDir } from "./stop-registry.js";
-import type { Box, Monitor, ProcessIdentity, WindowInfo } from "./types.js";
+import type { Box, DisplayPoint, Monitor, ProcessIdentity, WindowInfo } from "./types.js";
 import { NOT_ON_THIS_COMPUTER } from "./words.js";
 
 /**
@@ -427,7 +427,13 @@ export class DisplaySurface implements AgentSurface {
       // A button held from the last call: a release over another window than where it went down drops there (W5-10), and over the same one once the pointer moved (W5-111).
       ...(driver.held() === undefined ? {} : { pressedAt: driver.held()!.origin, ...(this.heldMoved ? { pressedMoved: true } : {}) }),
     });
-    return { ...plan, display: this.display! };
+    // Each point with the monitor it is on, by the driver's bounds: what the app's mark covers, never the whole output that holds two (W5-60).
+    const monitorAt = (at: DisplayPoint): Monitor | undefined => monitors.find(({ bounds }) => at.x >= bounds.x && at.y >= bounds.y && at.x < bounds.x + bounds.width && at.y < bounds.y + bounds.height);
+    const events = plan.events.map((one) => {
+      const on = one.at === undefined ? undefined : monitorAt(one.at);
+      return on === undefined ? one : { ...one, monitor: { x: on.bounds.x, y: on.bounds.y, width: on.bounds.width, height: on.bounds.height } };
+    });
+    return { ...plan, events, display: this.display! };
   }
 
   /**

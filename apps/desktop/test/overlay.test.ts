@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { wordsFindings } from "@svatah/yam-screens";
-import { compositorRuns, markBounds, markChord, markDisplayFor, markShower, OVERLAY_TITLE, overlayAgent, overlayHow, overlayPage, overlayPoint, overlayWords, type CompositorAsk, type MarkWindow } from "../src/main/overlay.js";
+import { compositorRuns, markBounds, markChord, markDisplayFor, markShower, monitorInDips, OVERLAY_TITLE, overlayAgent, overlayHow, overlayMonitor, overlayPage, overlayPoint, overlayWords, type CompositorAsk, type MarkWindow } from "../src/main/overlay.js";
 
 const main = readFileSync(join(import.meta.dirname, "..", "src", "main", "index.ts"), "utf8");
 const shower = readFileSync(join(import.meta.dirname, "..", "src", "main", "overlay.ts"), "utf8");
@@ -261,6 +261,71 @@ describe("the mark on the screen (CA-D05)", () => {
     expect(main).toContain("markDisplayFor(");
     expect(main).toContain("overlayPoint(event)");
     expect(main).not.toContain("markBounds(screen.getPrimaryDisplay().bounds");
+  });
+
+  /*
+   * On X11 Electron's displays are RandR outputs, and the driver's are RandR
+   * 1.5 monitors: with two monitors on one output (`xrandr --setmonitor`, an
+   * ultrawide split), Electron saw one display, so the mark covered both
+   * monitors whichever one was driven, and its banner straddled the seam (p1,
+   * colima, p1/out/mark/root-side-openbox.png; W5-60). The broker's events
+   * carry the bounds of the monitor the point is on, as the driver knows it;
+   * the mark covers that monitor, and Electron's display only when none came.
+   */
+  it("covers the driver's monitor the point is on, not the whole output that holds two (W5-60)", () => {
+    type Box = { x: number; y: number; width: number; height: number };
+    const on = (box: Box, x: number, y: number): boolean => x >= box.x && y >= box.y && x < box.x + box.width && y < box.y + box.height;
+    const output = { x: 0, y: 0, width: 3840, height: 1080 };
+    const left = { x: 0, y: 0, width: 1920, height: 1080 };
+    const right = { x: 1920, y: 0, width: 1920, height: 1080 };
+    const starting = { kind: "input.starting", by: "Claude Code", point: { x: 2500, y: 40 }, monitor: right, at: "2026-11-01T12:00:00.000Z" };
+    expect(overlayMonitor(starting)).toEqual(right);
+    const drawn = markDisplayFor(overlayPoint(starting), [output], left, overlayMonitor(starting));
+    expect(drawn).toEqual(right);
+    // The window over it, by W4-114's corner rule against the screen's outputs: its one input pixel on no display.
+    const mark = markBounds(drawn!, "linux", [output]);
+    expect(mark.x >= right.x - 1 && mark.x + mark.width === right.x + right.width && mark.y + mark.height === right.y + right.height, JSON.stringify(mark)).toBe(true);
+    expect(on(output, mark.x, mark.y), `the pixel at ${String(mark.x)},${String(mark.y)} is a person's`).toBe(false);
+    // Its banner is centred on the window, so on the right monitor, away from the seam.
+    const banner = mark.x + mark.width / 2;
+    expect(banner > right.x + 300 && banner < right.x + right.width - 300, String(banner)).toBe(true);
+    // And to the left monitor when the agent drives there.
+    expect(markDisplayFor({ x: 100, y: 40 }, [output], right, left)).toEqual(left);
+    expect(markBounds(left, "linux", [output])).toEqual({ x: -1, y: -1, width: 1921, height: 1081 });
+    // Keys alone: the monitor it is on, while that is still on the screen.
+    expect(markDisplayFor(undefined, [output], right)).toEqual(right);
+    // No monitor from the driver (an older broker): Electron's display, the whole output, as before.
+    expect(markDisplayFor({ x: 2500, y: 40 }, [output], left, overlayMonitor({ kind: "input.starting", point: { x: 2500, y: 40 } }))).toEqual(output);
+    // Bounds that are not on Electron's screen (units that do not match): Electron's display that holds the point.
+    expect(markDisplayFor({ x: 2500, y: 40 }, [output], left, { x: 7680, y: 0, width: 1920, height: 1080 })).toEqual(output);
+    // A tiled display, one monitor over two outputs: the monitor, across both.
+    const tiled = { x: 0, y: 0, width: 5120, height: 2880 };
+    expect(markDisplayFor({ x: 4000, y: 40 }, [{ x: 0, y: 0, width: 2560, height: 2880 }, { x: 2560, y: 0, width: 2560, height: 2880 }], undefined, tiled)).toEqual(tiled);
+    // The main process places it so, from each event.
+    expect(main).toContain("overlayMonitor(event)");
+  });
+
+  it("reads a monitor's bounds from an input event, and nothing else (W5-60)", () => {
+    expect(overlayMonitor({ kind: "input.dispatched", point: { x: 1, y: 2 }, monitor: { x: -1920, y: 0, width: 1920, height: 1080 } })).toEqual({ x: -1920, y: 0, width: 1920, height: 1080 });
+    expect(overlayMonitor({ kind: "input.starting", monitor: { x: 0, y: 0, width: 0, height: 1080 } })).toBeUndefined();
+    expect(overlayMonitor({ kind: "input.starting", monitor: { x: 0, y: 0, width: "1920", height: 1080 } })).toBeUndefined();
+    expect(overlayMonitor({ kind: "input.starting", monitor: { x: Number.NaN, y: 0, width: 1920, height: 1080 } })).toBeUndefined();
+    expect(overlayMonitor({ kind: "input.starting", monitor: null })).toBeUndefined();
+    expect(overlayMonitor({ kind: "access.changed", monitor: { x: 0, y: 0, width: 1920, height: 1080 } })).toBeUndefined();
+  });
+
+  /*
+   * The driver's units are the window system's: X11's pixels, Windows'
+   * physical pixels, macOS's points. Electron places windows in DIPs, which
+   * are macOS's points, and elsewhere the pixels over the display's scale.
+   */
+  it("puts a monitor's bounds in Electron's units: as they are on macOS, over the display's scale elsewhere (W5-60)", () => {
+    const right = { x: 1920, y: 0, width: 1920, height: 1080 };
+    const half = (point: { x: number; y: number }): { x: number; y: number } => ({ x: point.x / 2, y: point.y / 2 });
+    expect(monitorInDips(right, "linux", half, () => 2)).toEqual({ x: 960, y: 0, width: 960, height: 540 });
+    expect(monitorInDips(right, "win32", half, () => 2)).toEqual({ x: 960, y: 0, width: 960, height: 540 });
+    expect(monitorInDips(right, "linux", (point) => point, () => 1)).toEqual(right);
+    expect(monitorInDips(right, "darwin", half, () => 2)).toEqual(right);
   });
 });
 
