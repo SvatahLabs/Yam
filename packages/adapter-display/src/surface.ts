@@ -59,7 +59,7 @@ import { OUTCOME_CODES, PHYSICAL_GRACE_MS, type DisplayDriver, type PhysicalInpu
 import { MacDriver, holderOf } from "./drivers/macos.js";
 import { X11Driver } from "./drivers/x11.js";
 import { WindowsDriver } from "./drivers/windows.js";
-import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, toDisplay, toFrame, windowAt, type FrameRecord } from "./frames.js";
+import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, toDisplay, toFrame, windowAt, windowMeant, type FrameRecord } from "./frames.js";
 import { EventRate, lookThrough, movedWhileHeld, placePoint, planBatch, runInput } from "./resolve.js";
 import { NOTHING, covers, revealable, type Refusal } from "./scope.js";
 import { stopRegistryDir } from "./stop-registry.js";
@@ -620,8 +620,12 @@ export class DisplaySurface implements AgentSurface {
     if (request.at === undefined) return { refused: { code: "INVALID_ARGUMENT", message: "Name the window: its id from the display snapshot, or a point on it in a screenshot. Nothing was changed." } };
     const placed = placePoint(request.at, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }) });
     if ("refused" in placed) return { refused: { ...placed.refused, message: placed.refused.message.replace("Nothing was sent.", "Nothing was changed.") } };
-    const window = (await driver.hitTest(placed.at)).window ?? windowAt(await driver.windows(), placed.at);
-    if (window === undefined) return { refused: { code: "INVALID_ARGUMENT", message: "There is no window at that point: it is the desktop. Nothing was changed." } };
+    const table = await driver.windows();
+    const there = (await driver.hitTest(placed.at)).window ?? windowAt(table, placed.at);
+    if (there === undefined) return { refused: { code: "INVALID_ARGUMENT", message: "There is no window at that point: it is the desktop. Nothing was changed." } };
+    // A full-screen window's title-bar strip means the window it is the title bar of: the one a restore restores (W5-74).
+    const status = driver.windowStatus?.bind(driver);
+    const window = status === undefined ? there : await windowMeant(there, table, monitors, async (one) => (await status(one.id)).state === "maximized");
     return { window, ...(frame.record === undefined ? {} : { record: frame.record }) };
   }
 

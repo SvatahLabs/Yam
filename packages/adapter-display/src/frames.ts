@@ -129,6 +129,40 @@ export function windowAt(windows: readonly WindowInfo[], point: DisplayPoint): W
   return undefined;
 }
 
+/**
+ * The window a window operation at a point means (W5-74): the window there,
+ * unless it is a full-screen window's title-bar strip. In full screen, macOS
+ * shows a window's title bar and toolbar as a window of their own — the same
+ * process's, untitled, across the top of the full-screen window — that
+ * slides down under the pointer and closes when full screen ends. A restore
+ * at a point on it restored the full-screen window and was read back from
+ * the strip, which was gone, so it answered "it is gone" with the window
+ * back (p2). Such a strip means the full-screen window it lies over: the
+ * same process's window under it in the table, the whole box of a display,
+ * that the window system reads as maximised (`fullScreen`).
+ */
+export async function windowMeant(
+  window: WindowInfo,
+  table: readonly WindowInfo[],
+  monitors: readonly Monitor[],
+  fullScreen: (window: WindowInfo) => Promise<boolean>,
+): Promise<WindowInfo> {
+  const at = table.findIndex((one) => one.id === window.id);
+  const owner = window.owner;
+  // Untitled, as the table lists it, where it lists titles: a hit test's answer names none.
+  if (at <= 0 || owner === undefined || (table[at]!.title ?? window.title ?? "") !== "") return window;
+  const strip = window.bounds;
+  for (let index = at - 1; index >= 0; index -= 1) {
+    const one = table[index]!;
+    if (one.owner?.pid !== owner.pid || one.owner.start !== owner.start || !one.visible) continue;
+    const box = one.bounds;
+    const whole = monitors.some((monitor) => monitor.bounds.x === box.x && monitor.bounds.y === box.y && monitor.bounds.width === box.width && monitor.bounds.height === box.height);
+    const across = strip.x === box.x && strip.width === box.width && strip.y <= box.y + strip.height && strip.y + strip.height <= box.y + box.height / 8;
+    if (whole && across && (await fullScreen(one).catch(() => false))) return one;
+  }
+  return window;
+}
+
 /** What a frame was taken of, kept beside it for staleness (design §11.3). */
 export interface FrameRecord {
   readonly frame: Frame;

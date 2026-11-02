@@ -629,6 +629,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Restoring a full-screen Mac window at a point on its title bar answers
+  for that window.** In full screen, macOS shows the title bar as a window
+  of its own, which closes when full screen ends. A `restore` at a point on
+  it named that strip, so the answer was read back from a window that was
+  gone: it said "it is gone" though the window was back at its size. Now a
+  window operation at a point on such a strip means the full-screen window
+  it belongs to (W5-74).
+
 - **A terminal closed as it starts is gone at once, not five seconds
   later.** Closing a terminal session, or its `quit`, sent `expect` (which
   runs the terminal) SIGTERM and waited five seconds before killing it.
