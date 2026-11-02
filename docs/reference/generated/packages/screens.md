@@ -154,6 +154,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `refAt` | function | `export function refAt(` | The control under a point of the picture: the smallest box that contains it. |
 | `refusalText` | function | `export function refusalText(cause: unknown): string` | What a refused call said, in the words of whoever refused it (W2U-57): the message in the body the service or the broker sent — the app's client keeps the body as text — and the error's own words when there is none. |
 | `relative` | function | `export function relative(at: string \| undefined, now: number): string \| undefined` | A time, relative to now: "in 6 minutes", "4 minutes ago", "just now". |
+| `risksApart` | function | `export function risksApart(lines: readonly string[]): { readonly risks: readonly string[]; readonly would: readonly string[] }` | A batch's lines, its risks apart (W3B-54): the broker says each sensitive application's risk first, among the lines of what the batch would do, and every view drew it as the first "It would" line — the agent's content, in its type — and then said the risk again in other words. |
 | `RunInspector` | interface | `export interface RunInspector` |  |
 | `runScreen` | variable | `runScreen: Screen<RunState> ` |  |
 | `RunsFilters` | interface | `export interface RunsFilters` | The filter chips the artboard shows. |
