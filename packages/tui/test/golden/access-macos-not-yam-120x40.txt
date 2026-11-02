@@ -1,4 +1,4 @@
- yam Access  yam-fixtures                                                  ● 2 agents connected · ^x stop  live  120×40
+ yam Access  yam-fixtures        ● 2 agents connected · ^x stop  0 requests waiting · 0 permissions given  live  120×40
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 2 connected      │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │

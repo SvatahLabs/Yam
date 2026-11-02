@@ -176,3 +176,48 @@ describe("what a configuration allows, held until confirmed, on Access (D10)", (
     expect(row, "a held permission said to be allowed").toContain("once you confirm it");
   });
 });
+
+/*
+ * The same faults the macOS guest's cockpit showed (W5-73), in the app's
+ * Access: "Known programs · 0 listed" over the agents it listed, and a
+ * permission for a while that lasted "until in 2 hours".
+ */
+describe("Access counts what it lists, and says how long in words (W5-73)", () => {
+  it("counts every known program it draws", async () => {
+    const screen = render(<AccessScreen state={await load()} {...shared} onAction={() => undefined} />).container;
+    const section = screen.querySelector("#access-known-section")?.textContent ?? "";
+    // The paired agent the person listed, and the agent known only by its name: two rows, one of them listed.
+    const drawn = screen.querySelectorAll("#access-known tbody tr").length;
+    expect(drawn).toBe(2);
+    expect(section).toContain(`Known programs · ${String(drawn)}`);
+    expect(section).not.toMatch(/\d+ listed/);
+  });
+
+  it("says a permission for a while lasts for so long more, never \"until in\"", async () => {
+    const until = new Date(Date.now() + 2 * 3_600_000 + 60_000).toISOString();
+    const grant = { id: "g_while", principal: "p_cursor", permission: "screen.view", scope: ["G1Oracle"], effect: "allow", lifetime: { kind: "until", until }, attendance: "attended", origin: "policy", createdBy: "You (Yam)", createdAt: new Date().toISOString() };
+    const screen = render(<AccessScreen state={await load({ grants: [grant] })} {...shared} onAction={() => undefined} />).container;
+    const text = screen.textContent ?? "";
+    expect(text).not.toMatch(/until\s*in /);
+    expect(text).toMatch(/for 2 hours more/);
+  });
+});
+
+/*
+ * W5-76: over SSH macOS named no holder. The doctor said Yam "cannot tell
+ * whether it is Yam"; Access's Given to said "a program macOS did not name,
+ * not Yam" on every row.
+ */
+describe("Given to, where macOS named no holder (W5-76)", () => {
+  it("says Yam cannot tell whether it is Yam, never not Yam", async () => {
+    const nobody = { program: "a program macOS did not name", isYam: false, named: false };
+    const os = { platform: "darwin", rows: [{ permission: "Accessibility", state: "granted", holder: nobody, enables: ["pointing and typing"], canRequest: false, check: "ax/accessibility" }] };
+    const state = (await screenById("access").load(
+      fakeService({ access: { status: { you, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [], controls }, agents, os } as FakeResponses["access"] }),
+      {},
+    )) as AccessState;
+    const table = render(<AccessScreen state={state} {...shared} onAction={() => undefined} />).container.querySelector("#access-os")?.textContent ?? "";
+    expect(table).not.toContain("not Yam");
+    expect(table).toContain("a program macOS did not name: Yam cannot tell whether it is Yam");
+  });
+});

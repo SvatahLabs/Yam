@@ -139,6 +139,8 @@ export {
   PERSON_WINS,
   presenceWords,
   relative,
+  untilWords,
+  UNNAMED_HOLDER,
   said,
   scopeArguments,
   scopePieces,

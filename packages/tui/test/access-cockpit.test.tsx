@@ -1167,6 +1167,23 @@ describe("the cockpit's OS permissions (PA-12, CA-U06)", () => {
     expect(lines).toContain("Screen Recording not allowed, for Terminal (not Yam)");
   });
 
+  /*
+   * W5-76: over SSH macOS named no holder. The doctor said Yam "cannot tell
+   * whether it is Yam"; Access said "a program macOS did not name, not Yam"
+   * on every row. Where macOS names none, Access says it cannot tell too.
+   */
+  it("says Yam cannot tell whether it is Yam where macOS named no holder (W5-76)", async () => {
+    const { paneModel } = await import("../src/rows.js");
+    const { screenById } = await import("@svatah/yam-screens");
+    const nobody = { program: "a program macOS did not name", isYam: false, named: false };
+    const rows = (PERSON.os as { rows: Array<Record<string, unknown>> }).rows.map((one) => ({ ...one, holder: nobody }));
+    const status = { ...PERSON.status, requests: [] };
+    const state = await screenById("access").load(fakeService({ access: { status, agents: PERSON.agents, os: { ...(PERSON.os as object), rows } } }));
+    const said = paneModel(state).inspector.lines.map((line) => line.cells.map((cell) => ("text" in cell ? cell.text : "")).join(" ")).join("\n");
+    expect(said).not.toContain("not Yam");
+    expect(said).toContain("Accessibility allowed, for a program macOS did not name: Yam cannot tell whether it is Yam");
+  });
+
   /* W2-27: the cockpit drew no OS zero state; with no rows, the section was simply not there. */
   it("says why there are none to show, where they would be (W2-27)", async () => {
     const { paneModel } = await import("../src/rows.js");
@@ -2236,7 +2253,7 @@ describe("every permission on Access and how long it lasts, whole at every size 
   const expected = [
     { said: "use the app TextEdit", lasts: "until it disconnects" },
     { said: "start git", lasts: "C confirms it" },
-    { said: "open https://docs.example.com", lasts: "until " },
+    { said: "open https://docs.example.com", lasts: "ended " },
     { said: "use the app Visual Studio Code - Insiders", lasts: "always" },
   ];
   const SIZES = [
@@ -2381,4 +2398,70 @@ describe("a batch's risk is said once, and not as what it would do (W3B-54)", ()
     expect(overlay).toContain(squash("it would · press ctrl+v in xterm"));
     expect(overlay, "the everything sentence said the risk again").not.toContain(squash("A shell, a terminal or an interpreter runs anything you can"));
   });
+});
+
+/*
+ * The cockpit's Access, as the macOS guest drew it (W5-73, p2's
+ * cockpit-pending shot): the status line said "1 agent connected" twice —
+ * the chip and Access's own counts beside it — a permission for a while read
+ * "until in 2 hours", and "KNOWN PROGRAMS · 0 LISTED" sat over a row it
+ * listed. Each state the guest shot is drawn: allowed, pending and stopped.
+ */
+describe("the cockpit's Access says each thing once, and in words (W5-73)", () => {
+  const SIZE = { columns: 172, rows: 44 };
+  const inTwoHours = (): string => new Date(Date.now() + 2 * 3_600_000 + 60_000).toISOString();
+  const timed = (): Record<string, unknown> => ({
+    id: "g_for_a_while",
+    principal: "p_cursor",
+    permission: "screen.view",
+    scope: ["G1Oracle"],
+    effect: "allow",
+    lifetime: { kind: "until", until: inTwoHours() },
+    attendance: "attended",
+    origin: "policy",
+    createdBy: "You (Yam)",
+    createdAt: new Date().toISOString(),
+  });
+  // Nothing the person listed: the known programs are the agents connected, each known only by its pairing or its name.
+  const controls = {
+    switches: [{ capability: "screen", state: "ask", name: "The screen", covers: "See the windows on your screen.", permissions: [] }],
+    states: { off: { label: "Off", sentence: "No agent may." }, ask: { label: "Ask", sentence: "Agents ask you first." }, allowed: { label: "Allowed", sentence: "Programs you allow may." } },
+    known: [],
+    unlisted: "ask",
+    nameNotAllowed: "A name is only what an agent calls itself.",
+  };
+  const STATES: ReadonlyArray<{ name: string; status: () => Record<string, unknown> }> = [
+    { name: "allowed", status: () => ({ ...QUIET, controls, grants: [timed()] }) },
+    { name: "pending", status: () => ({ ...QUIET, controls, grants: [timed()], requests: [REQUEST] }) },
+    { name: "stopped", status: () => ({ ...QUIET, controls, grants: [timed()], requests: [REQUEST], stop: { global: true, agents: [], by: "yam stop", at: new Date().toISOString() }, stopped: true }) },
+  ];
+  const count = (text: string, words: RegExp): number => (text.match(new RegExp(words.source, "g")) ?? []).length;
+
+  for (const state of STATES) {
+    it(`says who is connected and what waits once on the status line, ${state.name}`, async () => {
+      const one = await cockpit("access", state.status(), SIZE);
+      const top = plain(one.frame()).split("\n")[0] ?? "";
+      expect(count(top, /agents? connected/), top).toBeLessThanOrEqual(1);
+      expect(count(top, /requests? waiting/), top).toBeLessThanOrEqual(1);
+      expect(count(top, /stopped/), top).toBeLessThanOrEqual(1);
+    });
+
+    it(`says how long a permission for a while lasts without "until in", ${state.name}`, async () => {
+      const one = await cockpit("access", state.status(), SIZE);
+      const frame = plain(one.frame());
+      expect(frame).not.toMatch(/until in /);
+      if (state.name !== "stopped") expect(frame).toMatch(/for 2 hours more/);
+    });
+
+    it(`counts the known programs it lists, ${state.name}`, async () => {
+      const one = await cockpit("access", state.status(), SIZE);
+      const frame = plain(one.frame());
+      const heading = /KNOWN PROGRAMS · (\d+)/i.exec(frame);
+      expect(heading, frame).not.toBeNull();
+      // The rows under the heading: each known program's line says how Yam knows it.
+      const below = frame.slice(heading!.index).split("\n").filter((row) => /known by /.test(row)).length;
+      expect(Number(heading![1])).toBe(below);
+      expect(frame).not.toMatch(/KNOWN PROGRAMS · 0 LISTED/i);
+    });
+  }
 });

@@ -636,6 +636,37 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   gone: it said "it is gone" though the window was back at its size. Now a
   window operation at a point on such a strip means the full-screen window
   it belongs to (W5-74).
+- **A stop withdraws what the stopped agents asked.** After `yam stop`,
+  Access still listed a stopped agent's request under "Waiting for you". Its
+  subtitle said "1 request waiting" next to "every agent stopped", and the
+  person could still allow the request. The owner chose "Withdraw them
+  (Recommended)". A stop now withdraws each stopped agent's pending request,
+  whether the broker stopped them or `yam stop` did. The request leaves
+  "Waiting for you", and the history says it "had its request withdrawn by
+  the stop". Allowing it afterwards does nothing. An agent that is restarted
+  asks again (W5-75).
+- **`yam surface doctor` says what Access says about who holds the
+  permissions on macOS.** In a person's Terminal, against a broker the Yam
+  app had started, Access said the permissions were "allowed, for Yam". The
+  doctor measured its own process instead, and failed display/holder because
+  macOS held Terminal. Computer control runs in the broker. Where a broker
+  serves, the doctor's rows are now that broker's, and display/reachable
+  names the broker and this terminal's own holder. The doctor never starts a
+  broker to check. Its lines also wrap between words at the terminal's
+  width; they used to break mid-word ("Ya" / "m refuses") (W5-72).
+- **Where macOS names no program for the permissions, Access says Yam
+  cannot tell whether it is Yam.** Over SSH, macOS named no program. The
+  doctor said Yam could not tell whether it was Yam, but Access's "Given
+  to", `yam access os` and the cockpit said "a program macOS did not name,
+  not Yam". Now each says "a program macOS did not name: Yam cannot tell
+  whether it is Yam" (W5-76).
+- **Access says each thing once, and how long in words.** In the cockpit,
+  Access's status line said "1 agent connected" twice: the chip and the
+  screen's own counts beside it. A permission for a while lasted "until in 2
+  hours", and "Known programs · 0 listed" sat over the agents it listed.
+  Now the counts leave out what the chip says, a permission lasts "for 2
+  hours more", and the known programs are counted as drawn, in the cockpit
+  and in the app (W5-73).
 
 - **A terminal closed as it starts is gone at once, not five seconds
   later.** Closing a terminal session, or its `quit`, sent `expect` (which

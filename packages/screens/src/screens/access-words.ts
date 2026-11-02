@@ -210,6 +210,27 @@ export function relative(at: string | undefined, now: number): string | undefine
   return ahead ? `in ${span}` : `${span} ago`;
 }
 
+/**
+ * Whom a permission is given to, where macOS named no program (W5-76): the
+ * doctor says Yam cannot tell whether it is Yam, and so does every view. It
+ * was "a program macOS did not name, not Yam" on Access, which claimed what
+ * Yam could not tell.
+ */
+export const UNNAMED_HOLDER = "a program macOS did not name: Yam cannot tell whether it is Yam";
+
+/**
+ * How long a permission for a while still lasts: "for 2 hours more", "for a
+ * moment more", or "ended 4 minutes ago" once it has. It was "until" and the
+ * relative time, which read "until in 2 hours" on Access in the cockpit and
+ * the app (W5-73). The exact time is the renderer's to put a hover away.
+ */
+export function untilWords(at: string | undefined, now: number): string | undefined {
+  const words = relative(at, now);
+  if (words === undefined) return undefined;
+  if (words === "in a moment") return "for a moment more";
+  return words.startsWith("in ") ? `for ${words.slice("in ".length)} more` : `ended ${words}`;
+}
+
 /** The exact time, for a hover: "Wednesday 9 September 2026, 18:51" in the person's own locale and zone. */
 export function exactly(at: string | undefined): string | undefined {
   if (at === undefined) return undefined;

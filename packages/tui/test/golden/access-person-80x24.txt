@@ -10,7 +10,7 @@
 │                              │┃                its configuration           ▓ ┃
 │                              │┃ cursor         open                        ▓ ┃
 │                              │┃                https://docs.example.com    ▓ ┃
-│                              │┃                until in 1 hour             ░ ┃
+│                              │┃                for 1 hour more             ░ ┃
 │                              │┃               not paired — this is the     ░ ┃
 │                              │┃               name it gives itself         ░ ┃
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛

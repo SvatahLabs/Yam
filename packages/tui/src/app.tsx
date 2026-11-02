@@ -1382,7 +1382,15 @@ export function App(props: AppProps): React.JSX.Element {
    * worked out from the empty fallbacks — "Nothing connected yet", "0 files ·
    * 0 stories" — and the panes say what failed.
    */
-  const subtitle = ui.state.error === undefined ? ui.state.subtitle : "did not load";
+  /*
+   * On Access the counts follow the chip, and said what it says again: "● 1
+   * agent connected · ^x stop  1 agent connected · 0 requests waiting · …"
+   * (W5-73, the macOS guest's cockpit). The chip says it, as on every screen,
+   * and the counts leave it out; they are what gives first on a narrow line.
+   */
+  const chipSays = ui.screen !== "access" ? undefined : chip.kind === "stopped" ? "every agent stopped" : chip.kind === "agents" || chip.kind === "requests" ? chip.words : undefined;
+  const counts = chipSays === undefined ? ui.state.subtitle : ui.state.subtitle.split(" · ").filter((one) => one !== chipSays).join(" · ");
+  const subtitle = ui.state.error === undefined ? counts : "did not load";
 
   /*
    * The footer prints the keys that work now (W2U-31): the screen's, or — while

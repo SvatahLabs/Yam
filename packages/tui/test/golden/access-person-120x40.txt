@@ -10,7 +10,7 @@
 │                             │┃                its configuration           ┃│               that runs other programs  │
 │                             │┃ cursor         open                        ┃│               runs anything.            │
 │                             │┃                https://docs.example.com    ┃│ in its words  "run the build to check   │
-│                             │┃                until in 1 hour             ┃│               it"                       │
+│                             │┃                for 1 hour more             ┃│               it"                       │
 │                             │┃               not paired — this is the     ┃│ goes away     in 10 minutes             │
 │                             │┃               name it gives itself         ┃│                                         │
 │                             │┃ SESSIONS YOU SHARED                        ┃│                                         │

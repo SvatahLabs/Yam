@@ -20,6 +20,8 @@ import {
   CONNECT_KINDS,
   NEEDS_PROJECT,
   relative,
+  untilWords,
+  UNNAMED_HOLDER,
   visibleScope,
   pausedUntil,
   pausedSentence,
@@ -1388,7 +1390,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
   /* How long each permission lasts, or what holds it, in a column as wide as the widest of them (W3B-96): at 18, "until it disconne…". */
   const lasts = (one: AccessState["grants"][number]): string =>
     // Held until its configuration is confirmed (D10) and none can be named just now (the agents unread): not "its configuration", which a permission it uses without asking says (found re-checking W3B-51).
-    one.suspended ? "paused" : one.confirm !== undefined ? "C confirms it" : one.origin === "launch" && one.effect === "ask" ? "once you confirm it" : one.takeBack !== undefined ? "its configuration" : one.untilAt !== undefined ? `until ${relative(one.untilAt, now) ?? "later"}` : one.lifetime;
+    one.suspended ? "paused" : one.confirm !== undefined ? "C confirms it" : one.origin === "launch" && one.effect === "ask" ? "once you confirm it" : one.takeBack !== undefined ? "its configuration" : one.untilAt !== undefined ? (untilWords(one.untilAt, now) ?? "for a while") : one.lifetime;
   const lastsWidth = Math.max(0, ...state.grants.map((one) => columnsOf(lasts(one))));
   /* In a person's words, as the app says them (CA-X04): names, asks as sentences, times relative to now. */
   return {
@@ -1499,7 +1501,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
         ...(state.switches.length === 0 && state.known.length === 0
           ? []
           : [
-              heading(`known programs · ${state.known.filter((one) => one.listed).length} listed`),
+              // As many as are drawn under it (W5-73): "0 listed" sat over the agents connected, which the person had not listed.
+              heading(`known programs · ${state.known.length}`),
               ...state.known.flatMap((one) => [
                 {
                   key: `known:${one.id ?? one.names.agent ?? one.names.program ?? one.names.name ?? one.who}`,
@@ -1541,7 +1544,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
                   cells: [
                     dim(row.permission, { width: osWidth }),
                     {
-                      text: `${osWords[row.state] ?? row.state}${row.holder === undefined ? "" : row.holder.isYam ? ", for Yam" : `, for ${row.holder.program} (not Yam)`}`,
+                      text: `${osWords[row.state] ?? row.state}${row.holder === undefined ? "" : row.holder.isYam ? ", for Yam" : row.holder.named === false ? `, for ${UNNAMED_HOLDER}` : `, for ${row.holder.program} (not Yam)`}`,
                       grow: true,
                       tone: (row.state === "granted" ? "pass" : row.state === "denied" ? "fail" : "abort") as StatusTone,
                     },

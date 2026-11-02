@@ -29,6 +29,7 @@ import {
   PERSON_PAUSED_SENTENCE,
   PROGRAM_PAUSED_SENTENCE,
   PERSON_RESUMED,
+  UNNAMED_HOLDER,
   agentName,
   hasHidden,
   presenceWords,
@@ -371,12 +372,12 @@ export function accessSentence(name: string, status: number, body: unknown): str
       );
     case "os": {
       // One line per permission, as the Access screen's table (PA-12, CA-U06).
-      const rows = (answer["rows"] ?? []) as Array<{ permission: string; state: string; holder?: { program: string; isYam: boolean }; fix?: string; canRequest?: boolean }>;
+      const rows = (answer["rows"] ?? []) as Array<{ permission: string; state: string; holder?: { program: string; isYam: boolean; named?: boolean }; fix?: string; canRequest?: boolean }>;
       if (rows.length === 0) return String(answer["note"] ?? "No OS permission to show.");
       return rows
         .map(
           (row) =>
-            drawn(`${row.permission}: ${row.state}` + (row.holder === undefined ? "" : `, held by ${row.holder.program}${row.holder.isYam ? "" : " (not Yam)"}`)) +
+            drawn(`${row.permission}: ${row.state}` + (row.holder === undefined ? "" : row.holder.named === false && !row.holder.isYam ? `, held by ${UNNAMED_HOLDER}` : `, held by ${row.holder.program}${row.holder.isYam ? "" : " (not Yam)"}`)) +
             (row.state === "granted" || row.fix === undefined ? "" : `\n  ${drawn(`${row.canRequest === true ? `yam access os --request "${row.permission}" asks macOS, which asks a program once. ` : ""}${row.fix}`)}`),
         )
         .join("\n");

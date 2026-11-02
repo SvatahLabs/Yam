@@ -30,6 +30,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync
 import { join } from "node:path";
 import { accessRequestSchema, permissionByName, type AccessRequest, type Grant, type Permission } from "@svatah/yam-contract";
 import { cleanName } from "./principals.js";
+import { isStopped, readStop, type StopState } from "./stop.js";
 
 /** How long a call waits for a person while a view is live (design §7.3, the "ask wait" budget). */
 export const ASK_WAIT_MS = 25_000;
@@ -185,10 +186,21 @@ interface Kept {
   readonly secrets?: readonly string[];
   readonly forAsker?: AskerView;
   readonly bundled?: true;
+  /** Who settled it, where that is not a person: "the stop" (W5-75). */
+  by?: string;
+}
+
+/** What a stop withdraws a request by, in the views and the audit (W5-75). */
+export const WITHDRAWN_BY_STOP = "the stop";
+
+/** Whether a stop stops the agent that asked: its connection, its configuration, or its paired record. */
+function stopsAsker(stop: StopState, asker: Asker): boolean {
+  return isStopped(stop, asker.agent, asker.configuration) || (asker.paired !== undefined && stop.agents.includes(asker.paired));
 }
 
 export class AccessRequests {
   private readonly dir: string;
+  private readonly stateDir: string;
   private readonly now: () => number;
   private readonly onEvent: ((event: RequestEvent) => void) | undefined;
   private readonly kept = new Map<string, Kept>();
@@ -203,6 +215,7 @@ export class AccessRequests {
 
   constructor(options: RequestsOptions) {
     this.dir = join(options.stateDir, "access", "requests");
+    this.stateDir = options.stateDir;
     this.now = options.now ?? Date.now;
     this.onEvent = options.onEvent;
     this.load();
@@ -247,17 +260,34 @@ export class AccessRequests {
     renameSync(temporary, path);
   }
 
-  /** Expire what is past its time; answer what is still waiting. */
+  /**
+   * Expire what is past its time; answer what is still waiting.
+   *
+   * And withdraw what a stopped agent asked (design §8; W5-75): a stop
+   * cancels what the agents were doing, and their requests were left in
+   * "Waiting for you", to be allowed for an agent that was stopped. Asked,
+   * the owner said on 2026-11-01: "Withdraw them (Recommended)". The stop
+   * file is the stop, whoever wrote it — the broker's own stop, or `yam
+   * stop` — so it is read here, where every read of the queue passes; the
+   * broker's stop takes back the approvals through `revoke`, which comes here
+   * first, so the views are told when the stop is.
+   */
   private expire(): void {
     const at = this.now();
     for (const kept of this.kept.values()) {
       if (kept.request.status === "pending" && Date.parse(kept.request.expiresAt) <= at) this.settle(kept, "expired");
+    }
+    const waiting = [...this.kept.values()].filter((one) => one.request.status === "pending");
+    if (waiting.length > 0) {
+      const stop = readStop(this.stateDir);
+      for (const kept of waiting) if (stopsAsker(stop, kept.asker)) this.settle(kept, "cancelled", WITHDRAWN_BY_STOP);
     }
     this.approvals = this.approvals.filter((one) => one.lifetime.kind !== "until" || Date.parse(one.lifetime.until) > at);
   }
 
   private settle(kept: Kept, status: AccessRequest["status"], by?: string): void {
     kept.request = { ...kept.request, status };
+    if (by !== undefined) kept.by = by;
     this.save(kept);
     for (const waiter of kept.waiters) waiter(kept.request);
     kept.waiters.clear();
@@ -445,7 +475,7 @@ export class AccessRequests {
     this.expire();
     const kept = this.kept.get(id);
     if (kept === undefined) return { refused: `There is no request ${id}.` };
-    if (kept.request.status !== "pending") return { refused: `Request ${id} was already ${kept.request.status}.` };
+    if (kept.request.status !== "pending") return { refused: settledWords(id, kept) };
     if (until === "once" && kept.request.batch === undefined) {
       return { refused: "This request is not for one waiting call, so it cannot be allowed once; allow it until the agent disconnects, or for a time." };
     }
@@ -500,7 +530,7 @@ export class AccessRequests {
     this.expire();
     const kept = this.kept.get(id);
     if (kept === undefined) return { refused: `There is no request ${id}.` };
-    if (kept.request.status !== "pending") return { refused: `Request ${id} was already ${kept.request.status}.` };
+    if (kept.request.status !== "pending") return { refused: settledWords(id, kept) };
     const denied = this.denials.get(kept.asker.configuration) ?? [];
     denied.push(this.now());
     this.denials.set(kept.asker.configuration, denied);
@@ -543,12 +573,20 @@ export class AccessRequests {
     return found;
   }
 
-  /** Revoke approvals (a stop, design §8): every one of these principals', or all. */
+  /** Revoke approvals (a stop, design §8): every one of these principals', or all; and withdraw a stopped agent's requests (W5-75). */
   revoke(principals?: readonly string[]): Grant[] {
+    this.expire();
     const gone = this.approvals.filter((one) => principals === undefined || principals.includes(one.principal));
     this.approvals = this.approvals.filter((one) => !gone.includes(one));
     return gone;
   }
+}
+
+/** Why a request can no longer be answered, in a person's words. */
+function settledWords(id: string, kept: Kept): string {
+  return kept.by === WITHDRAWN_BY_STOP
+    ? `Request ${id} was withdrawn by the stop, so allowing it does nothing; once resumed, the agent asks again.`
+    : `Request ${id} was already ${kept.request.status}.`;
 }
 
 /** What one call would do, as a hash: what *allow once* is bound to (§5.1). */

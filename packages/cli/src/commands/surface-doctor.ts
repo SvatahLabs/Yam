@@ -32,7 +32,7 @@
 import { boolOption, stringOption, EXIT, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import { describeRuntime, resolveNodeRuntime, SUPPORTED_NODE_MAJOR } from "@svatah/yam-service/runtime";
 import { fileURLToPath } from "node:url";
-import { checkAdapterReadiness, probeAdapter } from "@svatah/yam-surface-control";
+import { accessBroker, brokerState, checkAdapterReadiness, discoverBroker, probeAdapter } from "@svatah/yam-surface-control";
 
 export interface SurfaceCheck {
   readonly adapter: string;
@@ -68,7 +68,19 @@ export interface SurfaceCheck {
    * same, because the Access screen's rows are these, measured in the
    * broker's process.
    */
-  readonly holder?: { readonly program: string; readonly path?: string; readonly isYam: boolean };
+  readonly holder?: Holder;
+}
+
+/**
+ * The program macOS attaches the permissions to, and whether it is Yam.
+ * `named: false` where macOS named none (W5-76): Yam cannot tell whether it
+ * is Yam, and every view says so rather than "not Yam".
+ */
+export interface Holder {
+  readonly program: string;
+  readonly path?: string;
+  readonly isYam: boolean;
+  readonly named?: false;
 }
 
 /**
@@ -95,6 +107,7 @@ export function forAnotherPlatform(adapter: string, platform: NodeJS.Platform = 
 export async function surfaceDoctorCommand(
   args: ParsedArgs,
   io: CommandIo,
+  deps: { readonly broker: () => Promise<BrokerSeen | undefined>; readonly columns: () => number | undefined } = { broker: servingBroker, columns: terminalColumns },
 ): Promise<ExitCode> {
   const only = stringOption(args, "adapter");
 
@@ -102,19 +115,20 @@ export async function surfaceDoctorCommand(
     io.err(`"${only}" is not an adapter. Yam ships: ${ADAPTERS.join(", ")}.`);
     return EXIT.usage;
   }
-  const checks = await surfaceChecks(only);
+  const measured = await surfaceChecks(only);
+  /*
+   * On macOS the permissions are the serving broker's, which points, types
+   * and sees the screen for every agent and command run here (W5-72): where
+   * one serves, the doctor's rows are its rows, as Access's are. None is
+   * started for it.
+   */
+  const broker = process.platform === "darwin" && (only === undefined || only === "ax" || only === "display") ? await deps.broker() : undefined;
+  const checks = broker === undefined ? measured : asTheBrokerSees(measured, broker);
 
   if (boolOption(args, "json")) {
     io.out(JSON.stringify({ checks }, null, 2));
   } else {
-    for (const check of checks) {
-      const mark =
-        check.skipped === true ? "skip" : check.ok ? "ok  " : check.advisory === true ? "warn" : "FAIL";
-      io.out(`${mark}  ${`${check.adapter}/${check.name}`.padEnd(22)} ${check.detail}`);
-      if (!check.ok && check.skipped !== true && check.fix !== undefined) {
-        for (const line of wrap(check.fix)) io.out(`      → ${line}`);
-      }
-    }
+    for (const line of doctorLines(checks, deps.columns())) io.out(line);
   }
 
   return checks.every((check) => check.ok || check.skipped === true || check.advisory === true)
@@ -228,7 +242,7 @@ export async function surfaceChecks(
 export interface AccessOsRow {
   readonly permission: string;
   readonly state: "granted" | "denied" | "unknown" | "not-applicable" | "prompt-pending";
-  readonly holder?: { readonly program: string; readonly path?: string; readonly isYam: boolean };
+  readonly holder?: Holder;
   readonly enables: readonly string[];
   readonly fix?: string;
   readonly canRequest: boolean;
@@ -501,8 +515,14 @@ async function screenHelperHolder(): Promise<SurfaceCheck["holder"]> {
  */
 export function oneHolder(checks: readonly SurfaceCheck[], platform: NodeJS.Platform = process.platform, helper?: SurfaceCheck["holder"]): SurfaceCheck[] {
   if (platform !== "darwin") return [...checks];
-  const held = helperHolderOf(checks) ?? helper;
-  if (held === undefined) return [...checks];
+  const answered = helperHolderOf(checks) ?? helper;
+  if (answered === undefined) return [...checks];
+  /*
+   * The helper gives a path for every program macOS named (W4-136), so one
+   * without a path is one macOS named none: Yam cannot tell whether it is Yam,
+   * and the rows say so for each view to say it (W5-76).
+   */
+  const held: Holder = answered.path === undefined && !answered.isYam ? { ...answered, named: false } : answered;
   // The helper gives a path only for a program macOS named (W4-136).
   const who: FixHolder = held.path === undefined ? {} : { name: held.program, path: held.path };
   return checks.map((one) => {
@@ -660,6 +680,150 @@ function wrap(text: string, width = 88): string[] {
   }
   if (line !== "") lines.push(line);
   return lines;
+}
+
+/**
+ * The doctor's lines as a terminal shows them (W5-72): each sentence wrapped
+ * between words at the terminal's width, a continued line under its first
+ * word. A line broke mid-word at the edge before ("Ya" / "m refuses"), the
+ * terminal's own wrapping. With no width known (a pipe, a file), a sentence
+ * stays one line, and the fix is wrapped at 88 as it was.
+ */
+export function doctorLines(checks: readonly SurfaceCheck[], columns: number | undefined): string[] {
+  const lines: string[] = [];
+  for (const check of checks) {
+    const mark = check.skipped === true ? "skip" : check.ok ? "ok  " : check.advisory === true ? "warn" : "FAIL";
+    const lead = `${mark}  ${`${check.adapter}/${check.name}`.padEnd(22)} `;
+    const said = columns === undefined ? [check.detail] : wrap(check.detail, Math.max(24, columns - lead.length));
+    said.forEach((line, at) => lines.push(`${at === 0 ? lead : " ".repeat(lead.length)}${line}`));
+    if (!check.ok && check.skipped !== true && check.fix !== undefined) {
+      for (const line of wrap(check.fix, columns === undefined ? 88 : Math.max(24, Math.min(88, columns - 8)))) lines.push(`      → ${line}`);
+    }
+  }
+  return lines;
+}
+
+/** The terminal's width, where the doctor prints to one (W5-72). */
+function terminalColumns(): number | undefined {
+  if (process.stdout.isTTY && process.stdout.columns > 0) return process.stdout.columns;
+  const said = Number(process.env["COLUMNS"]);
+  return Number.isInteger(said) && said > 0 ? said : undefined;
+}
+
+/** A serving broker's OS rows, as Access reads them (W5-72). */
+export interface BrokerSeen {
+  readonly rows: readonly AccessOsRow[];
+  /** Who started it, as its descriptor says: `Yam.app 0.1.0`, `@svatah/yam 0.1.0`. */
+  readonly startedBy?: string;
+  readonly pid?: number;
+}
+
+/**
+ * The broker this computer's agents and commands use, if one serves: its OS
+ * rows, measured in its process (W5-72). Never one started for the asking, and
+ * nothing where none answers in time; the doctor then says what it measured.
+ */
+async function servingBroker(): Promise<BrokerSeen | undefined> {
+  try {
+    const found = discoverBroker();
+    if (found === undefined) return undefined;
+    const health = await brokerState(found, { timeoutMs: 1500 });
+    if (health.state !== "serving") return undefined;
+    const answer = await accessBroker(found, "GET", "/access/os", undefined, { within: 4000 });
+    const rows = (answer.body as { rows?: unknown } | undefined)?.rows;
+    if (answer.status !== 200 || !Array.isArray(rows) || rows.length === 0) return undefined;
+    const startedBy = health.startedBy ?? found.startedBy;
+    return { rows: rows as AccessOsRow[], ...(startedBy === undefined ? {} : { startedBy }), pid: found.pid };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Who started a broker, as a person names them: "the Yam Test app", "a yam command". */
+function starterWords(startedBy: string | undefined): string {
+  if (startedBy === undefined || startedBy.trim() === "") return "another copy of Yam";
+  const app = /^(.+?)\.app\b/.exec(startedBy);
+  if (app !== null) return `the ${app[1] ?? "Yam"} app`;
+  if (/^@svatah\/yam\b/.test(startedBy)) return "a yam command";
+  return startedBy;
+}
+
+const sameHolder = (one: Holder | undefined, other: Holder | undefined): boolean =>
+  one !== undefined && other !== undefined && one.program === other.program && one.path === other.path && one.isYam === other.isYam;
+
+const holderOf = (checks: readonly { readonly holder?: Holder; readonly check?: string; readonly adapter?: string; readonly name?: string }[]): Holder | undefined =>
+  (checks.find((one) => (one.check ?? `${one.adapter ?? ""}/${one.name ?? ""}`) === "display/holder" && one.holder !== undefined) ?? checks.find((one) => one.holder !== undefined))?.holder;
+
+/** A broker's row as the doctor's sentence, where this terminal measured otherwise (W5-72). */
+function rowWords(row: AccessOsRow, holder: string): string {
+  if (row.check === "display/holder") {
+    return row.holder?.named === false
+      ? "macOS named no program for the permissions below: Yam cannot tell whether it is Yam"
+      : row.state === "granted"
+        ? `macOS holds ${holder} to the permissions below, and it is Yam`
+        : `macOS holds ${holder} to the permissions below, not Yam, so Yam refuses computer control there`;
+  }
+  const said = { granted: "allowed", denied: "not allowed", unknown: "not known", "prompt-pending": "waiting for an answer to macOS's question", "not-applicable": "not on this computer" }[row.state];
+  return `${row.permission}: ${said}, for ${holder}`;
+}
+
+/**
+ * The doctor's macOS rows as the serving broker measures them (W5-72, CA-U06).
+ *
+ * macOS holds a permission to a process's responsible program: the doctor's
+ * is the terminal it runs in; the broker's is whoever started it, the Yam app
+ * for one the app opened. Computer control runs in the broker, so its rows
+ * are the true ones: in a person's Terminal against the app's broker, Access
+ * said "allowed, for Yam" while the doctor failed display/holder for
+ * Terminal. Each row the broker measured is its row; display/reachable says
+ * which broker it is, and this terminal's own holder; any other row names the
+ * broker's holder. Unchanged where the broker's holder is this process's.
+ */
+export function asTheBrokerSees(checks: readonly SurfaceCheck[], broker: BrokerSeen): SurfaceCheck[] {
+  const there = holderOf(broker.rows);
+  const here = holderOf(checks);
+  if (there === undefined || here === undefined || sameHolder(here, there)) return [...checks];
+  const named = new RegExp(`\\b${here.program.replace(/[.*+?^$()|{}[\]\\]/g, "\\$&")}\\b`, "g");
+  const swap = (text: string): string => text.replace(named, there.program);
+  const byCheck = new Map(broker.rows.map((row) => [row.check, row]));
+  const holderRow = byCheck.get("display/holder");
+  const allowed = holderRow === undefined ? there.isYam : holderRow.state === "granted" && there.isYam;
+  const who = `the broker ${starterWords(broker.startedBy)} started${broker.pid === undefined ? "" : ` (pid ${String(broker.pid)})`}`;
+  const theirs = there.named === false ? "a program macOS did not name" : there.program;
+  return checks.map((one): SurfaceCheck => {
+    const key = `${one.adapter}/${one.name}`;
+    if (key === "display/reachable") {
+      const { fix: _fix, state: _state, ...rest } = one;
+      return allowed
+        ? { ...rest, ok: true, detail: `Computer control runs in ${who}, and macOS holds ${theirs} to its permissions, which is Yam. This terminal is held by ${here.program}, whose permissions Yam does not use.` }
+        : {
+            ...rest,
+            ok: false,
+            detail: `Computer control runs in ${who}, and macOS holds ${theirs} to its permissions, not Yam, so Yam refuses computer control there. This terminal is held by ${here.program}.`,
+            ...(holderRow?.fix === undefined ? {} : { fix: holderRow.fix }),
+          };
+    }
+    const row = byCheck.get(key);
+    if (row !== undefined) {
+      const { fix: _fix, state: _state, holder: _holder, ...rest } = one;
+      // Input Monitoring is optional: off is ready, and still not granted.
+      const optional = key === "display/input-monitoring";
+      const ok = row.state === "granted" || (optional && row.state === "denied");
+      const state = optional && row.state === "denied" ? "off" : row.state === "prompt-pending" ? "prompt-pending" : row.state === "not-applicable" ? "unsupported" : row.state === "unknown" ? "unknown" : undefined;
+      // This terminal's sentence where the broker measured the same, in the broker's holder's name; the broker's state in words where not.
+      const same = accessOsRows([one])[0]?.state === row.state;
+      return {
+        ...rest,
+        ok,
+        detail: same ? swap(one.detail) : rowWords(row, theirs),
+        ...(row.holder === undefined ? {} : { holder: row.holder }),
+        ...(state === undefined ? {} : { state }),
+        ...(ok || row.fix === undefined ? {} : { fix: row.fix }),
+      };
+    }
+    if (one.holder === undefined) return one;
+    return { ...one, holder: there, detail: swap(one.detail), ...(one.fix === undefined ? {} : { fix: swap(one.fix) }) };
+  });
 }
 
 /** The desktop adapter this platform's OS permissions belong to. */
