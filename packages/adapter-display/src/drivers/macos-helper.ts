@@ -503,13 +503,18 @@ function displays() {
     var pixels = Number($.CGDisplayPixelsWide(id));
     var mode = $.CGDisplayCopyDisplayMode(id);
     var scale = width > 0 && mode ? Number($.CGDisplayModeGetPixelWidth(mode)) / width : 1;
-    out.push({ id: id === main ? 'primary' : String(id), cg: id, index: i + 1, name: id === main ? 'Main display' : 'Display ' + (i + 1),
-      bounds: { x: Number(b.origin.x), y: Number(b.origin.y), width: width, height: Number(b.size.height) }, scaleFactor: scale > 0 ? scale : (pixels / width) || 1 });
+    var row = { id: id === main ? 'primary' : String(id), cg: id, index: i + 1, name: id === main ? 'Main display' : 'Display ' + (i + 1),
+      bounds: { x: Number(b.origin.x), y: Number(b.origin.y), width: width, height: Number(b.size.height) }, scaleFactor: scale > 0 ? scale : (pixels / width) || 1 };
+    // The main display keeps its own CGDirectDisplayID beside "primary", as the others are named by theirs (W5-165).
+    if (id === main) row.alias = String(id);
+    out.push(row);
   }
   // The main display first: screencapture's -D1.
   out.sort(function (a, b) { return a.id === 'primary' ? -1 : b.id === 'primary' ? 1 : 0; });
   return out;
 }
+// The display a display name names (W5-165): "primary" the main one, else a display's id, or the main one's own id.
+function displayCalled(name) { return displays().filter(function (d) { return d.id === name || d.alias === name; })[0]; }
 function onDisplay(x, y) { return displays().some(function (d) { return contains(d.bounds, x, y); }); }
 
 // ── keys (design §12.2): X keysym names to macOS virtual key codes, US ANSI ──
@@ -1400,7 +1405,7 @@ function captureTo(folder, name, args) {
 }
 function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 function capture(request) {
-  var monitor = displays().filter(function (d) { return d.id === (request.monitor || 'primary'); })[0];
+  var monitor = displayCalled(request.monitor || 'primary');
   if (!monitor) return { ok: false, error: 'no-display', message: 'There is no display called ' + plain(request.monitor) + ' here.' };
   if (!$.CGPreflightScreenCaptureAccess()) return { ok: false, error: 'screen-recording', message: 'macOS has not given Yam Screen Recording, so it cannot take a screenshot.' };
   var folder = privateFolder();
@@ -1832,7 +1837,7 @@ function answer(request) {
     if (op === 'hello') result = hello();
     else if (op === 'run') result = runBatch(request);
     else if (op === 'windows') result = { ok: true, windows: table(!!request.titles) };
-    else if (op === 'monitors') result = { ok: true, monitors: displays().map(function (d) { return { id: d.id, name: d.name, bounds: d.bounds, scaleFactor: d.scaleFactor }; }) };
+    else if (op === 'monitors') result = { ok: true, monitors: displays().map(function (d) { var one = { id: d.id, name: d.name, bounds: d.bounds, scaleFactor: d.scaleFactor }; if (d.alias) one.alias = d.alias; return one; }) };
     else if (op === 'capture') result = capture(request);
     else if (op === 'pointer') { var p = pointerNow(); result = { ok: true, x: p[0], y: p[1] }; }
     else if (op === 'focused') {

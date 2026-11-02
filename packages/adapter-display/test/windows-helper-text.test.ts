@@ -170,6 +170,18 @@ describe("what §13.4 says the helper does", () => {
     expect(capture).toMatch(/if \(Signature\(before\) != Signature\(after\)\) continue;/);
   });
 
+  it("lists the primary monitor first as \"primary\", its own szDevice its alias, and captures it by either (W5-165)", () => {
+    // EnumDisplayMonitors' order does not put the primary first; "primary" is the first monitor everywhere else (frames.ts).
+    const monitors = body("static List<object> Monitors(", CS);
+    expect(monitors).toContain('if (primary) { row["alias"] = info.szDevice; monitors.Insert(0, row); } else monitors.Add(row);');
+    // A display name is "primary", an id, or the primary's alias, wherever the helper looks a monitor up itself.
+    const called = body("static Dictionary<string, object> MonitorCalled(", CS);
+    expect(called).toContain('if (Str(Get(row, "id")) == name || Str(Get(row, "alias")) == name) return row;');
+    const capture = body("static Dictionary<string, object> Capture(");
+    expect(capture).toMatch(/var called = MonitorCalled\(monitor\);/);
+    expect(capture).not.toMatch(/foreach \(var one in Monitors\(\)\)/);
+  });
+
   it("registers Ctrl+Alt+Shift+Esc with RegisterHotKey on a thread with a message loop, which writes the stop itself (§8)", () => {
     const loop = body("static void InputLoop(");
     expect(loop).toMatch(/RegisterHotKey\(IntPtr\.Zero, 1, MOD_CONTROL \| MOD_ALT \| MOD_SHIFT \| MOD_NOREPEAT, VK_ESCAPE\)/);

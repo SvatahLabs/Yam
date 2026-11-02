@@ -337,7 +337,8 @@ export class WindowsDriver implements DisplayDriver {
 
   async monitors(): Promise<Monitor[]> {
     const rows = (await this.ask({ op: "monitors" }))["monitors"] as Array<Monitor & { readonly dpi?: number }>;
-    return rows.map((one) => ({ id: one.id, name: one.name, bounds: one.bounds, scaleFactor: 1, ...(one.depth === undefined ? {} : { depth: one.depth }) }));
+    // The primary's own szDevice, its alias beside "primary" (W5-165), is kept: a display is looked up by either.
+    return rows.map((one) => ({ id: one.id, ...(one.alias === undefined ? {} : { alias: one.alias }), name: one.name, bounds: one.bounds, scaleFactor: 1, ...(one.depth === undefined ? {} : { depth: one.depth }) }));
   }
 
   async windows(): Promise<WindowInfo[]> {
