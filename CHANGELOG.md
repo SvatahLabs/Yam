@@ -679,6 +679,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   line is now broken between words at the terminal's width, a continued line
   under its first word, and the keys line between one key and the next. With
   no terminal (a pipe or a file), each line stays whole (W5-154).
+- **`yam access watch` leads a request with who asks and what.** Its line
+  began with the request's raw id, then the agent's label with an
+  unexplained "· ~" (the folder the agent was started in), and "click in
+  Terminal" sat unlabelled under an application's risk drawn as the first
+  thing the request would do. Now the line starts with the agent's name, as
+  the app and the cockpit say it, and the folder only when two agents share
+  the name ("in your home folder" for `~`). The id ends the sentence, for
+  `yam access allow <id>`, and stays in `--json`. What a batch would do is
+  listed under "it would:", a line each, and the risk is said once on its
+  own line (W5-155, W5-156, W5-157).
 
 - **A terminal closed as it starts is gone at once, not five seconds
   later.** Closing a terminal session, or its `quit`, sent `expect` (which

@@ -575,7 +575,7 @@ const RISK_ENDINGS = [
  * its type — and then said the risk again in other words. A risk is a line
  * before the first of what the batch does, ending as the broker ends one.
  */
-function risksApart(lines: readonly string[]): { readonly risks: readonly string[]; readonly would: readonly string[] } {
+export function risksApart(lines: readonly string[]): { readonly risks: readonly string[]; readonly would: readonly string[] } {
   let at = 0;
   while (at < lines.length && RISK_ENDINGS.some((ending) => lines[at]!.endsWith(` ${ending}`))) at += 1;
   return { risks: lines.slice(0, at), would: lines.slice(at) };

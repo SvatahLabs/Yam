@@ -1,5 +1,5 @@
 /**
- * The watch's request, as a terminal shows it (W5-154; EX-04).
+ * The watch's request, as a terminal shows it (W5-154..157; EX-04, CA-X04).
  *
  * p2's macOS guest shot `yam access watch` with a request waiting
  * (watch-pending, 172×44):
@@ -32,6 +32,14 @@ const REQUEST = {
 };
 const ASKER = { who: LABEL, paired: false, mark: "not paired — this is the name it gives itself", others: [LABEL] };
 
+/** The request's sentence, the lines before what it would do, as one line, its spaces as a person reads them. */
+const sentence = (lines: readonly string[]): string =>
+  lines
+    .slice(0, lines.findIndex((line) => line.trimStart().startsWith("it would:")))
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+
 describe("the watch's request line (W5-154..157)", () => {
   it("wraps between words at the terminal's width, never inside one (W5-154)", () => {
     for (const columns of [172, 120, 80]) {
@@ -39,20 +47,51 @@ describe("the watch's request line (W5-154..157)", () => {
       for (const line of lines) expect(line.length, `${String(columns)}: ${line}`).toBeLessThanOrEqual(columns);
       // Every word the request says is drawn whole on one line.
       const words = lines.flatMap((line) => line.trim().split(/\s+/));
-      for (const word of ["Terminal;", "Terminal", "everything", "ar_f3c979f3a0044c9830ca6dd1", "p2-agent-screens"]) expect(words, `${String(columns)}: ${lines.join("\n")}`).toContain(word);
+      for (const word of ["Terminal;", "Terminal", "everything", "ar_f3c979f3a0044c9830ca6dd1)", "p2-agent-screens"]) expect(words, `${String(columns)}: ${lines.join("\n")}`).toContain(word);
       expect(lines.join("\n")).not.toMatch(/ T\n|\nerminal/);
     }
   });
 
-  it("says how many wait, wrapped with the rest", () => {
+  it("leads with who asks and what, and keeps the id at the end of the request's sentence (W5-155)", () => {
+    const lines = watchLines(REQUEST, ASKER, { columns: 172 });
+    expect(lines[0]).toMatch(/^p2-agent-screens \(not paired — this is the name it gives itself\) wants to: see the windows of Terminal; /);
+    const head = sentence(lines);
+    expect(head).toMatch(/type and press keys in Terminal \(risk high, id ar_f3c979f3a0044c9830ca6dd1\)$/);
+    expect(lines[0]).not.toMatch(/^ar_/);
+  });
+
+  it("says no unexplained folder: the name alone, and where two agents share it, in which folder (W5-156)", () => {
+    const alone = watchLines(REQUEST, ASKER, { columns: 172 }).join("\n");
+    expect(alone).not.toMatch(/·\s*~|\(MCP\)/);
+    const twins = watchLines(REQUEST, { ...ASKER, others: [LABEL, "p2-agent-screens (MCP) · ~/proj"] }, { columns: 172 }).join("\n");
+    expect(twins).toMatch(/^p2-agent-screens in your home folder \(not paired/);
+  });
+
+  it("labels what the batch would do, each line as one, and says the application's risk apart (W5-157)", () => {
+    const lines = watchLines({ ...REQUEST, preview: [...REQUEST.preview, "type “ls”"] }, ASKER, { columns: 172 });
+    const at = lines.findIndex((line) => /^\s+it would: · click in Terminal$/.test(line));
+    expect(at, lines.join("\n")).toBeGreaterThan(0);
+    expect(lines[at + 1]).toMatch(/^\s+· type “ls”$/);
+    expect(lines[at + 1]!.indexOf("·")).toBe(lines[at]!.indexOf("·"));
+    // The risk is Yam's warning, said once on its own line, never as a thing the batch would do (W3B-54).
+    const risk = lines.filter((line) => line.includes("runs commands as you"));
+    expect(risk).toHaveLength(1);
+    expect(risk[0]).not.toMatch(/it would|·/);
+  });
+
+  it("says how many wait in the request's sentence, before what it would do, wrapped with it", () => {
     const lines = watchLines(REQUEST, ASKER, { columns: 80, waiting: 3 });
-    expect(lines.join(" ")).toMatch(/\(1 of 3 waiting\)/);
+    expect(sentence(lines)).toMatch(/\(risk high, id ar_f3c979f3a0044c9830ca6dd1\) \(1 of 3 waiting\)$/);
+    // Said as one: never "(1 of" on one line and "3 waiting)" on the next.
+    expect(lines.some((line) => line.replace(/\u00a0/g, " ").includes("(1 of 3 waiting)"))).toBe(true);
+    // A line broken in a run of spaces ends at its last word, and the next starts at its first.
+    for (const line of lines) expect(line).toBe(line.trimEnd());
     for (const line of lines) expect(line.length).toBeLessThanOrEqual(80);
   });
 
   it("keeps each line whole where no width is known, as a pipe or a file gets it", () => {
     const lines = watchLines(REQUEST, ASKER, {});
-    expect(lines[0]).toMatch(/type and press keys in Terminal\s+\(risk high\)$/);
+    expect(lines[0]).toMatch(/wants to: .*type and press keys in Terminal\s+\(risk high, id ar_f3c979f3a0044c9830ca6dd1\)$/);
   });
 
   it("breaks the keys line between keys, never between a key and its word", () => {

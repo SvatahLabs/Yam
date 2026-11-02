@@ -33,6 +33,7 @@ import {
   agentName,
   hasHidden,
   presenceWords,
+  risksApart,
   said,
   stillHeldSentence,
   unpairedMark,
@@ -768,12 +769,13 @@ function wrapWords(text: string, first: number, rest: number): string[] {
     if (line === undefined) line = word;
     else if (line.length + 1 + word.length <= width) line += ` ${word}`;
     else {
-      lines.push(line);
+      // A break in a run of spaces takes the run: the line ends at its last word, the next starts at its first.
+      lines.push(line.trimEnd());
       line = word;
     }
   }
   if (line !== undefined) lines.push(line);
-  return lines;
+  return lines.map((one, at) => (at === 0 ? one : one.trimStart()));
 }
 
 /**
@@ -815,28 +817,67 @@ function watchColumns(): number | undefined {
   return Number.isInteger(said) && said > 0 ? said : undefined;
 }
 
-/** The watch's lines for the request it shows, as a terminal `columns` wide shows them (W5-154). */
+/** The words before what a batch would do, and the column its lines hang from (W5-157). */
+const WOULD = "    it would: ";
+
+/**
+ * The watch's lines for the request it shows, as a terminal `columns` wide
+ * shows them (W5-154): broken between words.
+ *
+ * Who asks and what lead (W5-155), as the app and the cockpit say it: a raw
+ * id led the line before, which a person cannot read; it is kept at the end
+ * of the sentence, for a script's `yam access allow <id>`, and whole in
+ * `--json`. Who asks is the agent's name as every view says it (W5-156):
+ * its label's "(MCP) · ~", the folder it was started in, was printed
+ * unexplained, and says where only when two agents share the name — "in your
+ * home folder" for `~`. What a batch would do is labelled, a line each under
+ * "it would:" (W5-157), and an application's risk, which the broker says
+ * first among those lines, is said apart, once, never as a thing it would do
+ * (W3B-54), as the app and the cockpit say it.
+ */
 export function watchLines(
   request: Parameters<typeof describe>[0],
   asker: { readonly who: string; readonly paired: boolean; readonly mark?: string; readonly others?: readonly string[] } | undefined,
   options: { readonly columns?: number; readonly waiting?: number } = {},
 ): string[] {
-  const said = `${describe(request, asker)}${(options.waiting ?? 1) > 1 ? `   (1 of ${String(options.waiting)} waiting)` : ""}`.split("\n");
-  return said.flatMap((line, at) => {
-    // What it would do hangs under the first of its lines' words; every other line under its own indent.
-    const would = /^( +it would: +| {13,})\S/.exec(line);
-    return fitLine(line, options.columns, at === 0 ? 4 : would === null ? undefined : would[1]!.length);
+  const { columns } = options;
+  const named = agentName(asker?.who ?? "an agent", asker?.others ?? []);
+  const where = named.folder === undefined ? "" : ` in ${named.folder === "~" ? "your home folder" : named.folder}`;
+  const name = named.name === "an agent" ? "An agent" : named.name;
+  const mark = asker === undefined || asker.paired || asker.mark === undefined ? "" : ` (${asker.mark})`;
+  const asks =
+    request.asks === undefined || request.asks.length === 0
+      ? request.preview
+      : request.asks.map((one) => {
+          const parts = said(one.permission, one.scope);
+          return parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
+        });
+  const batch = (request.asks ?? []).some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard.")) ? request.preview : [];
+  const { risks, would } = risksApart(batch);
+  // Said as one, never broken across lines: its spaces do not break.
+  const waiting = (options.waiting ?? 1) > 1 ? `   (1 of ${String(options.waiting)} waiting)`.replace(/(?<=\S) /g, "\u00a0") : "";
+  const lines = fitLine(`${name}${where}${mark} wants to: ${asks.join("; ")}  (risk ${request.risk}, id ${request.id})${waiting}`, columns, 4);
+  // Every line whole, its hidden characters marked (CA-K05); a long one hangs under its own first word.
+  would.forEach((line, at) => {
+    const lead = `${at === 0 ? WOULD : " ".repeat(WOULD.length)}· `;
+    lines.push(...fitLine(`${lead}${visibleScope(line)}`, columns, lead.length));
   });
+  for (const risk of risks) lines.push(...fitLine(`    ${visibleScope(risk)}`, columns));
+  if (request.reason !== undefined) lines.push(...fitLine(`    in its words: “${request.reason.text}”`, columns));
+  if ((request.asks ?? []).some((one) => one.scope.some(hasHidden)) || batch.some(hasHidden)) lines.push(...fitLine(`    ${HIDDEN_CHARACTERS}`, columns));
+  return lines;
 }
 
 function askerOf(
   agents: ReadonlyMap<string, { readonly label: string; readonly paired: boolean; readonly configuration?: string }>,
   principal: string,
-): { who: string; paired: boolean; mark: string; configuration?: string } {
+): { who: string; others: string[]; paired: boolean; mark: string; configuration?: string } {
   const known = agents.get(principal);
   const pairedNames = [...agents.values()].filter((one) => one.paired).map((one) => agentName(one.label).name);
   return {
     who: known?.label ?? "an agent",
+    // Every agent's label on that copy: a name two of them share is told apart by its folder (W5-156).
+    others: [...agents.values()].map((one) => one.label),
     paired: known?.paired === true,
     mark: unpairedMark(agentName(known?.label ?? "").name, pairedNames),
     ...(known?.configuration === undefined ? {} : { configuration: known.configuration }),
@@ -875,7 +916,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
    * screen took its place without the request on screen changing id, so the
    * guard below saw no replacement, and the person's key answered that broker.
    */
-  const waiting = new Map<string, { request: Waiting; broker: BrokerAddress; who: string; paired: boolean; mark: string; configuration?: string }>();
+  const waiting = new Map<string, { request: Waiting; broker: BrokerAddress; who: string; others: string[]; paired: boolean; mark: string; configuration?: string }>();
   /*
    * While agents are stopped, what an answer does then (design §8; W1B-06;
    * W2U-12, W3A-24): read from the stop each broker keeps in its state, as the
