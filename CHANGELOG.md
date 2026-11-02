@@ -608,6 +608,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A stop withdraws what the stopped agents asked.** After `yam stop`,
+  Access still listed a stopped agent's request under "Waiting for you". Its
+  subtitle said "1 request waiting" next to "every agent stopped", and the
+  person could still allow the request. The owner chose "Withdraw them
+  (Recommended)". A stop now withdraws each stopped agent's pending request,
+  whether the broker stopped them or `yam stop` did. The request leaves
+  "Waiting for you", and the history says it "had its request withdrawn by
+  the stop". Allowing it afterwards does nothing. An agent that is restarted
+  asks again (W5-75).
 - **`yam surface doctor` says what Access says about who holds the
   permissions on macOS.** In a person's Terminal, against a broker the Yam
   app had started, Access said the permissions were "allowed, for Yam". The

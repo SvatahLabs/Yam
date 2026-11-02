@@ -1771,3 +1771,28 @@ describe("a load that could not read what waits keeps what waits (W3B-80)", () =
     expect(accessLoaded(asked, quiet).requests).toEqual([]);
   });
 });
+
+describe("a stop withdraws what the stopped agents asked (W5-75, design §8)", () => {
+  /*
+   * After `yam stop`, Access listed the stopped agent's request in "Waiting
+   * for you", and said "1 request waiting · … · every agent stopped" beside
+   * "What they were doing was cancelled" (p2's macOS guest). The owner, on
+   * 2026-11-01: "Withdraw them (Recommended)". The broker withdraws them; each
+   * view takes them off, says so in the history, and counts nothing waiting.
+   */
+  const STOPPED = { kind: "access.stopped", stop: { global: true, agents: [], by: "You (Yam)" }, revoked: [] };
+  const WITHDRAWN = { kind: "access.decided", at: "2026-09-09T18:50:00.000Z", request: { id: "ar_7f3c", principal: "p_claude", status: "cancelled" }, by: "the stop" };
+
+  for (const [order, events] of [["withdrawn, then stopped", [WITHDRAWN, STOPPED]], ["stopped, then withdrawn", [STOPPED, WITHDRAWN]]] as const) {
+    it(`leaves nothing waiting, and lists it as withdrawn by the stop: ${order}`, async () => {
+      let state = await load({ status: FIXTURE.status, agents: FIXTURE.agents });
+      expect(state.requests.map((one) => one.id)).toContain("ar_7f3c");
+      expect(state.subtitle).toMatch(/\b[1-9]\d* requests? waiting/);
+      for (const event of events) state = applyAccessEvent(state, event);
+      expect(state.requests).toEqual([]);
+      expect(state.subtitle).not.toMatch(/\b[1-9]\d* requests? waiting/);
+      expect(state.recent.filter((one) => one.summary.includes("withdrawn"))).toEqual([{ at: "2026-09-09T18:50:00.000Z", agent: "Claude Code", summary: "had its request withdrawn", outcome: "by the stop" }]);
+      expect(chipOf(state).kind).toBe("stopped");
+    });
+  }
+});

@@ -691,7 +691,12 @@ function decidedWords(status: string, by: string | undefined): { summary: string
     case "expired":
       return { summary: "asked, and nobody answered in time", outcome: "" };
     case "cancelled":
-      return { summary: "stopped asking before anyone answered", outcome: "" };
+      /*
+       * A stop withdraws what the stopped agents asked (design §8; W5-75): the
+       * owner's "Withdraw them (Recommended)", 2026-11-01. The agent did not
+       * stop asking; the stop took the request away.
+       */
+      return by === "the stop" ? { summary: "had its request withdrawn", outcome: "by the stop" } : { summary: "stopped asking before anyone answered", outcome: "" };
     default:
       return { summary: "had its request answered", outcome: answeredBy };
   }

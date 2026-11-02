@@ -310,6 +310,7 @@ export {
   NEW_PER_MINUTE,
   NEW_PER_CONFIGURATION_PER_MINUTE,
   USE_APPLICATION,
+  WITHDRAWN_BY_STOP,
   type Asker,
   type AskInput,
   type Until,
