@@ -739,7 +739,19 @@ export function App(props: AppProps): React.JSX.Element {
        * "Which configuration ›" unless Enter had been pressed on it first.
        */
       const marked = ui.screen === "access" && actionId === "access.confirm" && answers["configuration"] === undefined ? selectionAt(ui, ui.focus)?.selected : undefined;
-      const given: Record<string, unknown> = { ...base, ...(typeof marked === "string" && marked !== "" ? { selected: marked } : {}), ...answers };
+      /*
+       * Heal heals the run the screen shows when none is named (W5-161), as the
+       * app's Heal screen does: Runs, Heal and Run draw the first run as
+       * chosen until Enter picks another, and Flows its newest, and `h` said
+       * "No run is selected." over each.
+       */
+      const shown = actionId === "heal.run" && base["runId"] === undefined ? (ui.state as { runId?: unknown }).runId : undefined;
+      const given: Record<string, unknown> = {
+        ...base,
+        ...(typeof shown === "string" ? { runId: shown } : {}),
+        ...(typeof marked === "string" && marked !== "" ? { selected: marked } : {}),
+        ...answers,
+      };
       /*
        * What a person allows is what they read (design §7.1; W2U-47), on every
        * path that allows. W2-42 held the `a` key alone, and only under 120
@@ -1445,7 +1457,13 @@ export function App(props: AppProps): React.JSX.Element {
                  * with nothing connected. Every key still works from the help
                  * and the palette, and says why when it cannot.
                  */
-                keys.filter((one) => actionById(one.action)?.availableWhen(ui.state) !== false && !idleOn(ui.screen, one.action, ui.state)),
+                keys.filter(
+                  (one) =>
+                    actionById(one.action)?.availableWhen(ui.state) !== false &&
+                    !idleOn(ui.screen, one.action, ui.state) &&
+                    // Enter opens the row the cursor is on (W5-161): over no row, "Enter open run" opened nothing.
+                    (one.key !== "Enter" || !one.action.startsWith("go.") || selectionAt(ui, ui.focus) !== undefined),
+                ),
               );
 
   return (

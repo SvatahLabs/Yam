@@ -97,6 +97,24 @@ const inMode =
     return typeof mode !== "string" || modes.includes(mode);
   };
 
+/**
+ * The run an action is about: the one the screen shows or has chosen (W5-161).
+ *
+ * Runs, Run and Heal name it as `runId` (the first listed when none is chosen),
+ * and Flows names its newest run. Heal and Run again were available whenever
+ * the screen had loaded, so over a project with no runs the hint bars offered
+ * "h heal the selected run" and "r run the same thing again", and each changed
+ * nothing. The renderers hand this run to the action when the person named
+ * none, as the app's Heal screen did.
+ */
+const NO_RUN = "There is no run here yet.";
+const runShown = (state: ScreenStateBase): string | undefined =>
+  !loaded(state) ? undefined : typeof (state as { runId?: unknown }).runId === "string" ? undefined : NO_RUN;
+
+/** Bindings with none listed: nothing for a dry-resolve to resolve. */
+const noBindings = (state: ScreenStateBase): string | undefined =>
+  state.screen === "bindings" && ((state as { rows?: readonly unknown[] }).rows ?? []).length === 0 ? "There are no bindings to check yet." : undefined;
+
 /** Both, and in this order: the cheap question first. */
 const both =
   (a: (state: ScreenStateBase) => boolean, b: (state: ScreenStateBase) => boolean) =>
@@ -1016,7 +1034,9 @@ const ACTIONS_ONLY: readonly Action[] = [
     group: "Actions",
     screen: "run",
     cli: "yam run --flow <file>",
-    availableWhen: loaded,
+    // On Run, the run it repeats (W5-161); elsewhere, what the screen's file names.
+    availableWhen: (state) => loaded(state) && (state.screen !== "run" || runShown(state) === undefined),
+    unavailable: (state) => (state.screen === "run" ? runShown(state) : undefined),
     async run(service, args): Promise<ActionOutcome> {
       const value = await service.postRun(
         typeof args.file === "string" ? { flows: [args.file] } : {},
@@ -1200,7 +1220,8 @@ const ACTIONS_ONLY: readonly Action[] = [
     group: "Actions",
     screen: "run",
     cli: "yam heal --run <id>",
-    availableWhen: loaded,
+    availableWhen: (state) => loaded(state) && runShown(state) === undefined,
+    unavailable: runShown,
     async run(service, args): Promise<ActionOutcome> {
       if (typeof args.runId !== "string") return refused("No run is selected.");
       const value = await service.postHeal({ runId: args.runId });
@@ -1237,7 +1258,13 @@ const ACTIONS_ONLY: readonly Action[] = [
     group: "Actions",
     screen: "bindings",
     cli: "yam bindings verify",
-    availableWhen: loaded,
+    /*
+     * Not over an empty store (W5-161): Bindings offered "v dry-resolve every
+     * binding" with none to resolve. Elsewhere the palette runs it against the
+     * whole store, whatever that screen lists.
+     */
+    availableWhen: (state) => loaded(state) && noBindings(state) === undefined,
+    unavailable: noBindings,
     async run(service, args): Promise<ActionOutcome> {
       const value = await service.postBindingsVerify(
         typeof args.bindingId === "string" ? { id: args.bindingId } : {},
