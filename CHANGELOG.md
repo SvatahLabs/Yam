@@ -694,6 +694,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   says "Stop", and its hover and Access's "Stop every agent" say the chord
   in the platform's names for its keys: "Control-Option-Shift-Escape" on a
   Mac, "Ctrl+Alt+Shift+Esc" elsewhere (W5-152).
+- **The app's toolbars say in words what is only in the command palette.**
+  A screen's bar said "⌘K +3" where three of its actions had no room. It
+  now says "3 more in ⌘K", and its hover says they are in the command
+  palette (W5-153).
 
 - **A terminal closed as it starts is gone at once, not five seconds
   later.** Closing a terminal session, or its `quit`, sent `expect` (which

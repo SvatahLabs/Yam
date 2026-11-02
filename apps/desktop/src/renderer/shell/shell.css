@@ -460,7 +460,7 @@ body {
   overflow-wrap: break-word;
 }
 
-/** "⌘K +2": how many of this bar's actions are only in the palette. */
+/** "2 more in ⌘K": how many of this bar's actions are only in the palette (W5-153). */
 .sv-toolbar-shed {
   color: var(--muted);
   font-size: 12.5px;
