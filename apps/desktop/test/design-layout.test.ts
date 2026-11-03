@@ -608,7 +608,8 @@ describe("a ghost button that starts a line puts its words on the line's edge (W
           const found = await page.evaluate((selector) => {
             const one = document.querySelector<HTMLElement>(selector);
             const bar = one?.parentElement;
-            const words = one?.querySelector(".sv-btn-label");
+            // Its first mark: a way back's arrow, which comes before its words (W5-337), or its words.
+            const words = one?.querySelector(".sv-btn-icon") ?? one?.querySelector(".sv-btn-label");
             if (one === null || one === undefined || bar === null || bar === undefined || words === null || words === undefined) return undefined;
             const box = one.getBoundingClientRect();
             if (box.width === 0) return undefined;
@@ -963,7 +964,8 @@ describe("Session's top reads as a column: Back to Do, what the mode does, then 
             };
             const title = words(document.querySelector(".sv-toolbar-title"));
             const explain = words(document.querySelector("#session-mode-explain"));
-            const back = words(document.querySelector("#session-back-to-do .sv-btn-label") ?? document.querySelector("#session-back-to-do"));
+            // The way back starts at its arrow, before its words (W5-337).
+            const back = words(document.querySelector("#session-back-to-do .sv-btn-icon") ?? document.querySelector("#session-back-to-do .sv-btn-label") ?? document.querySelector("#session-back-to-do"));
             const head = words([...document.querySelectorAll(".sv-main caption, .sv-main .sv-table-caption")].find((one) => (one.textContent ?? "").trim() === heading));
             return title === undefined || explain === undefined || head === undefined ? undefined : { title, explain, back, head };
           }, heading);

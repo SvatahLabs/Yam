@@ -646,6 +646,26 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   and a drag's start are now looked up through AT-SPI before the batch runs,
   so the evidence and a recording name the element (a push button "Save").
 
+- **Access and Record read as words (W5-337).** What a request would do
+  ("It would click in xterm; paste what you last copied") was drawn as
+  code, in monospace on grey chips, in Access's rows, its inspector and
+  the request panel; it is now drawn as the sentence it is, and only a
+  program's name under "Wants to" keeps its chip. Record's way back, "Back
+  to connect and act", read as a heading; it now has an arrow before its
+  words, in a link's colour and the text's weight. And Record's heading
+  said "Session", so nothing on screen said Record: the app's heading and
+  `yam ui`'s top line now say "Record", under Session in the crumb.
+
+- **Record shows a recording begun at a terminal after Bind targets
+  (W5-336).** Once a Bind targets session had finished, Record stayed on
+  it: the bar still said "Binding targets", the list "The session is
+  running", Stop recording was offered for a session that had ended, and
+  a recording then begun with `yam record` was not shown at all. Record
+  now says "Binding finished" when Bind targets ends, offers the ways in
+  again, and follows the next recording: "Recording what you do", its
+  sentences as they arrive, and Stop recording stopping that recording,
+  in the app and in `yam ui`. A recording still running keeps Record.
+
 - **Record says what it records in words (W5-333).** During a recording
   Record's bar said "Session cap-1 · recording", the broker's id; the
   status bar said "Recording session rec-1 started.", or "Recording

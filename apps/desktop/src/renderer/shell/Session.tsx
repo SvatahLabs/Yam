@@ -121,7 +121,23 @@ export function ModeStrip(props: {
     </div>
     )}
       {SHOWN_SESSION_MODES.includes(props.mode) ? null : (
-        <Button id="session-back-to-do" label="Back to connect and act" variant="ghost" onPress={() => props.onMode("do")} />
+        /*
+         * A way back, drawn as one (W5-337): an arrow before its words, in a
+         * link's colour and the text's weight. In the bar's own weight at the
+         * row's start it read as a heading over the mode's sentence.
+         */
+        <Button
+          id="session-back-to-do"
+          label="Back to connect and act"
+          variant="ghost"
+          data={{ "way-back": "true" }}
+          icon={
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6">
+              <path d="M13 8H3.5M7.5 4L3.5 8l4 4" />
+            </svg>
+          }
+          onPress={() => props.onMode("do")}
+        />
       )}
       {props.capturing === true ? (
         <span className="sv-mode-live" id="session-recording">

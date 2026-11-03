@@ -171,6 +171,19 @@ export const SESSION_MODE_WORDS: Readonly<Record<SessionMode, { readonly label: 
   do: { label: "Do", explain: "Connect, look and act; what you do while recording becomes a flow." },
 };
 
+/**
+ * The screen's heading: the mode, where it is not Do (W5-337). Record is
+ * Session's record mode, and the mode is visible (REQ-ADE-14): the design
+ * draws "Session" with the chosen mode's tab beside it (App-Session), and
+ * where only Do's is offered there is no strip, so the heading said
+ * "Session" over Record and nothing said Record. Session stays the place —
+ * the rail's section and the crumb before the heading — and Do, the mode a
+ * person connects in, is Session itself.
+ */
+function headingFor(mode: SessionMode): string {
+  return mode === "do" ? "Session" : SESSION_MODE_WORDS[mode].label;
+}
+
 /** What the status bar says: what is connected, and what the mode is doing with it (CA-X03). */
 function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView): string {
   const selected = surface.session?.name ?? surface.sessions.find((one) => one.sessionId === surface.selected)?.name;
@@ -192,6 +205,8 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
     if (record.capturing) return "Recording what you do";
     if (record.captured !== undefined) return "Recording finished · flow written";
     if (record.failure !== undefined) return "Recording stopped";
+    // Its end said (W5-336): "Binding targets" stood after Bind targets' session finished.
+    if (record.ended === true) return "Binding finished";
     return "Binding targets";
   }
   const where =
@@ -207,6 +222,8 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
           ? `${where} · flow written`
           : record.failure !== undefined
             ? `${where} · recording stopped`
+            : running && record.ended === true
+              ? `${where} · binding finished`
             : running
               ? `${where} · recording`
               : record.projectOpen
@@ -241,7 +258,8 @@ function statusFor(mode: SessionMode, surface: SurfaceView, record: RecordView, 
   if (!record.projectOpen && !record.capturing) return NEEDS_PROJECT[mode];
   const recording = mode === "record" && record.sessionId !== undefined;
   // A capture that has ended is not Bind targets' session (W5-331): it wrote its flow, or stopped.
-  if (recording && !record.capturing && record.captured === undefined && record.failure === undefined) return BIND_SENTENCE;
+  // Nor once Bind targets' session has finished (W5-336).
+  if (recording && !record.capturing && record.captured === undefined && record.failure === undefined && record.ended !== true) return BIND_SENTENCE;
   return surface.session === undefined && surface.sessions.length === 0 && !recording
     ? "Nothing is connected yet. Choose what to connect, in Do."
     : SESSION_MODE_WORDS[mode].explain;
@@ -307,7 +325,7 @@ export const sessionScreen: Screen<SessionState> = {
     const surfaceView = strip(surface);
     const recordView = strip(record);
     return {
-      ...sources.base("session", "Session", subtitleFor(mode, surfaceView, recordView), statusFor(mode, surfaceView, recordView, surface.status)),
+      ...sources.base("session", headingFor(mode), subtitleFor(mode, surfaceView, recordView), statusFor(mode, surfaceView, recordView, surface.status)),
       /* `base` types `screen` as any id; this screen is one of them. */
       screen: "session",
       mode,
