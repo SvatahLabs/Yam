@@ -41,6 +41,7 @@ import {
   presenceWords,
   said,
   stillHeldSentence,
+  stopWords,
   viewRefusedWords,
   visibleScope,
   whileStopped,
@@ -781,8 +782,9 @@ function recentRow(
   raw: Raw,
   label: (id: string) => string,
   markOf: (principal: string) => string | undefined = () => undefined,
+  platform?: string,
 ): { at: string; agent: string; summary: string; outcome: string; unpaired?: string; request?: string; ended?: string; stretch?: string } {
-  const row = recentWords(raw, label);
+  const row = recentWords(raw, label, platform);
   /*
    * The agent a line is about, when it is not paired: its name and its mark
    * (W2U-33). A person reviewing what they gave away read "You shared a
@@ -807,8 +809,8 @@ const stretchOf = (agent: string, since: unknown): string => `${agent}\u0000${te
 /** How many tries a stretch has had, as the broker counts them: at least one. */
 const triesOf = (count: unknown): number => (typeof count === "number" && Number.isInteger(count) && count > 1 ? count : 1);
 
-/** One audit entry's words: who, and what happened. */
-function recentWords(raw: Raw, label: (id: string) => string): { at: string; agent: string; summary: string; outcome: string } {
+/** One audit entry's words: who, and what happened — a stop in the names of the system the broker runs on (`platform`). */
+function recentWords(raw: Raw, label: (id: string) => string, platform?: string): { at: string; agent: string; summary: string; outcome: string } {
   const detail = (raw["detail"] ?? {}) as Raw;
   const event = text(detail["event"]);
   const who = text(raw["who"]);
@@ -855,8 +857,19 @@ function recentWords(raw: Raw, label: (id: string) => string): { at: string; age
       return { at, agent: short(who || "a person"), summary: `shared a session with ${short(label(text(detail["agent"])))}`, outcome: "" };
     case "access.unshared":
       return { at, agent: short(who || "a person"), summary: `took a session back from ${short(label(text(detail["agent"])))}`, outcome: "" };
-    case "access.stopped":
-      return { at, agent: short(text(detail["by"]) || "someone"), summary: detail["global"] === true ? "stopped every agent" : `stopped ${short(label(text(detail["agent"])))}`, outcome: "" };
+    /*
+     * The stop's own sentence, who in the agent's column (W5-220): "You
+     * stopped every agent from Yam's icon in the menu bar", "Every agent was
+     * stopped by the command yam stop". It read "The stop keys
+     * (Ctrl+Alt+Shift+Escape) stopped every agent", "yam stop stopped every
+     * agent", and "You stopped every agent" for the tray, the small window,
+     * the cockpit and a terminal alike.
+     */
+    case "access.stopped": {
+      const whom = detail["global"] === true ? "every agent" : short(label(text(detail["agent"])));
+      const parts = stopWords(text(detail["by"]), whom, { past: true, ...(platform === undefined ? {} : { platform }) });
+      return { at, agent: parts.who, summary: parts.what, outcome: "" };
+    }
     case "access.resumed":
       return { at, agent: short(who || "a person"), summary: "let agents act again", outcome: "" };
     case "access.confirmed":
@@ -1330,7 +1343,8 @@ const accessScreen: Screen<AccessState> = {
       ...(osNote === undefined ? {} : { osNote }),
       ...(agentsNote === undefined ? {} : { agentsNote }),
       recent: askedOutcomes(
-        list(status["recent"]).map((one) => recentRow(one, label, markOf)),
+        // A stop said in the names of the system the broker runs on, its tray's and its keys' (W5-220).
+        list(status["recent"]).map((one) => recentRow(one, label, markOf, typeof osAnswer["platform"] === "string" ? osAnswer["platform"] : undefined)),
         new Set(list(status["requests"]).filter((one) => one["status"] === undefined || one["status"] === "pending").map((one) => text(one["id"]))),
       ),
       yamDrivers,

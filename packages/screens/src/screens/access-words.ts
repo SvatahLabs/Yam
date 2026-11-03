@@ -386,15 +386,29 @@ function placeOf(by: string, platform: string | undefined): string | undefined {
  * the small window alike.
  */
 function stopLead(by: string | undefined, whom: string, options: StopWordsOptions): string {
+  const parts = stopWords(by, whom, options);
+  return `${parts.who} ${parts.what}.`;
+}
+
+/**
+ * A stop's opening sentence in two parts, who and what they did (W5-220):
+ * Recent puts who acted in a column of its own, and said the record's label
+ * and a verb, "The stop keys (Ctrl+Alt+Shift+Escape) stopped every agent",
+ * "yam stop stopped every agent", "You stopped every agent" for the tray.
+ * Joined, they are the sentence every other view opens a stop with. A stop
+ * that names nothing "is stopped" — or, said of the past, "was stopped".
+ */
+export function stopWords(by: string | undefined, whom: string, options: StopWordsOptions & { readonly past?: boolean } = {}): { readonly who: string; readonly what: string } {
   const who = (by ?? "").trim();
-  const Whom = `${whom.charAt(0).toUpperCase()}${whom.slice(1)}`;
-  if (who === "") return `${Whom} is stopped.`;
-  if (/^the stop keys\b/i.test(who)) return `You stopped ${whom} with the stop keys (${options.keys ?? stopKeysShown(options.platform)}).`;
+  // "Every agent" opens a sentence; an agent's name is said as it is, "cursor" as "cursor tried to use …" (W5-203).
+  const Whom = whom === "every agent" ? "Every agent" : whom;
+  if (who === "" || who === "someone") return { who: Whom, what: options.past === true ? "was stopped" : "is stopped" };
+  if (/^the stop keys\b/i.test(who)) return { who: "You", what: `stopped ${whom} with the stop keys (${options.keys ?? stopKeysShown(options.platform)})` };
   const place = placeOf(who, options.platform);
-  if (place !== undefined) return `You stopped ${whom} ${place}.`;
-  if (who === STOPPED_BY.command) return `${Whom} was stopped by the command yam stop.`;
-  if (who === STOPPED_BY.service) return `${Whom} was stopped by a program, through Yam's service.`;
-  return `${Whom} was stopped by ${agentName(who).name}.`;
+  if (place !== undefined) return { who: "You", what: `stopped ${whom} ${place}` };
+  if (who === STOPPED_BY.command) return { who: Whom, what: "was stopped by the command yam stop" };
+  if (who === STOPPED_BY.service) return { who: Whom, what: "was stopped by a program, through Yam's service" };
+  return { who: Whom, what: `was stopped by ${agentName(who).name}` };
 }
 
 /**

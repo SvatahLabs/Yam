@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Recent says a stop the way the stop is said (W5-220).** Access →
+  Recent, in the app and the cockpit, said "You stopped every agent"
+  whichever of the tray, the small window, Access, the cockpit or a
+  terminal made the stop, "The stop keys (Ctrl+Alt+Shift+Escape) stopped
+  every agent" for the keys and "yam stop stopped every agent" for the
+  command. It now says the stop's own sentence: "You stopped every agent
+  from Yam's icon in the menu bar", "You stopped every agent with the stop
+  keys (Control-Option-Shift-Escape)", "Every agent was stopped by the
+  command yam stop", with the names of the system Yam runs on.
 - **The cockpit's Recent shows what just happened, whole (W5-240).** Its
   pane is three or four rows, and it listed the oldest line first: at
   120x40 a person saw last month's record cut and an old share, while the

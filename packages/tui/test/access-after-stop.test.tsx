@@ -170,3 +170,32 @@ describe("the cockpit's notices fill the pane they are in (W5-202)", () => {
     expect(rowsWith(wide, "Paused: someone is using this computer.").length, wide).toBe(1);
   });
 });
+
+/*
+ * W5-220 (c24): Recent's line for a stop read "You (Yam's tray) stopped every
+ * agent", then "You stopped every agent" for every way a person stops them,
+ * "The stop keys (Ctrl+Alt+Shift+Escape) stopped every agent" for the keys and
+ * "yam stop stopped every agent" for the command. It is the stop's own
+ * sentence now, from screens, in the names of the system the broker runs on.
+ */
+describe("the cockpit's Recent says a stop as the stop is said (W5-220)", () => {
+  const stopRecord = (at: string, by: string) => ({ at, kind: "access", detail: { event: "access.stopped", global: true, stoppedAgents: 0, by, revoked: [] } });
+  const words = (frame: string): string => frame.replace(/[│┃|]/g, " ").replace(/\s+/g, " ");
+
+  it("says who stopped every agent and how, for the tray, the keys and the command", async () => {
+    const recent = [
+      stopRecord("2026-11-02T21:40:00.000Z", "You (Yam's tray)"),
+      stopRecord("2026-11-02T21:41:00.000Z", "The stop keys (Control-Option-Shift-Escape)"),
+      stopRecord("2026-11-02T21:42:00.000Z", "yam stop"),
+    ];
+    const one = await cockpit("access", undefined, { columns: 200, rows: 50 }, { status: { ...QUIET, recent }, agents: PERSON.agents, os: PERSON.os });
+    const frame = one.frame();
+    const said = words(frame);
+    expect(said, frame).toContain("You stopped every agent from Yam's icon in the menu bar");
+    expect(said, frame).toContain("You stopped every agent with the stop keys (Control-Option-Shift-Escape)");
+    expect(said, frame).toContain("Every agent was stopped by the command yam stop");
+    expect(frame).not.toContain("You (Yam's tray)");
+    expect(frame).not.toContain("The stop keys (");
+    expect(frame).not.toContain("yam stop stopped");
+  });
+});

@@ -141,6 +141,7 @@ export {
   relative,
   resumedSentence,
   stoppedSentence,
+  stopWords,
   agentStoppedSentence,
   agentResumedSentence,
   viewRefusedSentence,
