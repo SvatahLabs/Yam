@@ -1303,12 +1303,17 @@ body {
    * Chrome sized the address row at its narrowest — field and Connect on two
    * lines — and kept the height, a 44 px gap above the field (W2U-13).
    */
-  /* The toolbar's actions wrap rather than being clipped off the right. */
+  /*
+   * The toolbar's actions wrap rather than being clipped off the right. Its
+   * words keep the page's 20 px line, as at any width (W5-344): at 16 px the
+   * mode's line, the connect form and Access's sections, which keep 20, all
+   * started 4 px right of the title.
+   */
   .sv-toolbar {
     flex-wrap: wrap;
     height: auto;
     min-height: 40px;
-    padding: 4px 16px;
+    padding: 4px 20px;
     overflow: visible;
   }
   /*

@@ -880,3 +880,53 @@ describe("an empty section says so under its heading, on its line (W5-343)", () 
     expect(faults).toEqual([]);
   }, 240_000);
 });
+
+describe("in a narrow window, what is under a screen's title starts on its line (W5-344)", () => {
+  /*
+   * At 960 px and less the toolbar's padding went from 20 px to 16, and
+   * nothing under it did: at 1280 x 800 at 200 % and 740 x 680, Session's
+   * "Connect, look and act; …" and its form, and Access's sections, started
+   * 4 px right of the title (170 vs 166). At 1100 they share its line.
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1100x732", width: 1100, height: 732 }, { name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }];
+  const cases = [
+    { state: "session-empty", under: ".sv-modes-row", by: "words" },
+    { state: "session-one", under: ".sv-modes-row", by: "words" },
+    { state: "access-quiet", under: ".sv-access-sections > .sv-section", by: "box" },
+    { state: "access-one-request", under: ".sv-access-sections > .sv-section", by: "box" },
+  ] as const;
+  it.each(cases)("$state: $under starts where the title's words do", async ({ state, under, by }) => {
+    const faults: string[] = [];
+    let measured = 0;
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          const found = await page.evaluate(
+            ([under, by]) => {
+              const first = (e: Element | null) => {
+                if (e === null) return undefined;
+                const r = document.createRange();
+                r.selectNodeContents(e);
+                return [...r.getClientRects()].find((one) => one.width > 0);
+              };
+              const title = first(document.querySelector(".sv-toolbar-title"));
+              const below = document.querySelector(under);
+              const at = by === "box" ? below?.getBoundingClientRect() : first(below);
+              return title === undefined || at === undefined || at.width === 0 ? undefined : { title: Math.round(title.left), below: Math.round(at.left) };
+            },
+            [under, by] as const,
+          );
+          if (found === undefined) continue;
+          measured += 1;
+          if (Math.abs(found.below - found.title) > 1) faults.push(`${system} ${size.name}: ${under} starts at ${String(found.below)}, the title's words at ${String(found.title)}`);
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(measured, "the screen is drawn somewhere").toBeGreaterThan(0);
+    expect(faults).toEqual([]);
+  }, 240_000);
+});
