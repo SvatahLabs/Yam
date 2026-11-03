@@ -101,14 +101,18 @@ export function maskImage(image: RawImage, origin: { readonly x: number; readonl
         }
       }
     }
+    // A window inside one that may blend but names its opaque parts (mutter's frames are depth 32, W5-415) is drawn
+    // opaque over it when it is itself opaque, so it is revealed as inside an opaque window: painted as that window's
+    // opaque part, which only `partly` reveals.
     const inner = window.embedded ?? [];
-    const may = inner.map((one) => shown[index] === true && revealable({ id: one.id, ...(one.owner === undefined ? {} : { owner: one.owner }), bounds: one.box, overrideRedirect: false, opaque: one.opaque, visible: true }, guard) === undefined);
+    const around = shown[index] === true ? index : partly[index] === true ? OPAQUE_PART + index : undefined;
+    const may = inner.map((one) => around !== undefined && revealable({ id: one.id, ...(one.owner === undefined ? {} : { owner: one.owner }), bounds: one.box, overrideRedirect: false, opaque: one.opaque, visible: true }, guard) === undefined);
     for (const reveal of [true, false]) {
       inner.forEach((one, k) => {
         if (may[k] !== reveal) return;
         for (const part of parts) {
           const inside = meet(one.box, part);
-          if (inside !== undefined) paint(inside, reveal ? index : embeddedIn(index));
+          if (inside !== undefined) paint(inside, reveal ? around! : embeddedIn(index));
         }
       });
     }

@@ -228,6 +228,22 @@ describe("masking's other cases (design §11.4)", () => {
     expect(countColour(maskImage(image, { x: 0, y: 0 }, glass, both).image, RED)).toBe(0);
   });
 
+  it("reveals it inside an in-scope window that may blend but names its opaque parts, as GNOME's frames do (W5-415)", () => {
+    const inside = { x: 100, y: 100, width: 80, height: 60 };
+    const image = draw(width, height, [editor]);
+    fill(image, inside, RED);
+    // mutter's frame is depth 32, for its shadow: its body is opaque by _NET_WM_OPAQUE_REGION (W3A-93).
+    const body = { x: 10, y: 10, width: 380, height: 280 };
+    const framed = [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { opaque: false, opaqueParts: [body], embedded: [inner("0xi", OTHER, inside)] })];
+    expect(countColour(maskImage(image, { x: 0, y: 0 }, framed, both).image, RED)).toBe(80 * 60);
+    // Masked still when its application is not in the view, when it may blend, or inside another application's window.
+    expect(countColour(maskImage(image, { x: 0, y: 0 }, framed, GUARD).image, RED)).toBe(0);
+    const glass = [{ ...framed[0]!, embedded: [{ ...inner("0xi", OTHER, inside), opaque: false }] }];
+    expect(countColour(maskImage(image, { x: 0, y: 0 }, glass, both).image, RED)).toBe(0);
+    const around = [window("0xo", OTHER, { x: 0, y: 0, width: 400, height: 300 }, { opaque: false, opaqueParts: [body], embedded: [inner("0xi", IN_SCOPE, inside)] })];
+    expect(countColour(maskImage(image, { x: 0, y: 0 }, around, GUARD).image, RED)).toBe(0);
+  });
+
   it("masks what a third application made inside a revealed one, and one that may not be shown wherever two overlap (W3A-11)", () => {
     const outer = { x: 100, y: 100, width: 120, height: 100 };
     const third = { x: 140, y: 130, width: 40, height: 40 };
