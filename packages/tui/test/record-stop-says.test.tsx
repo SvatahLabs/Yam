@@ -58,8 +58,8 @@ afterEach(() => {
   mounted = [];
 });
 
-async function cockpit(params: ScreenParams): Promise<{ service: FakeService; frame: () => string; press: (bytes: string) => Promise<void> }> {
-  const service = fakeService(FIXTURES);
+async function cockpit(params: ScreenParams, responses: FakeResponses = FIXTURES): Promise<{ service: FakeService; frame: () => string; press: (bytes: string) => Promise<void> }> {
+  const service = fakeService(responses);
   const stdout = new FakeStdout();
   const stdin = new FakeStdin();
   const instance = render(<App service={service} connection={CONNECTION} screen="session" params={params} />, {
@@ -102,6 +102,19 @@ describe("the cockpit's `s` in Record (W5-374)", () => {
     await settle(120);
     expect(stops(one.service)).toEqual([["postRecordByIdStop", "rec-1"]]);
     expect(one.frame()).toContain("Stopped the recording session.");
+  });
+});
+
+/* A capture the service has open, however it started, is stopped from Do as well (W5-563): Stop recording was Record's alone. */
+describe("the cockpit's `S` in Do, over a capture the service has open (W5-563)", () => {
+  it("stops it, and says its flow is being written", async () => {
+    const open = { ...FIXTURES, project: { ...(FIXTURES.project as Record<string, unknown>), recording: { open: [{ sessionId: "cap-9", kind: "capture" }], ended: [] } } } as FakeResponses;
+    const one = await cockpit({ mode: "do" }, open);
+    expect(one.frame()).toContain("S stop recording");
+    await one.press("S");
+    await settle(120);
+    expect(stops(one.service)).toEqual([["postCaptureByIdStop", "cap-9"]]);
+    expect(one.frame()).toContain("Stopping; the flow and its bindings are being written.");
   });
 });
 

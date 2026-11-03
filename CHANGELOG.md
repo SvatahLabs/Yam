@@ -640,6 +640,20 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A recording the service has open is on Session with its Stop, and Bind
+  targets says which one is open (W5-563).** A capture started over the API
+  showed on Session as "recording · 0", then "recording · 1", with no Stop
+  offered anywhere: Stop recording was Record mode's alone, and Record was
+  reached only through Bind targets, which then said in red "A recording
+  session is already open. Stop it before starting another." with nothing on
+  screen that showed or stopped it. Session now reads the open recording from
+  the service when it loads, in the app and the cockpit; Do's Stop recording
+  (S) ends a capture that is running however it started, and Record's does
+  too; and Bind targets refused for it says "Yam is already recording what
+  you do (session cap-9), and it records one thing at a time. Stop recording
+  on Record ends it; then press Bind targets again." and opens Record on that
+  session, with its Stop.
+
 - **What happens while a screen loads is on the screen after it (W5-530).**
   The app folded each of the service's events into the screen it held, so an
   event heard while the next screen loaded went into the one being left, and

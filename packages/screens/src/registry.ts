@@ -36,6 +36,7 @@ import type { ScreenService } from "./service.js";
 import { DESKTOP_HOLDER } from "./holder.js";
 import { plural } from "./load.js";
 import { agentTestView } from "./screens/surfaces.js";
+import { openFrom } from "./screens/open-recording.js";
 import { addressLabel, hideAddressSecrets } from "./address.js";
 import { refusalText } from "./failures.js";
 import { agentName, whileStopped } from "./screens/access-words.js";
@@ -172,6 +173,23 @@ const ok = (message: string, extra: Partial<ActionOutcome> = {}): ActionOutcome 
 });
 
 /** A refusal, in its own words, with the code it came with when it came with one (W2U-58). */
+/** What Stop recording says as a capture ends: the flow is written on the way out. */
+const CAPTURE_STOPPING = "Stopping; the flow and its bindings are being written.";
+
+/** The capture Session's record half holds, running, if any (W5-563). */
+const capturingIn = (state: ScreenStateBase): string | undefined => {
+  if (state.screen !== "session") return undefined;
+  const record = half(state, "record");
+  return typeof record["sessionId"] === "string" && record["capturing"] === true && record["ended"] !== true ? record["sessionId"] : undefined;
+};
+
+/** The service's 409 for a second recording: `already-recording`, whatever client carried it. */
+const isAlreadyRecording = (cause: unknown): boolean => {
+  const error = cause as { status?: unknown; body?: unknown; code?: unknown } | null;
+  if (error?.code === "already-recording") return true;
+  return error?.status === 409 && typeof error.body === "string" && error.body.includes("already-recording");
+};
+
 const refused = (message: string, code?: string): ActionOutcome => ({ ok: false, message, ...(code === undefined ? {} : { code }) });
 
 /** `{ runId }` off an answer, whatever else came with it. */
@@ -839,11 +857,26 @@ const ACTIONS_ONLY: readonly Action[] = [
     group: "Actions",
     screen: "session",
     modes: ["do"],
-    availableWhen: (state) => (state as unknown as { recording?: number }).recording !== undefined,
+    /*
+     * And a capture the service has open, however it started (W5-563): it was
+     * "recording · 1" on Session with no Stop anywhere, since Stop recording
+     * was Record mode's and Record was reached only through Bind targets. One
+     * Stop recording in Do (W5-342), for whichever recording is running.
+     */
+    availableWhen: (state) => (state as unknown as { recording?: number }).recording !== undefined || capturingIn(state) !== undefined,
+    shown(state): ActionArgs {
+      const capture = capturingIn(state);
+      return capture === undefined ? {} : { capture };
+    },
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
       const from = typeof args["recording"] === "number" ? args["recording"] : undefined;
       const stopped = { goTo: "session" as const, params: { recording: undefined } };
+      if ((session === undefined || from === undefined) && typeof args["capture"] === "string") {
+        // The flow is written on the way out, so this is how a capture finishes.
+        const value = await service.postCaptureByIdStop(args["capture"]);
+        return ok(CAPTURE_STOPPING, { value });
+      }
       if (session === undefined || from === undefined) return ok("Nothing was recording.", stopped);
       const done = await finishRecording(service, session, from);
       if (!done.ok) return refused(done.message, done.code);
@@ -1188,7 +1221,7 @@ const ACTIONS_ONLY: readonly Action[] = [
       if (args["capturing"] === true) {
         // The flow is written on the way out, so this is how a capture finishes.
         const value = await service.postCaptureByIdStop(args.sessionId);
-        return ok("Stopping; the flow and its bindings are being written.", { value });
+        return ok(CAPTURE_STOPPING, { value });
       }
       const value = await service.postRecordByIdStop(args.sessionId);
       return ok("Stopped the recording session.", { value });
@@ -1202,10 +1235,30 @@ const ACTIONS_ONLY: readonly Action[] = [
     cli: "yam record --flow <file>",
     availableWhen: loaded,
     async run(service, args): Promise<ActionOutcome> {
-      const value = await service.postRecord({
-        ...(typeof args.file === "string" ? { flows: [args.file] } : {}),
-        ...(typeof args["gateway"] === "string" ? { gateway: args["gateway"] } : {}),
-      });
+      let value: unknown;
+      try {
+        value = await service.postRecord({
+          ...(typeof args.file === "string" ? { flows: [args.file] } : {}),
+          ...(typeof args["gateway"] === "string" ? { gateway: args["gateway"] } : {}),
+        });
+      } catch (cause) {
+        const open = isAlreadyRecording(cause) ? openFrom(await service.getProject().catch(() => ({}) as never)) : undefined;
+        if (open === undefined) throw cause;
+        /*
+         * One recording at a time (REQ-REC-13), and the one open is named, with
+         * the way to its Stop (W5-563): "A recording session is already open.
+         * Stop it before starting another." stood in red with nothing on screen
+         * that showed or stopped that session.
+         */
+        const what = open.kind === "capture" ? "recording what you do" : "binding targets";
+        return {
+          ok: false,
+          code: "already-recording",
+          message: `Yam is already ${what} (session ${open.sessionId}), and it records one thing at a time. Stop recording on Record ends it; then press Bind targets again.`,
+          goTo: "session",
+          params: { mode: "record", sessionId: open.sessionId, ...(open.kind === "capture" ? { capturing: true } : {}) },
+        };
+      }
       const sessionId = (value as { sessionId?: unknown }).sessionId;
       /*
        * What started, in words (W5-333): "Recording session rec-1 started." put

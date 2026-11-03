@@ -21,6 +21,7 @@
  * event stream, through `applyRecordEvent` and `applyHealEvent` below. The
  * renderers subscribe; neither of them decides what an event means.
  */
+import { openFrom } from "./open-recording.js";
 import { failureWords } from "../failures.js";
 import { Sources, dotted, plural } from "../load.js";
 import type { ScreenService } from "../service.js";
@@ -664,6 +665,15 @@ export async function loadRecord(
     const display = project.gateway?.display === true;
     const file = params.file ?? project.flows?.[0];
     const ended = params.sessionId === undefined ? undefined : endedFrom(project, params.sessionId);
+    /*
+     * A recording open in the service, however it started, is this screen's
+     * (W5-563): a capture begun over the API was "recording · 0" on Session
+     * only once its events arrived, and no Stop was offered for it anywhere.
+     * Named by the screen's parameters, the named one is; otherwise the open one.
+     */
+    const open = params.sessionId === undefined ? openFrom(project) : undefined;
+    const sessionId = params.sessionId ?? open?.sessionId;
+    const capturing = params.capturing === true || open?.kind === "capture";
     return {
       ...sources.envelope(
         /*
@@ -674,14 +684,14 @@ export async function loadRecord(
          * review" for a screen nobody could navigate to by that name.
          */
         "Session",
-        params.sessionId === undefined
+        sessionId === undefined
           ? dotted("No session", file === undefined ? undefined : `would bind ${file.split("/").pop()}`)
-          : params.capturing === true
-            ? `recording what you do · session ${params.sessionId}`
-            : `session ${params.sessionId}`,
+          : capturing
+            ? `recording what you do · session ${sessionId}`
+            : `session ${sessionId}`,
         credential ? "a model credential is available" : "no model credential on this service",
       ),
-      ...(params.sessionId === undefined ? {} : { sessionId: params.sessionId }),
+      ...(sessionId === undefined ? {} : { sessionId }),
       ...(ended ?? {}),
       gateways: [
         {
@@ -729,7 +739,7 @@ export async function loadRecord(
       ...(file === undefined ? {} : { file }),
       decisions: [],
       steps: [],
-      capturing: params.capturing === true && ended === undefined,
+      capturing: capturing && ended === undefined,
       sentences: [],
       // A service that did not answer is not one that said there is none.
       projectOpen: project === UNANSWERED || isProject(project),
