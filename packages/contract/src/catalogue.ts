@@ -242,7 +242,10 @@ const connectInputSchema = z
      * session on the whole screen, through the `display` adapter. A fourth
      * target, so it is one of the four a connect names. It opens as the
      * person's grants allow: the broker's decision point asks for `screen.view`
-     * on that display before anything is dispatched (CA-K05).
+     * on that display before anything is dispatched (CA-K05). A monitor's own
+     * id, other than the primary's, opens that monitor alone (W5-300; the
+     * owner, 2026-11-03): its screenshots are that monitor's, its points never
+     * leave it, and each check is decided on it.
      */
     display: z.string().min(1).optional(),
     adapter: z.string().optional(),
@@ -509,7 +512,7 @@ const eventsOutputSchema = resultEnvelopeSchema.extend({
 const screenshotInputSchema = z.object({
   session: sessionIdSchema,
   path: z.string().optional(),
-  /** A display session: which display, `primary` by default. */
+  /** A display session: which monitor, `primary` by default; one that holds a monitor alone (W5-300), that monitor, and no other. */
   display: z.string().min(1).optional(),
   /** A display session: `[x, y, width, height]` in display units; a web session: in CSS pixels of its viewport. */
   region: z.tuple([z.number().int(), z.number().int(), z.number().int().positive(), z.number().int().positive()]).optional(),

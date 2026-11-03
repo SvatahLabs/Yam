@@ -44,6 +44,7 @@ import {
   dispatchSnapshot,
   dispatchTargets,
   type DispatchContext,
+  type HandsWait,
 } from "./dispatcher.js";
 import type { DisplayNamed } from "@svatah/yam-surface";
 import type { AdapterFactoryFn } from "./adapter-factory.js";
@@ -219,6 +220,12 @@ export interface BrokerOptions {
    */
   readonly askWaitMs?: number;
   /**
+   * How an act a person has just allowed sleeps while it waits out their
+   * hand (W5-419; CC-16): until the time given, by a timer. A test hands in
+   * its own, to end each wait itself; a stop ends one at once either way.
+   */
+  readonly waitOutHands?: (until: number, signal: AbortSignal | undefined) => Promise<void>;
+  /**
    * Take `SIGUSR2` as a stop of every agent (design §8). Only a broker that is
    * its own process: a test that starts one in its own process does not want
    * a signal handler installed there. A broker on a worker thread never hears
@@ -380,7 +387,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   const promotion = createPromotionStore();
   const redaction: RedactionPolicy = createRedactionPolicy();
   const screenshots = createScreenshotStore(join(options.stateDir ?? brokerStateDir(), "screenshots"));
-  const context: DispatchContext = { sessions, references, coordination, events, redaction, promotion, screenshots };
+  const context: DispatchContext = { sessions, references, coordination, events, redaction, promotion, screenshots, ...(options.waitOutHands === undefined ? {} : { waitOutHands: options.waitOutHands }) };
   const table = options.processTable ?? processTableFor();
   /*
    * Asking (PA-07): the request queue, and the person views that are told of
@@ -615,12 +622,20 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     // An agent's screenshot of an application's session looks through a display of its own, opened only to look (W4-146).
     screen: () => options.factory("display"),
   };
-  /** Every display session's person, as the status and a view's first event carry it (CA-D04). */
+  /**
+   * An act a person allowed that waits out their hand (W5-419), by session:
+   * which request allowed it and whose it is, as the views are told while it
+   * waits — "Allowed. It runs once your hands have been off the keyboard and
+   * mouse for 3 seconds." — and as a view that opens meanwhile reads it.
+   */
+  const allowedWaiting = new Map<string, Record<string, unknown>>();
+  /** Every display session's person, as the status and a view's first event carry it (CA-D04), with an allowed act that waits for them (W5-419). */
   const presenceNow = (whose: (entry: NonNullable<ReturnType<typeof sessions.get>>) => boolean = () => true): Array<Record<string, unknown>> =>
     sessions.list().flatMap((row) => {
       const entry = sessions.get(row.sessionId);
       const presence = entry !== undefined && whose(entry) ? entry.surface.presence?.() : undefined;
-      return presence === undefined ? [] : [presenceRow(row.sessionId, presence)];
+      const waiting = allowedWaiting.get(row.sessionId);
+      return presence === undefined ? [] : [{ ...presenceRow(row.sessionId, presence), ...(waiting === undefined || presence.pausedUntil === undefined ? {} : { allowed: waiting }) }];
     });
   /** What the broker started for sessions, by pid and start: not Yam's, though Yam started the broker. */
   const launchedForSessions = async (): Promise<Array<{ pid: number; start?: string }>> => {
@@ -2506,14 +2521,43 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
             at: new Date((options.now ?? Date.now)()).toISOString(),
           });
         }
+        /*
+         * Input a person has just allowed in a request waits out their hand
+         * (W5-419; CC-16; the owner, 2026-11-03: "Wait, then run"): the views
+         * are told as each wait begins, on the session's person row — the
+         * request, whose act, and until when — and the wait ends when their
+         * hands have been off for the grace, the call's time runs out, or a
+         * stop comes. A row without it, as the pause ends, says it no longer waits.
+         */
+        const waitingOn = operation === "input" && approved !== undefined && typeof args["session"] === "string" ? args["session"] : undefined;
+        const allowed =
+          waitingOn === undefined || approved === undefined
+            ? {}
+            : {
+                allowed: {
+                  request: approved.request.id,
+                  onWaiting: (wait: HandsWait): void => {
+                    const said = { request: approved.request.id, by: connection.principal.label, ...ownedBy };
+                    allowedWaiting.set(waitingOn, said);
+                    const presence = sessions.get(waitingOn)?.surface.presence?.() ?? { detectable: true };
+                    views.broadcast("display.person", {
+                      ...presenceRow(waitingOn, presence),
+                      pausedUntil: new Date(wait.until).toISOString(),
+                      ...(wait.by === "another-program" ? { by: "another-program" } : {}),
+                      allowed: said,
+                    });
+                  },
+                },
+              };
         let answer: unknown;
         try {
           answer = await Promise.race([
-            run({ ...context, signal: call.signal }, needsAdapterInfo ? withAdapterInfo(args, connection) : args),
+            run({ ...context, signal: call.signal, ...allowed }, needsAdapterInfo ? withAdapterInfo(args, connection) : args),
             cancelled,
           ]);
         } finally {
           if (owner !== undefined) running.get(owner)?.delete(call);
+          if (waitingOn !== undefined) allowedWaiting.delete(waitingOn);
         }
         answer = visibleOnly(connection, operation as BrokerOperation, args, answer);
         if (operation === "connect" && connection.principal.kind === "agent") {

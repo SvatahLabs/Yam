@@ -661,6 +661,31 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   (and ends refused), or that the broker has still not answered and where
   to see whether the resume lands.
 
+- **A connect to a second monitor opens that monitor alone (W5-300).** A
+  connect by a second monitor's id (`--display 2`) was decided on that
+  monitor but opened the whole screen, so its screenshots showed the main
+  monitor, its points could land on any monitor, and its later checks were
+  decided on the main monitor's names: a grant on that monitor alone opened
+  the session, and then its screenshot was asked about. Now such a session
+  holds that monitor alone: its checks are decided on it, its screenshots are
+  that monitor's (one of another monitor is refused, saying which the session
+  holds), and a point off it is refused before anyone is asked and before
+  anything is sent, "This session holds the display 2 alone, and (x, y) is not
+  on it." A connect with no display, or by the whole display's name, is as
+  before.
+- **What a person allows with a key or a click happens once their hands are
+  off (W5-419).** Answering a request with the watch's o or t, or the app's
+  Allow, is a press on the keyboard or mouse, and a person's press pauses
+  agent input for 3 seconds. So the act the person had just allowed was
+  refused, "Someone at this computer is using its keyboard or mouse", and did
+  not happen. Now an allowed act waits until the person's hands have been off
+  the keyboard and mouse for 3 seconds, then runs; if they keep typing, it
+  keeps waiting. Nothing is sent while their hand is on the computer, as
+  before. A stop ends the wait at once, with nothing sent. If the hand
+  outlasts the call's time, the agent is told that the person allowed it and
+  that nothing was sent. While it waits, the person's views are told which
+  request's act waits and until when. A batch nobody was asked about is still
+  refused at once while a person uses the computer.
 - **A point into an old screenshot is refused before a person is asked
   (W5-492).** When another window had opened over a point after the
   screenshot, the batch still asked a person to allow it, naming the window

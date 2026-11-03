@@ -23,7 +23,7 @@
  * `grantLive`'s display test removed, "an unattended grant covers only its
  * display" runs on :98.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -57,6 +57,19 @@ let slowInput = 0;
 const finished: string[] = [];
 /** Whether each batch's cancellation signal had fired when it ended. */
 const cancelledInput: boolean[] = [];
+/**
+ * A person's hand on the computer, set per test (CC-16): while it is set, the
+ * display refuses a batch as the surface and the helper do inside the grace
+ * after their last physical event — `CONTROL_BUSY`, wait for release, until
+ * this time — and sends nothing. The test lifts it; no clock decides it.
+ */
+let personUntil = 0;
+/**
+ * The broker's wait for a person's hands to be off (W5-419), held by the test:
+ * each wait the broker begins, with the time it waits for, its signal, and the
+ * way the test ends it. Nothing here sleeps.
+ */
+const handWaits: Array<{ until: number; signal?: AbortSignal; done: () => void }> = [];
 /** A third application, set per test: what is on the right of the screen when a test puts it there. */
 let right: InputPlan["applications"][number] = TERMINAL;
 
@@ -141,6 +154,12 @@ function displaySurface(): AgentSurface {
             done();
           });
         });
+      }
+      if (personUntil > 0) {
+        const events = request.events as Array<{ type: string }>;
+        const details = { kind: "person", until: new Date(personUntil).toISOString() };
+        const busy = "Someone at this computer is using its keyboard or mouse. Nothing was sent; try again once they have stopped for 3 seconds.";
+        return { outcomes: events.map((one, index) => (index === 0 ? { index, type: one.type, status: "refused" as const, code: "CONTROL_BUSY", reason: busy, next: { kind: "wait-for-release" }, details } : { index, type: one.type, status: "not-run" as const })), verified: false as const };
       }
       cancelledInput.push(options.signal?.aborted === true);
       finished.push(JSON.stringify(request.events));
@@ -229,6 +248,7 @@ beforeAll(async () => {
     processTable: table,
     now: () => clock,
     askWaitMs: 1_500,
+    waitOutHands: (until, signal) => new Promise<void>((done) => void handWaits.push({ until, ...(signal === undefined ? {} : { signal }), done })),
     // The applications these batches touch are an X11 desktop's: xterm and the rest are Linux's names.
     platform: "linux",
     registeredAdapters: ["playwright", "display"],
@@ -1537,6 +1557,182 @@ describe("what an agent reads of its own request", () => {
       done();
       await revokeAll();
     }
+  });
+
+  /*
+   * The hand that allowed it (W5-419; CC-16; the owner, 2026-11-03: "Wait,
+   * then run"). On X11 (g3+2) a call held on a request was refused
+   * CONTROL_BUSY as the person answered it: the watch's o reached the X
+   * server 17 ms before the request was decided, and a person's key pauses
+   * agent input for 3 s. The watch said agents' clicks and keys wait; the act
+   * the person allowed did not happen. Now the allowed act waits until their
+   * hands have been off the keyboard and mouse for the grace, then runs —
+   * and nothing is sent inside it: the display refuses there as before, and
+   * the broker waits again. A stop during the wait ends it at once; the
+   * call's deadline bounds it. The wait is the test's to end (`handWaits`).
+   */
+  describe("an act the person has just allowed waits out their hand, then runs (W5-419)", () => {
+    const rows: Array<Record<string, unknown>> = [];
+    let stream: AbortController | undefined;
+    const listen = async (): Promise<void> => {
+      stream = new AbortController();
+      const response = await openAccessEvents(me(), stream.signal, "watch");
+      expect(response.status).toBe(200);
+      const reader = response.body!.getReader();
+      const decoder = new TextDecoder();
+      let buffered = "";
+      void (async () => {
+        for (;;) {
+          const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }));
+          if (done) return;
+          buffered += decoder.decode(value, { stream: true });
+          for (let end = buffered.indexOf("\n\n"); end >= 0; end = buffered.indexOf("\n\n")) {
+            const data = buffered.slice(0, end).split("\n").find((line) => line.startsWith("data: "));
+            buffered = buffered.slice(end + 2);
+            if (data !== undefined) rows.push(JSON.parse(data.slice(6)) as Record<string, unknown>);
+          }
+        }
+      })();
+    };
+    /** A connect, then a click the agent has no grant for: held on a request, which the person is about to answer. */
+    const askedClick = async (): Promise<{ held: Promise<Answer>; request: string; batch: string; session: string }> => {
+      // A person view is live: the call waits on its request, and the views hear of the wait.
+      if (stream === undefined) await listen();
+      clock += 5 * 60_000;
+      await revokeAll();
+      const agent = PRINCIPALS["an agent"]();
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      finished.length = 0;
+      rows.length = 0;
+      handWaits.length = 0;
+      const events = [{ type: "click", at: { x: 100, y: 100 } }];
+      const held = callBroker(agent, "input", { session: opened.sessionId, events }) as Promise<Answer>;
+      let pending: Asked[] = [];
+      for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
+        pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests;
+        if (pending.length === 0) await new Promise((wake) => setTimeout(wake, 20));
+      }
+      expect(pending).toHaveLength(1);
+      return { held, request: pending[0]!.id, batch: JSON.stringify(events), session: opened.sessionId! };
+    };
+    const approve = async (request: string): Promise<void> => {
+      const answered = await accessBroker(me(), "POST", `/access/requests/${request}/approve`, { until: "once" });
+      expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+    };
+    const waitsFor = async (count: number): Promise<void> => {
+      for (let tries = 0; tries < 200 && handWaits.length < count; tries += 1) await new Promise((wake) => setTimeout(wake, 10));
+      expect(handWaits).toHaveLength(count);
+    };
+
+    afterEach(async () => {
+      personUntil = 0;
+      for (const one of handWaits.splice(0)) one.done();
+      stream?.abort();
+      stream = undefined;
+      await revokeAll();
+    });
+
+    it("waits out the key that answered it, sending nothing inside the grace, then runs the act once", async () => {
+      const { held, request, batch, session } = await askedClick();
+      // The person's o, a physical key, just before the answer it gives: their hand is on the computer as the call goes ahead.
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      expect(handWaits[0]!.until).toBe(personUntil);
+      // Nothing was sent: the display refused inside the grace, and the broker waits.
+      expect(finished).toEqual([]);
+      // And the views are told the act waits, for whom, and until when (the views' words are theirs).
+      await vi.waitFor(() => expect(rows.find((one) => one["kind"] === "display.person" && (one["allowed"] as { request?: string } | undefined)?.request === request)).toBeDefined());
+      const told = rows.find((one) => one["kind"] === "display.person" && one["allowed"] !== undefined)!;
+      expect(told).toMatchObject({ session, pausedUntil: new Date(personUntil).toISOString(), allowed: { request, by: expect.stringContaining("an agent"), agent: expect.any(String) } });
+      // Their hands are off for the grace: the act runs, once.
+      personUntil = 0;
+      handWaits[0]!.done();
+      const answer = await held;
+      expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+      expect(finished).toEqual([batch]);
+    });
+
+    it("waits again for a key the person presses while it waits, and runs only once their hands are off", async () => {
+      const { held, request, batch } = await askedClick();
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      // Another key inside the wait: the grace starts again from it.
+      personUntil += 2_000;
+      handWaits[0]!.done();
+      await waitsFor(2);
+      expect(handWaits[1]!.until).toBe(personUntil);
+      expect(finished).toEqual([]);
+      personUntil = 0;
+      handWaits[1]!.done();
+      const answer = await held;
+      expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+      expect(finished).toEqual([batch]);
+    });
+
+    it("ends at once, sending nothing, when agents are stopped during the wait (W5-184's rule)", async () => {
+      const { held, request } = await askedClick();
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      try {
+        await accessBroker(me(), "POST", "/access/stop", {});
+        // The wait is not ended by the test: the stop ends it.
+        const answer = await held;
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        expect(answer.error?.code).toBe("ACCESS_STOPPED");
+        expect(answer.error?.message).toMatch(/Nothing was sent/);
+        expect(answer.error?.next?.kind).toBe("do-not-retry");
+        // Their hands come off after it: still nothing is sent for that call.
+        personUntil = 0;
+        handWaits[0]!.done();
+        await new Promise((wake) => setTimeout(wake, 50));
+        expect(finished).toEqual([]);
+        expect(reached("input")).toHaveLength(1);
+      } finally {
+        await accessBroker(me(), "POST", "/access/resume", { at: readStop(state).at });
+      }
+    });
+
+    it("is refused, nothing sent, saying so, when the hand outlasts the call's deadline", async () => {
+      const { held, request } = await askedClick();
+      // A pause that cannot end before the call's own deadline (the lease's, 30 s).
+      personUntil = Date.now() + 10 * 60_000;
+      await approve(request);
+      const answer = await held;
+      expect(answer.status, JSON.stringify(answer)).toBe("refused");
+      expect(answer.error?.code).toBe("CONTROL_BUSY");
+      expect(answer.error?.next?.kind).toBe("wait-for-release");
+      expect(answer.error?.message).toContain("The person allowed this");
+      expect(answer.error?.message).toContain("Nothing was sent");
+      expect(answer.error?.details).toMatchObject({ kind: "person", until: new Date(personUntil).toISOString(), request });
+      expect(handWaits).toEqual([]);
+      expect(finished).toEqual([]);
+    });
+
+    it("keeps refusing at once, inside the grace, a batch nobody was asked about (CC-16 unchanged)", async () => {
+      await listen();
+      clock += 5 * 60_000;
+      await revokeAll();
+      const agent = PRINCIPALS["an agent"]();
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      await grant({ permission: "input.pointer", scope: ["gedit"], agent: "*" });
+      await grant({ permission: "input.keyboard", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      finished.length = 0;
+      handWaits.length = 0;
+      personUntil = Date.now() + 3_000;
+      const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(answer.status, JSON.stringify(answer)).toBe("refused");
+      expect(answer.error?.code).toBe("CONTROL_BUSY");
+      expect(handWaits).toEqual([]);
+      expect(finished).toEqual([]);
+    });
   });
 
   /*

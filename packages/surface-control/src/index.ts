@@ -189,6 +189,7 @@ export {
   dispatchInput,
   DISPLAY_ADAPTER,
   type DispatchContext,
+  type HandsWait,
 } from "./dispatcher.js";
 
 /**

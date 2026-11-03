@@ -182,6 +182,8 @@ export interface AgentSurface {
    * (CC-16; CA-D04), for the broker's person views to say.
    */
   presence?(): DisplayPresence;
+  /** Optional: the one monitor a display session holds, when a connect named it (W5-300); nothing for the whole display. */
+  heldMonitor?(): string | undefined;
   /**
    * Optional: the holder of a button held across calls called again, so its
    * idle time starts again (CA-K11). The broker says so for the holder's own

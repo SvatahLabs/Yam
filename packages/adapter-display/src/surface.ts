@@ -206,6 +206,12 @@ export class DisplaySurface implements AgentSurface {
   private onPresence: ((presence: DisplayPresence) => void) | undefined;
   /** The stop chord as the driver registered it, or why not (design §8; W3B-84 F6): `stopChord()`. */
   private chord: StopChord | undefined;
+  /**
+   * The one monitor the session holds, by its id, when a connect named it
+   * (W5-300; the owner, 2026-11-03: "Connect opens one monitor"): its names,
+   * screenshots and points are that monitor's. Nothing for the whole display.
+   */
+  private monitor: string | undefined;
 
   constructor(private readonly options: DisplaySurfaceOptions = {}) {}
 
@@ -247,7 +253,14 @@ export class DisplaySurface implements AgentSurface {
     const driver = (this.options.driver ?? (platform === "darwin" ? macDriver : platform === "win32" ? windowsDriver : x11Driver))({ ...(look ? looking : options), display, ...(registry === undefined ? {} : { registry }) });
     try {
       // Started now, so a screen that cannot be reached is said as the session opens, not at its first call.
-      this.names = this.namesOf(display, await driver.monitors());
+      const monitors = await driver.monitors();
+      this.names = this.namesOf(display, monitors);
+      if (options.monitor !== undefined) {
+        const held = monitorCalled(monitors, options.monitor);
+        if (held === undefined) throw new Error(`There is no display called ${options.monitor} here.`);
+        this.monitor = held.id;
+        this.names = monitorNames(held);
+      }
       /*
        * The stop chord, where the driver can register it (§8): it writes the
        * stop itself, with the broker busy or gone. Its answer is kept, and the
@@ -365,8 +378,19 @@ export class DisplaySurface implements AgentSurface {
     this.heldClock.unref?.();
   }
 
+  /** The screen the session's checks name (§10.1): the display, or the one monitor it holds (W5-300). */
   displayName(): string | undefined {
-    return this.display;
+    return this.monitor ?? this.display;
+  }
+
+  /** The one monitor the session holds, when a connect named it (W5-300); nothing for the whole display. */
+  heldMonitor(): string | undefined {
+    return this.monitor;
+  }
+
+  /** The monitors the session's screenshots and points may use: the one it holds, or every one (W5-300). */
+  private ownMonitors(monitors: readonly Monitor[]): Monitor[] {
+    return this.monitor === undefined ? [...monitors] : monitors.filter((one) => one.id === this.monitor);
   }
 
   /** Every name this session's display goes by (W5-174), as its driver last listed them: a grant on any of them is a grant on it. */
@@ -429,13 +453,16 @@ export class DisplaySurface implements AgentSurface {
     if (primary || (first !== undefined && monitorCalled([first], wanted) === first)) return { display: session, names, session };
     const other = monitorCalled(monitors.slice(1), wanted);
     if (other === undefined) return noDisplayCalled(wanted);
-    return { display: other.id, names: [...new Set([other.id, ...(other.alias === undefined ? [] : [other.alias])])], session };
+    // One monitor of the display: a session by its id holds it alone (W5-300).
+    return { display: other.id, names: monitorNames(other), session, monitor: other.id };
   }
 
   /** The session's monitors, and the names its display goes by kept up with them (W5-174): the main screen can change while it is open. */
   private async monitorsOf(driver: DisplayDriver): Promise<Monitor[]> {
     const monitors = await driver.monitors();
-    if (this.display !== undefined) this.names = this.namesOf(this.display, monitors);
+    const held = this.monitor === undefined ? undefined : monitors.find((one) => one.id === this.monitor);
+    if (held !== undefined) this.names = monitorNames(held);
+    else if (this.display !== undefined && this.monitor === undefined) this.names = this.namesOf(this.display, monitors);
     return monitors;
   }
 
@@ -509,11 +536,13 @@ export class DisplaySurface implements AgentSurface {
     const driver = this.ready();
     const monitors = await this.monitorsOf(driver);
     const frame = this.frameFor(request.frame, monitors);
-    if ("stale" in frame) return { display: this.display!, applications: [], events: [], refused: { index: 0, ...frame.stale } };
+    if ("stale" in frame) return { display: this.displayName()!, applications: [], events: [], refused: { index: 0, ...frame.stale } };
+    // A session that holds one monitor plans on it alone, and a point off it is refused before anyone is asked (W5-300).
+    const own = { monitors: this.ownMonitors(monitors), ...(this.monitor === undefined ? {} : { holds: this.monitor }) };
     // Where the table cannot say a window takes no input, what the platform's own hit test looks through (W5-20).
-    const through = await lookThrough(request.events, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }) }, driver);
+    const through = await lookThrough(request.events, { ...own, ...(frame.record === undefined ? {} : { frame: frame.record }) }, driver);
     const plan = await planBatch(request.events, {
-      monitors,
+      ...own,
       ...(frame.record === undefined ? {} : { frame: frame.record }),
       ...(through === undefined ? {} : { through }),
       ...(await driver.focused().then(
@@ -534,7 +563,7 @@ export class DisplaySurface implements AgentSurface {
       return on === undefined ? one : { ...one, monitor: { x: on.bounds.x, y: on.bounds.y, width: on.bounds.width, height: on.bounds.height } };
     });
     // And every monitor, so the mark's corner keeps its input pixel and its border off each (W5-67).
-    return { ...plan, events, display: this.display!, monitors: monitors.map(({ bounds }) => ({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height })) };
+    return { ...plan, events, display: this.displayName()!, monitors: monitors.map(({ bounds }) => ({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height })) };
   }
 
   /**
@@ -543,7 +572,8 @@ export class DisplaySurface implements AgentSurface {
    * latest, or none, which only display-space points can do without.
    */
   private frameFor(id: string | undefined, monitors: readonly Monitor[]): { readonly record?: FrameRecord } | { readonly stale: Stale } {
-    const display = monitors[0]?.id ?? "primary";
+    // The latest frame of the one monitor the session holds, or of the primary (W5-300).
+    const display = this.monitor ?? monitors[0]?.id ?? "primary";
     this.frames.configurationIs(display, displayConfiguration(monitors));
     const record = id === undefined ? this.frames.latest(display) : this.frames.get(id);
     if (id !== undefined && record === undefined) {
@@ -599,7 +629,7 @@ export class DisplaySurface implements AgentSurface {
       };
     }
     const heldBefore = driver.held() !== undefined;
-    const run = await runInput(driver, request.events, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS, ...(options.person === true ? { person: true } : {}) }, options.signal);
+    const run = await runInput(driver, request.events, { monitors: this.ownMonitors(monitors), ...(this.monitor === undefined ? {} : { holds: this.monitor }), ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS, ...(options.person === true ? { person: true } : {}) }, options.signal);
     // The helper's own refusal for a person, mid-batch or in the grace (CC-16): what to do next, and until when, as the surface's says.
     const ran = run.outcomes.some((one) => one.code === OUTCOME_CODES.person)
       ? { ...run, outcomes: run.outcomes.map((one) => (one.code === OUTCOME_CODES.person ? { ...this.forPerson(), ...one, reason: one.reason ?? (this.lastBy === "another-program" ? PROGRAM_WORDS : PERSON_WORDS) } : one)) }
@@ -645,8 +675,21 @@ export class DisplaySurface implements AgentSurface {
   }
 
   private async frame(path: string, request: FrameRequest, guard: DisplayGuardSet): Promise<Frame> {
+    const driver = this.ready();
+    /*
+     * A session that holds one monitor takes that monitor's screenshots
+     * (W5-300): by default, and when the call names it; one of another
+     * monitor is refused, saying which the session holds.
+     */
+    if (this.monitor !== undefined) {
+      const named = request.display === undefined ? undefined : monitorCalled(await driver.monitors(), request.display);
+      if (request.display !== undefined && named?.id !== this.monitor) {
+        throw new UnsupportedError(`This session holds the display ${this.monitor} alone, so it takes no screenshot of ${request.display}. Connect to that display for its screenshots. Nothing was captured.`);
+      }
+      request = { ...request, display: this.monitor };
+    }
     try {
-      const taken = await takeFrame(this.ready(), request, guard);
+      const taken = await takeFrame(driver, request, guard);
       writeFileSync(path, taken.png, { mode: 0o600 });
       this.frames.add(taken.record);
       return taken.record.frame;
@@ -948,4 +991,9 @@ export class DisplaySurface implements AgentSurface {
 
 export function createDisplaySurface(options: DisplaySurfaceOptions = {}): DisplaySurface {
   return new DisplaySurface(options);
+}
+
+/** The names one monitor goes by (W5-174, W5-300): its own id, and the alias the driver lists it by. */
+function monitorNames(monitor: Pick<Monitor, "id" | "alias">): readonly string[] {
+  return [...new Set([monitor.id, ...(monitor.alias === undefined || monitor.alias === "" ? [] : [monitor.alias])])];
 }
