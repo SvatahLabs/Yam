@@ -1001,12 +1001,25 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
    * so a key pressed as it appeared answered it.
    */
   let goneAt = 0;
+  /*
+   * What was last printed of the request on screen (W5-85): each request is
+   * printed once, and again only when what it says changed — what it asks,
+   * what an answer does during a stop, whether an agent may type here — with
+   * a line saying what changed. Every event printed it again: on GNOME's Xorg
+   * desktop one request was printed 70 times, after each pause, resume and
+   * agent's input, and "Nothing is waiting for you." six times in a row. That
+   * is said once now, as the last request goes.
+   */
+  let printed: { readonly key: string; readonly asks: string; readonly stopped: string | undefined; readonly typing: boolean; readonly waiting: number } | undefined;
   const show = (): void => {
     const first = [...waiting.values()][0];
     if (first === undefined) {
-      if (shown !== undefined) goneAt = Date.now();
+      if (shown !== undefined) {
+        goneAt = Date.now();
+        human.out("Nothing is waiting for you.");
+      }
       shown = undefined;
-      human.out("Nothing is waiting for you.");
+      printed = undefined;
       return;
     }
     const key = waitingKey(first.broker.url, first.request.id);
@@ -1016,9 +1029,25 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
     }
     // Each line broken between words at the terminal's width, read as it is drawn (W5-154).
     const columns = watchColumns();
-    for (const line of watchLines(first.request, first, { ...(columns === undefined ? {} : { columns }), waiting: waiting.size })) human.out(line);
-    const stopped = stopWords(first, "before");
-    if (stopped !== undefined) for (const line of fitLine(`    ${stopped}`, columns)) human.out(line);
+    const width = columns === undefined ? {} : { columns };
+    const now = { key, asks: watchLines(first.request, first, width).join("\n"), stopped: stopWords(first, "before"), typing: typing.length > 0, waiting: waiting.size };
+    const before = printed?.key === key ? printed : undefined;
+    printed = now;
+    if (before !== undefined && before.asks === now.asks && before.stopped === now.stopped && before.typing === now.typing) {
+      // Only more waiting behind it: said in a line, not the request again.
+      if (now.waiting > before.waiting) human.out(`${String(now.waiting)} requests are waiting now; the one above is first.`);
+      return;
+    }
+    if (before !== undefined) {
+      const changed = [
+        ...(before.asks === now.asks ? [] : ["what it asks"]),
+        ...(before.stopped === now.stopped ? [] : [now.stopped === undefined ? "agents may act again" : "agents were stopped"]),
+        ...(before.typing === now.typing ? [] : [now.typing ? "an agent may type into this terminal now" : "no agent may type into this terminal now"]),
+      ];
+      for (const line of fitLine(`Changed since it was shown: ${changed.join("; ")}.`, columns)) human.out(line);
+    }
+    for (const line of watchLines(first.request, first, { ...width, waiting: waiting.size })) human.out(line);
+    if (now.stopped !== undefined) for (const line of fitLine(`    ${now.stopped}`, columns)) human.out(line);
     // While an agent may type here, the keys that allow are not offered, and why is said (W3B-56).
     if (typing.length > 0) {
       for (const line of fitKeys("  [n] no  [N] no, for good  [^x] stop every agent  [q] leave", columns)) human.out(line);
@@ -1273,10 +1302,13 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
         if (!json && event.kind === "access.snapshot") for (const line of personLines(event.presence ?? [])) io.out(line);
         if (!json && event.kind === "display.person") {
           const key = `${broker.url}\u0000${event.session ?? ""}`;
+          // During a stop a pause is not said: nothing waits on it, and "Agents may use the screen again" beside the stop said two things (W5-85).
           if (event.pausedUntil !== undefined) {
             pausedFor.add(key);
-            io.out(event.by === "another-program" ? PROGRAM_PAUSED_SENTENCE : PERSON_PAUSED_SENTENCE);
-          } else if (pausedFor.delete(key)) io.out(PERSON_RESUMED);
+            if (stoppedOn.size === 0) io.out(event.by === "another-program" ? PROGRAM_PAUSED_SENTENCE : PERSON_PAUSED_SENTENCE);
+          } else if (pausedFor.delete(key)) {
+            if (stoppedOn.size === 0) io.out(PERSON_RESUMED);
+          }
           else if (event.detectable !== true) io.out(presenceWords(false, event.reason ?? ""));
         }
         // Whether a paired agent asked is read as the request arrives, before it is shown (W2-30).
