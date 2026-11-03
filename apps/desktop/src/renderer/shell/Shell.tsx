@@ -171,6 +171,8 @@ const measured =
   };
 const measureTopBar = measured("--topbar-now");
 const measureDock = measured("--dock-now");
+/* And what is pinned at the foot, the status line (W5-602), for what the page keeps above it. */
+const measureStatusBar = measured("--statusbar-now");
 
 /**
  * How many of the recent projects the top bar keeps on its one row (W5-285).
@@ -1421,7 +1423,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         One sentence that wraps rather than being cut at the window's edge, with
         the raw message behind Details (CA-X02, EX-05).
       */}
-      <footer className="sv-statusbar">
+      <footer className="sv-statusbar" ref={measureStatusBar}>
         <StatusLine
           id="status-context"
           label="Status"

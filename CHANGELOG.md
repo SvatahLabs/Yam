@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **At 200 % the status line is in view on every screen, and covers nothing
+  (W5-602).** At 1280x800 zoomed to 200 %, where the app is a page that
+  scrolls, the status line was the page's foot, below the window on every
+  screen: Session's "Yam is recording what you do on …" and Bind targets'
+  refusal over a capture were said where no one could read them. It now stays
+  at the window's foot there, as the top bar stays at its top. A focused
+  control stops above it, a docked request gives it its height so the page
+  keeps the room it had, and the page's end is above it.
+
 - **On macOS a notification is out of `*`'s reach, and an act a notification
   is in the way of waits for it to go (W5-571; the owner, 2026-11-03: "B and
   C").** Every banner and alert is a window of Notification Center's process,
