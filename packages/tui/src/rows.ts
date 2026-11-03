@@ -1600,10 +1600,18 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
     audit: {
       title: "Recent",
       empty: "Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.",
-      lines: state.recent.flatMap((one, at) => [
+      /*
+       * Newest first, and each line whole (W5-240): the pane is three or four
+       * rows, and drawn oldest first, what had just happened was below it,
+       * where nobody scrolls; cut at its column, "… and was refused" never
+       * showed (W5-203). A line with no outcome gives its column to what
+       * happened: at 80 columns that was 23 characters a row.
+       */
+      lines: [...state.recent].reverse().flatMap((one, at) => [
         {
           key: `recent-${at}`,
-          cells: [dim(relative(one.at, now) ?? "", { width: 15 }), text(one.agent, { width: 14 }), text(one.summary, { grow: true }), dim(one.outcome, { width: 22 })],
+          cells: [dim(relative(one.at, now) ?? "", { width: 15 }), text(one.agent, { width: 14 }), text(one.summary, { grow: true }), ...(one.outcome === "" ? [] : [dim(one.outcome, { width: 22 })])],
+          wrap: true,
         },
         // The agent the line is about, when nobody paired it (W2U-33).
         ...(one.unpaired === undefined

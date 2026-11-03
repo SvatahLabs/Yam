@@ -16,9 +16,9 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │
-│ 1 minute ago    cursor 9       asked to see everyth… allowed               ▓ │
-│                 cursor 9: not paired — this is the name it gives itself    ░ │
-│ 1 minute ago    cursor 9       was allowed what it … by you                ░ │
+│ just now        a configured … was allowed what it   by you                ▓ │
+│                                asked                                       ░ │
+│                 a configured agent: not paired — this is the name it gives ░ │
 └──────────────────────────────────────────────────────────────────────────────┘
  3 You has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

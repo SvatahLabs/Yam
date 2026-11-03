@@ -24,6 +24,8 @@ export const ACCESS_EVENT_KINDS = [
   "access.resumed",
   /** A configuration a person confirmed (D10), with who may drive Yam now (W3B-43). */
   "access.confirmed",
+  /** An agent refused the window where a person answers Yam, and the stretch of tries it is one of (W5-203). */
+  "access.view-refused",
   "agent.connected",
   "agent.left",
   "control.changed",
@@ -56,6 +58,15 @@ export function presenceRow(session: string, presence: DisplayPresence): Record<
     ...(presence.programsReason === undefined ? {} : { programsReason: presence.programsReason }),
   };
 }
+
+/**
+ * How far apart an agent's tries at the window where a person answers Yam
+ * may be and still be one stretch (W5-203): a minute. A try within it of the
+ * last adds to the stretch's count; one after it starts a stretch of its own,
+ * which the views say again. An agent that retries in a loop is one line, and
+ * one that comes back later is said again.
+ */
+export const VIEW_REFUSED_HOLD_MS = 60_000;
 
 /** How often a person view's stream says it is still there (W3A-85). */
 export const VIEW_HEARTBEAT_MS = 10_000;

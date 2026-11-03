@@ -57,6 +57,7 @@ const DETAILS: Readonly<Record<string, Record<string, unknown>>> = {
   "access.stopped": { global: true, stoppedAgents: 0, by: "You (Yam)", revoked: [] },
   "access.resumed": {},
   "access.confirmed": { configuration: "cfg_cursor" },
+  "access.view-refused": { agent: "p_cursor", operation: "input", application: "GNOME Terminal", since: "2026-09-09T18:40:00.000Z", count: 2 },
   "agent.paired": { agent: "a_cursor", name: "cursor" },
   "agent.renamed": { agent: "a_cursor" },
   "agent.forgotten": { agent: "a_cursor" },

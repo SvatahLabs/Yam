@@ -118,10 +118,12 @@ const eventKinds = (() => {
    * The list, not every backticked word in the sentence. `log` is a kind and has
    * no dot in it, and `kind`, `ServiceEvent` and `@svatah/yam-service` are not kinds
    * and do — so the segment between the two fixed phrases is what is read, and a
-   * description that stopped writing them fails loudly below.
+   * description that stopped writing them fails loudly below. A kind may hold a
+   * hyphen, as `access.view-refused` does (W5-203): read without it, the kind
+   * was left out of every client, and nothing said so.
    */
   const segment = /The kinds are: (.*?)\. Their shapes/s.exec(described)?.[1] ?? "";
-  const found = [...segment.matchAll(/`([a-z][a-z.]*)`/g)].map((match) => match[1]);
+  const found = [...segment.matchAll(/`([a-z][a-z.-]*)`/g)].map((match) => match[1]);
   if (found.length === 0) {
     process.stderr.write(
       "GET /events/sse's description lists no event kinds. `openApiDocument` builds that " +

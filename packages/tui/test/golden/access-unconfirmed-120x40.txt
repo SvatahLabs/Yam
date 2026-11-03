@@ -33,8 +33,8 @@
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │
-│ 1 minute ago    cursor 9       asked to see everything on the screen named :99               allowed               ▓ │
-│                 cursor 9: not paired — this is the name it gives itself                                            ░ │
-│ 1 minute ago    cursor 9       was allowed what it asked                                     by you                ░ │
+│ just now        a configured … was allowed what it asked                                     by you                ▓ │
+│                 a configured agent: not paired — this is the name it gives itself                                  ░ │
+│ just now        a configured … asked to see everything on the screen named :99               allowed               ░ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r take back the permission  q quit

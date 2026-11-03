@@ -357,6 +357,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `USE_APPLICATION` | variable | `USE_APPLICATION: readonly Permission[] = ["screen.view", "input.pointer", "input.keyboard"]` | The permissions that make *Use an application* (design §4, the approval bundle). |
 | `VerifyProblem` | interface | `export interface VerifyProblem` |  |
 | `VIEW_HEARTBEAT_MS` | variable | `VIEW_HEARTBEAT_MS = 10_000` | How often a person view's stream says it is still there (W3A-85). |
+| `VIEW_REFUSED_HOLD_MS` | variable | `VIEW_REFUSED_HOLD_MS = 60_000` | How far apart an agent's tries at the window where a person answers Yam may be and still be one stretch (W5-203): a minute. |
+| `ViewRefused` | typealias | `export type ViewRefused = { readonly operation: "input" \| "window"; readonly application: string };` | A call refused because it would reach the window where a person answers Yam (W5-203): the terminal a cockpit or `yam access watch` runs in (W5-86, W5-204). |
 | `visibleTo` | function | `export function visibleTo(ctx: AccessPointContext, connection: Connection, session: { sessionId: string; owner?: SessionOwner }): boolean` | What an agent may list: the sessions it opened and the ones shared with it. |
 | `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE: string` | What `*` means in an application scope, said in full wherever `*` is offered (design §4). |
 | `windowsChain` | function | `export function windowsChain(processes: readonly WindowsRaw[], pid: number, limit = 64, console?: WindowsConsole): ProcessFacts[]` | The chain from `pid` upward over one snapshot of the process table, nearest first. |

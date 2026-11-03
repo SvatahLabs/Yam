@@ -2004,7 +2004,7 @@ def grab_stop():
         for extra in LOCKS:
             x11.XUngrabKey(dpy, ESCAPE_KC, CHORD_MASK | extra, root)
         x11.XSync(dpy, 0)
-        CHORD["registered"], CHORD["reason"] = False, "Another program already uses Ctrl+Alt+Shift+Escape, so Yam's screen helper could not take it. If that program is the Yam app, the keys still stop agents; otherwise stop them from Yam or with yam stop."
+        CHORD["registered"], CHORD["reason"] = False, "Another program already uses Ctrl+Alt+Shift+Esc, so Yam's screen helper could not take it. If that program is the Yam app, the keys still stop agents; otherwise stop them from Yam or with yam stop."
     else:
         CHORD["registered"], CHORD["reason"] = True, None
     note_chord()
@@ -2358,7 +2358,8 @@ def on_chord():
     # lets go at its origin (§12.1); no Escape of the helper's own, as the person's chord holds Escape (W3B-68).
     let_go_of_drag(escape=False)
     released = release_all()
-    by = "The stop keys (Ctrl+Alt+Shift+Escape)"
+    # Named as every view names them on Linux (W5-222; screens' stopKeysShown), so the record reads as they do.
+    by = "The stop keys (Ctrl+Alt+Shift+Esc)"
     wrote = write_stop(by)
     others = signal_helpers()
     # Then every other state the registry names, each written and its helpers signalled, as yam stop does (W3B-69):

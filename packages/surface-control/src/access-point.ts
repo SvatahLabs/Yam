@@ -38,6 +38,7 @@ import {
   batchPreview,
   bundleKey,
   displayTarget,
+  EXCLUDED_VIEW_HOST,
   guardFor,
   judgeApplications,
   judgeNamedApplication,
@@ -606,7 +607,7 @@ export type PlacedPoint = {
 export type MonitorBounds = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 
 export type Admission =
-  | { readonly refused: Record<string, unknown>; readonly audit?: BatchAudit }
+  | { readonly refused: Record<string, unknown>; readonly audit?: BatchAudit; readonly viewRefused?: ViewRefused }
   | {
       readonly args: Record<string, unknown>;
       readonly access?: { readonly request: AccessRequest; readonly decision: "approved" };
@@ -616,6 +617,20 @@ export type Admission =
       /** With them, every monitor the driver knows: the mark's corner keeps its input pixel and its border off each (W5-67). */
       readonly monitors?: ReadonlyArray<MonitorBounds>;
     };
+
+/**
+ * A call refused because it would reach the window where a person answers
+ * Yam (W5-203): the terminal a cockpit or `yam access watch` runs in (W5-86,
+ * W5-204). What it tried and the application, for the person's record; the
+ * agent is told neither which application nor that it is a terminal (W3B-34).
+ */
+export type ViewRefused = { readonly operation: "input" | "window"; readonly application: string };
+
+/** Whether a refusal is the one for the window where a person answers Yam: its sentence is that exclusion's (decide.ts). */
+const refusedAsViewHost = (refused: Record<string, unknown>): boolean => {
+  const message = (refused as { error?: { message?: unknown } }).error?.message;
+  return typeof message === "string" && message.startsWith(EXCLUDED_VIEW_HOST);
+};
 
 /** A refusal by a stop, as a batch's entry holds it: no permission was decided, the stop decided it (W3B-38). */
 const STOPPED_DECISION: Readonly<Record<string, unknown>> = { effect: "deny", source: "stop", code: "ACCESS_STOPPED", kind: "stopped" };
@@ -1671,7 +1686,8 @@ async function admitDisplay(
      */
     const seen = app!.excluded === undefined && !hosts.has(plan.application.pid) && (await decideCheck(ctx, connection, applicationCheck("screen.view", app!, display), true)).effect === "allow";
     const answered = await decideAsking(ctx, connection, check, operation, args, seen ? check : { ...check, target: NOT_SHARED_WINDOW });
-    if ("refused" in answered) return { refused: answered.refused };
+    // The person is told an agent tried it (W5-203), by the application, which the agent is not.
+    if ("refused" in answered) return { refused: answered.refused, ...(refusedAsViewHost(answered.refused) ? { viewRefused: { operation: "window" as const, application: app!.name } } : {}) };
     const agent = ctx.principals.agentOf(connection);
     const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
     const admitted = { ...args, guard: await guardOf(ctx, connection, display, once) };
@@ -1742,7 +1758,11 @@ async function admitDisplay(
   );
   // What the batch's entry keeps of how it was decided (§9; W3B-38): the frame it was judged against, and every decision.
   const audit: BatchAudit = { ...(plan.frame === undefined ? {} : { frame: plan.frame }), decisions: decided.decisions };
-  if ("refused" in decided) return { refused: decided.refused, audit };
+  if ("refused" in decided) {
+    // The person is told an agent tried the window where they answer Yam (W5-203), by its application.
+    const host = apps.find((one) => one.excluded === "view");
+    return { refused: decided.refused, audit, ...(host !== undefined && refusedAsViewHost(decided.refused) ? { viewRefused: { operation: "input" as const, application: host.name } } : {}) };
+  }
   // What the person allowed once is spent already: the guard set is handed it, and covers it for this batch alone.
   const guard = await guardOf(ctx, connection, display, {
     ...(decided.batch === undefined ? {} : { batch: decided.batch }),

@@ -33,8 +33,8 @@
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │
-│ just now        cursor 9       asked to see everything on the screen named :99               allowed               ▓ │
-│                 cursor 9: not paired — this is the name it gives itself                                            ░ │
-│ just now        cursor 9       was allowed what it asked                                     by you                ░ │
+│ just now        cursor 9       asked to see the windows of xterm; move and click your        waiting               ▓ │
+│                                pointer in xterm; type and press keys in xterm; press                               ░ │
+│                                shortcuts your computer keeps for itself                                            ░ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  a allow the request  d deny the request  q quit

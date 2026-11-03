@@ -41,6 +41,7 @@ import {
   presenceWords,
   said,
   stillHeldSentence,
+  viewRefusedWords,
   visibleScope,
   whileStopped,
   whyOf,
@@ -276,7 +277,8 @@ export interface AccessState extends ScreenStateBase {
    * and the mark, "cursor: not paired — …" (W2U-33).
    */
   /** Each line; `request` is the request a line asked or ended, and `ended` how, for the row that asked it (W5-84). */
-  readonly recent: ReadonlyArray<{ readonly at: string; readonly agent: string; readonly summary: string; readonly outcome: string; readonly unpaired?: string; readonly request?: string; readonly ended?: string }>;
+  /** `stretch`: the line of an agent's tries at the window where you answer Yam, by the agent and when they began (W5-203). */
+  readonly recent: ReadonlyArray<{ readonly at: string; readonly agent: string; readonly summary: string; readonly outcome: string; readonly unpaired?: string; readonly request?: string; readonly ended?: string; readonly stretch?: string }>;
   /** Who may drive Yam right now: while anyone may, the app's decision controls are inert. */
   readonly yamDrivers: readonly string[];
   /**
@@ -779,7 +781,7 @@ function recentRow(
   raw: Raw,
   label: (id: string) => string,
   markOf: (principal: string) => string | undefined = () => undefined,
-): { at: string; agent: string; summary: string; outcome: string; unpaired?: string; request?: string; ended?: string } {
+): { at: string; agent: string; summary: string; outcome: string; unpaired?: string; request?: string; ended?: string; stretch?: string } {
   const row = recentWords(raw, label);
   /*
    * The agent a line is about, when it is not paired: its name and its mark
@@ -793,9 +795,17 @@ function recentRow(
   const event = text(detail["event"]);
   const request = (event === "access.requested" || event === "access.decided") && typeof detail["request"] === "string" && detail["request"] !== "" ? detail["request"] : undefined;
   const ended = event === "access.decided" ? endedWords(text(detail["status"]), detail["by"] === undefined ? undefined : text(detail["by"])) : undefined;
-  const asked = { ...row, ...(request === undefined ? {} : { request }), ...(ended === undefined ? {} : { ended }) };
+  // A stretch of tries at the window where you answer Yam, which a try as it happens adds to (W5-203).
+  const stretch = event === "access.view-refused" ? stretchOf(about, detail["since"]) : undefined;
+  const asked = { ...row, ...(request === undefined ? {} : { request }), ...(ended === undefined ? {} : { ended }), ...(stretch === undefined ? {} : { stretch }) };
   return mark === undefined ? asked : { ...asked, unpaired: `${agentName(label(about)).name}: ${mark}` };
 }
+
+/** An agent's stretch of tries at the window where you answer Yam, by the agent and when it began (W5-203). */
+const stretchOf = (agent: string, since: unknown): string => `${agent}\u0000${text(since)}`;
+
+/** How many tries a stretch has had, as the broker counts them: at least one. */
+const triesOf = (count: unknown): number => (typeof count === "number" && Number.isInteger(count) && count > 1 ? count : 1);
 
 /** One audit entry's words: who, and what happened. */
 function recentWords(raw: Raw, label: (id: string) => string): { at: string; agent: string; summary: string; outcome: string } {
@@ -851,6 +861,9 @@ function recentWords(raw: Raw, label: (id: string) => string): { at: string; age
       return { at, agent: short(who || "a person"), summary: "let agents act again", outcome: "" };
     case "access.confirmed":
       return { at, agent: short(who || "a person"), summary: "confirmed an agent's configuration", outcome: "" };
+    // An agent refused the window where you answer Yam, a stretch of tries once (W5-203): never the application.
+    case "access.view-refused":
+      return { at, agent, summary: viewRefusedWords(triesOf(detail["count"])), outcome: "" };
     /* What Yam may control and with whom (D12): a switch, and a known program, in the words Access draws them in. */
     case "access.switched": {
       const name = text(detail["name"]) || "a switch";
@@ -1562,6 +1575,26 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
     case "access.revoked": {
       const id = text(event["grant"]);
       return { ...state, grants: state.grants.filter((one) => one.id !== id) };
+    }
+    case "access.view-refused": {
+      /*
+       * An agent refused the window where you answer Yam (W5-203): a try adds
+       * to its stretch's line, which moves to the end, as the record lists a
+       * stretch by its last try; a stretch of its own is a line of its own.
+       */
+      const principal = text(event["agent"]);
+      if (principal === "") return state;
+      const stretch = stretchOf(principal, event["since"]);
+      const told = typeof event["label"] === "string" && event["label"] !== "" ? event["label"] : undefined;
+      const name = agentName(agentOf(principal)?.label ?? told ?? labelOf(principal)).name;
+      const mark = markIn(state.agents)(principal);
+      return {
+        ...state,
+        recent: [
+          ...state.recent.filter((one) => one.stretch !== stretch),
+          { at: text(event["at"]), agent: name, summary: viewRefusedWords(triesOf(event["count"])), outcome: "", stretch, ...(mark === undefined ? {} : { unpaired: `${name}: ${mark}` }) },
+        ].slice(-30),
+      };
     }
     case "access.stopped": {
       /*

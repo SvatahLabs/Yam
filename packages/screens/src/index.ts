@@ -143,6 +143,8 @@ export {
   stoppedSentence,
   agentStoppedSentence,
   agentResumedSentence,
+  viewRefusedSentence,
+  viewRefusedWords,
   STOPPED_BY,
   stopKeysBy,
   stopKeysShown,

@@ -640,6 +640,30 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's Recent shows what just happened, whole (W5-240).** Its
+  pane is three or four rows, and it listed the oldest line first: at
+  120x40 a person saw last month's record cut and an old share, while the
+  answers of the last minute were below the pane. Each line was also cut at
+  its column ("tried to use the window where you answer Yam's reques…").
+  Recent now lists the newest line first and wraps a long line onto the
+  rows under it; a line with nothing to add after it uses that column too.
+- **The X11 screen helper names the stop keys as the views do (W5-222).**
+  Its record of a stop said "The stop keys (Ctrl+Alt+Shift+Escape)" and,
+  when another program held the keys, "Another program already uses
+  Ctrl+Alt+Shift+Escape"; every view says "Ctrl+Alt+Shift+Esc". The helper
+  now writes "Ctrl+Alt+Shift+Esc" in both, so `yam access log` and Access
+  read alike.
+- **You are told when an agent tries the window where you answer Yam
+  (W5-203).** Keys, clicks or a window change aimed at the terminal a
+  cockpit or `yam access watch` runs in are refused before you are asked
+  (W5-86, W5-204), and nothing told you an agent had tried. Each try is now
+  in the record with what it tried and on which application, and Access →
+  Recent (the app and the cockpit) and the watch say "cursor tried to use
+  the window where you answer Yam's requests, and was refused." Tries by one
+  agent less than a minute apart are one line: Recent counts them ("tried
+  3 times … and was refused each time") and the watch says them once. The
+  service's event stream and the SDKs carry the new `access.view-refused`
+  event.
 - **A stop says who made it, how, and what to do (W5-205, W5-200).** Every
   view said "Every agent is stopped by …" followed by a name: "by the stop
   keys (Ctrl+Alt+Shift+Escape)" on a Mac, "by yam stop", "by You (Yam)"

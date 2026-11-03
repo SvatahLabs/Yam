@@ -317,7 +317,8 @@ export function whileStopped(
  * The stop keys as each system's views name them (W5-152, W5-205): what the
  * app's Access says beside its chord, and what every view says of a stop the
  * keys made — whatever spelling the program that wrote the stop used (the
- * X11 screen helper writes "Ctrl+Alt+Shift+Escape").
+ * X11 screen helper wrote "Ctrl+Alt+Shift+Escape" until W5-222; it writes
+ * these names now).
  */
 export function stopKeysShown(platform: string | undefined): string {
   return platform === "darwin" ? "Control-Option-Shift-Escape" : "Ctrl+Alt+Shift+Esc";
@@ -439,6 +440,20 @@ export function agentResumedSentence(name: string, by?: string, platform?: strin
   const place = placeOf(who, platform);
   return place === undefined ? `${name} may act again: ${agentName(who).name} lifted its stop.` : `${name} may act again: you lifted its stop ${place}.`;
 }
+
+/**
+ * An agent refused the window where the person answers Yam (W5-203): the
+ * terminal a cockpit or `yam access watch` runs in, refused before anyone is
+ * asked (W5-86, W5-204). The person was told nothing. A stretch of tries is
+ * said once, with how many there were; the application is the record's, not
+ * the line's. Recent's line (after the agent's name), and the watch's sentence.
+ */
+export function viewRefusedWords(count = 1): string {
+  return count > 1
+    ? `tried ${String(count)} times to use the window where you answer Yam's requests, and was refused each time`
+    : "tried to use the window where you answer Yam's requests, and was refused";
+}
+export const viewRefusedSentence = (name: string, count = 1): string => `${name} ${viewRefusedWords(count)}.`;
 
 /** How long a permission lasts, in words, when it is not until a time ("until it disconnects", "once", "always"). */
 export function lifetimeWords(kind: string): string {

@@ -1,0 +1,40 @@
+ yam Access  yam-fixtures        ● 2 agents connected · ^x stop  0 requests waiting · 3 permissions given  live  120×40
+‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
+│ 1 Agents · 2 connected      │┃ 2 What agents may do · 3                   ┃│ 3 You                                   │
+│ Claude Code    connected    │┃ ▌Claude Code    use the app TextEdit       ┃│ who answers   you, in Yam               │
+│ cursor         connected    │┃ ▌               until it disconnects       ┃│ also shows in Yam's window, a terminal  │
+│                             │┃ Claude Code    start git                   ┃│ THIS COMPUTER'S PERMISSIONS             │
+│                             │┃                its configuration           ┃│ Accessibility    allowed, for Yam       │
+│                             │┃ cursor         open                        ┃│ Screen Recording not allowed, for Yam   │
+│                             │┃                https://docs.example.com    ┃│                  Turn on Screen         │
+│                             │┃                for 1 hour more             ┃│                  Recording for Yam in   │
+│                             │┃               not paired — this is the     ┃│                  System Settings.       │
+│                             │┃               name it gives itself         ┃│ c Check this computer's permissions     │
+│                             │┃ SESSIONS YOU SHARED                        ┃│   again                                 │
+│                             │┃ a session     shared with cursor           ┃│                                         │
+│                             │┃               not paired — this is the     ┃│                                         │
+│                             │┃               name it gives itself         ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                                                             │
+│ just now        cursor         tried to use the window where you answer Yam's requests, and was refused            ▓ │
+│                 cursor: not paired — this is the name it gives itself                                              ▓ │
+│ just now        Claude Code    tried 3 times to use the window where you answer Yam's requests, and was refused    ░ │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r take back the permission  q quit

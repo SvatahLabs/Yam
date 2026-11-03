@@ -78,7 +78,7 @@ describe.skipIf(!here.ready)(`the stop chord${here.ready ? "" : ` — skipped: $
         const answer = await second.grabStop(() => undefined);
         note(`chord registration when another program holds it\t${JSON.stringify(answer)}`);
         expect(answer.registered).toBe(false);
-        expect(answer.reason).toMatch(/Another program already uses Ctrl\+Alt\+Shift\+Escape/);
+        expect(answer.reason).toMatch(/Another program already uses Ctrl\+Alt\+Shift\+Esc,/);
       } finally {
         await other.ask({ op: "grabChord", on: false });
         await second.close();
@@ -111,7 +111,7 @@ describe.skipIf(!here.ready)(`the stop chord${here.ready ? "" : ` — skipped: $
         await waitFor("the stop on disk", () => existsSync(stopFile), 2_000);
         const ownerRanAgain = lines.some((line) => line.includes('"unblocked"'));
         expect(ownerRanAgain, "the stop file was written while the owner was blocked").toBe(false);
-        expect(JSON.parse(readFileSync(stopFile, "utf8"))).toMatchObject({ schemaVersion: 1, global: true, by: "The stop keys (Ctrl+Alt+Shift+Escape)" });
+        expect(JSON.parse(readFileSync(stopFile, "utf8"))).toMatchObject({ schemaVersion: 1, global: true, by: "The stop keys (Ctrl+Alt+Shift+Esc)" });
         await new Promise((done) => setTimeout(done, 300));
         const received = await bench.received(window);
         // What the helper injected: this batch is pointer moves. The person's own key releases after the chord reach the window too, and are not the batch's.
@@ -210,8 +210,8 @@ describe.skipIf(!here.ready)(`the stop chord${here.ready ? "" : ` — skipped: $
       await waitFor("Shift down", () => serverPressed(display).keys.length > 0, 3_000);
       await bench.clients[2]!.ask({ op: "chord", keys: CHORD, holdMs: 30 });
       await waitFor("the stop in the other broker's state", () => existsSync(join(stateB, "access", "stop.json")), 2_000);
-      expect(JSON.parse(readFileSync(join(stateA, "access", "stop.json"), "utf8"))).toMatchObject({ global: true, by: "The stop keys (Ctrl+Alt+Shift+Escape)" });
-      expect(JSON.parse(readFileSync(join(stateB, "access", "stop.json"), "utf8"))).toMatchObject({ global: true, by: "The stop keys (Ctrl+Alt+Shift+Escape)" });
+      expect(JSON.parse(readFileSync(join(stateA, "access", "stop.json"), "utf8"))).toMatchObject({ global: true, by: "The stop keys (Ctrl+Alt+Shift+Esc)" });
+      expect(JSON.parse(readFileSync(join(stateB, "access", "stop.json"), "utf8"))).toMatchObject({ global: true, by: "The stop keys (Ctrl+Alt+Shift+Esc)" });
       const outcomes = await running;
       note(`chord with two brokers in the registry\t${JSON.stringify(outcomes.map((one) => one.code ?? one.status))}`);
       expect(outcomes[1]).toMatchObject({ status: "refused", code: "ACCESS_STOPPED" });
