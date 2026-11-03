@@ -640,6 +640,20 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A clipboard write or a window change queued behind its holder's own is
+  not sent once the person has taken its access back (W5-630).** On a
+  session on the whole screen, a `clipboard` write or a `window` change that
+  arrives while the same holder's earlier call runs waits its turn, up to
+  that call's time. It was decided as it arrived and sent at its turn with
+  what the person allowed then. If the person revoked its `clipboard.write`
+  or `window.manage` grant, turned Clipboard or Windows Off, or stopped
+  agents while it queued, the clipboard was still replaced or the window
+  still changed, and after a stop the agent was told it succeeded. Now it is
+  decided again at its turn, as an act, a request and an input call are
+  (W5-610, W5-611), and sent only with what the person allows then. Refused,
+  nothing is sent: "Your access changed while this waited. Nothing was
+  sent.", or `ACCESS_STOPPED` after a stop.
+
 - **An act or a request queued behind its holder's own is not sent once the
   person has taken its access back (W5-611).** A call that arrives while its
   holder's earlier call runs on the same target waits its turn, up to that
