@@ -1686,13 +1686,16 @@ async function admitDisplay(
      * allowed, as a batch's clipboard chords are carried.
      */
     const permission: Permission = args["action"] === "write" ? "clipboard.write" : "clipboard.read";
-    const answered = await decideAsking(ctx, connection, { permission, target: displayTarget(display, names), display, displayNames: names }, operation, args);
+    const check: Check = { permission, target: displayTarget(display, names), display, displayNames: names };
+    const answered = await decideAsking(ctx, connection, check, operation, args);
     if ("refused" in answered) return { refused: answered.refused };
     const agent = ctx.principals.agentOf(connection);
     const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
-    const guard = await guardOf(ctx, connection, display, { ...once, names, allowed: permission === "clipboard.read" ? { clipboardRead: true } : { clipboardWrite: true } });
-    const admitted = { ...args, guard };
-    return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
+    const guarded = async (): Promise<DisplayGuardSet> => await guardOf(ctx, connection, display, { ...once, names, allowed: permission === "clipboard.read" ? { clipboardRead: true } : { clipboardWrite: true } });
+    const admitted = { ...args, guard: await guarded() };
+    // A write queued behind its holder's own call is decided again at its turn (W5-630).
+    const decideAgain = displayCallAgain(ctx, connection, operation, args, check, answered.spent, guarded);
+    return answered.access === undefined ? { args: admitted, decideAgain } : { args: admitted, access: answered.access, decideAgain };
   }
   if (operation === "window") {
     /*
@@ -1753,8 +1756,11 @@ async function admitDisplay(
     if ("refused" in answered) return { refused: answered.refused, ...(refusedAsViewHost(answered.refused) ? { viewRefused: { operation: "window" as const, application: app!.name } } : {}) };
     const agent = ctx.principals.agentOf(connection);
     const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
-    const admitted = { ...args, guard: await guardOf(ctx, connection, display, { ...once, names }) };
-    return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
+    const guarded = async (): Promise<DisplayGuardSet> => await guardOf(ctx, connection, display, { ...once, names });
+    const admitted = { ...args, guard: await guarded() };
+    // And a window change queued so, on the application its window was resolved to as it arrived (W5-630).
+    const decideAgain = displayCallAgain(ctx, connection, operation, args, check, answered.spent, guarded);
+    return answered.access === undefined ? { args: admitted, decideAgain } : { args: admitted, access: answered.access, decideAgain };
   }
   // input: resolved first (§12.1), every check decided as one, asked about once.
   const parsed = inputRequestSchema.safeParse({
@@ -1964,7 +1970,7 @@ async function changedSince(ctx: AccessPointContext, connection: Connection, che
  * the person allowed once for it. Nothing is asked: one no longer allowed
  * refuses the call, nothing sent, as for input (W5-610).
  */
-async function decideCallAgain(ctx: AccessPointContext, connection: Connection, args: Record<string, unknown>, checks: readonly Check[], spent: readonly Grant[]): Promise<DecidedAgain> {
+async function decideCallAgain(ctx: AccessPointContext, connection: Connection, args: Record<string, unknown>, checks: readonly Check[], spent: readonly Grant[], allowed: () => Promise<DecidedAgain> = async () => ({ allowed: true })): Promise<DecidedAgain> {
   const principal = connection.principal;
   const session = sessionOf(args);
   const entry = session === undefined ? undefined : ctx.sessions.get(session);
@@ -1986,7 +1992,23 @@ async function decideCallAgain(ctx: AccessPointContext, connection: Connection, 
         : undefined;
     if (decision !== undefined && decision.effect === "deny") return refusedAgain(decision, check.permission);
   }
-  return (await changedSince(ctx, connection, checks, spent)) ?? { allowed: true };
+  return (await changedSince(ctx, connection, checks, spent)) ?? (await allowed());
+}
+
+/**
+ * A `clipboard` write or a `window` change decided again at its turn
+ * (W5-630): one queued behind its holder's own call on a display session
+ * (CA-K06) waits up to that call's time after it was decided, as an act does
+ * (W5-611). What refused it as it arrived is asked again, quietly — a stop of
+ * its agent, or of everyone; its check (`clipboard.write`, or `window.manage`
+ * on the application its window was resolved to), with its switch and what
+ * the person allowed once for it — and nothing is asked. Allowed, the guard
+ * set it is sent with is made again, from the grants and switches now.
+ */
+function displayCallAgain(ctx: AccessPointContext, connection: Connection, operation: BrokerOperation, args: Record<string, unknown>, check: Check, spent: Grant | undefined, guarded: () => Promise<DisplayGuardSet>): () => Promise<DecidedAgain> {
+  const asker = ctx.principals.agentOf(connection);
+  const again = asker === undefined ? check : { ...check, batch: batchOf(asker.id, operation, args) };
+  return async () => await decideCallAgain(ctx, connection, args, [again], spent === undefined ? [] : [spent], async () => ({ guard: await guarded() }));
 }
 
 /** Whether an operation may go ahead, and with what arguments (design §1, §4, §18). */

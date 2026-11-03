@@ -225,10 +225,12 @@ async function waitTurn(key: string, untilMs: number): Promise<(() => void) | un
 /**
  * Take the target for one mutation (SF-13, SF-14).
  *
- * Every mutation goes through here — `act`, `request` and `input` alike — so
- * the rules are applied once: refused while somebody else holds control,
- * refused while another holder's mutation is in flight, queued behind this
- * holder's own (CA-K06), and on the operation record from dispatch to
+ * Every mutation goes through here — `act`, `request`, `input`, a
+ * `clipboard` write and a `window` change alike — so the rules are applied
+ * once: refused while somebody else holds control, refused while another
+ * holder's mutation is in flight, queued behind this holder's own (CA-K06;
+ * each caller decides a queued call again at its turn: W5-610, W5-611,
+ * W5-630), and on the operation record from dispatch to
  * outcome so a caller that lost its connection can ask what became of it. The
  * first cut had `request` check control and nothing else, which left the lease
  * and the record to `act` alone.
@@ -301,17 +303,19 @@ async function beginMutation(
  * An `act` or a `request` that waited its turn behind its holder's own call
  * (W5-611), decided again through the decision point before anything is
  * sent, as input is (W5-610): it was decided as it arrived, and its turn may
- * come up to the running call's time later. Refused, its mutation ends with
- * nothing sent, in W5-566's words and with what now decides it; allowed, it
- * goes on as it was. Nothing when it may go.
+ * come up to the running call's time later. So is a `clipboard` write or a
+ * `window` change (W5-630). Refused, its mutation ends with nothing sent, in
+ * W5-566's words and with what now decides it; allowed, it goes on as it
+ * was, a display call with the guard set made now.
  */
-async function changedWhileQueued(ctx: DispatchContext, requestId: string, session: string, operationName: string, mutation: { end(outcome: "succeeded" | "failed"): void }): Promise<Record<string, unknown> | undefined> {
+async function changedWhileQueued(ctx: DispatchContext, requestId: string, session: string, operationName: string, mutation: { end(outcome: "succeeded" | "failed"): void }): Promise<{ refusal: Record<string, unknown> } | { guard?: DisplayGuardSet }> {
   const again = await ctx.decideAgain?.();
-  if (again === undefined || !("refused" in again)) return undefined;
+  if (again === undefined) return {};
+  if (!("refused" in again)) return "guard" in again ? { guard: again.guard } : {};
   mutation.end("failed");
   ctx.events?.emit({ sessionId: session, kind: "operation.refused", operationName, data: { code: again.refused.code, why: "access-changed" } });
   const envelope = refusedEnvelope(requestId, session, again.refused.code as ErrorCode, ACCESS_CHANGED_WHILE_WAITING, again.refused.details) as Record<string, unknown> & { error: Record<string, unknown> };
-  return { ...envelope, error: { ...envelope.error, next: again.refused.next, retryable: again.refused.retryable } };
+  return { refusal: { ...envelope, error: { ...envelope.error, next: again.refused.next, retryable: again.refused.retryable } } };
 }
 
 /**
@@ -859,8 +863,8 @@ export async function dispatchAct(
   if ("refusal" in begun) return begun.refusal;
   const { mutation } = begun;
   // Queued behind its holder's own call, it is decided again at its turn, before anything is sent (W5-611).
-  const changed = "queued" in begun ? await changedWhileQueued(ctx, requestId, input.session, input.action, mutation) : undefined;
-  if (changed !== undefined) return changed;
+  const changed = "queued" in begun ? await changedWhileQueued(ctx, requestId, input.session, input.action, mutation) : {};
+  if ("refusal" in changed) return changed.refusal;
 
   /*
    * `act screenshot` writes where the broker says, never where it was told
@@ -1309,8 +1313,8 @@ export async function dispatchRequest(
   if ("refusal" in begun) return begun.refusal;
   const { mutation } = begun;
   // And a request queued the same way (W5-611).
-  const changed = "queued" in begun ? await changedWhileQueued(ctx, requestId, input.session, "request", mutation) : undefined;
-  if (changed !== undefined) return changed;
+  const changed = "queued" in begun ? await changedWhileQueued(ctx, requestId, input.session, "request", mutation) : {};
+  if ("refusal" in changed) return changed.refusal;
   try {
     const response = await surface.request(input.request, {
       withSessionCookies: input.withSessionCookies === true,
@@ -1751,8 +1755,11 @@ export async function dispatchClipboard(
   if (input.action !== "read" && input.action !== "write") return refusedEnvelope(requestId, input.session, "INVALID_ARGUMENT", "The clipboard is read or written. Nothing was done.");
   const begun = input.action === "write" ? await beginMutation(ctx, input, requestId, "clipboard") : { mutation: { end: (): void => undefined } };
   if ("refusal" in begun) return begun.refusal;
+  // A write queued behind its holder's own call is decided again at its turn, and sent with the guard set made then (W5-630).
+  const changed = "queued" in begun ? await changedWhileQueued(ctx, requestId, input.session, "clipboard", begun.mutation) : {};
+  if ("refusal" in changed) return changed.refusal;
   try {
-    const answer = await entry.surface.clipboard!(input.action === "write" ? { action: "write", text: input.text! } : { action: "read" }, { guard: input.guard!, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) });
+    const answer = await entry.surface.clipboard!(input.action === "write" ? { action: "write", text: input.text! } : { action: "read" }, { guard: changed.guard ?? input.guard!, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) });
     begun.mutation.end("result" in answer ? "succeeded" : "failed");
     return maybeRedact(ctx, displayEnvelope(requestId, input.session, answer, Date.now() - start), input.session);
   } catch (err) {
@@ -1778,9 +1785,12 @@ export async function dispatchWindow(
   if (refused !== undefined) return refused;
   const begun = await beginMutation(ctx, input, requestId, "window");
   if ("refusal" in begun) return begun.refusal;
+  // And a window change queued so (W5-630).
+  const changed = "queued" in begun ? await changedWhileQueued(ctx, requestId, input.session, "window", begun.mutation) : {};
+  if ("refusal" in changed) return changed.refusal;
   try {
     const { session: _session, holder: _holder, deadlineMs: _deadline, guard, ...request } = input;
-    const answer = await entry.surface.manageWindow!(request, { guard: guard!, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) });
+    const answer = await entry.surface.manageWindow!(request, { guard: changed.guard ?? guard!, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) });
     begun.mutation.end("result" in answer ? "succeeded" : "failed");
     return maybeRedact(ctx, displayEnvelope(requestId, input.session, answer, Date.now() - start), input.session);
   } catch (err) {
