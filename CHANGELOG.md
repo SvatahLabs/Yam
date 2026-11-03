@@ -697,6 +697,42 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   the pointer on the monitor, or after a point in the same batch, it runs as
   before.
 
+- **Record's sentences say when more are above or below (W5-522).** A
+  capture longer than its list's room was cut through a line at the list's
+  foot, with nothing to say more sentences were below. The list's edge is
+  now shaded while more are beyond it, and the shade goes once it is
+  scrolled to that end.
+
+- **Record's Decisions is as tall as what it says (W5-521).** While nothing
+  was decided, Decisions kept 220 px under its one line, "Nothing has been
+  decided yet.", and the sentences of a capture above it were cut through
+  their sixth line at 1100x732. The audit under Record, Run and the other
+  split screens is now as tall as what it holds, up to 220 px, then scrolls.
+
+- **`yam access watch` says the program where you answer, as the app and the
+  cockpit do (W5-481).** An agent's try at the terminal you answer Yam's
+  requests in was "… tried to use the window where you answer Yam's
+  requests …" in the watch, and "the program …" in Recent: no agent may use
+  any window of that program. The watch now says "the program" too.
+
+- **`yam access watch` says a pause once, however many screen sessions it
+  pauses (W5-483).** The broker says a pause for each screen session, so a
+  person typing with two sessions open read "Paused: someone is using this
+  computer." twice, and "Agents may use the screen again" twice, the first
+  while the other session still waited. The watch now says the pause as the
+  first session pauses, and the resume as the last one resumes.
+
+- **Access, the cockpit and the watch say an act you allowed waits for your
+  hands (W5-520).** Since W5-419 an act a person allows with a key or a
+  click waits until their hands have been off the keyboard and mouse for 3
+  seconds, then runs; but every view said only "Paused: someone is using
+  this computer", so the person saw nothing happen after allowing it. The
+  app's Access and the cockpit's now say, in place of the pause, "Allowed.
+  Claude Code goes ahead once your hands have been off the keyboard and
+  mouse for 3 seconds." (by the agent's name; "Allowed. It runs once …"
+  where they cannot name it), and nothing more once the wait is over.
+  `yam access watch` says it once a request.
+
 - **`yam record` says a page that does not open in a sentence, not a stack
   trace (W5-405).** When the application did not answer in time, `yam record
   --flow … --gateway fake` (and `yam record` alone) printed Playwright's

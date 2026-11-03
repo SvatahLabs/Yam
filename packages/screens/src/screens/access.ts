@@ -32,6 +32,7 @@ import {
   PROGRAM_PAUSED,
   PROGRAM_PAUSED_SENTENCE,
   agentName,
+  allowedWaitsSentence,
   hasHidden,
   heldName,
   heldWords,
@@ -301,7 +302,15 @@ export interface AccessState extends ScreenStateBase {
    * and why not — and, while agent input waits for them, until when (ms). The
    * chip says "Paused: someone is using this computer" until then.
    */
-  readonly presence?: ReadonlyArray<{ readonly session: string; readonly detectable: boolean; readonly words: string; readonly pausedUntil?: number; readonly by?: "another-program" }>;
+  readonly presence?: ReadonlyArray<{
+    readonly session: string;
+    readonly detectable: boolean;
+    readonly words: string;
+    readonly pausedUntil?: number;
+    readonly by?: "another-program";
+    /** An act the person allowed in a request that waits for this pause to end (W5-419; W5-520): the request, and whose act. */
+    readonly allowed?: { readonly request: string; readonly by: string; readonly agent?: string };
+  }>;
   /**
    * The other copies of Yam on this computer that this view follows and could
    * not read (W2U-09): what that means for what waits, in a sentence, and
@@ -1376,9 +1385,11 @@ function stillHeldRow(one: Raw): { session: string; words: string; at: string; k
 }
 
 /** A screen session's person, as the broker says it (CA-D04): its words, and a pause's end. */
-function presenceRow(one: Raw): { session: string; detectable: boolean; words: string; pausedUntil?: number; by?: "another-program" } {
+function presenceRow(one: Raw): NonNullable<AccessState["presence"]>[number] {
   const detectable = one["detectable"] === true;
   const until = typeof one["pausedUntil"] === "string" ? Date.parse(one["pausedUntil"]) : Number.NaN;
+  // An allowed act waits only while a pause does: a row without one says the wait is over (W5-419).
+  const allowed = Number.isNaN(until) || one["allowed"] === null || typeof one["allowed"] !== "object" ? undefined : (one["allowed"] as Raw);
   return {
     session: text(one["session"]),
     detectable,
@@ -1386,6 +1397,9 @@ function presenceRow(one: Raw): { session: string; detectable: boolean; words: s
     ...(Number.isNaN(until) ? {} : { pausedUntil: until }),
     // A pause for another program's input, not a person's (W4-51).
     ...(Number.isNaN(until) || one["by"] !== "another-program" ? {} : { by: "another-program" as const }),
+    ...(allowed === undefined || text(allowed["request"]) === ""
+      ? {}
+      : { allowed: { request: text(allowed["request"]), by: text(allowed["by"]), ...(text(allowed["agent"]) === "" ? {} : { agent: text(allowed["agent"]) }) } }),
   };
 }
 
@@ -1420,6 +1434,22 @@ export function pausedBy(state: AccessState | undefined, now: number = Date.now(
   const paused = (state?.presence ?? []).filter((one) => (one.pausedUntil ?? 0) > now);
   if (paused.length === 0) return undefined;
   return paused.every((one) => one.by === "another-program") ? "another-program" : "person";
+}
+
+/**
+ * What Access says while an act the person has just allowed waits out their
+ * hand (W5-419; W5-520), in place of the pause's sentence: that it is allowed
+ * and runs once their hands have been off for 3 seconds — by the agent's name
+ * when one agent waits and the view can name it. Undefined when none waits:
+ * the broker's row without it, the pause's end gone by, or a stop.
+ */
+export function allowedSentence(state: AccessState | undefined, now: number = Date.now()): string | undefined {
+  if (pausedUntil(state, now) === undefined) return undefined;
+  const waiting = (state?.presence ?? []).filter((one) => one.allowed !== undefined && (one.pausedUntil ?? 0) > now);
+  if (waiting.length === 0) return undefined;
+  const names = [...new Set(waiting.map(({ allowed }) => state?.agents.find((agent) => agent.id === allowed?.agent)?.name ?? (allowed?.by === "" ? "" : agentName(allowed?.by ?? "").name)))];
+  const name = names.length === 1 && names[0] !== "" ? names[0] : undefined;
+  return allowedWaitsSentence(name, waiting.every((one) => one.by === "another-program") ? "another-program" : undefined);
 }
 
 /** What a view says while agents wait (CC-16; W4-51): the person's sentence or another program's; undefined when none waits. */

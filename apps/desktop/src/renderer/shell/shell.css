@@ -624,9 +624,14 @@ body {
   overflow: hidden;
 }
 
+/*
+ * The audit below is as tall as what it holds, up to 220 px, then scrolls
+ * (W5-521): Record's empty Decisions kept 220 px under its one line, and the
+ * sentences above it were cut at their sixth line at 1100x732.
+ */
 .sv-split {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) 220px;
+  grid-template-rows: minmax(0, 1fr) fit-content(220px);
 }
 
 .sv-totals {
@@ -829,6 +834,18 @@ body {
   line-height: 20px;
   color: var(--fg);
   overflow-y: auto;
+  /*
+   * More above or below, said at the list's edge (W5-522): a shade that the
+   * list's own background covers once it is scrolled to that end. A list
+   * longer than its room was cut through a line at its foot, with nothing to
+   * say more sentences were below.
+   */
+  background:
+    linear-gradient(var(--bg0) 30%, transparent) center top / 100% 28px no-repeat local,
+    linear-gradient(transparent, var(--bg0) 70%) center bottom / 100% 28px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, color-mix(in srgb, var(--fg) 22%, transparent), transparent) center top / 100% 12px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--fg) 22%, transparent), transparent) center bottom / 100% 12px no-repeat scroll;
+  background-color: var(--bg0);
 }
 
 .sv-sentences li {

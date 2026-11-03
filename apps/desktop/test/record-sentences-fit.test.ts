@@ -57,7 +57,7 @@ afterAll(async () => {
   renderer?.remove();
 });
 
-async function captureWritten(size: SeeSize): Promise<{ page: Page; close: () => Promise<void> }> {
+async function captureWritten(size: SeeSize, more: readonly string[] = []): Promise<{ page: Page; close: () => Promise<void> }> {
   const base = SEE_STATES.find((one) => one.name === "session-record");
   if (base === undefined) throw new Error("no see state session-record");
   const state: SeeState = { ...base, name: `w5-471-${size.name.replace(/\W+/g, "-")}` };
@@ -69,8 +69,8 @@ async function captureWritten(size: SeeSize): Promise<{ page: Page; close: () =>
   // Bind targets' session (rec-1) ends, then a capture begun at a terminal writes its sentences (W5-336).
   host.emit(state.name, { kind: "record.finished", sessionId: "rec-1", report: { flows: [] } });
   host.emit(state.name, { kind: "capture.started", sessionId: "cap-1" });
-  for (const sentence of SENTENCES) host.emit(state.name, { kind: "capture.step", sessionId: "cap-1", sentence });
-  await page.locator("#record-sentences li").nth(SENTENCES.length - 1).waitFor({ state: "attached", timeout: 30_000 });
+  for (const sentence of [...SENTENCES, ...more]) host.emit(state.name, { kind: "capture.step", sessionId: "cap-1", sentence });
+  await page.locator("#record-sentences li").nth(SENTENCES.length + more.length - 1).waitFor({ state: "attached", timeout: 30_000 });
   await settle(page);
   return { page, close: () => context.close() };
 }
@@ -128,6 +128,57 @@ describe("a capture's sentences read as a list of sentences (W5-471)", () => {
         const listAfter = (await list.boundingBox())!;
         expect(last.y).toBeGreaterThanOrEqual(listAfter.y - 1);
         expect(last.y + last.height).toBeLessThanOrEqual(listAfter.y + listAfter.height + 1);
+      } finally {
+        await close();
+      }
+    }, 120_000);
+  }
+});
+
+/*
+ * W5-521 (c50, from c46's frames): Decisions kept a 220 px row while it was
+ * empty, under one line that says so, and the sentences above it were cut
+ * at their sixth line at 1100x732. Empty, it is as tall as what it says.
+ */
+describe("Record's Decisions is as tall as what it says (W5-521)", () => {
+  for (const size of SIZES) {
+    it(`at ${size.name}: empty, it takes its head and its one line, and the sentences have the rest`, async () => {
+      const { page, close } = await captureWritten(size);
+      try {
+        const panel = (await page.locator(".sv-audit-panel").filter({ has: page.locator("#record-decisions") }).boundingBox())!;
+        const said = (await page.locator("#record-decisions").boundingBox())!;
+        expect(panel.y + panel.height - (said.y + said.height), "room left empty under Decisions' one line").toBeLessThanOrEqual(8);
+      } finally {
+        await close();
+      }
+    }, 120_000);
+  }
+});
+
+/*
+ * W5-522 (c50, from c46's frames): a list of sentences longer than its room
+ * was cut at its foot through a line, with nothing to say more were below.
+ * While more are below, its foot is shaded; scrolled to the end, it is not.
+ */
+describe("Record's sentences say when more are below (W5-522)", () => {
+  for (const size of SIZES) {
+    it(`at ${size.name}: a shade at the list's foot while it scrolls, gone at its end`, async () => {
+      // A capture longer than the list's room at every size.
+      const { page, close } = await captureWritten(size, Array.from({ length: 16 }, (_, at) => `Click the row for order ${String(at + 1)}`));
+      try {
+        const list = page.locator("#record-sentences ol");
+        // At 200 % the screen is a stack that scrolls as a whole, and the list is as tall as its sentences.
+        const scrolls = await list.evaluate((one) => one.scrollHeight > one.clientHeight + 1);
+        expect(scrolls).toBe(size.scale === undefined);
+        if (!scrolls) return;
+        const box = (await list.boundingBox())!;
+        // The list's left edge, short of its numbers, where no sentence is drawn and no scroll bar is: only the shade can change it.
+        const foot = { x: Math.round(box.x + 4), y: Math.round(box.y + box.height - 7), width: 10, height: 5 };
+        const before = await page.screenshot({ clip: foot });
+        await list.evaluate((one) => { one.scrollTop = one.scrollHeight; });
+        await page.waitForTimeout(50);
+        const after = await page.screenshot({ clip: foot });
+        expect(before.equals(after), `nothing at the list's foot says more sentences are below (the list: ${JSON.stringify(box)})`).toBe(false);
       } finally {
         await close();
       }

@@ -362,3 +362,34 @@ describe("the cockpit's resume from the palette names the stop (W5-450)", () => 
     expect(sent).toEqual([{ at: CHORD.at }]);
   });
 });
+
+/*
+ * W5-520 (c50): an act the person had just allowed with a key waits until
+ * their hands have been off the keyboard and mouse for 3 s (W5-419; the
+ * owner, 2026-11-03: "Wait, then run"), and the cockpit said only "Paused:
+ * someone is using this computer": the person saw nothing happen after they
+ * allowed it. Access says so once, by the agent, and nothing once it is over.
+ */
+describe("the cockpit's Access says an allowed act waits for the person's hands (W5-520)", () => {
+  const WAITS = [{ ...PAUSED[0], allowed: { request: "ar_term", by: "cursor (MCP)", agent: "p_cursor" } }];
+  // Panel 2's words, between its edges, without the scroll bar beside them: panel 1 sits on the same rows.
+  const words = (frame: string): string =>
+    frame
+      .split("\n")
+      .map((line) => line.split("┃")[1] ?? "")
+      .join(" ")
+      .replace(/[▓░▌]/g, " ")
+      .replace(/\s+/g, " ");
+  for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }]) {
+    it(`says it once at ${String(size.columns)}x${String(size.rows)}, in place of the pause's sentence, and clears it when the wait is over`, async () => {
+      const one = await cockpit("access", { ...QUIET, presence: WAITS }, size);
+      const frame = one.frame();
+      expect(words(frame), frame).toContain("Allowed. cursor goes ahead once your hands have been off the keyboard and mouse for 3 seconds.");
+      expect(rowsWith(frame, "Allowed.").length, frame).toBe(1);
+      expect(words(frame), frame).not.toContain("Agents' clicks and keys wait until 3 seconds after");
+      one.service.emit({ kind: "display.person", session: "s_1", detectable: true, lastAt: new Date(NOW).toISOString() });
+      await new Promise((done) => setTimeout(done, 100));
+      expect(one.frame(), one.frame()).not.toContain("Allowed.");
+    });
+  }
+});

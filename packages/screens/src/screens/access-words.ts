@@ -456,28 +456,24 @@ export function agentResumedSentence(name: string, by?: string, platform?: strin
 }
 
 /**
- * An agent refused the window where the person answers Yam (W5-203): the
+ * An agent refused the program where the person answers Yam (W5-203): the
  * terminal a cockpit or `yam access watch` runs in, refused before anyone is
  * asked (W5-86, W5-204). The person was told nothing. A stretch of tries is
  * said once, with how many there were; the application is the record's, not
  * the line's. Recent's line (after the agent's name), and the watch's sentence.
  */
-export function viewRefusedWords(count = 1, place: "program" | "window" = "program"): string {
+export function viewRefusedWords(count = 1): string {
   /*
    * The program, not the window (W5-481): no agent may use any window of the
    * program the person answers in, since nothing the platform keeps tells
    * which window that is (W5-491), and the agent is told so. "The window
    * where you answer" said one window where every one was refused.
    */
-  const where = `the ${place} where you answer Yam's requests`;
+  const where = "the program where you answer Yam's requests";
   return count > 1 ? `tried ${String(count)} times to use ${where}, and was refused each time` : `tried to use ${where}, and was refused`;
 }
-/**
- * The watch's sentence (`yam access watch`). It still says "the window": the
- * watch and its test are packages/cli's, which moves it to the program's words
- * with `place` left out (W5-481).
- */
-export const viewRefusedSentence = (name: string, count = 1): string => `${name} ${viewRefusedWords(count, "window")}.`;
+/** The watch's sentence (`yam access watch`), in Recent's words: the program, as the app and the cockpit say it (W5-481). */
+export const viewRefusedSentence = (name: string, count = 1): string => `${name} ${viewRefusedWords(count)}.`;
 
 /** How long a permission lasts, in words, when it is not until a time ("until it disconnects", "once", "always"). */
 export function lifetimeWords(kind: string): string {
@@ -571,6 +567,20 @@ export const PROGRAM_PAUSED = "Paused: another program is sending keys or clicks
 export const PROGRAM_PAUSED_SENTENCE = `${PROGRAM_PAUSED}. Agents' clicks and keys wait until 3 seconds after it stops.`;
 export const PERSON_WINS = "Your keyboard and mouse win: an agent's clicks and keys wait while you use them.";
 export const PERSON_RESUMED = "Agents may use the screen again: nobody has used the keyboard or mouse for 3 seconds.";
+/**
+ * An act the person has just allowed, waiting out their hand (W5-419; CC-16;
+ * the owner, 2026-11-03: "Wait, then run"): the key or click that allowed it
+ * is their hand, so it runs once their hands have been off the keyboard and
+ * mouse for the grace. Nothing said so, and a person who had allowed an act
+ * saw nothing happen (W5-520). By the agent's name where a view knows it.
+ */
+export const ALLOWED_WAITS = "Allowed. It runs once your hands have been off the keyboard and mouse for 3 seconds.";
+/** The same by the agent's name, "Allowed. Claude Code goes ahead once …"; another program's input as another program's. */
+export function allowedWaitsSentence(name?: string, by?: "another-program"): string {
+  const who = name === undefined || name === "" ? undefined : name;
+  if (by === "another-program") return `Allowed. ${who === undefined ? "It runs" : `${who} goes ahead`} once another program has sent no keys or clicks for 3 seconds.`;
+  return who === undefined ? ALLOWED_WAITS : `Allowed. ${who} goes ahead once your hands have been off the keyboard and mouse for 3 seconds.`;
+}
 
 /**
  * A screen session's row on whether a person's input can be told apart (CA-D04): said with why where it cannot.

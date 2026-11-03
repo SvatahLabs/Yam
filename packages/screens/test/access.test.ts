@@ -1871,8 +1871,8 @@ describe("an agent's tries at the window where you answer Yam, in Recent (W5-203
     expect(JSON.stringify([once.recent, three.recent])).not.toMatch(/Terminal|input/);
     // The watch says it as a sentence, in the same words.
     // The watch keeps "the window" until packages/cli moves it (W5-481); the views name the program.
-    expect(viewRefusedSentence("Claude Code")).toBe("Claude Code tried to use the window where you answer Yam's requests, and was refused.");
-    expect(viewRefusedSentence("Claude Code", 3)).toBe("Claude Code tried 3 times to use the window where you answer Yam's requests, and was refused each time.");
+    expect(viewRefusedSentence("Claude Code")).toBe("Claude Code tried to use the program where you answer Yam's requests, and was refused.");
+    expect(viewRefusedSentence("Claude Code", 3)).toBe("Claude Code tried 3 times to use the program where you answer Yam's requests, and was refused each time.");
     for (const line of [viewRefusedSentence("Claude Code"), viewRefusedSentence("Claude Code", 3)]) expect(wordsFindings(line)).toEqual([]);
   });
 

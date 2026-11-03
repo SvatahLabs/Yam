@@ -489,6 +489,29 @@ describe("a person at the computer, on the chip (CC-16; CA-D04)", () => {
 });
 
 /*
+ * W5-520 (c50): an act the person had just allowed with a click waits until
+ * their hands have been off the keyboard and mouse for 3 s (W5-419; the owner,
+ * 2026-11-03: "Wait, then run"), and Access said only "Paused: someone is
+ * using this computer": the person saw nothing happen after allowing it. It
+ * says so once, in place of the pause, and nothing once the wait is over.
+ */
+describe("Access says an act the person allowed waits for their hands (W5-520)", () => {
+  it("says it is allowed and runs once their hands are off, then clears it when the broker says the wait is over", async () => {
+    const one = await mountShell(access());
+    fireEvent.click(one.container.querySelector("#rail-access")!);
+    await waitFor(() => expect(one.container.querySelector("#access-requests-section")).not.toBeNull());
+    const now = Date.now();
+    const row = { kind: "display.person", session: "s_display", detectable: true, lastAt: new Date(now).toISOString() };
+    one.fire({ ...row, pausedUntil: new Date(now + 3_000).toISOString(), allowed: { request: "ar_1", by: "Claude Code (MCP)", agent: "p_claude" }, at: new Date(now).toISOString() });
+    await waitFor(() => expect(one.container.querySelector("#access-allowed-waits")?.textContent, "Access said nothing of the act it allowed").toBe("Allowed. Claude Code goes ahead once your hands have been off the keyboard and mouse for 3 seconds."));
+    expect(one.container.querySelector("#access-person-paused"), "the pause's sentence beside it said it twice").toBeNull();
+    one.fire({ ...row, at: new Date().toISOString() });
+    await waitFor(() => expect(one.container.querySelector("#access-allowed-waits")).toBeNull());
+    expect(one.container.querySelector("#access-person-paused")).toBeNull();
+  });
+});
+
+/*
  * W3B-43: a confirmation that makes an agent able to drive Yam reached no
  * window, so the request panel's Allow stayed live for ten seconds — until the
  * fifteen-second read — though the broker already refused it. The window folds
