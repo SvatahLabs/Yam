@@ -984,3 +984,36 @@ describe("Session's top reads as a column: Back to Do, what the mode does, then 
     expect(faults).toEqual([]);
   }, 240_000);
 });
+
+describe("the inspector's \"It may ask to use this computer\" switch starts on its cards' line (W5-371)", () => {
+  /*
+   * Connect an agent's switch sat flush with the inspector's edge, its knob at
+   * 815 where the cards above and under it start at 833 (1100), 150 against 168
+   * at 740: the one control in the section 18 px left of everything else in it.
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1100x732", width: 1100, height: 732 }, { name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }];
+  it.each(["session-one"])("%s: the switch's knob on the cards' line", async (state) => {
+    const faults: string[] = [];
+    let measured = 0;
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          const found = await page.evaluate(() => {
+            const knob = document.querySelector("#agent-computer-profile .sv-switch-knob")?.getBoundingClientRect();
+            const card = document.querySelector("#agent-pairing")?.getBoundingClientRect();
+            return knob === undefined || card === undefined || knob.width === 0 || card.width === 0 ? undefined : { knob: Math.round(knob.left), card: Math.round(card.left) };
+          });
+          if (found === undefined) continue;
+          measured += 1;
+          if (Math.abs(found.knob - found.card) > 1) faults.push(`${system} ${size.name}: the switch's knob at ${String(found.knob)}, its cards at ${String(found.card)}`);
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(measured, "the switch is drawn somewhere").toBeGreaterThan(0);
+    expect(faults).toEqual([]);
+  }, 240_000);
+});

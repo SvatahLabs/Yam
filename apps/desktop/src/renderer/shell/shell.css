@@ -982,6 +982,15 @@ body {
   padding: 14px 18px;
 }
 
+/*
+ * A switch between two cards starts on their line (W5-371): Connect an
+ * agent's "It may ask to use this computer" sat flush with the inspector's
+ * edge, its knob 18 px left of the cards above and under it.
+ */
+.sv-card + .sv-switch-row {
+  margin: 8px 18px 0;
+}
+
 .sv-card {
   margin: 8px 18px 0;
   border: 1px solid var(--line);

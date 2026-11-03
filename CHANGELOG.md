@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Connect an agent's switch starts on its cards' line (W5-371).** In
+  Session's inspector, "It may ask to use this computer" sat flush with the
+  inspector's edge, its knob at 815 where the cards above and under it start
+  at 833 (1100 wide; 150 against 168 at 740). A switch between cards now
+  takes their 18 px.
+
 - **Session's top reads as a column (W5-370).** In Record, "Back to Do"
   and "Yam writes down what you do, as steps you can run again." shared a
   line, the sentence starting at 276 where the title's words start at 170
