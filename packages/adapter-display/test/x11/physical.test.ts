@@ -9,7 +9,7 @@
  * physical event would. That the raw events of a real device reach it is a
  * real X server's to show (an Xorg reading a uinput device), not this suite's.
  */
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { PHYSICAL_GRACE_MS, type PhysicalInput } from "../../src/driver.js";
 import { x11Bench, x11Here } from "./bench.js";
@@ -32,8 +32,31 @@ function anotherProgram(): Promise<number | null> {
   return new Promise((done) => child.on("exit", (code) => done(code)));
 }
 
+/**
+ * The server's own keyboards and mice, by name: its slave devices other than XTEST's, which every injecting client
+ * shares, and Xvfb's, which nothing feeds. A real desktop has some (W5-413: GNOME on Xorg lists its virtual machine's
+ * keyboard and tablet), and there a person's hand is detectable.
+ */
+function ownDevices(): string[] {
+  const listed = spawnSync("xinput", ["list", "--short"], { encoding: "utf8", env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", DISPLAY: display } }).stdout ?? "";
+  return [...listed.matchAll(/↳\s+(.+?)\s+id=\d+\s+\[slave\s+(?:keyboard|pointer)/g)].map((m) => m[1]!.trim()).filter((name) => !name.includes("XTEST") && !name.startsWith("Xvfb "));
+}
+const devices = here.ready ? ownDevices() : [];
+const devicesHere = devices.length > 0 ? ` — skipped: this X server has a keyboard or mouse of its own (${devices.join(", ")}), so a person's hand is detectable here, as the next case shows` : "";
+
 describe.skipIf(!here.ready)(`a person's hand on X11${here.ready ? "" : ` — skipped: ${here.why ?? ""}`}`, () => {
-  it("says a person's hand is not detectable on Xvfb, and why", async () => {
+  it.runIf(devices.length > 0)("watches for a person's hand where the X server has a keyboard or mouse of its own (W5-413)", async () => {
+    const bench = await x11Bench({ display });
+    try {
+      const said = await bench.x11.watchPhysical(() => undefined);
+      expect(said, `the server's own devices: ${devices.join(", ")}`).toMatchObject({ watching: true, programs: { watching: true } });
+      expect(said).not.toHaveProperty("reason");
+    } finally {
+      await bench.dispose();
+    }
+  }, 60_000);
+
+  it.skipIf(devices.length > 0)(`says a person's hand is not detectable on Xvfb, and why${devicesHere}`, async () => {
     const bench = await x11Bench({ display });
     try {
       // A person's hand cannot be told apart on Xvfb; another program's input can, by X RECORD (W4-51).
