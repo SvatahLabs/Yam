@@ -21,17 +21,19 @@ const shared = { params: {}, actions: actionsForScreen("access"), onAction: () =
 
 describe("the toolbar's palette hint in words (W5-153)", () => {
   it("says how many more actions are in ⌘K, and on its hover what that means", () => {
-    expect(shedWords(3)).toBe("3 more in ⌘K");
-    expect(shedWords(1)).toBe("1 more in ⌘K");
-    expect(shedTitle(3)).toBe("3 more of this screen's actions are in the command palette: press ⌘K");
-    expect(shedTitle(1)).toBe("1 more of this screen's actions is in the command palette: press ⌘K");
+    // macOS's names; Linux's and Windows' are key-names.test.ts's (W3B-44).
+    expect(shedWords(3, "darwin")).toBe("3 more in ⌘K");
+    expect(shedWords(1, "darwin")).toBe("1 more in ⌘K");
+    expect(shedTitle(3, "darwin")).toBe("3 more of this screen's actions are in the command palette: press ⌘K");
+    expect(shedTitle(1, "darwin")).toBe("1 more of this screen's actions is in the command palette: press ⌘K");
   });
 
   it("draws the words, never \"⌘K +N\"", async () => {
     const state = await load(access({}));
     const hint = render(<AccessScreen state={state} {...shared} />).container.querySelector("#toolbar-in-palette");
     expect(hint).not.toBeNull();
-    expect(hint!.textContent).toMatch(/^\d+ more in ⌘K$/);
+    // In the names of the system the test runs on: jsdom's user agent names it (W3B-44).
+    expect(hint!.textContent).toMatch(/^\d+ more in (⌘K|Ctrl\+K)$/);
     expect(hint!.textContent).not.toMatch(/\+\d/);
   });
 });

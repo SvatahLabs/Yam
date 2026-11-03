@@ -10,6 +10,14 @@
  * the registry, where it was one renderer's convention living in the shared
  * model; the action ids are unchanged, and this is the only file that decides
  * what a person presses.
+ *
+ * The keys are written here as macOS draws them, and `keyShown` says them in
+ * the names of the system the window runs on (W3B-44): Linux and Windows have
+ * no ⌘ key, and the app drew "⌘K" and "⌘⇧A moves here." on Ubuntu, where the
+ * key is Ctrl and a chord is written "Ctrl+Shift+A". The handlers take ⌘ or
+ * Ctrl on every system (`Shell.tsx`, `Access.tsx` `isRequestKey`,
+ * `Flows.tsx`). No other renderer file writes a glyph
+ * (`test/key-names.test.ts`).
  */
 import type { ScreenId } from "@svatah/yam-screens";
 
@@ -97,4 +105,58 @@ const ACCELERATOR: Readonly<Record<string, string>> = {
   "api.save": "⌘S",
 };
 
-export const acceleratorFor = (action: string): string | undefined => ACCELERATOR[action];
+/** The systems whose names for keys the window knows. */
+export type KeyPlatform = "darwin" | "linux" | "win32";
+
+/**
+ * The system a window runs on, from its user agent: what the renderer reads to
+ * learn it (`long-wait.ts` too). The preload bridge carries no platform, and
+ * none is added for this. Undefined when the agent names none of the three.
+ */
+export function platformOf(userAgent: string): KeyPlatform | undefined {
+  if (/Macintosh|Mac OS X|darwin/i.test(userAgent)) return "darwin";
+  if (/Windows|win32/i.test(userAgent)) return "win32";
+  if (/Linux|X11/i.test(userAgent)) return "linux";
+  return undefined;
+}
+
+/** This window's system. */
+export const platformHere = (): KeyPlatform | undefined => platformOf(typeof navigator === "undefined" ? "" : navigator.userAgent);
+
+/** Linux's and Windows' names for macOS's glyphs. */
+const NAMES: Readonly<Record<string, string>> = { "⌘": "Ctrl", "⌃": "Ctrl", "⌥": "Alt", "⇧": "Shift", "↵": "Enter", "⎋": "Esc" };
+/** The order Linux and Windows write modifiers in: `Ctrl+Alt+Shift+Esc`, as the stop chord is said (main/residency.ts). */
+const MODIFIERS = ["Ctrl", "Alt", "Shift"];
+
+/**
+ * A key, written as macOS draws it, in the names of the system the window runs
+ * on: unchanged on macOS (`⌘⇧A`), and elsewhere the keys' names joined by
+ * "+", Ctrl for ⌘ (`Ctrl+Shift+A`). A system the window cannot tell gets the
+ * names, since only a Mac's keyboard has ⌘.
+ */
+export function keyShown(key: string, platform: KeyPlatform | undefined = platformHere()): string {
+  if (platform === "darwin") return key;
+  const held = /^[⌘⌃⌥⇧]*/.exec(key)![0];
+  const last = key.slice(held.length);
+  const modifiers = [...new Set([...held].map((one) => NAMES[one]!))].sort((a, b) => MODIFIERS.indexOf(a) - MODIFIERS.indexOf(b));
+  return [...modifiers, NAMES[last] ?? last].join("+");
+}
+
+/** The keys the window names in its sentences, beside the buttons' accelerators. */
+const NAMED = {
+  /** Opens the command palette (LLD §13.7). */
+  palette: "⌘K",
+  /** Moves focus to a waiting request (design §16.2). */
+  request: "⌘⇧A",
+  /** Runs the screen's first available primary action (`Shell.tsx`). */
+  primary: "⌘↵",
+} as const;
+
+/** One of the keys the window names, in this system's names. */
+export const namedKey = (which: keyof typeof NAMED, platform: KeyPlatform | undefined = platformHere()): string => keyShown(NAMED[which], platform);
+
+/** What a button prints beside an action's label, in this system's names. */
+export const acceleratorFor = (action: string, platform: KeyPlatform | undefined = platformHere()): string | undefined => {
+  const key = ACCELERATOR[action];
+  return key === undefined ? undefined : keyShown(key, platform);
+};

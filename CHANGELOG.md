@@ -640,6 +640,21 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Yam's tray icon is seen on Linux and Windows.** It was macOS's menu-bar
+  dot, black, which only macOS tints to suit its bar: on Ubuntu's black top
+  bar it was black on black, and the tray's "Stop every agent" had nowhere a
+  person could see to click. On Linux and Windows the dot is now Yam's green
+  inside a white ring, which reaches 3:1 against a dark panel, a light one
+  and a grey one. The macOS icon is unchanged (W5-53).
+- **On Linux and Windows the app names the keys those keyboards have.** It
+  drew macOS's glyphs everywhere: "Search or run a command ⌘K", "⌘K
+  commands", "2 more in ⌘K", "⌘⇧A moves here." and Run's "⌘↵", though
+  there is no ⌘ key there and Ctrl is the key that does it. There it now
+  says Ctrl+K, Ctrl+Shift+A, Ctrl+Enter and Ctrl+S. macOS is unchanged
+  (W3B-44).
+- **The app's API saves its request on ⌘S (Ctrl+S).** Save request showed
+  the key beside its name, and the key did nothing. It now saves what is in
+  the form, as the button does, from a field too (W5-190).
 - **On Linux, a window that waits for the keyring names GNOME's first
   prompt too.** After an automatic login, with no keyring yet, GNOME asks
   the person to choose a password for a new keyring, not to unlock one, and

@@ -217,6 +217,25 @@ export function ApiScreen(props: ScreenProps<ApiState>): React.JSX.Element {
     setDraft({ ...request, ...change });
   };
 
+  /*
+   * ⌘S / Ctrl+S, the key Save request prints beside its name (W5-190; K7).
+   *
+   * Nothing bound it: the shell's own keys are ⌘K, ⌘↵ and ⌘⇧A, and they
+   * refuse to fire from a field, and Flows binds ⌘S for its editor alone. So
+   * the key did nothing on API. It saves what is in the form, as the button
+   * does, from anywhere on the screen, a field included.
+   */
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "s") return;
+      event.preventDefault();
+      if (request === undefined) return;
+      props.onAction("api.save", { request: request as unknown as Record<string, unknown> });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   return (
     <>
       <Toolbar

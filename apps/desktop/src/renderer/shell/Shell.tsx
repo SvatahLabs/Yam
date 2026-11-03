@@ -69,7 +69,7 @@ import {
   type SettingsState,
   type SessionState,
 } from "@svatah/yam-screens";
-import { acceleratorFor, keysFor as appKeysFor } from "./keys.js";
+import { acceleratorFor, keysFor as appKeysFor, namedKey } from "./keys.js";
 import { SessionInspector, SessionScreen } from "./Session.js";
 import { AccessChecking, AccessCheckingInspector, AccessChip, AccessInspector, AccessScreen, AccessUncheckedBar, RequestPanel, isRequestKey } from "./Access.js";
 import { ACCESS_CHECKING, refusal, useAccess } from "./access-state.js";
@@ -692,7 +692,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
          * greyed out, which is the dead end this task removes.
          */
         const primary = actionsForScreen(screen).find(
-          (one) => acceleratorFor(one.id) === "⌘↵" && one.availableWhen(state),
+          (one) => acceleratorFor(one.id) === namedKey("primary") && one.availableWhen(state),
         );
         if (primary !== undefined) void runAction(primary.id);
         return;
@@ -1071,7 +1071,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
           id="open-command-palette"
           label="Search or run a command"
           variant="ghost"
-          accelerator="⌘K"
+          accelerator={namedKey("palette")}
           onPress={() => setPaletteOpen(true)}
         />
         <AccessChip
@@ -1252,7 +1252,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         </span>
         <span className="sv-statusbar-keys">
           <span>
-            <Kbd>⌘K</Kbd> commands
+            <Kbd>{namedKey("palette")}</Kbd> commands
           </span>
           <span>
             <Kbd>?</Kbd> keys
