@@ -16,6 +16,7 @@
  * Everything else the cockpit asks still goes to the service.
  */
 import { accessBroker, helloBroker, openAccessEvents, type BrokerAddress } from "@svatah/yam-surface-control";
+import { STOPPED_BY } from "@svatah/yam-screens";
 import type { CommandIo } from "@svatah/yam-bindings-cli";
 import { connectToBroker } from "./commands/surface-control.js";
 import { followedBrokers, followedUnreadable, resumeEverywhere } from "./commands/access.js";
@@ -228,7 +229,7 @@ export async function withPersonAccess<S extends Subscribable>(
      */
     postAccessStop: async (body?: unknown) => {
       const agent = (body as { agent?: unknown } | undefined)?.agent;
-      const done = await triggerStop(typeof agent === "string" ? agent : undefined, "You (the cockpit)");
+      const done = await triggerStop(typeof agent === "string" ? agent : undefined, STOPPED_BY.cockpit);
       return { ok: done.failed.length === 0, stopped: typeof agent === "string" ? agent : "every agent", at: done.written };
     },
     postAccessResume: async (body?: unknown) => {

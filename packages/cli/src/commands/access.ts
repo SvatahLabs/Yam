@@ -38,6 +38,7 @@ import {
   said,
   stillHeldSentence,
   stoppedSentence,
+  STOPPED_BY,
   unpairedMark,
   visibleScope,
   whileStopped,
@@ -1116,12 +1117,12 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
         finish();
         return;
       }
-      // ^x stops every agent (design §7.1, §8), written to disk before anything else.
+      // ^x stops every agent (design §7.1, §8), written to disk before anything else, as this watch's (W5-200).
       if (key === "\u0018") {
-        void triggerStop(undefined, hello.principal.label)
+        void triggerStop(undefined, STOPPED_BY.watch)
           .then((done) => {
             // Said once, whether this or the copies' word of it comes first (W5-83).
-            for (const one of brokers) sayStopped(one.address.url, { global: true, by: hello.principal.label });
+            for (const one of brokers) sayStopped(one.address.url, { global: true, by: STOPPED_BY.watch });
             for (const one of done.failed) human.out(`  The stop could not be written into ${one.stateDir}: ${one.reason}`);
           })
           // The view outlives a stop that went wrong, and says so.

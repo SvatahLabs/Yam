@@ -274,8 +274,13 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
      * `written`: when a trigger that has already written this stop into the
      * broker's state did so (W2-48). A stop a person lifted after that is
      * left lifted, rather than written again by the notice of it.
+     *
+     * `from`: which of the app's ways the person stopped agents with (W5-200)
+     * — its stop keys, its tray or its small window — so that every view can
+     * say which. Only the person's is kept; anyone else's stop is the
+     * service's.
      */
-    inputSchema: z.object({ agent: z.string().optional(), written: z.string().optional() }),
+    inputSchema: z.object({ agent: z.string().optional(), written: z.string().optional(), from: z.enum(["keys", "tray", "small-window"]).optional() }),
     outputSchema: ok,
   },
   {

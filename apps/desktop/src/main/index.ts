@@ -297,10 +297,10 @@ function onNodeLoop(work: () => void): void {
 }
 
 /** Stop every agent: the chord's, the tray's and the small window's one action (PA-08). */
-async function stopAll(from: string): Promise<void> {
+async function stopAll(from: "chord" | "tray"): Promise<void> {
   const reached = door();
   if (reached === undefined) return;
-  const done = await stopEveryAgent(reached).catch(() => ({ ok: false, ms: 0 }));
+  const done = await stopEveryAgent(reached, from === "chord" ? "keys" : "tray").catch(() => ({ ok: false, ms: 0 }));
   debug("access.stop", { from, ok: done.ok, ms: Math.round(done.ms) });
   void refreshTray();
 }

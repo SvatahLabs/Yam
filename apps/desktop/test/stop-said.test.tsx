@@ -10,7 +10,7 @@
  * keys as Access shows them beside its chord.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { actionsForScreen, fakeService, screenById, STOPPED_BY, stopKeysBy, type AccessState, type FakeResponses } from "@svatah/yam-screens";
 import { AccessScreen } from "../src/renderer/shell/Access.js";
 import { platformHere } from "../src/renderer/shell/keys.js";
@@ -44,5 +44,17 @@ describe("the small window says it too, under its chip (W5-205)", () => {
     const view = await mountSmall(access({ stopped: true, stop: { global: true, agents: [], by: STOPPED_BY.tray } }));
     await settle();
     expect(flat(view.container.querySelector("#small-window-stopped")?.textContent)).toBe(`You stopped every agent from Yam's icon in the ${tray}. To let them act again, choose Resume.`);
+  });
+});
+
+describe("the small window's Stop says it is the small window's (W5-200)", () => {
+  it("asks the service to stop every agent from the small window", async () => {
+    const view = await mountSmall(access());
+    const stop = view.container.querySelector<HTMLButtonElement>("#access-chip-stop");
+    expect(stop, view.container.innerHTML).not.toBeNull();
+    fireEvent.click(stop!);
+    await settle(100);
+    const stops = view.fake.calls.filter((one) => one.method === "postAccessStop");
+    expect(stops.map((one) => one.args[0])).toEqual([{ from: "small-window" }]);
   });
 });

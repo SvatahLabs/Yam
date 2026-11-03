@@ -82,9 +82,10 @@ export async function callService(
  * into every broker's state on the account and signals their helpers before it
  * tells any broker, so a busy broker cannot delay it.
  */
-export async function stopEveryAgent(door: ServiceDoor, fetchImpl: Fetch = fetch): Promise<{ ok: boolean; ms: number }> {
+export async function stopEveryAgent(door: ServiceDoor, from: "keys" | "tray", fetchImpl: Fetch = fetch): Promise<{ ok: boolean; ms: number }> {
   const started = performance.now();
-  const answer = await callService(door, "POST", "/access/stop", {}, fetchImpl);
+  // Which of them it was (W5-200): the stop records it, so every view says "with the stop keys" or "from Yam's icon in the tray".
+  const answer = await callService(door, "POST", "/access/stop", { from }, fetchImpl);
   return { ok: answer.status === 200, ms: performance.now() - started };
 }
 

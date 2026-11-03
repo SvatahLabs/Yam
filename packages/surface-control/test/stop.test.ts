@@ -385,6 +385,25 @@ describe("what a stop does in the broker (design §8)", () => {
   });
 
   /*
+   * W5-200: the trigger that wrote a stop names what made it — the app's
+   * tray, its small window, the stop keys, `yam stop` — and the notice that
+   * follows is told by whoever the trigger is to the broker (the app, a
+   * terminal). The broker wrote its caller's label over the trigger's, so
+   * the app's chord, tray and small window were all "You (Yam)", and
+   * `yam stop` became "You (terminal)" once its notice landed.
+   */
+  it("keeps what made a stop the trigger wrote, when its notice comes (W5-200)", async () => {
+    const written = writeStop(state, { by: "You (Yam's tray)" }).at!;
+    expect((await accessBroker(person(), "POST", "/access/stop", { written })).status).toBe(200);
+    expect(readStop(state).by, "the notice wrote its caller over what made the stop").toBe("You (Yam's tray)");
+    expect((await resume()).status).toBe(200);
+    // A stop the broker is the first to hear of is its caller's, as before.
+    expect((await accessBroker(person(), "POST", "/access/stop", {})).status).toBe(200);
+    expect(readStop(state).by).toBe("You (terminal)");
+    expect((await resume()).status).toBe(200);
+  });
+
+  /*
    * W2U-29, from the wave 2U re-check of W2-48 (recheck-broker): the resume
    * W2-48 keeps was lifting a stop the broker had never done. The trigger
    * writes the stop; the person resumes at once, before the broker's watch of

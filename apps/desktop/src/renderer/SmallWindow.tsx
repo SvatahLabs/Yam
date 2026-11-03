@@ -9,7 +9,7 @@
  * preload — so it adds nothing to the bridge, and its requests carry the
  * launch's secret as the main window's do.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { actionById, pausedSentence, pausedUntil, screenById, stillHeldSentence, stoppedSentence, type AccessState } from "@svatah/yam-screens";
 import type { ServiceClient } from "./client.js";
 import { AccessChip, RequestPanel, isRequestKey } from "./shell/Access.js";
@@ -43,6 +43,16 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  /*
+   * A stop made here says it was made here (W5-200): the chord, the tray and
+   * this window's Stop all recorded "You (Yam)", so no view could say which.
+   * Every view then says "You stopped every agent in Yam's small window."
+   */
+  const here = useMemo(() => {
+    const client = Object.create(props.client) as ServiceClient;
+    client.postAccessStop = async (body?: unknown) => await props.client.postAccessStop({ ...(typeof body === "object" && body !== null ? body : {}), from: "small-window" });
+    return client;
+  }, [props.client]);
   const onAction = (id: string, args: Readonly<Record<string, unknown>> = {}): void => {
     const action = actionById(id);
     if (action === undefined) return;
@@ -52,7 +62,7 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
       setMessage(refused);
       return;
     }
-    void action.run(props.client, { ...args }).then((outcome) => {
+    void action.run(here, { ...args }).then((outcome) => {
       setMessage(outcome.message);
       void reload();
     });

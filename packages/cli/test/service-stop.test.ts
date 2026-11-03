@@ -27,6 +27,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONNECTION_HEADER, registerBroker, stopPath } from "@svatah/yam-surface-control";
+import { STOPPED_BY, stopKeysBy, stopKeysShown } from "@svatah/yam-screens";
 import { accessRoutes } from "../src/access-routes.js";
 
 /** Lets a reading that waits on a named pipe go, a while on (W2U-38). */
@@ -110,6 +111,29 @@ describe("the service's stop, at every broker (W2-09)", () => {
     await stopRoute().run({}, { person: false });
     expect(told).toHaveLength(2);
     expect(introduced.get(told[1]!), "the broker was told by a command line, not the service").toMatchObject({ kind: "unattributed", transport: "service" });
+  });
+
+  /*
+   * W5-200: the app's chord, its tray and its small window each say which
+   * they are, and the stop records it, so every view can say which stopped
+   * the agents. All three, and Access's Stop, recorded "You (Yam)". What a
+   * caller that is not the person says it is changes nothing.
+   */
+  it.each([
+    ["keys", stopKeysBy(stopKeysShown(process.platform))],
+    ["tray", STOPPED_BY.tray],
+    ["small-window", STOPPED_BY.smallWindow],
+    [undefined, STOPPED_BY.app],
+    ["anything else", STOPPED_BY.app],
+  ])("records which of the app's ways made the stop: %s (W5-200)", async (from, by) => {
+    const answer = await stopRoute().run(from === undefined ? {} : { from }, { person: true });
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+    expect((JSON.parse(readFileSync(stopPath(stateDir), "utf8")) as { by?: string }).by).toBe(by);
+  });
+
+  it("records the service, whatever a caller that is not the person says it is (W5-200)", async () => {
+    await stopRoute().run({ from: "tray" }, { person: false });
+    expect((JSON.parse(readFileSync(stopPath(stateDir), "utf8")) as { by?: string }).by).toBe(STOPPED_BY.service);
   });
 
   /*
