@@ -1876,7 +1876,8 @@ export function AccessInspector(
           <p className="sv-empty">Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.</p>
         ) : (
           <ul className="sv-access-recent" id="access-recent">
-            {state.recent.slice(-12).map((one, at) => (
+            {/* The newest first, as the cockpit lists it (W5-284): the status gives them oldest first. */}
+            {state.recent.slice(-12).reverse().map((one, at) => (
               <li key={`${one.at}-${at}`}>
                 <span className="sv-muted">
                   <When at={one.at} />
