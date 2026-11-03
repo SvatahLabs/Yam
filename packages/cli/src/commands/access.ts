@@ -699,13 +699,30 @@ interface Waiting {
   readonly agent?: string;
 }
 
-/** What the watch says under a request while an agent may type into a terminal (W3B-56), in the cockpit's words. */
-function typingWords(typists: readonly string[]): string {
+/**
+ * What the watch says under a request while an agent may type into a
+ * terminal (W3B-56), in the cockpit's words: the command that allows it
+ * elsewhere names the request, the one place the watch says its id (W5-294).
+ */
+function typingWords(typists: readonly string[], request: string): string {
   const who = typists.join(", ");
   return (
     `${who.charAt(0).toUpperCase()}${who.slice(1)} may type into a terminal, so this view's answers that allow are off: an agent that can type here could answer for you. ` +
-    "[n] and [^x] still work. To allow, run yam access approve in a terminal no agent may type into, or take back what lets it type."
+    `[n] and [^x] still work. To allow it, run yam access approve ${request} in a terminal no agent may type into, or take back what lets it type.`
   );
+}
+
+/**
+ * Where a person types a request's id (W5-294): the command that allows it
+ * from another terminal, said once, under the keys that answer it here. The
+ * request's sentence said "(risk high, id ar_1e62a0762a3fad2d4c48346c)", an
+ * id put to a person who answers with a key.
+ */
+export function approveLine(request: string, columns: number | undefined): string[] {
+  const lead = "    To allow it from another terminal:";
+  const command = `yam access approve ${request}`;
+  // The command whole on a line, to be copied as it is: never "yam access approve" on one and its id on the next.
+  return columns === undefined || lead.length + 1 + command.length <= columns ? [`${lead} ${command}`] : [lead, `      ${command}`];
 }
 
 /**
@@ -850,8 +867,9 @@ const WOULD = "    it would: ";
  * shows them (W5-154): broken between words.
  *
  * Who asks and what lead (W5-155), as the app and the cockpit say it: a raw
- * id led the line before, which a person cannot read; it is kept at the end
- * of the sentence, for a script's `yam access allow <id>`, and whole in
+ * id led the line before, which a person cannot read. It is not in the
+ * sentence at all (W5-294): a person answers with a key, and the id is said
+ * once, in the command under the keys (`approveLine`), and whole in
  * `--json`. Who asks is the agent's name as every view says it (W5-156):
  * its label's "(MCP) · ~", the folder it was started in, was printed
  * unexplained, and says where only when two agents share the name — "in your
@@ -881,10 +899,15 @@ export function watchLines(
   const { risks, would } = risksApart(batch);
   // Said as one, never broken across lines: its spaces do not break.
   const waiting = (options.waiting ?? 1) > 1 ? `   (1 of ${String(options.waiting)} waiting)`.replace(/(?<=\S) /g, "\u00a0") : "";
-  const lines = fitLine(`${name}${where}${mark} wants to: ${asks.join("; ")}  (risk ${request.risk}, id ${request.id})${waiting}`, columns, 4);
-  // Every line whole, its hidden characters marked (CA-K05); a long one hangs under its own first word.
+  // No id in it (W5-294): a person answers with a key, and the command that names it is under the keys.
+  const lines = fitLine(`${name}${where}${mark} wants to: ${asks.join("; ")}  (risk${columns === undefined ? " " : "\u00a0"}${request.risk})${waiting}`, columns, 4);
+  /*
+   * Every line whole, its hidden characters marked (CA-K05); a long one hangs
+   * under its own first word, and each line under the first starts where it
+   * does. No bullet (W5-294): one line read "it would: · click in G1Oracle".
+   */
   would.forEach((line, at) => {
-    const lead = `${at === 0 ? WOULD : " ".repeat(WOULD.length)}· `;
+    const lead = at === 0 ? WOULD : " ".repeat(WOULD.length);
     lines.push(...fitLine(`${lead}${visibleScope(line)}`, columns, lead.length));
   });
   for (const risk of risks) lines.push(...fitLine(`    ${visibleScope(risk)}`, columns));
@@ -1104,8 +1127,11 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
     // While an agent may type here, the keys that allow are not offered, and why is said (W3B-56).
     if (typing.length > 0) {
       for (const line of fitKeys("  [n] no  [N] no, for good  [^x] stop every agent  [q] leave", columns)) human.out(line);
-      for (const line of fitLine(`    ${typingWords(typing)}`, columns)) human.out(line);
-    } else for (const line of fitKeys(answerKeys(first.request, first.paired), columns)) human.out(line);
+      for (const line of fitLine(`    ${typingWords(typing, first.request.id)}`, columns)) human.out(line);
+    } else {
+      for (const line of fitKeys(answerKeys(first.request, first.paired), columns)) human.out(line);
+      for (const line of approveLine(first.request.id, columns)) human.out(line);
+    }
   };
   const answer = async (key: string): Promise<void> => {
     const first = shown === undefined ? undefined : waiting.get(shown);

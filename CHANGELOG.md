@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access watch` says a request's id only where a person types it
+  (W5-294).** At 80 columns the request read "… type and press keys in
+  G1Oracle (risk high, id ar_1e62a0762a3fad2d4c48346c)" and then "it would:
+  · click in G1Oracle": a raw id in the sentence, and a bullet before the
+  first thing it would do. The sentence now ends "(risk high)", kept on one
+  row, "it would: click in G1Oracle" has no bullet, and the id is said once,
+  under the keys, in the command that allows the request from another
+  terminal: "To allow it from another terminal: yam access approve ar_…",
+  the command whole on one row. While an agent may type, the sentence that
+  says to approve from elsewhere names the same command.
+
 - **The cockpit's empty Data says what a person can do there (W5-296).**
   It said "data.yaml is empty · add a value to it and press ^s to save",
   and Save cannot run on Data (W5-194): ^s only said why not. It now says
