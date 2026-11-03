@@ -138,10 +138,10 @@ describe("yam access watch says an agent tried the window where you answer Yam, 
     const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-copy-one", stateDir: join(root, "copy-one"), startedAt: new Date().toISOString() }, registry);
     try {
       const view = await watching();
-      const cursor = "cursor tried to use the window where you answer Yam's requests, and was refused.";
-      const cursorTwice = "cursor tried 2 times to use the window where you answer Yam's requests, and was refused each time.";
-      const aider = "aider tried to use the window where you answer Yam's requests, and was refused.";
-      const aiderThrice = "aider tried 3 times to use the window where you answer Yam's requests, and was refused each time.";
+      const cursor = "cursor tried to use the program where you answer Yam's requests, and was refused.";
+      const cursorTwice = "cursor tried 2 times to use the program where you answer Yam's requests, and was refused each time.";
+      const aider = "aider tried to use the program where you answer Yam's requests, and was refused.";
+      const aiderThrice = "aider tried 3 times to use the program where you answer Yam's requests, and was refused each time.";
       await view.seen(aiderThrice);
       await new Promise((done) => setTimeout(done, 2_500));
       const said = view.output();

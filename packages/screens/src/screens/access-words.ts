@@ -456,28 +456,24 @@ export function agentResumedSentence(name: string, by?: string, platform?: strin
 }
 
 /**
- * An agent refused the window where the person answers Yam (W5-203): the
+ * An agent refused the program where the person answers Yam (W5-203): the
  * terminal a cockpit or `yam access watch` runs in, refused before anyone is
  * asked (W5-86, W5-204). The person was told nothing. A stretch of tries is
  * said once, with how many there were; the application is the record's, not
  * the line's. Recent's line (after the agent's name), and the watch's sentence.
  */
-export function viewRefusedWords(count = 1, place: "program" | "window" = "program"): string {
+export function viewRefusedWords(count = 1): string {
   /*
    * The program, not the window (W5-481): no agent may use any window of the
    * program the person answers in, since nothing the platform keeps tells
    * which window that is (W5-491), and the agent is told so. "The window
    * where you answer" said one window where every one was refused.
    */
-  const where = `the ${place} where you answer Yam's requests`;
+  const where = "the program where you answer Yam's requests";
   return count > 1 ? `tried ${String(count)} times to use ${where}, and was refused each time` : `tried to use ${where}, and was refused`;
 }
-/**
- * The watch's sentence (`yam access watch`). It still says "the window": the
- * watch and its test are packages/cli's, which moves it to the program's words
- * with `place` left out (W5-481).
- */
-export const viewRefusedSentence = (name: string, count = 1): string => `${name} ${viewRefusedWords(count, "window")}.`;
+/** The watch's sentence (`yam access watch`), in Recent's words: the program, as the app and the cockpit say it (W5-481). */
+export const viewRefusedSentence = (name: string, count = 1): string => `${name} ${viewRefusedWords(count)}.`;
 
 /** How long a permission lasts, in words, when it is not until a time ("until it disconnects", "once", "always"). */
 export function lifetimeWords(kind: string): string {

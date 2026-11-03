@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access watch` says the program where you answer, as the app and the
+  cockpit do (W5-481).** An agent's try at the terminal you answer Yam's
+  requests in was "… tried to use the window where you answer Yam's
+  requests …" in the watch, and "the program …" in Recent: no agent may use
+  any window of that program. The watch now says "the program" too.
+
 - **`yam access watch` says a pause once, however many screen sessions it
   pauses (W5-483).** The broker says a pause for each screen session, so a
   person typing with two sessions open read "Paused: someone is using this
