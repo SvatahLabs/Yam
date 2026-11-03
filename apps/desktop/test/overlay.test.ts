@@ -139,6 +139,18 @@ describe("the mark on the screen (CA-D05)", () => {
     }
     expect(main).toContain("markBounds(markOn, process.platform, screen.getAllDisplays().map((one) => one.bounds), markAround)");
   });
+  /*
+   * macOS keeps a window under the menu bar unless the window says it may be
+   * larger than the screen, and Electron's frameless window says so only when
+   * asked. The mark, asked for the whole display at 0,0, 1280×800, was drawn
+   * at 0,30, 1280×800: the menu bar went unmarked and the bottom edge was off
+   * the display (p2b's L16-2, the macOS guest).
+   */
+  it("asks macOS to let the mark over the menu bar, so it covers the whole display (W5-171)", () => {
+    const options = main.slice(main.indexOf("overlay = new BrowserWindow({"), main.indexOf("overlay.setContentProtection(true)"));
+    expect(options).toContain("...placed,");
+    expect(options).toContain("enableLargerThanScreen: true,");
+  });
 
   /*
    * A pixel above and left of the display is another display's where one sits

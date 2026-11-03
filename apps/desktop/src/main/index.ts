@@ -442,6 +442,8 @@ function drawMark(agent: string, point: { x: number; y: number } | undefined, mo
   if (overlay === undefined || overlay.isDestroyed()) {
     overlay = new BrowserWindow({
       ...placed,
+      // macOS keeps a window under the menu bar otherwise: the mark covers the whole display, menu bar included (W5-171).
+      enableLargerThanScreen: true,
       title: OVERLAY_TITLE,
       transparent: true,
       frame: false,
