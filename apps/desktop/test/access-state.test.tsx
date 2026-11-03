@@ -421,7 +421,7 @@ describe("an agent's input on the screen, as it happens (CA-K05)", () => {
     const small = await mountSmall(access());
     await waitFor(() => expect(small.container.querySelector("#access-chip")?.getAttribute("aria-label")).toBe("Access: 1 agent connected"));
     small.fire(input());
-    await waitFor(() => expect(small.container.querySelector("#access-chip")?.getAttribute("aria-label"), "the chip did not follow the agent's input").toBe("Access: one (not paired) in gedit"));
+    await waitFor(() => expect(small.container.querySelector("#access-chip")?.getAttribute("aria-label"), "the chip did not follow the agent's input").toBe("Access: Unpaired one in gedit"));
     expect(small.container.querySelector("#access-chip-stop")).not.toBeNull();
   });
 
@@ -429,7 +429,7 @@ describe("an agent's input on the screen, as it happens (CA-K05)", () => {
     const shell = await mountShell(access());
     await waitFor(() => expect(shell.container.querySelector("#access-chip")?.getAttribute("aria-label")).toBe("Access: 1 agent connected"));
     shell.fire(input());
-    await waitFor(() => expect(shell.container.querySelector("#access-chip")?.getAttribute("aria-label"), "the chip did not follow the agent's input").toBe("Access: one (not paired) in gedit"));
+    await waitFor(() => expect(shell.container.querySelector("#access-chip")?.getAttribute("aria-label"), "the chip did not follow the agent's input").toBe("Access: Unpaired one in gedit"));
   });
 
   it("another copy's input leaves this copy's chip as this copy's read says, while the read after it is out and after", async () => {

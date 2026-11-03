@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The Access chip keeps the agent's name and what it is using in a narrow
+  window, and still marks an agent nobody paired (W5-569).** An unpaired
+  agent was "<name> (not paired) in <app>", and in a 380 px window the name
+  went first: "(not paired) in underapp". The mark is now the front of the
+  name, "Unpaired Claude Code in gedit", which a narrow chip and the
+  cockpit's status line keep whole as they shorten the name after it. A
+  paired agent is "Claude Code is using gedit", as before.
+
 - **The terminal calls the broker Yam's background service, and says what
   it does (W5-568).** A command that started it said "starting the surface
   broker; it holds your sessions between commands.", and its other lines

@@ -988,7 +988,7 @@ describe("the chip marks a holder nobody paired (W3A-21)", () => {
 
   it("says not paired beside the name of an agent nobody paired that is using something", async () => {
     const state = await load({ status: holding("Claude Code (MCP) borrowed"), agents: agentsWith(borrowed), os: FIXTURE.os });
-    expect(chipOf(state)).toMatchObject({ kind: "controlling", words: "Claude Code (not paired) in Terminal", agent: "Claude Code", target: "Terminal" });
+    expect(chipOf(state)).toMatchObject({ kind: "controlling", words: "Unpaired Claude Code in Terminal", agent: "Unpaired Claude Code", target: "Terminal" });
   });
 
   it("says nothing more of a paired agent that is using something", async () => {

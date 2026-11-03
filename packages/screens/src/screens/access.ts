@@ -698,6 +698,9 @@ const UNKNOWN_AGENT = "an agent Yam does not know";
 const UNLISTED_AGENT = "an agent Yam could not check";
 /** Beside the name an agent gives itself, while Yam could not check whether the person paired it (W3B-21): the watch's words. */
 const PAIRING_UNCHECKED = "(Yam could not check that you paired it)";
+
+/** An agent nobody paired, marked at the front of its name, which a narrow chip keeps (W3A-21, W5-569). */
+const unpairedName = (name: string): string => (/^an? /i.test(name) ? name.replace(/^an? /i, "An unpaired ") : `Unpaired ${name}`);
 /** Known programs, while the agents could not be read (W3B-21): the connected agents are not in it, and it says so. */
 const KNOWN_AGENTS_UNREAD = "Yam could not check which agents are connected just now, so only what you listed is here.";
 
@@ -1934,8 +1937,18 @@ export function chipOf(
     const agent = who?.name ?? agentName(state.input.by).name;
     const target = state.input.applications.length === 0 ? "your screen" : state.input.applications.join(", ");
     // An agent nobody could list is not one nobody paired (W3B-21): Yam could not check.
-    const words = who?.paired === true ? `${agent} is using ${target}` : `${agent} ${who === undefined && state.agentsNote !== undefined ? PAIRING_UNCHECKED : "(not paired)"} in ${target}`;
-    return { kind: "controlling", words, count: connected.length, agent, target, until: sent + INPUT_SHOWN_MS };
+    /*
+     * What the chip is about, whole at any width (W5-569): "<agent> is using
+     * <app>". "(not paired) in" cost a 380 px window the noun ("An unnamed...
+     * (not paired) in underapp") and explained nothing. An agent nobody paired
+     * is still marked (W3A-21), at the front of its name, which a narrow chip
+     * keeps as it shortens the name: "Unpaired Claude Code in gedit", "in"
+     * for "is using" so the line is no longer than it was (W2U-52).
+     */
+    const unchecked = who === undefined && state.agentsNote !== undefined;
+    const named = who?.paired === true || unchecked ? agent : unpairedName(agent);
+    const words = unchecked ? `${agent} ${PAIRING_UNCHECKED} in ${target}` : named === agent ? `${agent} is using ${target}` : `${named} in ${target}`;
+    return { kind: "controlling", words, count: connected.length, agent: named, target, until: sent + INPUT_SHOWN_MS };
   }
   const controlling = state.agents.find((one) => one.connected && one.holds.length > 0);
   if (controlling !== undefined) {
@@ -1945,12 +1958,17 @@ export function chipOf(
      * An agent nobody paired says so here too (W3A-21), as where it asks and
      * where its grants are listed: an unpaired client giving a paired agent's
      * name, holding Terminal, was "Claude Code is using Terminal" on every
-     * screen. `agent` stays the name alone, which a narrow line shortens first;
-     * "in" for "is using" keeps the line as long as it was, so the cockpit's
-     * title, stop key and size stay whole at 60 columns (W2U-52).
+     * screen. It was "<name> (not paired) in <app>", which in a 380 px window
+     * lost the name and explained nothing (W5-569). The mark is now the front
+     * of the name, "Unpaired Claude Code in Terminal": `agent` is the
+     * marked name, which a narrow line shortens first and from its end
+     * (W2U-52), so the mark and what it is using stay; "in" for "is using"
+     * keeps the line as long as it was, so the cockpit's title, stop key and
+     * size stay whole at 60 columns.
      */
-    const words = controlling.paired ? `${controlling.name} is using ${target}` : `${controlling.name} (not paired) in ${target}`;
-    return { kind: "controlling", words, count: connected.length, agent: controlling.name, target };
+    const named = controlling.paired ? controlling.name : unpairedName(controlling.name);
+    const words = controlling.paired ? `${named} is using ${target}` : `${named} in ${target}`;
+    return { kind: "controlling", words, count: connected.length, agent: named, target };
   }
   // With the agents not listed, who holds what is still the status's own to say (W3A-56).
   const held = state.agentsNote === undefined ? undefined : state.holds[0];
