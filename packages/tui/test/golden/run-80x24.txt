@@ -20,5 +20,5 @@
 │ 00.241 state      ok · 0 ms                                                ░ │
 │ yam ui --json streams these same lines to stdout for an agent                │
 └──────────────────────────────────────────────────────────────────────────────┘
- Panes 1 and 3 have no room at this width · press 1 or 3 to open one below
+ Two parts of the screen are hidden at this width · press 1 or 3 to show one
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

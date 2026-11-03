@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit says in words what is hidden at a narrow width (W5-427).**
+  The line under the panes said "Pane 3, Request from …, has no room at this
+  width · press 3 to open it below". It now says what is hidden and the one
+  key that shows it: "“Request from Claude Code” is hidden at this width ·
+  press 3 to show it". A pane with no title, or titles that do not fit, are
+  said as parts of the screen, and the line is never cut.
+
 - **A click's request says why it asks to type as well (W5-428).** A
   request for an agent's click or keys asks to use the application as a
   whole: seeing its windows, pointing and typing in it, less what is

@@ -640,27 +640,31 @@ describe("the line that says a pane has no room reads as English, whatever the p
     "Decision",
     "app.bookings-link",
   ];
-  it.each(TITLES)("pane 3, %s", (title) => {
-    expect(noRoomNotice([{ number: 3, title }], 200)).toBe(`Pane 3, ${title}, has no room at this width · press 3 to open it below`);
+  /*
+   * W5-427 (p1d+1): "Pane 3, Request from …, has no room at this width ·
+   * press 3 to open it below" was the cockpit's jargon. It says what is
+   * hidden, by the title it is drawn with in quotes (a pane called You is not
+   * a person), and the one key that shows it.
+   */
+  it.each(TITLES)("pane 3, %s (W5-427)", (title) => {
+    expect(noRoomNotice([{ number: 3, title }], 200)).toBe(`“${title}” is hidden at this width · press 3 to show it`);
   });
-  it("a pane with no title is named by its number", () => {
-    expect(noRoomNotice([{ number: 3, title: "" }], 80)).toBe("Pane 3 has no room at this width · press 3 to open it below");
+  it("a pane with no title is said as a part of the screen (W5-427)", () => {
+    expect(noRoomNotice([{ number: 3, title: "" }], 80)).toBe("One part of the screen is hidden at this width · press 3 to show it");
   });
-  it("two and three panes, each title set off", () => {
-    expect(noRoomNotice([{ number: 1, title: "Agents" }, { number: 3, title: "You" }], 200)).toBe(
-      "Pane 1, Agents, and pane 3, You, have no room at this width · press 1 or 3 to open one below",
-    );
-    expect(noRoomNotice([{ number: 1, title: "" }, { number: 3, title: "You" }], 200)).toBe(
-      "Pane 1 and pane 3, You, have no room at this width · press 1 or 3 to open one below",
-    );
-    expect(noRoomNotice([{ number: 1, title: "Agents" }, { number: 2, title: "" }, { number: 3, title: "You" }], 200)).toBe(
-      "Pane 1, Agents, pane 2, and pane 3, You, have no room at this width · press 1, 2 or 3 to open one below",
+  it("two and three panes, each by its title (W5-427)", () => {
+    expect(noRoomNotice([{ number: 1, title: "Agents" }, { number: 3, title: "You" }], 200)).toBe("“Agents” and “You” are hidden at this width · press 1 or 3 to show one");
+    expect(noRoomNotice([{ number: 1, title: "" }, { number: 3, title: "You" }], 200)).toBe("Two parts of the screen are hidden at this width · press 1 or 3 to show one");
+    expect(noRoomNotice([{ number: 1, title: "Agents" }, { number: 2, title: "Waiting" }, { number: 3, title: "You" }], 200)).toBe(
+      "“Agents”, “Waiting” and “You” are hidden at this width · press 1, 2 or 3 to show one",
     );
   });
-  it("the sentence at 80x24 keeps the pane's title where it fits", () => {
-    expect(noRoomNotice([{ number: 3, title: "You" }], 79)).toBe("Pane 3, You, has no room at this width · press 3 to open it below");
-    expect(noRoomNotice([{ number: 3, title: "Request from Claude Code" }], 79)).toBe("Pane 3, Request from Claude Code, has no room here · press 3 to open it below");
-    expect(noRoomNotice([{ number: 3, title: "Where this comes from" }], 79)).toBe("Pane 3, Where this comes from, has no room here · press 3 to open it below");
+  it("the sentence at 80x24 keeps the title where it fits, and is never cut (W5-427)", () => {
+    expect(noRoomNotice([{ number: 3, title: "You" }], 79)).toBe("“You” is hidden at this width · press 3 to show it");
+    expect(noRoomNotice([{ number: 3, title: "Request from p1d-cockpit-agent" }], 79)).toBe("“Request from p1d-cockpit-agent” is hidden at this width · press 3 to show it");
+    expect(noRoomNotice([{ number: 3, title: "Request from an agent with a long name" }], 79)).toBe("“Request from an agent with a long name” is hidden · press 3 to show it");
+    expect(noRoomNotice([{ number: 3, title: "Request from an agent with a much much longer name than that one" }], 60)).toBe("One part of the screen is hidden · press 3 to show it");
+    for (const room of [30, 40]) expect(noRoomNotice([{ number: 3, title: "Request from Claude Code" }], room).length).toBeLessThanOrEqual(room);
   });
 });
 
@@ -676,7 +680,7 @@ describe("the panes are sized to the terminal (T10.4, P9-F4)", () => {
     // The one that is not, and the reason, in words.
     expect(frame).not.toContain("CANDIDATES TRIED");
     // By the number and title it is drawn with, not the cockpit's id for it (W3A-87).
-    expect(frame).toContain("Pane 3, Step 5 · Click the pay button, has no room at this width · press 3 to open it below");
+    expect(frame).toContain("“Step 5 · Click the pay button” is hidden at this width · press 3 to show it");
     expect(frame).not.toContain("inspector");
     // And the size, so the capture is self-describing.
     expect(frame).toContain("100×30");

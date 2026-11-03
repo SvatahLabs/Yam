@@ -20,5 +20,5 @@
 │                                                                              │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
- Pane 3, Selected, has no room at this width · press 3 to open it below
+ “Selected” is hidden at this width · press 3 to show it
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

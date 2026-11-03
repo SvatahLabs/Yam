@@ -20,5 +20,5 @@
 │                                                                              │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
- Pane 3, Where it may write, has no room here · press 3 to open it below
+ “Where it may write” is hidden at this width · press 3 to show it
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit
