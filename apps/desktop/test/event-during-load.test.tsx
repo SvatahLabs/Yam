@@ -49,7 +49,8 @@ describe("an event heard while a screen loads (W5-530)", () => {
     const shell = await mountShell(access());
     fireEvent.click(shell.container.querySelector("#rail-flows")!);
     await waitFor(() => expect(title(shell)).toBe("Flows"));
-    expect(shell.container.textContent).not.toContain("recording · 0");
+    // The chip says what records (c59): "Recording on 127.0.0.1:4173 · No step yet", where it said "recording · 0".
+    expect(shell.container.querySelector("#session-recording")).toBeNull();
 
     const project = hold(shell, "getProject");
     fireEvent.click(shell.container.querySelector("#rail-session")!);
@@ -59,7 +60,7 @@ describe("an event heard while a screen loads (W5-530)", () => {
 
     await waitFor(() => expect(title(shell)).not.toBe("Flows"));
     await settle();
-    expect(shell.container.textContent).toContain("recording · 0");
+    expect(shell.container.querySelector("#session-recording")?.textContent ?? "").toContain("· No step yet");
   });
 
   it("Run: a step that ends while Run loads is in its table", async () => {

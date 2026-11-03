@@ -36,7 +36,8 @@ describe("an open recording, in the app (W5-563)", () => {
     const shell = await mountShell(access());
     captureOpen(shell);
     await toSession(shell);
-    expect(shell.container.textContent).toContain("recording · 0");
+    // The chip says what records (c59), where it said "recording · 0".
+    expect(shell.container.querySelector("#session-recording")?.textContent ?? "").toBe("Recording on 127.0.0.1:4173 · No step yet");
     const stop = await waitFor(() => {
       const found = shell.container.querySelector<HTMLButtonElement>("#action-surface-record-stop");
       expect(found, "Stop recording is offered").not.toBeNull();

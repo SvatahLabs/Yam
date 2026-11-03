@@ -42,7 +42,8 @@ describe("an answer ends when the service tells of a change to it (W5-470, W5-40
     shell.fire({ kind: "record.finished", sessionId: "rec-1", report: { flows: [] } });
     shell.fire({ kind: "capture.started", sessionId: "cap-1" });
     shell.fire({ kind: "capture.step", sessionId: "cap-1", sentence: "Click the Search box" });
-    await waitFor(() => expect(shell.container.querySelector("#session-recording")).not.toBeNull());
+    // Record's own panel shows the capture (W5-607); the mode row's chip is not drawn over it.
+    await waitFor(() => expect(shell.container.querySelector("#record-sentences")).not.toBeNull());
     expect(bar(shell.container)).not.toContain("Binding the targets");
     expect(shell.container.querySelector("#session-mode-explain")?.textContent).toBe(SESSION_MODE_WORDS.record.explain);
   });

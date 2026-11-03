@@ -390,8 +390,8 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
   );
 }
 
-/** A capture's steps, counted as the status line counts them (W5-607). */
-function stepsSaid(count: number): string {
+/** A capture's steps, counted as the status line counts them (W5-607), here and on Session's chip. */
+export function stepsSaid(count: number): string {
   return count === 0 ? "No step yet" : count === 1 ? "1 step" : `${String(count)} steps`;
 }
 

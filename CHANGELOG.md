@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Session's recording chip says what records (W5-620).** It read
+  "recording · 1", with no page and no unit, beside a status line that said
+  "Yam is recording what you do on 127.0.0.1:4173. 1 step so far." It now
+  reads "Recording on 127.0.0.1:4173 · 1 step", and is not drawn on Record,
+  whose own panel says it.
+
 - **Heal review's run row leaves out what it does not know (W5-606).** A run
   begun with `yam run --story` names no flow in its summary, and Heal reads no
   results, so its row read "— · 12 h ago". It now reads "12 h ago"; a run
