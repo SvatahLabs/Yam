@@ -263,7 +263,8 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
             ) : null}
 
             {state.capturing || state.sentences.length > 0 || (noProject && decision === undefined) ? null : decision === undefined ? (
-              state.sessionId === undefined ? (
+              // Once a session has ended, the ways in again, not "The session is running" (W5-336).
+              state.sessionId === undefined || state.ended === true ? (
                 /*
                  * The way in, here (owner's UAT, 2026-10-18). This said "Press
                  * Record on Flows" and drew nothing to press: the two ways to

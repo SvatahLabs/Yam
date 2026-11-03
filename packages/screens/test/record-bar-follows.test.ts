@@ -77,3 +77,58 @@ describe("Bind targets says what started in words (W5-333)", () => {
     expect(outcome.message).toBe("The service named no recording session, so nothing is being bound.");
   });
 });
+
+/*
+ * After Bind targets, a capture begun at a terminal (W5-336). Bind targets
+ * opens Record on its own session (rec-1); once that session had ended, the
+ * fold still dropped every event naming another session, so `yam record` at a
+ * terminal drew nothing: the bar, the mode row and the list stayed on rec-1.
+ * A session that has ended gives way to the next one; one still running does
+ * not, so Record follows one session at a time.
+ */
+describe("Record follows a terminal capture after Bind targets has ended (W5-336)", () => {
+  async function binding(): Promise<SessionState> {
+    return (await screenById("session").load(fakeService(FIXTURES), { mode: "record", sessionId: "rec-1", file: "flows/checkout.flow" })) as SessionState;
+  }
+  async function bound(): Promise<SessionState> {
+    const stepped = applySessionEvent(await binding(), { kind: "record.step", sessionId: "rec-1", step: { text: "Click Checkout", status: "passed" } });
+    return applySessionEvent(stepped, { kind: "record.finished", sessionId: "rec-1", report: { flows: [] } });
+  }
+
+  it("says Bind targets has finished once its session ends, not that it is still binding", async () => {
+    const state = await binding();
+    expect(state.subtitle).toBe("Binding targets");
+    const finished = await bound();
+    expect(finished.record.ended).toBe(true);
+    expect(finished.subtitle).toBe("Binding finished");
+    expect(finished.status).not.toContain("binds each step");
+  });
+
+  it("follows the capture: its bar, its mode row and its list", async () => {
+    const started = applySessionEvent(await bound(), { kind: "capture.started", sessionId: "cap-1" });
+    expect(started.record.sessionId).toBe("cap-1");
+    expect(started.record.capturing).toBe(true);
+    expect(started.record.ended).toBe(false);
+    expect(started.subtitle).toBe("Recording what you do");
+    expect(started.status).toBe("Yam writes down what you do, as steps you can run again.");
+    // Bind targets' steps were rec-1's, not this capture's.
+    expect(started.record.steps).toEqual([]);
+    const stepped = applySessionEvent(started, { kind: "capture.step", sessionId: "cap-1", sentence: "Click the Search box" });
+    expect(stepped.record.sentences).toEqual(["Click the Search box"]);
+    const finished = applySessionEvent(stepped, { kind: "capture.finished", sessionId: "cap-1", captured: { file: "flows/boots.flow", story: "Find boots", steps: ["Click the Search box"], bound: [], unbound: [] } });
+    expect(finished.subtitle).toBe("Recording finished · flow written");
+    expect(finished.record.captured?.file).toBe("flows/boots.flow");
+  });
+
+  it("drops a late event of the session that ended", async () => {
+    const started = applySessionEvent(await bound(), { kind: "capture.started", sessionId: "cap-1" });
+    const late = applySessionEvent(started, { kind: "record.step", sessionId: "rec-1", step: { text: "Click Pay", status: "passed" } });
+    expect(late).toBe(started);
+  });
+
+  it("keeps a running Bind targets session: one session at a time", async () => {
+    const running = await binding();
+    const other = applySessionEvent(running, { kind: "capture.started", sessionId: "cap-1" });
+    expect(other).toBe(running);
+  });
+});

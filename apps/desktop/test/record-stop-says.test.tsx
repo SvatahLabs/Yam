@@ -96,3 +96,34 @@ describe("Record names the recording and the way back as a person knows them (W5
     expect(status(shell.container)).not.toContain("?");
   });
 });
+
+/*
+ * After Bind targets, a capture begun at a terminal (W5-336): once Bind
+ * targets' session had finished, Record stayed on it, said "Binding targets"
+ * and "The session is running", and drew none of `yam record`'s capture.
+ */
+describe("Record follows a terminal capture after Bind targets has ended (W5-336)", () => {
+  const subtitle = (root: HTMLElement): string => root.querySelector(".sv-toolbar-sub")?.textContent?.trim() ?? "";
+  it("says Bind targets finished, then follows the capture: its bar, its mode row, its list and its stop", async () => {
+    const shell = await recordShowing();
+    await waitFor(() => expect(subtitle(shell.container)).toBe("Binding targets"));
+    shell.fire({ kind: "record.finished", sessionId: "rec-1", report: { flows: [] } });
+    await waitFor(() => expect(subtitle(shell.container)).toBe("Binding finished"));
+    expect(shell.container.textContent ?? "").not.toContain("The session is running");
+    expect(shell.container.querySelector("#record-start"), "the ways in, once it is over").not.toBeNull();
+    expect(stopButton(shell.container)?.disabled ?? true, "nothing left to stop").toBe(true);
+
+    shell.fire({ kind: "capture.started", sessionId: "cap-1" });
+    await waitFor(() => expect(shell.container.querySelector("#session-recording")?.textContent).toContain("recording · 0"));
+    expect(subtitle(shell.container)).toBe("Recording what you do");
+    shell.fire({ kind: "capture.step", sessionId: "cap-1", sentence: "Click the Search box" });
+    await waitFor(() => expect(shell.container.querySelector("#record-sentences")?.textContent).toContain("Click the Search box"));
+    expect(shell.container.querySelector("#session-recording")?.textContent).toContain("recording · 1");
+
+    fireEvent.click(stopButton(shell.container)!);
+    await waitFor(() => expect(shell.fake.calls.some((one) => one.method === "postCaptureByIdStop")).toBe(true));
+    const stops = shell.fake.calls.filter((one) => one.method === "postCaptureByIdStop" || one.method === "postRecordByIdStop");
+    expect(stops.map((one) => [one.method, one.args[0]])).toEqual([["postCaptureByIdStop", "cap-1"]]);
+  });
+});
+

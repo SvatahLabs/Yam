@@ -120,3 +120,27 @@ describe("the cockpit's Record says a capture begun at a terminal is recording (
     expect(one.frame()).toContain("Recording finished · flow written");
   });
 });
+
+/*
+ * After Bind targets, a capture begun at a terminal (W5-336): once Bind
+ * targets' session had finished, the cockpit's Record stayed on it, still
+ * "waiting for the first grounding", and drew none of `yam record`'s capture.
+ */
+describe("the cockpit's Record follows a terminal capture after Bind targets has ended (W5-336)", () => {
+  it("says Bind targets finished, then follows the capture, and `s` stops the capture", async () => {
+    const one = await cockpit({ mode: "record", sessionId: "rec-1" });
+    expect(one.frame()).toContain("Binding targets");
+    one.service.emit({ kind: "record.finished", sessionId: "rec-1", report: { flows: [] } } as never);
+    await settle(120);
+    expect(one.frame()).toContain("Binding finished");
+    expect(one.frame()).not.toContain("waiting for the first grounding");
+    one.service.emit({ kind: "capture.started", sessionId: "cap-1" } as never);
+    one.service.emit({ kind: "capture.step", sessionId: "cap-1", sentence: "Click the Search box" } as never);
+    await settle(120);
+    expect(one.frame()).toContain("Recording what you do");
+    expect(one.frame()).toContain("Click the Search box");
+    await one.press("s");
+    await settle(120);
+    expect(stops(one.service)).toEqual([["postCaptureByIdStop", "cap-1"]]);
+  });
+});

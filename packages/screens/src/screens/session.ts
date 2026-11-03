@@ -192,6 +192,8 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
     if (record.capturing) return "Recording what you do";
     if (record.captured !== undefined) return "Recording finished · flow written";
     if (record.failure !== undefined) return "Recording stopped";
+    // Its end said (W5-336): "Binding targets" stood after Bind targets' session finished.
+    if (record.ended === true) return "Binding finished";
     return "Binding targets";
   }
   const where =
@@ -207,6 +209,8 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
           ? `${where} · flow written`
           : record.failure !== undefined
             ? `${where} · recording stopped`
+            : running && record.ended === true
+              ? `${where} · binding finished`
             : running
               ? `${where} · recording`
               : record.projectOpen
@@ -241,7 +245,8 @@ function statusFor(mode: SessionMode, surface: SurfaceView, record: RecordView, 
   if (!record.projectOpen && !record.capturing) return NEEDS_PROJECT[mode];
   const recording = mode === "record" && record.sessionId !== undefined;
   // A capture that has ended is not Bind targets' session (W5-331): it wrote its flow, or stopped.
-  if (recording && !record.capturing && record.captured === undefined && record.failure === undefined) return BIND_SENTENCE;
+  // Nor once Bind targets' session has finished (W5-336).
+  if (recording && !record.capturing && record.captured === undefined && record.failure === undefined && record.ended !== true) return BIND_SENTENCE;
   return surface.session === undefined && surface.sessions.length === 0 && !recording
     ? "Nothing is connected yet. Choose what to connect, in Do."
     : SESSION_MODE_WORDS[mode].explain;

@@ -575,6 +575,14 @@ export interface RecordView {
   /** A session that ended badly: the alert the artboard shows (Draft 2.7). */
   readonly failure?: { message: string; advice: string };
   /**
+   * Whether this session has ended: finished, stopped or failed (W5-336).
+   *
+   * An ended session gives way to the next one Record hears of, so `yam
+   * record` begun at a terminal after Bind targets is drawn; a running one
+   * does not, so Record follows one session at a time.
+   */
+  readonly ended?: boolean;
+  /**
    * Whether a project is open, for a recording to be written into (W2U-91).
    *
    * The service's own answer, `configured`: a folder with no config file is
@@ -719,6 +727,9 @@ export async function loadRecord(
     };
 }
 
+/** The events a session sends while it runs: the ones that can be the next session's first (W5-336). */
+const SESSION_GOING: ReadonlySet<string> = new Set(["capture.started", "capture.step", "record.decision", "record.step"]);
+
 /**
  * Fold one event into the Record screen's state (LLD §13.5's stream).
  *
@@ -727,10 +738,32 @@ export async function loadRecord(
  * a screen that could disagree with the other renderer about what the model
  * chose.
  */
-export function applyRecordEvent<T extends RecordView>(state: T, event: ServiceEventLike): T {
+export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceEventLike): T {
+  let state = given;
   if (event["sessionId"] !== undefined && event["sessionId"] !== state.sessionId) {
     // A session id we do not have yet is this session starting.
-    if (state.sessionId !== undefined) return state;
+    if (state.sessionId !== undefined) {
+      /*
+       * Or the next session, once this one has ended (W5-336). After Bind
+       * targets finished, a capture begun at a terminal named another session
+       * and every one of its events was dropped: Record stayed on Bind
+       * targets' session. A running session keeps Record, and an end that
+       * names another session is that session's, not a start.
+       */
+      if (state.ended !== true || !SESSION_GOING.has(event.kind)) return state;
+      state = {
+        ...state,
+        sessionId: String(event["sessionId"]),
+        capturing: false,
+        sentences: [],
+        steps: [],
+        decisions: [],
+        decision: undefined,
+        captured: undefined,
+        failure: undefined,
+        ended: false,
+      };
+    }
   }
 
   if (event.kind === "record.decision") {
@@ -809,6 +842,7 @@ export function applyRecordEvent<T extends RecordView>(state: T, event: ServiceE
       sentences: [],
       captured: undefined,
       failure: undefined,
+      ended: false,
       ...(typeof event["sessionId"] === "string" ? { sessionId: event["sessionId"] } : {}),
     };
   }
@@ -824,6 +858,7 @@ export function applyRecordEvent<T extends RecordView>(state: T, event: ServiceE
     return {
       ...state,
       capturing: false,
+      ended: true,
       sentences: Array.isArray(steps) ? steps.map((one) => String(one)) : state.sentences,
       captured: {
         file: String(captured["file"] ?? ""),
@@ -839,6 +874,7 @@ export function applyRecordEvent<T extends RecordView>(state: T, event: ServiceE
     return {
       ...state,
       capturing: false,
+      ended: true,
       failure: {
         message: String(event["message"] ?? "The recording stopped."),
         advice:
@@ -866,6 +902,7 @@ export function applyRecordEvent<T extends RecordView>(state: T, event: ServiceE
     return {
       ...state,
       decision: undefined,
+      ended: true,
       failure: {
         message: String(event["message"] ?? "The recording session stopped."),
         /*
@@ -883,7 +920,7 @@ export function applyRecordEvent<T extends RecordView>(state: T, event: ServiceE
   }
 
   if (event.kind === "record.stopped" || event.kind === "record.finished") {
-    return { ...state, decision: undefined };
+    return { ...state, decision: undefined, ended: true };
   }
 
   return state;
