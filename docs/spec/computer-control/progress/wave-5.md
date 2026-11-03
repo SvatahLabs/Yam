@@ -152,6 +152,75 @@ After both fixes:
 
 Typecheck of the five packages, ESLint on the changed files and `docs:check` are clean. Design §16.2 and the CHANGELOG (Fixed) say so. The live cases are p3's (c18/live-cases.md). R/g1/in/build-yam.sh, R/g1/in/yam-test-smoke.sh and R/p1/rig/mark*.mjs still name "Yam Test-linux-arm64/Yam Test".
 
+**c19, 2026-11-02, on the Mac (no Docker, no VM, no Electron window; load 5.2).** The coordinator did c19 itself, in `computer-control-wave-5-c19`, cut at `b441597c`.
+
+W5-166 (`6b51dc39`): the gate at `b441597c` failed one test, `access-os.test.ts`'s comparison of the broker's rows with the doctor's. Secure Event Input was held while the broker read, and let go before the doctor's second read, so W5-32's rule compared a state that had changed. The test fixture's `steadyComparison` now takes the doctor's read, the broker's and the doctor's again, up to three times, and compares the first set that agrees. A disagreement every read shows still fails. Its three cases in steady-rows.test.ts failed first ("steadyComparison is not a function"). Afterwards access-os.test.ts and steady-rows.test.ts: 10 passed. The cli typecheck and ESLint are clean. No product code changed.
+
+**c20, 2026-11-02, on the Mac (unit and component tests only: no Electron window, no VM, no Docker; load 2.5 to 16, from other sessions).** c20 worked in `computer-control-wave-5-c20`, cut at `f59dfe6e`.
+
+W5-53 (`fe7a0d48`): the tray's icon now comes from main/tray-icon.ts, which needs no Electron. On macOS it is the template image as before. Elsewhere it is the same dot, drawn at 16 px in Yam's leaf green `#406e4a` inside a 2 px white ring. The green alone reaches 3:1 on a black panel (3.1:1 on `#131313`) and a light one (5.3:1 on `#f2f2f2`), and the ring reaches it on panels darker than mid-grey, such as Windows' dark taskbar and KDE's. So the dot reads on whatever shade the person chose. It is a dot rather than the mark because the mark does not hold at 16 px with a ring, and the brand kit allows the mark no outline. It is also the shape macOS shows. The test decodes the PNG with node:zlib and needs pixels at 3:1 or more all round the centre on `#131313`, `#f2f2f2` and `#808080`. At the old code the linux and win32 cases failed in all 72 directions on `#131313`. A frame of the icon on five panels, magnified 8×, is in R/c20/evidence.
+
+W3B-44 (`83a5c956`): one helper in keys.ts, `keyShown`, says a key written in macOS's notation in the window's system's names. `namedKey` (the palette's, the request's and the primary's keys) and `acceleratorFor` go through it. The system is read from the user agent, which the renderer already did for the keyring's words. That parse, `platformOf`, now lives in keys.ts and long-wait.ts uses it, so there is still only one way to learn the system, and the bridge is unchanged. Shell, Access, parts and Surfaces (its two ⌘↵ accelerators only) call the helper. A scan in key-names.test.ts keeps every other renderer file free of glyphs in code. The stop chord already came from the main process in each system's words (W5-152). Every handler already took ⌘ or Ctrl, so the label was the only defect.
+
+Three other tests now account for the system:
+- toolbar-shed-words pins macOS's names;
+- shell.spec.ts's count expects Ctrl+K off macOS, as CI's Linux Electron leg will show;
+- sentences.test.ts counts "Ctrl+", "Alt+" and "Shift+" as keys.
+
+The whole apps/desktop vitest ran a second time with every headless Chromium reporting Linux's user agent, through a temporary setup file that was not committed (R/c20/rig). That run passed, and its frames show "Ctrl+K", "Ctrl+Shift+A moves here." and "Ctrl+K commands" fitting at 1100×732. At that width the status bar's keys wrap under its sentence; at 1280 they fit (W5-191).
+
+While checking the handlers, c20 found W5-190 (`2aaab1b0`): API's Save request showed ⌘S, and nothing bound the key. It now saves the form, as Flows' ⌘S saves its editor. Two more findings stay open: W5-191 ("? keys" opens nothing) and W5-192 (⌘B and ⇧R are declared and bound by nothing).
+
+After all three commits:
+- apps/desktop: 68 files, 565 passed and 1 skipped;
+- the Linux-agent run, at W3B-44: 563 passed and 1 skipped;
+- repo-checks: 1422 passed.
+
+apps/desktop's typecheck, ESLint on the changed files and `docs:check` are clean. The CHANGELOG (Fixed) has an entry for each. Neither design §16.2 nor a reference names the tray icon, and §16.2 already names both request keys, so no doc changed.
+
+**c21, 2026-11-02, on the Mac (unit and component tests only; Chromium only through vitest's headless browser; no Electron window, no VM, no Docker; load 5.8 to 20.6, from other sessions).** c21 worked in `computer-control-wave-5-c21`, cut at `3de9bf5f`.
+
+W5-191 (`9292d305`): "?" and the status bar's "? keys" now open a keys sheet. It is a dialog named "Keys" that lists the keys of the screen in front, in the screen's mode, and the window's own five: ⌘K, ?, ⌘⇧A, the stop chord and Esc. Off macOS they read Ctrl+K, Ctrl+Shift+A and Ctrl+Alt+Shift+Esc, and nothing beneath the sheet runs while it is open. Esc, Close or "?" close it, and focus goes back where it was. From 820 px wide up, the status bar keeps "Yam is running", the palette's key and "? keys" on one line. Session's sentence wraps whole beside them instead of being cut, as EX-03 and EX-05 require; the brief had asked for an ellipsis.
+
+c21 wrote keys-reach.test.tsx after the cockpit's version. It presses every key the map lists into the real window, on its screen, and requires the action to run. It found six dead keys:
+- W5-192 (`06f85085`): ⌘B and ⇧R, which the design never names, are removed from the map.
+- W5-193 (`558e0fb5`): S now stops a recording in Record. ↵ on Runs and on Agents, and ⌘S on Data, are removed from the map.
+
+Two findings stay open:
+- W5-194 (medium, UX): Data's "Save data" always answers "Nothing to save."
+- W5-195 (low, UX): the palette's scrim leaves the top bar bright.
+
+Results at the head:
+- apps/desktop: 71 files, 604 passed and 1 skipped;
+- packages/ui: 5 files, 85 passed;
+- typecheck (desktop and ui), ESLint on the changed files and `docs:check` (the ui reference regenerated) are clean.
+
+Each commit has a Fixed entry in the CHANGELOG. The Chromium check of the status bar failed on linux and win32 at the old CSS and passed on darwin.
+
+**c22, 2026-11-02, on the Mac (unit, PTY and render tests only: no Electron window, no VM, no display).** c22 worked in `computer-control-wave-5-c22`, cut at `15a9cffd`. W5-83 (`880f455c`): the watch says a stop once, with what stopped it and how to resume, in words that now live in screens' access-words.ts (`stoppedSentence`, `resumedSentence`, `stopperName`) and that the cockpit uses too; and once when agents may act again. W5-84 (`8320f630`): during a stop the cockpit shows the stop, not a person's pause, in panel 2's first lines ("Every agent is stopped by the stop keys (Ctrl+Alt+Shift+Escape). To let them act again, press R."); Recent's asking row says how the request ended; the paused panel opens at its first line. Screens' `pausedUntil` changed, so the app's Access and SmallWindow also hide the pause during a stop (neither file was edited; desktop's 79 tests in those areas pass). W5-85 (`bfacdd4f`): the watch prints a request once and again only with "Changed since it was shown: …"; "Nothing is waiting for you." once; no pause words during a stop. W5-86 (`4c5c6628`): input into the terminal hosting a cockpit or watch is refused before the person is asked, with a sentence the agent reads and do-not-retry; telling the person that an agent tried is left open (W5-203), as is the window path (W5-204). `7538d856` regenerates the screens reference. Tests: cli access and watch 22 files / 96, tui 576, screens 378, surface-control 74 files / 845; typecheck and ESLint on the changed files clean; `pnpm docs:check` current (79 pages). No CHANGELOG entries were written.
+
+**c23, 2026-11-02, on the Mac (unit and component tests only; Chromium only through vitest's headless browser; no Electron window, no VM, no Docker; load 5.4 to 7.9, from other sessions).** c23 worked in `computer-control-wave-5-c23`, cut at `c857b350`. Data no longer offers a Save that saves nothing (W5-194). Nothing in either renderer edits a value, so `data.save` is unavailable wherever Data has loaded. The toolbar therefore draws no Save (AX-05), and there is no tooltip to carry the reason. Instead the reason, "Nothing here is edited yet: values change in data.yaml itself.", appears in three places: the palette's greyed row (its second line and aria-description), the inspector under the chosen key, and the cockpit's ^s. The brief's suggested wording ("values change in the flows that use them") was not true, so c23 did not use it. The inspector's claim that the variable's name is edited there is gone. The palette's scrim now covers the pinned top bar at 200 % zoom and at 800×600 (W5-195), and the question dialogs and keys sheet stay above it. Session's empty sentence is shorter, not cut, and is one line at 1100×732 on darwin, linux and win32 (W5-210). Every other status sentence measured one line on linux at 1100. Three findings came up along the way and are fixed. W5-211: the repository's layout check, failing since c21's merge, now allows the keys sheet. W5-212: the palette fits a 200 % window, its names are readable, and its commands break between words. Two findings stay open (W5-213 and W5-214, above). UX defects seen in frames and not fixed:
+- Data's alert box is cramped against the "Run data" caption.
+- Data's inspector breaks "${YAM_SAMPLE_" over "PASSWORD}".
+- data.yaml is in mono in two places of the secret card but plain inside the reason.
+- Session's "Connect an agent" disclosure sits flush against the column divider.
+- Session's tagline sits above its title.
+- Session's discovery list scrolls under the status bar with no cue that it scrolls.
+- The palette's reason text is darker than the greyed label it qualifies.
+
+Results at the head (4355051e):
+- apps/desktop: 73 files, 615 passed and 1 skipped; tools/repo-checks: 60 files, 1422 passed (both in evidence/final-suites.log);
+- packages/screens: 382 passed;
+- packages/ui: 85 passed;
+- packages/tui: 573 passed;
+- typecheck, ESLint on the changed files and `docs:check` are clean.
+
+Each commit has a Fixed entry in the CHANGELOG. The rig (R/c23/rig/c23-frames.test.ts) is not committed. Live cases for the Prove phase:
+- Session's sentence on one line with real Linux and Windows fonts at 1100×732;
+- the palette at 200 % zoom on a real window, top bar dimmed and unclickable;
+- Data in the cockpit, where ^s gives the reason;
+- a screen reader reading the "Save data" row's reason on Data.
+
 ## DESKTOP — the Linux desktop guest, and design §8's real X11 desktop
 
 **Status.** Not started. The guest is g1's (Ubuntu 24.04 LTS desktop arm64 under Lume; bases `yam-w5l-installed` and `yam-w5l-ready`, the owner's sitting giving `yam-w5l-portal`); the runs are p3's, in its Xorg session after the sitting.
@@ -605,32 +674,6 @@ Each layout was run with no window manager and under openbox. Every step's VM lo
   - Session's default choice, "A page", says "not here" with no reason;
   - "⌘K" shows on Linux (W3B-44, still open).
 
-**c19, 2026-11-02, on the Mac (no Docker, no VM, no Electron window; load 5.2).** The coordinator did c19 itself, in `computer-control-wave-5-c19`, cut at `b441597c`.
-
-W5-166 (`6b51dc39`): the gate at `b441597c` failed one test, `access-os.test.ts`'s comparison of the broker's rows with the doctor's. Secure Event Input was held while the broker read, and let go before the doctor's second read, so W5-32's rule compared a state that had changed. The test fixture's `steadyComparison` now takes the doctor's read, the broker's and the doctor's again, up to three times, and compares the first set that agrees. A disagreement every read shows still fails. Its three cases in steady-rows.test.ts failed first ("steadyComparison is not a function"). Afterwards access-os.test.ts and steady-rows.test.ts: 10 passed. The cli typecheck and ESLint are clean. No product code changed.
-
-**c20, 2026-11-02, on the Mac (unit and component tests only: no Electron window, no VM, no Docker; load 2.5 to 16, from other sessions).** c20 worked in `computer-control-wave-5-c20`, cut at `f59dfe6e`.
-
-W5-53 (`fe7a0d48`): the tray's icon now comes from main/tray-icon.ts, which needs no Electron. On macOS it is the template image as before. Elsewhere it is the same dot, drawn at 16 px in Yam's leaf green `#406e4a` inside a 2 px white ring. The green alone reaches 3:1 on a black panel (3.1:1 on `#131313`) and a light one (5.3:1 on `#f2f2f2`), and the ring reaches it on panels darker than mid-grey, such as Windows' dark taskbar and KDE's. So the dot reads on whatever shade the person chose. It is a dot rather than the mark because the mark does not hold at 16 px with a ring, and the brand kit allows the mark no outline. It is also the shape macOS shows. The test decodes the PNG with node:zlib and needs pixels at 3:1 or more all round the centre on `#131313`, `#f2f2f2` and `#808080`. At the old code the linux and win32 cases failed in all 72 directions on `#131313`. A frame of the icon on five panels, magnified 8×, is in R/c20/evidence.
-
-W3B-44 (`83a5c956`): one helper in keys.ts, `keyShown`, says a key written in macOS's notation in the window's system's names. `namedKey` (the palette's, the request's and the primary's keys) and `acceleratorFor` go through it. The system is read from the user agent, which the renderer already did for the keyring's words. That parse, `platformOf`, now lives in keys.ts and long-wait.ts uses it, so there is still only one way to learn the system, and the bridge is unchanged. Shell, Access, parts and Surfaces (its two ⌘↵ accelerators only) call the helper. A scan in key-names.test.ts keeps every other renderer file free of glyphs in code. The stop chord already came from the main process in each system's words (W5-152). Every handler already took ⌘ or Ctrl, so the label was the only defect.
-
-Three other tests now account for the system:
-- toolbar-shed-words pins macOS's names;
-- shell.spec.ts's count expects Ctrl+K off macOS, as CI's Linux Electron leg will show;
-- sentences.test.ts counts "Ctrl+", "Alt+" and "Shift+" as keys.
-
-The whole apps/desktop vitest ran a second time with every headless Chromium reporting Linux's user agent, through a temporary setup file that was not committed (R/c20/rig). That run passed, and its frames show "Ctrl+K", "Ctrl+Shift+A moves here." and "Ctrl+K commands" fitting at 1100×732. At that width the status bar's keys wrap under its sentence; at 1280 they fit (W5-191).
-
-While checking the handlers, c20 found W5-190 (`2aaab1b0`): API's Save request showed ⌘S, and nothing bound the key. It now saves the form, as Flows' ⌘S saves its editor. Two more findings stay open: W5-191 ("? keys" opens nothing) and W5-192 (⌘B and ⇧R are declared and bound by nothing).
-
-After all three commits:
-- apps/desktop: 68 files, 565 passed and 1 skipped;
-- the Linux-agent run, at W3B-44: 563 passed and 1 skipped;
-- repo-checks: 1422 passed.
-
-apps/desktop's typecheck, ESLint on the changed files and `docs:check` are clean. The CHANGELOG (Fixed) has an entry for each. Neither design §16.2 nor a reference names the tray icon, and §16.2 already names both request keys, so no doc changed.
-
 ## p3 — the real X11 desktop: GNOME on Xorg under mutter (partial)
 
 **p3, 2026-11-02 21:13 to 22:00, under Lume 0.6.1, in a run copy of yam-w5l-ready2 (yam-w5l-p3a, 8 GiB, headless). WT went from `f59dfe6e` to `233a97a9`. The guest's load was 0.02 to 2.3 and the Mac's 3 to 9.** A person's hand is Lume's own VNC server: Xorg reads it as hardware, from "Apple Inc. Virtual USB Digitizer" (id 7) and "Apple Inc. Virtual USB Keyboard" (id 6). Records are in R/p3/out and the screenshots in R/p3/shots.
@@ -655,49 +698,6 @@ apps/desktop's typecheck, ESLint on the changed files and `docs:check` are clean
 - **W5-10 (d) with a person's terminal** (R/p3/out/w510d). An agent asked to press keys in the GNOME Terminal that shows `yam access watch`. Once the person allowed it, both its "o" and its Return were refused with "That window belongs to an application no agent may use." Nothing reached the terminal, so an agent cannot answer for the person there (W5-86).
 - Not run (budget): W3A-90's measurement (3,500 windows); W4-61's layout; W4-114 and W5-111 with gedit; W4-43's paste; W3B-63's X11 half; the cockpit's r and the watch's t, o and n; `clipboard.read`; the app's Access screen; c9 111-4; c16 L16-1; L18-2..4 and L18-8's `monitors`; and the screen cases of c10, c12, c13 and c14.
 
-**c21, 2026-11-02, on the Mac (unit and component tests only; Chromium only through vitest's headless browser; no Electron window, no VM, no Docker; load 5.8 to 20.6, from other sessions).** c21 worked in `computer-control-wave-5-c21`, cut at `3de9bf5f`.
-
-W5-191 (`9292d305`): "?" and the status bar's "? keys" now open a keys sheet. It is a dialog named "Keys" that lists the keys of the screen in front, in the screen's mode, and the window's own five: ⌘K, ?, ⌘⇧A, the stop chord and Esc. Off macOS they read Ctrl+K, Ctrl+Shift+A and Ctrl+Alt+Shift+Esc, and nothing beneath the sheet runs while it is open. Esc, Close or "?" close it, and focus goes back where it was. From 820 px wide up, the status bar keeps "Yam is running", the palette's key and "? keys" on one line. Session's sentence wraps whole beside them instead of being cut, as EX-03 and EX-05 require; the brief had asked for an ellipsis.
-
-c21 wrote keys-reach.test.tsx after the cockpit's version. It presses every key the map lists into the real window, on its screen, and requires the action to run. It found six dead keys:
-- W5-192 (`06f85085`): ⌘B and ⇧R, which the design never names, are removed from the map.
-- W5-193 (`558e0fb5`): S now stops a recording in Record. ↵ on Runs and on Agents, and ⌘S on Data, are removed from the map.
-
-Two findings stay open:
-- W5-194 (medium, UX): Data's "Save data" always answers "Nothing to save."
-- W5-195 (low, UX): the palette's scrim leaves the top bar bright.
-
-Results at the head:
-- apps/desktop: 71 files, 604 passed and 1 skipped;
-- packages/ui: 5 files, 85 passed;
-- typecheck (desktop and ui), ESLint on the changed files and `docs:check` (the ui reference regenerated) are clean.
-
-Each commit has a Fixed entry in the CHANGELOG. The Chromium check of the status bar failed on linux and win32 at the old CSS and passed on darwin.
-
-**c22, 2026-11-02, on the Mac (unit, PTY and render tests only: no Electron window, no VM, no display).** c22 worked in `computer-control-wave-5-c22`, cut at `15a9cffd`. W5-83 (`880f455c`): the watch says a stop once, with what stopped it and how to resume, in words that now live in screens' access-words.ts (`stoppedSentence`, `resumedSentence`, `stopperName`) and that the cockpit uses too; and once when agents may act again. W5-84 (`8320f630`): during a stop the cockpit shows the stop, not a person's pause, in panel 2's first lines ("Every agent is stopped by the stop keys (Ctrl+Alt+Shift+Escape). To let them act again, press R."); Recent's asking row says how the request ended; the paused panel opens at its first line. Screens' `pausedUntil` changed, so the app's Access and SmallWindow also hide the pause during a stop (neither file was edited; desktop's 79 tests in those areas pass). W5-85 (`bfacdd4f`): the watch prints a request once and again only with "Changed since it was shown: …"; "Nothing is waiting for you." once; no pause words during a stop. W5-86 (`4c5c6628`): input into the terminal hosting a cockpit or watch is refused before the person is asked, with a sentence the agent reads and do-not-retry; telling the person that an agent tried is left open (W5-203), as is the window path (W5-204). `7538d856` regenerates the screens reference. Tests: cli access and watch 22 files / 96, tui 576, screens 378, surface-control 74 files / 845; typecheck and ESLint on the changed files clean; `pnpm docs:check` current (79 pages). No CHANGELOG entries were written.
-
-**c23, 2026-11-02, on the Mac (unit and component tests only; Chromium only through vitest's headless browser; no Electron window, no VM, no Docker; load 5.4 to 7.9, from other sessions).** c23 worked in `computer-control-wave-5-c23`, cut at `c857b350`. Data no longer offers a Save that saves nothing (W5-194). Nothing in either renderer edits a value, so `data.save` is unavailable wherever Data has loaded. The toolbar therefore draws no Save (AX-05), and there is no tooltip to carry the reason. Instead the reason, "Nothing here is edited yet: values change in data.yaml itself.", appears in three places: the palette's greyed row (its second line and aria-description), the inspector under the chosen key, and the cockpit's ^s. The brief's suggested wording ("values change in the flows that use them") was not true, so c23 did not use it. The inspector's claim that the variable's name is edited there is gone. The palette's scrim now covers the pinned top bar at 200 % zoom and at 800×600 (W5-195), and the question dialogs and keys sheet stay above it. Session's empty sentence is shorter, not cut, and is one line at 1100×732 on darwin, linux and win32 (W5-210). Every other status sentence measured one line on linux at 1100. Three findings came up along the way and are fixed. W5-211: the repository's layout check, failing since c21's merge, now allows the keys sheet. W5-212: the palette fits a 200 % window, its names are readable, and its commands break between words. Two findings stay open (W5-213 and W5-214, above). UX defects seen in frames and not fixed:
-- Data's alert box is cramped against the "Run data" caption.
-- Data's inspector breaks "${YAM_SAMPLE_" over "PASSWORD}".
-- data.yaml is in mono in two places of the secret card but plain inside the reason.
-- Session's "Connect an agent" disclosure sits flush against the column divider.
-- Session's tagline sits above its title.
-- Session's discovery list scrolls under the status bar with no cue that it scrolls.
-- The palette's reason text is darker than the greyed label it qualifies.
-
-Results at the head (4355051e):
-- apps/desktop: 73 files, 615 passed and 1 skipped; tools/repo-checks: 60 files, 1422 passed (both in evidence/final-suites.log);
-- packages/screens: 382 passed;
-- packages/ui: 85 passed;
-- packages/tui: 573 passed;
-- typecheck, ESLint on the changed files and `docs:check` are clean.
-
-Each commit has a Fixed entry in the CHANGELOG. The rig (R/c23/rig/c23-frames.test.ts) is not committed. Live cases for the Prove phase:
-- Session's sentence on one line with real Linux and Windows fonts at 1100×732;
-- the palette at 200 % zoom on a real window, top bar dimmed and unclickable;
-- Data in the cockpit, where ^s gives the reason;
-- a screen reader reading the "Save data" row's reason on Data.
-
 ## p3 (continuation 1) — the GNOME desktop by hand: W3A-90 measured, the person's keys (partial)
 
 Guest yam-w5l-p3b (a clone of yam-w5l-ready2): GNOME 46 on Xorg under mutter, 2560×1600, build 15a9cffd (`out-test/yam-test-linux-arm64`). Records in the wave's local reports, `p3/c1/` (guest/, shots/, bridge-*.log); rigs in `p3/rig/` (w390.mjs, w390b.mjs, desk.mjs, app.mjs, c1lib.mjs, roles.py). p3 stepped back from W5-83 and W5-85 when c22 took them; its attempt is `p3/w583-w585-p3-attempt.diff`, not committed.
@@ -706,9 +706,9 @@ Guest yam-w5l-p3b (a clone of yam-w5l-ready2): GNOME 46 on Xorg under mutter, 25
 
 **W5-10 (a/b/c) and 111-4** (gedit with pointer and keyboard; GNOME Terminal pointer only; an MCP agent, points scaled to its 1356×847 screenshot): (b) click and scroll in the terminal succeeded, nothing typed. (a) gedit's selection dragged onto the terminal: the selection succeeded; the drop was refused PERMISSION_REQUIRED input.keyboard ("type and press keys in a window you may not use"); nothing typed, no key or button left down. (c) down on gedit, move, up over the terminal in three calls: the up was refused the same way; nothing typed, nothing left down. 111-4 (a selection dragged within one terminal onto its prompt): refused the same way, at the drag and at the up. A drop onto a pointer-only window is asked for as typing, and nothing is left held.
 
-**W3B-63, the X11 half:** three clicks by point through `surface input` (gedit's text, the terminal, gedit's Save button) each succeeded and named the application (gedit, gnome-terminal-). AT-SPI's getAccessibleAtPoint named the element there (gedit's frame … page tab list; the Terminal frame; push button "Save"). The element the click reached is only in `input.dispatched`, which a rig cannot read (W5-88), so the two were not compared.
+**W3B-63, the X11 half:** three clicks by point through `surface input` (gedit's text, the terminal, gedit's Save button) each succeeded and named the application (gedit, gnome-terminal-). AT-SPI's getAccessibleAtPoint named the element there (gedit's frame … page tab list; the Terminal frame; push button "Save"). The element the click reached is only in `input.dispatched`, which a rig cannot read (W5-231), so the two were not compared.
 
-**The person's keys, by Lume's VNC, in GNOME Terminal:** the watch showed the request plainly (c1-desk-3-o-before.png). But o, then t, pressed after a click in that terminal answered nothing, and no line said why (W5-87). The n case and W4-43's pastes were refused by the agent's cap of 3 waiting requests, while `access status --json` listed none (W5-89). The cockpit's r had no grant to take away, because none was made. None of these four were tested.
+**The person's keys, by Lume's VNC, in GNOME Terminal:** the watch showed the request plainly (c1-desk-3-o-before.png). But o, then t, pressed after a click in that terminal answered nothing, and no line said why (W5-230). The n case and W4-43's pastes were refused by the agent's cap of 3 waiting requests, while `access status --json` listed none (W5-232). The cockpit's r had no grant to take away, because none was made. None of these four were tested.
 
 **Not run in this continuation:** W4-144, the app's Access screen, W4-61's small window, and the mark's height (app.mjs is written but was not run); c9 111-4 through the app; c16 L16-1, and L18-2..4 and L18-8 on two outputs (a Lume guest has one display); the c10, c12, c13 and c14 screens; W5-82.
 
@@ -789,9 +789,12 @@ Guest yam-w5l-p3b (a clone of yam-w5l-ready2): GNOME 46 on Xorg under mutter, 25
 | W5-84 | low (UX) | the cockpit's Access; screens access.ts (`pausedUntil`, Recent), tui rows.ts, widgets.tsx | After the stop, panel 2 still said "Paused: someone is using this computer… wait until 3 seconds"; Recent kept "asked … waiting" beside "had its request withdrawn by the stop"; while paused, panel 2 opened mid-sentence | p3 (GNOME Xorg) | fixed 8320f630: during a stop no pause is shown (screens' `pausedUntil`, so the app's Access and small window follow without an edit); panel 2 opens "Every agent is stopped by the stop keys (Ctrl+Alt+Shift+Escape). To let them act again, press R."; an asking row says how it ended (allowed, refused, not answered, withdrawn by the stop, no longer waiting), read back and live; the list scrolls to a notice's first line |
 | W5-85 | low (UX) | `yam access watch` | The watch printed "Nothing is waiting for you." six times in a row and reprinted the same request block after every event; during a stop it kept saying "Paused…" and "Agents may use the screen again" | p3 (GNOME Xorg watch.out) | fixed bfacdd4f: a request is printed once, and again only after "Changed since it was shown: agents were stopped." (or what it asks / may act again / an agent may type here); "Nothing is waiting for you." once, when the last one goes; no pause words during a stop |
 | W5-86 | low (UX) | W5-10 (d); access-point.ts admitDisplay, display-access.ts | Yam asked the person to let an agent type into the terminal running the watch; the guard then refused it whatever they answered | p3 (w510d) | fixed in part 4c5c6628: the view host's application is excluded "view", hard, so the batch is refused before any request with do-not-retry and "That would reach the window where a person answers Yam's requests, which no agent may use." (not naming the terminal, W3B-34). Open: the person is not told an agent tried (W5-203); window.manage still asks (W5-204) |
-| W5-87 | medium (unconfirmed) | `yam access watch`, its keys (GNOME on Xorg, build 15a9cffd) | The person clicked in the watch's GNOME Terminal and pressed o, and later t, through Lume's VNC. The request stayed on screen ("1 of 3 waiting"), nothing was allowed, and no line said why: no "Allowed", no "Once is only…". Instead, each click and key printed "Paused: someone is using this computer…" and the request again. The cause is not isolated: either VNC's key never reached that terminal, or the watch dropped the key. Next, on HEAD after W5-85: send the key with xdotool into the watch's window, and type into a plain GNOME Terminal by VNC, to tell the two apart. Shots: p3/c1/shots/c1-desk-3-{o,t,n}-{before,after}.png. | p3 c1 (desk, VNC keys) | open |
-| W5-88 | low | PA-11, `yam access watch --json` | `--json` is described as "a script's view", but no script can read it. With stdout going to a file, the watch refuses: "its input and output are not a terminal". In a pty that a script opens, it refuses: "the broker does not take it for you". So the element a click reached (`input.dispatched` outcomes) can be read only on screen, and a rig cannot check W3B-63. To decide: either a read-only JSON view for scripts (no keys), or the doc says the view is for a person's terminal only. | p3 c1 (desk, W3B-63) | open |
-| W5-89 | medium | requests.ts:377, the cap per agent; `yam access status --json` | A second MCP client, started from the same folder and labelled second-agent, was refused: "This agent already has 3 requests waiting for the person". At the same moment, `access status --json` listed `requests: []` and the watch showed "1 of 3 waiting". Two pending records (ar_ac650a35…, ar_b64c4743…, each expiring 10 minutes after it was made) were still in state/access/requests. So what the person is shown and what the cap counts disagree. Next: check whether status hides requests whose call has ended, and whether the cap should count those. | p3 c1 (desk, VNC keys) | open |
+| W5-87 | low | W3A-90, `capture.ts` (the screenshot's stable read), GNOME 46 on Xorg under mutter, 2560x1600 | With 3,500 desktop windows every whole-screen screenshot is refused TIMEOUT "The windows on the screen kept changing… (4 tries)" at about 1.9 s, still 60 s after mutter managed them; at 2,000 windows 3 s after mapping, the same. The X server's tree really changes: 78 of 3,539 lines moved in stacking order within 1 s, mutter restacked at 9 to 12 lines a second for 140 s, and the list settled at 160 s. Up to 2,500 settled windows every frame came back: p50/p95 203/263 ms at 0, 301/439 at 1,000, 401/516 at 2,500 (R/p3/c1/rec/w390*) | p3+1 (thread A, the W3A-90 measure) | open: the refusal is true. Why mutter keeps restacking is not found; capture.ts could log which field of the table differs |
+| W5-88 | medium | W4-114, the mark (`drawMark`), GNOME 46 on Xorg under mutter | The mark's overlay window maps at 2494x1568 at -1,-1, because mutter shrinks a window larger than the work area on its first map. The right 66 px (the dock) and the bottom 32 px of a 2560x1600 display get no mark. `drawMark` sets bounds only when they change, so nothing re-applies them; later moves get the full 1601 | p3+1 (thread A; R/p3/out, the mark's layouts) | open: re-apply the mark's bounds after its first map on Linux, test first; the guest c-part with W5-82 |
+| W5-89 | medium (UX) | Session's kinds (`Surfaces.tsx` kindWhyNot), TV-08 | Session's default kind, "A page", showed "not here" with no reason, and its greyed button's tooltip said only "Not ready on this computer". The reason was only in the closed "Not ready on this computer (N)" list, worded for an adapter (g1, g1b and p1 saw it) | p3+1 (thread A) | fixed `6b6f4646`: the kind's line, its tooltip and the line under the kinds say what it needs, such as "Needs the browser Yam drives, which is not installed." |
+| W5-230 | medium (unconfirmed) | `yam access watch`, its keys (GNOME on Xorg, build 15a9cffd) | The person clicked in the watch's GNOME Terminal and pressed o, and later t, through Lume's VNC. The request stayed on screen ("1 of 3 waiting"), nothing was allowed, and no line said why: no "Allowed", no "Once is only…". Instead, each click and key printed "Paused: someone is using this computer…" and the request again. The cause is not isolated: either VNC's key never reached that terminal, or the watch dropped the key. Next, on HEAD after W5-85: send the key with xdotool into the watch's window, and type into a plain GNOME Terminal by VNC, to tell the two apart. Shots: p3/c1/shots/c1-desk-3-{o,t,n}-{before,after}.png. | p3 c1 (desk, VNC keys) | open |
+| W5-231 | low | PA-11, `yam access watch --json` | `--json` is described as "a script's view", but no script can read it. With stdout going to a file, the watch refuses: "its input and output are not a terminal". In a pty that a script opens, it refuses: "the broker does not take it for you". So the element a click reached (`input.dispatched` outcomes) can be read only on screen, and a rig cannot check W3B-63. To decide: either a read-only JSON view for scripts (no keys), or the doc says the view is for a person's terminal only. | p3 c1 (desk, W3B-63) | open |
+| W5-232 | medium | requests.ts:377, the cap per agent; `yam access status --json` | A second MCP client, started from the same folder and labelled second-agent, was refused: "This agent already has 3 requests waiting for the person". At the same moment, `access status --json` listed `requests: []` and the watch showed "1 of 3 waiting". Two pending records (ar_ac650a35…, ar_b64c4743…, each expiring 10 minutes after it was made) were still in state/access/requests. So what the person is shown and what the cap counts disagree. Next: check whether status hides requests whose call has ended, and whether the cap should count those. | p3 c1 (desk, VNC keys) | open |
 | W5-193 | low | shell/keys.ts, Shell.tsx's letter handler | Four more keys in the map were dead. (1) S on Session belongs to Refresh in Do and to Stop recording in Record, and the handler ran the first S whatever the mode, so S never stopped a recording. (2, 3) ↵ "Open the run" on Runs and on Agents: Enter on a row chooses it and opens nothing. (4) ⌘S "Save data.yaml" on Data: there is nothing to edit and no handler | c21 (keys-reach.test.tsx, written for W5-191) | fixed 558e0fb5: keys.ts `bindingFor` picks, among a screen's actions on one letter, the first that is in the mode and can run. Failing that, it takes one that can run, then the mode's own, which then says why it cannot run. Shell's handler uses it, and `keyInMode` is shared with the sheet. ↵ is removed from Runs and Agents, and ⌘S from Data, since the design gives none of them a key and the palette still reaches each action. Tests: the known-dead list is gone, and two cases give `bindingFor` Session in Record and in Do |
 | W5-194 | medium (UX) | Secondary.tsx `DataScreen` (toolbar primary `data.save`) and `DataInspector`; registry.ts `data.save`; the Data artboard; TV-08, AX-05 | Data's primary button, "Save data", was enabled whenever Data had loaded and always answered "Nothing to save.": the action needs `values`, and nothing in either renderer edits any (there is no draft code path). The inspector said "What is edited here is the *name* of the variable", but nothing is edited | c21 (code read); data-save.test.ts and data-save-why.test.tsx failed at c857b350 (R/c23/evidence/w5-194-red.log) | fixed 1d251b7a: `data.save` is unavailable wherever Data has loaded, with the reason "Nothing here is edited yet: values change in data.yaml itself." The bar draws no Save (AX-05), the palette greys the row with that reason as its second line and aria-description, the inspector says it under the chosen key, and the cockpit's ^s answers it. `run` is unchanged, so an SDK caller that hands in values still saves. Frames: frames/w5-194-after-data-*.png |
 | W5-195 | low (UX) | packages/ui ui.css `.sv-palette-overlay` (no z-index); shell.css's sticky top bar (z-index 3) and request dock (2) | Where the top bar is pinned (below 820 wide or 600 high, and so at 200 % zoom), the palette's scrim went under it: the bar, ⌘K and the access chip stayed bright and clickable above the dimmed window. At 1100 wide and at 900×680 it was already covered | c21 (code read); palette-cover.test.ts failed at 1280×800 at 200 % and at 800×600 (w5-195-red.log); frames/before-palette-1280x800-at-200.png | fixed f788b6fa: overlay z-index 20, palette 21, under the question dialogs (`.sv-picker`, 30) and the keys sheet (40/41). palette-cover.test.ts hit-tests the top bar, the rail and the status bar under the scrim on darwin and linux at every size, and holds the z-order. Frames: frames/w5-195-after-palette-*.png |
