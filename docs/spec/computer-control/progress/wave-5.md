@@ -862,6 +862,34 @@ Guest yam-w5l-p3b (a clone of yam-w5l-ready2): GNOME 46 on Xorg under mutter, 25
   - w5164-palette-access.png (run 5): on Access the palette leads with Session's surface rows in CLI syntax. The Access commands that "4 more in ⌘K" promises sit far below.
   - tui-flows-h.png (run 5): Lint shows raw codes ("W_SECRET_UNSET"), cuts its sentences ("Compiling does not need…"), and the hint line starts with a stray "—".
 
+## p1c — X11 in Docker at 6b439a17, d93725cb and 197a0ca3 (partial)
+
+**p1c, 2026-11-03, in colima's `yam` profile (8 CPUs, 8 GiB, `--activate=false`), WT at `6b439a17`, then `d93725cb` and `197a0ca3`.** Each leg ran in its own container, with `--init`, from a clean clone. The Mac's load was 5 to 28 throughout; each step's VM load is beside it. Evidence: R/p1c/.
+
+- **The X11 suite at `6b439a17` (yam-w5p1-x11).** Install, browsers and build returned 0.
+  - The CI steps passed. With no window manager: 239 passed, 8 skipped, and the seventeen over MCP 11 of 11 (report 60 pass, 0 fail, 2 skip). Under openbox: 238 and 9, and 11 of 11 (61, 0, 1).
+  - **The scenarios passed 45 of 45**, and display-evidence.mjs said "linux (X11): validated". Click-through took 639 ms with no window manager and 722 ms under openbox. VM load 0.5 to 0.9; the Mac's 7 to 19.
+  - run-suite.sh with no window manager passed (239, 8, 11 of 11). **Under openbox it failed typing.test.ts: "oracle 25693 did not answer"**, after a BadMatch on X_SetInputFocus (VM load 0.7 to 0.9; the Mac's 15 to 19). That is W5-180.
+- **The Linux leg at `6b439a17`, in yam-w5p1-x11**, as CI runs it since W5-63 (`xvfb-run --auto-servernum pnpm test:workspace`).
+  - Install, browsers, build and typecheck returned 0; the tests returned 1.
+  - 8,235 passed, 1 failed and 273 skipped, and Playwright 288 (adapter-playwright 228, playwright-test 38, plain-playwright 9, host-playwright 13). The load peaked at 35.4, with 1.5 GiB free; the Mac's was 16 to 23.
+  - The failure was mcp's stop.test.ts PA-08: "yam access watch never showed 'Stopped every agent'". mcp alone, from a clean clone, failed it again at VM load 2.6, so it is not load. It is W5-330, which the coordinator fixed in `a12dd078` while this ran, so the full image's leg at `6b439a17` was stopped.
+- **W5-180 (low, fixed `197a0ca3`): the X11 oracle client lost a race with openbox.** The oracle counted a window as shown when its MapNotify came or after 3 s, and set no X error handler.
+  - With the oracle instrumented in the container at `d93725cb`: typing.test.ts alone passed 15 of 15 under openbox (VM load 1.1 to 1.7). The whole openbox suite failed it in 1 of 2 runs, and the oracle said "wait_mapped gave up on 0x200001 after 3.004 s, map_state 0", then "focus asked for 0x200001, map_state 0", then BadMatch. Other maps took 0.6 to 0.9 s.
+  - A focus now waits until its window is viewable, and a request the X server refuses during a command is that command's answer. oracle-focus.test.ts failed 2 of 2 before the fix, with no window manager and under openbox, and passed 2 of 2 after.
+  - The whole suite with the fix: 240 passed, 9 skipped and 11 of 11 under openbox; 241, 8 and 11 of 11 with none (VM load 0.6 to 0.7). On the Mac, adapter-display passed 795 and skipped 249.
+- **W4-51 without libxtst6, at `d93725cb`: W5-64 holds.** libXtst.so.6 was moved out of the image, so ctypes cannot load it.
+  - physical.test.ts skipped 6 of 6, with no window manager and under openbox (VM load 1.4 to 2.1).
+  - The doctor returned 1. Its "Mouse, keys" row says: "The XTEST client library (libXtst.so.6) is not installed, so Yam cannot move the pointer or type here. → Install libXtst (Debian and Ubuntu: libxtst6)." With the library back, every row is ok ("the XTEST extension 2.2").
+  - But the "Screen, pointer, keys" row repeats the same sentence, and its arrow gives the validated range ("Driven here against an X11 server with the XTEST and X Resource extensions, as Xvfb 21 serves them"), not a step to take: W5-182.
+- **c18's L18-6 to L18-8 in Xvfb at `d93725cb`** (mark4.mjs: xcompmgr, and `xrandr --setmonitor` layouts; VM load 0.4 to 3.2).
+  - **L18-6 passes.** In the up-left layout (p1upleft at 0,0 and p1primary at 1920,1080), driving p1primary drew the mark at 1920,1079, 1920×1081, with no window manager and under openbox. Its pixel at 1920,1079 is on no monitor. The pointer there finds "Yam mark", and at 1919,1079 the window beneath (or openbox's frame). Driving p1upleft drew it at -1,-1, 1921×1081. The layout with the primary flag gave the same.
+  - **L18-7 holds but for one show.** In the side layout, driving p1right (at 1920,0) drew the mark at 1920,-1 but 1920×1080 on its first show, so the monitor's bottom row had no border. After it hid, the next show was 1920×1081. p1's run at c2 showed the same: W5-181.
+  - **L18-8 passes.** With the watch in a terminal (run-in-pty.py), each of the four inputs' input.starting and input.dispatched carried `monitors` ([0,0,1920,1080] and [1920,1080,1920,1080]) and the `monitor` driven. Without a terminal the watch refuses to start, as it should.
+- **The X11 suite at `197a0ca3`, with W5-180's fix (yam-w5p1-x11).** The CI steps passed: 241 passed, 8 skipped and 11 of 11 with no window manager; 240, 9 and 11 of 11 under openbox. **The scenarios passed 45 of 45**, and display-evidence.mjs said "linux (X11): validated". Click-through took 663 ms and 681 ms. VM load 0.5 to 0.8; the Mac's 6 to 8. run-suite.sh passed too: 241, 8 and 11 of 11 with none, and 240, 9 and 11 of 11 under openbox, where it had failed at `6b439a17`.
+- **The rig:** R/p1c/legs-c4.sh runs the X11 suite and both images' Linux legs at a sha, and reruns each failing package alone. Its failed() reads both of pnpm's forms, and p1/legs-c2.sh's failed() was fixed the same way. p1/rig/mark.mjs, mark2.mjs and mark3.mjs now name `out-test/yam-test-linux-<arch>/yam-test`.
+- **Not run here: the Linux leg at the head, in both images.** `STEPS="fullimg x11img" zsh R/p1c/legs-c4.sh <head>` runs it. p3 has W4-69 and L16-1 on real RandR outputs, and the cockpit cases.
+
 ## Findings
 
 | Id | Sev | Where | Finding | Found by | State |
@@ -1018,6 +1046,9 @@ Guest yam-w5l-p3b (a clone of yam-w5l-ready2): GNOME 46 on Xorg under mutter, 25
 | W5-310 | low | dock request panel (.sv-request-panel .sv-access-decide) | The dock's answers bar stands 16 px in from the request's own text (box 227 vs text 211 at 1100; also at 200 % and 740); the small window's is aligned. Fix: padding-inline 0 there, test first. | c33 | Open |
 | W5-311 | low | Session, Surfaces preview "No picture" | "Details" stands ~65 px above the tree (p.sv-empty's 34 px padding, a 14 px margin, the tree's padding): it reads as a separate section. | c30, measured by c33 | Open |
 | W5-312 | low | chip at 200 % (long hold) | On the one row the long-hold chip keeps only "Visual Studio… is using docs.goo…" at 1280 x 800 at 200 % (it kept "docs.google.com/document/d/1aBc…" on a row of its own). Whole in its hover, its name and Access. | c33 | Open (accepted trade-off of W5-285) |
+| W5-180 | low | packages/adapter-display test/x11/oracle-client.py (focus) | The X11 oracle counted a window as shown after 3 s without its MapNotify and set no X error handler. Under openbox it focused a window that was still unmapped, the X server answered BadMatch, and Xlib ended the oracle: typing.test.ts failed "oracle … did not answer" in 1 of 2 whole openbox suites, so CI's display-conformance-x11 job could fail with no word of why. | p1c (run-suite.sh under openbox at 6b439a17; the oracle instrumented at d93725cb) | fixed `197a0ca3` |
+| W5-181 | low | the mark's window (L18-7) | In the side layout (3840×1080), the mark's first show on the right monitor is 1920×1080 at 1920,-1, so that monitor's bottom row has no border; after the mark hides, the next show is 1920×1081. Probably the first show is clamped to the display's height; setting the bounds again after the show would fix it. | p1c mark4 (R/p1c/out/mark4/mark-side-*.jsonl), and p1's run at c2 | open |
+| W5-182 | low (UX) | packages/cli surface-doctor.ts:253 (display/reachable) | Without libxtst6 the "Screen, pointer, keys" row repeats the "Mouse, keys" row's sentence, and its arrow gives the validated range ("Driven here against an X11 server with the XTEST and X Resource extensions, as Xvfb 21 serves them"), not a step to take. The xtest row alone should carry the fix, or this arrow should point at it. | p1c (R/p1c/out/w451-noxtst/doctor.txt) | open |
 
 ## NOT RUN
 
