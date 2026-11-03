@@ -231,6 +231,24 @@ export function SurfacesScreen(
     props.lastOutcome?.id === "surface.connect" && !props.lastOutcome.ok && props.lastOutcome.message !== undefined
       ? failureWords({ message: props.lastOutcome.message, source: "surface.connect", ...(props.lastOutcome.code === undefined ? {} : { code: props.lastOutcome.code }) })
       : undefined;
+  /*
+   * A connect that failed is brought into sight where the window is a page
+   * that scrolls (W5-640). At 1280x800 zoomed to 200 % it was drawn under
+   * Connect, below the line the status bar pins at the foot: the fix the
+   * screen offers was under that line, and only the panel's top edge showed.
+   * Nearest, so a panel already in sight stays put; the pinned line's height
+   * is the page's scroll padding at the foot.
+   */
+  const failureSaid = connectFailure?.sentence ?? "";
+  useEffect(() => {
+    if (failureSaid === "" || typeof requestAnimationFrame !== "function") return undefined;
+    const frame = requestAnimationFrame(() => {
+      const page = document.scrollingElement;
+      if (page === null || page.scrollHeight <= window.innerHeight + 1) return;
+      document.getElementById("connect-failure")?.scrollIntoView?.({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [failureSaid]);
 
   return (
     <>

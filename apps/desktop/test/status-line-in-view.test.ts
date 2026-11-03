@@ -141,7 +141,13 @@ const primaryAt = (page: Page): Promise<{ name: string; fault: string } | undefi
     // The bar's primary, where the screen has one (a stop's "Let agents act again"); then a waiting request's first answer; then the first primary drawn.
     const bar = Array.from(document.querySelectorAll<HTMLElement>(".sv-toolbar .sv-btn-primary")).filter(drawn);
     // A request is answered in the dock, in its row, or beside the list (a link names it): the first of those in the window counts.
-    const inWindow = (one: HTMLElement): boolean => one.getBoundingClientRect().top >= 0 && one.getBoundingClientRect().bottom <= window.innerHeight;
+    // In the window and drawn there: a row's answer scrolled under the screen's title line is not in view (W5-640).
+    const inWindow = (one: HTMLElement): boolean => {
+      const box = one.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > window.innerHeight) return false;
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return hit !== null && one.contains(hit);
+    };
     const answers = [
       ...Array.from(document.querySelectorAll<HTMLElement>('.sv-request-dock .sv-request-acts button, [id^="access-requests-read"]')),
       ...Array.from(document.querySelectorAll<HTMLElement>("#inspector-request-answers button")),
@@ -186,14 +192,24 @@ beforeAll(async () => {
       for (const state of states) {
         await open(page, host, state, "light");
         const at = `${state.name} at ${size.name}`;
-        // What a person must press, in view and uncovered as the screen opens: at the page's top, each region as the app leaves it.
-        await page.evaluate(() => window.scrollTo(0, 0));
+        /*
+         * What a person must press, in view and uncovered: where the app
+         * leaves the window once the person has done what reaches the state (a
+         * session chosen below the fold, Connect pressed, a link opened), or
+         * else at the page's top, as the screen opens (W5-640). Measured only
+         * at the top, a failed connect's fix the app had brought into sight
+         * counted as out of view; measured only where the person was, the
+         * toolbar's primary above a toggle they had scrolled to did.
+         */
         await settle(page);
         if (!SCROLLED.includes(state.name)) {
-          const primary = await primaryAt(page);
+          const left = await primaryAt(page);
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await settle(page);
+          const primary = left === undefined || left.fault === "" ? left : await primaryAt(page);
           if (primary !== undefined) {
             primariesMeasured += 1;
-            if (primary.fault !== "") primaries.push(`${at}: ${primary.fault}`);
+            if (primary.fault !== "") primaries.push(`${at}: ${primary.fault}${left !== undefined && left.fault !== primary.fault ? `; where the app left it, ${left.fault}` : ""}`);
           }
         }
         await page.evaluate(() => window.scrollTo(0, 0));
@@ -289,9 +305,8 @@ afterAll(async () => {
 
 describe("what a person must press is in view, and the foot pins only what is said now (W5-602, W5-621)", () => {
   it("has each screen's primary action, or a waiting request's answer, in view and uncovered when it opens, at 1100x732 and at 200 %", () => {
-    // Still open as W5-640: the Session screens whose primary is under a tall panel at 200 %, and a linked request's row scrolled under the title.
-    const open = ["session-api at 1280x800 at 200 %", "session-connect-failed at 1280x800 at 200 %", "session-controlling at 1280x800 at 200 %", "access-linked-request at 1100x732"];
-    expect(primaries.filter((one) => !open.some((known) => one.startsWith(known)))).toEqual([]);
+    // No screen is let off (W5-640): a Session screen at 200 % under a tall panel, or a linked request at 1100, fails here.
+    expect(primaries).toEqual([]);
     expect(primariesMeasured).toBeGreaterThan(80);
   });
   it("pins nothing at the foot at 200 % on a screen with nothing to say now, and never the service or the keys", () => {

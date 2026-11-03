@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **At 1280x800 zoomed to 200 %, what you just allowed is one row, and a
+  connect that failed is brought into sight (W5-640).** Four approvals made
+  on Session were drawn as a panel pinned under the top bar for a minute,
+  each sentence two lines long with Take it back: 227 of the window's 400
+  px, with Connect below the window. Where the window is a page that
+  scrolls, they are now one row, "You just allowed Claude Code 4 things.",
+  with Show them; with room, every row is drawn as before. A connect that
+  failed was drawn under Connect, below the line pinned at the window's
+  foot, so the fix it offered was covered; it is now brought into sight
+  above that line.
+
 - **An act or a request queued behind its holder's own is not sent once the
   person has taken its access back (W5-611).** A call that arrives while its
   holder's earlier call runs on the same target waits its turn, up to that
