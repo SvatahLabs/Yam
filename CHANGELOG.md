@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access resume` waits for a busy broker instead of dropping the
+  resume (W5-400).** When Yam's broker had not answered within two seconds,
+  the command said "Your resume is on its way … Run yam access to see
+  whether it has." and returned, and its process ended with the resume
+  still in it: on the macOS guest a broker held through a resume at a
+  terminal never had it, and agents stayed stopped. It now says "… Yam
+  waits here for it.", waits up to a minute, and says what came of it:
+  "Your resume has landed: agents may act again.", the broker's refusal
+  (and ends refused), or that the broker has still not answered and where
+  to see whether the resume lands.
 - **A click by point on Linux X11 records the element under it (W3B-63).** On a
   GNOME desktop a click on gedit's Save button recorded gedit's window and no
   element, where macOS records the button AX names there. A press, a release

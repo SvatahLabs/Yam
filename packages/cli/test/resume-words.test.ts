@@ -102,7 +102,7 @@ describe("what a resume says when a broker has not answered (W5-391)", () => {
     expect(done, JSON.stringify({ done, quick: quick.sent, busy: busy.sent })).toMatchObject({ resumed: 1, waiting: [busy.url] });
     expect(done.refused).toBeUndefined();
     expect(resumeWords(done, "terminal")).toBe(
-      "Agents may act again on 1 of 2 brokers. Your resume is on its way to the other, which has not answered within two seconds, so agents stay stopped there until it does. Run yam access to see whether it has.",
+      "Agents may act again on 1 of 2 brokers. Your resume is on its way to the other, which has not answered within two seconds, so agents stay stopped there until it does. Yam waits here for it.",
     );
     expect(resumeWords(done, "watch")).toMatch(/until it does\. This view says when it lands\.$/);
     expect(resumeWords(done, "cockpit")).toMatch(/until it does\. Access shows when it lands\.$/);
@@ -120,7 +120,7 @@ describe("what a resume says when a broker has not answered (W5-391)", () => {
     const none = await resumeEverywhere(undefined, { within: 100 });
     expect(none).toMatchObject({ resumed: 0, waiting: standIns.map((one) => one.url) });
     expect(resumeWords(none, "terminal")).toBe(
-      "Your resume is on its way: 2 brokers have not answered within two seconds, so agents stay stopped until they do. Run yam access to see whether they have.",
+      "Your resume is on its way: 2 brokers have not answered within two seconds, so agents stay stopped until they do. Yam waits here for them.",
     );
     for (const one of standIns) one.release!();
     for (const one of standIns) Object.assign(one, { hold: false, answer: { status: 200, body: { ok: true } } });

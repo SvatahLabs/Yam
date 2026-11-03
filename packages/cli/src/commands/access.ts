@@ -732,16 +732,17 @@ export async function resumeEverywhere(
  * What a resume says (W5-391): agents may act again only where a broker
  * lifted the stop. One that has not answered in two seconds has the resume on
  * its way, and agents stay stopped there until it reads it; the person is told
- * where to see it land — the watch says it, the cockpit's Access shows it, and
- * at a terminal `yam access` reads it. A refusal is its own sentence (W5-390).
+ * where to see it land — the watch says it, the cockpit's Access shows it —
+ * and at a terminal, whose process ends as the command does, `yam access
+ * resume` waits for it (W5-400). A refusal is its own sentence (W5-390).
  */
 export function resumeWords(done: Resumed, where: "terminal" | "watch" | "cockpit"): string {
   if (done.refused !== undefined) return done.refused;
   const waiting = done.waiting.length;
   if (waiting === 0) return `Agents may act again${done.resumed > 1 ? `, on ${String(done.resumed)} brokers` : ""}.`;
-  const they = waiting === 1 ? { does: "it does", has: "it has" } : { does: "they do", has: "they have" };
+  const they = waiting === 1 ? { does: "it does" } : { does: "they do" };
   const next =
-    where === "watch" ? "This view says when it lands." : where === "cockpit" ? "Access shows when it lands." : `Run yam access to see whether ${they.has}.`;
+    where === "watch" ? "This view says when it lands." : where === "cockpit" ? "Access shows when it lands." : `Yam waits here for ${waiting === 1 ? "it" : "them"}.`;
   if (done.resumed === 0) {
     const who = waiting === 1 ? "Yam's broker has" : `${String(waiting)} brokers have`;
     return `Your resume is on its way: ${who} not answered within two seconds, so agents stay stopped until ${they.does}. ${next}`;
@@ -753,11 +754,65 @@ export function resumeWords(done: Resumed, where: "terminal" | "watch" | "cockpi
   );
 }
 
+/** How long `yam access resume` waits for a broker that has not answered in two seconds (W5-400). */
+const RESUME_WAITS_MS = 60_000;
+
+/**
+ * What a resume that waited came to (W5-400): it landed everywhere, a broker
+ * refused it, or one has still not answered — and then it may yet land, and
+ * `yam access` says whether it has.
+ */
+export function landedWords(after: Resumed): string {
+  if (after.refused !== undefined) return after.refused;
+  const waiting = after.waiting.length;
+  if (waiting === 0) return `Your resume has landed: agents may act again${after.resumed > 1 ? `, on ${String(after.resumed)} brokers` : ""}.`;
+  const who = waiting === 1 ? "Yam's broker has" : `${String(waiting)} brokers have`;
+  const they = waiting === 1 ? { does: "it does", has: "it has" } : { does: "they do", has: "they have" };
+  return `${who} still not answered after a minute, so agents stay stopped${after.resumed > 0 ? " there" : ""} until ${they.does}; your resume may yet land. Run yam access to see whether ${they.has}.`;
+}
+
 async function resume(agent: string | undefined, json: boolean, io: CommandIo): Promise<ExitCode> {
-  const done = await resumeEverywhere(agent);
-  if (json) io.out(JSON.stringify({ ok: done.refused === undefined, resumed: done.resumed, waiting: done.waiting.length, ...(done.refused === undefined ? {} : { refused: done.refused }) }, null, 2));
-  else io.out(resumeWords(done, "terminal"));
-  return done.refused === undefined ? EXIT.ok : EXIT.refused;
+  /*
+   * A broker that has not answered in two seconds has the resume on its way
+   * (W5-391) — in this process, which ends as the command returns (bin.ts).
+   * Returning there let the resume go with it: on the macOS guest (p2c,
+   * L41-2) a broker held through a resume at a terminal never had it, and
+   * agents stayed stopped (W5-400). So a terminal's resume says it is on its
+   * way, waits for each broker, and says what came of it.
+   */
+  const late: Array<{ readonly url: string; readonly refused: string | undefined }> = [];
+  let heard: (() => void) | undefined;
+  const done = await resumeEverywhere(agent, {
+    onLate: (url, refused) => {
+      late.push({ url, refused });
+      heard?.();
+    },
+  });
+  if (done.waiting.length === 0) {
+    if (json) io.out(JSON.stringify({ ok: done.refused === undefined, resumed: done.resumed, waiting: 0, ...(done.refused === undefined ? {} : { refused: done.refused }) }, null, 2));
+    else io.out(resumeWords(done, "terminal"));
+    return done.refused === undefined ? EXIT.ok : EXIT.refused;
+  }
+  if (!json) io.out(resumeWords(done, "terminal"));
+  const until = Date.now() + RESUME_WAITS_MS;
+  while (late.length < done.waiting.length && Date.now() < until) {
+    await new Promise<void>((wake) => {
+      const timer = setTimeout(wake, until - Date.now());
+      heard = () => {
+        clearTimeout(timer);
+        wake();
+      };
+    });
+  }
+  heard = undefined;
+  const after: Resumed = {
+    resumed: done.resumed + late.filter((one) => one.refused === undefined).length,
+    refused: done.refused ?? late.find((one) => one.refused !== undefined)?.refused,
+    waiting: done.waiting.filter((url) => !late.some((one) => one.url === url)),
+  };
+  if (json) io.out(JSON.stringify({ ok: after.refused === undefined, resumed: after.resumed, waiting: after.waiting.length, ...(after.refused === undefined ? {} : { refused: after.refused }) }, null, 2));
+  else io.out(landedWords(after));
+  return after.refused === undefined ? EXIT.ok : EXIT.refused;
 }
 
 /* ── yam access watch ─────────────────────────────────────────────────────── */
