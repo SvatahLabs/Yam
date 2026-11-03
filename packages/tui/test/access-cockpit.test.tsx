@@ -2928,3 +2928,28 @@ describe("what a switch covers reads as a sentence, under its name where the col
     });
   }
 });
+
+/*
+ * W5-403 (p2c; cause c52): with a request selected at 80x24, the key line
+ * left out "a allow the request · d deny the request": the line was filled in
+ * bound order, and a and d came last. The keys for what is selected go first.
+ */
+describe("the key line leads with the keys for what is selected (W5-403)", () => {
+  it("offers a and d with a request selected at 80x24", async () => {
+    const one = await cockpit("access", { ...QUIET, requests: [REQUEST] }, { columns: 80, rows: 24 });
+    if (plain(one.frame()).includes("For how long") || /Esc/.test(plain(one.frame()).split("\n").at(-2) ?? "")) await one.press("\u001b");
+    const footer = plain(one.frame()).replace(/\n$/, "").split("\n").at(-1) ?? "";
+    // In their fewer words at 80 columns, beside the request they answer; whole where there is room.
+    expect(footer, plain(one.frame())).toMatch(/\ba allow\b/);
+    expect(footer, plain(one.frame())).toMatch(/\bd deny\b/);
+    expect(footer.indexOf("a allow"), footer).toBeLessThan(footer.indexOf("d deny"));
+  });
+
+  it("offers them whole at 120x40", async () => {
+    const one = await cockpit("access", { ...QUIET, requests: [REQUEST] }, { columns: 120, rows: 40 });
+    if (plain(one.frame()).includes("For how long") || /Esc/.test(plain(one.frame()).split("\n").at(-2) ?? "")) await one.press("\u001b");
+    const footer = plain(one.frame()).replace(/\n$/, "").split("\n").at(-1) ?? "";
+    expect(footer, plain(one.frame())).toContain("a allow the request");
+    expect(footer, plain(one.frame())).toContain("d deny the request");
+  });
+});

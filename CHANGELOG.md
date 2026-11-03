@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's key line on Access leads with the keys for the selected
+  request (W5-403).** With a request selected at 80x24 the line said
+  "^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit"
+  and left out allow and deny: it was filled in the order the keys were
+  bound, and a and d came last. The selected request's keys now come first,
+  and the cockpit's own keys give way for them ("… Enter open  a allow  d deny
+  ? keys  q quit" at 80 columns; whole words where there is room).
+
 - **A request on the desktop says "on the desktop" (W5-580).** A GNOME
   desktop request read "move and click your pointer in the desktop, the
   program gjs-console" in Access, the cockpit and the watch. A place a person

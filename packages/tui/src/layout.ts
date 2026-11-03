@@ -446,6 +446,12 @@ const widthOf = (one: FooterKey): number => one.key.length + 1 + one.label.lengt
 export function footerFor(
   columns: number,
   bound: ReadonlyArray<{ key: string; label: string; footer?: string }>,
+  /*
+   * How many of `bound`, from its start, are the selected row's (W5-403):
+   * they are kept, and the cockpit's own keys give way for them first. With a
+   * request selected at 80x24 the line had room for the cockpit's keys alone.
+   */
+  lead = 0,
 ): FooterKey[] {
   const gap = 2;
   /*
@@ -462,14 +468,26 @@ export function footerFor(
     tail: [...helpAt(round), QUIT_KEY],
   });
   let round = 0;
-  while (round < FOOTER_ROUNDS && width([...at(round).core, ...at(round).tail]) > columns) round += 1;
+  const whole: FooterKey[] = bound.slice(0, lead).filter((one) => one.key.length === 1).map((one) => ({ key: one.key, label: one.label.toLowerCase() }));
+  const fits = (keys: readonly FooterKey[]): boolean => width([...at(FOOTER_ROUNDS).core, ...keys, ...at(FOOTER_ROUNDS).tail]) <= columns;
+  // In their fewer words when the whole ones do not fit even then.
+  const leading = fits(whole) ? whole : bound.slice(0, lead).filter((one) => one.key.length === 1).map((one) => ({ key: one.key, label: one.footer ?? one.label.toLowerCase() }));
+  while (round < FOOTER_ROUNDS && width([...at(round).core, ...leading, ...at(round).tail]) > columns) round += 1;
   const { core, tail } = at(round);
   const fixed = width([...core, ...tail]);
   let left = Math.max(0, Math.floor(columns) - fixed);
 
   const extra: FooterKey[] = [];
-  for (const action of bound) {
+  for (const [at, action] of bound.entries()) {
     if (action.key.length !== 1) continue;
+    if (at < lead) {
+      const one = leading.find((each) => each.key === action.key);
+      if (one !== undefined && widthOf(one) + gap <= left) {
+        left -= widthOf(one) + gap;
+        extra.push(one);
+      }
+      continue;
+    }
     /*
      * As bound, not lowercased.
      *

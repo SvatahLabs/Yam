@@ -21,4 +21,4 @@
 │ 1 minute ago    cursor         was refused what it asked                   ░ │
 └──────────────────────────────────────────────────────────────────────────────┘
  Pane 3, Request from Claude Code, has no room here · press 3 to open it below
-^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit
+^K commands  1-4 pane  j k move  Enter open  a allow  d deny  ? keys  q quit
