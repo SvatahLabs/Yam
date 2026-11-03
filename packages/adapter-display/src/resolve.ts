@@ -43,6 +43,34 @@ function frameWindowAt(ctx: Pick<ResolveContext, "frame" | "through">, at: Displ
   return ctx.through?.get(pointKey(at)) ?? (ctx.frame === undefined ? undefined : windowAt(ctx.frame.windows, at));
 }
 
+/**
+ * The window table now as a frame reads it (W5-570), for a driver whose
+ * listing has no shapes and whose capture reads each from its pixels (macOS:
+ * `shapesFromCapture`). A window the frame shaped keeps that shape while its
+ * box is the one the frame had. A window above the applications over a
+ * quarter of a monitor or more, whose shape no frame read — Notification
+ * Center's, come since the screenshot with a banner in it — is left out: it
+ * may paint nothing at a point, and the helper's hit test, where the batch is
+ * sent, says what is there (§12.4). Read as listed, the Dock's window over the
+ * whole display was the window at every point, and every first point into a
+ * frame was refused stale.
+ */
+export function asFramed(now: readonly WindowInfo[], framed: readonly WindowInfo[], monitors: readonly Monitor[]): WindowInfo[] {
+  const sameBox = (a: WindowInfo["bounds"], b: WindowInfo["bounds"]): boolean => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+  const covered = (box: WindowInfo["bounds"], monitor: Monitor): number => {
+    const width = Math.min(box.x + box.width, monitor.bounds.x + monitor.bounds.width) - Math.max(box.x, monitor.bounds.x);
+    const height = Math.min(box.y + box.height, monitor.bounds.y + monitor.bounds.height) - Math.max(box.y, monitor.bounds.y);
+    return width > 0 && height > 0 ? width * height : 0;
+  };
+  return now.flatMap((row) => {
+    if (row.shape !== undefined) return [row];
+    const was = framed.find((one) => one.id === row.id && sameBox(one.bounds, row.bounds));
+    if (was?.shape !== undefined) return [{ ...row, shape: was.shape }];
+    if (was === undefined && row.overrideRedirect && monitors.some((monitor) => covered(row.bounds, monitor) * 4 >= monitor.bounds.width * monitor.bounds.height)) return [];
+    return [row];
+  });
+}
+
 const sameProcess = (a: WindowInfo["owner"], b: WindowInfo["owner"]): boolean => a !== undefined && b !== undefined && a.pid === b.pid && a.start === b.start;
 
 /**
