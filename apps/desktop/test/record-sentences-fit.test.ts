@@ -87,7 +87,7 @@ function linesOf(page: Page, selector: string, at: number): Promise<number> {
 
 describe("a capture's sentences read as a list of sentences (W5-471)", () => {
   for (const size of SIZES) {
-    it(`at ${size.name}: in the text's face, one line each, numbered, scrolling above Decisions`, async () => {
+    it(`at ${size.name}: in the text's face, one line each, numbered, scrolling in the session's own room`, async () => {
       const { page, close } = await captureWritten(size);
       try {
         const items = page.locator("#record-sentences li");
@@ -111,13 +111,16 @@ describe("a capture's sentences read as a list of sentences (W5-471)", () => {
         const marker = await items.first().evaluate((one) => getComputedStyle(one).listStyleType);
         expect(marker).toBe("decimal");
 
-        // In its own space: the list ends above Decisions, and scrolls, its head staying put.
+        /*
+         * In its own space: the list ends inside the session's panel, and
+         * scrolls, its head staying put. It ended above Decisions, which a
+         * capture no longer draws (W5-607): a capture has nothing to decide.
+         */
         const list = page.locator("#record-sentences ol");
         const head = page.locator("#record-sentences .sv-panel-head");
-        const decisions = page.locator("#record-decisions");
         const listBox = (await list.boundingBox())!;
-        const decisionsBox = (await decisions.boundingBox())!;
-        expect(listBox.y + listBox.height).toBeLessThanOrEqual(decisionsBox.y);
+        const sessionBox = (await page.locator("#record-session").boundingBox())!;
+        expect(listBox.y + listBox.height).toBeLessThanOrEqual(sessionBox.y + sessionBox.height + 1);
         expect(listBox.height).toBeGreaterThanOrEqual(40);
         const headBefore = (await head.boundingBox())!;
         await list.evaluate((one) => { one.scrollTop = one.scrollHeight; });
@@ -140,14 +143,19 @@ describe("a capture's sentences read as a list of sentences (W5-471)", () => {
  * empty, under one line that says so, and the sentences above it were cut
  * at their sixth line at 1100x732. Empty, it is as tall as what it says.
  */
-describe("Record's Decisions is as tall as what it says (W5-521)", () => {
+/*
+ * And over a capture there is no Decisions at all (W5-607): its empty "Nothing
+ * has been decided yet." was Bind targets', and the sentences have its room.
+ */
+describe("Record's Decisions is as tall as what it says (W5-521), and a capture draws none (W5-607)", () => {
   for (const size of SIZES) {
-    it(`at ${size.name}: empty, it takes its head and its one line, and the sentences have the rest`, async () => {
+    it(`at ${size.name}: no Decisions under a capture's sentences, which end inside the session`, async () => {
       const { page, close } = await captureWritten(size);
       try {
-        const panel = (await page.locator(".sv-audit-panel").filter({ has: page.locator("#record-decisions") }).boundingBox())!;
-        const said = (await page.locator("#record-decisions").boundingBox())!;
-        expect(panel.y + panel.height - (said.y + said.height), "room left empty under Decisions' one line").toBeLessThanOrEqual(8);
+        expect(await page.locator("#record-decisions").count(), "Decisions under a capture").toBe(0);
+        const steps = (await page.locator("#record-sentences").boundingBox())!;
+        const session = (await page.locator("#record-session").boundingBox())!;
+        expect(steps.y + steps.height, "the sentences end inside the session").toBeLessThanOrEqual(session.y + session.height + 1);
       } finally {
         await close();
       }

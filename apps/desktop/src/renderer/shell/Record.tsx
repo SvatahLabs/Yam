@@ -105,6 +105,12 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
    * would be a control for something that cannot happen.
    */
   const noProject = !state.projectOpen && !state.capturing;
+  /*
+   * A capture is what Record shows while one records, or once it has (W5-607):
+   * Bind targets' flow list, its gateway's note and its Decisions were drawn
+   * around a capture begun over the API, which has none of them.
+   */
+  const capture = state.capturing || state.sentences.length > 0 || state.captured !== undefined;
   const gateway = noProject ? null : (
     <Chooser
       id="record-gateway"
@@ -145,6 +151,7 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
       {props.lead}
 
       <div className="sv-main">
+        {capture ? null : (
         <aside className="sv-list" id="record-flows-pane" aria-label="Flows">
           <Table<{ file: string }>
             id="record-flows"
@@ -163,6 +170,7 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
             ]}
           />
         </aside>
+        )}
 
         <div className="sv-editor sv-split">
           <div className="sv-steps" id="record-session" aria-label="The session">
@@ -199,14 +207,14 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
               every time the screen renders would be noise; what this is, is a
               label on the session.
             */}
-            {state.gateway === "human" && !noProject ? (
+            {state.gateway === "human" && !noProject && !capture ? (
               <p id="record-human-gateway" className="sv-card">
                 <Pill tone="info" label="human gateway" /> When a step needs an element, you click it
                 in the browser that opens. No model is asked.
               </p>
             ) : null}
 
-            {state.gateway === "fake" && !noProject ? (
+            {state.gateway === "fake" && !noProject && !capture ? (
               <p id="record-fake-gateway" className="sv-card">
                 <Pill tone="info" label="fake gateway" /> The groundings come from answers
                 committed with Yam, not from a model. Nothing is sent anywhere and nothing is
@@ -227,17 +235,21 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
             */}
             {state.capturing || state.sentences.length > 0 ? (
               <div id="record-sentences" aria-label="The flow being written">
+                {/*
+                  What records, on which page, and how far, as Do's status line
+                  says it (W5-550, W5-607): a step is a step on this screen, as
+                  it is in the status line; it was "0 sentences" beside "No step
+                  written down yet".
+                */}
                 <div className="sv-panel-head">
-                  <span>{state.captured === undefined ? "Recording what you do" : "Recorded"}</span>
+                  <span>{state.captured !== undefined ? "Recorded" : state.page === undefined ? "Yam is recording what you do" : `Yam is recording what you do on ${state.page}`}</span>
                   <span className="sv-spacer" />
-                  <span className="sv-chip">
-                    {state.sentences.length} sentence{state.sentences.length === 1 ? "" : "s"}
-                  </span>
+                  <span className="sv-chip">{stepsSaid(state.sentences.length)}</span>
                 </div>
                 {state.sentences.length === 0 ? (
                   <p className="sv-empty">
-                    Drive the application in the browser that opened. Each click and each value
-                    you enter becomes a sentence here. Press Stop recording when you are done.
+                    Use {state.page === undefined ? "the page" : state.page} in the browser Yam opened for it. Each
+                    click and each value you enter becomes a step here. Press Stop recording when you are done.
                   </p>
                 ) : (
                   /*
@@ -247,7 +259,7 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
                    * column is 62 px: one word to a line, in the log's face,
                    * and cut off by Decisions below.
                    */
-                  <ol className="sv-sentences" aria-label="Sentences written">
+                  <ol className="sv-sentences" aria-label="Steps written down">
                     {state.sentences.map((sentence, at) => (
                       <li key={at}>{sentence}</li>
                     ))}
@@ -348,6 +360,7 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
             )}
           </div>
 
+          {capture ? null : (
           <div className="sv-audit-panel">
             <div className="sv-panel-head">
               <span>Decisions</span>
@@ -370,10 +383,16 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
               )}
             </ol>
           </div>
+          )}
         </div>
       </div>
     </>
   );
+}
+
+/** A capture's steps, counted as the status line counts them (W5-607). */
+function stepsSaid(count: number): string {
+  return count === 0 ? "No step yet" : count === 1 ? "1 step" : `${String(count)} steps`;
 }
 
 /** The right inspector: what the model chose, and everything behind it. */
@@ -390,7 +409,7 @@ export function RecordInspector(props: RecordProps): React.JSX.Element {
       <EmptyInspector id="inspector-empty" title={props.state.capturing ? "Nothing to decide" : "Nothing to decide yet"}>
         {props.state.capturing
           ? "Each element you use is bound as you use it, from what the page says about " +
-            "it — a test id, a role and name, the text. The sentences are on the left."
+            "it — a test id, a role and name, the text. Its steps are listed as you take them."
           : "When the recorder cannot tell which control a step means, it shows here what it " +
             "found, before anything is written, and offers Accept, Re-pick and Reject."}
       </EmptyInspector>

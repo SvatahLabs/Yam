@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record over a capture shows the capture (W5-607).** A capture begun over
+  the API, and Bind targets pressed on Flows, opened Record with Bind
+  targets' flow list, the fake gateway's note about "groundings" and an empty
+  Decisions around it, and counted "0 sentences" where the status line said
+  steps. Record now says "Yam is recording what you do on 127.0.0.1:4173",
+  counts steps as the status line does ("No step yet", "1 step"), lists them
+  as they come, and offers Stop recording. The cockpit's Record says the same,
+  in place of its gateways and flows.
+
 - **At 200 % the status line is in view on every screen, and covers nothing
   (W5-602).** At 1280x800 zoomed to 200 %, where the app is a page that
   scrolls, the status line was the page's foot, below the window on every

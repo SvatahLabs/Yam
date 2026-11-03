@@ -118,6 +118,30 @@ describe("the cockpit's `S` in Do, over a capture the service has open (W5-563)"
   });
 });
 
+/*
+ * W5-607: the cockpit's Record over a capture listed Bind targets' gateways
+ * and flows beside it, and said "each thing you do becomes a sentence".
+ */
+describe("the cockpit's Record over a capture the service has open (W5-607)", () => {
+  it("shows what records and on which page, its steps, and none of Bind targets' lists", async () => {
+    const open = { ...FIXTURES, project: { ...(FIXTURES.project as Record<string, unknown>), recording: { open: [{ sessionId: "cap-9", kind: "capture" }], ended: [] } } } as FakeResponses;
+    const one = await cockpit({ mode: "record" }, open);
+    /* The tree's pane wraps the sentence: each half on its line. */
+    expect(one.frame()).toContain("Yam is recording what you");
+    expect(one.frame()).toContain("do on 127.0.0.1:4173");
+    expect(one.frame()).toContain("No step yet");
+    expect(one.frame()).toContain("s stop");
+    expect(one.frame()).not.toMatch(/gateway/i);
+    expect(one.frame()).not.toContain("simple.flow");
+    expect(one.frame()).not.toMatch(/sentence/i);
+    one.service.emit({ kind: "capture.step", sessionId: "cap-9", sentence: "Click the Search box" } as never);
+    await settle(150);
+    expect(one.frame()).toContain("Click the Search box");
+    expect(one.frame()).toContain("1 step");
+    expect(one.frame()).not.toMatch(/sentence/i);
+  });
+});
+
 /* W5-550: the cockpit's Do said "Nothing connected yet" while a capture recorded, and nothing said what. */
 describe("the cockpit's Do while a capture records (W5-550)", () => {
   it("says that Yam is recording what you do, on which page, and how many steps so far", async () => {
