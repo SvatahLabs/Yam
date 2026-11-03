@@ -640,6 +640,35 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A point into an old screenshot is refused before a person is asked
+  (W5-492).** When another window had opened over a point after the
+  screenshot, the batch still asked a person to allow it, naming the window
+  the screenshot showed there, and only after they allowed it was it refused
+  as stale. Now the batch's first point into the screenshot is checked against
+  the window table when it is planned: if another program or window is there,
+  it is refused at once, "Something else is at that point than in the
+  screenshot. Take a new screenshot and point into it. Nothing was sent.", and
+  nobody is asked. Points the screenshot looks through on macOS are left to
+  the check at the moment of the act, as before.
+- **The desktop is called the desktop (W5-412).** On GNOME the desktop's
+  icons are a gjs program, so a click or a key there was asked about and
+  refused in its executable's name: "type and press keys in gjs-console", and
+  GNOME's banner for the request said the same. The X11 helper now reports a
+  window whose type is `_NET_WM_WINDOW_TYPE_DESKTOP`, the plan carries it, and
+  the request's lines, GNOME's banner (which shows the first of them) and the
+  refusal say "the desktop". For the words alone: that type is written by the
+  window's own program, so what a grant covers stays the process, and the list
+  of what a request asks for still names `gjs-console`.
+- **An agent refused a terminal's other window is told the truth about it
+  (W5-491).** On GNOME one process draws every GNOME Terminal window, as
+  Terminal and iTerm2 draw theirs, so while `yam access watch` ran in one of
+  them every one was refused, and the refusal called each "the window where a
+  person answers Yam's requests". Every window stays refused — nothing the
+  platform keeps tells which one shows the watch: a tab moves between windows
+  after its shell started, and a title is what a program writes — and the
+  refusal now says so: "That would reach the program where a person answers
+  Yam's requests. Yam cannot tell which of its windows they answer in, so no
+  agent may use any of them while they do."
 - **A click by point on Linux X11 records the element under it (W3B-63).** On a
   GNOME desktop a click on gedit's Save button recorded gedit's window and no
   element, where macOS records the button AX names there. A press, a release

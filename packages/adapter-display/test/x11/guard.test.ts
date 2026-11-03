@@ -45,6 +45,28 @@ describe.skipIf(!here.ready)(`the guard on X11${here.ready ? "" : ` — skipped:
     }
   }, 60_000);
 
+  /*
+   * The desktop, in a person's words (W5-412): a window whose type is
+   * _NET_WM_WINDOW_TYPE_DESKTOP, as GNOME's desktop icons' is, is reported
+   * as the desktop, and one without it is not. The words alone: its owner is
+   * the X server's, as every other window's.
+   */
+  it("reports a window of the desktop's type as the desktop, and another as not", async () => {
+    const bench = await x11Bench({ display });
+    try {
+      const desktop = await bench.clients[0]!.ask<{ id: string }>({ op: "open", box: [100, 100, 200, 150], colour: 0x224466, desktop: true });
+      const plain = await bench.clients[0]!.ask<{ id: string }>({ op: "open", box: [400, 100, 200, 150], colour: 0x446622 });
+      const table = await bench.x11.windows();
+      const row = (id: string) => table.find((one) => one.id === id || one.id === `0x${Number.parseInt(id, 16).toString(16)}`);
+      note(`desktop\tthe desktop's row: ${JSON.stringify(row(desktop.id))}; another's: ${JSON.stringify(row(plain.id))}`);
+      expect(row(desktop.id)?.desktop).toBe(true);
+      expect(row(desktop.id)?.owner?.pid).toBe(bench.apps.in.pid);
+      expect(row(plain.id)?.desktop).toBeUndefined();
+    } finally {
+      await bench.dispose();
+    }
+  }, 60_000);
+
   it("refuses a point on a window manager's frame, where there is one", async () => {
     const bench = await x11Bench({ display });
     try {

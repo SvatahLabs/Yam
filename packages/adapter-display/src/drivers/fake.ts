@@ -54,6 +54,8 @@ export interface FakeWindowSpec {
   readonly overrideRedirect?: boolean;
   readonly opaque?: boolean;
   readonly transientFor?: string;
+  /** What its client says it is: the desktop itself (`_NET_WM_WINDOW_TYPE_DESKTOP`), for the words alone (W5-412). */
+  readonly desktop?: true;
   /** What the window's client wrote about itself (`WM_CLASS`, `_NET_WM_PID`): never evidence. */
   readonly claims?: { readonly pid?: number; readonly className?: string };
   readonly colour?: readonly [number, number, number];
@@ -297,6 +299,7 @@ export class FakeScreen {
         bounds: this.outer(one),
         ...(one.frameBounds === undefined ? {} : { frameBounds: one.frameBounds }),
         ...(one.transientFor === undefined ? {} : { transientFor: one.transientFor }),
+        ...(one.desktop === true ? { desktop: true as const } : {}),
         overrideRedirect: one.overrideRedirect === true,
         opaque: one.opaque !== false,
         visible: one.visible,
