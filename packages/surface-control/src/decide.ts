@@ -58,6 +58,12 @@ export interface Check {
   readonly hard?: true;
   /** The display a computer-control check is on, as the window system names it (`:99`): an unattended grant covers only its own (§5.2). */
   readonly display?: string;
+  /**
+   * Every name that display goes by, as its adapter lists them (W5-174):
+   * `primary` and the main screen's own id — a Mac's CGDirectDisplayID — are
+   * one screen, and a grant or a denial on either is on it.
+   */
+  readonly displayNames?: readonly string[];
 }
 
 export interface DecisionContext {
@@ -272,8 +278,8 @@ export function scopeCovers(permission: Permission, entry: string, check: Check,
  */
 function applicationCovered(scope: string, check: Check, refusing = false): boolean {
   const target = check.target.trim();
-  if (target.startsWith("display:")) return !scope.startsWith("display:") || namesDisplay(scope, check.display ?? target.slice("display:".length));
-  if (scope.startsWith("display:")) return check.display === undefined || namesDisplay(scope, check.display);
+  if (target.startsWith("display:")) return !scope.startsWith("display:") || namesDisplay(scope, check.display ?? target.slice("display:".length), check.displayNames);
+  if (scope.startsWith("display:")) return check.display === undefined || namesDisplay(scope, check.display, check.displayNames);
   if (scope.startsWith("exe:")) {
     const executable = check.application?.executable;
     if (executable === undefined) return false;
@@ -305,12 +311,18 @@ export const primaryDisplay = (): string => process.env["DISPLAY"] || "primary";
  * `display:primary` covered every display, so the person's screen allowed
  * became a second X server an agent opened a session on as well.
  */
-export function namesDisplay(entry: string, display: string): boolean {
+export function namesDisplay(entry: string, display: string, names: readonly string[] = []): boolean {
   if (!entry.startsWith("display:")) return false;
   const named = displayName(entry.slice("display:".length));
-  const one = displayName(display);
-  if (named === one) return true;
-  return named === "primary" && one === displayName(primaryDisplay());
+  /*
+   * By any of its names (W5-174): the display adapter lists the main screen
+   * as `primary` and by its own id, and a grant on `display:primary` did not
+   * hold `--display 1` on a Mac, nor one on `display:1` the primary's
+   * screenshot. A second screen's names are its own: never the primary's.
+   */
+  const ones = [display, ...names].map(displayName);
+  if (ones.includes(named)) return true;
+  return named === "primary" && ones.includes(displayName(primaryDisplay()));
 }
 
 /**
@@ -699,12 +711,13 @@ function denied(
  * time (§5.3; D6) — on another display, or after it, it is no grant at all,
  * and the call is decided as if it had never been made.
  */
-export function grantLive(grant: Grant, at: { readonly batch?: string; readonly display?: string; readonly now?: number }): boolean {
+export function grantLive(grant: Grant, at: { readonly batch?: string; readonly display?: string; readonly displayNames?: readonly string[]; readonly now?: number }): boolean {
   if (grant.lifetime.kind === "once" && (at.batch === undefined || grant.lifetime.batch !== at.batch)) return false;
   if (grant.lifetime.kind === "until" && at.now !== undefined && !(Date.parse(grant.lifetime.until) > at.now)) return false;
   if (grant.attendance === "attended") return true;
   const { display, until } = grant.attendance.unattended;
-  return at.display !== undefined && at.display === display && (at.now === undefined || Date.parse(until) > at.now);
+  // Its display by any of that display's names (W5-174): one on `1`, a Mac's main display, was no grant on `primary`.
+  return at.display !== undefined && namesDisplay(`display:${display}`, at.display, at.displayNames) && (at.now === undefined || Date.parse(until) > at.now);
 }
 
 /** Whether `principal` may use `check.permission` on `check.target` (design §5.2). */
@@ -767,7 +780,13 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
    * carries no category. `app.drive *` covered Terminal (W3B-95).
    */
   const sensitive = sensitiveCheck(check);
-  const live = (grant: Grant): boolean => grantLive(grant, { ...(check.batch === undefined ? {} : { batch: check.batch }), ...(check.display === undefined ? {} : { display: check.display }), ...(context.now === undefined ? {} : { now: context.now }) });
+  const live = (grant: Grant): boolean =>
+    grantLive(grant, {
+      ...(check.batch === undefined ? {} : { batch: check.batch }),
+      ...(check.display === undefined ? {} : { display: check.display }),
+      ...(check.displayNames === undefined ? {} : { displayNames: check.displayNames }),
+      ...(context.now === undefined ? {} : { now: context.now }),
+    });
   const candidates = context.grants.filter(
     (grant) =>
       grant.permission === check.permission &&

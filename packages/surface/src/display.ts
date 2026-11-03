@@ -217,6 +217,28 @@ export interface DisplayOpen {
 }
 
 /**
+ * What a display name names, as the display adapter answers before a session
+ * opens on it (W5-174, W5-176; computer-control design §5.2, §10.1): the screen,
+ * by every name it goes by, and the display a session on it opens — or none.
+ * `primary` and the main screen's own id (a Mac's CGDirectDisplayID, Windows'
+ * `\\.\DISPLAY1`, the first RandR monitor's name, `$DISPLAY` in any spelling)
+ * are one screen; a second screen is named by its own id alone.
+ */
+export type DisplayNamed =
+  | {
+      /** The screen, as checks name it: the window system's name for the broker's own (`:0` on X11, `primary` where one window server holds every screen), or another screen's own id. */
+      readonly display: string;
+      /** Every name the screen goes by, `display` first: a grant on any of them is a grant on it. */
+      readonly names: readonly string[];
+      /** The display a session on it opens, as the window system names it: what its hold is keyed by. */
+      readonly session: string;
+    }
+  | {
+      /** A name no display here has, in a click's words: "There is no display called 999999 here." */
+      readonly none: string;
+    };
+
+/**
  * A person at the computer (CC-16; CA-D04): whether their keyboard and
  * pointer can be told from Yam's here — and why not, in a person's words,
  * where they cannot (Xvfb; a guest without Input Monitoring) — and, while

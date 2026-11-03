@@ -23,7 +23,7 @@ import type {
   SurfaceKind,
   WindowRequest,
 } from "@svatah/yam-schema";
-import type { ClipboardAnswer, DisplayGuardSet, DisplayOpen, DisplayPresence, InputPlan, InputRun, PointAnswer, WindowAnswer, WindowPlan } from "./display.js";
+import type { ClipboardAnswer, DisplayGuardSet, DisplayNamed, DisplayOpen, DisplayPresence, InputPlan, InputRun, PointAnswer, WindowAnswer, WindowPlan } from "./display.js";
 
 /**
  * The agent surface (LLD §2.1, REQ-SURF-1).
@@ -135,6 +135,12 @@ export interface AgentSurface {
    */
   openDisplay?(options: DisplayOpen): Promise<void>;
   /**
+   * Optional: what a display name names, before a session opens on it
+   * (W5-174, W5-176): the screen by every name it goes by, or none. Only the
+   * `display` adapter has it; it lists the displays only to look, and closes.
+   */
+  nameDisplay?(name: string, options: { readonly stateDir: string }): Promise<DisplayNamed>;
+  /**
    * Optional: what an input batch would do, resolved before anything is sent
    * (design §12.1): the application under each point, the one with the
    * keyboard, what each event needs and what it types. The decision point
@@ -214,6 +220,8 @@ export interface AgentSurface {
   cursor?(): Promise<{ readonly x: number; readonly y: number } | undefined>;
   /** Optional: the display a display session drives, as the window system names it (X11: `:99`), for attendance (§5.2). */
   displayName?(): string | undefined;
+  /** Optional: every name a display session's display goes by, as its driver last listed them (W5-174): `primary` and the main screen's own id. */
+  displayNames?(): readonly string[];
   /**
    * Optional: the windows of a display session, as §10.1 lists them, each one
    * the guard set's `view` does not cover listed only as not shared.

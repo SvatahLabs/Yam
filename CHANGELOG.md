@@ -640,6 +640,20 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A grant on a screen holds that screen by any of its names (W5-174).**
+  On a Mac, `screen.view` granted on `display:primary` did not hold
+  `yam surface connect --display 1`, though 1 is the main display's own id
+  (its CGDirectDisplayID): the agent was told "This needs a person's
+  permission: see everything on the screen named 1." A grant on `display:1`
+  held the connect but not that session's screenshot, and an unattended
+  grant on display 1 was no grant on `primary`. The broker now asks the
+  display adapter what a display name names before it decides. `primary`
+  and the main screen's own id — a Mac's CGDirectDisplayID, Windows'
+  `\\.\DISPLAY1`, the first RandR monitor's name, and `$DISPLAY` in any
+  spelling on X11 — are one screen, held as one target, and an allowance, a
+  denial or an unattended grant on any of them is on it. A second screen's
+  id is not the primary: a grant on `display:primary` does not hold it.
+
 - **The last "element(s)" are counted in words (W5-262).** The macOS and
   Windows adapters said a waited-for element "cannot be told apart from the 1
   element(s) like it in the window now"; recording said the best candidate

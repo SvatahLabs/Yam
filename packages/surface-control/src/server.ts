@@ -45,6 +45,7 @@ import {
   dispatchTargets,
   type DispatchContext,
 } from "./dispatcher.js";
+import type { DisplayNamed } from "@svatah/yam-surface";
 import type { AdapterFactoryFn } from "./adapter-factory.js";
 import { createSessionStore } from "./sessions.js";
 import { createReferenceStore } from "./references.js";
@@ -239,6 +240,13 @@ export interface BrokerOptions {
   readonly signerOf?: (path: string) => Promise<string | undefined>;
   /** Whose applications the guard names (`MACOS_APPLICATIONS` or Linux's); this computer's by default. A test pins it. */
   readonly platform?: NodeJS.Platform;
+  /**
+   * What a display name names (W5-174, W5-176): the display adapter's answer,
+   * which `yam surface broker` hands in. A connect is decided on the screen it
+   * names, by every name that screen goes by; without it, on the name as the
+   * call spelt it.
+   */
+  readonly nameDisplay?: (name: string, options: { readonly stateDir: string }) => Promise<DisplayNamed>;
 }
 
 export interface RunningBroker {
@@ -636,6 +644,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     viewHosts,
     ...(options.signerOf === undefined ? {} : { signerOf: options.signerOf }),
     ...(options.platform === undefined ? {} : { platform: options.platform }),
+    ...(options.nameDisplay === undefined ? {} : { nameDisplay: async (name: string) => await options.nameDisplay!(name, { stateDir: options.stateDir ?? brokerStateDir() }) }),
     stateDir: options.stateDir ?? brokerStateDir(),
     sessions,
     coordination,
