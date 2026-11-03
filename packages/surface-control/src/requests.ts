@@ -99,7 +99,8 @@ function budgetsOf(asker: Asker): string[] {
 }
 
 export interface AskInput {
-  readonly asks: ReadonlyArray<{ readonly permission: Permission; readonly scope: readonly string[] }>;
+  /** Each with what a person calls its place, where its scope is a program they do not know (W5-481): words only. */
+  readonly asks: ReadonlyArray<{ readonly permission: Permission; readonly scope: readonly string[]; readonly said?: string }>;
   /** For one call: the hash of what it would do, which *allow once* is bound to. */
   readonly batch?: string;
   readonly preview: readonly string[];
@@ -436,7 +437,7 @@ export class AccessRequests {
       principal: asker.agent,
       // Which paired agent asks, by its record: a view tells it from a client giving its name by this (W2-13).
       ...(asker.paired === undefined ? {} : { agent: asker.paired }),
-      asks: input.asks.map((one) => ({ permission: one.permission, scope: [...one.scope] })),
+      asks: input.asks.map((one) => ({ permission: one.permission, scope: [...one.scope], ...(one.said === undefined ? {} : { said: one.said }) })),
       ...(input.batch === undefined ? {} : { batch: input.batch }),
       preview,
       risk: riskOf(input.asks),

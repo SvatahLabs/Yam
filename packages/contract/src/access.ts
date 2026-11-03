@@ -894,7 +894,24 @@ export const accessRequestSchema = z.object({
    * (design §7.1; W2-13).
    */
   agent: z.string().optional(),
-  asks: z.array(z.object({ permission: permissionSchema, scope: z.array(z.string()) })).min(1),
+  asks: z
+    .array(
+      z.object({
+        permission: permissionSchema,
+        /** What a grant made from it covers, and what the record keeps: an application's program (`gjs-console`), a display, a host. */
+        scope: z.array(z.string()),
+        /**
+         * What a person calls the place it is on, where the scope is a
+         * program's name they do not know (W5-481; W5-412): "the desktop" for
+         * GNOME's desktop icons, whose program is `gjs-console`. The words a
+         * view draws, alone: the scope stays what is granted and recorded.
+         * Absent where the scope is what a person knows it by, and where one
+         * ask covers windows a person calls differently.
+         */
+        said: z.string().optional(),
+      }),
+    )
+    .min(1),
   batch: z.string().optional(),
   preview: z.array(z.string()),
   risk: z.enum(["low", "medium", "high"]),

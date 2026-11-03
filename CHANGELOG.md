@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A request on GNOME's desktop carries the words a person knows it by
+  (W5-481, the request's half).** A request's asks carried only their scope,
+  the program (`gjs-console`), so Access's list of asks could name nothing
+  else, while the request's own lines said "the desktop". Each ask now
+  carries `said` ("the desktop") beside its scope, in the request the views
+  load and in the record a restarted broker reads; the scope stays the
+  program's, as it is granted and recorded. One ask that covers the desktop
+  and another window of the same program is said by the program's name. The
+  views draw it in a later change.
+
 - **A click on a GNOME page's tab names the tab, not the tab list
   (W5-493).** On X11, the element a press acted on is asked of AT-SPI, which
   walks down by "what is at this point". GNOME's page tab list answers that

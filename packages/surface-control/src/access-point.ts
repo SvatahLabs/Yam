@@ -1012,7 +1012,8 @@ export async function decideAsking(
       ...(agent.server === undefined ? {} : { server: agent.server }),
     },
     {
-      asks: [{ permission: check.permission, scope: [scope] }],
+      // With what a person calls its place, where the scope is a program they do not know (W5-481).
+      asks: [{ permission: check.permission, scope: [scope], ...(check.application?.said === undefined || scope !== check.target ? {} : { said: check.application.said }) }],
       ...(batch === undefined ? {} : { batch }),
       preview: [withoutSecrets(preview.text, check.secrets ?? [])],
       ...(check.secrets === undefined ? {} : { secrets: check.secrets }),
