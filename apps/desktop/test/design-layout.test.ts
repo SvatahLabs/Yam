@@ -636,3 +636,297 @@ describe("a ghost button that starts a line puts its words on the line's edge (W
     expect(faults).toEqual([]);
   }, 240_000);
 });
+
+describe("the dock's answers start on the request's own line (W5-310)", () => {
+  /*
+   * In the request panel over Session the answers bar kept the inspector's
+   * 16 px inset inside the panel's own 18 px, so "Allow until it disconnects"
+   * stood 16 px in from "Claude Code asks…" above it (227 vs 211 at 1100) and
+   * read as a step in. The small window's bar was on its line already.
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1100x732", width: 1100, height: 732 }, { name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }];
+  it.each(["session-request", "session-batch"])("%s: each answers bar's first button starts where the panel's words do, with More answers open too", async (state) => {
+    const faults: string[] = [];
+    let measured = 0;
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          await page.click("#request-panel-more");
+          await settle(page);
+          const found = await page.evaluate(() => {
+            const panel = document.querySelector<HTMLElement>("#request-panel");
+            if (panel === null) return undefined;
+            const style = getComputedStyle(panel);
+            const edge = panel.getBoundingClientRect().left + (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.borderLeftWidth) || 0);
+            const range = document.createRange();
+            range.selectNodeContents(panel.querySelector(".sv-request-top") ?? panel);
+            const words = [...range.getClientRects()].find((one) => one.width > 0);
+            const bars = [...panel.querySelectorAll(".sv-access-decide")].map((bar) => bar.querySelector(".sv-btn")?.getBoundingClientRect().left);
+            return { edge: Math.round(edge), words: words === undefined ? undefined : Math.round(words.left), bars: bars.map((one) => (one === undefined ? undefined : Math.round(one))) };
+          });
+          if (found === undefined) continue;
+          measured += 1;
+          if (found.bars.length < 2) faults.push(`${system} ${size.name}: ${String(found.bars.length)} answers bar(s) with More answers open`);
+          if (found.words !== undefined && Math.abs(found.words - found.edge) > 1) faults.push(`${system} ${size.name}: who asks starts at ${String(found.words)}, the panel's edge is ${String(found.edge)}`);
+          for (const [at, left] of found.bars.entries()) if (left === undefined || Math.abs(left - found.edge) > 1) faults.push(`${system} ${size.name}: answers bar ${String(at + 1)} starts at ${String(left)}, the request's words at ${String(found.edge)}`);
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(measured, "the panel is in sight somewhere").toBeGreaterThan(0);
+    expect(faults).toEqual([]);
+  }, 240_000);
+});
+
+describe("Session's \"No picture\", its Details and the tree are one block (W5-311)", () => {
+  /*
+   * With no picture, "No picture: …" and its Details stood 39 px under the
+   * pane's heading and 41 px above the tree they are about (a line is 18 px):
+   * an empty state's 24 px padding and a paragraph's margin each side. The
+   * tree's words started 4 px left of Details' and the heading's. Details read
+   * as a section of its own, the tree as another.
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1100x732", width: 1100, height: 732 }, { name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }];
+  it.each(["session-one", "session-preview-off"])("%s: under the heading by its usual room, the tree less than a line under Details, and on Details' line", async (state) => {
+    const faults: string[] = [];
+    let measured = 0;
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          const found = await page.evaluate(() => {
+            const p = document.querySelector("#surfaces-preview-unavailable");
+            const tree = document.querySelector("#surfaces-tree");
+            const head = p?.previousElementSibling;
+            if (p === null || p === undefined || tree === null || head === null || head === undefined) return undefined;
+            const rects = (e: Element | null) => {
+              if (e === null) return [];
+              const r = document.createRange();
+              r.selectNodeContents(e);
+              return [...r.getClientRects()].filter((one) => one.width > 0);
+            };
+            const said = rects(p);
+            const details = rects(document.querySelector("#surfaces-preview-details .sv-btn-label"));
+            const branch = rects(tree.querySelector(".sv-code-text"));
+            if (said.length === 0 || details.length === 0 || branch.length === 0) return undefined;
+            return {
+              above: Math.round(Math.min(...said.map((one) => one.top)) - head.getBoundingClientRect().bottom),
+              between: Math.round(Math.min(...branch.map((one) => one.top)) - Math.max(...details.map((one) => one.bottom))),
+              line: Math.round(said[0]!.height),
+              details: Math.round(details[0]!.left),
+              tree: Math.round(branch[0]!.left),
+            };
+          });
+          if (found === undefined) continue;
+          measured += 1;
+          if (found.above > 20) faults.push(`${system} ${size.name}: "No picture" is ${String(found.above)} px under the pane's heading`);
+          if (found.between >= found.line) faults.push(`${system} ${size.name}: the tree is ${String(found.between)} px under Details, a line is ${String(found.line)}`);
+          if (Math.abs(found.tree - found.details) > 1) faults.push(`${system} ${size.name}: the tree's words start at ${String(found.tree)}, Details' at ${String(found.details)}`);
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(measured, "No picture is drawn somewhere").toBeGreaterThan(0);
+    expect(faults).toEqual([]);
+  }, 240_000);
+});
+
+describe("a toolbar's actions, wrapped under its title, start on the title's line (W5-340)", () => {
+  /*
+   * Where a window is narrow (960 px and less) a toolbar's actions go under
+   * its title. They kept their place at the bar's right, by their margin, so
+   * on Session at 1280 x 800 at 200 % "Disconnect" started 66 px right of
+   * "Session" (232 vs 166), on Runs 73, on Bindings 36 at 740: a row hung
+   * from nothing. Where the row was full, it still started 4 px in.
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }];
+  const states = ["session-one", "session-record", "access-stopped", "runs", "flows", "heal", "bindings"] as const;
+  it.each(states)("%s: under the title, the first action's edge (a ghost's words) is where the title's words start", async (state) => {
+    const faults: string[] = [];
+    let measured = 0;
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          const found = await page.evaluate(() =>
+            [...document.querySelectorAll(".sv-toolbar")].flatMap((bar) => {
+              const title = bar.querySelector(".sv-toolbar-title");
+              const heading = bar.querySelector(".sv-toolbar-heading")?.getBoundingClientRect();
+              const first = [...(bar.querySelector(".sv-shed-bar")?.children ?? [])].find((one) => one.getBoundingClientRect().width > 0);
+              if (title === null || heading === undefined || first === undefined) return [];
+              const box = first.getBoundingClientRect();
+              if (box.top < heading.bottom - 1) return [];
+              const range = document.createRange();
+              range.selectNodeContents(title);
+              const words = [...range.getClientRects()].find((one) => one.width > 0);
+              const label = first.classList.contains("sv-btn-ghost") ? first.querySelector(".sv-btn-label")?.getBoundingClientRect() : undefined;
+              if (words === undefined) return [];
+              return [{ title: (title.textContent ?? "").trim(), words: Math.round(words.left), first: Math.round((label ?? box).left), what: (first.textContent ?? "").trim().slice(0, 20) }];
+            }),
+          );
+          for (const one of found) {
+            measured += 1;
+            if (Math.abs(one.first - one.words) > 1) faults.push(`${system} ${size.name}: "${one.what}" starts at ${String(one.first)}, under "${one.title}", whose words start at ${String(one.words)}`);
+          }
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(measured, "the actions are under the title somewhere").toBeGreaterThan(0);
+    expect(faults).toEqual([]);
+  }, 240_000);
+});
+
+describe("in the inspector, why Allow waits starts on its card's line (W5-341)", () => {
+  /*
+   * Under a request's answers in Access's inspector, "Read the whole request
+   * before allowing it: 1 more ask below. …" started on the inspector's edge,
+   * 16 px left of the answers, the card and the stopped note above it (150 vs
+   * 166 at 1280 x 800 at 200 % and at 740 x 680): it read as outside the card.
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1100x732", width: 1100, height: 732 }, { name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }];
+  it.each(["access-stopped", "access-one-request", "access-batch"])("%s: its words start where the answers' first edge and the card's do", async (state) => {
+    const faults: string[] = [];
+    let measured = 0;
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          const found = await page.evaluate(() => {
+            const card = document.querySelector("#inspector-request-body")?.getBoundingClientRect();
+            const answer = document.querySelector("#inspector-request-answers .sv-btn")?.getBoundingClientRect();
+            return ["#inspector-request-unread", "#inspector-request-inert"].flatMap((selector) => {
+              const e = document.querySelector(selector);
+              if (e === null || card === undefined || answer === undefined) return [];
+              const range = document.createRange();
+              range.selectNodeContents(e);
+              const words = [...range.getClientRects()].find((one) => one.width > 0);
+              return words === undefined ? [] : [{ selector, words: Math.round(words.left), card: Math.round(card.left), answer: Math.round(answer.left) }];
+            });
+          });
+          for (const one of found) {
+            measured += 1;
+            if (Math.abs(one.words - one.answer) > 1 || Math.abs(one.words - one.card) > 1) faults.push(`${system} ${size.name}: ${one.selector}'s words start at ${String(one.words)}, the answers at ${String(one.answer)}, the card at ${String(one.card)}`);
+          }
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(measured, "why Allow waits is drawn somewhere").toBeGreaterThan(0);
+    expect(faults).toEqual([]);
+  }, 240_000);
+});
+
+describe("an empty section says so under its heading, on its line (W5-343)", () => {
+  /*
+   * An empty table's sentence had a table's 12 px and an empty state's 20 px
+   * and 24 px, and a paragraph's margin: on Access, "Nothing is waiting for
+   * you." stood 16 px right of "Waiting for you" (229 vs 213 at 1100) and
+   * 58 px under it, and each empty section was a tall box with a sentence
+   * floating in it. In the inspector, "Nothing is waiting for you. A request
+   * appears here…" stood 40 px under "Requests".
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1100x732", width: 1100, height: 732 }, { name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }];
+  it.each(["access-quiet", "access-not-a-person", "access-linux"])("%s: each empty section's sentence starts on its heading's line, a row's room under it", async (state) => {
+    const faults: string[] = [];
+    let measured = 0;
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          const found = await page.evaluate(() => {
+            const first = (e: Element | null) => {
+              if (e === null) return undefined;
+              const r = document.createRange();
+              r.selectNodeContents(e);
+              return [...r.getClientRects()].find((one) => one.width > 0);
+            };
+            const out: { where: string; words: number; line: number; under: number }[] = [];
+            for (const empty of document.querySelectorAll(".sv-section .sv-table-empty")) {
+              const section = empty.closest(".sv-section")!;
+              const words = first(empty.querySelector("p") ?? empty);
+              const title = first(section.querySelector(".sv-section-title"));
+              const head = section.querySelector(".sv-section-head")?.getBoundingClientRect();
+              if (words === undefined || title === undefined || head === undefined) continue;
+              out.push({ where: (section.querySelector(".sv-section-title")?.textContent ?? "").trim(), words: Math.round(words.left), line: Math.round(title.left), under: Math.round(words.top - head.bottom) });
+            }
+            const empty = first(document.querySelector("#inspector-request-empty p, #inspector-request-empty"));
+            const heading = document.querySelector("#inspector-request-heading");
+            const headingWords = first(heading);
+            if (empty !== undefined && heading !== null && headingWords !== undefined) out.push({ where: "the inspector's Requests", words: Math.round(empty.left), line: Math.round(headingWords.left), under: Math.round(empty.top - heading.getBoundingClientRect().bottom) });
+            return out;
+          });
+          for (const one of found) {
+            measured += 1;
+            if (Math.abs(one.words - one.line) > 3) faults.push(`${system} ${size.name}: ${one.where}: the sentence starts at ${String(one.words)}, the heading's words at ${String(one.line)}`);
+            if (one.under > 16) faults.push(`${system} ${size.name}: ${one.where}: the sentence is ${String(one.under)} px under the heading`);
+          }
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(measured, "an empty section is drawn somewhere").toBeGreaterThan(0);
+    expect(faults).toEqual([]);
+  }, 240_000);
+});
+
+describe("in a narrow window, what is under a screen's title starts on its line (W5-344)", () => {
+  /*
+   * At 960 px and less the toolbar's padding went from 20 px to 16, and
+   * nothing under it did: at 1280 x 800 at 200 % and 740 x 680, Session's
+   * "Connect, look and act; …" and its form, and Access's sections, started
+   * 4 px right of the title (170 vs 166). At 1100 they share its line.
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1100x732", width: 1100, height: 732 }, { name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }];
+  const cases = [
+    { state: "session-empty", under: ".sv-modes-row", by: "words" },
+    { state: "session-one", under: ".sv-modes-row", by: "words" },
+    { state: "access-quiet", under: ".sv-access-sections > .sv-section", by: "box" },
+    { state: "access-one-request", under: ".sv-access-sections > .sv-section", by: "box" },
+  ] as const;
+  it.each(cases)("$state: $under starts where the title's words do", async ({ state, under, by }) => {
+    const faults: string[] = [];
+    let measured = 0;
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          const found = await page.evaluate(
+            ([under, by]) => {
+              const first = (e: Element | null) => {
+                if (e === null) return undefined;
+                const r = document.createRange();
+                r.selectNodeContents(e);
+                return [...r.getClientRects()].find((one) => one.width > 0);
+              };
+              const title = first(document.querySelector(".sv-toolbar-title"));
+              const below = document.querySelector(under);
+              const at = by === "box" ? below?.getBoundingClientRect() : first(below);
+              return title === undefined || at === undefined || at.width === 0 ? undefined : { title: Math.round(title.left), below: Math.round(at.left) };
+            },
+            [under, by] as const,
+          );
+          if (found === undefined) continue;
+          measured += 1;
+          if (Math.abs(found.below - found.title) > 1) faults.push(`${system} ${size.name}: ${under} starts at ${String(found.below)}, the title's words at ${String(found.title)}`);
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(measured, "the screen is drawn somewhere").toBeGreaterThan(0);
+    expect(faults).toEqual([]);
+  }, 240_000);
+});

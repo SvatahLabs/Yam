@@ -657,9 +657,12 @@
 /*
  * An empty inspector's sentence, under its heading and on its line (W5-254):
  * the empty state's own 24 px and 20 px, and a paragraph's margin, put "Nothing
- * selected"'s sentence 2 px right of it and 48 px under it.
+ * selected"'s sentence 2 px right of it and 48 px under it. A zero state that
+ * ends in its action does too (W5-343): Requests' "Nothing is waiting for you."
+ * stood 24 px under its heading.
  */
-.sv-inspector-section > .sv-empty {
+.sv-inspector-section > .sv-empty,
+.sv-inspector-section > .sv-empty-state {
   margin: 0;
   padding: 0 18px 8px;
 }
@@ -1337,9 +1340,17 @@
  * The zero state a table becomes when it has no rows (`AX-10`).
  *
  * Not a table any more, so it needs the padding the caption used to give it.
+ * Its sentence is where a row's words would be, 14 px in and a row's room
+ * under the heading (W5-343): with an empty state's own 24 px and 20 px, and
+ * a paragraph's margin, "Nothing is waiting for you." stood 16 px right of
+ * "Waiting for you" and 49 px under it, in a box that looked empty.
  */
 .sv-table-empty {
-  padding: 10px 12px;
+  padding: 10px 14px;
+}
+.sv-table-empty > .sv-empty {
+  margin: 0;
+  padding: 0;
 }
 
 /* ── Access (computer-control CA-U03, the `Access*` artboards) ───────────── */
@@ -1404,6 +1415,8 @@
 .sv-request-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .sv-request-guard { margin-top: 10px; color: var(--muted); font-size: 12.5px; }
 .sv-request-inert { margin-top: 10px; color: var(--fg2); font-size: 13px; }
+/* In the inspector, why Allow waits starts on its card's and its answers' 16 px line, not the inspector's edge (W5-341). */
+.sv-inspector-section > .sv-request-inert { margin-inline: 16px; }
 /* While its agent is stopped, what an answer does then (W2U-12): on the panel's first row, and above the inspector's answers. */
 .sv-request-stopped { padding: 3px 8px; border-radius: 6px; background: var(--fail-soft); color: var(--fg); font-size: 13px; }
 .sv-access-stopped-note { margin: 10px 16px 0; }
@@ -1417,6 +1430,12 @@
 .sv-access-quote { margin: 4px 16px 0; padding: 6px 10px; border-left: 2px solid var(--line2); color: var(--fg2); font-size: 12px; }
 .sv-access-warn { margin: 8px 16px 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--abort) 40%, transparent); background: var(--abort-soft); border-radius: var(--r2); font-size: 12px; }
 .sv-access-decide { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 0; }
+/*
+ * In the request panel the answers start on the request's own line (W5-310):
+ * the panel's padding is their inset, and the inspector's 16 px on top of it
+ * put "Allow until it disconnects" 16 px in from "Claude Code asks you".
+ */
+.sv-request-panel > .sv-access-decide { padding-inline: 0; }
 .sv-access-recent { list-style: none; margin: 0; padding: 0 16px; font-size: 12px; color: var(--fg2); display: flex; flex-direction: column; gap: 4px; }
 /*
  * The small window, where the desktop has no tray (design §8): the chip, a
