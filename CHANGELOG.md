@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record's empty "Nothing has been decided yet." keeps a gap above the
+  status bar (W5-541).** The line's box ended on the status bar's top edge at
+  1100 x 732; the audit below Record's sentences now keeps 8 px below its last
+  line.
+
 - **The words of what a batch would do are evenly spaced (W5-472).** At 200 %
   the space before "xterm" in "click in xterm" was 4.6 px wider than the
   others: each word was an inline-block with a hanging indent, so the spaces
