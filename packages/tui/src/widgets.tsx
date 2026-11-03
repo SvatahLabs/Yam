@@ -183,6 +183,41 @@ export function scrollbar(start: number, shown: number, total: number, height: n
   return Array.from({ length: height }, (_, at) => (at >= top && at < top + thumb ? "▓" : "░"));
 }
 
+/**
+ * The lines a pane draws, less the notes that yield (W5-65), where leaving
+ * them out is what keeps the notice at the list's top in view with the
+ * cursor's line whole. One agent's two requests each say under their row what
+ * they would do; under a person's pause in a 100x30 pane, the pause, the two
+ * requests and their notes were nine rows for seven, and the pause went off
+ * the top (W5-84): what a person must read first. The cursor's own note goes
+ * last. Where even without them the notice cannot stay, nothing is left out:
+ * the list scrolls past the notice as it did, notes and all.
+ */
+function yielded(content: PaneContent, cursor: number, width: number, height: number): { content: PaneContent; at: number } {
+  const lines = content.lines;
+  const notice = lines[0]?.inert === true && lines[0].note !== true;
+  if (!notice || !lines.some((line) => line.yields === true)) return { content, at: cursor };
+  /* The lines kept, the cursor's place among them, and whether the list's top through the cursor's line and its notes fits. */
+  const keep = (drop: (line: Line, at: number) => boolean): { lines: readonly Line[]; at: number; fits: boolean } => {
+    const kept = lines.filter((line, at) => !drop(line, at));
+    const at = cursor - lines.slice(0, cursor).filter((line, index) => drop(line, index)).length;
+    let end = at;
+    while (end + 1 < kept.length && kept[end + 1]!.note === true) end += 1;
+    const used = kept.slice(0, end + 1).reduce((sum, line) => sum + rowsOf(line, width).length, 0);
+    return { lines: kept, at, fits: used <= height };
+  };
+  const all = keep(() => false);
+  if (all.fits) return { content, at: cursor };
+  /* The notes under the cursor's line are the ones right after it. */
+  let mine = cursor;
+  while (mine + 1 < lines.length && lines[mine + 1]!.note === true) mine += 1;
+  for (const drop of [(line: Line, at: number) => line.yields === true && (at <= cursor || at > mine), (line: Line) => line.yields === true]) {
+    const tried = keep(drop);
+    if (tried.fits) return { content: { ...content, lines: tried.lines }, at: tried.at };
+  }
+  return { content, at: cursor };
+}
+
 export interface FrameProps {
   readonly box: Box;
   /** What a zero state offers, already resolved to a key and a word. */
@@ -210,12 +245,14 @@ export interface FrameProps {
  * the reason `height` is a number here rather than something Ink decides.
  */
 export function Frame(props: FrameProps): React.JSX.Element {
-  const { box, content } = props;
-  // Drawn on the line it is on, never on a notice it passes over (W3B-106).
-  const cursor = cursorLine(content.lines, props.cursor);
+  const { box } = props;
   const inner = Math.max(1, box.width - 4);
-  const footerRows = content.footer === undefined ? 0 : 1;
+  const footerRows = props.content.footer === undefined ? 0 : 1;
   const rows = Math.max(1, box.height - 2 - footerRows);
+  // The notes a short pane leaves out to keep its notice in view (W5-65), and the line the cursor is on among what is left.
+  const { content, at: kept } = yielded(props.content, cursorLine(props.content.lines, props.cursor), inner - 2, Math.max(1, rows - 1));
+  // Drawn on the line it is on, never on a notice it passes over (W3B-106).
+  const cursor = cursorLine(content.lines, kept);
 
   /*
    * The rows the lines are drawn on: one each, and a sentence on as many as

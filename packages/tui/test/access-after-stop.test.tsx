@@ -280,3 +280,45 @@ describe("every screen's header says the stop (W5-270)", () => {
     }
   }
 });
+
+/*
+ * One agent's two requests say what each would do under its row (W5-65), and a
+ * short pane cannot hold that and a person's pause above them: the pause is
+ * what a person must read first, so the notes give, not the notice. The
+ * answer box and the inspector still say what the chosen one would do.
+ */
+const TYPED = { ...ASKED, id: "ar_type", batch: "sha256:6a2d", preview: ["type into GNOME Terminal: “y”"] };
+/** Panel 2's rows, from its title to its foot, inside its heavy border. */
+const panelTwo = (frame: string): string[] => {
+  const rows = frame.split("\n");
+  const title = rows.findIndex((row) => row.includes("2 Waiting for you"));
+  const foot = rows.findIndex((row, at) => at > title && row.includes("┗"));
+  return rows.slice(title + 1, foot).map((row) => row.slice(row.indexOf("┃") + 1, row.lastIndexOf("┃")));
+};
+
+describe("a short pane keeps a person's pause over one agent's two requests (W5-65, W5-84)", () => {
+  it("at 100x30 opens panel 2 on the pause, and leaves out what each would do, which the answer box says", async () => {
+    const one = await cockpit("access", { ...QUIET, presence: PAUSED, requests: [ASKED] }, { columns: 100, rows: 30 });
+    one.service.emit({ kind: "access.requested", request: TYPED });
+    await settle(150);
+    const panel = panelTwo(one.frame());
+    expect(panel[0], one.frame()).toContain("Paused: someone is using this");
+    expect(panel.join("\n"), one.frame()).not.toContain("it would");
+    // Both requests are still there to choose between, and the box says what its own would do.
+    expect(panel.filter((row) => row.includes("type and press keys in GNOME Terminal")).length, one.frame()).toBe(2);
+    expect(one.frame()).toContain("it would · type into GNOME Terminal: “y”");
+  });
+
+  it("at 120x40 has the rows for the pause, both requests and what each would do", async () => {
+    const one = await cockpit("access", { ...QUIET, presence: PAUSED, requests: [ASKED] }, { columns: 120, rows: 40 });
+    one.service.emit({ kind: "access.requested", request: TYPED });
+    await settle(150);
+    const panel = panelTwo(one.frame());
+    expect(panel[0], one.frame()).toContain("Paused: someone is using this");
+    // Read across its rows: the panel is narrow beside the inspector, and its notes wrap.
+    const squash = (text: string): string => text.replace(/[\s▓░▌]+/g, "");
+    const said = squash(panel.join(""));
+    expect(said, one.frame()).toContain(squash("it would press shift in GNOME Terminal"));
+    expect(said, one.frame()).toContain(squash("it would type into GNOME Terminal: “y”"));
+  });
+});

@@ -9,10 +9,10 @@
 │                              │┃▌               shortcuts your computer     ░ ┃
 │                              │┃▌               keeps for itself            ░ ┃
 │                              │┃▌               high risk                   ░ ┃
+│                              │┃                it would press super in     ░ ┃
+│                              │┃                xterm; press keys your      ░ ┃
+│                              │┃                computer keeps for itself   ░ ┃
 │                              │┃ WHAT AGENTS MAY DO · 1                     ░ ┃
-│                              │┃ cursor 9       see everything on the       ░ ┃
-│                              │┃                screen named :99            ░ ┃
-│                              │┃                until it disconnects        ░ ┃
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │

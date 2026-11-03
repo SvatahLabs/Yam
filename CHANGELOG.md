@@ -640,6 +640,18 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **One agent's two requests read apart under Waiting for you (W5-65).**
+  Two input batches from one agent on one app ask the same ("move and
+  click your pointer in xterm; type and press keys in xterm"), so their
+  rows read the same in the app and in `yam ui`, and a person could not
+  tell which was which. Each row now says what its batch would do under
+  what it asks, as the inspector and the answer box say it: "It would
+  click in xterm; paste what you last copied" and "It would click in
+  xterm; type into xterm: “y”". In a cockpit pane too short for a
+  person's pause, both requests and these lines, the lines give: the
+  pause stays at the pane's top, where a person reads it first (W5-84),
+  and the answer box says what the chosen request would do.
+
 - **Record's bar says what a capture begun at a terminal is doing
   (W5-331).** With Record open and empty, a `yam record` started at a
   terminal showed in Record's mode row ("recording · 2") while the bar
