@@ -676,6 +676,29 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   was asked to let an agent type into the terminal running the watch, and
   allowing it did nothing.
 
+- **The palette's greyed row reads as one (W5-219).** The reason was
+  darker than the greyed name it explains, and ran on from it on one line:
+  "Save data Nothing here is edited yet: …". Now the name and its reason are
+  the same grey, both readable at 4.5:1 or more, and the reason is on its own
+  line under the name.
+- **Session's discovery list says it scrolls (W5-218).** At 1100×732,
+  "What you can connect to here" ran under the status bar with its last row
+  cut and no sign there was more. Now, while more of it is below, its foot
+  has the shade the small window's request has.
+- **Session's title comes first (W5-217).** The line that says what the
+  mode does ("Connect, look and act; …") was drawn above "Session", and in
+  the record view so were "Back to Do" and the alerts. Now they come under
+  the title and its subtitle, as the design draws the screen.
+- **Data's inspector draws a variable's name whole (W5-216).** At 1100
+  wide it broke `${YAM_SAMPLE_` over `PASSWORD}`. Now the name stays beside
+  "Reads" where it fits and moves whole under it where it does not. The
+  secret's note draws `data.yaml` in the mono face each time it names it, the
+  last one included.
+- **An alert and a disclosure keep room around them (W5-215).** Data's
+  table caption, "Run data", sat on the foot of the alert above it. Session's
+  "Connect an agent" and "Not ready on this computer" ran from their column's
+  divider to its far edge. Now an alert has a gap below it as well as above,
+  and each disclosure starts on its column's line.
 - **A kind Session cannot connect to says why (W5-89).** Session drew
   "A page — not here" with the kind's own sentence beside it, and greyed
   "A page" with the tooltip "Not ready on this computer". The reason was only

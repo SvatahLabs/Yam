@@ -1,0 +1,270 @@
+/**
+ * Layout the design draws and the built screens did not, measured in Chromium
+ * at 1100×732, 1280×800 and 1280×800 zoomed to 200 %, on darwin and linux
+ * (W5-215 to W5-219, from c23's frames: R/c23/evidence/frames/).
+ *
+ * Each case asks the page a geometry or computed-style question a person
+ * would answer by looking: is there room between two boxes, is a name drawn
+ * whole, which comes first, does a list say it scrolls, can a grey reason be
+ * read. The frames that show each one, before and after, are in
+ * R/c25/evidence/frames/.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { chromium, type Browser, type Page } from "@playwright/test";
+import { bridgeScript, buildRenderer, settle, startHost, type SeeHost } from "./see/host.js";
+import { open } from "./see/run.js";
+import { SEE_NOW, SEE_STATES, goTo, type SeeSize } from "./see/states.js";
+
+const AGENT = {
+  darwin: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Yam/0.2.0 Chrome/138 Electron/37 Safari/537.36",
+  linux: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
+} as const;
+type System = keyof typeof AGENT;
+const SYSTEMS = ["darwin", "linux"] as const;
+const SIZES: readonly SeeSize[] = [
+  { name: "1100x732", width: 1100, height: 732 },
+  { name: "1280x800", width: 1280, height: 800 },
+  { name: "1280x800-at-200", width: 640, height: 400, scale: 2 },
+];
+
+let renderer: ReturnType<typeof buildRenderer>;
+let host: SeeHost;
+let browser: Browser;
+beforeAll(async () => {
+  renderer = buildRenderer();
+  host = await startHost(renderer.dir);
+  browser = await chromium.launch();
+}, 300_000);
+afterAll(async () => {
+  await browser?.close();
+  await host?.close();
+  renderer?.remove();
+});
+
+async function windowOf(size: SeeSize, system: System, theme = "light"): Promise<{ page: Page; close: () => Promise<void> }> {
+  const state = SEE_STATES.find((one) => one.name === "session-empty")!;
+  const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.scale ?? 1, reducedMotion: "reduce", userAgent: AGENT[system] });
+  await context.addInitScript(bridgeScript());
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date(SEE_NOW));
+  await open(page, host, state, theme);
+  return { page, close: () => context.close() };
+}
+
+/** Each system at each size, with what went wrong at each said where. */
+async function everywhere(check: (page: Page) => Promise<string[]>, before?: (page: Page) => Promise<void>, theme = "light"): Promise<string[]> {
+  const faults: string[] = [];
+  for (const system of SYSTEMS) {
+    for (const size of SIZES) {
+      const { page, close } = await windowOf(size, system, theme);
+      try {
+        if (before !== undefined) await before(page);
+        for (const fault of await check(page)) faults.push(`${system} ${size.name}: ${fault}`);
+      } finally {
+        await close();
+      }
+    }
+  }
+  return faults;
+}
+
+describe("a box keeps room around it (W5-215)", () => {
+  it("Data's alert is 12 px or more above the table it is about", async () => {
+    const faults = await everywhere(
+      (page) =>
+        page.evaluate(() => {
+          const alert = document.querySelector("#data-secret-unset")?.getBoundingClientRect();
+          const caption = document.querySelector("#data-table caption, #data-table")?.getBoundingClientRect();
+          if (alert === undefined || caption === undefined) return ["no alert or no table"];
+          const gap = Math.round(caption.top - alert.bottom);
+          return gap >= 12 ? [] : [`the alert's foot is ${String(gap)} px above "Run data"`];
+        }),
+      (page) => goTo(page, "data"),
+    );
+    expect(faults).toEqual([]);
+  });
+
+  it("a disclosure in a column starts on the column's line, inset from both of its edges", async () => {
+    const faults = await everywhere((page) =>
+      page.evaluate(() => {
+        const found: string[] = [];
+        // Connect an agent, under Nothing selected: the inspector's 18 px line, as its heading is.
+        const agent = document.querySelector("#inspector-agent")?.getBoundingClientRect();
+        const inspector = document.querySelector("#inspector")?.getBoundingClientRect();
+        if (agent === undefined || inspector === undefined) found.push("no Connect an agent");
+        else {
+          const left = Math.round(agent.left - inspector.left);
+          const right = Math.round(inspector.right - agent.right);
+          if (left < 18 || right < 18) found.push(`Connect an agent is ${String(left)} px from the inspector's left and ${String(right)} px from its right`);
+        }
+        // Not ready on this computer, under the ready list: the list's own line.
+        const other = document.querySelector("#surfaces-other-ways")?.getBoundingClientRect();
+        const row = document.querySelector("#surfaces-ready > li")?.getBoundingClientRect();
+        const list = document.querySelector("#surfaces-discovery")?.getBoundingClientRect();
+        if (other !== undefined && row !== undefined && list !== undefined) {
+          if (Math.abs(other.left - row.left) > 1) found.push(`Not ready on this computer starts at ${String(Math.round(other.left))}, the list at ${String(Math.round(row.left))}`);
+          const right = Math.round(list.right - other.right);
+          if (right < 16) found.push(`Not ready on this computer is ${String(right)} px from the list's right`);
+        }
+        return found;
+      }),
+    );
+    expect(faults).toEqual([]);
+  });
+});
+
+describe("Data's inspector draws a variable's name whole, and a file's name one way (W5-216)", () => {
+  const chooseSecret = async (page: Page, key: string): Promise<void> => {
+    await page.locator("#data-table tr", { hasText: key }).first().click();
+    await settle(page);
+  };
+
+  for (const key of ["user.password", "card.number"]) {
+    it(`${key}'s variable is on one line and inside the inspector, or scrolls there`, async () => {
+      const faults = await everywhere(
+        (page) =>
+          page.evaluate(() => {
+            const value = [...document.querySelectorAll<HTMLElement>("#inspector .sv-kv-value")].find((one) => (one.textContent ?? "").startsWith("${"));
+            const inspector = document.querySelector("#inspector")?.getBoundingClientRect();
+            if (value === undefined || inspector === undefined) return ["no Reads value"];
+            const range = document.createRange();
+            range.selectNodeContents(value);
+            const rects = [...range.getClientRects()].filter((one) => one.width > 0 && one.height > 0);
+            const lines = new Set(rects.map((one) => Math.round(one.top + one.height / 2))).size;
+            const found: string[] = [];
+            if (lines !== 1) found.push(`${value.textContent ?? ""} is drawn on ${String(lines)} lines`);
+            const scroller = value.querySelector<HTMLElement>(".sv-whole") ?? value;
+            const scrolls = getComputedStyle(scroller).overflowX === "auto" && scroller.scrollWidth > scroller.clientWidth;
+            const right = Math.max(...rects.map((one) => one.right));
+            if (!scrolls && right > inspector.right - 8) found.push(`${value.textContent ?? ""} ends at ${String(Math.round(right))}, past the inspector's ${String(Math.round(inspector.right))} less its inset`);
+            return found;
+          }),
+        (page) => goTo(page, "data").then(() => chooseSecret(page, key)),
+      );
+      expect(faults).toEqual([]);
+    });
+  }
+
+  it("data.yaml is drawn in the mono face everywhere in the secret's note", async () => {
+    const faults = await everywhere(
+      (page) =>
+        page.evaluate(() => {
+          const note = document.querySelector("#data-value-note");
+          if (note === null) return ["no note"];
+          const found: string[] = [];
+          const walker = document.createTreeWalker(note, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+            const text = node.textContent ?? "";
+            if (!text.includes("data.yaml")) continue;
+            const face = getComputedStyle(node.parentElement!).fontFamily;
+            // A text node that is the file's name alone is drawn as one; one that only holds it inside a sentence is not.
+            if (text.trim() !== "data.yaml" || !/mono/i.test(face)) found.push(`"${text.trim().slice(0, 60)}" in ${face.split(",")[0] ?? "?"}`);
+          }
+          return found;
+        }),
+      (page) => goTo(page, "data").then(() => chooseSecret(page, "user.password")),
+    );
+    expect(faults).toEqual([]);
+  });
+});
+
+describe("Session's title comes first, as the artboard draws it (W5-217)", () => {
+  it("the toolbar's title is above the line that says what the mode does, and before it in the page", async () => {
+    const faults = await everywhere((page) =>
+      page.evaluate(() => {
+        const title = document.querySelector("#toolbar-title");
+        const explain = document.querySelector("#session-mode-explain");
+        if (title === null || explain === null) return ["no title or no line"];
+        const found: string[] = [];
+        if (!(title.compareDocumentPosition(explain) & Node.DOCUMENT_POSITION_FOLLOWING)) found.push("the line is before the title in the page");
+        const t = title.getBoundingClientRect();
+        const e = explain.getBoundingClientRect();
+        if (e.top < t.bottom) found.push(`the line's top ${String(Math.round(e.top))} is above the title's foot ${String(Math.round(t.bottom))}`);
+        return found;
+      }),
+    );
+    expect(faults).toEqual([]);
+  });
+});
+
+describe("Session's discovery list says it scrolls (W5-218)", () => {
+  it("while more of it is below its foot, the foot is shaded, as the small window's request is", async () => {
+    const faults = await everywhere((page) =>
+      page.evaluate(() => {
+        const list = document.querySelector<HTMLElement>("#surfaces-discovery");
+        if (list === null) return ["no list"];
+        const style = getComputedStyle(list);
+        const scrolls = style.overflowY === "auto" && list.scrollHeight > list.clientHeight + 1;
+        if (!scrolls) return [];
+        const layers = style.backgroundImage.split(/,\s*(?=linear-gradient)/).filter((one) => one.startsWith("linear-gradient")).length;
+        const attachments = style.backgroundAttachment.split(",").map((one) => one.trim());
+        if (layers < 2 || !attachments.includes("local") || !attachments.includes("scroll"))
+          return [`the list scrolls (${String(list.scrollHeight)} in ${String(list.clientHeight)}) and its foot has no shade (${style.backgroundImage.slice(0, 40)}; ${style.backgroundAttachment})`];
+        return [];
+      }),
+    );
+    expect(faults).toEqual([]);
+  });
+});
+
+describe("the palette's greyed row reads as unavailable, and its reason can be read (W5-219)", () => {
+  for (const theme of ["light", "dark"]) {
+    it(`in ${theme}: the reason is 4.5:1 or more, not louder than its name, and the name is greyer than an available one`, async () => {
+      const faults = await everywhere(
+        (page) =>
+          page.evaluate(() => {
+            const rgb = (colour: string): number[] => (colour.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+            const lum = (colour: string): number => {
+              const [r, g, b] = rgb(colour).map((one) => {
+                const c = one / 255;
+                return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+              });
+              return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+            };
+            const ratio = (a: string, b: string): number => {
+              const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+              return (x! + 0.05) / (y! + 0.05);
+            };
+            const row = document.querySelector<HTMLElement>('button.sv-palette-row[aria-label="Save data"]');
+            const palette = document.querySelector<HTMLElement>(".sv-palette");
+            if (row === null || palette === null) return ["no Save data row"];
+            const own = getComputedStyle(row).backgroundColor;
+            const ground = own === "rgba(0, 0, 0, 0)" || own === "transparent" ? getComputedStyle(palette).backgroundColor : own;
+            const label = row.querySelector<HTMLElement>(".sv-palette-label")!;
+            const detail = row.querySelector<HTMLElement>(".sv-palette-detail");
+            if (detail === null) return ["the greyed row has no reason"];
+            const name = ratio(getComputedStyle(label).color, ground);
+            const why = ratio(getComputedStyle(detail).color, ground);
+            const found: string[] = [];
+            if (why < 4.5) found.push(`the reason is ${why.toFixed(2)}:1`);
+            if (why > name + 0.05) found.push(`the reason (${why.toFixed(2)}:1) is darker than the name it qualifies (${name.toFixed(2)}:1)`);
+            if (!row.matches(":disabled")) found.push("the row is not disabled");
+            // An available row's name, for what "greyer" is measured against.
+            const available = document.createElement("button");
+            available.className = "sv-palette-row";
+            available.innerHTML = '<span class="sv-palette-label">Probe</span>';
+            row.parentElement!.append(available);
+            const open = ratio(getComputedStyle(available.querySelector(".sv-palette-label")!).color, ground);
+            available.remove();
+            if (name >= open - 0.5) found.push(`the greyed name (${name.toFixed(2)}:1) is as dark as an available one (${open.toFixed(2)}:1)`);
+            // The reason is its own line under the name, so the two do not read as one sentence.
+            const nameBox = label.firstChild === null ? undefined : (() => {
+              const range = document.createRange();
+              range.selectNodeContents(label.firstChild);
+              return range.getBoundingClientRect();
+            })();
+            if (nameBox !== undefined && detail.getBoundingClientRect().top < nameBox.bottom - 1) found.push("the reason runs on from the name on its line");
+            return found;
+          }),
+        async (page) => {
+          await goTo(page, "data");
+          await page.keyboard.press("Meta+k");
+          await page.locator(".sv-palette-input").fill("save data");
+          await settle(page);
+        },
+        theme,
+      );
+      expect(faults).toEqual([]);
+    });
+  }
+});

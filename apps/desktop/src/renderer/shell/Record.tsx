@@ -74,6 +74,8 @@ export interface RecordProps {
    */
   readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
   readonly onParams: (params: ScreenParams) => void;
+  /** What Session draws under this screen's title: the mode's strip and what the mode needs (W5-217). */
+  readonly lead?: React.ReactNode;
 }
 
 export function RecordScreen(props: RecordProps): React.JSX.Element {
@@ -135,6 +137,7 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
         */}
         {inWorkspace || state.capturing || state.sessionId !== undefined ? null : gateway}
       </Toolbar>
+      {props.lead}
 
       <div className="sv-main">
         <aside className="sv-list" id="record-flows-pane" aria-label="Flows">

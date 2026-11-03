@@ -184,35 +184,52 @@ export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Eleme
       (one) => one.modes === undefined || one.modes.includes(state.mode),
     ),
   };
+  /*
+   * The strip and what the mode needs go under the screen's title, not above
+   * it (W5-217): the App-Session artboard draws the toolbar first, "Session"
+   * and its subtitle, and the mode's tabs inside it. Above the title, the
+   * line that says what the mode does read as the screen's own tagline, and
+   * a screen reader met it before the heading that names the screen.
+   */
   if (state.mode === "record") {
     return (
-      <>
-        {strip}
-        <NeedsProject {...props} mode="record" />
-        <ConnectFirst {...props} mode="record" />
-        <RecordScreen {...forMode} state={record} />
-      </>
+      <RecordScreen
+        {...forMode}
+        state={record}
+        lead={
+          <>
+            {strip}
+            <NeedsProject {...props} mode="record" />
+            <ConnectFirst {...props} mode="record" />
+          </>
+        }
+      />
     );
   }
   if (state.mode === "do") {
     return (
-      <>
-        {strip}
-        {/*
-          Record writes into a project (owner's UAT, 2026-10-18). A disabled
-          button says nothing about why, so with a page open and no project,
-          the sentence and the way to open one are beside it.
-        */}
-        {state.project === false && surface.session !== undefined ? (
-          <p className="sv-hint" id="session-do-record-needs-project">
-            {NEEDS_PROJECT.record}{" "}
-            {props.onOpenProject === undefined ? null : (
-              <Button id="session-do-open-project" label="Open a project" variant="ghost" onPress={props.onOpenProject} />
-            )}
-          </p>
-        ) : null}
-        <SurfacesScreen {...forMode} state={surface} />
-      </>
+      <SurfacesScreen
+        {...forMode}
+        state={surface}
+        lead={
+          <>
+            {strip}
+            {/*
+              Record writes into a project (owner's UAT, 2026-10-18). A disabled
+              button says nothing about why, so with a page open and no project,
+              the sentence and the way to open one are beside it.
+            */}
+            {state.project === false && surface.session !== undefined ? (
+              <p className="sv-hint" id="session-do-record-needs-project">
+                {NEEDS_PROJECT.record}{" "}
+                {props.onOpenProject === undefined ? null : (
+                  <Button id="session-do-open-project" label="Open a project" variant="ghost" onPress={props.onOpenProject} />
+                )}
+              </p>
+            ) : null}
+          </>
+        }
+      />
     );
   }
 

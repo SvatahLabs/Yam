@@ -404,16 +404,24 @@ export function InspectorSection({
   );
 }
 
-/** The inspector's key–value grid: `Compiles at`, `Target`, `Binding`. */
+/**
+ * The inspector's key–value grid: `Compiles at`, `Target`, `Binding`.
+ *
+ * `whole`: the value is one name, which must not break inside it (W5-216).
+ * Data's inspector drew `${YAM_SAMPLE_` over `PASSWORD}` in a 153 px column
+ * at 1100 wide. Such a value stays beside its key while it fits there, moves
+ * whole to the line under it when it does not, and scrolls sideways only
+ * where it is wider than the inspector itself.
+ */
 export function KeyValues({
   rows,
 }: {
-  readonly rows: ReadonlyArray<{ key: string; value: ReactNode }>;
+  readonly rows: ReadonlyArray<{ key: string; value: ReactNode; whole?: boolean }>;
 }): React.JSX.Element {
   return (
     <dl className="sv-kv">
       {rows.map((row) => (
-        <div key={row.key} className="sv-kv-row">
+        <div key={row.key} className={row.whole === true ? "sv-kv-row sv-kv-whole" : "sv-kv-row"}>
           <dt className="sv-kv-key">{row.key}</dt>
           <dd className="sv-kv-value">{row.value}</dd>
         </div>

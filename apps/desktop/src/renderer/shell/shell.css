@@ -894,6 +894,20 @@ body {
   margin: 10px 18px;
 }
 
+/*
+ * And a disclosure that is a column's own child, not a section's (W5-215):
+ * Session's "Connect an agent" under Nothing selected, and "Not ready on this
+ * computer" under the ready list, ran from the column's divider to its far
+ * edge, with nothing between them and either line. Each starts on its
+ * column's line: the inspector's 18 px, the list's 20 px.
+ */
+.sv-inspector > .sv-disclosure {
+  margin: 10px 18px;
+}
+#surfaces-discovery > .sv-disclosure {
+  margin: 10px 20px;
+}
+
 /* Record's way in, under the sentence that says what it does. */
 .sv-record-start-actions {
   display: flex;
@@ -1120,6 +1134,8 @@ body {
 .sv-surfaces-connect .sv-alert {
   margin-left: 0;
   margin-right: 0;
+  /* The column's gap is below it too: an alert's own foot margin (W5-215) is for a screen's sections. */
+  margin-bottom: 0;
 }
 
 .sv-welcome-log {
@@ -1566,6 +1582,20 @@ body {
 .sv-scroll {
   overflow-y: auto;
   padding-bottom: 20px;
+}
+
+/*
+ * While more of Session's discovery list is below its foot, a shade along the
+ * foot says so (W5-218), as the small window's request does. At 1100×732 the
+ * list is 398 px in a 283 px box, its last row half under the status bar, and
+ * a Mac draws no scroll bar until it is scrolled. The shade is fixed to the
+ * box; a cover the colour of the window's ground (`.sv-app`'s) scrolls with
+ * the list and hides it once the end, and its 20 px of padding, is in sight.
+ */
+#surfaces-discovery.sv-scroll {
+  background:
+    linear-gradient(transparent, var(--bg0) 60%) center bottom / 100% 20px no-repeat local,
+    linear-gradient(transparent, color-mix(in srgb, var(--fg) 9%, transparent)) center bottom / 100% 10px no-repeat scroll;
 }
 
 /*
