@@ -97,6 +97,33 @@ describe("the doctor's lines break between words (W5-72)", () => {
   });
 
   it("leaves a line whole where the width is not known", () => {
-    expect(doctorLines(here, undefined).find((one) => one.includes("display/holder"))).toBe(`FAIL  ${"display/holder".padEnd(22)} ${REFUSED}`);
+    expect(doctorLines(here, undefined).find((one) => one.startsWith("FAIL  Computer control"))).toBe(`FAIL  ${"Computer control".padEnd(22)} ${REFUSED}`);
+  });
+});
+
+/*
+ * W5-295 (p2b+1, the macOS guest, doctor-pending-80): `yam surface doctor`
+ * named each check by its id, "-/platform", "display/capture-confirmed",
+ * "ax/screen-recording": words nobody says, and an id longer than its column
+ * pushed that check's detail further right than the others'. Each check is
+ * said in words at one indent; the ids stay in `--json`.
+ */
+describe("the doctor says each check in words, its detail at one indent (W5-295)", () => {
+  const IDS = ["-/platform", "app/node-runtime", "playwright/reachable", "bidi/reachable", "ax/reachable", "ax/accessibility", "ax/automation", "ax/session", "ax/screen-recording", "uia/reachable", "atspi/reachable", "process/reachable", "http/reachable", "appium/reachable", "display/reachable", "display/holder", "display/input-monitoring", "display/secure-input", "display/capture-confirmed"];
+  const checks = IDS.map((id) => {
+    const [adapter, name] = id.split("/") as [string, string];
+    return { adapter, name, ok: true, detail: "macOS may ask once whether Yam Test may capture the screen, the first time Yam does." } as SurfaceCheck;
+  });
+  it("names no check by its id, at 80 columns", () => {
+    const lines = doctorLines(checks, 80);
+    for (const id of IDS) expect(lines.filter((line) => line.includes(id)), id).toEqual([]);
+    for (const line of lines) expect(line.length, line).toBeLessThanOrEqual(80);
+  });
+  it("starts every check's detail at the same column", () => {
+    const lines = doctorLines(checks, 80);
+    const starts = new Set(lines.map((line) => line.indexOf("macOS may ask")).filter((at) => at >= 0));
+    const under = new Set(lines.filter((line) => /^\s/.test(line)).map((line) => line.search(/\S/)));
+    expect([...starts], lines.join("\n")).toHaveLength(1);
+    expect([...under].every((at) => starts.has(at) || at === 2), lines.join("\n")).toBe(true);
   });
 });

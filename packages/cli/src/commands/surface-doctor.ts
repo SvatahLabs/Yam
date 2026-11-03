@@ -719,13 +719,57 @@ function wrap(text: string, width = 88): string[] {
  * terminal's own wrapping. With no width known (a pipe, a file), a sentence
  * stays one line, and the fix is wrapped at 88 as it was.
  */
+/** What each adapter drives, for its "reachable" check (W5-295). */
+const ADAPTER_WORDS: Readonly<Record<string, string>> = {
+  playwright: "Web pages (Playwright)",
+  bidi: "Browser (BiDi)",
+  ax: "macOS apps",
+  uia: "Windows apps",
+  atspi: "Linux apps (AT-SPI)",
+  process: "Programs",
+  http: "Web requests",
+  appium: "Phone apps (Appium)",
+  display: "Screen, pointer, keys",
+};
+
+/** Checks that are not a permission a person grants, in words (W5-295). */
+const CHECK_WORDS: Readonly<Record<string, string>> = {
+  "-/platform": "This computer",
+  "app/node-runtime": "Yam's Node.js",
+  "ax/session": "Desktop session",
+  "display/secure-input": "Typing",
+  "display/capture-confirmed": "Screen capture asked",
+};
+
+/**
+ * A check as a person says it (W5-295): "-/platform", "ax/screen-recording"
+ * and "display/capture-confirmed" were ids, words nobody says. The ids stay
+ * in `--json`; this is only how the text names them. A check this table
+ * does not know is said in its adapter's words and its name's.
+ */
+export function checkWords(check: Pick<SurfaceCheck, "adapter" | "name">): string {
+  const id = `${check.adapter}/${check.name}`;
+  const adapter = ADAPTER_WORDS[check.adapter] ?? check.adapter;
+  // What an adapter drives, before a permission's name: AT-SPI's "Accessibility" read twice beside macOS's.
+  if (check.name === "reachable") return adapter;
+  return PERMISSION_ROWS[id]?.permission ?? CHECK_WORDS[id] ?? `${adapter}: ${check.name.replace(/-/g, " ")}`;
+}
+
+/** The column every check's detail starts at, whatever its words (W5-295). */
+const WORDS_WIDTH = 22;
+
 export function doctorLines(checks: readonly SurfaceCheck[], columns: number | undefined): string[] {
   const lines: string[] = [];
   for (const check of checks) {
     const mark = check.skipped === true ? "skip" : check.ok ? "ok  " : check.advisory === true ? "warn" : "FAIL";
-    const lead = `${mark}  ${`${check.adapter}/${check.name}`.padEnd(22)} `;
+    const words = checkWords(check);
+    const indent = " ".repeat(6 + WORDS_WIDTH + 1);
+    // Words wider than their column go on a row of their own, the detail under them at the same indent as every other.
+    const alone = words.length > WORDS_WIDTH;
+    if (alone) lines.push(`${mark}  ${words}`);
+    const lead = alone ? indent : `${mark}  ${words.padEnd(WORDS_WIDTH)} `;
     const said = columns === undefined ? [check.detail] : wrap(check.detail, Math.max(24, columns - lead.length));
-    said.forEach((line, at) => lines.push(`${at === 0 ? lead : " ".repeat(lead.length)}${line}`));
+    said.forEach((line, at) => lines.push(`${at === 0 ? lead : indent}${line}`));
     if (!check.ok && check.skipped !== true && check.fix !== undefined) {
       for (const line of wrap(check.fix, columns === undefined ? 88 : Math.max(24, Math.min(88, columns - 8)))) lines.push(`      → ${line}`);
     }

@@ -37,7 +37,7 @@ describe("surface doctor asks about every adapter (native-feedback D7)", () => {
   it("answers for an adapter that is not ax or uia", async () => {
     const { code, out } = await cli("surface", "doctor", "--adapter", "http");
     expect(code).toBe(EXIT.ok);
-    expect(out).toContain("http/reachable");
+    expect(out).toContain("Web requests"); // in words; the id is in --json (W5-295)
   });
 
   it("refuses a name that is not an adapter, and lists the ones that are", async () => {
@@ -51,8 +51,8 @@ describe("surface doctor asks about every adapter (native-feedback D7)", () => {
 
   it("reports the host and the runtime whichever adapter was asked for", async () => {
     const { out } = await cli("surface", "doctor", "--adapter", "http");
-    expect(out).toContain("-/platform");
-    expect(out).toContain("app/node-runtime");
+    expect(out).toContain("This computer");
+    expect(out).toContain("Yam's Node.js");
   });
 
   it("keeps the JSON shape the desktop gate parses", async () => {

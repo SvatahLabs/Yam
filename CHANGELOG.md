@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam surface doctor` says each check in words, its detail at one indent
+  (W5-295).** It named each check by its id: "-/platform", "ax/screen-recording",
+  "display/capture-confirmed", and an id wider than its column pushed that
+  check's detail right of the others'. Each check is now said in words —
+  "This computer", "Screen Recording", "Screen capture asked", "Web pages
+  (Playwright)" — and every detail starts at the same column; words wider than
+  the column go on a row of their own. The ids are unchanged, and are still
+  in `--json`, which is what scripts read: no script parses the text.
+
 - **A note under a permission is read with it, and never drawn as chosen
   (W5-273).** In the cockpit's Access, the lines under a permission — "not
   paired — this is the name it gives itself", "This denial names no program,
