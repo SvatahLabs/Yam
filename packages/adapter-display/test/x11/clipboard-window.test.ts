@@ -186,6 +186,42 @@ async function clipboardFighter(): Promise<{ pid: number; said: () => Array<{ ev
   return { pid: first.pid!, said: () => lines.slice(1).map((one) => JSON.parse(one) as { ev?: string }) };
 }
 
+/**
+ * The pid of the client that owns each window, by the X server's word (X Resource extension), or null where it
+ * names none. Written apart from the helper's own attribution, so the oracle does not take Yam's word for it.
+ */
+const PIDS = String.raw`
+import ctypes as C, json, sys
+x = C.CDLL("libX11.so.6"); r = C.CDLL("libXRes.so.1")
+x.XOpenDisplay.restype = C.c_void_p; x.XOpenDisplay.argtypes = [C.c_char_p]
+class Spec(C.Structure):
+    _fields_ = [("client", C.c_ulong), ("mask", C.c_uint)]
+class Value(C.Structure):
+    _fields_ = [("spec", Spec), ("length", C.c_long), ("value", C.c_void_p)]
+r.XResQueryClientIds.argtypes = [C.c_void_p, C.c_long, C.POINTER(Spec), C.POINTER(C.c_long), C.POINTER(C.POINTER(Value))]
+r.XResGetClientPid.restype = C.c_int; r.XResGetClientPid.argtypes = [C.POINTER(Value)]
+d = x.XOpenDisplay(None); out = {}
+for one in sys.argv[1:]:
+    spec = Spec(int(one, 16), 2); n = C.c_long(); values = C.POINTER(Value)()
+    out[one] = None
+    if r.XResQueryClientIds(C.c_void_p(d), 1, C.byref(spec), C.byref(n), C.byref(values)) == 0:
+        for i in range(n.value):
+            pid = r.XResGetClientPid(C.byref(values[i]))
+            if pid > 0: out[one] = pid
+print(json.dumps(out))
+`;
+function clientPids(windows: readonly string[]): Record<string, number | null> {
+  if (windows.length === 0) return {};
+  const read = spawnSync(findPython() ?? "python3", ["-I", "-c", PIDS, ...windows], { encoding: "utf8", env: xEnv(display), timeout: 5_000 });
+  return JSON.parse(read.stdout || "{}") as Record<string, number | null>;
+}
+
+/** What a process is, by its command line, for a message. */
+function commandOf(pid: number | null): string {
+  if (pid === null) return "no client the server names";
+  return spawnSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim().slice(0, 80) || `pid ${String(pid)}, gone`;
+}
+
 async function politeWindow(box: [number, number, number, number]): Promise<{ pid: number; id: string }> {
   const child = spawn(findPython() ?? "python3", ["-I", "-c", POLITE, ...box.map(String)], { env: xEnv(display), stdio: ["pipe", "pipe", "pipe"] });
   started.push(child);
@@ -385,7 +421,16 @@ describe.skipIf(!here.ready)(`the clipboard on X11 (CA-D06)${skipped}`, () => {
       await new Promise((done) => setTimeout(done, 300));
       const said = other.said();
       expect(said.filter((one) => one.ev === "retook").length, "times the other program took the clipboard back").toBe(10);
-      expect(said.filter((one) => one.ev === "selreq"), "the SelectionRequests the other program received").toEqual([]);
+      /*
+       * None of the SelectionRequests the other program received is the helper's. A desktop's clipboard manager asks
+       * each new CLIPBOARD owner for its text, to keep a copy when the owner goes (GNOME Shell does: 55 requests in
+       * one run, W5-413); those are the desktop's, by the X server's word on whose window asked, not Yam's. On a
+       * server with none (Xvfb) there are no requests at all.
+       */
+      const requests = said.filter((one) => one.ev === "selreq");
+      const askers = clientPids([...new Set(requests.map((one) => one.requestor!))]);
+      const helpers = requests.filter((one) => askers[one.requestor!] === bench.x11.pid || askers[one.requestor!] === null);
+      expect(helpers, `the SelectionRequests the other program received from the helper (pid ${String(bench.x11.pid)}) or a client the server does not name; all came from ${JSON.stringify(Object.fromEntries(Object.entries(askers).map(([window, pid]) => [window, commandOf(pid)])))}`).toEqual([]);
       // Every answer is a refusal NOT_TAKEN or a write that took — never a throw, even when the helper's own check saw it taken at once.
       for (const one of answers) expect(one).toSatisfy((a: { refused?: { code?: string }; result?: { verified?: boolean } }) => a.refused?.code === "NOT_TAKEN" || a.result?.verified === true);
       expect(answers.some((one) => (one as { refused?: { code?: string } }).refused?.code === "NOT_TAKEN"), JSON.stringify(answers)).toBe(true);
