@@ -37,6 +37,7 @@ import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection }
 import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
 import { linkInArguments, oneCopy, requestOfLink } from "./links.js";
+import { trayIcon } from "./tray-icon.js";
 import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShower, monitorInDips, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, overlayHow, overlayMonitor, overlayMonitors, overlayPoint, overlayWords, type MarkBounds, type OverlayHow } from "./overlay.js";
 import {
   STOP_CHORD,
@@ -263,10 +264,6 @@ nativeTheme.on("updated", () => {
  * is the same renderer loaded with `?small=1`.
  */
 
-/** A black dot the menu bar tints (macOS template image); elsewhere, drawn as it is. */
-const TRAY_ICON =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAlklEQVR42u2WwQ3AIAhFnccpug9TsIVTOBwLWA56tFEKhTT+5F2Myf+JgKR0dCTTxQCDHehnpspMYYhpE6jfydrm+GA6A7XMq8B8UD3NX4dABXPxc2RF88FWYRaDAGUnABkEoJ0h04xYGlZgGAC+rn5RN7gHcH8C9yJ0b8MQg8h9FLt/RiG+4xALSYiVLMRSGmItP/qnbhUcnwi1kKuMAAAAAElFTkSuQmCC";
-
 let tray: Tray | undefined;
 let small: BrowserWindow | undefined;
 let following: AbortController | undefined;
@@ -487,8 +484,9 @@ function startAccess(): void {
   debug("access.chord", { registered });
   void reportChord(reached, registered).catch(() => undefined);
   if (tray === undefined && hasTray(process.platform)) {
-    const icon = nativeImage.createFromDataURL(TRAY_ICON).resize({ width: 16, height: 16 });
-    if (process.platform === "darwin") icon.setTemplateImage(true);
+    const { dataUrl, template } = trayIcon(process.platform);
+    const icon = nativeImage.createFromDataURL(dataUrl).resize({ width: 16, height: 16 });
+    if (template) icon.setTemplateImage(true);
     tray = new Tray(icon);
     tray.on("click", () => void refreshTray());
   }

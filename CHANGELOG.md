@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Yam's tray icon is seen on Linux and Windows.** It was macOS's menu-bar
+  dot, black, which only macOS tints to suit its bar: on Ubuntu's black top
+  bar it was black on black, and the tray's "Stop every agent" had nowhere a
+  person could see to click. On Linux and Windows the dot is now Yam's green
+  inside a white ring, which reaches 3:1 against a dark panel, a light one
+  and a grey one. The macOS icon is unchanged (W5-53).
 - **On Linux, a window that waits for the keyring names GNOME's first
   prompt too.** After an automatic login, with no keyring yet, GNOME asks
   the person to choose a password for a new keyring, not to unlock one, and
