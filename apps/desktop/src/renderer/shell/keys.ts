@@ -3,7 +3,7 @@
  *
  * Keys left the model in TV-M03: `@svatah/yam-screens` says which actions a screen
  * has, and each renderer says which key runs them. This is the app's answer —
- * `⌘↵`, `⌘S`, `⇧R` — and `packages/tui/src/keys.ts` is the terminal's, which
+ * `⌘↵`, `⌘S`, `⌘K` — and `packages/tui/src/keys.ts` is the terminal's, which
  * cannot be sent a `⌘` and does not pretend it can.
  *
  * `ACCELERATOR` is what a button prints beside its label. It was `Action.key` in
@@ -27,6 +27,15 @@ export interface AppKey {
   readonly label: string;
 }
 
+/*
+ * Only keys the window binds (W5-192): `test/keys-reach.test.tsx` presses each
+ * one on its screen. ⌘B (Compile and lint, on Flows) and ⇧R (Resume from the
+ * failing step, on Run) were here and bound by nothing. Neither is the
+ * design's: LLD §13.7 names R, H, A, P, X, V and ⌘↵, the Run artboard draws
+ * "Resume from step 5" with no key, and Flows draws no Compile (W3A-78), since
+ * GET /plan compiles on every load. Both actions stay in the palette, which
+ * reaches every action (TV-02), and Run's Resume is on its toolbar.
+ */
 const SCREEN_KEYS: Partial<Record<ScreenId, readonly AppKey[]>> = {
   session: [
     { key: "C", action: "surface.connect", label: "Connect" },
@@ -44,11 +53,9 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly AppKey[]>> = {
     { key: "B", action: "record.start", label: "Bind the selected flow's targets" },
     { key: "H", action: "heal.run", label: "Heal the last run" },
     { key: "⌘S", action: "flows.save", label: "Save the flow you are editing" },
-    { key: "⌘B", action: "flows.compile", label: "Compile and lint" },
   ],
   run: [
     { key: "⌘↵", action: "run.again", label: "Run the same thing again" },
-    { key: "⇧R", action: "run.resume", label: "Resume from the failing step" },
     { key: "S", action: "run.stop", label: "Stop this run between steps" },
     { key: "H", action: "heal.run", label: "Heal this run" },
   ],

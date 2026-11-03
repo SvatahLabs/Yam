@@ -87,12 +87,12 @@ async function reaches(screen: ScreenId, binding: AppKey): Promise<boolean> {
 /**
  * The keys found dead when this test was written, each said to fail: one that
  * starts working fails here until it is taken off, so the list only shrinks.
- * W5-192: ⌘B and ⇧R, which no handler binds. W5-193: S stopping a recording on
+ * (W5-192's ⌘B and ⇧R, which no handler bound, are out of the map.) W5-193: S stopping a recording on
  * Session, where S ran Refresh, the first S in the map, whatever could run; ↵
  * on Runs and Agents, a Go to that Enter on a row never reached; ⌘S on Data,
  * which has nothing to edit.
  */
-const DEAD = new Set(["session S capture.stop", "flows ⌘B flows.compile", "runs ↵ go.run", "run ⇧R run.resume", "agents ↵ go.run", "data ⌘S data.save"]);
+const DEAD = new Set(["session S capture.stop", "runs ↵ go.run", "agents ↵ go.run", "data ⌘S data.save"]);
 
 describe("every key a screen lists does what it says (W5-192)", () => {
   for (const screen of SCREEN_IDS) {

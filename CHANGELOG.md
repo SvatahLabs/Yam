@@ -647,6 +647,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   goes back where it was. The status bar's "Yam is running", "Ctrl+K
   commands" and "? keys" also stay on one line at 1100 wide on Linux and
   Windows: a long sentence beside them wraps instead (W5-191).
+- **The keys sheet lists no key that does nothing.** The app's key map
+  had ⌘B (Compile and lint, on Flows) and ⇧R (Resume, on Run), and
+  nothing in the window answered either. Neither is in the design, so both
+  are gone from the map; "Compile" is in the palette, and "Resume from
+  step" is in the palette and on Run's toolbar (W5-192).
 - **Yam's tray icon is seen on Linux and Windows.** It was macOS's menu-bar
   dot, black, which only macOS tints to suit its bar: on Ubuntu's black top
   bar it was black on black, and the tray's "Stop every agent" had nowhere a
