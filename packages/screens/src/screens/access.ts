@@ -615,7 +615,8 @@ function requestRow(
   pairedNames: readonly string[] = [],
 ): AccessRequestRow {
   const asks = list(raw["asks"]).map((one) => `${text(one["permission"])} ${strings(one["scope"]).join(", ")}`.trim());
-  const saidAsks = list(raw["asks"]).map((one) => said(text(one["permission"]), strings(one["scope"])));
+  // By the words a person knows the place by, where the ask carries them (W5-481).
+  const saidAsks = list(raw["asks"]).map((one) => said(text(one["permission"]), strings(one["scope"]), text(one["said"])));
   const permissions = list(raw["asks"]).map((one) => text(one["permission"]));
   /*
    * Why it matters: the riskiest it asks, in this order, not the first in the

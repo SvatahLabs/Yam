@@ -64,8 +64,21 @@ export interface SaidAsk {
   readonly scope: string;
 }
 
-/** An ask or a permission, as a sentence's parts: "start" + "bash -c npm run build". */
-export function said(permission: string, scope: readonly string[]): SaidAsk {
+/**
+ * An ask or a permission, as a sentence's parts: "start" + "bash -c npm run build".
+ * `place` is the words a person knows where it acts by, when the request
+ * carries them (`asks[].said`; W5-481): "the desktop", beside `gjs-console`,
+ * a program a person at GNOME's desktop never sees named. Said first, with the
+ * program it grants beside it, exactly as asked.
+ */
+export function said(permission: string, scope: readonly string[], place?: string): SaidAsk {
+  const parts = saidAs(permission, scope);
+  const words = place?.trim() ?? "";
+  if (words === "" || parts.scope === "") return parts;
+  return { verb: `${parts.verb} ${words}, the program`, scope: parts.scope };
+}
+
+function saidAs(permission: string, scope: readonly string[]): SaidAsk {
   /*
    * The whole screen, as the broker names it in a request: `display:<id>`.
    * Drawn "see the windows of display::99" (wave 3b's scenario 13). Said in

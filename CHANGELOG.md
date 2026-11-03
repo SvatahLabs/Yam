@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A request on GNOME's desktop names the desktop in Access, the cockpit and
+  the watch (W5-481, the views' half).** Each ask carries `said` ("the
+  desktop") since the request's half, but the views drew only its scope: "move
+  and click your pointer in gjs-console", a program a person at the desktop
+  never sees named. They now say "move and click your pointer in the desktop,
+  the program gjs-console": the place in a person's words, and the program it
+  grants beside it, exactly as asked. An ask without `said` is said by the
+  program, as before.
+
 - **The top bar's chip says what Access says while an act you allowed waits,
   and says fewer whole words when its room is short (W5-540, W5-402).** While
   an allowed act waited for your hands, Access said "Allowed. Claude Code goes

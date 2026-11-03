@@ -1899,3 +1899,22 @@ describe("an agent's tries at the window where you answer Yam, in Recent (W5-203
     expect(state.recent.at(-1)?.unpaired).toMatch(/^cursor: /);
   });
 });
+
+/*
+ * A request on GNOME's desktop by the words a person knows the place by
+ * (W5-481, the views' half of the asks): since c49 each ask may carry `said`
+ * ("the desktop") beside its scope, the program it grants (`gjs-console`).
+ * Access and the cockpit said "move and click your pointer in gjs-console".
+ */
+describe("a request's asks by the words a person knows the place by (W5-481)", () => {
+  it("says the place, and the program it grants beside it; the program alone where an ask has no words", async () => {
+    let state = await load({ status: FIXTURE.status, agents: FIXTURE.agents });
+    const desk = { id: "ar_desk", principal: "p_cursor", preview: ["click on the desktop"], risk: "high", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z" };
+    state = applyAccessEvent(state, { kind: "access.requested", request: { ...desk, asks: [{ permission: "input.pointer", scope: ["gjs-console"], said: "the desktop" }, { permission: "input.keyboard", scope: ["gjs-console"] }] } });
+    const row = state.requests.find((one) => one.id === "ar_desk")!;
+    expect(row.said).toEqual([
+      { verb: "move and click your pointer in the desktop, the program", scope: "gjs-console" },
+      { verb: "type and press keys in", scope: "gjs-console" },
+    ]);
+  });
+});

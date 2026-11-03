@@ -505,7 +505,7 @@ function personLines(rows: readonly PresenceRow[], now: number = Date.now()): st
 }
 
 /** What a request asks for, as the broker keeps it. */
-type Asked = ReadonlyArray<{ readonly permission: string; readonly scope: readonly string[] }>;
+type Asked = ReadonlyArray<{ readonly permission: string; readonly scope: readonly string[]; readonly said?: string }>;
 
 /**
  * A request on one line: its id, who asks when that is known — and, for an
@@ -529,7 +529,8 @@ function describe(
     request.asks === undefined || request.asks.length === 0
       ? request.preview
       : request.asks.map((one) => {
-          const parts = said(one.permission, one.scope);
+          // By the words a person knows the place by, where the ask carries them (W5-481).
+          const parts = said(one.permission, one.scope, one.said);
           return parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
         });
   // A batch on the screen: what it would do, every line whole, its hidden characters marked (CA-K05).
@@ -1026,7 +1027,8 @@ export function watchLines(
     request.asks === undefined || request.asks.length === 0
       ? request.preview
       : request.asks.map((one) => {
-          const parts = said(one.permission, one.scope);
+          // By the words a person knows the place by, where the ask carries them (W5-481).
+          const parts = said(one.permission, one.scope, one.said);
           return parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
         });
   const batch = (request.asks ?? []).some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard.")) ? request.preview : [];
