@@ -23,6 +23,8 @@ const ALLOWED: Record<string, string> = {
   ".sv-table-stack .sv-table > thead": "a stacked table's header row (W3A-64): kept for the accessibility tree and drawn as nothing, because each block names its cells beside them",
   ".sv-palette-overlay": "the command palette's scrim: a modal covers the window by intent",
   ".sv-palette": "the command palette: a modal dialog",
+  ".sv-keys-sheet-overlay": "the keys sheet's scrim (W5-191): a modal covers the window by intent",
+  ".sv-keys-sheet": "the keys sheet (W5-191): a modal dialog, like the palette",
   ".sv-picker": "a question the app asks (AskOverlay, ConfirmDialog): a modal over a scrim",
   ".sv-switch-knob::after": "the knob drawn inside its own switch, not beside another control",
   ".sv-preview-box": "the highlight drawn over the preview picture of a page, not a control (pointer-events: none)",
