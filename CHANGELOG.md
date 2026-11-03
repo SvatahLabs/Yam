@@ -640,6 +640,22 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The MCP display tools say what a one-monitor session holds, which
+  coordinates a point is in, and what an allowed act's wait answers
+  (W5-512).** `surface_connect`'s `display` said only "primary, or a display
+  id such as :99", and `surface_input` only that points are a screenshot's
+  pixels, so an agent met a one-monitor session's refusals, display-space
+  points and the wait for a person's hands as surprises. `surface_connect`
+  now says a second monitor's own id opens a session for that monitor alone;
+  `surface_input` says points are a screenshot's pixels or display space
+  naming the monitor, that a one-monitor session refuses a point off it (or a
+  pointer act with no point while the pointer is off it) INVALID_ARGUMENT
+  before anything is sent, and that an act a person allowed with a key or a
+  click waits until their hands have been off for 3 seconds, then runs, or is
+  refused CONTROL_BUSY (wait-for-release, naming the request), ACCESS_STOPPED
+  or SESSION_CLOSED with nothing sent; `surface_screenshot` and
+  `surface_snapshot` say a one-monitor session's are that monitor's.
+
 - **A one-monitor session's snapshot lists that monitor's windows alone
   (W5-511).** A session opened for one monitor (`--display 2`) listed every
   monitor and every window of the whole display in its snapshot, the other

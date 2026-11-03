@@ -1273,7 +1273,11 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         display: z
           .string()
           .optional()
-          .describe("The whole screen: primary, or a display id such as :99. Seeing it needs a person's permission."),
+          .describe(
+            "The whole screen: primary, or a display id such as :99. Seeing it needs a person's permission. " +
+              "A second monitor's own id (a Mac's display number, Windows' \\\\.\\DISPLAY2, an X monitor's RandR name) opens a session for that monitor alone: " +
+              "its screenshots, its snapshot's windows and its points never leave it.",
+          ),
         adapter: z
           .string()
           .optional()
@@ -1376,7 +1380,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     {
       title: "Take a surface snapshot",
       description:
-        "A snapshot with stable references: roles, names, states, one `[ref=…]` per element.",
+        "A snapshot with stable references: roles, names, states, one `[ref=…]` per element. " +
+        "A display session for one monitor lists that monitor and the windows that show on it, their boxes in display space.",
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       inputSchema: {
         session: z.string().min(1).describe("Session ID from surface_connect"),
@@ -1694,7 +1699,7 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       description:
         "Take a screenshot of the current surface and return it as an image. A terminal's " +
         "screenshot is its text. The file is kept in this server's own directory, and its path " +
-        "is in the result.",
+        "is in the result. A display session for one monitor takes that monitor's screenshots, and refuses one of another.",
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       inputSchema: {
         session: z.string().min(1).describe("Session ID"),
@@ -1792,11 +1797,17 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         title: "Point and type on the screen",
         description:
           "Run a batch of pointer and key events on a display session from surface_connect {display: \"primary\"}: " +
-          "points in a screenshot's pixels (`frame` names which; the latest by default). Yam asks the person once for " +
+          "points in a screenshot's pixels (`frame` names which; the latest by default), or in display space " +
+          "({x, y, space: \"display\", display}, the display's units, its origin the main screen's top-left) naming the monitor. " +
+          "In a session for one monitor, a point off it, or a click, scroll or press with no point while the pointer is off it, " +
+          "is refused INVALID_ARGUMENT before anything is sent. Yam asks the person once for " +
           "the whole batch when it needs to, runs the events in order, and stops at the first that is refused. " +
           "Keys go to the window that has the keyboard: where nothing gives a new window the keyboard, click it first. " +
           "Where the desktop brings a window forward on a click, it may pass the click on a moment later, to whatever window is under the point then; " +
-          "look at the screen again before your next click.",
+          "look at the screen again before your next click. " +
+          "When the person allows a batch with a key or a click, it waits until their hands have been off the keyboard and mouse for 3 seconds, then runs; " +
+          "a wait that outlasts the call's deadline is refused CONTROL_BUSY (next: wait-for-release, details.request naming the request) with nothing sent, " +
+          "and a stop meanwhile ends it ACCESS_STOPPED, the session closing SESSION_CLOSED, nothing sent either.",
         annotations: { title: "Point and type on the screen", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
         inputSchema: {
           session: z.string().min(1).describe("A display session from surface_connect"),
