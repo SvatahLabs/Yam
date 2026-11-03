@@ -16,7 +16,7 @@
  * simple and collectively a week of bugs.
  */
 import * as Dialog from "@radix-ui/react-dialog";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Kbd } from "./controls.js";
 import { portalHost } from "./portal.js";
 
@@ -187,7 +187,19 @@ export function CommandPalette(props: PaletteProps): React.JSX.Element {
                         )}
                       </span>
                       {row.cli === undefined ? null : (
-                        <span className="sv-palette-cli sv-mono">{row.cli}</span>
+                        /*
+                         * Broken between its words only (W5-212): left to the
+                         * browser, a command that wraps broke inside a flag,
+                         * "--kind text -" over "-ref <ref>".
+                         */
+                        <span className="sv-palette-cli sv-mono">
+                          {row.cli.split(" ").map((word, at) => (
+                            <Fragment key={at}>
+                              {at === 0 ? null : " "}
+                              <span className="sv-palette-cli-word">{word}</span>
+                            </Fragment>
+                          ))}
+                        </span>
                       )}
                       {row.key === undefined ? null : <Kbd aria-hidden>{row.key}</Kbd>}
                     </button>

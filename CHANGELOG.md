@@ -646,7 +646,29 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   in the closed "Not ready on this computer" list further down. Now the
   kind's line, its tooltip and the line under the kinds say what it needs,
   such as "Needs the browser Yam drives, which is not installed."
-
+- **The command palette fits the window and its names are readable.** A
+  command's name, such as "Perform the action", was drawn a word to a line
+  beside its long command line, even at 1280×800, and a wrapped command
+  broke inside a flag ("--kind text -" over "-ref <ref>"). In a window
+  zoomed to 200 % the palette touched both sides and its last rows were
+  below the window's foot. Now the name keeps room for a few words, the
+  command wraps between its words, and the palette stays inside the window
+  with its list scrolling.
+- **Session's first sentence fits the status bar on one line.** At 1100
+  wide on Linux and Windows, "…and press Connect." wrapped, leaving
+  "Connect." alone on a second line. It now reads "Nothing is connected
+  yet. Choose a page, an app on this computer, an API or a program, and
+  press Connect."
+- **The command palette dims the whole window.** In a small or zoomed
+  window, where the top bar stays pinned, the bar stayed bright above the
+  palette's dimmed backdrop, its buttons looking as if they could be
+  pressed. A question Yam asks, and the keys sheet, still come above it.
+- **Data no longer offers a Save that saves nothing.** "Save data" was Data's
+  main button and always answered "Nothing to save.", because nothing on
+  Data edits a value. It is gone from the bar; the command palette lists it
+  greyed with why ("Nothing here is edited yet: values change in data.yaml
+  itself."), and the inspector says the same beside the chosen key. The
+  inspector no longer says a secret's variable name "is edited here".
 - **"?" opens the keys sheet the status bar promised.** The status bar said
   "? keys" on every screen, and nothing opened. Now "?", or a click on
   "? keys", opens a list of the keys of the screen in front and the
