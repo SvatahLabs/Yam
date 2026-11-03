@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Access shows a stop and its way out in sight (W5-280).** When every
+  agent was stopped while Access was scrolled down to read a request, the
+  stop's sentence and "Let agents act again" stayed above the view. And at
+  1100 x 732 and at 1280 x 800 at 200 %, the bar put "Let agents act again"
+  behind ⌘K and kept "Allow an agent to do something", whose answer waits
+  for the stop to end. Access now brings the stop's sentence and its bar
+  into sight when a stop comes into force or when it opens on one, and
+  while agents are stopped "Let agents act again" is the bar's main button,
+  never put away.
 - **The cockpit's Recent shows what just happened, whole (W5-240).** Its
   pane is three or four rows, and it listed the oldest line first: at
   120x40 a person saw last month's record cut and an old share, while the
