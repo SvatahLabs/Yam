@@ -146,7 +146,7 @@ describe("what an agent is using, said as a person reads it (W2U-75)", () => {
     const state = await personsAccess();
     const chip = chipOf(state);
     // Claude Code here is an agent nobody paired, which the chip says (W3A-21).
-    expect(chip.words, "the chip named what is held by the key it is filed under").toBe("Claude Code (not paired) in TextEdit");
+    expect(chip.words, "the chip named what is held by the key it is filed under").toBe("Unpaired Claude Code in TextEdit");
     expect(wordsFindings(chip.words)).toEqual([]);
     expect(state.holds.map((one) => one.targetName)).toEqual(["TextEdit", "shop.example.com/pay"]);
     expect(state.agents.find((one) => one.name === "Claude Code")?.holds).toEqual(["TextEdit", "shop.example.com/pay"]);
