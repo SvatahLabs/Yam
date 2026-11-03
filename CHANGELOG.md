@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A note under a permission is read with it, and never drawn as chosen
+  (W5-273).** In the cockpit's Access, the lines under a permission — "not
+  paired — this is the name it gives itself", "This denial names no program,
+  so it stops nothing: …", and the like under a share, a known program and a
+  Recent line — were rows of the list: `j` stopped on each, and each was drawn
+  chosen, ▌ beside it, as if it were a permission to take back. The cursor
+  now goes from permission to permission; the note under the chosen one is
+  kept on screen with it, without ▌, and a note taller than the pane is read
+  a row at a time with `j` before the cursor leaves its permission.
+
 - **`yam access watch` says a request's id only where a person types it
   (W5-294).** At 80 columns the request read "… type and press keys in
   G1Oracle (risk high, id ar_1e62a0762a3fad2d4c48346c)" and then "it would:

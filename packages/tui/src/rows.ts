@@ -105,6 +105,16 @@ export interface Line {
    * cursor on it, with `r take back the permission` beside it.
    */
   readonly inert?: true;
+  /**
+   * A note under the line before it, about that line (W5-273): "not paired —
+   * this is the name it gives itself" under a permission, "This denial names
+   * no program, so it stops nothing" under a rule. Always `inert` too: never
+   * chosen, never marked ▌. It is drawn and read with the line it is under,
+   * the window keeping both on screen and `j` reading a tall one row by row
+   * before the cursor leaves the permission, where it was a row of its own
+   * the cursor stopped on, drawn as chosen.
+   */
+  readonly note?: true;
 }
 
 /** The line the cursor is on: `at`, or the next line after it that is not a notice, or the last one before it that is not (W3B-106). */
@@ -162,6 +172,8 @@ const kv = (key: string, value: string, tone?: StatusTone): Line => ({
 });
 
 /** A heading inside a pane: the artboards' small upper-case section labels. */
+/** What makes a line a note under the one before it (W5-273): see `Line.note`. */
+const NOTE = { inert: true, note: true } as const;
 const heading = (one: string): Line => ({ key: `heading:${one}`, cells: [dim(one.toUpperCase())] });
 
 /** Access's panel 2 with no permission given: what its pane says when it holds nothing else. */
@@ -1493,9 +1505,9 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
             select: { selected: one.id },
           },
           // Given to an agent nobody paired: said under it, as under a request (W2U-33).
-          ...(one.unpaired === undefined ? [] : [{ ...kv("", one.unpaired, "abort"), key: `grant-unpaired:${one.id}`, wrap: true }]),
+          ...(one.unpaired === undefined ? [] : [{ ...kv("", one.unpaired, "abort"), key: `grant-unpaired:${one.id}`, wrap: true, ...NOTE }]),
           // A rule whose exe: names no program stops nothing: said under it, as `yam access grants` says it (W5-78; W5-160).
-          ...(one.stopsNothing === undefined ? [] : [{ ...kv("", one.stopsNothing, "abort"), key: `grant-stops-nothing:${one.id}`, wrap: true }]),
+          ...(one.stopsNothing === undefined ? [] : [{ ...kv("", one.stopsNothing, "abort"), key: `grant-stops-nothing:${one.id}`, wrap: true, ...NOTE }]),
         ]),
         ...(state.shares.length === 0
           ? []
@@ -1503,7 +1515,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
               heading("sessions you shared"),
               ...state.shares.flatMap((one, at) => [
                 { ...kv("a session", `shared with ${one.name}`), key: `share-${String(at)}`, wrap: true },
-                ...(one.unpaired === undefined ? [] : [{ ...kv("", one.unpaired, "abort"), key: `share-unpaired-${String(at)}`, wrap: true }]),
+                ...(one.unpaired === undefined ? [] : [{ ...kv("", one.unpaired, "abort"), key: `share-unpaired-${String(at)}`, wrap: true, ...NOTE }]),
               ]),
             ]),
         /*
@@ -1543,10 +1555,10 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
                   select: { selected: one.names.agent ?? one.names.program ?? one.names.name ?? one.who },
                 },
                 // What the settings say, when Yam reads it otherwise; then why it is never Allow.
-                ...(one.note === undefined ? [] : [{ ...kv("", one.note, "abort"), key: `known-note:${one.who}`, wrap: true }]),
+                ...(one.note === undefined ? [] : [{ ...kv("", one.note, "abort"), key: `known-note:${one.who}`, wrap: true, ...NOTE }]),
                 ...(one.noAllow === undefined
                   ? []
-                  : [{ ...kv("", one.names.program !== undefined ? "never Allow: it runs any code it is handed; pair the agent" : "never Allow: it is only the name it gives itself", "abort"), key: `known-name:${one.who}`, wrap: true }]),
+                  : [{ ...kv("", one.names.program !== undefined ? "never Allow: it runs any code it is handed; pair the agent" : "never Allow: it is only the name it gives itself", "abort"), key: `known-name:${one.who}`, wrap: true, ...NOTE }]),
               ]),
               { ...kv("", state.unlisted), key: "known-unlisted", wrap: true },
               ...(state.knownNote === undefined ? [] : [{ ...kv("", state.knownNote, "abort"), key: "known-note", wrap: true }]),
@@ -1609,7 +1621,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
               // Where it waits, for one on another copy of Yam: where its answers go (W2U-10, W3A-84), as the app's inspector says it.
               ...(request.elsewhere === true ? [{ ...kv("waits on", "another copy of Yam on this computer"), wrap: true as const }] : []),
               // Beside its name, an unpaired asker's: the name is only what it calls itself (W2-13), and whose it is when a paired agent's (W2U-32).
-              ...(request.unpaired === undefined ? [] : [{ ...kv("", request.unpaired, "abort"), key: "unpaired", wrap: true }]),
+              ...(request.unpaired === undefined ? [] : [{ ...kv("", request.unpaired, "abort"), key: "unpaired", wrap: true, ...NOTE }]),
               ...request.said.map((one, at) => ({ ...kv(at === 0 ? "wants to" : "", ask(one)), key: `wants-${String(at)}`, wrap: "arguments" as const, ask: { request: requestKey(request), at } })),
               // A batch on the screen: what it would do, every line whole, read before Allow like an ask (CA-K05) — broken between its words, as an ask's arguments are (W2U-15, W3A-19).
               ...(request.would ?? []).map((line, at) => ({
@@ -1649,7 +1661,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
         // The agent the line is about, when nobody paired it (W2U-33).
         ...(one.unpaired === undefined
           ? []
-          : [{ key: `recent-${at}-unpaired`, cells: [dim("", { width: 15 }), text(one.unpaired, { grow: true, tone: "abort" as const })], wrap: true }]),
+          : [{ key: `recent-${at}-unpaired`, cells: [dim("", { width: 15 }), text(one.unpaired, { grow: true, tone: "abort" as const })], wrap: true, ...NOTE }]),
       ]),
     },
   };
