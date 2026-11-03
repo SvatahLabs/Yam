@@ -1192,7 +1192,17 @@ const ACTIONS_ONLY: readonly Action[] = [
         ...(typeof args["gateway"] === "string" ? { gateway: args["gateway"] } : {}),
       });
       const sessionId = (value as { sessionId?: unknown }).sessionId;
-      return ok(`Recording session ${String(sessionId ?? "?")} started.`, {
+      /*
+       * What started, in words (W5-333): "Recording session rec-1 started." put
+       * the broker's id in the status bar, and "Recording session ? started."
+       * claimed a start where the service named no session to follow or stop.
+       */
+      const flow = typeof args.file === "string" ? args.file.split("/").pop() : undefined;
+      const said =
+        typeof sessionId !== "string"
+          ? "The service named no recording session, so nothing is being bound."
+          : `Binding the targets in ${flow ?? "the project's flows"}.`;
+      return ok(said, {
         value,
         goTo: "session",
         /* Binding a written flow is the record mode's other half (REQ-REC-13). */

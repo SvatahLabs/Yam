@@ -72,9 +72,27 @@ describe("Record's bar follows a capture begun at a terminal (W5-331)", () => {
     expect(subtitle(shell.container)).toBe("Nothing connected yet · ready to record");
     shell.fire({ kind: "capture.started", sessionId: "cap-1" });
     await waitFor(() => expect(shell.container.querySelector("#session-recording")?.textContent).toContain("recording · 0"));
-    expect(subtitle(shell.container)).toBe("Session cap-1 · recording");
+    expect(subtitle(shell.container)).toBe("Recording what you do");
     shell.fire({ kind: "capture.finished", sessionId: "cap-1", captured: { file: "flows/boots.flow", story: "Find boots", steps: ["Click the Search box"], bound: [], unbound: [] } });
     await waitFor(() => expect(shell.container.querySelector("#session-recording")).toBeNull());
-    expect(subtitle(shell.container)).toBe("Session cap-1 · flow written");
+    expect(subtitle(shell.container)).toBe("Recording finished · flow written");
+  });
+});
+
+/* Record says what it records in words (W5-333): "Session cap-1 · recording", "Recording session ? started." and "Back to Do". */
+describe("Record names the recording and the way back as a person knows them (W5-333)", () => {
+  const status = (root: HTMLElement): string => root.querySelector("#status-context")?.textContent ?? "";
+  it("says Bind targets started without an id, and the way back by what it goes back to", async () => {
+    const shell = await recordShowing();
+    await waitFor(() => expect(status(shell.container)).toContain("Binding the targets"));
+    expect(status(shell.container)).not.toContain("rec-1");
+    expect(shell.container.querySelector(".sv-toolbar-sub")?.textContent?.trim()).toBe("Binding targets");
+    expect(shell.container.querySelector("#session-back-to-do")?.textContent).toBe("Back to connect and act");
+  });
+
+  it("never says a session \"?\" started where the service named none", async () => {
+    const shell = await recordShowing(false);
+    await waitFor(() => expect(status(shell.container)).toContain("nothing is being bound"));
+    expect(status(shell.container)).not.toContain("?");
   });
 });

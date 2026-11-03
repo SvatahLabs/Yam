@@ -121,7 +121,7 @@ export function ModeStrip(props: {
     </div>
     )}
       {SHOWN_SESSION_MODES.includes(props.mode) ? null : (
-        <Button id="session-back-to-do" label="Back to Do" variant="ghost" onPress={() => props.onMode("do")} />
+        <Button id="session-back-to-do" label="Back to connect and act" variant="ghost" onPress={() => props.onMode("do")} />
       )}
       {props.capturing === true ? (
         <span className="sv-mode-live" id="session-recording">

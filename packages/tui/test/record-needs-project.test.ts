@@ -54,6 +54,8 @@ describe("the cockpit's Record and Say, with no project here (W2U-91)", () => {
   it("with a project, says where a recording is started: in Do (owner's UAT, 2026-10-18)", async () => {
     const main = (await panes(A_PROJECT, "record"))["main"]!;
     expect(main.title).not.toContain("needs a project");
-    expect(words(main)).toContain("back to Do, where R records");
+    expect(words(main)).toContain("back to connect and act, where R records");
+    // "Do" is a word the cockpit never shows a person (W5-333).
+    expect(words(main)).not.toContain("back to Do");
   });
 });

@@ -71,8 +71,9 @@ async function cockpit(
   status: Record<string, unknown> | undefined,
   size: { columns: number; rows: number } = { columns: 120, rows: 40 },
   access?: FakeResponses["access"],
+  surface?: FakeResponses["surface"],
 ): Promise<{ service: FakeService; frame: () => string; press: (bytes: string) => Promise<void> }> {
-  const service = fakeService({ ...FIXTURES, ...(access !== undefined ? { access } : status === undefined ? {} : { access: { status, agents: PERSON.agents, os: PERSON.os } }) });
+  const service = fakeService({ ...FIXTURES, ...(surface === undefined ? {} : { surface }), ...(access !== undefined ? { access } : status === undefined ? {} : { access: { status, agents: PERSON.agents, os: PERSON.os } }) });
   const stdout = new FakeStdout(size.columns, size.rows);
   const stdin = new FakeStdin();
   const instance = render(<App service={service} connection={CONNECTION} screen={screen} params={{}} />, {
@@ -279,4 +280,65 @@ describe("every screen's header says the stop (W5-270)", () => {
       });
     }
   }
+});
+
+/*
+ * One agent's two requests say what each would do under its row (W5-65), and a
+ * short pane cannot hold that and a person's pause above them: the pause is
+ * what a person must read first, so the notes give, not the notice. The
+ * answer box and the inspector still say what the chosen one would do.
+ */
+const TYPED = { ...ASKED, id: "ar_type", batch: "sha256:6a2d", preview: ["type into GNOME Terminal: “y”"] };
+/** Panel 2's rows, from its title to its foot, inside its heavy border. */
+const panelTwo = (frame: string): string[] => {
+  const rows = frame.split("\n");
+  const title = rows.findIndex((row) => row.includes("2 Waiting for you"));
+  const foot = rows.findIndex((row, at) => at > title && row.includes("┗"));
+  return rows.slice(title + 1, foot).map((row) => row.slice(row.indexOf("┃") + 1, row.lastIndexOf("┃")));
+};
+
+describe("a short pane keeps a person's pause over one agent's two requests (W5-65, W5-84)", () => {
+  it("at 100x30 opens panel 2 on the pause, and leaves out what each would do, which the answer box says", async () => {
+    const one = await cockpit("access", { ...QUIET, presence: PAUSED, requests: [ASKED] }, { columns: 100, rows: 30 });
+    one.service.emit({ kind: "access.requested", request: TYPED });
+    await settle(150);
+    const panel = panelTwo(one.frame());
+    expect(panel[0], one.frame()).toContain("Paused: someone is using this");
+    expect(panel.join("\n"), one.frame()).not.toContain("it would");
+    // Both requests are still there to choose between, and the box says what its own would do.
+    expect(panel.filter((row) => row.includes("type and press keys in GNOME Terminal")).length, one.frame()).toBe(2);
+    expect(one.frame()).toContain("it would · type into GNOME Terminal: “y”");
+  });
+
+  it("at 120x40 has the rows for the pause, both requests and what each would do", async () => {
+    const one = await cockpit("access", { ...QUIET, presence: PAUSED, requests: [ASKED] }, { columns: 120, rows: 40 });
+    one.service.emit({ kind: "access.requested", request: TYPED });
+    await settle(150);
+    const panel = panelTwo(one.frame());
+    expect(panel[0], one.frame()).toContain("Paused: someone is using this");
+    // Read across its rows: the panel is narrow beside the inspector, and its notes wrap.
+    const squash = (text: string): string => text.replace(/[\s▓░▌]+/g, "");
+    const said = squash(panel.join(""));
+    expect(said, one.frame()).toContain(squash("it would press shift in GNOME Terminal"));
+    expect(said, one.frame()).toContain(squash("it would type into GNOME Terminal: “y”"));
+  });
+});
+
+/* Session says the stop as the header does (W5-332; TV-01): its open session read "ready" under "Agents stopped". */
+describe("the cockpit's Session while every agent is stopped (W5-332)", () => {
+  const ok = (result: unknown): unknown => ({ schemaVersion: "1.0", requestId: "req_test", status: "succeeded", result });
+  const SURFACE = {
+    targets: ok({ adapters: [{ adapter: "display", registered: true, available: true, platform: ["linux"] }], targets: [] }),
+    sessions: ok({ sessions: [{ sessionId: "s_screen", adapter: "display", kind: "display", label: "The whole screen", status: "ready", mode: "attach" }] }),
+  } as FakeResponses["surface"];
+  it("says agents are stopped in the open session, and ready again after the resume", async () => {
+    const one = await cockpit("session", { ...QUIET, stop: CHORD }, { columns: 120, rows: 40 }, undefined, SURFACE);
+    const row = (): string => rowsWith(one.frame(), "Screen · The whole screen").join("\n");
+    expect(one.frame().split("\n")[0]).toContain("Agents stopped");
+    expect(row(), one.frame()).toContain("agents stopped");
+    one.service.emit({ kind: "access.resumed", stop: { global: false, agents: [] } });
+    await settle(150);
+    expect(row(), one.frame()).toContain("ready");
+    expect(row(), one.frame()).not.toContain("agents stopped");
+  });
 });

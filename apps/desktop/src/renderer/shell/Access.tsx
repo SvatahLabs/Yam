@@ -1470,13 +1470,27 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                 floor: 220,
                 // Every ask, whole: the list is where a person first reads what they would allow (design §7.1, W1B-04).
                 cell: (row) => (
-                  <ul className="sv-asks">
-                    {row.said.map((ask, at) => (
-                      <li key={at}>
-                        <Ask ask={ask} />
-                      </li>
-                    ))}
-                  </ul>
+                  <>
+                    <ul className="sv-asks">
+                      {row.said.map((ask, at) => (
+                        <li key={at}>
+                          <Ask ask={ask} />
+                        </li>
+                      ))}
+                    </ul>
+                    {/* What a batch would do (W5-65): what tells one agent's two batches on one app apart, as the inspector says it. */}
+                    {row.would === undefined || row.would.length === 0 ? null : (
+                      <p className="sv-muted sv-request-would-row">
+                        It would{" "}
+                        {row.would.map((line, at) => (
+                          <span key={at}>
+                            {at === 0 ? "" : "; "}
+                            <ScopeArguments text={line} />
+                          </span>
+                        ))}
+                      </p>
+                    )}
+                  </>
                 ),
               },
               { key: "risk", header: "Risk", cell: (row) => <Pill tone={riskTone(row.risk)} label={riskWords(row.risk)} /> },

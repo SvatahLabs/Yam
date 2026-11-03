@@ -116,6 +116,8 @@ const UNANSWERED = /^Access: (No agents|Checking access…)$/;
 /** What mounting waits for: by default, the window's Access answered; `answered: false` for a test of the wait itself. */
 interface MountOptions {
   readonly answered?: boolean;
+  /** The sessions and targets the service answers, where a test needs some open (W5-332). */
+  readonly surface?: FakeResponses["surface"];
 }
 
 /**
@@ -125,7 +127,7 @@ interface MountOptions {
  */
 export async function mountShell(answers: AccessAnswers, options: MountOptions = {}): Promise<Mounted> {
   installBridge();
-  const responses = { ...FIXTURES, access: answers } as FakeResponses & { access: AccessAnswers };
+  const responses = { ...FIXTURES, ...(options.surface === undefined ? {} : { surface: options.surface }), access: answers } as FakeResponses & { access: AccessAnswers };
   const fake = fakeService(responses);
   const view = render(<Shell client={fake as unknown as ServiceClient} project="/tmp/yam-shell-harness" serviceUrl="http://127.0.0.1:1" />);
   if (options.answered !== false) await waitFor(() => expect(view.container.querySelector("#access-chip")?.getAttribute("aria-label") ?? "").not.toMatch(UNANSWERED));

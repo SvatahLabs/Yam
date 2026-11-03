@@ -33,7 +33,7 @@ import { offeredActions, defaultActionForRole, type ActionForm } from "@svatah/y
 import type { CapabilityFlag, SurfaceKind } from "@svatah/yam-schema";
 import { hideAddressSecrets } from "../address.js";
 import { failureWords, type FailureAction } from "../failures.js";
-import { sessionName } from "../connect.js";
+import { sessionKindWord, sessionName } from "../connect.js";
 import { DESKTOP_HOLDER } from "../holder.js";
 import { Sources, dotted, plural } from "../load.js";
 import type { Pill, ScreenParams, ScreenStateBase } from "../types.js";
@@ -432,7 +432,14 @@ export interface SurfaceView {
 const NEUTRAL: Pill = { tone: "neutral", label: "—" };
 
 /** A session status → the pill the mockup draws beside it (SF-17). */
-function sessionPill(status: string): Pill {
+function sessionPill(status: string, stopped = false): Pill {
+  /*
+   * While every agent is stopped, a session an agent could act in says so
+   * (W5-332; TV-01): "ready" under the top bar's "Agents stopped" told a
+   * person, from Session, that agents could act there. A closed or
+   * disconnected session says what it is: nothing can act there anyway.
+   */
+  if (stopped && (status === "ready" || status === "busy" || status === "connecting")) return { tone: "abort", label: "agents stopped" };
   switch (status) {
     case "ready":
       return { tone: "pass", label: "ready" };
@@ -598,6 +605,7 @@ function sessionRows(
   result: Record<string, unknown> | undefined,
   selected?: string,
   unpaired: ReadonlySet<string> = new Set(),
+  stopped = false,
 ): SurfaceSessionRow[] {
   const sessions = result?.["sessions"];
   if (!Array.isArray(sessions)) return [];
@@ -617,7 +625,7 @@ function sessionRows(
       status,
       ...(typeof row["targetId"] === "string" ? { targetId: row["targetId"] } : {}),
       ...(typeof row["createdAt"] === "string" ? { createdAt: row["createdAt"] } : {}),
-      pill: sessionPill(status),
+      pill: sessionPill(status, stopped),
       selected: sessionId === selected,
       ...(typeof row["controller"] === "string" ? { controller: row["controller"], controllerSaid: unpaired.has(row["controller"]) ? `${row["controller"]} (not paired)` : row["controller"] } : {}),
       heldByYou: row["controller"] === DESKTOP_HOLDER,
@@ -629,6 +637,32 @@ function sessionRows(
             : `${unpaired.has(row["controller"]) ? `${row["controller"]} (not paired)` : row["controller"]} controls`,
     };
   });
+}
+
+/**
+ * The open sessions under a stop, or after it (W5-332): each one's pill said
+ * again from its status, as the broker's `access.stopped` and
+ * `access.resumed` change it, with no reload.
+ */
+export function sessionsUnderStop<T extends { readonly sessions: readonly SurfaceSessionRow[] }>(surface: T, stopped: boolean): T {
+  const sessions = surface.sessions.map((one) => {
+    const pill = sessionPill(one.status, stopped);
+    return pill.label === one.pill.label && pill.tone === one.pill.tone ? one : { ...one, pill };
+  });
+  return sessions.every((one, at) => one === surface.sessions[at]) ? surface : { ...surface, sessions };
+}
+
+/**
+ * What Disconnect is called on Session's bar (W5-332): with one session open
+ * and none chosen it ends that one, and the inspector says "Nothing
+ * selected", so it says which: "Disconnect the screen". With one chosen the
+ * inspector names it; with more than one open and none chosen it ends none.
+ */
+export function disconnectLabel(surface: { readonly sessions: readonly SurfaceSessionRow[]; readonly selected?: string }): string {
+  if (surface.selected !== undefined || surface.sessions.length !== 1) return "Disconnect";
+  const only = surface.sessions[0]!;
+  const word = sessionKindWord(only.kind, only.adapter);
+  return `Disconnect the ${word === "API" ? word : word.toLowerCase()}`;
 }
 
 /** A snapshot's flat nodes → the indented lines the tree pane draws. */
@@ -985,7 +1019,25 @@ export async function loadSurface(
           }),
         ])
       : new Set<string>();
-    const rows = sessionRows(succeededResult(sessions), params.selected, unpaired);
+    /*
+     * Whether every agent is stopped (W5-332), so an open session says so:
+     * read only when one is open, and never waited on for long, as the
+     * agents above. A broker that does not answer stops nothing here.
+     */
+    const stopped =
+      Array.isArray(listedSessions) && listedSessions.length > 0
+        ? await Promise.race([
+            (async (): Promise<boolean> => {
+              const answer = ((await service.getAccess()) ?? {}) as { stop?: { global?: unknown } };
+              return answer.stop?.global === true;
+            })().catch(() => false),
+            new Promise<boolean>((done) => {
+              const timer = setTimeout(() => done(false), 1_500);
+              (timer as { unref?: () => void }).unref?.();
+            }),
+          ])
+        : false;
+    const rows = sessionRows(succeededResult(sessions), params.selected, unpaired, stopped);
     const anyConnectable = adapters.some((one) => one.available);
 
     const discoveryError =

@@ -25,7 +25,7 @@
  * `--screen session --mode say` on the command line.
  */
 import { applyRecordEvent, loadRecord, type RecordView } from "./authoring.js";
-import { loadSurface, type SurfaceView } from "./surfaces.js";
+import { loadSurface, sessionsUnderStop, type SurfaceView } from "./surfaces.js";
 import { Sources, plural } from "../load.js";
 import type {
   Pill,
@@ -180,9 +180,22 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
    * rec-1, the bar offered Disconnect and Stop recording, and this said
    * "Nothing connected yet · ready to record".
    */
-  const running = mode === "record" && record.sessionId !== undefined ? `Session ${record.sessionId}` : undefined;
+  const running = mode === "record" && record.sessionId !== undefined;
+  /*
+   * Named as a person knows it, never by its id (W5-333): "Session cap-1 ·
+   * recording" put the broker's id where a person reads what Record is doing.
+   * With nothing else connected the recording is what is there, so the bar
+   * says what it is doing in words: recording what you do, finished, stopped,
+   * or binding the targets.
+   */
+  if (selected === undefined && running) {
+    if (record.capturing) return "Recording what you do";
+    if (record.captured !== undefined) return "Recording finished · flow written";
+    if (record.failure !== undefined) return "Recording stopped";
+    return "Binding targets";
+  }
   const where =
-    selected ?? running ?? (surface.sessions.length === 0 ? "Nothing connected yet" : `${plural(surface.sessions.length, "session")} open`);
+    selected ?? (surface.sessions.length === 0 ? "Nothing connected yet" : `${plural(surface.sessions.length, "session")} open`);
   switch (mode) {
     /* The mode in words where it changes what Yam does (REQ-ADE-14); "· do" said nothing, so Do says only what is connected. */
     /* "ready to record" with no project open was not true (W2U-91). */
@@ -194,7 +207,7 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
           ? `${where} · flow written`
           : record.failure !== undefined
             ? `${where} · recording stopped`
-            : running !== undefined
+            : running
               ? `${where} · recording`
               : record.projectOpen
           ? `${where} · ready to record`
@@ -243,6 +256,17 @@ function statusFor(mode: SessionMode, surface: SurfaceView, record: RecordView, 
  * surface's own sentence, which an event here does not change.
  */
 export function applySessionEvent(state: SessionState, event: ServiceEventLike): SessionState {
+  /*
+   * And the stop (W5-332): an open session says agents are stopped there while
+   * the top bar says it, and ready again after "Let agents act again". Another
+   * copy of Yam's stop is that copy's (W2U-09).
+   */
+  if (event.kind === "access.stopped" || event.kind === "access.resumed") {
+    if (event["elsewhere"] === true || (typeof event["broker"] === "string" && event["broker"] !== "")) return state;
+    const stop = (event["stop"] ?? {}) as { global?: unknown };
+    const surface = sessionsUnderStop(state.surface, stop.global === true);
+    return surface === state.surface ? state : { ...state, surface };
+  }
   const record = applyRecordEvent(state.record, event);
   if (record === state.record) return state;
   return {

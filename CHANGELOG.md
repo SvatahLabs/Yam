@@ -640,6 +640,39 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record says what it records in words (W5-333).** During a recording
+  Record's bar said "Session cap-1 · recording", the broker's id; the
+  status bar said "Recording session rec-1 started.", or "Recording
+  session ? started." where the service named no session; and the way
+  back said "Back to Do", a name Yam never shows. The bar now says
+  "Recording what you do", "Recording finished · flow written",
+  "Recording stopped" or "Binding targets"; Bind targets says "Binding
+  the targets in checkout.flow.", or that nothing is being bound when no
+  session was named; and the way back is "Back to connect and act", in
+  the app and in `yam ui`.
+
+- **Session says when agents are stopped (W5-332).** While every agent
+  was stopped, Session listed an open session, such as "Screen · The whole
+  screen", as "ready" under the top bar's "Agents stopped · Let agents act
+  again". Each open session now says "agents stopped" in the app and in
+  `yam ui`, and "ready" again once agents may act, as the stop and the
+  resume happen. With one session open and none chosen, Session's
+  Disconnect says which it ends ("Disconnect the screen"). In `yam ui`
+  the session's state is no longer cut to "agents st…" beside an empty
+  "in use by" column.
+
+- **One agent's two requests read apart under Waiting for you (W5-65).**
+  Two input batches from one agent on one app ask the same ("move and
+  click your pointer in xterm; type and press keys in xterm"), so their
+  rows read the same in the app and in `yam ui`, and a person could not
+  tell which was which. Each row now says what its batch would do under
+  what it asks, as the inspector and the answer box say it: "It would
+  click in xterm; paste what you last copied" and "It would click in
+  xterm; type into xterm: “y”". In a cockpit pane too short for a
+  person's pause, both requests and these lines, the lines give: the
+  pause stays at the pane's top, where a person reads it first (W5-84),
+  and the answer box says what the chosen request would do.
+
 - **Record's bar says what a capture begun at a terminal is doing
   (W5-331).** With Record open and empty, a `yam record` started at a
   terminal showed in Record's mode row ("recording · 2") while the bar

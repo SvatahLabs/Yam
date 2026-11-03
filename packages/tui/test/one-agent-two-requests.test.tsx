@@ -180,3 +180,41 @@ for (const size of [
     });
   });
 }
+
+const squash = (text: string): string => text.replace(/[\s▓░↪▌]+/g, "");
+/** A pane's rows, inside its border, from the row its title is on. */
+function paneOf(frame: string, title: string): string[] {
+  const lines = plain(frame).split("\n");
+  const row = lines.findIndex((line) => line.includes(title));
+  if (row < 0) return [];
+  const at = lines[row]!.indexOf(title);
+  const left = Math.max(lines[row]!.lastIndexOf("│", at), lines[row]!.lastIndexOf("┃", at));
+  const right = Math.min(...["│", "┃"].map((one) => lines[row]!.indexOf(one, at)).filter((one) => one >= 0));
+  const out: string[] = [];
+  for (const line of lines.slice(row)) {
+    const cell = line.slice(left, right + 1);
+    if (/^[└┗]/.test(cell)) break;
+    out.push(cell.slice(1, -1));
+  }
+  return out;
+}
+for (const size of [
+  { columns: 80, rows: 24 },
+  { columns: 120, rows: 40 },
+]) {
+  describe(`one agent's two requests read apart in Waiting for you, at ${String(size.columns)}x${String(size.rows)} (W5-65)`, () => {
+    it("each row says what its batch would do, so the two rows are not the same words", async () => {
+      const one = await access(size, [FIRST, SECOND]);
+      const { paneModel } = await import("../src/rows.js");
+      const lines = paneModel(one.ui().state, undefined, one.ui().params).main.lines;
+      const said = (id: string): string => lines.filter((line) => line.key.endsWith(`\u0000${id}`)).map((line) => line.cells.map((cell) => cell.text).join(" ")).join(" / ");
+      expect(said("ar_paste")).toContain("it would click in xterm; paste what you last copied");
+      expect(said("ar_type")).toContain("it would click in xterm; type into xterm: “y”");
+      expect(said("ar_paste")).not.toBe(said("ar_type"));
+      // Drawn in panel 2: the first whole; the second whole where the pane has the rows (at 80x24 it is six rows tall, and the list scrolls).
+      const pane = squash(paneOf(one.frame(), "2 Waiting for you").join("\n"));
+      expect(pane).toContain(squash("it would click in xterm; paste what you last copied"));
+      expect(pane).toContain(squash(size.rows >= 40 ? "it would click in xterm; type into xterm: “y”" : "it would click in xterm;"));
+    });
+  });
+}

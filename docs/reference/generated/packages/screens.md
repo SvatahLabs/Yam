@@ -73,6 +73,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `defaultScreenOf` | function | `export function defaultScreenOf(section: SectionId): ScreenId` | The screen a section opens on: the first row of its sub-rail. |
 | `DESKTOP_HOLDER` | variable | `DESKTOP_HOLDER = "Yam desktop"` | How this desktop names itself when it takes a target (SF-13, T16). |
 | `Diagnostic` | interface | `export interface Diagnostic` |  |
+| `disconnectLabel` | function | `export function disconnectLabel(surface: { readonly sessions: readonly SurfaceSessionRow[]; readonly selected?: string }): string` | What Disconnect is called on Session's bar (W5-332): with one session open and none chosen it ends that one, and the inspector says "Nothing selected", so it says which: "Disconnect the screen". |
 | `dotted` | variable | `dotted = (...parts: ReadonlyArray<string \| undefined>): string =>` | `["a", "b"]` → `"a · b"`, dropping the empties. |
 | `drawnFindings` | function | `export function drawnFindings(text: string, rules: readonly WordsRule[] = WORDS_RULES): WordsFinding[]` | Every rule a sentence the model wrote breaks as it is drawn (W2U-17). |
 | `envelopeError` | function | `export function envelopeError(value: unknown): string \| undefined` | The `error.message` of a failed/refused envelope, when it carries one. |
@@ -205,6 +206,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `sessionName` | function | `export function sessionName(row: { readonly kind: string; readonly adapter: string; readonly label?: string }, at: number): string` | A session named by what it is: "Page · shop.example.com/pay". |
 | `sessionScreen` | variable | `sessionScreen: Screen<SessionState> ` |  |
 | `SessionState` | interface | `export interface SessionState extends ScreenStateBase` |  |
+| `sessionsUnderStop` | function | `export function sessionsUnderStop<T extends { readonly sessions: readonly SurfaceSessionRow[] }>(surface: T, stopped: boolean): T` | The open sessions under a stop, or after it (W5-332): each one's pill said again from its status, as the broker's `access.stopped` and `access.resumed` change it, with no reload. |
 | `SettingsState` | interface | `export interface SettingsState extends ScreenStateBase` |  |
 | `shellWord` | function | `export function shellWord(value: string): string` | One shell word, single-quoted when it needs to be. |
 | `SHOWN_SESSION_MODES` | variable | `SHOWN_SESSION_MODES: readonly SessionMode[] = ["do"]` |  |

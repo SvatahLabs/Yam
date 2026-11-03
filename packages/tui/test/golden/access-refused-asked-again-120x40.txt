@@ -9,27 +9,27 @@
 │                             │┃▌               press shortcuts your      ▓ ┃│               move and click your       │
 │                             │┃▌               computer keeps for itself ▓ ┃│               pointer in xterm          │
 │                             │┃▌               high risk                 ▓ ┃│               type and press keys in    │
-│                             │┃ WHAT AGENTS MAY DO · 1                   ▓ ┃│               xterm                     │
-│                             │┃ cursor 9       see everything on the     ▓ ┃│               press shortcuts your      │
-│                             │┃                screen named :99          ▓ ┃│               computer keeps for        │
-│                             │┃                until it disconnects      ▓ ┃│               itself                    │
-│                             │┃                not paired — this is the  ▓ ┃│ it would      press super in xterm      │
-│                             │┃                name it gives itself      ▓ ┃│               press keys your computer  │
-│                             │┃ WHAT YAM MAY CONTROL · NOTHING OFF       ▓ ┃│               keeps for itself          │
-│                             │┃ The screen     Ask                       ▓ ┃│ why           high risk: It presses     │
-│                             │┃   See the windows on your screen.        ▓ ┃│               shortcuts your computer   │
-│                             │┃ The pointer    Ask                       ▓ ┃│               keeps for itself, such    │
-│                             │┃   Move and click your pointer.           ▓ ┃│               as opening a launcher.    │
-│                             │┃ The keyboard   Ask                       ▓ ┃│               xterm runs commands as    │
-│                             │┃   Type, press keys, and press the        ░ ┃│               you: allowing it allows   │
-│                             │┃   shortcuts your computer keeps for      ░ ┃│               everything you can do.    │
-│                             │┃   itself.                                ░ ┃│ goes away     in 10 minutes             │
+│                             │┃                it would press super in   ▓ ┃│               xterm                     │
+│                             │┃                xterm; press keys your    ▓ ┃│               press shortcuts your      │
+│                             │┃                computer keeps for itself ▓ ┃│               computer keeps for        │
+│                             │┃ WHAT AGENTS MAY DO · 1                   ▓ ┃│               itself                    │
+│                             │┃ cursor 9       see everything on the     ▓ ┃│ it would      press super in xterm      │
+│                             │┃                screen named :99          ▓ ┃│               press keys your computer  │
+│                             │┃                until it disconnects      ▓ ┃│               keeps for itself          │
+│                             │┃                not paired — this is the  ▓ ┃│ why           high risk: It presses     │
+│                             │┃                name it gives itself      ▓ ┃│               shortcuts your computer   │
+│                             │┃ WHAT YAM MAY CONTROL · NOTHING OFF       ▓ ┃│               keeps for itself, such    │
+│                             │┃ The screen     Ask                       ▓ ┃│               as opening a launcher.    │
+│                             │┃   See the windows on your screen.        ░ ┃│               xterm runs commands as    │
+│                             │┃ The pointer    Ask                       ░ ┃│               you: allowing it allows   │
+│                             │┃   Move and click your pointer.           ░ ┃│               everything you can do.    │
+│                             │┃ The keyboard   Ask                       ░ ┃│ goes away     in 10 minutes             │
+│                             │┃   Type, press keys, and press the        ░ ┃│                                         │
+│                             │┃   shortcuts your computer keeps for      ░ ┃│                                         │
+│                             │┃   itself.                                ░ ┃│                                         │
 │                             │┃ The clipboard  Ask                       ░ ┃│                                         │
 │                             │┃   Read what you copied, and copy over    ░ ┃│                                         │
 │                             │┃   it.                                    ░ ┃│                                         │
-│                             │┃ Windows        Ask                       ░ ┃│                                         │
-│                             │┃   Move, resize, minimise and close       ░ ┃│                                         │
-│                             │┃   windows.                               ░ ┃│                                         │
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │

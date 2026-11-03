@@ -233,7 +233,7 @@ describe("the record view says what is true while its session runs (W5-251)", ()
    */
   it("names the running session in the subtitle, and says it is recording", async () => {
     const state = (await load({ mode: "record", sessionId: "rec-1" })) as SessionState;
-    expect(state.subtitle).toBe("Session rec-1 · recording");
+    expect(state.subtitle).toBe("Binding targets");
   });
 
   /*

@@ -147,6 +147,14 @@ export interface Line {
    */
   readonly note?: true;
   /**
+   * A note a short pane leaves out before it lets the notice at its list's
+   * top go off the top (W5-65): what one agent's request would do, under its
+   * row. A person's pause or a held key is what a person reads first (W5-84),
+   * and the answer box and the inspector say what the chosen request would
+   * do; where the pane has the rows, the note is drawn.
+   */
+  readonly yields?: true;
+  /**
    * A heading over the rows under it (W5-293): "WHAT YAM MAY CONTROL",
    * "KNOWN PROGRAMS", Settings' "PROJECT". Always `inert` too: the cursor
    * passes over it and it is never marked ▌, and it is drawn with the row under
@@ -712,7 +720,7 @@ function record(state: RecordView): PaneModel {
       empty: noProject
         ? projectWay(NEEDS_PROJECT.record)
         : state.sessionId === undefined
-          ? "nothing is being bound · m goes back to Do, where R records a flow from what you do"
+          ? "nothing is being bound · m goes back to connect and act, where R records a flow from what you do"
           : state.capturing
             ? "drive the application; each thing you do becomes a sentence"
             : "waiting for the first grounding",
@@ -1266,12 +1274,20 @@ function surfaces(state: SurfaceView, recording?: number): PaneModel {
       /* What this list is, not what the status bar already said (`EX-05`). */
       empty: "no session open · press c to connect something",
       lines: [
+        /*
+         * The state as wide as its widest word, and "in use by" only where a
+         * session is in use (W5-332): under a stop a session says "agents
+         * stopped", and a 10-column pill beside 22 blank columns drew
+         * "Screen · T… agents st…" in a pane with room for both whole.
+         */
         ...state.sessions.map((one) => ({
           key: `session-${one.sessionId}`,
           cells: [
             text(one.selected ? `▸ ${one.name}` : `  ${one.name}`, { grow: true }),
-            pill(one.pill, 10),
-            dim(one.controller === undefined ? "" : `in use by ${one.heldByYou ? "you" : (one.controllerSaid ?? one.controller)}`, { width: 22 }),
+            pill(one.pill, Math.max(10, ...state.sessions.map((each) => columnsOf(each.pill.label)))),
+            ...(state.sessions.some((each) => each.controller !== undefined)
+              ? [dim(one.controller === undefined ? "" : `in use by ${one.heldByYou ? "you" : (one.controllerSaid ?? one.controller)}`, { width: 22 })]
+              : []),
           ],
           select: { selected: one.sessionId, ref: undefined },
         })),
@@ -1561,6 +1577,17 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
             select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) },
           },
           ...(one.elsewhere === true ? [{ ...kv("", "on another copy of Yam", undefined, askers), key: `request-elsewhere:${requestKey(one)}`, select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) } }] : []),
+          /*
+           * What a batch would do, under its row (W5-65): one agent's two
+           * batches on one terminal ask the same — "move and click your pointer
+           * in xterm; type and press keys in xterm" — and differ in what they
+           * would type or click, which is what a person answers and what the
+           * answer box and the inspector say. Not the time asked, which reads
+           * "just now" for both of two asked moments apart.
+           */
+          ...(one.would === undefined || one.would.length === 0
+            ? []
+            : [{ ...kv("", `it would ${one.would.map(visibleScope).join("; ")}`, undefined, askers), key: `request-would:${requestKey(one)}`, wrap: true as const, yields: true as const, ...NOTE }]),
         ]),
         // Under a waiting request, and only over rows (W5-158): "WHAT AGENTS MAY DO · 0" stood over nothing.
         ...(state.requests.length === 0 || state.grants.length === 0 ? [] : [heading(`what agents may do · ${state.grants.length}`)]),
