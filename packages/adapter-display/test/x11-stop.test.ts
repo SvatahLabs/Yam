@@ -148,7 +148,8 @@ describe.skipIf(python === undefined)("the X11 helper's stop chord stops every s
 on_chord()
 print(json.dumps({"said": SAID, "signalled": SIGNALLED, "released": len(RELEASED)}))
 `, { state: own, registry, dead: [44, 404] });
-    for (const state of [own, other, third]) expect(readStop(state), state).toMatchObject({ schemaVersion: 1, global: true, by: "The stop keys (Ctrl+Alt+Shift+Escape)" });
+    // Named as every view names them on Linux (W5-222; screens' stopKeysShown): the record said "Escape".
+    for (const state of [own, other, third]) expect(readStop(state), state).toMatchObject({ schemaVersion: 1, global: true, by: "The stop keys (Ctrl+Alt+Shift+Esc)" });
     expect(readStop(gone)).toBeUndefined();
     expect((said["signalled"] as number[]).sort()).toEqual([101, 202, 303]);
     expect(said["released"]).toBe(1);
@@ -223,7 +224,7 @@ x11.XSync = lambda *args: ERRORS.append("BadAccess")
 print(json.dumps(grab_stop()))
 `, { state: root, record });
     expect(taken["registered"]).toBe(false);
-    expect(taken["reason"]).toMatch(/^Another program already uses Ctrl\+Alt\+Shift\+Escape, so Yam's screen helper could not take it\. If that program is the Yam app, the keys still stop agents/);
+    expect(taken["reason"]).toMatch(/^Another program already uses Ctrl\+Alt\+Shift\+Esc, so Yam's screen helper could not take it\. If that program is the Yam app, the keys still stop agents/);
     expect(JSON.parse(readFileSync(record, "utf8"))).toMatchObject({ pid: 101, start: "S", chord: { registered: false, reason: taken["reason"] } });
   });
 });

@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The X11 screen helper names the stop keys as the views do (W5-222).**
+  Its record of a stop said "The stop keys (Ctrl+Alt+Shift+Escape)" and,
+  when another program held the keys, "Another program already uses
+  Ctrl+Alt+Shift+Escape"; every view says "Ctrl+Alt+Shift+Esc". The helper
+  now writes "Ctrl+Alt+Shift+Esc" in both, so `yam access log` and Access
+  read alike.
 - **You are told when an agent tries the window where you answer Yam
   (W5-203).** Keys, clicks or a window change aimed at the terminal a
   cockpit or `yam access watch` runs in are refused before you are asked

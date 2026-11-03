@@ -317,7 +317,8 @@ export function whileStopped(
  * The stop keys as each system's views name them (W5-152, W5-205): what the
  * app's Access says beside its chord, and what every view says of a stop the
  * keys made — whatever spelling the program that wrote the stop used (the
- * X11 screen helper writes "Ctrl+Alt+Shift+Escape").
+ * X11 screen helper wrote "Ctrl+Alt+Shift+Escape" until W5-222; it writes
+ * these names now).
  */
 export function stopKeysShown(platform: string | undefined): string {
   return platform === "darwin" ? "Control-Option-Shift-Escape" : "Ctrl+Alt+Shift+Esc";
