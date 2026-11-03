@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **What happens while a screen loads is on the screen after it (W5-530).**
+  The app folded each of the service's events into the screen it held, so an
+  event heard while the next screen loaded went into the one being left, and
+  the load then drew the state from before it: a recording that started while
+  Session loaded, a step that ended while Run loaded or the healer's summary
+  heard while Heal loaded was gone until the next load. The window now keeps
+  the events heard since a load set out and folds them into its answer before
+  it draws it, on every screen that follows events.
+
 - **The views are told when an act you allowed did not run (W5-524, the
   broker's half).** An allowed act that waited for the person's hands past
   its call's time was refused to the agent alone (CONTROL_BUSY, with the
