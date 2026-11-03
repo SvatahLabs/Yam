@@ -34,6 +34,7 @@ import {
   NOTIFICATION_HAS_THE_KEYBOARD,
   NOTIFICATION_OVER_THE_POINT,
   openAccessEvents,
+  readStop,
   startBroker,
   type ProcessFacts,
   type ProcessTable,
@@ -50,6 +51,10 @@ let banner = false;
 let lastsLooks = Number.POSITIVE_INFINITY;
 let keysInBanner = false;
 let looks = 0;
+/** Set per test: the banner comes as the plan that many plans in is made — after the act was decided — as Yam's own does as the person is asked. */
+let comesAfterPlans = Number.POSITIVE_INFINITY;
+/** Set per test: what the person does during one of the broker's looks, before it ends (W5-566). */
+let duringLook: (() => Promise<void>) | undefined;
 const sent: Array<{ events: unknown; guard?: DisplayGuardSet }> = [];
 const planned: InputPlan[] = [];
 
@@ -79,6 +84,7 @@ function displaySurface(): AgentSurface {
       });
       const plan: InputPlan = { frame: "f_1", display, applications: [ORACLE, NOTIFICATIONS], events };
       planned.push(plan);
+      if (planned.length === comesAfterPlans) banner = true;
       return plan;
     },
     // Where it is sent, the helper's hit test finds the banner at a point under it, and sends nothing there.
@@ -121,6 +127,7 @@ beforeAll(async () => {
     askWaitMs: 1_500,
     // The broker's looks for the banner to go: counted, and the banner goes after as many as the test says.
     waitOutNotification: async () => {
+      await duringLook?.();
       looks += 1;
       if (looks >= lastsLooks) banner = false;
     },
@@ -159,8 +166,10 @@ const watching = async (): Promise<() => void> => {
   holdView(response);
   return () => stop.abort();
 };
-const fresh = (over: { banner?: boolean; lastsLooks?: number; keysInBanner?: boolean } = {}): void => {
+const fresh = (over: { banner?: boolean; lastsLooks?: number; keysInBanner?: boolean; comesAfterPlans?: number; duringLook?: () => Promise<void> } = {}): void => {
   banner = over.banner ?? false;
+  comesAfterPlans = over.comesAfterPlans ?? Number.POSITIVE_INFINITY;
+  duringLook = over.duringLook;
   lastsLooks = over.lastsLooks ?? Number.POSITIVE_INFINITY;
   keysInBanner = over.keysInBanner ?? false;
   looks = 0;
@@ -318,6 +327,121 @@ describe("an act a notification is in the way of, on macOS (W5-571)", () => {
       expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
       expect(looks).toBe(2);
       expect(sent).toHaveLength(1);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+});
+
+/*
+ * What the person says while an act waits for a notification holds when the
+ * wait ends (W5-566). The act was decided before the wait and sent after it
+ * with the guard made then: a grant revoked meanwhile did not reach it. Only
+ * a stop or the session's end did, and neither had a test. The banner here
+ * comes after the act was decided, as Yam's own does, so the wait is the one
+ * where it is sent; the person acts during the broker's first look.
+ */
+describe("what the person does while an act waits for a notification (W5-566)", () => {
+  const once = (act: () => Promise<void>): (() => Promise<void>) => {
+    let done = false;
+    return async () => {
+      if (done) return;
+      done = true;
+      await act();
+    };
+  };
+
+  it("sends nothing when the grant that allowed it is revoked during the wait, and says so", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      await everything();
+      const agent = agentClient();
+      const session = await connected(agent);
+      const revokePointer = async (): Promise<void> => {
+        const listed = (await accessBroker(me(), "GET", "/access/grants")).body as { grants: Array<{ id: string; origin: string; permission: string }> };
+        for (const one of listed.grants.filter((g) => g.origin === "policy" && g.permission === "input.pointer")) expect((await accessBroker(me(), "DELETE", `/access/grants/${one.id}`)).status).toBe(200);
+      };
+      fresh({ comesAfterPlans: 1, lastsLooks: 2, duringLook: once(revokePointer) });
+      const answer = (await callBroker(agent, "input", { session, events: [{ type: "click", at: UNDER }] })) as Answer & { error?: { retryable?: boolean } };
+      expect(answer.status, JSON.stringify(answer)).toBe("refused");
+      expect(answer.error?.message).toBe("Your access changed while this waited. Nothing was sent.");
+      expect(answer.error?.code).toBe("PERMISSION_REQUIRED");
+      expect(answer.error?.retryable).toBe(true);
+      expect(looks).toBeGreaterThanOrEqual(1);
+      expect(sent).toEqual([]);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("sends nothing when the person turns the pointer's switch Off during the wait, and says it is not one to call again for", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      await everything();
+      const agent = agentClient();
+      const session = await connected(agent);
+      fresh({ comesAfterPlans: 1, lastsLooks: 2, duringLook: once(async () => expect((await accessBroker(me(), "POST", "/access/controls/switches", { capability: "pointer", state: "off" })).status).toBe(200)) });
+      const answer = (await callBroker(agent, "input", { session, events: [{ type: "click", at: UNDER }] })) as Answer & { error?: { retryable?: boolean; details?: { kind?: string; permissions?: string[] } } };
+      expect(answer.status, JSON.stringify(answer)).toBe("refused");
+      expect(answer.error?.message).toBe("Your access changed while this waited. Nothing was sent.");
+      expect(answer.error?.next?.kind).toBe("do-not-retry");
+      expect(answer.error?.retryable).toBe(false);
+      expect(answer.error?.details).toMatchObject({ kind: "access-changed", permissions: ["input.pointer"] });
+      expect(sent).toEqual([]);
+    } finally {
+      await accessBroker(me(), "POST", "/access/controls/switches", { capability: "pointer", state: "ask" });
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("ends at once, sending nothing, when agents are stopped during the wait", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      await everything();
+      const agent = agentClient();
+      const session = await connected(agent);
+      fresh({ comesAfterPlans: 1, duringLook: once(async () => void (await accessBroker(me(), "POST", "/access/stop", {}))) });
+      const answer = (await callBroker(agent, "input", { session, events: [{ type: "click", at: UNDER }] })) as Answer & { error?: { retryable?: boolean } };
+      expect(answer.status, JSON.stringify(answer)).toBe("refused");
+      expect(answer.error?.code).toBe("ACCESS_STOPPED");
+      expect(answer.error?.message).toBe("Agents were stopped by a person while this waited for a notification to go. Nothing was sent.");
+      expect(answer.error?.next?.kind).toBe("do-not-retry");
+      expect(answer.error?.retryable).toBe(false);
+      expect(looks).toBe(1);
+      expect(sent).toEqual([]);
+    } finally {
+      await accessBroker(me(), "POST", "/access/resume", { at: readStop(state).at });
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("ends SESSION_CLOSED, sending nothing, when the session closes during the wait", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      await everything();
+      const agent = agentClient();
+      const session = await connected(agent);
+      fresh({
+        comesAfterPlans: 1,
+        duringLook: once(async () => {
+          const closed = (await callBroker(agent, "close", { session })) as Answer;
+          expect(closed.status, JSON.stringify(closed)).toBe("succeeded");
+        }),
+      });
+      const answer = (await callBroker(agent, "input", { session, events: [{ type: "click", at: UNDER }] })) as Answer;
+      expect(answer.status, JSON.stringify(answer)).not.toBe("succeeded");
+      expect(answer.error?.code, JSON.stringify(answer)).toBe("SESSION_CLOSED");
+      expect(answer.error?.message).toBe("The session ended while this waited for a notification to go. Nothing was sent.");
+      expect(looks).toBe(1);
+      expect(sent).toEqual([]);
     } finally {
       done();
       await revokeAll();

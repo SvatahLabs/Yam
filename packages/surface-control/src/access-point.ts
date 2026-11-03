@@ -22,7 +22,7 @@ import { ACCESS_OPERATIONS, permissionByName, type AccessOperationDescriptor, ty
 import type { AgentSurface } from "@svatah/yam-surface";
 import type { BrokerOperation } from "./server.js";
 import { makeRequestId, refusedEnvelope } from "./envelope.js";
-import { DISPLAY_ADAPTER } from "./dispatcher.js";
+import { DISPLAY_ADAPTER, type DecidedAgain } from "./dispatcher.js";
 import { inputRequestSchema, windowRequestSchema } from "@svatah/yam-schema";
 import type { DisplayGuardSet, DisplayNamed, InputPlan } from "@svatah/yam-surface";
 import {
@@ -631,6 +631,8 @@ export type Admission =
       readonly points?: ReadonlyArray<PlacedPoint>;
       /** With them, every monitor the driver knows: the mark's corner keeps its input pixel and its border off each (W5-67). */
       readonly monitors?: ReadonlyArray<MonitorBounds>;
+      /** An input batch decided again under what the person says now, after a wait inside the call and before it is sent (W5-566). */
+      readonly decideAgain?: () => Promise<DecidedAgain>;
     };
 
 /**
@@ -720,10 +722,11 @@ export async function decideCheck(ctx: AccessPointContext, connection: Connectio
  * person turned Off, `default` when nothing applied — and never a secret the
  * call declared (W1B-22).
  */
-async function judge(ctx: AccessPointContext, connection: Connection, check: Check): Promise<{ decision: Decision; record: Record<string, unknown> }> {
+async function judge(ctx: AccessPointContext, connection: Connection, check: Check, spent: readonly Grant[] = []): Promise<{ decision: Decision; record: Record<string, unknown> }> {
   const excluded = await exclusionOf(check, ctx.table);
   const controls = await controlsFor(ctx, connection);
-  const { grants } = grantsFor(ctx, connection, controls);
+  // With what a batch was allowed once and has spent, when it is decided again after a wait (W5-566).
+  const grants = [...grantsFor(ctx, connection, controls).grants, ...spent];
   const agent = ctx.principals.agentOf(connection);
   const stop = ctx.stop?.();
   const decision = decide(connection.principal, { ...check, ...(excluded === undefined ? {} : { excluded }) }, {
@@ -753,6 +756,9 @@ async function judge(ctx: AccessPointContext, connection: Connection, check: Che
   };
   return { decision, record };
 }
+
+/** The same, by a name a caller with its own `judge` reaches (W5-566). */
+const judgeCheck = judge;
 
 /** A request, as a refusal carries it, so a view or the agent can follow it up (design §7.3). */
 const requestDetails = (request: AccessRequest | undefined): Record<string, unknown> =>
@@ -1870,14 +1876,41 @@ async function admitDisplay(
     return { refused: decided.refused, audit, ...(host !== undefined && refusedAsViewHost(decided.refused) ? { viewRefused: { operation: "input" as const, application: host.name } } : {}) };
   }
   // What the person allowed once is spent already: the guard set is handed it, and covers it for this batch alone.
-  const guard = await guardOf(ctx, connection, display, {
-    names,
-    ...(decided.batch === undefined ? {} : { batch: decided.batch }),
-    allowed: { system: decided.allowed.has("input.system"), clipboardRead: decided.allowed.has("clipboard.read"), clipboardWrite: decided.allowed.has("clipboard.write") },
-    spent: decided.spent,
-    // A batch that drops reaches a terminal with the pointer only where it may type there (W5-10).
-    ...(batchDrops(plan) ? { drops: true } : {}),
-  });
+  const guarded = async (): Promise<DisplayGuardSet> =>
+    await guardOf(ctx, connection, display, {
+      names,
+      ...(decided.batch === undefined ? {} : { batch: decided.batch }),
+      allowed: { system: decided.allowed.has("input.system"), clipboardRead: decided.allowed.has("clipboard.read"), clipboardWrite: decided.allowed.has("clipboard.write") },
+      spent: decided.spent,
+      // A batch that drops reaches a terminal with the pointer only where it may type there (W5-10).
+      ...(batchDrops(plan) ? { drops: true } : {}),
+    });
+  const guard = await guarded();
+  /*
+   * What the person says at the end of a wait inside the call holds (W5-566):
+   * an act waits there for their hands (W5-419) or for a notification to go
+   * (W5-571), seconds after it was decided, and a grant they revoked
+   * meanwhile, an application they denied or the agent they set to Ask or
+   * Deny did not reach it. Each of the batch's checks is judged again —
+   * quietly, with what they allowed once for it — and nothing is asked: one
+   * no longer allowed refuses the batch, nothing sent, and calling again is
+   * decided from the start, a person asked where one would be. Refused, not
+   * asked again inside the call: the person has just said otherwise, and a
+   * second question inside one act's wait is one they did not start. Allowed,
+   * the guard set is made again, from the grants and switches now.
+   */
+  const decideAgain = async (): Promise<DecidedAgain> => {
+    for (const check of checks) {
+      const { decision } = await judgeCheck(ctx, connection, { ...check, ...(decided.batch === undefined ? {} : { batch: decided.batch }), ...(secrets.length === 0 ? {} : { secrets }) }, decided.spent);
+      if (decision.effect === "allow") continue;
+      const now = asDeny(decision);
+      // §7: worth calling again exactly when an answer could change it — a person to ask, or one to come.
+      const answerable = decision.effect === "ask" || now.asked === true;
+      const next = decision.effect === "ask" ? { kind: "tell-person" as const, sentence: ASK_AGAIN_SENTENCE } : (now.next as { kind: "do-not-retry" | "tell-person"; sentence?: string });
+      return { refused: { code: now.code, next, retryable: answerable, details: { kind: "access-changed", permissions: [check.permission] } } };
+    }
+    return { guard: await guarded() };
+  };
   // The frame the batch was decided against: a point resolves there, and nowhere else (§5.1's hash names it).
   /*
    * The person's own batch, from the app (§8; W3B-84 F5): a stop of everyone
@@ -1901,8 +1934,11 @@ async function admitDisplay(
   // Where its pointer events land on the display, for the mark on the display being driven (PA-19; W4-69).
   const points: PlacedPoint[] = plan.events.flatMap((one) => (one.at === undefined ? [] : [{ index: one.index, at: { x: one.at.x, y: one.at.y }, ...(one.monitor === undefined ? {} : { monitor: one.monitor }) }]));
   const placed = points.length === 0 ? {} : { points, ...(plan.monitors === undefined || plan.monitors.length === 0 ? {} : { monitors: plan.monitors.map(({ x, y, width, height }) => ({ x, y, width, height })) }) };
-  return decided.access === undefined ? { args: admitted, audit, ...placed } : { args: admitted, access: decided.access, audit, ...placed };
+  return decided.access === undefined ? { args: admitted, audit, ...placed, decideAgain } : { args: admitted, access: decided.access, audit, ...placed, decideAgain };
 }
+
+/** What the agent tells the person when what they allowed changed while its act waited, and calling again would ask them (W5-566). */
+const ASK_AGAIN_SENTENCE = "What you allowed changed while I waited, so I did nothing. I can ask you again.";
 
 /** Whether an operation may go ahead, and with what arguments (design §1, §4, §18). */
 export async function admit(
@@ -2014,6 +2050,7 @@ export async function admit(
   let audit: BatchAudit | undefined;
   let points: ReadonlyArray<PlacedPoint> | undefined;
   let monitors: ReadonlyArray<MonitorBounds> | undefined;
+  let decideAgain: (() => Promise<DecidedAgain>) | undefined;
   // Anyone's screenshot of an application's session shows that application alone (W4-146; W4-147, D4 narrowed).
   const display = shows ? await admitApplicationScreenshot(ctx, connection, operation, args) : await admitDisplay(ctx, connection, operation, args);
   if (display !== undefined) {
@@ -2023,6 +2060,7 @@ export async function admit(
     audit = display.audit;
     points = display.points; // where an input batch lands on the display, for the mark (PA-19; W4-69)
     monitors = display.monitors; // and the monitors round it, for the mark's corner (W5-67)
+    decideAgain = display.decideAgain; // and the batch decided again after a wait inside the call (W5-566)
   }
   /*
    * What a flag allows and nobody has confirmed is decided last (D10): where
@@ -2043,7 +2081,7 @@ export async function admit(
     if ("refused" in answered) return { refused: answered.refused };
     access = answered.access ?? access;
   }
-  const kept = { ...(audit === undefined ? {} : { audit }), ...(points === undefined ? {} : { points }), ...(monitors === undefined ? {} : { monitors }) };
+  const kept = { ...(audit === undefined ? {} : { audit }), ...(points === undefined ? {} : { points }), ...(monitors === undefined ? {} : { monitors }), ...(decideAgain === undefined ? {} : { decideAgain }) };
   if (principal.kind !== "agent") return { args, ...kept };
   const admitted = await admitAgent(ctx, connection, operation, args, session);
   return { ...("refused" in admitted || access === undefined ? admitted : { ...admitted, access }), ...kept };

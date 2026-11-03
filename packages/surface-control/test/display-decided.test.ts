@@ -1717,6 +1717,63 @@ describe("what an agent reads of its own request", () => {
       expect(handWaits).toHaveLength(1);
     });
 
+    /*
+     * What the person says during the wait holds when it ends (W5-566): the
+     * act was decided before it, and was sent after it with the guard made
+     * then, so a grant they revoked meanwhile, or the agent they set to Deny,
+     * did not reach it. It is decided again before anything is sent.
+     */
+    it("sends nothing when the person revokes the grant that allowed it during the wait (W5-566)", async () => {
+      const { held, request } = await askedClick();
+      personUntil = Date.now() + 3_000;
+      const answered = await accessBroker(me(), "POST", `/access/requests/${request}/approve`, { until: "1h" });
+      expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+      await waitsFor(1);
+      // The grant their answer made, revoked while the act waits out their hand.
+      const listed = (await accessBroker(me(), "GET", "/access/grants")).body as { grants: Array<{ id: string; origin: string; permission: string }> };
+      const made = listed.grants.filter((one) => one.origin === "approval");
+      expect(made.length, JSON.stringify(listed)).toBeGreaterThan(0);
+      for (const one of made) expect((await accessBroker(me(), "DELETE", `/access/grants/${one.id}`)).status).toBe(200);
+      personUntil = 0;
+      handWaits[0]!.done();
+      const answer = (await held) as Answer & { error?: { retryable?: boolean } };
+      expect(answer.status, JSON.stringify(answer)).toBe("refused");
+      expect(answer.error?.message).toBe("Your access changed while this waited. Nothing was sent.");
+      expect(answer.error?.code).toBe("PERMISSION_REQUIRED");
+      // Nothing was sent, and the person's answer could change it: calling again asks them.
+      expect(answer.error?.retryable).toBe(true);
+      expect(finished).toEqual([]);
+      expect(reached("input")).toHaveLength(1);
+      // And the views are told the act they allowed did not run, and why.
+      await vi.waitFor(() => expect(rows.find((one) => one["kind"] === "display.person" && (one["notRun"] as { why?: string } | undefined)?.why === "access-changed")).toBeDefined());
+      const told = rows.find((one) => one["kind"] === "display.person" && one["notRun"] !== undefined)!;
+      expect(told["notRun"]).toMatchObject({ request, said: "The act you allowed did not run: your access changed while it waited. Nothing was sent." });
+      expect(told["allowed"]).toBeUndefined();
+    });
+
+    it("sends nothing when the person sets the agent to Deny during the wait, and says it is not one to call again for (W5-566)", async () => {
+      const { held, request } = await askedClick();
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      const denied = await accessBroker(me(), "POST", "/access/controls/known", { effect: "deny", name: "an agent" });
+      expect(denied.status, JSON.stringify(denied.body)).toBe(200);
+      try {
+        personUntil = 0;
+        handWaits[0]!.done();
+        const answer = (await held) as Answer & { error?: { retryable?: boolean } };
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        expect(answer.error?.message).toBe("Your access changed while this waited. Nothing was sent.");
+        expect(answer.error?.next?.kind).toBe("do-not-retry");
+        expect(answer.error?.retryable).toBe(false);
+        expect(finished).toEqual([]);
+        expect(reached("input")).toHaveLength(1);
+      } finally {
+        const id = (denied.body as { known?: { id?: string } }).known?.id;
+        if (id !== undefined) await accessBroker(me(), "DELETE", `/access/controls/known/${id}`);
+      }
+    });
+
     it("is refused, nothing sent, saying so, when the hand outlasts the call's deadline", async () => {
       const { held, request } = await askedClick();
       // A pause that cannot end before the call's own deadline (the lease's, 30 s).

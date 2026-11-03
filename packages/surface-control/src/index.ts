@@ -188,6 +188,8 @@ export {
   dispatchScreenshot,
   dispatchInput,
   DISPLAY_ADAPTER,
+  ACCESS_CHANGED_WHILE_WAITING,
+  type DecidedAgain,
   type DispatchContext,
   type HandsWait,
 } from "./dispatcher.js";
