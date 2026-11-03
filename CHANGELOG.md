@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The app's "Let agents act again", and its tray's, reach every broker
+  its stop reached (W5-334).** The app's stop is written into every
+  broker's state on the account, as `yam stop`'s is; its resume went to the
+  service's own broker alone, so the agents of every other copy of Yam
+  stayed stopped while Access said they could act. The resume now goes to
+  each broker the app follows, naming the stop on that broker's own disk as
+  the resume reaches the service, and the answer says what came of it on
+  each: "Agents may act again, on 2 brokers.", or "Agents may act again on 1
+  of 2 brokers. On the other: Agents were stopped again after you chose to
+  resume, so they stay stopped. Resume again to let them act."
 - **What the cap per agent counts is what the person is shown, and its
   words say whose (W5-232).** A second MCP client that the program running
   another agent started was refused "This agent already has 3 requests
