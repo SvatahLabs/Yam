@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A resume never lifts a stop made after it (W5-390).** A stop is on
+  disk the moment it is made; a resume is a request to the broker. A
+  resume that reached a busy broker after the person's next ^x lifted that
+  newer stop, so their last word was "stop" and agents could act. `yam
+  access resume`, the watch's R and the cockpit now say which stop they
+  lift, by when it was made; a broker that finds a newer one keeps it and
+  answers "Agents were stopped again after you chose to resume, so they
+  stay stopped. Resume again to let them act." A trigger's notice of its
+  own stop no longer gives the stop a new time.
+
 - **Connect an agent's switch starts on its cards' line (W5-371).** In
   Session's inspector, "It may ask to use this computer" sat flush with the
   inspector's edge, its knob at 815 where the cards above and under it start

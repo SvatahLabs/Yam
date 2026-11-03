@@ -663,12 +663,19 @@ export function followedUnreadable(): Unreached[] {
   return unread;
 }
 
-/** Resume on every broker (PA-08, PA-21): each judges for itself that the caller is the person. */
+/**
+ * Resume on every broker (PA-08, PA-21): each judges for itself that the caller is the person.
+ *
+ * Each is told which stop it lifts — when it was made, as its state says now
+ * (W5-390) — so a broker that reads this after the person has stopped again
+ * leaves that newer stop in force, and says so.
+ */
 export async function resumeEverywhere(agent: string | undefined): Promise<{ resumed: number; refused: string | undefined }> {
   let resumed = 0;
   let refused: string | undefined;
   for (const one of everyBroker()) {
-    const answer = await briefly(accessBroker(one.address, "POST", "/access/resume", agent === undefined ? {} : { agent }));
+    const shown = readStop(one.stateDir).at;
+    const answer = await briefly(accessBroker(one.address, "POST", "/access/resume", { ...(agent === undefined ? {} : { agent }), ...(shown === undefined ? {} : { at: shown }) }));
     if (answer?.status === 200) resumed += 1;
     else if (answer !== undefined) refused ??= accessSentence("resume", answer.status, answer.body);
   }

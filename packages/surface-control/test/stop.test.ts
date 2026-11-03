@@ -186,7 +186,27 @@ const TREE = [
   proc(200, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
 ];
 const byPid = new Map(TREE.map((one) => [one.pid, one]));
-const table: ProcessTable = { verifies: true, read: async (pid) => byPid.get(pid), ownsConnection: async (pid) => byPid.has(pid) };
+/*
+ * Who listens on a port, which the decision point asks before it reads the stop
+ * for an attach (§5.2, `exclusionOf`): the seam that holds a call at the
+ * decision point while a stop is written (W5-184). Armed, the next question
+ * waits until the test lets it go.
+ */
+let atTheDecision: { reached: () => void; release: Promise<void> } | undefined;
+const table: ProcessTable = {
+  verifies: true,
+  read: async (pid) => byPid.get(pid),
+  ownsConnection: async (pid) => byPid.has(pid),
+  listenerOf: async () => {
+    const held = atTheDecision;
+    atTheDecision = undefined;
+    if (held !== undefined) {
+      held.reached();
+      await held.release;
+    }
+    return undefined;
+  },
+};
 
 let state: string;
 let token: string;
@@ -510,6 +530,58 @@ describe("what a stop does in the broker (design §8)", () => {
       chmodSync(stopPath(state), 0o600);
     }
     expect((await resume()).status).toBe(200);
+  });
+
+  /*
+   * The contract's sentence (stop.ts; W5-184): a call the decision point reads
+   * after the stop file is written is refused, whatever the broker's event
+   * loop does meanwhile. The call is held where the decision point waits — on
+   * who listens on the port it attaches to — and the stop is written there, as
+   * `yam stop` writes it, without a word to the broker. Shown failing by having
+   * the decision point decide on the stop it read before it waited: the call
+   * then came back succeeded, its session open, as if no stop had been made.
+   */
+  it("refuses a call it reads after the stop is written, though the call was waiting at the decision point when it was written (W5-184)", async () => {
+    const one = await ready(agent(100, "decided-after"));
+    let reached = (): void => undefined;
+    const atDecision = new Promise<void>((done) => (reached = done));
+    let release = (): void => undefined;
+    atTheDecision = { reached, release: new Promise<void>((done) => (release = done)) };
+    const call = op(one, "connect", { attach: "http://127.0.0.1:9555" });
+    await atDecision;
+    expect(existsSync(stopPath(state)), "a stop left over").toBe(false);
+    writeStop(state, { by: "yam stop" });
+    release();
+    expect((await call).error?.code).toBe("ACCESS_STOPPED");
+    expect((await resume()).status).toBe(200);
+  });
+
+  /*
+   * A resume lifts the stop it was shown, and never one made after it (W5-390).
+   * A person's resume is a request to the broker; a stop is written on disk at
+   * once by whoever makes it. So a resume that reached a busy broker after the
+   * person's next ^x lifted that newer stop: their last word was "stop", and
+   * the agents could act. The resume now says which stop it lifts — when it
+   * was made, as the person's view read it from disk — and one made later
+   * stays in force. Shown failing by the resume route as it was: the late
+   * resume answered 200 and took the newer stop off the disk.
+   */
+  it("leaves in force a stop made after the one a person's resume lifts, though the resume reaches the broker after it (W5-390)", async () => {
+    const one = await ready(agent(100, "stopped-again"));
+    const shown = writeStop(state, { by: "You (yam access watch)" }).at!;
+    // The trigger's notice keeps the stop as it was made: its time too.
+    expect((await accessBroker(person(), "POST", "/access/stop", { written: shown })).status).toBe(200);
+    expect(readStop(state).at).toBe(shown);
+    // The person resumes, and stops again before the broker reads the resume.
+    const newer = writeStop(state, { by: "You (yam access watch)", now: Date.parse(shown) + 1_000 }).at!;
+    const late = await accessBroker(person(), "POST", "/access/resume", { at: shown });
+    expect(late.status).toBe(409);
+    expect(JSON.stringify(late.body)).toContain("stopped again after you chose to resume");
+    expect(readStop(state)).toMatchObject({ global: true, at: newer });
+    expect((await op(one, "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
+    // A resume of the stop in force lifts it.
+    expect((await accessBroker(person(), "POST", "/access/resume", { at: newer })).status).toBe(200);
+    expect(existsSync(stopPath(state))).toBe(false);
   });
 
   it("cancels a stopped agent's running call, which says its outcome is unknown, and passes the adapter its signal", async () => {

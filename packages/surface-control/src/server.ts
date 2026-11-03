@@ -294,6 +294,8 @@ const HELD_STREAM = "application/x-ndjson";
 const YAM_GRANT_MAX_MS = 60 * 60_000;
 /** How long a stopped call's own answer, event by event, is waited for before it is said to be unknown (§8; W3B-84 F8). */
 const STOPPED_ANSWER_WAIT_MS = 250;
+/** A resume that reached the broker after a newer stop (W5-390): the stop stays. */
+const STOPPED_AGAIN = "Agents were stopped again after you chose to resume, so they stay stopped. Resume again to let them act.";
 const YAM_FOR_AN_HOUR = "A grant that names Yam lasts an hour at most, unless it is to a paired agent. Give --until 1h or less, or pair the agent.";
 
 /** Every operation, by name, so adding one to the catalogue is one line here. */
@@ -788,7 +790,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       done.add(configuration);
       if (configuration !== agent && state.configurations?.[agent] !== configuration) {
         try {
-          state = writeStop(stateDir, { agent, configuration, by: state.by ?? "someone" });
+          // As it was made (W5-390): naming the configuration is not a newer stop.
+          const made = state.at === undefined ? Number.NaN : Date.parse(state.at);
+          state = writeStop(stateDir, { agent, configuration, by: state.by ?? "someone", ...(Number.isNaN(made) ? {} : { now: made }) });
         } catch {
           // The connection's own stop is on disk already; the decision point reads it.
         }
@@ -1611,6 +1615,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
        * later (W2-09). The notice is then done with, as the state stands.
        */
       let by = connection.principal.label;
+      // And when it was made (W5-390): the notice is not a newer stop, so a resume of the stop the person was shown still lifts it.
+      let made: number | undefined;
       if (typeof input["written"] === "string") {
         const now = readStop(stateDir);
         if (!(agent === undefined ? now.global : isStopped(now, agent, configuration))) return [200, { ok: true, stop: stopOnDisk(), lifted: true }];
@@ -1623,8 +1629,10 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
          * "You (terminal)".
          */
         if (now.by !== undefined && now.by !== "") by = now.by;
+        const at = now.at === undefined ? Number.NaN : Date.parse(now.at);
+        if (!Number.isNaN(at)) made = at;
       }
-      writeStop(stateDir, { ...(agent === undefined ? {} : { agent }), ...(configuration === undefined ? {} : { configuration }), by });
+      writeStop(stateDir, { ...(agent === undefined ? {} : { agent }), ...(configuration === undefined ? {} : { configuration }), by, ...(made === undefined ? {} : { now: made }) });
       // Done once: the trigger wrote the file before it told this broker, which may have found it already (W1B-13).
       return [200, { ok: true, stop: stopOnDisk() }];
     },
@@ -1969,7 +1977,21 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
        * disk this broker has not done, it does now, once, as it does one it
        * finds; then the person's resume lifts it.
        */
-      stopOnDisk();
+      const inForce = stopOnDisk();
+      /*
+       * And a resume lifts the stop it was shown, never one made after it
+       * (W5-390). A stop is on disk the moment it is made; a resume is a
+       * request, and one that reached a busy broker after the person's next
+       * ^x lifted that newer stop: their last word was "stop", and the agents
+       * could act. A resume says which stop it lifts, by when it was made, as
+       * the person's view read it from disk; a stop on disk made later stays,
+       * and the person is told. One that says nothing lifts what is there.
+       */
+      const shown = typeof input["at"] === "string" ? Date.parse(input["at"]) : Number.NaN;
+      const made = inForce.at === undefined ? Number.NaN : Date.parse(inForce.at);
+      if (!Number.isNaN(shown) && !Number.isNaN(made) && made > shown && (inForce.global || inForce.agents.length > 0)) {
+        return [409, failedEnvelope(makeRequestId(), undefined, "STALE_REFERENCE", STOPPED_AGAIN)];
+      }
       // Resuming one agent lifts the stop on its configuration too (W1B-05).
       const configuration = agent === undefined ? undefined : principals.agentOfId(agent)?.configuration;
       if (configuration !== undefined) writeResume(stateDir, { agent: configuration });
