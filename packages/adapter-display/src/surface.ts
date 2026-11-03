@@ -44,6 +44,7 @@ import {
   type AgentSurface,
   type ClipboardAnswer,
   type DisplayGuardSet,
+  type DisplayNamed,
   type DisplayRefusal,
   type DisplayOpen,
   type DisplayPresence,
@@ -59,7 +60,7 @@ import { OUTCOME_CODES, PHYSICAL_GRACE_MS, type DisplayDriver, type PhysicalInpu
 import { MacDriver, holderOf } from "./drivers/macos.js";
 import { X11Driver } from "./drivers/x11.js";
 import { WindowsDriver } from "./drivers/windows.js";
-import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, toDisplay, toFrame, windowAt, windowMeant, type FrameRecord } from "./frames.js";
+import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, monitorCalled, toDisplay, toFrame, windowAt, windowMeant, type FrameRecord } from "./frames.js";
 import { EventRate, lookThrough, movedWhileHeld, placePoint, planBatch, runInput } from "./resolve.js";
 import { NOTHING, covers, revealable, type Refusal } from "./scope.js";
 import { stopRegistryDir } from "./stop-registry.js";
@@ -170,12 +171,25 @@ const windowsDriver: DriverFactory = (options) =>
     ...(options.onStillHeld === undefined ? {} : { onStillHeld: options.onStillHeld }),
   });
 
+/** An X display's name, as an X server answers to it (W3B-110): `:0`, `:0.0` and `unix:0` are `:0`; another host's keeps its name. */
+const X_DISPLAY = /^(?:unix)?:(\d+)(?:\.\d+)?$/;
+function xDisplayName(name: string): string {
+  const local = X_DISPLAY.exec(name.trim());
+  return local ? `:${local[1] ?? ""}` : name.trim();
+}
+/** Whether a name is an X display's (`:99`, `host:0.0`) rather than a monitor's. */
+const namesAnXDisplay = (name: string): boolean => /:\d+(?:\.\d+)?$/.test(name.trim());
+/** A name no display here has, in a click's words (W5-176). */
+const noDisplayCalled = (name: string): { readonly none: string } => ({ none: `There is no display called ${name} here.` });
+
 type Stale = { readonly code: string; readonly message: string; readonly next: { readonly kind: "screenshot" }; readonly details: Record<string, unknown> };
 
 export class DisplaySurface implements AgentSurface {
   readonly kind = "display" as const;
   private driver: DisplayDriver | undefined;
   private display: string | undefined;
+  /** Every name the session's display goes by, as the driver last listed its monitors (W5-174): `primary` and the main screen's own id. */
+  private names: readonly string[] = [];
   private readonly frames = new FrameStore();
   private readonly rate = new EventRate();
   /** The broker's bound on a held button, kept as well as the helper's so a helper that stopped answering is let go too (CA-K11). */
@@ -233,7 +247,7 @@ export class DisplaySurface implements AgentSurface {
     const driver = (this.options.driver ?? (platform === "darwin" ? macDriver : platform === "win32" ? windowsDriver : x11Driver))({ ...(look ? looking : options), display, ...(registry === undefined ? {} : { registry }) });
     try {
       // Started now, so a screen that cannot be reached is said as the session opens, not at its first call.
-      await driver.monitors();
+      this.names = this.namesOf(display, await driver.monitors());
       /*
        * The stop chord, where the driver can register it (§8): it writes the
        * stop itself, with the broker busy or gone. Its answer is kept, and the
@@ -355,6 +369,88 @@ export class DisplaySurface implements AgentSurface {
     return this.display;
   }
 
+  /** Every name this session's display goes by (W5-174), as its driver last listed them: a grant on any of them is a grant on it. */
+  displayNames(): readonly string[] {
+    return this.names.length > 0 ? this.names : this.display === undefined ? [] : [this.display];
+  }
+
+  /**
+   * The names a display goes by, from its monitors (W5-174; design §5.2,
+   * §10.1): the window system's own name for it, `primary` when it is the
+   * broker's own — `$DISPLAY` on X11, the one window server on macOS and
+   * Windows — and the first monitor's own id, the alias the driver lists it
+   * by beside "primary": a Mac's CGDirectDisplayID, Windows' device name, the
+   * RandR name. Another X display is named by its own name alone.
+   */
+  private namesOf(display: string, monitors: readonly Monitor[]): readonly string[] {
+    const platform = this.options.platform ?? hostPlatform();
+    const own = platform === "linux" ? (this.options.env ?? process.env)["DISPLAY"] : "primary";
+    const name = platform === "linux" ? xDisplayName(display) : display;
+    if (own === undefined || own === "" || name !== (platform === "linux" ? xDisplayName(own) : own)) return [name];
+    const alias = monitors[0]?.alias;
+    return [...new Set([name, "primary", ...(alias === undefined || alias === "" ? [] : [alias])])];
+  }
+
+  /**
+   * What a display name names, before a session opens on it (W5-174,
+   * W5-176; design §5.2, §10.1), as the broker asks before it decides: the
+   * screen, by every name it goes by, and the display a session on it opens —
+   * or none, in a click's words.
+   *
+   * - macOS and Windows: one window server holds every screen, so a session
+   *   opens "primary" whichever it names. The main screen is "primary" and its
+   *   own id; another screen is its own id alone, and not the primary.
+   * - Linux X11: a session opens an X display. The broker's own is "primary",
+   *   `$DISPLAY` in any spelling and its first monitor's RandR name; its other
+   *   monitors are their own names; another X display (`:99`) is itself when
+   *   it can be reached, and none when it cannot.
+   *
+   * The displays are listed through a driver opened only to look, which is
+   * closed after: it takes no stop chord and sends nothing.
+   */
+  async nameDisplay(name: string, options: { readonly stateDir: string }): Promise<DisplayNamed> {
+    const platform = this.options.platform ?? hostPlatform();
+    if (platform !== "linux" && platform !== "darwin" && platform !== "win32") throw new UnsupportedError(NOT_ON_THIS_COMPUTER);
+    const wanted = name.trim();
+    const env = this.options.env ?? process.env;
+    const own = platform === "linux" ? env["DISPLAY"] : "primary";
+    if (own === undefined || own === "") throw new SessionError("There is no screen to reach here: no display is set for Yam.");
+    const session = platform === "linux" ? xDisplayName(own) : "primary";
+    if (platform === "linux" && namesAnXDisplay(wanted) && xDisplayName(wanted) !== session) {
+      // Another X display: itself, when it can be reached.
+      const other = xDisplayName(wanted);
+      const listed = await this.lookAt(wanted, options.stateDir).catch(() => undefined);
+      return listed === undefined ? noDisplayCalled(wanted) : { display: other, names: this.namesOf(other, listed), session: other };
+    }
+    const primary = wanted.toLowerCase() === "primary" || (platform === "linux" && namesAnXDisplay(wanted));
+    const monitors = await this.lookAt(platform === "linux" ? own : "primary", options.stateDir);
+    const names = this.namesOf(session, monitors);
+    const first = monitors[0];
+    if (primary || (first !== undefined && monitorCalled([first], wanted) === first)) return { display: session, names, session };
+    const other = monitorCalled(monitors.slice(1), wanted);
+    if (other === undefined) return noDisplayCalled(wanted);
+    return { display: other.id, names: [...new Set([other.id, ...(other.alias === undefined ? [] : [other.alias])])], session };
+  }
+
+  /** The session's monitors, and the names its display goes by kept up with them (W5-174): the main screen can change while it is open. */
+  private async monitorsOf(driver: DisplayDriver): Promise<Monitor[]> {
+    const monitors = await driver.monitors();
+    if (this.display !== undefined) this.names = this.namesOf(this.display, monitors);
+    return monitors;
+  }
+
+  /** A display's monitors, through a driver opened only to look and closed after (W5-174). */
+  private async lookAt(display: string, stateDir: string): Promise<Monitor[]> {
+    const platform = this.options.platform ?? hostPlatform();
+    const make = this.options.driver ?? (platform === "darwin" ? macDriver : platform === "win32" ? windowsDriver : x11Driver);
+    const driver = make({ id: display, stateDir, lookOnly: true, display });
+    try {
+      return await driver.monitors();
+    } finally {
+      await driver.close().catch(() => undefined);
+    }
+  }
+
   async close(): Promise<void> {
     const driver = this.driver;
     this.driver = undefined;
@@ -372,7 +468,7 @@ export class DisplaySurface implements AgentSurface {
    */
   async displaySnapshot(guard: DisplayGuardSet): Promise<Snapshot> {
     const driver = this.ready();
-    const monitors = await driver.monitors();
+    const monitors = await this.monitorsOf(driver);
     const windows = driver instanceof X11Driver || driver instanceof MacDriver || driver instanceof WindowsDriver ? await driver.windowsWithTitles() : await driver.windows();
     let ref = 0;
     const next = (): string => `s${String(ref++)}`;
@@ -411,7 +507,7 @@ export class DisplaySurface implements AgentSurface {
    */
   async resolveInput(request: InputRequest): Promise<InputPlan> {
     const driver = this.ready();
-    const monitors = await driver.monitors();
+    const monitors = await this.monitorsOf(driver);
     const frame = this.frameFor(request.frame, monitors);
     if ("stale" in frame) return { display: this.display!, applications: [], events: [], refused: { index: 0, ...frame.stale } };
     // Where the table cannot say a window takes no input, what the platform's own hit test looks through (W5-20).
@@ -487,7 +583,7 @@ export class DisplaySurface implements AgentSurface {
         verified: false,
       };
     }
-    const monitors = await driver.monitors();
+    const monitors = await this.monitorsOf(driver);
     const frame = this.frameFor(request.frame, monitors);
     if ("stale" in frame) {
       const { code, message, next, details } = frame.stale;
@@ -617,7 +713,7 @@ export class DisplaySurface implements AgentSurface {
    */
   private async windowNamed(request: WindowRequest): Promise<{ readonly window: WindowInfo; readonly record?: FrameRecord } | { readonly refused: DisplayRefusal }> {
     const driver = this.ready();
-    const monitors = await driver.monitors();
+    const monitors = await this.monitorsOf(driver);
     const frame = this.frameFor(request.frame, monitors);
     if ("stale" in frame) return { refused: frame.stale };
     if (request.window !== undefined) {
@@ -785,7 +881,7 @@ export class DisplaySurface implements AgentSurface {
    */
   async point(request: PointRequest, options: { guard: DisplayGuardSet }): Promise<PointAnswer> {
     const driver = this.ready();
-    const monitors = await driver.monitors();
+    const monitors = await this.monitorsOf(driver);
     const frame = this.frameFor(request.frame, monitors);
     if ("stale" in frame) return { refused: frame.stale };
     const placed = placePoint(request.at, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }) });

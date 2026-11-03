@@ -24,7 +24,7 @@ import type { BrokerOperation } from "./server.js";
 import { makeRequestId, refusedEnvelope } from "./envelope.js";
 import { DISPLAY_ADAPTER } from "./dispatcher.js";
 import { inputRequestSchema, windowRequestSchema } from "@svatah/yam-schema";
-import type { DisplayGuardSet, InputPlan } from "@svatah/yam-surface";
+import type { DisplayGuardSet, DisplayNamed, InputPlan } from "@svatah/yam-surface";
 import {
   NOT_SHARED_WINDOW,
   USE_APPLICATION,
@@ -90,6 +90,12 @@ export interface AccessPointContext {
   readonly signerOf?: SignerOf;
   /** Whose applications the guard names; this computer's by default. */
   readonly platform?: NodeJS.Platform;
+  /**
+   * What a display name names, as the display adapter answers before a
+   * session opens (W5-174, W5-176): the screen by every name it goes by, or
+   * none. Without it a connect is decided on the name as the call spelt it.
+   */
+  readonly nameDisplay?: (name: string) => Promise<DisplayNamed>;
 }
 
 /** What the person keeps ahead of time that applies to one connection (D12): the switches, and the known program it is. */
@@ -1196,6 +1202,23 @@ export function displayIdOf(id: string): string {
   return id === "primary" ? primaryDisplay() : id;
 }
 
+/** A display as the call spelt it, the window system's name for `primary` (W5-174): where the display adapter cannot say. */
+function spelt(id: string): { display: string; names: readonly string[]; session: string } {
+  const display = displayIdOf(id);
+  return { display, names: [display], session: display };
+}
+
+/** The screen a connect names, as the display adapter answers (W5-174, W5-176); as the call spelt it where it cannot say. */
+async function namedDisplay(ctx: AccessPointContext, id: string): Promise<DisplayNamed> {
+  if (ctx.nameDisplay === undefined) return spelt(id);
+  try {
+    return await ctx.nameDisplay(id);
+  } catch {
+    // The adapter could not list the displays: the session's own open says why, as it did.
+    return spelt(id);
+  }
+}
+
 /** The names a stop of this connection's agent may give it, for the helper to hear one (design §8). */
 function stopNames(ctx: AccessPointContext, connection: Connection): string[] {
   const agent = ctx.principals.agentOf(connection);
@@ -1207,7 +1230,7 @@ async function guardOf(
   ctx: AccessPointContext,
   connection: Connection,
   display: string,
-  extra: { batch?: string; allowed?: { system?: boolean; clipboardRead?: boolean; clipboardWrite?: boolean }; spent?: readonly Grant[]; drops?: boolean } = {},
+  extra: { batch?: string; allowed?: { system?: boolean; clipboardRead?: boolean; clipboardWrite?: boolean }; spent?: readonly Grant[]; drops?: boolean; names?: readonly string[] } = {},
 ): Promise<DisplayGuardSet> {
   const agent = ctx.principals.agentOf(connection);
   const controls = await controlsFor(ctx, connection);
@@ -1222,6 +1245,8 @@ async function guardOf(
     ...(off.length === 0 ? {} : { off }),
     personViewLive: ctx.personViewLive(),
     display,
+    // By any of its names (W5-174): a grant on a Mac's `display:1` is on the main display.
+    ...(extra.names === undefined ? {} : { displayNames: extra.names }),
     ...(extra.batch === undefined ? {} : { batch: extra.batch }),
     now: (ctx.now ?? Date.now)(),
     ...(extra.allowed === undefined ? {} : { allowed: extra.allowed }),
@@ -1489,6 +1514,7 @@ async function askerView(
   secrets: readonly string[],
   waiting: readonly Check[],
   settled: BundleSettled,
+  names?: readonly string[],
 ): Promise<AskerView | undefined> {
   const hosts = new Set((await ctx.viewHosts?.()) ?? []);
   const unseen = new Set<string>();
@@ -1497,7 +1523,7 @@ async function askerView(
     const seen =
       app.excluded === undefined &&
       !hosts.has(plan.applications[at]!.pid) &&
-      (await decideCheck(ctx, connection, applicationCheck("screen.view", app, plan.display), true)).effect === "allow";
+      (await decideCheck(ctx, connection, applicationCheck("screen.view", app, plan.display, names), true)).effect === "allow";
     // By its name: two windows that share one, the agent may see one and not the other, and the name would say what the other is.
     if (!seen) unseen.add(app.name);
   }
@@ -1536,16 +1562,17 @@ async function admitApplicationScreenshot(
   const session = sessionOf(args)!;
   const entry = ctx.sessions.get(session)!;
   const display = entry.surface.displayName?.() ?? "primary";
+  const names = entry.surface.displayNames?.() ?? [display];
   const app = judgeNamedApplication(entry.label ?? (entry.targetId ?? "").slice("app:".length), ctx.platform ?? process.platform);
   let answered: { access?: { request: AccessRequest; decision: "approved" }; spent?: Grant } = {};
   if (connection.principal.kind === "agent") {
-    const asked = await decideAsking(ctx, connection, applicationCheck("screen.view", app, display), operation, args);
+    const asked = await decideAsking(ctx, connection, applicationCheck("screen.view", app, display, names), operation, args);
     if ("refused" in asked) return { refused: asked.refused };
     answered = asked;
   }
   const agent = ctx.principals.agentOf(connection);
   const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
-  const guard = await guardOf(ctx, connection, display, once);
+  const guard = await guardOf(ctx, connection, display, { ...once, names });
   // The processes the session drives, as its adapter says; by the application's names where it cannot.
   let pids: readonly number[] = [];
   try {
@@ -1583,36 +1610,51 @@ async function admitDisplay(
   const session = sessionOf(args);
   if (operation === "connect") {
     const id = typeof args["display"] === "string" ? args["display"] : "primary";
-    const display = displayIdOf(id);
-    const answered = await decideAsking(ctx, connection, { permission: "screen.view", target: displayTarget(display), display }, operation, args);
+    /*
+     * The screen the call names, as the display adapter answers (W5-174):
+     * `primary` and the main screen's own id — a Mac's CGDirectDisplayID —
+     * are one screen, decided on `display:primary` by every grant on any of
+     * its names; a second screen is decided on its own id alone.
+     */
+    const named = await namedDisplay(ctx, id);
+    /*
+     * A screen the adapter does not list is no screen to ask a person about
+     * (W5-176): refused in a click's own words before any request is raised,
+     * whatever a grant allows, and nothing is opened.
+     */
+    if ("none" in named) return { refused: refusedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${named.none} Nothing was opened.`) };
+    const { display, names, session: opens } = named;
+    const answered = await decideAsking(ctx, connection, { permission: "screen.view", target: displayTarget(display, names), display, displayNames: names }, operation, args);
     if ("refused" in answered) return { refused: answered.refused };
     /*
      * Named as the window system names it from here on, so one hold covers a
-     * display however a session named it — `primary` or `:99` (§10.1) — and
-     * two sessions on it cannot inject at once.
+     * display however a session named it — `primary`, `1` or `:99` (§10.1) —
+     * and two sessions on it cannot inject at once.
      */
-    const admitted: Record<string, unknown> = { ...args, display, displayOpen: { id: display, principals: stopNames(ctx, connection) } };
+    const admitted: Record<string, unknown> = { ...args, display: opens, displayOpen: { id: opens, principals: stopNames(ctx, connection) } };
     return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
   }
   const entry = ctx.sessions.get(session!)!;
   const display = entry.surface.displayName?.() ?? "primary";
-  if (operation === "snapshot") return { args: { ...args, guard: await guardOf(ctx, connection, display) } };
+  // Every name the session's display goes by, as its adapter last listed them (W5-174).
+  const names = entry.surface.displayNames?.() ?? [display];
+  if (operation === "snapshot") return { args: { ...args, guard: await guardOf(ctx, connection, display, { names }) } };
   if (operation === "screenshot") {
-    const answered = await decideAsking(ctx, connection, { permission: "screen.view", target: displayTarget(display), display }, operation, args);
+    const answered = await decideAsking(ctx, connection, { permission: "screen.view", target: displayTarget(display, names), display, displayNames: names }, operation, args);
     if ("refused" in answered) return { refused: answered.refused };
     // What the person allowed once is spent already: the guard set is handed it, for this screenshot alone.
     const agent = ctx.principals.agentOf(connection);
     const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
-    const admitted = { ...args, guard: await guardOf(ctx, connection, display, once) };
+    const admitted = { ...args, guard: await guardOf(ctx, connection, display, { ...once, names }) };
     return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
   }
   if (operation === "point") {
     // What is at a point is what a screenshot shows there (§14.1): `screen.view`, and the guard set's `view` decides what is named.
-    const answered = await decideAsking(ctx, connection, { permission: "screen.view", target: displayTarget(display), display }, operation, args);
+    const answered = await decideAsking(ctx, connection, { permission: "screen.view", target: displayTarget(display, names), display, displayNames: names }, operation, args);
     if ("refused" in answered) return { refused: answered.refused };
     const agent = ctx.principals.agentOf(connection);
     const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
-    const admitted = { ...args, guard: await guardOf(ctx, connection, display, once) };
+    const admitted = { ...args, guard: await guardOf(ctx, connection, display, { ...once, names }) };
     return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
   }
   if (operation === "clipboard") {
@@ -1623,11 +1665,11 @@ async function admitDisplay(
      * allowed, as a batch's clipboard chords are carried.
      */
     const permission: Permission = args["action"] === "write" ? "clipboard.write" : "clipboard.read";
-    const answered = await decideAsking(ctx, connection, { permission, target: displayTarget(display), display }, operation, args);
+    const answered = await decideAsking(ctx, connection, { permission, target: displayTarget(display, names), display, displayNames: names }, operation, args);
     if ("refused" in answered) return { refused: answered.refused };
     const agent = ctx.principals.agentOf(connection);
     const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
-    const guard = await guardOf(ctx, connection, display, { ...once, allowed: permission === "clipboard.read" ? { clipboardRead: true } : { clipboardWrite: true } });
+    const guard = await guardOf(ctx, connection, display, { ...once, names, allowed: permission === "clipboard.read" ? { clipboardRead: true } : { clipboardWrite: true } });
     const admitted = { ...args, guard };
     return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
   }
@@ -1676,7 +1718,7 @@ async function admitDisplay(
     const hosts = new Set((await ctx.viewHosts?.()) ?? []);
     const [judged] = judgeApplications({ display, applications: [plan.application], events: [] }, yam, (await ctx.launchedForSessions?.()) ?? [], ctx.platform);
     const app = judged!.excluded === undefined && hosts.has(plan.application.pid) ? { ...judged!, excluded: "view" as const } : judged;
-    const check = applicationCheck("window.manage", app!, display);
+    const check = applicationCheck("window.manage", app!, display, names);
     /*
      * A window of an application the agent may not see is one its screenshot
      * masks, and the agent reads it as that, as for a batch (askerView): a
@@ -1684,13 +1726,13 @@ async function admitDisplay(
      * agent's own request — any window id, the window under any point (wave
      * 4's verification, W4-24). The person reads what it is.
      */
-    const seen = app!.excluded === undefined && !hosts.has(plan.application.pid) && (await decideCheck(ctx, connection, applicationCheck("screen.view", app!, display), true)).effect === "allow";
+    const seen = app!.excluded === undefined && !hosts.has(plan.application.pid) && (await decideCheck(ctx, connection, applicationCheck("screen.view", app!, display, names), true)).effect === "allow";
     const answered = await decideAsking(ctx, connection, check, operation, args, seen ? check : { ...check, target: NOT_SHARED_WINDOW });
     // The person is told an agent tried it (W5-203), by the application, which the agent is not.
     if ("refused" in answered) return { refused: answered.refused, ...(refusedAsViewHost(answered.refused) ? { viewRefused: { operation: "window" as const, application: app!.name } } : {}) };
     const agent = ctx.principals.agentOf(connection);
     const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
-    const admitted = { ...args, guard: await guardOf(ctx, connection, display, once) };
+    const admitted = { ...args, guard: await guardOf(ctx, connection, display, { ...once, names }) };
     return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
   }
   // input: resolved first (§12.1), every check decided as one, asked about once.
@@ -1731,7 +1773,7 @@ async function admitDisplay(
     app.excluded === undefined && hosts.has(plan.applications[at]!.pid) ? { ...app, excluded: "view" as const } : app,
   );
   const secrets = Array.isArray(args["secrets"]) ? (args["secrets"] as unknown[]).filter((one): one is string => typeof one === "string" && one !== "") : [];
-  const checks = batchChecks(plan, apps);
+  const checks = batchChecks(plan, apps, names);
   /*
    * What a person allows is what they read (W2-21): a secret may hide what a
    * batch types and presses, and nothing else. One that would hide an
@@ -1754,7 +1796,7 @@ async function admitDisplay(
     batchPreview(plan, apps, secrets),
     secrets,
     typeof args["reason"] === "string" ? args["reason"] : typeof args["intent"] === "string" ? args["intent"] : undefined,
-    async (waiting, settled) => await askerView(ctx, connection, plan, apps, secrets, waiting, settled),
+    async (waiting, settled) => await askerView(ctx, connection, plan, apps, secrets, waiting, settled, names),
   );
   // What the batch's entry keeps of how it was decided (§9; W3B-38): the frame it was judged against, and every decision.
   const audit: BatchAudit = { ...(plan.frame === undefined ? {} : { frame: plan.frame }), decisions: decided.decisions };
@@ -1765,6 +1807,7 @@ async function admitDisplay(
   }
   // What the person allowed once is spent already: the guard set is handed it, and covers it for this batch alone.
   const guard = await guardOf(ctx, connection, display, {
+    names,
     ...(decided.batch === undefined ? {} : { batch: decided.batch }),
     allowed: { system: decided.allowed.has("input.system"), clipboardRead: decided.allowed.has("clipboard.read"), clipboardWrite: decided.allowed.has("clipboard.write") },
     spent: decided.spent,

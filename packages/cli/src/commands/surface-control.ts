@@ -500,6 +500,21 @@ async function runBroker(io: CommandIo, registry?: string): Promise<ExitCode> {
     ...(Number(process.env["YAM_BROKER_ASK_WAIT_MS"]) > 0 ? { askWaitMs: Number(process.env["YAM_BROKER_ASK_WAIT_MS"]) } : {}),
     // The doctor's own checks, in this process: the one that injects (PA-12, CA-U06).
     ...brokerOsHooks(),
+    /*
+     * What a display name names, as the display adapter answers (W5-174,
+     * W5-176): a connect is decided on the screen it names, by every name it
+     * goes by — a Mac's `--display 1` is the main display, `primary` — and a
+     * name no display has is refused before anyone is asked.
+     */
+    nameDisplay: async (name, options) => {
+      const surface = await adapterFactory("display");
+      try {
+        if (surface.nameDisplay === undefined) throw new Error("This build cannot name a display.");
+        return await surface.nameDisplay(name, options);
+      } finally {
+        await surface.close().catch(() => undefined);
+      }
+    },
     // `yam access adopt-broker`: go, so that the app's service starts the next one under the app.
     onAdopt: () => {
       removeBrokerDescriptor();

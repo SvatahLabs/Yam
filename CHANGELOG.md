@@ -683,6 +683,45 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   "data.yaml is empty · add a value to the file itself, in your editor:
   nothing is edited here". No zero state in the cockpit names a key whose
   action cannot run where the sentence is said.
+- **A deny you write into the policy file by hand shows in Access at once
+  (W5-177).** The broker held a hand-written deny from the next decision, but
+  nothing told the views: the app's Access showed it only when its 15-second
+  reread came round, and the cockpit not until something else happened. The
+  broker now watches `access/policy.json` as it watches the stop file, every
+  250 ms, and tells every view of an edit it did not make itself
+  (`access.decided`, by "the policy file"), so the app and the cockpit read
+  their lists again within a quarter of a second. What the broker writes
+  itself is told once, by the route that wrote it.
+- **Two sessions on one screen take turns, whatever each called it
+  (W5-178).** On a Mac, agent A connected as `--display primary` and agent B
+  as `--display 1` (the same screen's CGDirectDisplayID) were held as two
+  targets, so B's click landed in the middle of A's batch of 24 moves. A
+  session is now held under the display the adapter names (W5-174): B on
+  `1` is refused `CONTROL_BUSY` ("Wait for it to finish, then try again.") while A's
+  batch runs, as B on `primary` was, and runs after it. A Mac's second
+  monitor shares the one pointer and is held with the primary; two X
+  displays, `:0` and `:99`, are still held apart.
+- **A connect to a screen that is not there is refused before anyone is
+  asked (W5-176).** `yam surface connect --display 999999` asked the person
+  to let an agent "see everything on the screen named 999999", and only a
+  click there said "There is no display called 999999 here." The broker now
+  asks the display adapter first, and a name it does not list is refused
+  with those words ("… Nothing was opened.", `INVALID_ARGUMENT`): no access
+  request is raised, no person is asked, and a grant on every screen does
+  not open it.
+- **A grant on a screen holds that screen by any of its names (W5-174).**
+  On a Mac, `screen.view` granted on `display:primary` did not hold
+  `yam surface connect --display 1`, though 1 is the main display's own id
+  (its CGDirectDisplayID): the agent was told "This needs a person's
+  permission: see everything on the screen named 1." A grant on `display:1`
+  held the connect but not that session's screenshot, and an unattended
+  grant on display 1 was no grant on `primary`. The broker now asks the
+  display adapter what a display name names before it decides. `primary`
+  and the main screen's own id — a Mac's CGDirectDisplayID, Windows'
+  `\\.\DISPLAY1`, the first RandR monitor's name, and `$DISPLAY` in any
+  spelling on X11 — are one screen, held as one target, and an allowance, a
+  denial or an unattended grant on any of them is on it. A second screen's
+  id is not the primary: a grant on `display:primary` does not hold it.
 
 - **The last "element(s)" are counted in words (W5-262).** The macOS and
   Windows adapters said a waited-for element "cannot be told apart from the 1

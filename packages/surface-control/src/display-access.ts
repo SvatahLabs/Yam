@@ -80,9 +80,11 @@ export const NOT_SHARED_WINDOW = "a window not shared with you";
  * the person's screen, which every view says as "your screen" — and
  * `display:<id>` for another (W3B-47). The broker's own was asked for by its
  * X name, `display::99`, so a person read "see everything on the screen named
- * :99" (":0" on a desktop) for their own screen.
+ * :99" (":0" on a desktop) for their own screen. By any of its names
+ * (W5-174): `names` are those the display adapter lists, the main screen's
+ * own id among them.
  */
-export const displayTarget = (id: string): string => (namesDisplay("display:primary", id) ? "display:primary" : `display:${displayName(id)}`);
+export const displayTarget = (id: string, names: readonly string[] = []): string => (namesDisplay("display:primary", id, names) ? "display:primary" : `display:${displayName(id)}`);
 
 /** A process as `pid@start`, as the guard compares descent. */
 const tag = (one: { readonly pid: number; readonly start?: string }): string => `${String(one.pid)}@${one.start ?? "?"}`;
@@ -324,11 +326,12 @@ export function applicationView(app: JudgedApplication, pids: readonly number[],
 }
 
 /** One check about one application on a display (design §4). */
-export function applicationCheck(permission: Permission, app: JudgedApplication, display: string): Check {
+export function applicationCheck(permission: Permission, app: JudgedApplication, display: string, displayNames?: readonly string[]): Check {
   return {
     permission,
     target: app.name,
     display,
+    ...(displayNames === undefined ? {} : { displayNames }),
     application: { names: app.names, ...(app.executable === undefined ? {} : { executable: app.executable }), ...(app.sensitive === undefined ? {} : { sensitive: app.sensitive }) },
     ...(app.excluded === undefined
       ? {}
@@ -365,7 +368,7 @@ export const batchDrops = (plan: InputPlan): boolean => plan.events.some((one) =
  * selection dragged onto its own prompt. Clicks, moves and scrolls in a batch
  * that drops nothing stay pointer-only (W4-43's rule).
  */
-export function batchChecks(plan: InputPlan, apps: readonly JudgedApplication[]): Check[] {
+export function batchChecks(plan: InputPlan, apps: readonly JudgedApplication[], displayNames?: readonly string[]): Check[] {
   const checks: Check[] = [];
   const seen = new Set<string>();
   const add = (check: Check): void => {
@@ -377,11 +380,11 @@ export function batchChecks(plan: InputPlan, apps: readonly JudgedApplication[])
   const drops = batchDrops(plan);
   for (const event of plan.events) {
     if (typeof event.pointer === "number") {
-      add(applicationCheck("input.pointer", apps[event.pointer]!, plan.display));
-      if (drops && judgedTerminal(apps[event.pointer]!)) add(applicationCheck("input.keyboard", apps[event.pointer]!, plan.display));
+      add(applicationCheck("input.pointer", apps[event.pointer]!, plan.display, displayNames));
+      if (drops && judgedTerminal(apps[event.pointer]!)) add(applicationCheck("input.keyboard", apps[event.pointer]!, plan.display, displayNames));
     }
-    if (typeof event.keyboard === "number") add(applicationCheck("input.keyboard", apps[event.keyboard]!, plan.display));
-    for (const need of event.needs) add({ permission: need, target: displayTarget(plan.display), display: plan.display });
+    if (typeof event.keyboard === "number") add(applicationCheck("input.keyboard", apps[event.keyboard]!, plan.display, displayNames));
+    for (const need of event.needs) add({ permission: need, target: displayTarget(plan.display, displayNames), display: plan.display, ...(displayNames === undefined ? {} : { displayNames }) });
   }
   return checks;
 }
@@ -549,6 +552,8 @@ export interface GuardContext {
   readonly grants: readonly Grant[];
   readonly personViewLive: boolean;
   readonly display: string;
+  /** Every name the display goes by (W5-174): a grant on `display:1`, a Mac's main display, is on `primary`. */
+  readonly displayNames?: readonly string[];
   readonly batch?: string;
   readonly now: number;
   /** What the batch's decisions allowed beyond pointing and typing. */
@@ -638,7 +643,7 @@ export function guardFor(ctx: GuardContext): DisplayGuardSet {
       (grant) =>
         grant.permission === permission &&
         namesPrincipal(grant, ctx.principal, ctx.actingFor, ctx.configuration ?? ctx.principal.configuration) &&
-        grantLive(grant, { ...(ctx.batch === undefined ? {} : { batch: ctx.batch }), display: ctx.display, now: ctx.now }),
+        grantLive(grant, { ...(ctx.batch === undefined ? {} : { batch: ctx.batch }), display: ctx.display, ...(ctx.displayNames === undefined ? {} : { displayNames: ctx.displayNames }), now: ctx.now }),
     );
     let all = false;
     const names = new Set<string>();
@@ -657,7 +662,7 @@ export function guardFor(ctx: GuardContext): DisplayGuardSet {
            * the primary one, which the decision point allowed (the wave 4
            * verification's revert round of W4-27).
            */
-          if (entry.startsWith("display:") && !namesDisplay(entry, ctx.display)) continue;
+          if (entry.startsWith("display:") && !namesDisplay(entry, ctx.display, ctx.displayNames)) continue;
           if (wildcardEntry(entry)) return {};
           if (entry.startsWith("exe:")) {
             // A denial holds by its real path too, as the decision point's does (W5-121): in other case, through a link, by a short name.
@@ -668,7 +673,7 @@ export function guardFor(ctx: GuardContext): DisplayGuardSet {
           else for (const one of namesFor(entry)) exceptNames.add(one);
           continue;
         }
-        if (entry === "*" || namesDisplay(entry, ctx.display)) all = true;
+        if (entry === "*" || namesDisplay(entry, ctx.display, ctx.displayNames)) all = true;
         else if (entry.startsWith("exe:")) executables.add(entry.slice(4));
         else if (!wildcardEntry(entry)) for (const one of namesFor(entry)) names.add(one);
       }
