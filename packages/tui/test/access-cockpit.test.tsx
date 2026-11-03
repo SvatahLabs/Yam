@@ -2639,6 +2639,34 @@ describe("two agents whose names begin alike are told apart (W5-290)", () => {
     });
   }
 
+  /*
+   * W5-323: at 120x40 Agents is 27 columns inside. "p2b-agent-screens
+   * stopped" fit on one row and "p2b-agent-screens-2" folded "stopped" under
+   * it, so the two agents' states were not in one column. Where one row of the
+   * tree folds, every row folds; where none needs to, none does.
+   */
+  const stopped = (one: string, two: string): FakeResponses["access"] => {
+    const both = named(one, two)!;
+    return { ...both, status: { ...(both.status as Record<string, unknown>), stop: { global: true, agents: [], by: "You (Yam)", at: AT } } } as FakeResponses["access"];
+  };
+  for (const [state, responses] of [
+    ["stopped", stopped("p2b-agent-screens", "p2b-agent-screens-2")],
+    ["connected", named("short-agent", "p2b-agent-screens-2")],
+  ] as const) {
+    for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }, { columns: 200, rows: 50 }]) {
+      it(`puts both agents' states in one column, ${state}, at ${String(size.columns)}x${String(size.rows)} (W5-323)`, async () => {
+        const view = await cockpit("access", undefined, size, responses);
+        const agents = paneOf(view.frame(), "1 Agents").slice(1);
+        const states = agents.filter((row) => row.includes(state));
+        expect(states.length, agents.join("\n")).toBe(2);
+        expect(new Set(states.map((row) => row.indexOf(state))).size, agents.join("\n")).toBe(1);
+        // Beside its name on both rows, or under it on both.
+        const beside = states.filter((row) => /agent/.test(row));
+        expect([0, 2], agents.join("\n")).toContain(beside.length);
+      });
+    }
+  }
+
   it("cuts a name wider than 20 columns in its middle, so two such names stay apart, at 80x24", async () => {
     const one = "an-agent-the-nightly-build-started-1";
     const two = "an-agent-the-nightly-build-started-2";

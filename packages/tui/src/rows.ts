@@ -91,6 +91,14 @@ export interface Line {
    */
   readonly fold?: boolean;
   /**
+   * The columns a folding row's growing cell needs to stay one row, where
+   * that is more than its own text needs (W5-323): the widest text of its
+   * table's, so every row of the table folds or none does. In Agents at
+   * 120x40, "p2b-agent-screens   stopped" fit on one row and
+   * "p2b-agent-screens-2" folded "stopped" under it, two states in two columns.
+   */
+  readonly foldBelow?: number;
+  /**
    * A folded line its region need not give every row (W5-291): where it is
    * taller than its pane it is read a row at a time with `j` (W3A-88), as a
    * line of Recent is. Recent is the region under the others; a line of it
@@ -1476,6 +1484,9 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
   const outcomes = Math.min(30, Math.max(0, ...state.recent.map((one) => columnsOf(one.outcome))));
   /* Agents' status as wide as the widest of them, and under a name that does not fit beside it (W5-290). */
   const statusWidth = Math.max(4, ...state.agents.map((one) => columnsOf(one.pill.label)));
+  /* Under every name where one does not fit, so the states stay in one column (W5-323). */
+  const agentName = (one: AccessState["agents"][number]): string => (one.folder === undefined ? one.name : `${one.name} in ${one.folder}`);
+  const widestAgent = Math.max(0, ...state.agents.map((one) => columnsOf(agentName(one))));
   /* In a person's words, as the app says them (CA-X04): names, asks as sentences, times relative to now. */
   return {
     tree: {
@@ -1490,7 +1501,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
       lines: state.agents.map((one) => ({
         key: `agent:${one.id}`,
         fold: true,
-        cells: [text(one.folder === undefined ? one.name : `${one.name} in ${one.folder}`, { grow: true, cut: "middle" }), pill(one.pill, statusWidth)],
+        foldBelow: widestAgent,
+        cells: [text(agentName(one), { grow: true, cut: "middle" }), pill(one.pill, statusWidth)],
       })),
     },
     main: {

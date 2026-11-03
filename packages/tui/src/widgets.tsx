@@ -133,7 +133,9 @@ function folded(line: Line, width: number): readonly Line[] {
   const sizes = budget(line.cells, width);
   const grows = line.cells.map((cell) => cell.grow === true).lastIndexOf(true);
   const at = grows < 0 ? line.cells.length - 1 : grows;
-  if (line.cells.every((cell, index) => (cell.cut === "middle" && index !== at) || columnsOf(cell.text) <= (sizes[index] ?? 0))) return [plain];
+  // As wide as its table's widest needs, or every row of it does not fold alike (W5-323).
+  const roomy = (sizes[at] ?? 0) >= (line.foldBelow ?? 0);
+  if (roomy && line.cells.every((cell, index) => (cell.cut === "middle" && index !== at) || columnsOf(cell.text) <= (sizes[index] ?? 0))) return [plain];
   const before = at === 0 ? [{ text: "", width: 1 }] : line.cells.slice(0, at).map((cell) => ({ ...cell, text: "" }));
   const head = rowsOf({ ...plain, cells: line.cells.slice(0, at + 1), wrap: true }, width);
   const under = line.cells

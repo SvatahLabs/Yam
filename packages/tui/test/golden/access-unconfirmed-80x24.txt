@@ -2,10 +2,10 @@
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 1 connected       │┃ 2 What agents may do · 4                     ┃
-│ cursor 9           gone      │┃▌a configured agent  move and click your    ▓ ┃
-│ a configured agent           │┃▌                    pointer in gedit       ▓ ┃
-│   connected                  │┃▌                    C confirms it          ░ ┃
-│                              │┃                    not paired — this is    ░ ┃
+│ cursor 9                     │┃▌a configured agent  move and click your    ▓ ┃
+│   gone                       │┃▌                    pointer in gedit       ▓ ┃
+│ a configured agent           │┃▌                    C confirms it          ░ ┃
+│   connected                  │┃                    not paired — this is    ░ ┃
 │                              │┃                    the name it gives       ░ ┃
 │                              │┃                    itself                  ░ ┃
 │                              │┃ a configured agent  type and press keys in ░ ┃

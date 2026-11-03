@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Agents keeps every agent's state in one column (W5-323).** At 120×40
+  Agents is 27 columns inside: "p2b-agent-screens   stopped" fit on one row
+  and "p2b-agent-screens-2" put "stopped" on the row under it, so the two
+  states sat in two columns. Where one agent's state does not fit beside its
+  name, every agent's goes under its name, two columns in; where all fit,
+  all stay beside.
+
 - **Settings says where its values come from whole (W5-320).** Its third
   pane cut what `--json` lists to one row, "yam ui --screen settings --json
   lists …" at 120×40 and "… lists wha…" at 200×50. Both of its lines now
