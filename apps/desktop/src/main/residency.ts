@@ -90,6 +90,22 @@ export async function stopEveryAgent(door: ServiceDoor, from: "keys" | "tray", f
 }
 
 /**
+ * Let agents act again, from the tray (PA-08; W5-392).
+ *
+ * Through the service's resume route, which names the stop on disk as the
+ * resume reaches it: a stop the person makes after choosing to resume stays,
+ * and the broker says so (W5-390). Its sentence is what the tray says next;
+ * the tray read nothing of the answer and drew the same menu again.
+ */
+export async function resumeEveryAgent(door: ServiceDoor, fetchImpl: Fetch = fetch): Promise<{ ok: boolean; said?: string }> {
+  const answer = await callService(door, "POST", "/access/resume", {}, fetchImpl);
+  if (answer.status === 200) return { ok: true };
+  const body = answer.body as { error?: { message?: unknown } } | string | null;
+  const said = typeof body === "object" && body !== null && typeof body.error?.message === "string" ? body.error.message : undefined;
+  return { ok: false, ...(said === undefined ? {} : { said }) };
+}
+
+/**
  * Tell the Access screen whether the chord is registered, and why not (design §8).
  *
  * On X11, Yam's own screen helper holds the same chord while an agent's
@@ -159,13 +175,17 @@ export interface TrayLine {
   readonly accelerator?: string;
 }
 
-/** The tray's menu, from the status (the `Access-Tray` artboard). */
-export function trayMenu(status: unknown): TrayLine[] {
+/**
+ * The tray's menu, from the status (the `Access-Tray` artboard), and what the
+ * tray's last resume was answered when agents stayed stopped (W5-392): said on
+ * the first line while they still are.
+ */
+export function trayMenu(status: unknown, said?: string): TrayLine[] {
   const raw = (status ?? {}) as { stop?: { global?: boolean }; requests?: unknown[]; you?: { kind?: string } };
   const waiting = (raw.requests ?? []).filter((one) => (one as { status?: string }).status === "pending").length;
   const stopped = raw.stop?.global === true;
   return [
-    { id: "state", label: stopped ? "Agents are stopped" : waiting > 0 ? `${waiting === 1 ? "1 request" : `${waiting} requests`} waiting` : "No request waiting", enabled: false },
+    { id: "state", label: stopped ? (said ?? "Agents are stopped") : waiting > 0 ? `${waiting === 1 ? "1 request" : `${waiting} requests`} waiting` : "No request waiting", enabled: false },
     { id: "open", label: "Open Access", enabled: true },
     { id: "stop", label: "Stop every agent", enabled: !stopped, accelerator: STOP_CHORD },
     { id: "resume", label: "Let agents act again", enabled: stopped && raw.you?.kind === "person" },

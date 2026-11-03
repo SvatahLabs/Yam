@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { holdView } from "./fixtures/hold-view.js";
 import type { AgentSurface, DisplayGuardSet, PlannedApplication } from "@svatah/yam-surface";
 import { executableFingerprint } from "@svatah/yam-surface";
-import { accessBroker, callBroker, createAdapterFactory, generateToken, openAccessEvents, startBroker, type ProcessFacts, type ProcessTable, type RunningBroker } from "../src/index.js";
+import { readStop, accessBroker, callBroker, createAdapterFactory, generateToken, openAccessEvents, startBroker, type ProcessFacts, type ProcessTable, type RunningBroker } from "../src/index.js";
 
 const called: Array<{ method: string; guard?: DisplayGuardSet; request?: unknown }> = [];
 const reached = (method: string): typeof called => called.filter((one) => one.method === method);
@@ -390,7 +390,7 @@ describe("a stop of everyone refuses the clipboard and windows (design §8)", ()
       expect(reached("clipboard")).toEqual([]);
       expect(reached("manageWindow")).toEqual([]);
     } finally {
-      await accessBroker(me(), "POST", "/access/resume", {});
+      await accessBroker(me(), "POST", "/access/resume", { at: readStop(state).at });
       done();
     }
   });

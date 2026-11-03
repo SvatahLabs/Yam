@@ -17,7 +17,7 @@
  */
 import { ACCESS_OPERATIONS } from "@svatah/yam-contract";
 import { STOPPED_BY, stopKeysBy, stopKeysShown } from "@svatah/yam-screens";
-import { accessBroker, inertRefusal, openAccessEvents, raisesAccess, type BrokerAddress } from "@svatah/yam-surface-control";
+import { accessBroker, brokerStateDir, inertRefusal, openAccessEvents, raisesAccess, readStop, type BrokerAddress } from "@svatah/yam-surface-control";
 import { followedBrokers, followedUnreadable } from "./commands/access.js";
 import { triggerStop } from "./commands/stop.js";
 import { FOLLOW_WAIT_MS, answerWhereItWaits, fromCopy, waitingKey, withFollowed, type Followed } from "./follow-brokers.js";
@@ -96,6 +96,23 @@ export interface AccessRoute {
   run(args: Record<string, unknown>, caller: { readonly person: boolean }): Promise<{ status: number; body: unknown }>;
 }
 
+/**
+ * A resume, naming the stop it lifts (W5-392; W5-390), by the one rule
+ * `resumeEverywhere` keeps: whatever hands a resume to a broker names the stop
+ * on that broker's disk the moment the person's resume reaches it. The app's
+ * Access, its chip and palette, and its tray send `{}` or `{ agent }`, which
+ * the broker took as "lift whatever is there": a resume that reached a busy
+ * broker after the person's next stop chord lifted that newer stop. So the
+ * stop is read as the route begins, before anything waits — `start` waits on
+ * a busy broker for up to a minute — and a stop made after it stays. A caller
+ * that names the stop itself is kept to it.
+ */
+function namingTheStop(args: Record<string, unknown>): Record<string, unknown> {
+  if (typeof args["at"] === "string") return args;
+  const shown = readStop(brokerStateDir()).at;
+  return shown === undefined ? args : { ...args, at: shown };
+}
+
 /** Every access operation the service serves: all but the event stream, which it rebroadcasts on its own. */
 export function accessRoutes(
   start: () => Promise<{ url: string; token: string }>,
@@ -115,7 +132,8 @@ export function accessRoutes(
     name: operation.name,
     method: operation.service.method,
     path: operation.service.path,
-    async run(args, caller) {
+    async run(given, caller) {
+      const args = operation.name === "resume" ? namingTheStop(given) : given;
       /*
        * A stop through the service is a trigger like `yam stop` (design §8):
        * the stop is written into every broker's state on the account and their

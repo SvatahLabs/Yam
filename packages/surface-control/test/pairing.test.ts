@@ -17,7 +17,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentSurface } from "@svatah/yam-surface";
-import {
+import { readStop,
   CONNECTION_HEADER,
   accessBroker,
   createAdapterFactory,
@@ -228,7 +228,7 @@ describe("an agent keeps its name (PA-16, CA-U07)", () => {
       expect(await decided(agent(301, "yet another name", paired.credential), "program.start", "python3")).toBe("ACCESS_STOPPED");
       expect(await decided(agent(200, "Claude Code"), "program.start", "python3")).not.toBe("ACCESS_STOPPED");
     } finally {
-      await accessBroker(person(), "POST", "/access/resume", { agent: paired.id });
+      await accessBroker(person(), "POST", "/access/resume", { at: readStop(state).at, agent: paired.id });
     }
     expect(await decided(agent(301, "claude-code", paired.credential), "program.start", "python3")).toBe("allow");
   });
@@ -241,7 +241,7 @@ describe("an agent keeps its name (PA-16, CA-U07)", () => {
       expect(await stoppedAs(agent(301, "a name it has not used", paired.credential)), "the paired agent's own status").toBe(true);
       expect(await stoppedAs(agent(200, "Claude Code")), "a client of the same name without the credential").toBe(false);
     } finally {
-      await accessBroker(person(), "POST", "/access/resume", { agent: paired.id });
+      await accessBroker(person(), "POST", "/access/resume", { at: readStop(state).at, agent: paired.id });
     }
     expect(await stoppedAs(agent(301, "claude-code", paired.credential))).toBe(false);
   });

@@ -253,7 +253,7 @@ type Answer = { status: string; error?: { code: string; message: string; next?: 
 const op = async (address: Parameters<typeof callBroker>[0], operation: Parameters<typeof callBroker>[1], args: Record<string, unknown>): Promise<Answer> =>
   (await callBroker(address, operation, args)) as Answer;
 const idOf = async (address: Parameters<typeof helloBroker>[0]): Promise<string> => ((await helloBroker(address)).principal as { id: string }).id;
-const resume = async (as: Parameters<typeof accessBroker>[0] = person()) => await accessBroker(as, "POST", "/access/resume", {});
+const resume = async (as: Parameters<typeof accessBroker>[0] = person()) => await accessBroker(as, "POST", "/access/resume", { at: readStop(state).at });
 
 describe("what a stop does in the broker (design §8)", () => {
   /*
@@ -296,7 +296,7 @@ describe("what a stop does in the broker (design §8)", () => {
     expect(other.status).toBe("succeeded");
     await op(agent(200, "not-stopped"), "close", { session: other.result!.sessionId });
 
-    expect((await accessBroker(person(), "POST", "/access/resume", { agent: id })).status).toBe(200);
+    expect((await accessBroker(person(), "POST", "/access/resume", { at: readStop(state).at, agent: id })).status).toBe(200);
     const after = await op(again, "connect", { url: "https://example.com/" });
     expect(after.status).toBe("succeeded");
     await op(again, "close", { session: after.result!.sessionId });
@@ -374,7 +374,7 @@ describe("what a stop does in the broker (design §8)", () => {
       expect(reached.slice(before).filter((each) => each.startsWith("evaluate"))).toEqual([]);
     } finally {
       watching.abort();
-      await accessBroker(person(), "POST", "/access/resume", { agent: await idOf(one) });
+      await accessBroker(person(), "POST", "/access/resume", { at: readStop(state).at, agent: await idOf(one) });
       await op(one, "close", { session });
     }
   });
@@ -505,7 +505,7 @@ describe("what a stop does in the broker (design §8)", () => {
     await broker.close();
     broker = await start();
     expect((await op(agent(100, "resumed-after-restart"), "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
-    expect((await accessBroker(person(), "POST", "/access/resume", { agent: id })).status).toBe(200);
+    expect((await accessBroker(person(), "POST", "/access/resume", { at: readStop(state).at, agent: id })).status).toBe(200);
     expect(readStop(state), "the agent's configuration stayed stopped").toEqual({ global: false, agents: [] });
     const after = await op(agent(100, "resumed-after-restart"), "connect", { url: "https://example.com/" });
     expect(after.status).toBe("succeeded");
@@ -584,6 +584,36 @@ describe("what a stop does in the broker (design §8)", () => {
     expect(existsSync(stopPath(state))).toBe(false);
   });
 
+  /*
+   * And a resume that names no stop lifts none made with its time (W5-392).
+   * W5-390 held only where the resume said which stop it lifts: one that said
+   * nothing — the app's and the tray's, through the service, until then, and
+   * still an older yam's or a person's own program's — lifted whatever was in
+   * force, a stop made after the person chose to resume too. Every way Yam
+   * resumes now names the stop; the broker, which every resume reaches, keeps
+   * the rule for one that does not. A stop with no time (one that could not be
+   * read) is still lifted, or nothing could lift it. Shown failing by the
+   * resume route as W5-390 left it: the unnamed resume answered 200.
+   */
+  it("leaves a stop in force for a resume that does not name it, and says how to resume (W5-392)", async () => {
+    const one = await ready(agent(100, "unnamed-resume"));
+    const made = writeStop(state, { by: "You (Yam, with the stop keys)" }).at!;
+    for (const body of [{}, { agent: await idOf(one) }, { at: "not a time" }]) {
+      const unnamed = await accessBroker(person(), "POST", "/access/resume", body);
+      expect(unnamed.status, JSON.stringify(body)).toBe(409);
+      expect((unnamed.body as { error?: { code?: string; message?: string } }).error).toMatchObject({
+        code: "STALE_REFERENCE",
+        message:
+          "Agents stay stopped: this resume did not say which stop it lifts, so it could have lifted a stop made after you chose to resume. Let agents act again from Yam's Access, its icon in the tray, or yam access resume.",
+      });
+      expect(readStop(state)).toMatchObject({ global: true, at: made });
+    }
+    expect((await op(one, "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
+    expect((await accessBroker(person(), "POST", "/access/resume", { at: made })).status).toBe(200);
+    // Nothing stopped: a resume that names nothing has nothing to lift, and is answered.
+    expect((await accessBroker(person(), "POST", "/access/resume", {})).status).toBe(200);
+  });
+
   it("cancels a stopped agent's running call, which says its outcome is unknown, and passes the adapter its signal", async () => {
     const one = await ready(agent(100, "running"));
     const session = (await op(one, "connect", { url: "https://example.com/" })).result!.sessionId!;
@@ -658,7 +688,7 @@ describe("what a stop does in the broker (design §8)", () => {
     expect((await op(one, "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
     expect((await accessBroker(unattributed(), "POST", "/access/stop", { agent: id })).status).toBe(200);
     expect(logged() - before, "one agent's stop").toBe(1);
-    expect((await accessBroker(person(), "POST", "/access/resume", { agent: id })).status).toBe(200);
+    expect((await accessBroker(person(), "POST", "/access/resume", { at: readStop(state).at, agent: id })).status).toBe(200);
     expect(readStop(state)).toEqual({ global: false, agents: [] });
   });
 
@@ -682,7 +712,7 @@ describe("what a stop does in the broker (design §8)", () => {
     }
     expect((await op(person(), "control", { session, action: "status" })).result?.holder, "the agent's other connection kept its hold").toBeUndefined();
     expect((await op(agent(100, "from-disk"), "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
-    expect((await accessBroker(person(), "POST", "/access/resume", { agent: id })).status).toBe(200);
+    expect((await accessBroker(person(), "POST", "/access/resume", { at: readStop(state).at, agent: id })).status).toBe(200);
     const grants = ((await accessBroker(one, "GET", "/access")).body as { grants: Array<{ origin: string }> }).grants.map((grant) => grant.origin);
     expect(grants, "an approval for a while outlived the stop").not.toContain("approval");
     expect(readStop(state)).toEqual({ global: false, agents: [] });
@@ -729,12 +759,12 @@ describe("what a stop does in the broker (design §8)", () => {
         expect((await op(person(), "control", { session: held, action: "status" })).result?.holder, `${trigger}: its hold`).toBeUndefined();
         expect((await op(one, "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
 
-        expect((await accessBroker(person(), "POST", "/access/resume", { agent: record })).status).toBe(200);
+        expect((await accessBroker(person(), "POST", "/access/resume", { at: readStop(state).at, agent: record })).status).toBe(200);
         expect(await grantsOf(), `${trigger}: an approval for a while outlived the stop`).not.toContain("approval");
       } finally {
         slowAct?.();
         slowAct = undefined;
-        await accessBroker(person(), "POST", "/access/resume", { agent: record });
+        await accessBroker(person(), "POST", "/access/resume", { at: readStop(state).at, agent: record });
         await op(one, "close", { session: held });
         await op(one, "close", { session: web });
       }
@@ -917,7 +947,7 @@ describe("what a stop does in the broker (design §8)", () => {
         expect(ids, `${where}: a grant of a principal nobody stopped was taken back`).toEqual(expect.arrayContaining(others));
       }
       expect(lastStopped()?.["revoked"]).toEqual(expect.arrayContaining(theirs));
-      expect((await accessBroker(person(), "POST", "/access/resume", { agent: id })).status).toBe(200);
+      expect((await accessBroker(person(), "POST", "/access/resume", { at: readStop(state).at, agent: id })).status).toBe(200);
       expect((await personsGrants()).filter((each) => theirs.includes(each))).toEqual([]);
     } finally {
       writePolicy(state, []);

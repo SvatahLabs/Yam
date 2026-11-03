@@ -663,29 +663,81 @@ export function followedUnreadable(): Unreached[] {
   return unread;
 }
 
+/** What a resume on every broker came to (W5-391): how many lifted the stop, the first refusal, and each that has not answered yet. */
+export interface Resumed {
+  readonly resumed: number;
+  readonly refused: string | undefined;
+  /** The brokers that did not answer in the time a broker is given: the resume is on its way to each. */
+  readonly waiting: readonly string[];
+}
+
 /**
  * Resume on every broker (PA-08, PA-21): each judges for itself that the caller is the person.
  *
  * Each is told which stop it lifts — when it was made, as its state says now
  * (W5-390) — so a broker that reads this after the person has stopped again
  * leaves that newer stop in force, and says so.
+ *
+ * A broker is given two seconds (`briefly`); one that is busy is not waited
+ * for, and the resume is still on its way to it (W5-391). Which those are is
+ * part of the answer, and `onLate` hears each one's answer when it comes: a
+ * refusal's sentence, or nothing once it lifted the stop.
  */
-export async function resumeEverywhere(agent: string | undefined): Promise<{ resumed: number; refused: string | undefined }> {
+export async function resumeEverywhere(
+  agent: string | undefined,
+  options: { readonly within?: number; readonly onLate?: (url: string, refused: string | undefined) => void } = {},
+): Promise<Resumed> {
   let resumed = 0;
   let refused: string | undefined;
+  const waiting: string[] = [];
   for (const one of everyBroker()) {
     const shown = readStop(one.stateDir).at;
-    const answer = await briefly(accessBroker(one.address, "POST", "/access/resume", { ...(agent === undefined ? {} : { agent }), ...(shown === undefined ? {} : { at: shown }) }));
+    const request = accessBroker(one.address, "POST", "/access/resume", { ...(agent === undefined ? {} : { agent }), ...(shown === undefined ? {} : { at: shown }) });
+    const answer = await briefly(request, options.within);
     if (answer?.status === 200) resumed += 1;
     else if (answer !== undefined) refused ??= accessSentence("resume", answer.status, answer.body);
+    else {
+      waiting.push(one.address.url);
+      const late = options.onLate;
+      if (late !== undefined) {
+        void request
+          .then((landed) => late(one.address.url, landed.status === 200 ? undefined : accessSentence("resume", landed.status, landed.body)))
+          .catch((error: unknown) => late(one.address.url, error instanceof Error ? error.message : String(error)));
+      }
+    }
   }
-  return { resumed, refused };
+  return { resumed, refused, waiting };
+}
+
+/**
+ * What a resume says (W5-391): agents may act again only where a broker
+ * lifted the stop. One that has not answered in two seconds has the resume on
+ * its way, and agents stay stopped there until it reads it; the person is told
+ * where to see it land — the watch says it, the cockpit's Access shows it, and
+ * at a terminal `yam access` reads it. A refusal is its own sentence (W5-390).
+ */
+export function resumeWords(done: Resumed, where: "terminal" | "watch" | "cockpit"): string {
+  if (done.refused !== undefined) return done.refused;
+  const waiting = done.waiting.length;
+  if (waiting === 0) return `Agents may act again${done.resumed > 1 ? `, on ${String(done.resumed)} brokers` : ""}.`;
+  const they = waiting === 1 ? { does: "it does", has: "it has" } : { does: "they do", has: "they have" };
+  const next =
+    where === "watch" ? "This view says when it lands." : where === "cockpit" ? "Access shows when it lands." : `Run yam access to see whether ${they.has}.`;
+  if (done.resumed === 0) {
+    const who = waiting === 1 ? "Yam's broker has" : `${String(waiting)} brokers have`;
+    return `Your resume is on its way: ${who} not answered within two seconds, so agents stay stopped until ${they.does}. ${next}`;
+  }
+  const others = waiting === 1 ? "the other, which has" : `the other ${String(waiting)}, which have`;
+  return (
+    `Agents may act again on ${String(done.resumed)} of ${String(done.resumed + waiting)} brokers. ` +
+    `Your resume is on its way to ${others} not answered within two seconds, so agents stay stopped there until ${they.does}. ${next}`
+  );
 }
 
 async function resume(agent: string | undefined, json: boolean, io: CommandIo): Promise<ExitCode> {
   const done = await resumeEverywhere(agent);
-  if (json) io.out(JSON.stringify({ ok: done.refused === undefined, resumed: done.resumed, ...(done.refused === undefined ? {} : { refused: done.refused }) }, null, 2));
-  else io.out(done.refused ?? `Agents may act again${done.resumed > 1 ? `, on ${String(done.resumed)} brokers` : ""}.`);
+  if (json) io.out(JSON.stringify({ ok: done.refused === undefined, resumed: done.resumed, waiting: done.waiting.length, ...(done.refused === undefined ? {} : { refused: done.refused }) }, null, 2));
+  else io.out(resumeWords(done, "terminal"));
   return done.refused === undefined ? EXIT.ok : EXIT.refused;
 }
 
@@ -1216,8 +1268,15 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
         void typistsNow()
           .then(async (typists) => {
             if (typists.length > 0) return human.out(terminalInertSentence(typists));
-            const done = await resumeEverywhere(undefined);
+            // A broker that answers late says so when it does: a refusal here, a lift in the copies' word of it (W5-391).
+            const done = await resumeEverywhere(undefined, { onLate: (_url, refused) => (refused === undefined ? undefined : fitLine(refused, watchColumns()).forEach((line) => human.out(line))) });
             if (done.refused !== undefined) return human.out(done.refused);
+            if (done.waiting.length > 0) {
+              // Not lifted yet where the resume is still on its way: its copy's word of the resume is said when it lands (W5-83).
+              for (const url of done.waiting) if (!stoppedOn.has(url)) stoppedOn.set(url, undefined);
+              for (const line of fitLine(resumeWords(done, "watch"), watchColumns())) human.out(line);
+              return;
+            }
             // Said once, whether this or the copies' word of it comes first (W5-83).
             const said = stoppedOn.size > 0;
             stoppedOn.clear();

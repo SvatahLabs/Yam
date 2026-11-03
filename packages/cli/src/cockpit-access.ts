@@ -19,7 +19,7 @@ import { accessBroker, helloBroker, openAccessEvents, type BrokerAddress } from 
 import { STOPPED_BY } from "@svatah/yam-screens";
 import type { CommandIo } from "@svatah/yam-bindings-cli";
 import { connectToBroker } from "./commands/surface-control.js";
-import { followedBrokers, followedUnreadable, resumeEverywhere } from "./commands/access.js";
+import { followedBrokers, followedUnreadable, resumeEverywhere, resumeWords } from "./commands/access.js";
 import { triggerStop } from "./commands/stop.js";
 import { FOLLOW_WAIT_MS, answerWhereItWaits, fromCopy, waitingKey, withFollowed, type Followed } from "./follow-brokers.js";
 import { ACCESS_READ_WAIT_MS } from "./access-routes.js";
@@ -236,7 +236,8 @@ export async function withPersonAccess<S extends Subscribable>(
       const agent = (body as { agent?: unknown } | undefined)?.agent;
       const done = await resumeEverywhere(typeof agent === "string" ? agent : undefined);
       if (done.refused !== undefined) throw new AccessRefused({ error: { message: done.refused } });
-      return { ok: true, resumed: done.resumed };
+      // What is true (W5-391): agents may act again only where a broker lifted the stop.
+      return { ok: true, resumed: done.resumed, waiting: done.waiting.length, said: resumeWords(done, "cockpit") };
     },
     /**
      * The service's stream, and the broker's access events as a person view of

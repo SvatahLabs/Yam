@@ -661,6 +661,32 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   closes; `^o` on Access opens the request chosen there, not the first that
   waits. A list no longer opens part way into a line it can show whole.
 
+- **"Agents may act again." only once a broker lifted the stop (W5-391).**
+  A resume gives each broker two seconds. When one had not answered, the
+  watch's R, `yam access resume` and the cockpit still said "Agents may act
+  again." with the request on its way, and nothing when it landed or was
+  refused. They now say which brokers lifted the stop and, for one that
+  has not answered, "Your resume is on its way: Yam's broker has not
+  answered within two seconds, so agents stay stopped until it does.",
+  with where to see it land: the watch says it when it does (or why it
+  was refused), the cockpit's Access shows it, and at a terminal `yam
+  access` reads it. `yam access resume --json` adds `waiting`.
+
+- **The app's and the tray's resume leave a newer stop in force too
+  (W5-392).** W5-390 held only for a resume that said which stop it lifts.
+  The app's "Let agents act again" (Access, its chip, its palette) and the
+  tray's sent nothing of the kind, and the service passed them on as they
+  came, so in the app a resume that reached a busy broker after the
+  person's next stop keys still lifted that newer stop. The service now
+  names the stop on disk the moment a resume reaches it, before it waits
+  on any broker, as `yam access resume` does when it sends; the tray's
+  resume runs in turn with its stop keys and says, on its first line,
+  "Agents were stopped again after you chose to resume, so they stay
+  stopped. Resume again to let them act." A broker no longer lifts a stop
+  for a resume that names none: an older `yam` or a program of the
+  person's own is told "Agents stay stopped: this resume did not say which
+  stop it lifts, …" and where to resume.
+
 - **A resume never lifts a stop made after it (W5-390).** A stop is on
   disk the moment it is made; a resume is a request to the broker. A
   resume that reached a busy broker after the person's next ^x lifted that

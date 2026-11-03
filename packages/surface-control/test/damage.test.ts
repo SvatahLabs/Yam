@@ -14,7 +14,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentSurface } from "@svatah/yam-surface";
-import { accessBroker, createAdapterFactory, decideBroker, generateToken, startBroker, type ProcessFacts, type ProcessTable, type RunningBroker } from "../src/index.js";
+import { readStop, accessBroker, createAdapterFactory, decideBroker, generateToken, startBroker, type ProcessFacts, type ProcessTable, type RunningBroker } from "../src/index.js";
 
 function proc(pid: number, parent: number, extra: Partial<ProcessFacts> = {}): ProcessFacts {
   return {
@@ -110,10 +110,10 @@ describe.skipIf(process.platform === "win32")("a broker that meets damage answer
       expect((await decideBroker(script(), "program.start", "bash")).code).toBe("ACCESS_STOPPED");
 
       // A person resumes it; while the state cannot hold that either, it stays stopped.
-      expect((await accessBroker(person(), "POST", "/access/resume", {})).status).toBe(500);
+      expect((await accessBroker(person(), "POST", "/access/resume", { at: readStop(state).at })).status).toBe(500);
       expect((await seen()).stop.global).toBe(true);
       rmSync(join(state, "access"), { force: true });
-      expect((await accessBroker(person(), "POST", "/access/resume", {})).status).toBe(200);
+      expect((await accessBroker(person(), "POST", "/access/resume", { at: readStop(state).at })).status).toBe(200);
       expect((await seen()).stop.global).toBe(false);
       expect((await decideBroker(script(), "program.start", "bash")).effect).toBe("allow");
     } finally {

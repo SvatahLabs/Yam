@@ -1891,7 +1891,10 @@ const ACCESS_ACTIONS: readonly Action[] = [
       cli: "yam access resume",
       async run(service, args) {
         const agent = argText(args, "agent");
-        return await accessCall(() => service.postAccessResume(agent === undefined ? {} : { agent }), "Agents may act again.");
+        const done = await accessCall(() => service.postAccessResume(agent === undefined ? {} : { agent }), "Agents may act again.");
+        // What the resume came to, where the service says (W5-391): the cockpit's, when a broker has not answered yet.
+        const said = (done.value as { said?: unknown } | undefined)?.said;
+        return done.ok && typeof said === "string" && said !== "" ? { ...done, message: said } : done;
       },
     },
     resumable,

@@ -30,7 +30,7 @@ import { join } from "node:path";
 import { holdView } from "./fixtures/hold-view.js";
 import type { AgentSurface, DisplayGuardSet, InputPlan } from "@svatah/yam-surface";
 import { executableFingerprint } from "@svatah/yam-surface";
-import {
+import { readStop,
   accessBroker,
   CONNECTION_HEADER,
   callBroker,
@@ -924,7 +924,7 @@ describe("what a display call needs, and nothing reaches the display without it 
       const app = (await callBroker(PRINCIPALS["the person on the app"](), "connect", { display: ":99" })) as Answer;
       expect(app.status, JSON.stringify(app)).toBe("succeeded");
     } finally {
-      await accessBroker(me(), "POST", "/access/resume", {});
+      await accessBroker(me(), "POST", "/access/resume", { at: readStop(state).at });
       done();
       await revokeAll();
     }
@@ -959,7 +959,7 @@ describe("what a display call needs, and nothing reaches the display without it 
       expect(JSON.stringify(answer)).toContain("not-run");
     } finally {
       slowInput = 0;
-      await accessBroker(me(), "POST", "/access/resume", {});
+      await accessBroker(me(), "POST", "/access/resume", { at: readStop(state).at });
       done();
       await revokeAll();
     }
@@ -988,7 +988,7 @@ describe("what a display call needs, and nothing reaches the display without it 
       expect(answer.error?.next?.kind).toBe("do-not-retry");
       expect(reached("input")).toEqual([]);
     } finally {
-      await accessBroker(me(), "POST", "/access/resume", {});
+      await accessBroker(me(), "POST", "/access/resume", { at: readStop(state).at });
       done();
       await revokeAll();
     }
@@ -1734,7 +1734,7 @@ describe("a batch in the audit, in design §9's shape (W3B-38)", () => {
       expect(entry.operation?.frame).toBe("f_1");
       expect(entry.outcome).toBe("refused ACCESS_STOPPED");
     } finally {
-      await accessBroker(me(), "POST", "/access/resume", {});
+      await accessBroker(me(), "POST", "/access/resume", { at: readStop(state).at });
       done();
       await revokeAll();
     }
