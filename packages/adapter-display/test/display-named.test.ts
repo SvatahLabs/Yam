@@ -76,7 +76,7 @@ describe("a display's names on macOS: the main display is primary and its own CG
     }
     const second = await surface.nameDisplay("2", { stateDir: state });
     // Not the primary: a grant on the primary does not hold it, and its own grant does not hold the primary.
-    expect(second).toEqual({ display: "2", names: ["2"], session: "primary" });
+    expect(second).toEqual({ display: "2", names: ["2"], session: "primary", monitor: "2" });
     // Each listing was only to look, and closed after it.
     expect(opened.length).toBeGreaterThan(0);
     expect(opened.every((one) => one.lookOnly && one.driver.closed)).toBe(true);
@@ -107,7 +107,7 @@ describe("a display's names on Windows: the primary is primary and its own devic
     const state = stateDir();
     expect(await surface.nameDisplay("\\\\.\\DISPLAY1", { stateDir: state })).toEqual({ display: "primary", names: ["primary", "\\\\.\\DISPLAY1"], session: "primary" });
     expect(await surface.nameDisplay("primary", { stateDir: state })).toEqual({ display: "primary", names: ["primary", "\\\\.\\DISPLAY1"], session: "primary" });
-    expect(await surface.nameDisplay("\\\\.\\DISPLAY2", { stateDir: state })).toEqual({ display: "\\\\.\\DISPLAY2", names: ["\\\\.\\DISPLAY2"], session: "primary" });
+    expect(await surface.nameDisplay("\\\\.\\DISPLAY2", { stateDir: state })).toEqual({ display: "\\\\.\\DISPLAY2", names: ["\\\\.\\DISPLAY2"], session: "primary", monitor: "\\\\.\\DISPLAY2" });
     expect(await surface.nameDisplay("\\\\.\\DISPLAY9", { stateDir: state })).toEqual({ none: "There is no display called \\\\.\\DISPLAY9 here." });
   });
 });
@@ -122,7 +122,7 @@ describe("a display's names on Linux X11: the broker's own X display in any spel
     for (const name of ["primary", ":0", ":0.0", "unix:0", "edp-1"]) {
       expect(await surface.nameDisplay(name, { stateDir: state }), name).toEqual({ display: ":0", names: [":0", "primary", "edp-1"], session: ":0" });
     }
-    expect(await surface.nameDisplay("hdmi-1", { stateDir: state })).toEqual({ display: "hdmi-1", names: ["hdmi-1"], session: ":0" });
+    expect(await surface.nameDisplay("hdmi-1", { stateDir: state })).toEqual({ display: "hdmi-1", names: ["hdmi-1"], session: ":0", monitor: "hdmi-1" });
     // Another X display is itself, asked of that display.
     expect(await surface.nameDisplay(":99.0", { stateDir: state })).toEqual({ display: ":99", names: [":99"], session: ":99" });
     expect(opened.some((one) => one.display === ":99.0" || one.display === ":99")).toBe(true);

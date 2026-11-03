@@ -370,7 +370,7 @@ export async function dispatchConnect(
     /** The whole screen (computer-control design §10.1), opened as the decision point admitted it. */
     display?: string;
     /** Set by the broker from the decision point — never by the caller: how the display session opens. */
-    displayOpen?: { readonly id: string; readonly principals?: readonly string[] };
+    displayOpen?: { readonly id: string; readonly monitor?: string; readonly principals?: readonly string[] };
     /** Adapter-specific launch details (design.md; T22). */
     launch?: {
       bundle?: string;
@@ -505,6 +505,7 @@ export async function dispatchConnect(
       const shared = ctx.display!;
       await surface.openDisplay({
         id: input.displayOpen!.id,
+        ...(input.displayOpen!.monitor === undefined ? {} : { monitor: input.displayOpen!.monitor }),
         stateDir: shared.stateDir,
         ...(input.displayOpen!.principals === undefined ? {} : { principals: input.displayOpen!.principals }),
         ...(shared.onStillHeld === undefined ? {} : { onStillHeld: (held) => shared.onStillHeld!(sessionId, held) }),

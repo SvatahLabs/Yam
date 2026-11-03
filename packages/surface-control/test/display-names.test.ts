@@ -43,6 +43,8 @@ import { writePolicy } from "../src/policy.js";
 /** Every display a session was opened on, every name the adapter was asked, and every screenshot's guard. */
 const opened: string[] = [];
 const asked: string[] = [];
+/** The one monitor each session was opened to hold, or "" for the whole display (W5-300). */
+const heldMonitors: string[] = [];
 const shots: DisplayGuardSet[] = [];
 /** Each input batch the display ran, with the display it ran on, in the order it finished; and how long one takes. */
 const finished: string[] = [];
@@ -54,23 +56,28 @@ const MAC_NAMES = ["primary", "1"];
 async function macNamed(name: string): Promise<DisplayNamed> {
   asked.push(name);
   if (name.trim().toLowerCase() === "primary" || name === "1") return { display: "primary", names: MAC_NAMES, session: "primary" };
-  if (name === "2") return { display: "2", names: ["2"], session: "primary" };
+  // A second monitor of the one window server: a session by its id holds it alone (W5-300).
+  if (name === "2") return { display: "2", names: ["2"], session: "primary", monitor: "2" };
   return { none: `There is no display called ${name} here.` };
 }
 
 /** A display surface; every name its display goes by, as its adapter would list them. */
 function displaySurface(namesOf: (display: string) => readonly string[] = (display) => (display === "primary" ? MAC_NAMES : [display])): AgentSurface {
   let display = "primary";
+  let monitor: string | undefined;
   return {
     kind: "display",
     capabilities: () => ({}),
     open: async () => undefined,
-    openDisplay: async (options: { id: string }) => {
+    openDisplay: async (options: { id: string; monitor?: string }) => {
       display = options.id;
+      monitor = options.monitor;
       opened.push(options.id);
+      heldMonitors.push(options.monitor ?? "");
     },
-    displayName: () => display,
-    displayNames: () => namesOf(display),
+    // A session that holds one monitor is named as that monitor, as adapter-display's is (W5-300).
+    displayName: () => monitor ?? display,
+    displayNames: () => (monitor === undefined ? namesOf(display) : [monitor]),
     close: async () => undefined,
     snapshot: async () => ({ ref: "s0", nodes: [], text: "", tokensEstimate: 0, hash: "h" }),
     displaySnapshot: async () => ({ ref: "s0", nodes: [], text: "display", tokensEstimate: 1, hash: "h" }),
@@ -261,6 +268,35 @@ describe("a grant on a screen holds it by any of its names (W5-174)", () => {
         expect(primary.error?.message ?? "").toContain("see everything on your screen");
       }
       expect(opened).toEqual([]);
+    } finally {
+      done();
+    }
+  });
+
+  /*
+   * Connect opens one monitor (W5-300; the owner, 2026-11-03). A connect by
+   * the second monitor's id was decided on display:2 and opened the window
+   * server, so its screenshot was then decided on the session's names
+   * (primary, 1): a grant on display:2 alone opened the session, and its
+   * screenshot was asked about. Now the session holds monitor 2 alone, and
+   * each later check is decided on it.
+   */
+  it("a connect by a second monitor's id opens that monitor alone, and its screenshot is decided on it (W5-300)", async () => {
+    await fresh();
+    heldMonitors.length = 0;
+    await grant({ scope: ["display:2"] });
+    const done = await watching();
+    try {
+      const one = agent();
+      const second = (await callBroker(one, "connect", { display: "2" })) as Answer;
+      expect(second.status, JSON.stringify(second)).toBe("succeeded");
+      // The window server is opened, holding monitor 2 alone; its hold is the whole display's, whose pointer it shares.
+      expect(opened).toEqual(["primary"]);
+      expect(heldMonitors).toEqual(["2"]);
+      const shot = (await callBroker(one, "screenshot", { session: second.sessionId })) as Answer;
+      expect(shot.status, JSON.stringify(shot)).toBe("succeeded");
+      expect(shots.at(-1)?.view).toEqual({ all: true });
+      expect(await requests()).toEqual([]);
     } finally {
       done();
     }

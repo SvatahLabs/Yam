@@ -207,6 +207,12 @@ export interface InputPlan {
 export interface DisplayOpen {
   /** `primary`, or an X display name such as `:99`. */
   readonly id: string;
+  /**
+   * One monitor of it, by its id, when the connect named that monitor
+   * (W5-300): the session's names, screenshots and points are that
+   * monitor's alone. Absent, the session is the whole display, as before.
+   */
+  readonly monitor?: string;
   /** The broker's state: where the helper registers, notes what it presses, and reads the stop. */
   readonly stateDir: string;
   /** The names a stop of the agent the session acts for may give it — its connection, configuration and paired record — so a stop of that agent alone stops it. */
@@ -239,6 +245,12 @@ export type DisplayNamed =
       readonly names: readonly string[];
       /** The display a session on it opens, as the window system names it: what its hold is keyed by. */
       readonly session: string;
+      /**
+       * A monitor of that display, when the name is one monitor's and not the
+       * whole display's (W5-300; the owner, 2026-11-03: "Connect opens one
+       * monitor"): a session opened by it holds that monitor alone.
+       */
+      readonly monitor?: string;
     }
   | {
       /** A name no display here has, in a click's words: "There is no display called 999999 here." */

@@ -26,6 +26,11 @@ export interface ResolveContext {
   readonly guard: GuardSet;
   /** Compare the window under a point, not only its application (design §11.3). */
   readonly strict?: boolean;
+  /**
+   * The one monitor the session holds (W5-300), `monitors` being it alone:
+   * a point anywhere else is refused, saying which monitor that is.
+   */
+  readonly holds?: string;
   /** The frame's points the platform's own hit test looks through another program's window at, and to what (`lookThrough`; W5-20). */
   readonly through?: ReadonlyMap<string, WindowInfo>;
 }
@@ -146,9 +151,20 @@ const heldWords = (held: readonly string[]): string => held.map((one) => modifie
 const asked = (text: string, held: readonly string[]): string => (held.length === 0 ? `"${text}"` : `"${text}" with ${heldWords(held)} held down`);
 
 /** The display point a wire point means, and what the frame recorded there. */
+/** A point off the one monitor a session holds (W5-300), in the words that say which. */
+function offHeld(holds: string, point: DisplayPoint): Refused {
+  return new Refused({
+    code: "INVALID_ARGUMENT",
+    message: `This session holds the display ${holds} alone, and (${String(point.x)}, ${String(point.y)}) is not on it. Point into a screenshot of this session. Nothing was sent.`,
+    next: { kind: "screenshot" },
+    details: { kind: "monitor", display: holds },
+  });
+}
+
 function place(point: WirePoint, ctx: ResolveContext): { at: DisplayPoint; expect?: Expectation } {
   if ("space" in point) {
     const monitor = monitorCalled(ctx.monitors, point.display);
+    if (ctx.holds !== undefined && (monitor === undefined || !onMonitor(monitor, point))) throw offHeld(ctx.holds, point);
     if (monitor === undefined) throw new Refused({ code: "INVALID_ARGUMENT", message: `There is no display called ${point.display} here. Nothing was sent.` });
     if (!onMonitor(monitor, point)) throw new Refused({ code: "INVALID_ARGUMENT", message: `(${String(point.x)}, ${String(point.y)}) is not on the display. Nothing was sent.` });
     return { at: { x: point.x, y: point.y } };
@@ -162,6 +178,7 @@ function place(point: WirePoint, ctx: ResolveContext): { at: DisplayPoint; expec
   }
   const at = toDisplay(record.frame, point);
   const monitor = monitorCalled(ctx.monitors, record.frame.display) ?? ctx.monitors[0];
+  if (ctx.holds !== undefined && (monitor === undefined || !onMonitor(monitor, at))) throw offHeld(ctx.holds, at);
   if (monitor === undefined || !onMonitor(monitor, at)) {
     throw new Refused({ code: "INVALID_ARGUMENT", message: `(${String(point.x)}, ${String(point.y)}) is not on the display any more. Take a new screenshot. Nothing was sent.`, next: { kind: "screenshot" } });
   }

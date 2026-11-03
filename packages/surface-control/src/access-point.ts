@@ -1631,7 +1631,8 @@ async function admitDisplay(
      * display however a session named it — `primary`, `1` or `:99` (§10.1) —
      * and two sessions on it cannot inject at once.
      */
-    const admitted: Record<string, unknown> = { ...args, display: opens, displayOpen: { id: opens, principals: stopNames(ctx, connection) } };
+    // A connect by one monitor's id opens that monitor alone (W5-300; the owner, 2026-11-03), held as the whole display it is part of.
+    const admitted: Record<string, unknown> = { ...args, display: opens, displayOpen: { id: opens, ...(named.monitor === undefined ? {} : { monitor: named.monitor }), principals: stopNames(ctx, connection) } };
     return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
   }
   const entry = ctx.sessions.get(session!)!;
