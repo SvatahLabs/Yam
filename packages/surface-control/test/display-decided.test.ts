@@ -1774,6 +1774,51 @@ describe("what an agent reads of its own request", () => {
       }
     });
 
+    /*
+     * A third wait inside a call (W5-610): a holder's call queued behind its
+     * own running one is decided as it arrives and sent when its turn comes,
+     * up to that call's time later. Here the first act waits out the person's
+     * hand; the second, allowed by the grant their answer made, queues behind
+     * it; the person revokes the grant meanwhile.
+     */
+    it("sends nothing of a call queued behind its holder's own when the person revokes its grant during the queue (W5-610)", async () => {
+      if (stream === undefined) await listen();
+      clock += 5 * 60_000;
+      await revokeAll();
+      const agent = PRINCIPALS["an agent"]();
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      finished.length = 0;
+      rows.length = 0;
+      handWaits.length = 0;
+      const first = callBroker(agent, "input", { session: opened.sessionId, holder: "h", events: [{ type: "click", at: { x: 100, y: 100 } }] }) as Promise<Answer>;
+      let pending: Asked[] = [];
+      for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
+        pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests;
+        if (pending.length === 0) await new Promise((wake) => setTimeout(wake, 20));
+      }
+      expect(pending).toHaveLength(1);
+      personUntil = Date.now() + 3_000;
+      const answered = await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/approve`, { until: "1h" });
+      expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+      await waitsFor(1);
+      // The second act, allowed by the grant the answer made, queues behind the first: its mark goes up as it is handed to the dispatcher.
+      const second = callBroker(agent, "input", { session: opened.sessionId, holder: "h", events: [{ type: "click", at: { x: 120, y: 120 } }] }) as Promise<Answer>;
+      await vi.waitFor(() => expect(rows.filter((one) => one["kind"] === "input.starting")).toHaveLength(2));
+      const listed = (await accessBroker(me(), "GET", "/access/grants")).body as { grants: Array<{ id: string; origin: string }> };
+      for (const one of listed.grants.filter((g) => g.origin === "approval")) expect((await accessBroker(me(), "DELETE", `/access/grants/${one.id}`)).status).toBe(200);
+      personUntil = 0;
+      handWaits[0]!.done();
+      const [one, two] = (await Promise.all([first, second])) as Array<Answer & { error?: { retryable?: boolean } }>;
+      expect(one!.error?.message, JSON.stringify(one)).toBe("Your access changed while this waited. Nothing was sent.");
+      expect(two!.status, JSON.stringify(two)).toBe("refused");
+      expect(two!.error?.message).toBe("Your access changed while this waited. Nothing was sent.");
+      expect(two!.error?.retryable).toBe(true);
+      expect(finished).toEqual([]);
+    });
+
     it("is refused, nothing sent, saying so, when the hand outlasts the call's deadline", async () => {
       const { held, request } = await askedClick();
       // A pause that cannot end before the call's own deadline (the lease's, 30 s).

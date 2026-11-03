@@ -236,7 +236,7 @@ async function beginMutation(
   input: { session: string; holder?: string; deadlineMs?: number },
   requestId: string,
   operationName: string,
-): Promise<{ refusal: Record<string, unknown> } | { mutation: { end(outcome: "succeeded" | "failed"): void } }> {
+): Promise<{ refusal: Record<string, unknown> } | { mutation: { end(outcome: "succeeded" | "failed"): void }; queued?: true }> {
   const coordination = ctx.coordination;
   if (!coordination) return { mutation: { end: () => undefined } };
   // By target, not session: two sessions on one application contend as one (PA-15).
@@ -248,6 +248,8 @@ async function beginMutation(
   // that names no holder is nobody this broker can tell apart, and is refused while one runs, as before.
   const left = coordination.leaseLeftMs(targetKey);
   const until = Date.now() + (left ?? input.deadlineMs ?? 30_000);
+  // Whether it waits behind a call of its own, decided before it: what the person says by its turn holds (W5-610).
+  const queued = input.holder !== undefined && turns.has(`${targetKey}\u0000${me}`);
   const turn = input.holder === undefined ? () => undefined : await waitTurn(`${targetKey}\u0000${me}`, until);
   if (turn === undefined) {
     return {
@@ -289,6 +291,7 @@ async function beginMutation(
         turn();
       },
     },
+    ...(queued ? { queued: true as const } : {}),
   };
 }
 
@@ -1539,7 +1542,13 @@ export async function dispatchInput(
       retryable = again.refused.retryable;
       return nothingSent(input.events, { code: again.refused.code, reason: ACCESS_CHANGED_WHILE_WAITING, next: again.refused.next, details: again.refused.details });
     };
-    let run = await send();
+    /*
+     * And a call that waited its turn behind its holder's own (W5-610): it
+     * was decided as it arrived, and its turn may come up to the running
+     * call's time later — one waiting out a hand or a notification, say. It
+     * is decided again then, before anything is sent.
+     */
+    let run = ("queued" in begun ? await changedMeanwhile() : undefined) ?? (await send());
     /*
      * An act the person has just allowed waits out their hand (W5-419; CC-16;
      * the owner, 2026-11-03: "Wait, then run"). The key or click that answered
