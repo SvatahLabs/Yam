@@ -170,6 +170,36 @@ describe("a window (CA-D06)", () => {
     expect(await surface.manageWindow({ action: "maximize", window: editor }, { guard: editorWindows })).toMatchObject({ result: { bounds: { x: 0, y: 0 }, state: "maximized" } });
   });
 
+  /*
+   * W5-170: macOS takes a window out of full screen through a slide between
+   * Spaces. It reads restored at once, then off every screen — read as gone —
+   * for half a second or so, then on screen at its own box. p2b's guest
+   * answered "it is gone" in 3 of 6 restores, whenever the read-back settled
+   * inside that gap (answers at 738 to 828 ms; the window was back at 940 to
+   * 1,160 ms, same id). A reading that no longer shows the change taken is not
+   * a quiet one.
+   */
+  it("waits out a moment the window reads gone while it slides back, and answers where it lands (W5-170)", async () => {
+    class Sliding extends FakeDriver {
+      private sentAt: number | undefined;
+      override async changeWindow(id: string, change: WindowChange, guard: GuardSet): Promise<WindowChanged> {
+        const sent = await super.changeWindow(id, change, guard);
+        if (change.action === "restore") this.sentAt = Date.now();
+        return sent;
+      }
+      override async windowStatus(id: string): Promise<WindowStatus> {
+        const status = await super.windowStatus(id);
+        const since = this.sentAt === undefined ? Infinity : Date.now() - this.sentAt;
+        return since >= 100 && since < 600 ? { state: "closed", focused: false } : status;
+      }
+    }
+    const { editor, surface } = await session((screen) => new Sliding(screen));
+    expect(await surface.manageWindow({ action: "minimize", window: editor }, { guard: editorWindows })).toMatchObject({ result: { state: "minimized" } });
+    expect(await surface.manageWindow({ action: "restore", window: editor }, { guard: editorWindows })).toEqual({
+      result: { action: "restore", window: editor, application: "gedit", bounds: { x: 0, y: 0, width: 640, height: 800 }, state: "normal", verified: true },
+    });
+  });
+
   it("changes no window out of scope, Yam's own, or a sensitive one a wildcard reached", async () => {
     const { screen, terminal, yam, surface } = await session();
     const before = JSON.stringify(screen.table());

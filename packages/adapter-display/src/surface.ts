@@ -737,7 +737,9 @@ export class DisplaySurface implements AgentSurface {
      * back from the icon a moment later, so the answer named a box it had
      * left, or was passing through (W4-73). Its box is read again until it
      * has stayed the same for `WINDOW_QUIET_MS`, and the answer is where the
-     * window is.
+     * window is. A reading that no longer shows the change taken is not quiet:
+     * macOS slides a window out of full screen between Spaces, and for half a
+     * second it is on no screen and reads as gone (W5-170).
      */
     if (took(status) && (change.action === "focus" || change.action === "maximize" || change.action === "restore")) {
       let box = status.window?.bounds;
@@ -746,7 +748,7 @@ export class DisplaySurface implements AgentSurface {
         await new Promise((done) => setTimeout(done, WINDOW_POLL_MS));
         status = await driver.windowStatus(window.id);
         const next = status.window?.bounds;
-        if (next?.x !== box?.x || next?.y !== box?.y || next?.width !== box?.width || next?.height !== box?.height) {
+        if (!took(status) || next?.x !== box?.x || next?.y !== box?.y || next?.width !== box?.width || next?.height !== box?.height) {
           box = next;
           since = Date.now();
         }
