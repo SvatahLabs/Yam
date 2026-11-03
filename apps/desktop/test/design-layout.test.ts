@@ -7,7 +7,7 @@
  * would answer by looking: is there room between two boxes, is a name drawn
  * whole, which comes first, does a list say it scrolls, can a grey reason be
  * read. The frames that show each one, before and after, are in
- * R/c25/evidence/frames/.
+ * R/c25/evidence/frames/, and for W5-251 to W5-256 in R/c27/evidence/frames/.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser, type Page } from "@playwright/test";
@@ -41,8 +41,8 @@ afterAll(async () => {
   renderer?.remove();
 });
 
-async function windowOf(size: SeeSize, system: System, theme = "light"): Promise<{ page: Page; close: () => Promise<void> }> {
-  const state = SEE_STATES.find((one) => one.name === "session-empty")!;
+async function windowOf(size: SeeSize, system: System, theme = "light", name = "session-empty"): Promise<{ page: Page; close: () => Promise<void> }> {
+  const state = SEE_STATES.find((one) => one.name === name)!;
   const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.scale ?? 1, reducedMotion: "reduce", userAgent: AGENT[system] });
   await context.addInitScript(bridgeScript());
   const page = await context.newPage();
@@ -52,11 +52,11 @@ async function windowOf(size: SeeSize, system: System, theme = "light"): Promise
 }
 
 /** Each system at each size, with what went wrong at each said where. */
-async function everywhere(check: (page: Page) => Promise<string[]>, before?: (page: Page) => Promise<void>, theme = "light"): Promise<string[]> {
+async function everywhere(check: (page: Page) => Promise<string[]>, before?: (page: Page) => Promise<void>, theme = "light", state = "session-empty"): Promise<string[]> {
   const faults: string[] = [];
   for (const system of SYSTEMS) {
     for (const size of SIZES) {
-      const { page, close } = await windowOf(size, system, theme);
+      const { page, close } = await windowOf(size, system, theme, state);
       try {
         if (before !== undefined) await before(page);
         for (const fault of await check(page)) faults.push(`${system} ${size.name}: ${fault}`);
@@ -268,3 +268,25 @@ describe("the palette's greyed row reads as unavailable, and its reason can be r
     });
   }
 });
+
+describe("the record view says what is true while its session runs (W5-251)", () => {
+  it("says nothing of nothing connected beside Disconnect and a running session", async () => {
+    const faults = await everywhere(
+      (page) =>
+        page.evaluate(() => {
+          const found: string[] = [];
+          const said = document.querySelector("#session-record-needs-surface");
+          if (said !== null) found.push(`it says "${(said.textContent ?? "").trim()}"`);
+          const bar = document.querySelector(".sv-toolbar")?.textContent ?? "";
+          if (/Nothing connected/.test(bar)) found.push(`its bar says "${bar.slice(0, 80)}"`);
+          if (document.querySelector("#action-surface-disconnect") === null && !/Disconnect/.test(bar)) found.push("no Disconnect: not the state this is about");
+          return found;
+        }),
+      undefined,
+      "light",
+      "session-record",
+    );
+    expect(faults).toEqual([]);
+  });
+});
+

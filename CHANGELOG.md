@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The record view says what is true while its session runs (W5-251).**
+  With Bind targets' session running, Disconnect and Stop recording on its
+  bar and "Recording session rec-1 started." below, the view said "Nothing is
+  connected, so there is nothing to watch yet." and "Nothing connected yet ·
+  ready to record". It now names the session, "Session rec-1 · recording",
+  and says what recording does.
 - **A stop made with the stop keys in Yam's window is the keys' (W5-221).**
   Pressed while the window had focus, the stop keys were recorded as "You
   (Yam)", the palette's and Access's Stop, and every view said "You stopped
