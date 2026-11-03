@@ -183,6 +183,27 @@ describe("W4-50: NOT_HELD, BUTTON_HELD and OUT_OF_SCOPE are the contract's own c
   });
 });
 
+/*
+ * W5-411: a click another program claims is refused HELD_BY_ANOTHER_PROGRAM
+ * on the outcome (g3's xterm Shift+click on GNOME, before W5-410), and the
+ * envelope said PERMISSION_REQUIRED: it sent the agent to ask for access a
+ * person cannot give, and the watch said "it was not allowed". The
+ * envelope's code is the outcome's, as W4-50 made NOT_HELD's.
+ */
+describe("W5-411: a refusal because another program holds the input is HELD_BY_ANOTHER_PROGRAM on the envelope too (design §12.1, §12.4)", () => {
+  it("is in the contract's codes", () => {
+    expect(ERROR_CODES).toContain("HELD_BY_ANOTHER_PROGRAM");
+  });
+
+  it("answers a click another program has claimed HELD_BY_ANOTHER_PROGRAM, not PERMISSION_REQUIRED", async () => {
+    const reason = "Another program has claimed Shift+click for itself there, so it would take that click and the application would not get it. Nothing was sent.";
+    outcomes = [{ index: 0, type: "click", status: "refused", code: "HELD_BY_ANOTHER_PROGRAM", reason }];
+    const answer = await input([{ type: "click", at: { x: 10, y: 10 }, modifiers: ["shift"] }]);
+    expect(answer.status).toBe("refused");
+    expect(answer.error).toMatchObject({ code: "HELD_BY_ANOTHER_PROGRAM", message: reason, details: { outcome: "HELD_BY_ANOTHER_PROGRAM", event: 0 } });
+  });
+});
+
 describe("W4-76: a window change and a clipboard write that did not take both fail CHECK_FAILED (design §14.1; CC-11)", () => {
   it("fails a window change read back as not taken, with what was read back", async () => {
     windowAnswer = { refused: { status: "failed", code: "NOT_TAKEN", message: "The window did not change size: it reads back at 0,0, 300×200, normal.", details: { state: "normal", bounds: { x: 0, y: 0, width: 300, height: 200 } } } };

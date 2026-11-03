@@ -87,6 +87,12 @@ export const ERROR_CODES = [
   "BUTTON_HELD",
   /** The event or window change would reach an application, or a place, outside what the agent may use; nothing reached it. */
   "OUT_OF_SCOPE",
+  /**
+   * Another program holds that input there — a grab of the keyboard or the
+   * pointer, or a claim on that click or key (design §12.4) — so it would not
+   * reach the application; nothing was sent, and no grant changes it (W5-411).
+   */
+  "HELD_BY_ANOTHER_PROGRAM",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

@@ -1305,9 +1305,11 @@ function takesPointsInPage(entry: { adapter: string; targetId?: string; surface:
  * 2026-10-25): an `up` with nothing down, an event while the agent's own
  * button is held, and an event or a window change outside what the agent may
  * use. `PERMISSION_REQUIRED` sent an agent to ask for a permission that could
- * not help. Each stays in `details.outcome` too, where it always was.
+ * not help. Each stays in `details.outcome` too, where it always was. And an
+ * event another program holds there (W5-411), for the same reason: the
+ * outcome said HELD_BY_ANOTHER_PROGRAM and the envelope PERMISSION_REQUIRED.
  */
-const DRIVER_CODES_IN_CONTRACT: readonly ErrorCode[] = ["NOT_HELD", "BUTTON_HELD", "OUT_OF_SCOPE"];
+const DRIVER_CODES_IN_CONTRACT: readonly ErrorCode[] = ["NOT_HELD", "BUTTON_HELD", "OUT_OF_SCOPE", "HELD_BY_ANOTHER_PROGRAM"];
 
 /**
  * A batch's envelope status (design §12.1): the first event that did not

@@ -173,3 +173,20 @@ describe("the dynamic loader, by every name a C library gives its file (W4-31)",
     expect(["libc.so.6", "libc-2.31.so", "libldap.so.2", "ldap.so", "ld", "ld.bfd", "ld.gold", "ldconfig", "ldd.so", "gold.so"].filter((one) => runsAnyCode(one))).toEqual([]);
   });
 });
+
+/*
+ * W5-335: a resume names the stop it lifts (W5-390, W5-392): the broker lifts
+ * only the stop made at `at`, and refuses one that names none while a stop
+ * with a time is in force. The contract's resume took `agent` alone, so the
+ * OpenAPI, the generated clients and the reference left `at` out, and a
+ * client built from them could only send the resume the broker refuses.
+ */
+describe("a resume names the stop it lifts (W5-335; design §8)", () => {
+  const resume = ACCESS_OPERATIONS.find((one) => one.name === "resume")!;
+  it("takes `at`, the stop's time, beside `agent`", () => {
+    const at = "2026-11-03T06:00:00.000Z";
+    expect(resume.inputSchema.parse({ at })).toEqual({ at });
+    expect(resume.inputSchema.parse({ agent: "p_one", at })).toEqual({ agent: "p_one", at });
+    expect(resume.inputSchema.parse({})).toEqual({});
+  });
+});

@@ -216,14 +216,17 @@ anything reaches the adapter; otherwise the adapter refuses it without acting. A
 platform permission nobody has granted is `PERMISSION_REQUIRED`. `TIMEOUT` means
 what it says. The command line exits 22 for both refusals.
 
-On the screen, three refusals have codes of their own, so an agent is not sent
+On the screen, four refusals have codes of their own, so an agent is not sent
 to ask for a permission that cannot help. `NOT_HELD`: a mouse button let go of
 that was not down; nothing was sent. `BUTTON_HELD`: anything but moving,
 waiting, a screenshot or letting go while the agent's own button is held; Yam
 lets go of it. `OUT_OF_SCOPE`: a click, a key or a window change that would
-reach an application the agent may not use; nothing reached it. The command
-line exits 1 for the first two and 22 for the third. The driver's own code is
-also in `details.outcome`.
+reach an application the agent may not use; nothing reached it.
+`HELD_BY_ANOTHER_PROGRAM`: another program holds that input there (a grab of
+the keyboard or the pointer, or its own claim on that click or key), so the
+application would not get it; nothing was sent, and no grant changes it. The
+command line exits 1 for the first two and the fourth and 22 for the third.
+The driver's own code is also in `details.outcome`.
 
 A window change or a clipboard write is read back. One that did not take fails
 `CHECK_FAILED`, with `details.outcome` `NOT_TAKEN` and what was read back: a

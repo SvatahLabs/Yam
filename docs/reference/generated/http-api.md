@@ -76,7 +76,7 @@ OpenAPI 3.1.0, service version 0.2.0. The document itself is `openApiDocument()`
 | `POST` | `/access/chord` | Say whether the app's global stop chord is registered (person, the app) |
 | `POST` | `/access/confirmations` | Confirm an agent configuration's launch grants, once (person) |
 | `POST` | `/access/stop` | Stop every agent, or one, now (anyone: a stop only lowers access) |
-| `POST` | `/access/resume` | Let agents act again after a stop (person) |
+| `POST` | `/access/resume` | Let agents act again after a stop; `at` names the stop it lifts, and one made later stays (person) |
 | `GET` | `/access/log` | The audit, verified with ?verify=true (person) |
 | `GET` | `/access/os` | The operating system's permissions (person) |
 | `POST` | `/access/os/{permission}` | Ask the operating system for a permission (person) |

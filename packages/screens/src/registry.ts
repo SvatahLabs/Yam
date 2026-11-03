@@ -1899,9 +1899,24 @@ const ACCESS_ACTIONS: readonly Action[] = [
       id: "access.resume",
       label: "Let agents act again",
       cli: "yam access resume",
+      /*
+       * The stop Access shows, by when it was made (W5-430): a resume the
+       * renderer sends late could reach the service after a stop-keys press
+       * made after it, and the service — which names the stop on disk as a
+       * resume reaches it (W5-392) — named and lifted that newer one. The
+       * service keeps a stop the caller names. Access after one agent was
+       * resumed holds no time, and another screen's state none of Access's:
+       * then the service names it, as before.
+       */
+      shown(state): ActionArgs {
+        if ((state as { screen?: unknown }).screen !== "access") return {};
+        const at = (state as { stop?: { at?: unknown } }).stop?.at;
+        return typeof at === "string" && at !== "" ? { at } : {};
+      },
       async run(service, args) {
         const agent = argText(args, "agent");
-        const done = await accessCall(() => service.postAccessResume(agent === undefined ? {} : { agent }), "Agents may act again.");
+        const at = argText(args, "at");
+        const done = await accessCall(() => service.postAccessResume({ ...(agent === undefined ? {} : { agent }), ...(at === undefined ? {} : { at }) }), "Agents may act again.");
         // What the resume came to, where the service says (W5-391): the cockpit's, when a broker has not answered yet.
         const said = (done.value as { said?: unknown } | undefined)?.said;
         return done.ok && typeof said === "string" && said !== "" ? { ...done, message: said } : done;

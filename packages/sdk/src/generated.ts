@@ -68,7 +68,7 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
   { id: "postAccessRequests", verb: "post", path: "/access/requests", summary: "Ask the person, once, for what a task needs, with a reason (an agent, about itself)" },
   { id: "postAccessRequestsByIdApprove", verb: "post", path: "/access/requests/{id}/approve", summary: "Approve a request: once, until the agent disconnects, or for a time (person)" },
   { id: "postAccessRequestsByIdDeny", verb: "post", path: "/access/requests/{id}/deny", summary: "Deny a request, or for good; an agent may withdraw its own" },
-  { id: "postAccessResume", verb: "post", path: "/access/resume", summary: "Let agents act again after a stop (person)" },
+  { id: "postAccessResume", verb: "post", path: "/access/resume", summary: "Let agents act again after a stop; `at` names the stop it lifts, and one made later stays (person)" },
   { id: "postAccessShares", verb: "post", path: "/access/shares", summary: "Share a session with an agent (person)" },
   { id: "postAccessStop", verb: "post", path: "/access/stop", summary: "Stop every agent, or one, now (anyone: a stop only lowers access)" },
   { id: "postAgentsTest", verb: "post", path: "/agents/test", summary: "Start the MCP server an agent is told to use, and complete a handshake with it" },
@@ -398,7 +398,7 @@ export class GeneratedClient {
     return await this.call("post", `/access/requests/${encodeURIComponent(id)}/deny`, { body, });
   }
 
-  /** `POST /access/resume` — Let agents act again after a stop (person) */
+  /** `POST /access/resume` — Let agents act again after a stop; `at` names the stop it lifts, and one made later stays (person) */
   async postAccessResume(body?: unknown): Promise<unknown> {
     return await this.call("post", `/access/resume`, { body, });
   }

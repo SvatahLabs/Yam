@@ -18,7 +18,8 @@
 import { ACCESS_OPERATIONS } from "@svatah/yam-contract";
 import { STOPPED_BY, stopKeysBy, stopKeysShown } from "@svatah/yam-screens";
 import { accessBroker, brokerStateDir, inertRefusal, openAccessEvents, raisesAccess, readStop, type BrokerAddress } from "@svatah/yam-surface-control";
-import { followedBrokers, followedUnreadable } from "./commands/access.js";
+import { resolve } from "node:path";
+import { accessSentence, followedBrokers, followedUnreadable, resumeWords } from "./commands/access.js";
 import { triggerStop } from "./commands/stop.js";
 import { FOLLOW_WAIT_MS, answerWhereItWaits, fromCopy, waitingKey, withFollowed, type Followed } from "./follow-brokers.js";
 import { openSetting } from "./open-setting.js";
@@ -89,6 +90,13 @@ async function inTime<T>(work: Promise<T>, ms: number): Promise<T> {
   }
 }
 
+/** What a resume names on each broker, read as the route begins (W5-334): the service's own stop, and each other broker's own. */
+interface ResumePlan {
+  readonly agent: string | undefined;
+  readonly named: unknown;
+  readonly elsewhere: ReadonlyArray<{ readonly one: Followed; readonly at: string | undefined }>;
+}
+
 export interface AccessRoute {
   readonly name: string;
   readonly method: "GET" | "POST" | "PATCH" | "DELETE";
@@ -128,12 +136,73 @@ export function accessRoutes(
   const others = seams.others ?? otherBrokers;
   const open = seams.open ?? ((url: unknown) => openSetting(url));
   const within = seams.within ?? ACCESS_READ_WAIT_MS;
+  /*
+   * A resume reaches every broker the stop reached (W5-334; PA-08, PA-21).
+   * The service's stop is a trigger like `yam stop`, written into every
+   * broker's state on the account; its resume went to the service's own
+   * broker alone, so after the app's "Let agents act again", or its tray's,
+   * every other broker's agents stayed stopped while the app said they could
+   * act. Now it goes to each broker the person's views follow — the
+   * account's, or a suite's own registry, as the stop's — and each is told
+   * the stop on its own disk as the person's resume reaches the service, before
+   * anything waits (W5-392's rule). The service's own is waited for, as it
+   * was; each other is given the two seconds `yam access resume` gives it,
+   * and the answer says what came of it on each (W5-391's words).
+   */
+  const resumePlan = async (given: Record<string, unknown>): Promise<ResumePlan> => {
+    const ownDir = resolve(brokerStateDir());
+    const named = namingTheStop(given)["at"];
+    /*
+     * A caller that names the stop it shows (Access, W5-430) while this disk
+     * holds a later one: the person stopped again after choosing to resume,
+     * and that stop was written on every broker. So the stop the caller names
+     * is what each other broker is told too, and each leaves its newer one in
+     * force; told the one on its own disk, each would lift it.
+     */
+    const onDisk = readStop(ownDir).at;
+    const after = typeof named === "string" && onDisk !== undefined && Date.parse(onDisk) > Date.parse(named);
+    const listed = await others({ url: "" }).catch((): Followed[] => []);
+    return {
+      agent: typeof given["agent"] === "string" ? given["agent"] : undefined,
+      named,
+      elsewhere: listed
+        .filter((one) => one.stateDir === undefined || resolve(one.stateDir) !== ownDir)
+        .map((one) => ({ one, at: after ? (named as string) : one.stateDir === undefined ? undefined : readStop(one.stateDir).at })),
+    };
+  };
+  const resumeEvery = async (plan: ResumePlan, broker: { url: string; token: string }, caller: { readonly person: boolean }): Promise<{ status: number; body: unknown }> => {
+    const { agent, named, elsewhere: elsewhere_ } = plan;
+    const hello = caller.person ? AS_APP : AS_SERVICE;
+    const body = (at: unknown): Record<string, unknown> => ({ ...(agent === undefined ? {} : { agent }), ...(typeof at === "string" ? { at } : {}) });
+    const own = await call({ ...broker, hello }, "POST", "/access/resume", body(named));
+    const theirs = elsewhere_.filter(({ one }) => one.url !== broker.url);
+    if (theirs.length === 0) return own;
+    const answers = [own, ...(await Promise.all(theirs.map(({ one, at }) => briefly(call({ url: one.url, token: one.token, hello }, "POST", "/access/resume", body(at))))))];
+    const resumed = answers.filter((one) => one?.status === 200).length;
+    const waiting = answers.filter((one) => one === undefined).length;
+    const refusals = answers.filter((one): one is { status: number; body: unknown } => one !== undefined && one.status !== 200);
+    if (refusals.length === 0) {
+      const said = resumeWords({ resumed, refused: undefined, waiting: theirs.filter((_, index) => answers[index + 1] === undefined).map(({ one }) => one.url) }, "cockpit");
+      return { status: 200, body: { ...(own.body as object), ok: true, resumed, waiting, said } };
+    }
+    const first = refusals[0]!;
+    const sentence = accessSentence("resume", first.status, first.body);
+    const rest = refusals.length + waiting;
+    const where =
+      resumed === 0 ? "" : `Agents may act again on ${String(resumed)} of ${String(answers.length)} brokers. On ${rest === 1 ? "the other" : `the other ${String(rest)}`}: `;
+    const late =
+      waiting === 0 ? "" : ` Your resume is on its way to ${waiting === 1 ? "one of them, which has" : `${String(waiting)} of them, which have`} not answered within two seconds.`;
+    const error = (first.body as { error?: object } | undefined)?.error ?? {};
+    return { status: first.status, body: { ...(first.body as object), error: { ...error, message: `${where}${sentence}${late}` }, resumed, waiting } };
+  };
   return ACCESS_OPERATIONS.filter((one) => one.service.path !== "/access/events").map((operation) => ({
     name: operation.name,
     method: operation.service.method,
     path: operation.service.path,
     async run(given, caller) {
-      const args = operation.name === "resume" ? namingTheStop(given) : given;
+      // Each broker's stop, read as the route begins, before anything waits (W5-392, W5-334).
+      const resuming = operation.name === "resume" ? await resumePlan(given) : undefined;
+      const args = given;
       /*
        * A stop through the service is a trigger like `yam stop` (design §8):
        * the stop is written into every broker's state on the account and their
@@ -236,6 +305,7 @@ export function accessRoutes(
         const named = drivers.filter((one): one is string => typeof one === "string");
         if (named.length > 0) return { status: 403, body: inertRefusal(named) };
       }
+      if (resuming !== undefined) return await resumeEvery(resuming, broker, caller);
       /*
        * An answer goes where the request it answers waits (W2-15): the broker
        * its row names, or the service's own (W2U-10). The name is the

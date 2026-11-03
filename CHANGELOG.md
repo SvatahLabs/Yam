@@ -673,6 +673,61 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   pause stays at the pane's top, where a person reads it first (W5-84),
   and the answer box says what the chosen request would do.
 
+- **`yam access watch --json` says it is a person's view (W5-231).** Its
+  help called `--json` "one JSON document on stdout, nothing else", as if a
+  script could read it, but a watch runs only in a person's own terminal: a
+  script, or a terminal a script opened, is refused, because while a watch
+  is open agents' requests wait for a person. The help now says `--json`
+  gives each event as one JSON line in place of the words, that the keys
+  still answer, and that a script reads its own calls' answers and `yam
+  access status --json` instead.
+- **The HTTP API's resume says it takes `at`, the stop it lifts (W5-335).**
+  A resume names the stop it lifts by when it was made, and the broker
+  refuses one that names none while a timed stop is in force, but the
+  contract's resume input listed `agent` alone and the OpenAPI document
+  described its body as any object, so the generated clients and the HTTP
+  reference left `at` out. Both now list `agent` and `at`, and the
+  reference says a stop made later stays.
+- **A refusal because another program holds the input says so on the
+  envelope too (W5-411).** A click or key another program has grabbed or
+  claimed there was refused `HELD_BY_ANOTHER_PROGRAM` on its outcome while
+  the envelope said `PERMISSION_REQUIRED`: the agent was sent to ask for
+  access no person could give, and `yam access log` said "Refused: it was
+  not allowed." `HELD_BY_ANOTHER_PROGRAM` is now a code of the contract, as
+  W4-50 made `NOT_HELD`, `BUTTON_HELD` and `OUT_OF_SCOPE`; the envelope
+  carries it, and the log says "another program holds that input there, so
+  it would not reach the application".
+- **Access's "Let agents act again" names the stop Access shows
+  (W5-430).** The service names the stop on disk as a resume reaches it;
+  a resume a busy renderer sent late could reach it after a stop-keys
+  press the person made after clicking, and name, and lift, that newer
+  stop. Access's resume now sends the time of the stop it shows, and the
+  service tells every broker that stop when its own disk holds a later
+  one, so the newer stop stays on each and the person reads "Agents were
+  stopped again after you chose to resume, so they stay stopped."
+- **The app's "Let agents act again", and its tray's, reach every broker
+  its stop reached (W5-334).** The app's stop is written into every
+  broker's state on the account, as `yam stop`'s is; its resume went to the
+  service's own broker alone, so the agents of every other copy of Yam
+  stayed stopped while Access said they could act. The resume now goes to
+  each broker the app follows, naming the stop on that broker's own disk as
+  the resume reaches the service, and the answer says what came of it on
+  each: "Agents may act again, on 2 brokers.", or "Agents may act again on 1
+  of 2 brokers. On the other: Agents were stopped again after you chose to
+  resume, so they stay stopped. Resume again to let them act."
+- **What the cap per agent counts is what the person is shown, and its
+  words say whose (W5-232).** A second MCP client that the program running
+  another agent started was refused "This agent already has 3 requests
+  waiting for the person" while it had asked nothing: Yam counts such a
+  client as the agent it was started inside (W1B-28), and the three were
+  the other's, shown to the person under the other's name. It is now told
+  so: "This agent was started inside generic-computer-client (MCP) · …, so
+  Yam counts it as that agent, which already has 3 requests waiting for the
+  person; …". And `yam access status` counted every request its broker had
+  kept, answered ones too ("2 grants, 5 requests."); it now counts what is
+  waiting, as the watch, the app and the cap do, and says whose: "3 requests
+  are waiting for you." for the person, "3 of this agent's requests are
+  waiting for the person." for an agent.
 - **Record's bar says what a capture begun at a terminal is doing
   (W5-331).** With Record open and empty, a `yam record` started at a
   terminal showed in Record's mode row ("recording · 2") while the bar

@@ -101,9 +101,9 @@ describe("lookup functions", () => {
 });
 
 describe("envelope schema", () => {
-  it("ERROR_CODES has 19 codes", () => {
-    // Computer-control CA-F02 adds ACCESS_STOPPED (PA-08); W4-50 adds NOT_HELD, BUTTON_HELD and OUT_OF_SCOPE.
-    expect(ERROR_CODES).toHaveLength(19);
+  it("ERROR_CODES has 20 codes", () => {
+    // Computer-control CA-F02 adds ACCESS_STOPPED (PA-08); W4-50 adds NOT_HELD, BUTTON_HELD and OUT_OF_SCOPE; W5-411 HELD_BY_ANOTHER_PROGRAM.
+    expect(ERROR_CODES).toHaveLength(20);
   });
 
   it("CLI_EXIT_CODES has distinct values", () => {

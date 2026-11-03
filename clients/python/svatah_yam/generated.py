@@ -359,7 +359,7 @@ class GeneratedClient:
         return self._call("post", f"/access/requests/{id}/deny", body=body)
 
     def post_access_resume(self, body: Any = None) -> Any:
-        """`POST /access/resume` — Let agents act again after a stop (person)"""
+        """`POST /access/resume` — Let agents act again after a stop; `at` names the stop it lifts, and one made later stays (person)"""
         return self._call("post", f"/access/resume", body=body)
 
     def post_access_shares(self, body: Any = None) -> Any:

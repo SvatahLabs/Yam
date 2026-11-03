@@ -1010,9 +1010,21 @@ export function openApiDocument(version: string): Record<string, unknown> {
       },
       "/access/resume": {
         post: {
-          summary: "Let agents act again after a stop (person)",
+          summary: "Let agents act again after a stop; `at` names the stop it lifts, and one made later stays (person)",
           security: bearer,
-          requestBody: json({ type: "object" }),
+          /*
+           * The stop it lifts, by when it was made (W5-390, W5-392; W5-335):
+           * a stop made later stays, answered 409. Left out, the service
+           * names the stop on each broker's disk as the resume reaches it.
+           */
+          requestBody: json({
+            type: "object",
+            properties: {
+              agent: { type: "string", description: "The agent to let act again; left out, every agent" },
+              at: { type: "string", description: "When the stop this resume lifts was made, as Yam's stop says it; a stop made later stays" },
+            },
+            additionalProperties: false,
+          }),
           responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
         },
       },

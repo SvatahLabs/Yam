@@ -144,6 +144,8 @@ const REFUSED_WORDS: Readonly<Record<string, string>> = {
   OUT_OF_SCOPE: "it would have reached an application the agent may not use",
   BUTTON_HELD: "its mouse button was still held down, so Yam let go of it",
   NOT_HELD: "that mouse button was not down, so there was nothing to let go of",
+  // Another program's grab or claim there (design §12.4; W5-411): no grant lets it through.
+  HELD_BY_ANOTHER_PROGRAM: "another program holds that input there, so it would not reach the application",
   OUTCOME_UNKNOWN: "it was cut short, and whether it took effect is not known",
 };
 const refusedWords = (code: string | undefined): string => REFUSED_WORDS[code ?? ""] ?? "Yam refused it";
@@ -441,12 +443,29 @@ export function accessSentence(name: string, status: number, body: unknown): str
       return `Refused ${(answer["request"] as { id: string }).id}.`;
     case "status": {
       const you = answer["you"] as { kind: string; label: string };
-      const requests = (answer["requests"] ?? []) as unknown[];
+      /*
+       * What waits for a person, as the watch, the app and the cap count it
+       * (W5-232): the list holds every request the broker kept, answered ones
+       * too, and "M requests" counted them all. And whose: an agent's status
+       * lists its own, and a program running two agents read its empty list as
+       * the person's (W4-101).
+       */
+      const waiting = ((answer["requests"] ?? []) as Array<{ status?: unknown }>).filter((one) => one.status === undefined || one.status === "pending").length;
+      const are = waiting === 1 ? "request is" : "requests are";
+      const whose = you.kind === "agent" ? "this agent's" : "your";
+      const waits =
+        you.kind === "person"
+          ? waiting === 0
+            ? "Nothing is waiting for you."
+            : `${String(waiting)} ${are} waiting for you.`
+          : waiting === 0
+            ? `None of ${whose} requests is waiting for the person.`
+            : `${String(waiting)} of ${whose} ${waiting === 1 ? "requests is" : "requests are"} waiting for the person.`;
       return [
         drawn(you.kind === "unattributed" ? `You are ${you.label}: Yam cannot tell which agent or person this is.` : `You are ${you.label} (${you.kind}).`),
         answer["stopped"] === true ? "Agents are stopped." : "Agents are not stopped.",
         answer["watched"] === true ? "A person is watching." : "Nobody is watching: an agent that needs a person is refused at once.",
-        `${String(((answer["grants"] ?? []) as unknown[]).length)} grants, ${String(requests.length)} requests.`,
+        `${String(((answer["grants"] ?? []) as unknown[]).length)} grants. ${waits}`,
         ...personLines((answer["presence"] ?? []) as PresenceRow[]),
         ...((answer["brokers"] ?? []) as Array<{ pid: number; stateDir: string; canonical: boolean; thisOne?: boolean }>).map(
           (one) =>
@@ -1001,8 +1020,13 @@ function askerOf(
  */
 async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<ExitCode> {
   /*
-   * `--json` (PA-11): every event as one JSON line on stdout and nothing else —
-   * a script's view. The keys still answer.
+   * `--json` (PA-11): every event as one JSON line on stdout in place of the
+   * words, in the person's own terminal; the keys still answer. It is not a
+   * script's view (W5-231): a watch is a person view, and while one is open
+   * an agent's request waits for a person instead of being refused at once,
+   * so a script holding one would make agents wait for nobody and read what
+   * they would type. A script reads its own calls' answers, and `yam access
+   * status --json`, instead.
    */
   const human = json ? { out: () => undefined, err: io.err } : io;
   const hello = (await helloBroker(own)) as { principal: { kind: string; label: string }; notAPerson?: string };
