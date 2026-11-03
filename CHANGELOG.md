@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Access's "Let agents act again" names the stop Access shows
+  (W5-430).** The service names the stop on disk as a resume reaches it;
+  a resume a busy renderer sent late could reach it after a stop-keys
+  press the person made after clicking, and name, and lift, that newer
+  stop. Access's resume now sends the time of the stop it shows, and the
+  service tells every broker that stop when its own disk holds a later
+  one, so the newer stop stays on each and the person reads "Agents were
+  stopped again after you chose to resume, so they stay stopped."
 - **The app's "Let agents act again", and its tray's, reach every broker
   its stop reached (W5-334).** The app's stop is written into every
   broker's state on the account, as `yam stop`'s is; its resume went to the

@@ -152,13 +152,22 @@ export function accessRoutes(
   const resumePlan = async (given: Record<string, unknown>): Promise<ResumePlan> => {
     const ownDir = resolve(brokerStateDir());
     const named = namingTheStop(given)["at"];
+    /*
+     * A caller that names the stop it shows (Access, W5-430) while this disk
+     * holds a later one: the person stopped again after choosing to resume,
+     * and that stop was written on every broker. So the stop the caller names
+     * is what each other broker is told too, and each leaves its newer one in
+     * force; told the one on its own disk, each would lift it.
+     */
+    const onDisk = readStop(ownDir).at;
+    const after = typeof named === "string" && onDisk !== undefined && Date.parse(onDisk) > Date.parse(named);
     const listed = await others({ url: "" }).catch((): Followed[] => []);
     return {
       agent: typeof given["agent"] === "string" ? given["agent"] : undefined,
       named,
       elsewhere: listed
         .filter((one) => one.stateDir === undefined || resolve(one.stateDir) !== ownDir)
-        .map((one) => ({ one, at: one.stateDir === undefined ? undefined : readStop(one.stateDir).at })),
+        .map((one) => ({ one, at: after ? (named as string) : one.stateDir === undefined ? undefined : readStop(one.stateDir).at })),
     };
   };
   const resumeEvery = async (plan: ResumePlan, broker: { url: string; token: string }, caller: { readonly person: boolean }): Promise<{ status: number; body: unknown }> => {

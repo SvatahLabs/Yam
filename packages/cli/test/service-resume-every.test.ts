@@ -134,4 +134,23 @@ describe("the app's resume reaches every broker its stop reached (W5-334)", () =
     );
     expect(answer.body).toMatchObject({ resumed: 1, waiting: 0 });
   });
+
+  it("names the stop Access showed on every broker, so a stop the person made after it stays on each (W5-430)", async () => {
+    expect((await service().stop.run({}, { person: true })).status).toBe(200);
+    const shown = readStop(own.state).at!;
+    // The person presses the stop keys after choosing to resume, before the renderer's resume reaches the service: a newer stop on both.
+    for (const one of [own, other]) writeStop(one.state, { by: "You (Yam, with the stop keys)", now: Date.parse(readStop(one.state).at!) + 1_000 });
+    const newer = { own: readStop(own.state).at, other: readStop(other.state).at };
+    const app = service();
+    const answer = await app.resume.run({ at: shown }, { person: true });
+    expect(answer.status, JSON.stringify(answer.body)).toBe(409);
+    expect({ own: readStop(own.state).at, other: readStop(other.state).at }, "the newer stop stays on each").toEqual(newer);
+    expect(app.sent).toEqual([
+      { url: own.broker.url, body: { at: shown } },
+      { url: other.broker.url, body: { at: shown } },
+    ]);
+    expect((answer.body as { error?: { message?: string } }).error?.message).toBe(
+      "Agents were stopped again after you chose to resume, so they stay stopped. Resume again to let them act.",
+    );
+  });
 });
