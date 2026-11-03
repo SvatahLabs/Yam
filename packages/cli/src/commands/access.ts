@@ -854,6 +854,28 @@ function typingWords(typists: readonly string[], request: string): string {
  * request's sentence said "(risk high, id ar_1e62a0762a3fad2d4c48346c)", an
  * id put to a person who answers with a key.
  */
+/**
+ * What the watch says once the person's key answered a request (W5-423): what
+ * was allowed or refused, by the agent's name, and for how long, and no id.
+ * It said "Allowed ar_54303463…." and then, as the act waited for the
+ * person's hands, "Allowed. … goes ahead once …": Allowed twice for one
+ * answer, one of them with the raw id. `--json` keeps the id.
+ */
+export function answeredLine(key: string, name: string, request: { readonly preview: readonly string[]; readonly asks?: Asked }): string {
+  const asks =
+    request.asks === undefined || request.asks.length === 0
+      ? request.preview
+      : request.asks.map((one) => {
+          const parts = said(one.permission, one.scope, one.said);
+          return parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
+        });
+  const what = asks.join("; ");
+  if (key === "o") return `Allowed once: ${name} may ${what}.`;
+  if (key === "t") return `Allowed until it disconnects: ${name} may ${what}.`;
+  if (key === "A") return `Allowed always: ${name} may ${what}.`;
+  return `${key === "N" ? "Refused for good" : "Refused"}: ${name} may not ${what}.`;
+}
+
 export function approveLine(request: string, columns: number | undefined): string[] {
   const lead = "    To allow it from another terminal:";
   const command = `yam access approve ${request}`;
@@ -1110,6 +1132,8 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
    * guard below saw no replacement, and the person's key answered that broker.
    */
   const waiting = new Map<string, { request: Waiting; broker: BrokerAddress; who: string; others: string[]; paired: boolean; mark: string; configuration?: string }>();
+  /* The requests this watch's keys allowed, by copy and id (W5-423). */
+  const answeredHere = new Set<string>();
   /*
    * While agents are stopped, what an answer does then (design §8; W1B-06;
    * W2U-12, W3A-24): read from the stop each broker keeps in its state, as the
@@ -1315,6 +1339,8 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
      * request was allowed.
      */
     let done: Awaited<ReturnType<typeof accessBroker>>;
+    // Answered here: the wait that may follow is said without a second Allowed (W5-423).
+    if (approve) answeredHere.add(`${first.broker.url}\u0000${first.request.id}`);
     try {
       done = await accessBroker(first.broker, "POST", path, body);
     } catch {
@@ -1323,7 +1349,8 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
     }
     // Allowed during a stop is allowed for later, and says so (W3A-24).
     const later = approve && done.status === 200 ? stopWords(first, "after") : undefined;
-    human.out(done.status === 200 ? `${approve ? "Allowed" : "Refused"} ${first.request.id}.${later === undefined ? "" : ` ${later}`}` : accessSentence("approve", done.status, done.body));
+    if (done.status !== 200) answeredHere.delete(`${first.broker.url}\u0000${first.request.id}`);
+    human.out(done.status === 200 ? `${answeredLine(key, agentName(first.who).name, first.request)}${later === undefined ? "" : ` ${later}`}` : accessSentence("approve", done.status, done.body));
   };
 
   const stdin = process.stdin;
@@ -1616,7 +1643,9 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
               allowedSaid.add(`${broker.url}\u0000${request}`);
               const listed = event.allowed?.agent === undefined ? undefined : (await agentsOn(broker)).get(event.allowed.agent);
               const label = listed?.label ?? event.allowed?.by ?? "";
-              if (stoppedOn.size === 0) fitted(io.out, allowedWaitsSentence(label === "" ? undefined : agentName(label).name, event.by === "another-program" ? "another-program" : undefined));
+              const waits = allowedWaitsSentence(label === "" ? undefined : agentName(label).name, event.by === "another-program" ? "another-program" : undefined);
+              // Allowed once (W5-423): when this watch's key allowed it, its own line said so.
+              if (stoppedOn.size === 0) fitted(io.out, answeredHere.has(`${broker.url}\u0000${request}`) ? waits.replace(/^Allowed\. /, "") : waits);
             }
           } else if (event.notRun?.said !== undefined && event.notRun.said !== "") {
             /*

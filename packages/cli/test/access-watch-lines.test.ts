@@ -15,7 +15,7 @@
  * sat unlabelled under a risk drawn as the first thing it would do (W5-157).
  */
 import { describe, expect, it } from "vitest";
-import { answerKeys, approveLine, fitKeys, watchLines } from "../src/commands/access.js";
+import { answerKeys, answeredLine, approveLine, fitKeys, watchLines } from "../src/commands/access.js";
 
 const LABEL = "p2-agent-screens (MCP) · ~";
 const REQUEST = {
@@ -154,5 +154,23 @@ describe("the watch says why a click's request asks to type as well (W5-428)", (
   it("says nothing more for a request asked ahead, which no waiting call made", () => {
     const { batch: _hash, ...ahead } = CLICK;
     expect(watchLines(ahead, ASKER, { columns: 120 }).join(" ")).not.toContain("asked as well");
+  });
+});
+
+/*
+ * W5-423 (p1d+1 on GNOME): after o the watch said "Allowed ar_54303463…."
+ * and then "Allowed. p1d-o-agent goes ahead once your hands …": Allowed
+ * twice for one answer, one with the raw id. The key's line says what was
+ * allowed, by the agent's name and for how long, with no id.
+ */
+describe("the watch's line for the person's answer says what, for how long, and no id (W5-423)", () => {
+  const CLICK = { preview: ["click in gedit"], asks: [{ permission: "input.pointer", scope: ["gedit"] }] };
+  it("says each answer in words", () => {
+    expect(answeredLine("o", "p1d-o-agent", CLICK)).toBe("Allowed once: p1d-o-agent may move and click your pointer in gedit.");
+    expect(answeredLine("t", "p1d-o-agent", CLICK)).toBe("Allowed until it disconnects: p1d-o-agent may move and click your pointer in gedit.");
+    expect(answeredLine("A", "Claude Code", CLICK)).toBe("Allowed always: Claude Code may move and click your pointer in gedit.");
+    expect(answeredLine("n", "p1d-o-agent", CLICK)).toBe("Refused: p1d-o-agent may not move and click your pointer in gedit.");
+    expect(answeredLine("N", "p1d-o-agent", CLICK)).toBe("Refused for good: p1d-o-agent may not move and click your pointer in gedit.");
+    for (const key of ["o", "t", "A", "n", "N"]) expect(answeredLine(key, "p1d-o-agent", CLICK)).not.toMatch(/ar_/);
   });
 });

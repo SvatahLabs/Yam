@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access watch` says an answer once, with what was allowed, and no
+  id (W5-423).** After o the watch said "Allowed ar_54303463…." and then,
+  as the act waited for the person's hands, "Allowed. … goes ahead once
+  …". Now the key's line says what was allowed, by the agent's name and for
+  how long: "Allowed once: Claude Code may move and click your pointer in
+  gedit." The wait that follows says only when it goes ahead. `--json`
+  keeps the id.
+
 - **A request on GNOME's desktop says "on the desktop", and no program
   name (W5-422).** A click on the desktop asked to "move and click your
   pointer on the desktop, the program gjs-console": the program is GNOME's
