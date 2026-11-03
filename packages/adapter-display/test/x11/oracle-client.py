@@ -108,6 +108,20 @@ if not dpy:
     sys.exit(2)
 root = x11.XDefaultRootWindow(dpy)
 
+class XClientMessageEvent(ctypes.Structure):
+    _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int), ("display", c_void_p), ("window", c_ulong),
+                ("message_type", c_ulong), ("format", c_int), ("l", c_long * 5), ("pad", c_long * 12)]
+proto(x11.XSendEvent, c_int, c_void_p, c_ulong, c_int, c_long, c_void_p)
+
+def restack_above(window):
+    """Ask the window manager, as a pager would (EWMH _NET_RESTACK_WINDOW, source 2), to put `window` on top. mutter
+    ignores a client's own XRaiseWindow when another application has the focus (its focus-stealing prevention), so
+    a window "another client raises" stayed under the focused one there (W5-413); a pager's request it honours. With
+    no window manager nobody selects SubstructureRedirect on the root and the message goes nowhere."""
+    event = XClientMessageEvent(33, 0, 1, dpy, window, x11.XInternAtom(dpy, b"_NET_RESTACK_WINDOW", 0), 32)
+    event.l[0], event.l[1], event.l[2] = 2, 0, 0  # a pager; no sibling; Above
+    x11.XSendEvent(dpy, root, 0, (1 << 19) | (1 << 20), byref(event))  # SubstructureNotify | SubstructureRedirect
+
 # What the X server refuses is said, not fatal (W5-180). Xlib's default handler ends the process on any error, so
 # a refused request left the bench waiting on an oracle that had gone, and the test said only "did not answer".
 # During a command the refusal is that command's answer; outside one (an armed focus, the flicker), it ends the
@@ -208,6 +222,7 @@ def drain():
             armed = ARMED["raise"]
             if kind == ButtonPress and armed and armed[0] == window:
                 x11.XRaiseWindow(dpy, armed[1])
+                restack_above(armed[1])
                 x11.XSync(dpy, 0)
                 ARMED["raise"] = None
         elif kind == MotionNotify:
@@ -372,6 +387,7 @@ def handle(cmd):
         return {}
     if op == "raise":
         x11.XRaiseWindow(dpy, int(cmd["id"], 16))
+        restack_above(int(cmd["id"], 16))
         x11.XSync(dpy, 0)
         time.sleep(0.05)
         return {}
