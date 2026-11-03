@@ -128,6 +128,9 @@ const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "
 const refusalLine = (outcome: { readonly message: string; readonly code?: string }, source: string): string =>
   failureLine({ message: outcome.message, source, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
 
+/** What r says on a row that is not a permission (W5-480): what it takes back, and where that is. */
+export const TAKE_BACK_WHICH = "The cursor is not on a permission. Move to one under “What agents may do” with j or k, then press r to take it back.";
+
 /** The palette's rows: the registry, scored and ordered for what was typed. */
 const paletteRows = (ui: UiState, access?: AccessState): PaletteRow[] =>
   rowsFor(ACTIONS, { query: ui.paletteQuery, state: ui.state, recents: ui.recents, ...(access === undefined ? {} : { access }) });
@@ -611,10 +614,19 @@ export function App(props: AppProps): React.JSX.Element {
           const hit = hitTest(boxes.current, event, 1);
           if (hit === undefined) return before;
           if (event.kind === "down") {
-            return {
-              ...focusPane(before, hit.id as Pane),
-              cursor: { ...before.cursor, [hit.id]: hit.row },
-            };
+            /*
+             * The line drawn under the pointer (W5-480), not the line whose
+             * index is the row's: the pane scrolls, a line wraps onto rows
+             * and a heading or a note takes one. A click at the middle of
+             * Access's "Waiting for you · 3", on a request, put the cursor
+             * on "Windows" further down, the pane scrolled the requests out
+             * of view to show it, and r then said "Choose a permission to
+             * take back first." Below the last row it chooses nothing.
+             */
+            const drawn = drawnIn.current.get(hit.id);
+            const line = drawn === undefined ? hit.row : drawn.rows[drawn.from + hit.row]?.line;
+            const focused = focusPane(before, hit.id as Pane);
+            return line === undefined || line < 0 || (drawn !== undefined && drawn.from + hit.row >= drawn.to) ? focused : { ...focused, cursor: { ...before.cursor, [hit.id]: line } };
           }
           if (event.kind === "wheel-up" || event.kind === "wheel-down") {
             const by = event.kind === "wheel-up" ? -3 : 3;
@@ -767,6 +779,17 @@ export function App(props: AppProps): React.JSX.Element {
        */
       const marked = ui.screen === "access" && actionId === "access.confirm" && answers["configuration"] === undefined ? selectionAt(ui, ui.focus)?.selected : undefined;
       /*
+       * r takes back the permission the cursor marks in the list (W5-480), as
+       * C confirms the row it marks: it took the one Enter had chosen, and
+       * with the cursor on a setting said "Choose a permission to take back
+       * first." over the setting drawn as chosen. On a row that is not a
+       * permission it says what r takes back, and where.
+       */
+      const takingBack = ui.screen === "access" && actionId === "access.revoke" && ui.focus === "main" && answers["grant"] === undefined;
+      const markedGrant = takingBack ? selectionAt(ui, ui.focus)?.selected : undefined;
+      // None marked: the action is told none, over what Enter chose, and refuses; the cockpit says where r looks.
+      const noGrant = takingBack && !(ui.state as AccessState).grants.some((one) => one.id === markedGrant);
+      /*
        * Heal heals the run the screen shows when none is named (W5-161), as the
        * app's Heal screen does: Runs, Heal and Run draw the first run as
        * chosen until Enter picks another, and Flows its newest, and `h` said
@@ -782,6 +805,7 @@ export function App(props: AppProps): React.JSX.Element {
           ...base,
           ...(typeof shown === "string" ? { runId: shown } : {}),
           ...(typeof marked === "string" && marked !== "" ? { selected: marked } : {}),
+          ...(noGrant ? { selected: "" } : typeof markedGrant === "string" && markedGrant !== "" ? { selected: markedGrant } : {}),
           ...answers,
         },
         access,
@@ -876,8 +900,8 @@ export function App(props: AppProps): React.JSX.Element {
         await reload(
           outcome.goTo ?? ui.screen,
           { ...ui.params, ...outcome.params },
-          outcome.ok ? outcome.message : refusalLine(outcome, actionId),
-          outcome.ok ? "pass" : "abort",
+          outcome.ok ? outcome.message : noGrant ? TAKE_BACK_WHICH : refusalLine(outcome, actionId),
+          outcome.ok ? "pass" : noGrant ? "skip" : "abort",
         );
       } catch (cause) {
         setUi((before) =>

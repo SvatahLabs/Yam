@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A click in the cockpit's Access chooses the row under it, and r takes back
+  the permission the cursor is on (W5-480).** A click took the row's number on
+  screen as the number of a line, so a click on "Waiting for you · 3" put the
+  cursor on the setting "Windows" far below, the pane scrolled the requests out
+  of view, and r answered "Choose a permission to take back first." over a row
+  drawn as chosen, because it took the one Enter had chosen. A click now
+  chooses the line drawn where it lands, and r takes back the permission the
+  cursor marks; on any other row it says to move to one under "What agents may
+  do" first.
 - **Every "Let agents act again" names the stop it shows (W5-450).** The top
   bar's chip, pressed over another screen, sent no stop, so the service named
   the one on disk as the resume reached it, which could be a stop made after
