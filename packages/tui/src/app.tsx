@@ -196,6 +196,8 @@ function requestRows(request: AccessRequestRow, width: number, why: string | und
   // That it has them, in words, under the asks (W2U-35).
   if (request.hidden !== undefined) rows.push(...wrap(request.hidden, width).map((text): OverlayRow => ({ text, kind: "warn" })));
   rows.push(...wrap(request.why, width).map((text): OverlayRow => ({ text, kind: "said" })));
+  // What it asks beyond what it would do, and why (W5-428; D7): a click asks to type there too.
+  if (request.alsoAsked !== undefined) rows.push(...wrap(request.alsoAsked, width).map((text): OverlayRow => ({ text, kind: "said" })));
   if (request.reason !== undefined) rows.push(...wrap(`in its own words: "${request.reason}"`, width).map((text): OverlayRow => ({ text, kind: "said" })));
   // What a sensitive application it would touch allows: Yam's warning, said once here and never as a line of what it would do (W3B-54).
   for (const risk of request.risks ?? []) rows.push(...wrap(risk, width).map((text): OverlayRow => ({ text, kind: "warn" })));

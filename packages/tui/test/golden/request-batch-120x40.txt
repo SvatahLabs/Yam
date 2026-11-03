@@ -18,8 +18,6 @@
 │                              │┃                                                 ┃│                                   │
 │                              │┃                                                 ┃│                                   │
 │                              │┃                                                 ┃│                                   │
-│                              │┃                                                 ┃│                                   │
-│                              │┃                                                 ┃│                                   │
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└───────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Ways to connect                                                                                                    │
@@ -35,6 +33,8 @@
 │          · type and press keys in gedit                                                                              │
 │ it would · click in gedit                                                                                            │
 │ It moves and clicks your pointer in these apps.                                                                      │
+│ Seeing and typing are asked as well: Yam asks to use an app as a whole, so allowing this lets it see and type there  │
+│ too.                                                                                                                 │
 │ o once  t until it disconnects  n deny  v view  esc                                                                  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 esc back to the screen  ^x stop every agent

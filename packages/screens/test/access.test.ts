@@ -1569,6 +1569,49 @@ describe("why a batch's request matters (W3B-54)", () => {
  * The why is now the riskiest of what the batch would do, read from its lines,
  * and the whole screen is said as everything on it.
  */
+/*
+ * W5-428 (p1d+1 on GNOME): a click's request also asked to "type and press
+ * keys in gedit", and said nothing of why. It is D7's: a batch asks for the
+ * whole of *Use application* for each app it touches (design §4), and the
+ * person could not tell that from what the click would do. The request says
+ * what it asks beyond what it would do, why, and what allowing it means.
+ */
+describe("a batch's request says why it asks for more of an app than it would do (W5-428)", () => {
+  const pending = { principal: "p_cursor", risk: "high", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z", batch: "b_1" };
+  const ask = (permission: string, app: string) => ({ permission, scope: [app] });
+  const alsoOf = async (requests: Array<Record<string, unknown>>): Promise<Array<[string, string | undefined]>> => {
+    const state = await load({ status: { ...FIXTURE.status, requests: requests.map((one) => ({ ...pending, ...one })) }, agents: FIXTURE.agents, os: FIXTURE.os });
+    return state.requests.map((one) => [one.id, one.alsoAsked]);
+  };
+
+  it("says typing is asked as well for a click, and that allowing lets it type there", async () => {
+    expect(
+      await alsoOf([
+        // p1d+1's: seeing gedit was already allowed, so the click asked the pointer and the keys.
+        { id: "ar_click", asks: [ask("input.pointer", "gedit"), ask("input.keyboard", "gedit")], preview: ["click in gedit"] },
+        { id: "ar_whole", asks: [ask("screen.view", "gedit"), ask("input.pointer", "gedit"), ask("input.keyboard", "gedit")], preview: ["click in gedit"] },
+        { id: "ar_typed", asks: [ask("input.pointer", "gedit"), ask("input.keyboard", "gedit")], preview: ["type into gedit: “hello”"] },
+      ]),
+    ).toEqual([
+      ["ar_click", "Typing is asked as well: Yam asks to use an app as a whole, so allowing this lets it type there too."],
+      ["ar_whole", "Seeing and typing are asked as well: Yam asks to use an app as a whole, so allowing this lets it see and type there too."],
+      ["ar_typed", "Clicking is asked as well: Yam asks to use an app as a whole, so allowing this lets it click there too."],
+    ]);
+  });
+
+  it("says nothing more when the batch does all it asks, or for a request asked ahead", async () => {
+    expect(
+      await alsoOf([
+        { id: "ar_both", asks: [ask("input.pointer", "gedit"), ask("input.keyboard", "gedit")], preview: ["click in gedit", "type into gedit: “hello”"] },
+        { id: "ar_ahead", asks: [ask("screen.view", "gedit"), ask("input.pointer", "gedit"), ask("input.keyboard", "gedit")], preview: ["move and click your pointer in gedit"], batch: undefined },
+      ]),
+    ).toEqual([
+      ["ar_both", undefined],
+      ["ar_ahead", undefined],
+    ]);
+  });
+});
+
 describe("why a batch's request matters is what it would do (W3B-103)", () => {
   const pending = { principal: "p_cursor", risk: "high", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z", batch: "b_1" };
   const bundle = (app: string) => ["screen.view", "input.pointer", "input.keyboard"].map((permission) => ({ permission, scope: [app] }));

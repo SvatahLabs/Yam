@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A click's request says why it asks to type as well (W5-428).** A
+  request for an agent's click or keys asks to use the application as a
+  whole: seeing its windows, pointing and typing in it, less what is
+  already allowed. A click's request on GNOME asked to "type and press keys
+  in gedit" too, and nothing said why, though allowing it allowed that.
+  Now the request says what it asks beyond what the act would do, and what
+  allowing it means: "Typing is asked as well: Yam asks to use an app as a
+  whole, so allowing this lets it type there too." The app, the cockpit
+  and `yam access watch` say it under what the act would do.
+
 - **Access no longer lists what was left of an Allow once after its act
   ran (W5-670).** A click's Allow once also allowed typing in that
   application, once, for that click. The click used only the pointing, and

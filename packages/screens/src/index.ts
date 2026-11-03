@@ -183,6 +183,7 @@ export {
   INPUT_SHOWN_MS,
   everythingSentence,
   risksApart,
+  alsoAsked,
   unpairedMark,
   KNOWN_WORDS,
   type AccessState,

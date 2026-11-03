@@ -37,6 +37,7 @@ import {
   presenceWords,
   resumedSentence,
   risksApart,
+  alsoAsked,
   said,
   stillHeldSentence,
   stoppedSentence,
@@ -1014,7 +1015,7 @@ const WOULD = "    it would: ";
  * (W3B-54), as the app and the cockpit say it.
  */
 export function watchLines(
-  request: Parameters<typeof describe>[0],
+  request: Parameters<typeof describe>[0] & { readonly batch?: string },
   asker: { readonly who: string; readonly paired: boolean; readonly mark?: string; readonly others?: readonly string[] } | undefined,
   options: { readonly columns?: number; readonly waiting?: number } = {},
 ): string[] {
@@ -1047,6 +1048,9 @@ export function watchLines(
     lines.push(...fitLine(`${lead}${visibleScope(line)}`, columns, lead.length));
   });
   for (const risk of risks) lines.push(...fitLine(`    ${visibleScope(risk)}`, columns));
+  // What it asks beyond what it would do, and why (W5-428; D7): a click asks to type there too.
+  const also = batch.length === 0 || request.batch === undefined ? undefined : alsoAsked(request.asks ?? [], batch);
+  if (also !== undefined) lines.push(...fitLine(`    ${also}`, columns, 4));
   if (request.reason !== undefined) lines.push(...fitLine(`    in its words: “${request.reason.text}”`, columns));
   if ((request.asks ?? []).some((one) => one.scope.some(hasHidden)) || batch.some(hasHidden)) lines.push(...fitLine(`    ${HIDDEN_CHARACTERS}`, columns));
   return lines;

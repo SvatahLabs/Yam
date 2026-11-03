@@ -122,3 +122,37 @@ describe("the watch's request line (W5-154..157)", () => {
     }
   });
 });
+
+/*
+ * W5-428 (p1d+1 on GNOME): the watch said a click wanted to "type and press
+ * keys in gedit" too, and not why. A batch's request asks for an app as a
+ * whole (design §4, D7); the watch says what it asks beyond what it would do,
+ * and why, under what it would do.
+ */
+describe("the watch says why a click's request asks to type as well (W5-428)", () => {
+  const CLICK = {
+    id: "ar_54303463",
+    principal: "p_screens",
+    batch: "sha256:5f1c",
+    asks: [
+      { permission: "input.pointer", scope: ["gedit"] },
+      { permission: "input.keyboard", scope: ["gedit"] },
+    ],
+    preview: ["click in gedit"],
+    risk: "high",
+  };
+  const WHY = "Typing is asked as well: Yam asks to use an app as a whole, so allowing this lets it type there too.";
+
+  it("says it once, after what it would do, whole at 80 columns", () => {
+    const lines = watchLines(CLICK, ASKER, { columns: 80 });
+    const at = lines.findIndex((line) => line.includes("it would:"));
+    const rest = lines.slice(at + 1).map((line) => line.trim()).join(" ");
+    expect(rest).toContain(WHY);
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(80);
+  });
+
+  it("says nothing more for a request asked ahead, which no waiting call made", () => {
+    const { batch: _hash, ...ahead } = CLICK;
+    expect(watchLines(ahead, ASKER, { columns: 120 }).join(" ")).not.toContain("asked as well");
+  });
+});

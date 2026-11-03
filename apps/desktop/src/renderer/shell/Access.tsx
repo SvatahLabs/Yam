@@ -497,6 +497,8 @@ function RequestBody(props: { readonly request: AccessRequestRow; readonly idPre
           </ul>
         </div>
       )}
+      {/* What it asks beyond what it would do, and why (W5-428; D7): a click asks to type there too. */}
+      {request.alsoAsked === undefined ? null : <p className="sv-request-also">{request.alsoAsked}</p>}
       </div>
       {props.afterAsks}
       {/* What it asks for has characters a person could not see, each drawn as a mark: said in words, under it (W2U-35). */}
