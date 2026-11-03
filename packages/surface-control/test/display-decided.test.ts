@@ -1498,6 +1498,48 @@ describe("what an agent reads of its own request", () => {
   });
 
   /*
+   * One program, many windows (W5-491): gnome-terminal-server draws every
+   * GNOME Terminal window, as Terminal and iTerm2 do every one of theirs, so
+   * while `yam access watch` runs in one of them the guard refuses them all —
+   * Yam cannot tell which window shows the watch: a tab moves to another
+   * window after its shell started, so the `WINDOWID` it was given goes stale,
+   * and a title is what a program writes. On GNOME (g3+2) a click into
+   * another GNOME Terminal window was refused as "the window where a person
+   * answers Yam's requests", which it was not. Both windows stay refused; the
+   * sentence says what is true of each.
+   */
+  it("refuses every window of the program a person's view runs in, and says it cannot tell which one they answer in (W5-491)", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const address = PRINCIPALS["an agent"]();
+      const agent = { ...address, hello: { ...address.hello, client: { name: "an agent that may see terminals" } } };
+      await grant({ permission: "screen.view", scope: ["GNOME Terminal"], agent: "*" });
+      // gnome-terminal-server (30) owns the watch's window and the other one: both are on the right.
+      right = { pid: 30, start: "t30", executable: "/usr/libexec/gnome-terminal-server", name: "gnome-terminal-server", ancestors: ["30@t30", "10@t10", "1@t1"] };
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      for (const at of [{ x: 700, y: 100 }, { x: 1200, y: 700 }]) {
+        const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at }] })) as Answer;
+        expect(answer.status).toBe("refused");
+        const message = answer.error?.message ?? "";
+        // Not "the window where a person answers": of the other window, that is not so.
+        expect(message, message).not.toMatch(/^That would reach the window where/);
+        expect(message).toContain("where a person answers Yam's requests");
+        expect(message).toContain("cannot tell which of its windows");
+        expect(JSON.stringify(answer)).not.toMatch(/gnome|terminal|runs commands/i);
+      }
+      expect(reached("input")).toEqual([]);
+    } finally {
+      right = TERMINAL;
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
    * And its window: closing, moving or focusing the terminal a person's view
    * runs in reached the request the person was asked, though the guard refuses
    * it whatever they answer (W5-204; c22's W5-86 covered `input` only).

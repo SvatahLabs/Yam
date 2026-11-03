@@ -711,7 +711,9 @@ function record(state: RecordView): PaneModel {
           ? "Record · nothing being recorded"
           : state.capturing
             ? "Recording what you do"
-            : "Ready to record",
+            : state.ended === true && state.captured === undefined && state.failure === undefined
+              ? "Binding finished"
+              : "Ready to record",
       /*
        * It said "press c to connect something to watch, then ^s to start
        * capturing" (W2U-91): c connects only in Do, ^s starts nothing on
@@ -723,7 +725,9 @@ function record(state: RecordView): PaneModel {
           ? "nothing is being bound · m goes back to connect and act, where R records a flow from what you do"
           : state.capturing
             ? "drive the application; each thing you do becomes a sentence"
-            : "waiting for the first grounding",
+            : state.ended === true
+              ? "the session has ended · m goes back to connect and act, where R records a flow from what you do"
+              : "waiting for the first grounding",
       lines: [
         /*
          * The sentences a capture is writing (Draft 2.23). The cockpit shows

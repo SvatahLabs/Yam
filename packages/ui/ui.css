@@ -1735,6 +1735,18 @@ p.sv-card > .sv-btn-ghost {
   background: linear-gradient(var(--line2), var(--line2)) no-repeat 0.7ch 1.5em / 1px calc(100% - 1.5em);
 }
 /*
+ * What a batch would do, as the sentence it is (W5-337): in the text's own
+ * font and size, with no box. Monospace on grey, "click in xterm" read as a
+ * command to type. Its arguments still break and carry on as an ask's do,
+ * and a hidden character in it is still drawn as its mark.
+ */
+.sv-ask-scope.sv-ask-words {
+  font-family: inherit;
+  font-size: inherit;
+  background: none;
+  padding: 0;
+}
+/*
  * A character a person could not see, drawn as its mark where it is (W2U-35):
  * smaller, boxed and in the warning colour, so it reads as "a hidden character
  * here" and not as part of a name. Inline, not a box of its own: a box offers

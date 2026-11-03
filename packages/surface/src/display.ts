@@ -91,6 +91,13 @@ export interface PlannedApplication {
   readonly fingerprint?: string;
   /** Every process it descends from, as `pid@start`, itself first. */
   readonly ancestors?: readonly string[];
+  /**
+   * A window of it the batch touches is the desktop itself, by that window's
+   * own type (X11's `_NET_WM_WINDOW_TYPE_DESKTOP`): what a person calls it —
+   * GNOME's desktop icons are `gjs-console` — for the words alone (W5-412).
+   * Never evidence of who it is or what may reach it.
+   */
+  readonly desktop?: true;
 }
 
 /**

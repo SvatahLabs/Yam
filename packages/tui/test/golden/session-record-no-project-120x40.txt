@@ -1,4 +1,4 @@
- yam Session  yam-fixtures                              Nothing connected yet · recording needs a project  live  120×40
+ yam Record  yam-fixtures                               Nothing connected yet · recording needs a project  live  120×40
  s Session  f (Flows)  b (Bindings)  a Agents and tools  p (API)  d (Data)  i (Import prototype database)  r (Runs)  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌───────────────────────────────────┐
 │ 1 Gateway                    │┃ 2 Record · needs a project                      ┃│ 3 Decision                        │

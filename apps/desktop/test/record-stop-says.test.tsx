@@ -96,3 +96,61 @@ describe("Record names the recording and the way back as a person knows them (W5
     expect(status(shell.container)).not.toContain("?");
   });
 });
+
+/*
+ * After Bind targets, a capture begun at a terminal (W5-336): once Bind
+ * targets' session had finished, Record stayed on it, said "Binding targets"
+ * and "The session is running", and drew none of `yam record`'s capture.
+ */
+describe("Record follows a terminal capture after Bind targets has ended (W5-336)", () => {
+  const subtitle = (root: HTMLElement): string => root.querySelector(".sv-toolbar-sub")?.textContent?.trim() ?? "";
+  it("says Bind targets finished, then follows the capture: its bar, its mode row, its list and its stop", async () => {
+    const shell = await recordShowing();
+    await waitFor(() => expect(subtitle(shell.container)).toBe("Binding targets"));
+    shell.fire({ kind: "record.finished", sessionId: "rec-1", report: { flows: [] } });
+    await waitFor(() => expect(subtitle(shell.container)).toBe("Binding finished"));
+    expect(shell.container.textContent ?? "").not.toContain("The session is running");
+    expect(shell.container.querySelector("#record-start"), "the ways in, once it is over").not.toBeNull();
+    expect(stopButton(shell.container)?.disabled ?? true, "nothing left to stop").toBe(true);
+
+    shell.fire({ kind: "capture.started", sessionId: "cap-1" });
+    await waitFor(() => expect(shell.container.querySelector("#session-recording")?.textContent).toContain("recording · 0"));
+    expect(subtitle(shell.container)).toBe("Recording what you do");
+    shell.fire({ kind: "capture.step", sessionId: "cap-1", sentence: "Click the Search box" });
+    await waitFor(() => expect(shell.container.querySelector("#record-sentences")?.textContent).toContain("Click the Search box"));
+    expect(shell.container.querySelector("#session-recording")?.textContent).toContain("recording · 1");
+
+    fireEvent.click(stopButton(shell.container)!);
+    await waitFor(() => expect(shell.fake.calls.some((one) => one.method === "postCaptureByIdStop")).toBe(true));
+    const stops = shell.fake.calls.filter((one) => one.method === "postCaptureByIdStop" || one.method === "postRecordByIdStop");
+    expect(stops.map((one) => [one.method, one.args[0]])).toEqual([["postCaptureByIdStop", "cap-1"]]);
+  });
+});
+
+/*
+ * Record's heading and its way back (W5-337). Record is Session's record mode
+ * (REQ-ADE-14: "the mode is visible"); the design draws "Session" with the
+ * mode's tab beside it, and the app draws no strip of one tab, so the heading
+ * said "Session" and nothing on screen said Record. And "Back to connect and
+ * act", a ghost button at the row's start in the bar's own weight, read as a
+ * heading over the mode's sentence.
+ */
+describe("Record names its mode under Session, and its way back reads as one (W5-337)", () => {
+  it("heads the screen Record, with Session in the crumb", async () => {
+    const shell = await recordShowing();
+    await waitFor(() => expect(shell.container.querySelector("#toolbar-title")?.textContent).toBe("Record"));
+    expect(shell.container.querySelector("#crumb-section")?.textContent).toBe("Session");
+    expect(shell.container.querySelector("#crumb-screen")?.textContent).toBe("Record");
+  });
+
+  it("draws the way back with an arrow before its words, as a way back and not a heading", async () => {
+    const shell = await recordShowing();
+    const back = shell.container.querySelector<HTMLButtonElement>("#session-back-to-do")!;
+    expect(back.querySelector(".sv-btn-icon svg"), "an arrow").not.toBeNull();
+    expect(back.querySelector(".sv-btn-icon")?.getAttribute("aria-hidden")).toBe("true");
+    expect(back.querySelector(".sv-btn-label")?.textContent).toBe("Back to connect and act");
+    expect(back.getAttribute("data-way-back")).toBe("true");
+    fireEvent.click(back);
+    await waitFor(() => expect(shell.container.querySelector("#toolbar-title")?.textContent).toBe("Session"));
+  });
+});

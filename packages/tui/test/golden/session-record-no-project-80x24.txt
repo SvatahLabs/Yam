@@ -1,4 +1,4 @@
- yam Session     Nothing connected yet · recording needs a project  live  80×24
+ yam Record      Nothing connected yet · recording needs a project  live  80×24
  s Session  f (Flows)  b (Bindings)  a Agents and tools  p (API)  d (Data)  ›
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Gateway                   │┃ 2 Record · needs a project                    ┃

@@ -1,4 +1,4 @@
- yam Session  yam-fixtures                                        Nothing connected yet · ready to record  live  120×40
+ yam Record  yam-fixtures                                         Nothing connected yet · ready to record  live  120×40
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌───────────────────────────────────┐
 │ 1 Gateway                    │┃ 2 Record · nothing being recorded               ┃│ 3 Decision                        │

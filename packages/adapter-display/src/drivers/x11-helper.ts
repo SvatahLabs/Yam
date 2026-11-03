@@ -556,6 +556,8 @@ def atom(name):
     return x11.XInternAtom(dpy, name.encode(), 0)
 A_WM_STATE = atom("WM_STATE")
 A_TRANSIENT = atom("WM_TRANSIENT_FOR")
+A_WINDOW_TYPE = atom("_NET_WM_WINDOW_TYPE")
+A_TYPE_DESKTOP = atom("_NET_WM_WINDOW_TYPE_DESKTOP")
 A_OPACITY = atom("_NET_WM_WINDOW_OPACITY")
 A_OPAQUE_REGION = atom("_NET_WM_OPAQUE_REGION")
 A_NET_NAME = atom("_NET_WM_NAME")
@@ -982,6 +984,10 @@ def row_of(top, attrs, wm, owners, with_titles=False, asked=None, walked=None, c
     transient = ask.prop(client, A_TRANSIENT)
     if transient:
         row["transientFor"] = hexid(transient[0])
+    # The desktop itself (EWMH's _NET_WM_WINDOW_TYPE_DESKTOP): what a person calls it, for the words alone (W5-412).
+    # The client writes it, so it is never evidence of who the window is or what may reach it (design §10.2).
+    if A_TYPE_DESKTOP in (ask.prop(client, A_WINDOW_TYPE, A_ATOM) or []):
+        row["desktop"] = True
     if with_titles:
         t = title(client, ask)
         if t is not None:
@@ -1124,6 +1130,7 @@ def table(with_titles=False, one_by_one=False):
     asks = []
     for top, attrs, client, _f, cattrs in clients:
         asks.append((client, A_TRANSIENT, AnyPropertyType))
+        asks.append((client, A_WINDOW_TYPE, A_ATOM))
         if attrs.depth != 32:
             asks.append((top, A_OPACITY, AnyPropertyType))
         if client != top and cattrs.depth != 32:

@@ -522,6 +522,8 @@ export class DisplaySurface implements AgentSurface {
       )),
       under: async (point) => (await driver.hitTest(point).catch(() => ({ window: undefined as WindowInfo | undefined }))).window,
       pointer: async () => await driver.pointer(),
+      // The window table now: a first point into an old frame is refused as stale before anything is asked (W5-492).
+      table: async () => await driver.windows(),
       // A button held from the last call: a release over another window than where it went down drops there (W5-10), and over the same one once the pointer moved (W5-111).
       ...(driver.held() === undefined ? {} : { pressedAt: driver.held()!.origin, ...(this.heldMoved ? { pressedMoved: true } : {}) }),
     });

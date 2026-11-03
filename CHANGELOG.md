@@ -650,11 +650,61 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   "Your resume has landed: agents may act again.", the broker's refusal
   (and ends refused), or that the broker has still not answered and where
   to see whether the resume lands.
+
+- **A point into an old screenshot is refused before a person is asked
+  (W5-492).** When another window had opened over a point after the
+  screenshot, the batch still asked a person to allow it, naming the window
+  the screenshot showed there, and only after they allowed it was it refused
+  as stale. Now the batch's first point into the screenshot is checked against
+  the window table when it is planned: if another program or window is there,
+  it is refused at once, "Something else is at that point than in the
+  screenshot. Take a new screenshot and point into it. Nothing was sent.", and
+  nobody is asked. Points the screenshot looks through on macOS are left to
+  the check at the moment of the act, as before.
+- **The desktop is called the desktop (W5-412).** On GNOME the desktop's
+  icons are a gjs program, so a click or a key there was asked about and
+  refused in its executable's name: "type and press keys in gjs-console", and
+  GNOME's banner for the request said the same. The X11 helper now reports a
+  window whose type is `_NET_WM_WINDOW_TYPE_DESKTOP`, the plan carries it, and
+  the request's lines, GNOME's banner (which shows the first of them) and the
+  refusal say "the desktop". For the words alone: that type is written by the
+  window's own program, so what a grant covers stays the process, and the list
+  of what a request asks for still names `gjs-console`.
+- **An agent refused a terminal's other window is told the truth about it
+  (W5-491).** On GNOME one process draws every GNOME Terminal window, as
+  Terminal and iTerm2 draw theirs, so while `yam access watch` ran in one of
+  them every one was refused, and the refusal called each "the window where a
+  person answers Yam's requests". Every window stays refused — nothing the
+  platform keeps tells which one shows the watch: a tab moves between windows
+  after its shell started, and a title is what a program writes — and the
+  refusal now says so: "That would reach the program where a person answers
+  Yam's requests. Yam cannot tell which of its windows they answer in, so no
+  agent may use any of them while they do."
 - **A click by point on Linux X11 records the element under it (W3B-63).** On a
   GNOME desktop a click on gedit's Save button recorded gedit's window and no
   element, where macOS records the button AX names there. A press, a release
   and a drag's start are now looked up through AT-SPI before the batch runs,
   so the evidence and a recording name the element (a push button "Save").
+
+- **Access and Record read as words (W5-337).** What a request would do
+  ("It would click in xterm; paste what you last copied") was drawn as
+  code, in monospace on grey chips, in Access's rows, its inspector and
+  the request panel; it is now drawn as the sentence it is, and only a
+  program's name under "Wants to" keeps its chip. Record's way back, "Back
+  to connect and act", read as a heading; it now has an arrow before its
+  words, in a link's colour and the text's weight. And Record's heading
+  said "Session", so nothing on screen said Record: the app's heading and
+  `yam ui`'s top line now say "Record", under Session in the crumb.
+
+- **Record shows a recording begun at a terminal after Bind targets
+  (W5-336).** Once a Bind targets session had finished, Record stayed on
+  it: the bar still said "Binding targets", the list "The session is
+  running", Stop recording was offered for a session that had ended, and
+  a recording then begun with `yam record` was not shown at all. Record
+  now says "Binding finished" when Bind targets ends, offers the ways in
+  again, and follows the next recording: "Recording what you do", its
+  sentences as they arrive, and Stop recording stopping that recording,
+  in the app and in `yam ui`. A recording still running keeps Record.
 
 - **Record says what it records in words (W5-333).** During a recording
   Record's bar said "Session cap-1 · recording", the broker's id; the

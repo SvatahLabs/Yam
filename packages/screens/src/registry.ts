@@ -1158,7 +1158,8 @@ const ACTIONS_ONLY: readonly Action[] = [
     screen: "session",
     // No `cli`: at a terminal a capture ends with Enter, which is not a command.
     modes: ["record"],
-    availableWhen: both(inMode("record"), hasIn("record", "sessionId")),
+    // Not once that session has ended (W5-336): there is nothing left to stop.
+    availableWhen: both(inMode("record"), (state) => hasIn("record", "sessionId")(state) && half(state, "record")["ended"] !== true),
     /*
      * The session Record shows, and whether it is a capture (W5-374): the
      * state the button was offered from, which a capture's `capture.started`
