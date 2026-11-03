@@ -1620,6 +1620,20 @@ p.sv-card > .sv-btn-ghost {
   max-height: 40vh;
   margin: 0;
 }
+/* Wrapped at any character (W5-409): a route and its JSON have no spaces to break at, and ran past the dialog's edge. */
+.sv-block.sv-details-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: hidden;
+}
+.sv-details-sentence {
+  margin: 0 0 8px;
+}
+.sv-details-raw > summary {
+  cursor: pointer;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
 
 /* Something that went wrong where a screen would be: the sentence, its fix, Details. */
 .sv-failure {

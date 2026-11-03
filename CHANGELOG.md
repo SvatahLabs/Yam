@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Details says what failed in words, with the raw text under it, wrapped
+  (W5-409).** The status line's Details showed only "/record/<id>/stop
+  answered 404: {"error":"no-session"}", in a one-line box cut at the dialog's
+  width with a scrollbar. It now opens with a sentence ("Yam's service did not
+  find what was asked for: no session."), then the raw text under "What the
+  system said, word for word", wrapped at any character.
+
 - **Heal review's table keeps its heads and states on one line, and "0
   bindings repaired, 0 still failing." is no longer green (W5-408).** At 1100
   the Proposals table cut its State column and "Re-ran" wrapped, and the

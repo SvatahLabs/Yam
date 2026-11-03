@@ -179,7 +179,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `runStateFrom` | function | `export function runStateFrom(` | Build the whole state from a summary, its results and its audit. |
 | `RunStepRow` | interface | `export interface RunStepRow` |  |
 | `RunStoryRow` | interface | `export interface RunStoryRow` |  |
-| `said` | function | `export function said(permission: string, scope: readonly string[]): SaidAsk` | An ask or a permission, as a sentence's parts: "start" + "bash -c npm run build". |
+| `said` | function | `export function said(permission: string, scope: readonly string[], place?: string): SaidAsk` | An ask or a permission, as a sentence's parts: "start" + "bash -c npm run build". |
 | `SaidAsk` | interface | `export interface SaidAsk` | One ask in words: the verb, and the scope exactly as asked. |
 | `SaidSentence` | interface | `export interface SaidSentence` | One sentence the person said, and what became of it. |
 | `SayView` | interface | `export interface SayView` | The **say** mode's own state (TV-15). |

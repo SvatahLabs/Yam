@@ -199,6 +199,41 @@ export function StatusLine(props: StatusLineProps): React.JSX.Element {
   );
 }
 
+/** What a service's status means, as a person says it (W5-409). */
+const ANSWERED: Readonly<Record<number, string>> = {
+  400: "did not accept what was sent",
+  401: "did not let Yam in",
+  403: "did not allow it",
+  404: "did not find what was asked for",
+  409: "could not do it in the state it is in",
+  500: "failed while doing it",
+  502: "could not reach what it needed",
+  503: "was not ready",
+};
+
+/**
+ * What failed, in words, over the raw text (W5-409): a service's answer,
+ * "/record/<id>/stop answered 404: {"error":"no-session"}", is said "Yam's
+ * service did not find what was asked for: no session."; anything else is
+ * introduced as what the system said.
+ */
+export function detailsSentence(details: string): string {
+  const answered = /^(\S+) answered (\d{3}):?\s*([\s\S]*)$/.exec(details.trim());
+  if (answered === null) return "This is what the system said, word for word.";
+  const status = Number(answered[2]);
+  const body = answered[3] ?? "";
+  let reason = "";
+  try {
+    const parsed = JSON.parse(body) as { error?: unknown; message?: unknown };
+    const said = typeof parsed.message === "string" ? parsed.message : typeof parsed.error === "string" ? parsed.error : "";
+    reason = said.replace(/[-_]+/g, " ").trim();
+  } catch {
+    reason = body.length <= 120 ? body.trim() : "";
+  }
+  const what = ANSWERED[status] ?? `answered ${String(status)}`;
+  return `Yam's service ${what}${reason === "" ? "" : `: ${reason.replace(/[.\s]+$/, "")}`}.`;
+}
+
 /**
  * *Details*: what the system said, word for word, in a dialog with *Copy*
  * (EX-05). Shared by the status line and a failure notice, so the raw text has
@@ -215,9 +250,21 @@ export function DetailsButton(props: { readonly id: string; readonly details: st
           id={`${props.id}-dialog`}
           label="What the system said"
           body={
-            <pre className="sv-block sv-details-text" data-yours="true">
-              {props.details}
-            </pre>
+            /*
+             * What failed in words, then the raw text behind a disclosure,
+             * wrapped (W5-409): the route and its JSON alone, in a one-line
+             * box cut at the dialog's width, said nothing a person could act on.
+             * Open as the dialog opens, to be copied or folded away.
+             */
+            <>
+              <p className="sv-details-sentence">{detailsSentence(props.details)}</p>
+              <details className="sv-details-raw" open>
+                <summary>What the system said, word for word</summary>
+                <pre className="sv-block sv-details-text" data-yours="true">
+                  {props.details}
+                </pre>
+              </details>
+            </>
           }
           confirmLabel="Copy"
           cancelLabel="Close"
