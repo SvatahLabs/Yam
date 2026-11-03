@@ -429,28 +429,24 @@ export function noRoomNotice(panes: ReadonlyArray<{ readonly number: number; rea
   if (numbered.length === 0) return "";
   const both = (words: readonly string[]): string => (words.length === 1 ? words[0]! : `${words.slice(0, -1).join(", ")} and ${words.at(-1)!}`);
   const keys = numbered.map((one) => String(one.number));
-  const press = keys.length === 1 ? `press ${keys[0]!} to open it below` : `press ${keys.slice(0, -1).join(", ")} or ${keys.at(-1)!} to open one below`;
-  const have = numbered.length === 1 ? "has" : "have";
   /*
-   * Each pane named as a pane, its title set off by commas (W5-321): "3 You
-   * has no room" read the title as a person. The comma that closes a title
-   * also parts it from the next name, so only an untitled one takes a comma
-   * of the list's own, and only where there are three or more.
+   * In a person's words (W5-427): what is hidden, and the one key that shows
+   * it. "Pane 3, Request from …, has no room at this width · press 3 to open
+   * it below" was the cockpit's jargon. A title is quoted, so a pane called
+   * You is not read as a person (W5-321); a pane with no title, and titles
+   * that do not fit, are said as parts of the screen, never cut (W3A-87).
    */
-  const names = numbered.map((one) => (one.title === "" ? `pane ${String(one.number)}` : `pane ${String(one.number)}, ${one.title},`));
-  const listed = names.reduce((said, name, at) => {
-    if (at === 0) return name;
-    const parted = names.length > 2 && !names[at - 1]!.endsWith(",") ? `${said},` : said;
-    return `${parted} ${at === names.length - 1 ? "and " : ""}${name}`;
-  }, "");
-  const titled = `${listed.charAt(0).toUpperCase()}${listed.slice(1)}`;
-  const plain = numbered.length === 1 ? `Pane ${keys[0]!}` : `Panes ${both(keys)}`;
+  const show = keys.length === 1 ? `press ${keys[0]!} to show it` : `press ${keys.slice(0, -1).join(", ")} or ${keys.at(-1)!} to show one`;
+  const is = numbered.length === 1 ? "is" : "are";
+  const count = ["One", "Two", "Three", "Four", "Five"][numbered.length - 1] ?? String(numbered.length);
+  const parts = `${count} part${numbered.length === 1 ? "" : "s"} of the screen`;
+  const quoted = both(numbered.map((one) => `“${one.title}”`));
+  const titled = numbered.every((one) => one.title !== "");
   const candidates = [
-    `${titled} ${have} no room at this width · ${press}`,
-    `${titled} ${have} no room here · ${press}`,
-    `${plain} ${have} no room at this width · ${press}`,
-    `${plain} ${have} no room here · ${press}`,
-    `No room for ${plain.toLowerCase()} · ${press}`,
+    ...(titled ? [`${quoted} ${is} hidden at this width · ${show}`, `${quoted} ${is} hidden · ${show}`] : []),
+    `${parts} ${is} hidden at this width · ${show}`,
+    `${parts} ${is} hidden · ${show}`,
+    `${show.charAt(0).toUpperCase()}${show.slice(1, show.lastIndexOf(" to show"))} to show what is hidden`,
   ];
   return candidates.find((one) => columnsOf(one) <= room) ?? candidates.at(-1)!;
 }

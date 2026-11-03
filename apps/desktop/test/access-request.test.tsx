@@ -712,3 +712,40 @@ describe("a batch's risk, said once and not as what it would do (W3B-54)", () =>
     expect(text, "the everything sentence said the risk again").not.toContain("A shell, a terminal or an interpreter runs anything you can");
   });
 });
+
+/*
+ * W5-428 (p1d+1 on GNOME): a click's request asked to "type and press keys in
+ * gedit" too, and nothing said why. A batch's request asks for an app as a
+ * whole (design §4, D7); the request says what it asks beyond what it would
+ * do, why, and what allowing it means, under what it would do.
+ */
+describe("a click's request says why it asks to type as well (W5-428)", () => {
+  it("says it under what the click would do", async () => {
+    const you = { kind: "person", label: "You (Yam)", channel: "app" };
+    const click = {
+      id: "ar_click",
+      principal: "p_x",
+      batch: "sha256:5f1c",
+      asks: [
+        { permission: "input.pointer", scope: ["gedit"] },
+        { permission: "input.keyboard", scope: ["gedit"] },
+      ],
+      preview: ["click in gedit"],
+      risk: "high",
+      status: "pending",
+      expiresAt: "2026-12-09T18:59:00.000Z",
+    };
+    const state = await load({
+      status: { you, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [click] },
+      agents: { agents: [] },
+      os: { rows: [] },
+    });
+    const { container } = render(<AccessInspector state={state} {...shared} onAction={() => undefined} />);
+    const would = container.querySelector("[id$='-would']");
+    expect(would?.textContent).toContain("click in gedit");
+    const also = container.querySelector(".sv-request-also");
+    expect(also?.textContent).toBe("Typing is asked as well: Yam asks to use an app as a whole, so allowing this lets it type there too.");
+    // Under what it would do, before the answers.
+    expect(would!.compareDocumentPosition(also!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});

@@ -1790,6 +1790,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
               // That what it asks for has hidden characters, in words (W2U-35).
               ...(request.hidden === undefined ? [] : [{ ...kv("", request.hidden, "abort"), key: "hidden", wrap: true }]),
               { ...kv("why", `${risk(request.risk)}: ${request.why}`, request.risk === "high" ? "fail" : "abort"), wrap: true },
+              // What it asks beyond what it would do, and why (W5-428; D7): a click asks to type there too.
+              ...(request.alsoAsked === undefined ? [] : [{ ...kv("", request.alsoAsked), key: "also-asked", wrap: true as const }]),
               // What a sensitive application it would touch allows, under why: Yam's warning, once, never as a line of what it would do (W3B-54).
               ...(request.risks ?? []).map((one, at) => ({ ...kv("", one, "fail"), key: `risk-${String(at)}`, wrap: true as const })),
               ...(request.reason === undefined ? [] : [{ ...kv("in its words", `"${request.reason}"`), wrap: true }]),

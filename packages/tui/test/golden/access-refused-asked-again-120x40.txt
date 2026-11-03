@@ -20,16 +20,16 @@
 │                             │┃                name it gives itself      ▓ ┃│               shortcuts your computer   │
 │                             │┃ WHAT YAM MAY CONTROL · NOTHING OFF       ▓ ┃│               keeps for itself, such    │
 │                             │┃ The screen     Ask                       ▓ ┃│               as opening a launcher.    │
-│                             │┃   See the windows on your screen.        ░ ┃│               xterm runs commands as    │
-│                             │┃ The pointer    Ask                       ░ ┃│               you: allowing it allows   │
-│                             │┃   Move and click your pointer.           ░ ┃│               everything you can do.    │
-│                             │┃ The keyboard   Ask                       ░ ┃│ goes away     in 10 minutes             │
-│                             │┃   Type, press keys, and press the        ░ ┃│                                         │
-│                             │┃   shortcuts your computer keeps for      ░ ┃│                                         │
-│                             │┃   itself.                                ░ ┃│                                         │
-│                             │┃ The clipboard  Ask                       ░ ┃│                                         │
-│                             │┃   Read what you copied, and copy over    ░ ┃│                                         │
-│                             │┃   it.                                    ░ ┃│                                         │
+│                             │┃   See the windows on your screen.        ░ ┃│               Seeing and clicking are   │
+│                             │┃ The pointer    Ask                       ░ ┃│               asked as well: Yam asks   │
+│                             │┃   Move and click your pointer.           ░ ┃│               to use an app as a        │
+│                             │┃ The keyboard   Ask                       ░ ┃│               whole, so allowing this   │
+│                             │┃   Type, press keys, and press the        ░ ┃│               lets it see and click     │
+│                             │┃   shortcuts your computer keeps for      ░ ┃│               there too.                │
+│                             │┃   itself.                                ░ ┃│               xterm runs commands as    │
+│                             │┃ The clipboard  Ask                       ░ ┃│               you: allowing it allows   │
+│                             │┃   Read what you copied, and copy over    ░ ┃│               everything you can do.    │
+│                             │┃   it.                                    ░ ┃│ goes away     in 10 minutes             │
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │

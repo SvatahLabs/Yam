@@ -20,5 +20,5 @@
 │ 2 minutes ago   p2b-agent-screens-2  tried to use the program where you      │
 │                                      answer Yam's requests, and was refused  │
 └──────────────────────────────────────────────────────────────────────────────┘
- Pane 3, You, has no room at this width · press 3 to open it below
+ “You” is hidden at this width · press 3 to show it
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

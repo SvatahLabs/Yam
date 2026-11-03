@@ -76,7 +76,15 @@ export function said(permission: string, scope: readonly string[], place?: strin
   const words = place?.trim() ?? "";
   if (words === "" || parts.scope === "") return parts;
   /* A place a person is on, said with "on" (c52): "your pointer in the desktop" read oddly. */
-  const verb = ON_PLACE.test(words) && parts.verb.endsWith(" in") ? `${parts.verb.slice(0, -" in".length)} on` : parts.verb;
+  const on = ON_PLACE.test(words);
+  const verb = on && parts.verb.endsWith(" in") ? `${parts.verb.slice(0, -" in".length)} on` : parts.verb;
+  /*
+   * And a place a person is on is said alone (W5-422): "on the desktop, the
+   * program gjs-console" named GNOME's desktop-icons process, which a person
+   * never sees and which told them nothing more. The scope is still what is
+   * granted, and `--json` and the log say it; a notification keeps whose it is.
+   */
+  if (on) return { verb: `${verb} ${words}`, scope: "" };
   return { verb: `${verb} ${words}, the program`, scope: parts.scope };
 }
 

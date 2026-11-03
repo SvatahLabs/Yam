@@ -640,6 +640,48 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access watch` says an answer once, with what was allowed, and no
+  id (W5-423).** After o the watch said "Allowed ar_54303463…." and then,
+  as the act waited for the person's hands, "Allowed. … goes ahead once
+  …". Now the key's line says what was allowed, by the agent's name and for
+  how long: "Allowed once: Claude Code may move and click your pointer in
+  gedit." The wait that follows says only when it goes ahead. `--json`
+  keeps the id.
+
+- **A request on GNOME's desktop says "on the desktop", and no program
+  name (W5-422).** A click on the desktop asked to "move and click your
+  pointer on the desktop, the program gjs-console": the program is GNOME's
+  desktop-icons process, which a person never sees. A place a person is on
+  (the desktop, the top bar, a dock or panel) is now said alone in the app,
+  the cockpit and `yam access watch`; `--json` still gives the program
+  granted, and a notification still says whose it is.
+
+- **With the request box open below the panes, the cockpit's keys act on
+  it or say why not (W5-421).** A request an agent raises opens the request
+  box over whatever screen is showing, and the box takes the keys. A click
+  on a row behind it still moved the highlight there, and r and d then did
+  nothing and said nothing. Now a click behind the box moves nothing; a key
+  the box does not take says "The request box is open: answer it with o, t
+  or n, or press esc to put it away first."; and on Access, d, "deny the
+  request", denies the request the box shows.
+
+- **The cockpit says in words what is hidden at a narrow width (W5-427).**
+  The line under the panes said "Pane 3, Request from …, has no room at this
+  width · press 3 to open it below". It now says what is hidden and the one
+  key that shows it: "“Request from Claude Code” is hidden at this width ·
+  press 3 to show it". A pane with no title, or titles that do not fit, are
+  said as parts of the screen, and the line is never cut.
+
+- **A click's request says why it asks to type as well (W5-428).** A
+  request for an agent's click or keys asks to use the application as a
+  whole: seeing its windows, pointing and typing in it, less what is
+  already allowed. A click's request on GNOME asked to "type and press keys
+  in gedit" too, and nothing said why, though allowing it allowed that.
+  Now the request says what it asks beyond what the act would do, and what
+  allowing it means: "Typing is asked as well: Yam asks to use an app as a
+  whole, so allowing this lets it type there too." The app, the cockpit
+  and `yam access watch` say it under what the act would do.
+
 - **Access no longer lists what was left of an Allow once after its act
   ran (W5-670).** A click's Allow once also allowed typing in that
   application, once, for that click. The click used only the pointing, and

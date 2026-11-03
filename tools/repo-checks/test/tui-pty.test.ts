@@ -357,7 +357,7 @@ describe.runIf(hasScript)("`yam ui` draws in a pseudo-terminal (T9.4)", () => {
     expect(captured).toContain(`Run ${RUN_ID}`);
     expect(captured).toContain("Audit");
     // The fourth is collapsed rather than cut in half, and it says so — by its number, and whole (W3A-87).
-    expect(captured).toContain("has no room at this width · press 3 to open it below");
+    expect(captured).toContain("is hidden at this width · press 3 to show it");
     expect(captured).not.toContain("inspector");
     expect(captured).not.toContain("CANDIDATES TRIED");
 
@@ -423,7 +423,7 @@ describe.runIf(hasScript)("`yam ui` draws in a pseudo-terminal (T9.4)", () => {
     );
     expect(captured).toContain("160×40");
     expect(captured).toContain("CANDIDATES TRIED");
-    expect(captured).not.toContain("has no room");
+    expect(captured).not.toContain("is hidden");
   }, 60_000);
 });
 

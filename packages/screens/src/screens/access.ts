@@ -89,6 +89,12 @@ export interface AccessRequestRow {
    */
   readonly would?: readonly string[];
   /**
+   * What a batch's request asks beyond what it would do, and why (W5-428; D7):
+   * a click asks to type in the app as well, since a request asks for an app as
+   * a whole. Said under what it would do, in every view.
+   */
+  readonly alsoAsked?: string;
+  /**
    * For a batch that would touch an application Yam asks about by name — a
    * terminal, a browser, a password manager — what that application allows,
    * one sentence each: Yam's own warning, not a line of what the batch would
@@ -566,6 +572,34 @@ function stoppedIn(stop: AccessState["stop"], agents: AccessState["agents"]): St
 /** The permissions whose why a request says, the riskiest first. */
 const RISKIEST_FIRST = ["program.start", "web.script", "file.upload", "input.system", "clipboard.read", "input.keyboard", "input.pointer", "screen.view"] as const;
 
+/** *Use application*'s members (design §4, D7), as a person says doing them. */
+const BUNDLE_DOES: ReadonlyArray<readonly [permission: string, noun: string, verb: string]> = [
+  ["screen.view", "Seeing", "see"],
+  ["input.pointer", "Clicking", "click"],
+  ["input.keyboard", "Typing", "type"],
+];
+
+/**
+ * Why a batch's request asks for more of an app than it would do (W5-428): a
+ * click's request on GNOME also asked to "type and press keys in gedit", and
+ * nothing said why. A request for a batch asks for *Use application* — seeing,
+ * pointing and typing — for each app it touches, less what is already allowed
+ * (design §4, D7; W3B-102), and allowing it grants all it asks. So what it
+ * asks beyond what its lines do is said, with why, and what allowing means.
+ * Only of a batch whose lines say what it does: a request asked ahead has the
+ * decision point's lines, not a batch's.
+ */
+export function alsoAsked(asks: ReadonlyArray<{ readonly permission: string }>, preview: readonly string[]): string | undefined {
+  const done = new Set(preview.map(doneBy).filter((one): one is string => one !== undefined));
+  if (!done.has("input.pointer") && !done.has("input.keyboard")) return undefined;
+  const asked = new Set(asks.map((one) => one.permission));
+  const extra = BUNDLE_DOES.filter(([permission]) => asked.has(permission) && !done.has(permission));
+  if (extra.length === 0) return undefined;
+  const and = (words: readonly string[]): string => (words.length === 1 ? words[0]! : `${words.slice(0, -1).join(", ")} and ${words.at(-1)!}`);
+  const nouns = and(extra.map(([, noun], at) => (at === 0 ? noun : noun.toLowerCase())));
+  return `${nouns} ${extra.length === 1 ? "is" : "are"} asked as well: Yam asks to use an app as a whole, so allowing this lets it ${and(extra.map(([, , verb]) => verb))} there too.`;
+}
+
 /**
  * What one line of a batch's request does, as the permission it uses: the
  * lines are Yam's own (surface-control's `batchPreview`), each beginning with
@@ -656,6 +690,7 @@ function requestRow(
   const whileStop = stopped(text(raw["principal"]), named.name, typeof raw["agent"] === "string" && raw["agent"] !== "" ? raw["agent"] : undefined);
   // A batch of input says what it would do; any other request's preview is its one ask again, said above.
   const { risks, would } = permissions.some((one) => one.startsWith("input.") || one.startsWith("clipboard.")) ? risksApart(strings(raw["preview"])) : { risks: [], would: [] };
+  const also = typeof raw["batch"] === "string" && raw["batch"] !== "" ? alsoAsked(list(raw["asks"]).map((one) => ({ permission: text(one["permission"]) })), strings(raw["preview"])) : undefined;
   return {
     id: text(raw["id"]),
     agent,
@@ -665,6 +700,7 @@ function requestRow(
     said: saidAsks,
     ...(would.length === 0 ? {} : { would }),
     ...(risks.length === 0 ? {} : { risks }),
+    ...(also === undefined ? {} : { alsoAsked: also }),
     why: wholeScreen ? WHOLE_SCREEN_WHY : whyOf(riskiest),
     ...(raw["elsewhere"] === true ? { elsewhere: true } : {}),
     ...(typeof raw["broker"] === "string" && raw["broker"] !== "" ? { broker: raw["broker"] } : {}),

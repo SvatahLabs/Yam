@@ -138,6 +138,9 @@ export const TAKE_BACK_WHICH = "The cursor is not on a permission. Move to one u
 const paletteRows = (ui: UiState, access?: AccessState): PaletteRow[] =>
   rowsFor(ACTIONS, { query: ui.paletteQuery, state: ui.state, recents: ui.recents, ...(access === undefined ? {} : { access }) });
 
+/** What a key or a click behind the open request box is told (W5-421). */
+const OVERLAY_HOLDS = "The request box is open: answer it with o, t or n, or press esc to put it away first.";
+
 /** One row of the request overlay, and which of the request's asks it draws part of. */
 interface OverlayRow {
   readonly text: string;
@@ -196,6 +199,8 @@ function requestRows(request: AccessRequestRow, width: number, why: string | und
   // That it has them, in words, under the asks (W2U-35).
   if (request.hidden !== undefined) rows.push(...wrap(request.hidden, width).map((text): OverlayRow => ({ text, kind: "warn" })));
   rows.push(...wrap(request.why, width).map((text): OverlayRow => ({ text, kind: "said" })));
+  // What it asks beyond what it would do, and why (W5-428; D7): a click asks to type there too.
+  if (request.alsoAsked !== undefined) rows.push(...wrap(request.alsoAsked, width).map((text): OverlayRow => ({ text, kind: "said" })));
   if (request.reason !== undefined) rows.push(...wrap(`in its own words: "${request.reason}"`, width).map((text): OverlayRow => ({ text, kind: "said" })));
   // What a sensitive application it would touch allows: Yam's warning, said once here and never as a line of what it would do (W3B-54).
   for (const risk of request.risks ?? []) rows.push(...wrap(risk, width).map((text): OverlayRow => ({ text, kind: "warn" })));
@@ -318,6 +323,9 @@ export function App(props: AppProps): React.JSX.Element {
    * no answer — and the first of its rows on screen, when it has more than fit.
    */
   const [overlay, setOverlay] = useState<{ id: string; broker?: string; shownAt: number; top: number } | undefined>(undefined);
+  /* Whether the request box is open, for the mouse, which is read off stdin once (W5-421). */
+  const overlayOpen = useRef(false);
+  overlayOpen.current = overlay !== undefined;
   /*
    * A request that arrived while a line was being typed or the palette was
    * open (W3A-18): its overlay took the keyboard from them while they stayed
@@ -627,6 +635,12 @@ export function App(props: AppProps): React.JSX.Element {
           if (before === undefined) return before;
           const hit = hitTest(boxes.current, event, 1);
           if (hit === undefined) return before;
+          /*
+           * The request box holds the keyboard, and nothing behind it moves
+           * (W5-421): a click on a row behind it moved pane 2's highlight,
+           * and r and d then did nothing there and said nothing.
+           */
+          if (overlayOpen.current) return event.kind === "down" ? { ...before, message: OVERLAY_HOLDS, messageTone: "skip" } : before;
           if (event.kind === "down") {
             /*
              * The line drawn under the pointer (W5-480), not the line whose
@@ -1048,7 +1062,9 @@ export function App(props: AppProps): React.JSX.Element {
         setOverlay((open) => (open === undefined ? open : { ...open, top: Math.max(0, Math.min(last, open.top + by)) }));
         return;
       }
-      if (input === "o" || input === "t" || input === "n" || input === "A") {
+      /* Access's d, "deny the request", denies the request the box shows, as n does (W5-421). */
+      const pressed = input === "d" && ui.screen === "access" ? "n" : input;
+      if (pressed === "o" || pressed === "t" || pressed === "n" || pressed === "A") {
         // Decision keys are a person's (design §3.3): off a person channel the overlay says why, and answers nothing.
         if (access?.you.channel === "none") return;
         /*
@@ -1056,7 +1072,7 @@ export function App(props: AppProps): React.JSX.Element {
          * the record the request was made by: an agent that only gives a
          * paired agent's name is not offered it, and nothing is sent.
          */
-        if (input === "A" && !request.paired) {
+        if (pressed === "A" && !request.paired) {
           setUi({ ...ui, message: `Always is only for an agent you paired, and this one is not: ${request.allowOnce ? "o or t" : "t"} allows it for now.`, messageTone: "skip" });
           return;
         }
@@ -1065,7 +1081,7 @@ export function App(props: AppProps): React.JSX.Element {
          * the call's hash on the request: an agent asking ahead has no call
          * waiting, the broker refuses once for it, and the request stayed.
          */
-        if (input === "o" && !request.allowOnce) {
+        if (pressed === "o" && !request.allowOnce) {
           setUi({ ...ui, message: "Once is only for a request made by a call that is waiting, and this one was asked ahead: t allows it until it disconnects.", messageTone: "skip" });
           return;
         }
@@ -1074,13 +1090,13 @@ export function App(props: AppProps): React.JSX.Element {
           setUi({ ...ui, message: "That key came as the request arrived; press it again to answer.", messageTone: "skip" });
           return;
         }
-        if (input !== "n" && access?.you.decides === false) return;
+        if (pressed !== "n" && access?.you.decides === false) return;
         /*
          * What a person approves is what they read (design §7.1; W2-14): an
          * allow key answers a request only once every row of it has been on
          * screen. No is never held back.
          */
-        if (input !== "n" && !readToEnd.current.has(requestKey(request))) {
+        if (pressed !== "n" && !readToEnd.current.has(requestKey(request))) {
           const below = overlayDrawn.current?.key === requestKey(request) ? belowWords(overlayDrawn.current.below) : undefined;
           const more = below === undefined ? "there is more below" : `${below} below`;
           setUi({ ...ui, message: `Read the whole request before allowing it: ${more}, j reads on.`, messageTone: "skip" });
@@ -1089,8 +1105,11 @@ export function App(props: AppProps): React.JSX.Element {
         setOverlay(undefined);
         // A request on another copy of Yam is answered there, by that copy and its id (W2U-10).
         const where = request.broker === undefined ? {} : { broker: request.broker };
-        if (input === "n") void accessKey("access.deny", { request: request.id, ...where, for: "once" });
-        else void accessKey("access.approve", { request: request.id, ...where, until: input === "o" ? "once" : input === "A" ? "always" : "disconnect" });
+        if (pressed === "n") void accessKey("access.deny", { request: request.id, ...where, for: "once" });
+        else void accessKey("access.approve", { request: request.id, ...where, until: pressed === "o" ? "once" : pressed === "A" ? "always" : "disconnect" });
+      } else if (pressed.length === 1 && !key.ctrl && !key.meta) {
+        // Any other key says why it does nothing, and what does (W5-421): r and d said nothing.
+        setUi({ ...ui, message: OVERLAY_HOLDS, messageTone: "skip" });
       }
       // The overlay holds the keyboard while it is open; nothing behind it moves.
       return;
