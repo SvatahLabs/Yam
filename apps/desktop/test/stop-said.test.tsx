@@ -1,0 +1,60 @@
+// @vitest-environment jsdom
+/**
+ * The app's Access and its small window say who stopped the agents, how, and
+ * how to let them act again (design §8; W5-205, W5-200).
+ *
+ * Access said "Every agent is stopped by You (Yam)." whichever of the chord,
+ * the tray, the small window or Access's Stop made the stop, and the small
+ * window said only "Agents stopped" on its chip. Both now say it in the
+ * words the watch and the cockpit use, with the system's names for the stop
+ * keys as Access shows them beside its chord.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import { actionsForScreen, fakeService, screenById, STOPPED_BY, stopKeysBy, type AccessState, type FakeResponses } from "@svatah/yam-screens";
+import { AccessScreen } from "../src/renderer/shell/Access.js";
+import { platformHere } from "../src/renderer/shell/keys.js";
+import { access, mountSmall, settle } from "./shell-harness.js";
+
+afterEach(cleanup);
+
+const load = async (answers: FakeResponses["access"]): Promise<AccessState> => (await screenById("access").load(fakeService({ access: answers }), {})) as AccessState;
+const shared = { params: {}, actions: actionsForScreen("access"), onAction: () => undefined, onParams: () => undefined } as const;
+const flat = (text: string | null | undefined): string => (text ?? "").replace(/\s+/g, " ").trim();
+const tray = platformHere() === "darwin" ? "menu bar" : "tray";
+const WHAT = "What they were doing was cancelled, permissions for a while were taken back, and lasting ones are paused.";
+
+describe("the app's Access says who stopped the agents, and how (W5-205)", () => {
+  it.each([
+    ["the stop keys", stopKeysBy("Ctrl+Alt+Shift+Esc"), "You stopped every agent with the stop keys (Ctrl+Alt+Shift+Esc)."],
+    ["the tray", STOPPED_BY.tray, `You stopped every agent from Yam's icon in the ${tray}.`],
+    ["the small window", STOPPED_BY.smallWindow, "You stopped every agent in Yam's small window."],
+    ["Access", STOPPED_BY.app, "You stopped every agent in Yam."],
+    ["yam stop", STOPPED_BY.command, "Every agent was stopped by the command yam stop."],
+  ])("%s", async (_how, by, lead) => {
+    const state = await load(access({ stopped: true, stop: { global: true, agents: [], by, chord: { keys: "Ctrl+Alt+Shift+Esc", registered: true } } }));
+    const banner = flat(render(<AccessScreen state={state} {...shared} />).container.querySelector("#access-stopped")?.textContent);
+    expect(banner).toBe(`${lead} ${WHAT} To let them act again, choose Resume.`);
+    expect(banner).not.toContain("You (");
+  });
+});
+
+describe("the small window says it too, under its chip (W5-205)", () => {
+  it("says who stopped the agents and how to resume, while no request waits", async () => {
+    const view = await mountSmall(access({ stopped: true, stop: { global: true, agents: [], by: STOPPED_BY.tray } }));
+    await settle();
+    expect(flat(view.container.querySelector("#small-window-stopped")?.textContent)).toBe(`You stopped every agent from Yam's icon in the ${tray}. To let them act again, choose Resume.`);
+  });
+});
+
+describe("the small window's Stop says it is the small window's (W5-200)", () => {
+  it("asks the service to stop every agent from the small window", async () => {
+    const view = await mountSmall(access());
+    const stop = view.container.querySelector<HTMLButtonElement>("#access-chip-stop");
+    expect(stop, view.container.innerHTML).not.toBeNull();
+    fireEvent.click(stop!);
+    await settle(100);
+    const stops = view.fake.calls.filter((one) => one.method === "postAccessStop");
+    expect(stops.map((one) => one.args[0])).toEqual([{ from: "small-window" }]);
+  });
+});

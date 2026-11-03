@@ -1539,11 +1539,21 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
        * agent again once the app's notice came as the app and so arrived
        * later (W2-09). The notice is then done with, as the state stands.
        */
+      let by = connection.principal.label;
       if (typeof input["written"] === "string") {
         const now = readStop(stateDir);
         if (!(agent === undefined ? now.global : isStopped(now, agent, configuration))) return [200, { ok: true, stop: stopOnDisk(), lifted: true }];
+        /*
+         * What made the stop, as the trigger that wrote it named it (W5-200):
+         * the app's tray, its small window, the stop keys, `yam stop`. This
+         * notice comes as whoever the trigger is to the broker — the app, a
+         * terminal — and its label written over the trigger's made the chord,
+         * the tray and the small window all "You (Yam)", and `yam stop`
+         * "You (terminal)".
+         */
+        if (now.by !== undefined && now.by !== "") by = now.by;
       }
-      writeStop(stateDir, { ...(agent === undefined ? {} : { agent }), ...(configuration === undefined ? {} : { configuration }), by: connection.principal.label });
+      writeStop(stateDir, { ...(agent === undefined ? {} : { agent }), ...(configuration === undefined ? {} : { configuration }), by });
       // Done once: the trigger wrote the file before it told this broker, which may have found it already (W1B-13).
       return [200, { ok: true, stop: stopOnDisk() }];
     },

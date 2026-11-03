@@ -9,9 +9,9 @@
 │                                │┃                                                                                                                      ┃│ terminal of your own.                      │
 │                                │┃                                                                                                                      ┃│ also shows in nowhere else                 │
 │                                │┃                                                                                                                      ┃│ This view may not read the operating       │
-│                                │┃                                                                                                                      ┃│ system's permissions. Run yam access       │
-│                                │┃                                                                                                                      ┃│ os in a terminal of your own to see        │
-│                                │┃                                                                                                                      ┃│ them.                                      │
+│                                │┃                                                                                                                      ┃│ system's permissions. Run yam access os    │
+│                                │┃                                                                                                                      ┃│ in a terminal of your own to see them.     │
+│                                │┃                                                                                                                      ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │

@@ -40,6 +40,7 @@ import {
   whileStopped,
   pausedUntil,
   pausedSentence,
+  stoppedSentence,
   type AccessRequestRow,
   type AccessState,
   type AccessSwitch,
@@ -53,7 +54,7 @@ import {
 import { Breakable, EmptyInspector, Toolbar, rowId } from "./parts.js";
 import type { ScreenProps } from "./Secondary.js";
 import { longWaitHere, useLongWait } from "./long-wait.js";
-import { namedKey } from "./keys.js";
+import { namedKey, platformHere } from "./keys.js";
 
 /** How long a new request ignores clicks (design §16.2, T5). */
 export const CLICK_GUARD_MS = 750;
@@ -1308,8 +1309,8 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
         )}
         {state.stop.global ? (
           <div className="sv-access-warn" id="access-stopped" role="status">
-            Every agent is stopped{state.stop.by === undefined ? "" : ` by ${shortName(state.stop.by)}`}. What they were doing was cancelled, permissions for a while were taken
-            back, and lasting ones are paused until you let agents act again.
+            {/* Who stopped them and how, in the words every view uses (W5-205): it was "by You (Yam)" for the chord, the tray and the small window alike. */}
+            {stoppedSentence(state.stop, { resume: "choose Resume", platform: platformHere(), ...(state.stop.chord === undefined ? {} : { keys: state.stop.chord.keys }) })}
           </div>
         ) : null}
         {/* What a screen helper may have left down, because nothing could let go of it (design §8; CA-K05). */}

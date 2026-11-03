@@ -1312,21 +1312,8 @@ function importing(state: ImportState): PaneModel {
  * person's says so where the decisions would be.
  */
 
-/**
- * A sentence as lines no wider than `width` columns, broken between words: a
- * pane cuts a line at its edge, and a sentence cut there is half a sentence.
- */
-const wrapped = (sentence: string, width: number): string[] => {
-  const lines: string[] = [];
-  let line = "";
-  for (const word of sentence.split(/\s+/)) {
-    if (line !== "" && columnsOf(line) + 1 + columnsOf(word) > width) {
-      lines.push(line);
-      line = word;
-    } else line = line === "" ? word : `${line} ${word}`;
-  }
-  return line === "" ? lines : [...lines, line];
-};
+/** "press R" with a space no row breaks at: a pane's edge left "press" on one row and "R." alone under it (W5-202). */
+const PRESS_R = "press\u00a0R";
 
 /** A screen whose load failed: the catalogue's line, wrapped, where the screen's rows would be. */
 function didNotLoad(state: ScreenStateBase): PaneModel {
@@ -1367,7 +1354,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
       tree: unknown("Access"),
       main: {
         title: `Access · ${state.subtitle}`,
-        lines: wrapped(state.error, 36).map((one, at) => ({ key: `unreached-${at}`, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "fail" as const } : {}) })] })),
+        lines: [{ key: "unreached", cells: [text(state.error, { grow: true, tone: "fail" as const })], wrap: true as const }],
         empty: "—",
       },
       inspector: unknown("You"),
@@ -1419,11 +1406,11 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
          * pause was said under the header's "Agents stopped".
          */
         ...(state.stop.global
-          ? wrapped(stoppedSentence(state.stop, "press R", true), 36).map((one, at) => ({ key: `stopped-${at}`, inert: true as const, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "abort" as const } : {}) })] }))
+          ? [{ key: "stopped", inert: true as const, cells: [text(stoppedSentence(state.stop, { resume: PRESS_R, brief: true, platform: process.platform }), { grow: true, tone: "abort" as const })], wrap: true as const }]
           : []),
         // What a screen helper may have left down, because nothing could let go of it (design §8; CA-K05): first, in the fail tone, a notice the cursor passes over (W3B-106).
         ...(state.stillHeld ?? []).flatMap((held) =>
-          wrapped(held.words, 36).map((one, at) => ({ key: `held-${held.session}-${at}`, inert: true as const, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "fail" as const } : {}) })] })),
+          [{ key: `held-${held.session}`, inert: true as const, cells: [text(held.words, { grow: true, tone: "fail" as const })], wrap: true as const }],
         ),
         /*
          * A person's hand wins (CC-16; CA-D04): agents wait while someone uses
@@ -1432,16 +1419,16 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
          */
         ...(pausedUntil(state) === undefined
           ? []
-          : wrapped(pausedSentence(state) ?? "", 36).map((one, at) => ({ key: `person-paused-${at}`, inert: true as const, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "abort" as const } : {}) })] }))),
+          : [{ key: "person-paused", inert: true as const, cells: [text(pausedSentence(state) ?? "", { grow: true, tone: "abort" as const })], wrap: true as const }]),
         ...(state.presence ?? [])
           .filter((one) => !one.detectable)
           .flatMap((one) =>
-            wrapped(one.words, 36).map((line, at) => ({ key: `person-${one.session}-${at}`, inert: true as const, cells: [text(line, { grow: true, ...(at === 0 ? { tone: "abort" as const } : {}) })] })),
+            [{ key: `person-${one.session}`, inert: true as const, cells: [text(one.words, { grow: true, tone: "abort" as const })], wrap: true as const }],
           ),
         // A copy of Yam this view could not read, said where its requests would be (W2U-09), never passed over.
         ...(state.unreached === undefined
           ? []
-          : wrapped(state.unreached.sentence, 36).map((one, at) => ({ key: `unreached-${at}`, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "abort" as const } : {}) })] }))),
+          : [{ key: "unreached", cells: [text(state.unreached.sentence, { grow: true, tone: "abort" as const })], wrap: true as const }]),
         /*
          * A row for each copy's request, though two give one id (W3A-84): keyed
          * by its copy and its id, chosen by both, and one on another copy of
@@ -1497,7 +1484,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
           ? []
           : [
               heading(`what Yam may control · ${state.switches.some((one) => one.state === "off") ? `${String(state.switches.filter((one) => one.state === "off").length)} off` : "nothing off"}`),
-              ...(state.controlsNote === undefined ? [] : wrapped(state.controlsNote, 36).map((one, at) => ({ key: `controls-unread-${at}`, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "fail" as const } : {}) })] }))),
+              ...(state.controlsNote === undefined ? [] : [{ key: "controls-unread", cells: [text(state.controlsNote, { grow: true, tone: "fail" as const })], wrap: true as const }]),
               ...state.switches.map((one) => ({
                 key: `switch:${one.capability}`,
                 cells: [
@@ -1575,7 +1562,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
               // And Check again once it is done, as the app offers it beside them.
               ...(state.os.some((row) => toDo(row) !== undefined) ? [{ key: "os-recheck", cells: [], offer: "access.os-recheck" }] : []),
               // None to show: why, and what to do — the model's sentence, the app's zero state too (W2-27).
-              ...(state.os.length > 0 || state.osNote === undefined ? [] : wrapped(state.osNote, 36).map((one, at) => ({ key: `os-none-${at}`, cells: [dim(one, { grow: true })] }))),
+              ...(state.os.length > 0 || state.osNote === undefined ? [] : [{ key: "os-none", cells: [dim(state.osNote, { grow: true })], wrap: true as const }]),
             ]
           : [
               /*

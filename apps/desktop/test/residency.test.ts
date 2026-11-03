@@ -16,9 +16,11 @@ import {
   notificationFor,
   onLastWindowClosed,
   reportChord,
+  stopChordShown,
   stopEveryAgent,
   trayMenu,
 } from "../src/main/residency.js";
+import { stopKeysShown } from "@svatah/yam-screens";
 
 const NOW = Date.parse("2026-10-10T16:00:00Z");
 const grant = (permission: string, extra: Record<string, unknown> = {}) => ({ permission, effect: "allow", attendance: "attended", lifetime: { kind: "disconnect" }, ...extra });
@@ -115,11 +117,19 @@ describe("the calls go to the service as the app (design §3.3)", () => {
       seen.push({ url, ...(init === undefined ? {} : { init }) });
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     };
-    expect((await stopEveryAgent(door, fake)).ok).toBe(true);
+    expect((await stopEveryAgent(door, "keys", fake)).ok).toBe(true);
     await reportChord(door, false, fake);
     expect(seen.map((one) => [one.init?.method, one.url])).toEqual([["POST", "http://127.0.0.1:9/access/stop"], ["POST", "http://127.0.0.1:9/access/chord"]]);
     for (const one of seen) expect((one.init?.headers as Record<string, string>)["x-yam-app"]).toBe("s3cret");
     expect(JSON.parse(String(seen[1]!.init?.body))).toMatchObject({ registered: false });
+    // Which of the app's ways stopped them, for the stop to record (W5-200): the chord's keys, then the tray.
+    expect(JSON.parse(String(seen[0]!.init?.body))).toEqual({ from: "keys" });
+    await stopEveryAgent(door, "tray", fake);
+    expect(JSON.parse(String(seen[2]!.init?.body))).toEqual({ from: "tray" });
+  });
+
+  it("names the stop keys as every view names them (W5-152, W5-205)", () => {
+    for (const platform of ["darwin", "linux", "win32"] as const) expect(stopChordShown(platform)).toBe(stopKeysShown(platform));
   });
 
   it("follows the service's event stream", async () => {

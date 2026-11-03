@@ -16,6 +16,7 @@
  * `yam serve` — and the broker refuses it to anything else.
  */
 import { ACCESS_OPERATIONS } from "@svatah/yam-contract";
+import { STOPPED_BY, stopKeysBy, stopKeysShown } from "@svatah/yam-screens";
 import { accessBroker, inertRefusal, openAccessEvents, raisesAccess, type BrokerAddress } from "@svatah/yam-surface-control";
 import { followedBrokers, followedUnreadable } from "./commands/access.js";
 import { triggerStop } from "./commands/stop.js";
@@ -24,6 +25,19 @@ import { openSetting } from "./open-setting.js";
 
 const AS_APP = { kind: "person", channel: "app", transport: "service" } as const;
 const AS_SERVICE = { kind: "unattributed", transport: "service" } as const;
+
+/**
+ * What made a stop the person made in the app (W5-200), by what the app's
+ * main process or its small window says it is: the stop keys, in this
+ * system's names for them; the tray; the small window. Anything else —
+ * Access's Stop, the chip in the main window, its palette — is Yam's window.
+ */
+export function appStopBy(from: unknown, platform: string = process.platform): string {
+  if (from === "keys") return stopKeysBy(stopKeysShown(platform));
+  if (from === "tray") return STOPPED_BY.tray;
+  if (from === "small-window") return STOPPED_BY.smallWindow;
+  return STOPPED_BY.app;
+}
 
 /**
  * The requests waiting on brokers other than the service's own, and the
@@ -126,9 +140,16 @@ export function accessRoutes(
          * an unattributed command line, wrote that over the stop and logged
          * the person's chord, tray or Stop as made by it.
          */
+        /*
+         * Which of the app's ways the person stopped agents with (W5-200): its
+         * chord, its tray, its small window — or Access, which says none. All
+         * were "You (Yam)", so no view could say which. A caller that is not
+         * the person is the service, whatever it says.
+         */
+        const by = caller.person ? appStopBy(args["from"]) : STOPPED_BY.service;
         const done = await triggerStop(
           agent,
-          caller.person ? "You (Yam)" : "the service",
+          by,
           process.env["YAM_STOP_REGISTRY"],
           caller.person ? AS_APP : AS_SERVICE,
         );

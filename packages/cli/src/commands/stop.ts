@@ -12,7 +12,7 @@
  * `stop-fast.test.ts` lists what a `yam stop` loads.
  */
 import type { CommandIo, ExitCode } from "@svatah/yam-bindings-cli";
-import { heldWords } from "@svatah/yam-screens";
+import { heldWords, STOPPED_BY } from "@svatah/yam-screens";
 import { accessBroker, brokerStateDir, discoverBroker, registeredBrokers, registryDir, signalHelpers, writeStop, type BrokerAddress } from "@svatah/yam-surface-control";
 import { endHelpersStillHolding, macEndHelpersStillHolding } from "@svatah/yam-adapter-display";
 
@@ -195,7 +195,7 @@ export async function triggerStop(
 }
 
 export async function stop(agent: string | undefined, json: boolean, io: CommandIo): Promise<ExitCode> {
-  const done = await triggerStop(agent, "yam stop");
+  const done = await triggerStop(agent, STOPPED_BY.command);
   // A stop that did not reach everything is not reported done (W1B-23).
   const whole = done.failed.length === 0;
   if (json) {

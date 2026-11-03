@@ -121,6 +121,15 @@ function displaySurface(): AgentSurface {
       // And every monitor the driver knows, so the mark's corner is on none of them (W5-67).
       return { frame: "f_1", display, applications, events, monitors: [{ x: 0, y: 0, width: 640, height: 800 }, { x: 640, y: 0, width: 640, height: 800 }] };
     },
+    // A window on the right is the right one's: the terminal, or whatever the test put there (W5-204).
+    resolveWindow: async (request: { window?: string }) => {
+      note("resolveWindow");
+      return { display, window: request.window ?? "0x2", application: right };
+    },
+    manageWindow: async (request: { action: string; window?: string }) => {
+      note("manageWindow");
+      return { result: { action: request.action, window: request.window ?? "0x2", application: right.name, state: "normal", verified: true } };
+    },
     input: async (request: { events: unknown }, options: { guard?: DisplayGuardSet; signal?: AbortSignal; person?: boolean }) => {
       note("input", { events: request.events, ...(options.guard === undefined ? {} : { guard: options.guard }), ...(options.person === true ? { person: true } : {}) });
       // Slow enough that a second call arrives while the first runs (one agent, one queue); a cancelled one ends at once.
@@ -1481,6 +1490,41 @@ describe("what an agent reads of its own request", () => {
       expect(JSON.stringify(answer.error)).toContain("where a person answers Yam's requests");
       expect(JSON.stringify(answer.error)).toContain("do-not-retry");
       expect(JSON.stringify(answer)).not.toMatch(/xterm|terminal|runs commands/i);
+    } finally {
+      right = TERMINAL;
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
+   * And its window: closing, moving or focusing the terminal a person's view
+   * runs in reached the request the person was asked, though the guard refuses
+   * it whatever they answer (W5-204; c22's W5-86 covered `input` only).
+   */
+  it("refuses a change to the window a person's view runs in before asking, as it refuses input there (W5-204)", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const address = PRINCIPALS["an agent"]();
+      const agent = { ...address, hello: { ...address.hello, client: { name: "an agent that may see terminals" } } };
+      await grant({ permission: "screen.view", scope: ["xterm"], agent: "*" });
+      right = { pid: 30, start: "t30", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["30@t30", "10@t10", "1@t1"] };
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      for (const action of ["close", "focus", "minimize"]) {
+        reset();
+        const pendingBefore = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests.length;
+        const answer = (await callBroker(agent, "window", { session: opened.sessionId, action, window: "0x2" })) as Answer;
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        expect(reached("manageWindow")).toEqual([]);
+        expect(answer.error?.details?.accessRequest, JSON.stringify(answer)).toBeUndefined();
+        expect(((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests.length).toBe(pendingBefore);
+        expect(JSON.stringify(answer.error)).toContain("where a person answers Yam's requests");
+        expect(JSON.stringify(answer.error)).toContain("do-not-retry");
+        expect(JSON.stringify(answer)).not.toMatch(/xterm|terminal|runs commands/i);
+      }
     } finally {
       right = TERMINAL;
       done();

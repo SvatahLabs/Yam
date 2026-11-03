@@ -1652,7 +1652,15 @@ async function admitDisplay(
     }
     const yam = ctx.yam ?? new YamIdentity(ctx.stateDir);
     if (plan.application.executable !== undefined && looksLikeYamApp(plan.application.executable)) yam.learn(plan.application.executable);
-    const [app] = judgeApplications({ display, applications: [plan.application], events: [] }, yam, (await ctx.launchedForSessions?.()) ?? [], ctx.platform);
+    /*
+     * The window of the terminal a person's cockpit or watch runs in is one
+     * the guard refuses whatever they answer, as their keys and clicks there
+     * are (W5-86), so it is refused here, before they are asked (W5-204):
+     * closing, moving or focusing it made a request no answer could carry out.
+     */
+    const hosts = new Set((await ctx.viewHosts?.()) ?? []);
+    const [judged] = judgeApplications({ display, applications: [plan.application], events: [] }, yam, (await ctx.launchedForSessions?.()) ?? [], ctx.platform);
+    const app = judged!.excluded === undefined && hosts.has(plan.application.pid) ? { ...judged!, excluded: "view" as const } : judged;
     const check = applicationCheck("window.manage", app!, display);
     /*
      * A window of an application the agent may not see is one its screenshot
@@ -1661,7 +1669,6 @@ async function admitDisplay(
      * agent's own request — any window id, the window under any point (wave
      * 4's verification, W4-24). The person reads what it is.
      */
-    const hosts = new Set((await ctx.viewHosts?.()) ?? []);
     const seen = app!.excluded === undefined && !hosts.has(plan.application.pid) && (await decideCheck(ctx, connection, applicationCheck("screen.view", app!, display), true)).effect === "allow";
     const answered = await decideAsking(ctx, connection, check, operation, args, seen ? check : { ...check, target: NOT_SHARED_WINDOW });
     if ("refused" in answered) return { refused: answered.refused };

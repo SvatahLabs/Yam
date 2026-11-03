@@ -130,9 +130,10 @@ describe("yam access watch says a stop, once (W5-83)", () => {
       await view.seen("Agents may act again");
       await new Promise((done) => setTimeout(done, 1_500));
       const said = view.output();
-      const stopped =
-        "Every agent is stopped by the stop keys (Ctrl+Alt+Shift+Escape). What they were doing was cancelled, permissions for a while were taken back, and lasting ones are paused until you let agents act again: press R.";
-      const resumed = "Agents may act again: the stop was lifted by you, in a terminal.";
+      // Who did it, and how, in this system's names for the keys; what it did; what to do (W5-205).
+      const keys = process.platform === "darwin" ? "Control-Option-Shift-Escape" : "Ctrl+Alt+Shift+Esc";
+      const stopped = `You stopped every agent with the stop keys (${keys}). What they were doing was cancelled, permissions for a while were taken back, and lasting ones are paused. To let them act again, press R.`;
+      const resumed = "Agents may act again: you lifted the stop from a terminal.";
       expect(count(said, stopped), said).toBe(1);
       expect(count(said, resumed), said).toBe(1);
       expect(said.indexOf(stopped)).toBeLessThan(said.indexOf(resumed));

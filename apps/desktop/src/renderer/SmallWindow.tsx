@@ -9,11 +9,12 @@
  * preload — so it adds nothing to the bridge, and its requests carry the
  * launch's secret as the main window's do.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
-import { actionById, pausedSentence, pausedUntil, screenById, stillHeldSentence, type AccessState } from "@svatah/yam-screens";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { actionById, pausedSentence, pausedUntil, screenById, stillHeldSentence, stoppedSentence, type AccessState } from "@svatah/yam-screens";
 import type { ServiceClient } from "./client.js";
 import { AccessChip, RequestPanel, isRequestKey } from "./shell/Access.js";
 import { refusal, useAccess } from "./shell/access-state.js";
+import { platformHere } from "./shell/keys.js";
 
 export function SmallWindow(props: { readonly client: ServiceClient }): React.JSX.Element {
   /*
@@ -42,6 +43,16 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  /*
+   * A stop made here says it was made here (W5-200): the chord, the tray and
+   * this window's Stop all recorded "You (Yam)", so no view could say which.
+   * Every view then says "You stopped every agent in Yam's small window."
+   */
+  const here = useMemo(() => {
+    const client = Object.create(props.client) as ServiceClient;
+    client.postAccessStop = async (body?: unknown) => await props.client.postAccessStop({ ...(typeof body === "object" && body !== null ? body : {}), from: "small-window" });
+    return client;
+  }, [props.client]);
   const onAction = (id: string, args: Readonly<Record<string, unknown>> = {}): void => {
     const action = actionById(id);
     if (action === undefined) return;
@@ -51,7 +62,7 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
       setMessage(refused);
       return;
     }
-    void action.run(props.client, { ...args }).then((outcome) => {
+    void action.run(here, { ...args }).then((outcome) => {
       setMessage(outcome.message);
       void reload();
     });
@@ -90,6 +101,15 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
       {held === undefined || waiting ? null : (
         <p className="sv-small-note sv-small-warn" id="small-window-held" role="note">
           {held}
+        </p>
+      )}
+      {/*
+        Every agent stopped, said under the chip as Access says it, briefly (W5-205): the chip said only "Agents
+        stopped", and nothing here said who stopped them or how to let them act again.
+      */}
+      {state?.stop.global !== true || waiting ? null : (
+        <p className="sv-small-note sv-small-warn" id="small-window-stopped" role="status">
+          {stoppedSentence(state.stop, { resume: "choose Resume", brief: true, platform: platformHere(), ...(state.stop.chord === undefined ? {} : { keys: state.stop.chord.keys }) })}
         </p>
       )}
       {paused === undefined || waiting ? null : (

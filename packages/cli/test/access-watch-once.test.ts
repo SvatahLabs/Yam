@@ -144,14 +144,17 @@ describe("yam access watch says each thing once (W5-85)", () => {
       await view.seen("Nothing is waiting for you.");
       await new Promise((done) => setTimeout(done, 2_000));
       const said = view.output();
-      // Printed once as it came, and once more when the stop changed what an answer does — saying so.
+      // Printed once as it came, and once more under the stop's sentence, which changed what an answer does.
       expect(count(said, "wants to:"), said).toBe(2);
-      expect(count(said, "Changed since it was shown: agents were stopped."), said).toBe(1);
-      expect(said.indexOf("Changed since it was shown")).toBeLessThan(said.lastIndexOf("wants to:"));
+      // The stop said once (W5-205): not again as "Changed since it was shown: agents were stopped." under its sentence.
+      const stop = "Every agent was stopped by the command yam stop.";
+      expect(count(said, stop), said).toBe(1);
+      expect(count(said, "Changed since it was shown"), said).toBe(0);
+      expect(said.indexOf(stop)).toBeLessThan(said.lastIndexOf("wants to:"));
       expect(count(said, "Nothing is waiting for you."), said).toBe(1);
       expect(said.indexOf("Nothing is waiting for you.")).toBeGreaterThan(said.lastIndexOf("wants to:"));
       // During a stop a pause is not said: "Agents may use the screen again" beside "Every agent is stopped" said two things.
-      const stoppedAt = said.indexOf("Every agent is stopped");
+      const stoppedAt = said.indexOf(stop);
       expect(count(said.slice(stoppedAt), "Paused: someone is using this computer"), said).toBe(0);
       expect(count(said.slice(stoppedAt), "Agents may use the screen again"), said).toBe(0);
       expect(count(said, "Agents may use the screen again"), said).toBe(2);

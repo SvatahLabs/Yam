@@ -31,7 +31,9 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `addressLabel` | function | `export function addressLabel(address: string): string` | An address as a label: the host and the path. |
 | `AGENT_SERVER` | variable | `AGENT_SERVER = { command: "npx", args: ["-y", "@svatah/yam-mcp"] } as const` | The server command an agent is told to use (SF-07, PK-05). |
 | `agentName` | function | `export function agentName(label: string, others: readonly string[] = []): { readonly name: string; readonly folder?: string }` | An agent's label as a person reads it (EX-04). |
+| `agentResumedSentence` | function | `export function agentResumedSentence(name: string, by?: string, platform?: string): string` | One agent's stop lifted (W5-201): said once, by its name, as its stop was. |
 | `AgentsState` | interface | `export interface AgentsState extends ScreenStateBase` |  |
+| `agentStoppedSentence` | function | `export function agentStoppedSentence(name: string, stop: { readonly by?: string }, options: StopWordsOptions = {}): string` | One agent stopped, by its name (design §8; W5-201): said as a stop of every agent is, of it. |
 | `agentTestView` | function | `export function agentTestView(value: unknown): AgentTestView \| undefined` | `surface.test-agent`'s value → what the panel says was verified. |
 | `AgentTestView` | interface | `export interface AgentTestView` | What a connection test came to, for the agent panel (T16, SF-07). |
 | `ago` | function | `export function ago(at: string \| undefined, now: number): string \| undefined` | `"run 22 min ago"`, from an ISO timestamp and the moment now. |
@@ -154,7 +156,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `refAt` | function | `export function refAt(` | The control under a point of the picture: the smallest box that contains it. |
 | `refusalText` | function | `export function refusalText(cause: unknown): string` | What a refused call said, in the words of whoever refused it (W2U-57): the message in the body the service or the broker sent — the app's client keeps the body as text — and the error's own words when there is none. |
 | `relative` | function | `export function relative(at: string \| undefined, now: number): string \| undefined` | A time, relative to now: "in 6 minutes", "4 minutes ago", "just now". |
-| `resumedSentence` | function | `export function resumedSentence(by?: string): string` | A stop of every agent lifted, by a person (W5-83): said once, as the stop was. |
+| `resumedSentence` | function | `export function resumedSentence(by?: string, platform?: string): string` | A stop lifted, by a person (W5-83, W5-205): said once, as the stop was, with where they lifted it. |
 | `risksApart` | function | `export function risksApart(lines: readonly string[]): { readonly risks: readonly string[]; readonly would: readonly string[] }` | A batch's lines, its risks apart (W3B-54): the broker says each sensitive application's risk first, among the lines of what the batch would do, and every view drew it as the first "It would" line — the agent's content, in its type — and then said the risk again in other words. |
 | `RunInspector` | interface | `export interface RunInspector` |  |
 | `runScreen` | variable | `runScreen: Screen<RunState> ` |  |
@@ -208,8 +210,11 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `StepInspector` | interface | `export interface StepInspector` | What the inspector shows about the selected step. |
 | `StepResultResponse` | interface | `export interface StepResultResponse` |  |
 | `stillHeldSentence` | function | `export function stillHeldSentence(keys: readonly string[], buttons: readonly string[]): string` | The whole sentence Access, the cockpit and `yam access watch` say of what may still be held down (design §8). |
-| `stoppedSentence` | function | `export function stoppedSentence(stop: { readonly by?: string }, resume?: string, brief = false): string` | Every agent stopped, as the person's views say it (design §8; W5-83): the cockpit's Access and `yam access watch`, in the app's banner's words — that every agent is stopped, what stopped them, what the stop did, and how to let them act again (`resume`, each view's own: "press R"). |
-| `stopperName` | function | `export function stopperName(by: string): string` | Who or what made a stop, as a sentence names it (W5-83): the stop file's `by`, which every trigger writes. |
+| `stopKeysBy` | variable | `stopKeysBy = (names: string): string => `The stop keys (${names})`` | The stop keys' `by`, with their names as the program that saw them shows them: "The stop keys (Ctrl+Alt+Shift+Esc)". |
+| `stopKeysShown` | function | `export function stopKeysShown(platform: string \| undefined): string` | The stop keys as each system's views name them (W5-152, W5-205): what the app's Access says beside its chord, and what every view says of a stop the keys made — whatever spelling the program that wrote the stop used (the X11 screen helper writes "Ctrl+Alt+Shift+Escape"). |
+| `STOPPED_BY` | variable | `STOPPED_BY ` | What made a stop, as the stop file's `by` records it (W5-200): each way a person stops agents writes its own, so that every view can say which. |
+| `stoppedSentence` | function | `export function stoppedSentence(stop: { readonly by?: string }, options: StopWordsOptions = {}): string` | Every agent stopped, as the person's views say it (design §8; W5-83, W5-205): who stopped them and how, what the stop did, and how to let them act again (`resume`, each view's own: "press R", "choose Resume") — or, `brief`, who and how to resume alone. |
+| `StopWordsOptions` | interface | `export interface StopWordsOptions` | How a view says a stop. |
 | `StreamCallbacks` | interface | `export interface StreamCallbacks` | What a subscriber is told about the stream itself, as against the events on it (W2U-59). |
 | `SummaryResponse` | interface | `export interface SummaryResponse` |  |
 | `SurfaceActionField` | interface | `export interface SurfaceActionField` | One field of an action's form, as the catalogue describes it. |

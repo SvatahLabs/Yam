@@ -121,10 +121,11 @@ describe("the cockpit's Access says one thing after a stop (W5-84)", () => {
     expect(frame.split("\n")[0]).toContain("Agents stopped");
     expect(frame).not.toContain("Paused: someone is using");
     expect(frame).not.toContain("wait until 3 seconds");
-    expect(frame).toContain("Every agent is stopped by the stop");
-    expect(frame).toContain("(Ctrl+Alt+Shift+Escape)");
-    expect(frame).toContain("To let");
-    expect(frame).toContain("them act again, press R.");
+    // Who stopped them and how, in this system's names for the keys, and how to resume (W5-205).
+    expect(frame).toContain("You stopped every agent");
+    expect(frame).toContain(process.platform === "darwin" ? "Control-Option-Shift-Escape" : "Ctrl+Alt+Shift+Esc)");
+    if (process.platform !== "darwin") expect(frame).not.toContain("Escape)");
+    expect(frame).toMatch(/press[ \u00a0]R\./);
   });
 
   it("shows on the row that asked how the request ended: withdrawn by the stop, not waiting", async () => {
@@ -144,5 +145,28 @@ describe("the cockpit's Access says one thing after a stop (W5-84)", () => {
     const title = frame.findIndex((row) => row.includes("2 Waiting for you"));
     expect(title, frame.join("\n")).toBeGreaterThan(0);
     expect(frame[title + 1], frame.join("\n")).toContain("Paused: someone is using this");
+  });
+});
+
+/*
+ * W5-202: panel 2's notices were cut into 36-column lines whatever the pane's
+ * width, so at 120 wide the stop took three short lines and the pause four.
+ * Each is a sentence now, wrapped to the pane it is drawn in.
+ */
+describe("the cockpit's notices fill the pane they are in (W5-202)", () => {
+  const TRAY = { global: true, agents: [], by: "You (Yam's tray)", at: new Date(NOW).toISOString() };
+  // Panel 2 is 44 columns inside at 120 wide: a row of 36 broke "Yam's" from "icon", and "this" from "computer."
+  it("fills the pane's width with the stop at 120 wide, and says it whole at 80", async () => {
+    const wide = (await cockpit("access", { ...QUIET, stop: TRAY }, { columns: 120, rows: 40 })).frame();
+    expect(rowsWith(wide, "You stopped every agent from Yam's icon").length, wide).toBe(1);
+    const narrow = (await cockpit("access", { ...QUIET, stop: TRAY }, { columns: 80, rows: 24 })).frame();
+    for (const word of `You stopped every agent from Yam's icon in the ${process.platform === "darwin" ? "menu bar" : "tray"}. To let them act again,`.split(" ")) expect(narrow, narrow).toContain(word);
+    // "press" and its key are never parted by the pane's edge.
+    expect(narrow, narrow).toMatch(/press\u00a0R\./);
+  });
+
+  it("fills the pane's width with a person's pause at 120 wide", async () => {
+    const wide = (await cockpit("access", { ...QUIET, presence: PAUSED }, { columns: 120, rows: 40 })).frame();
+    expect(rowsWith(wide, "Paused: someone is using this computer.").length, wide).toBe(1);
   });
 });
