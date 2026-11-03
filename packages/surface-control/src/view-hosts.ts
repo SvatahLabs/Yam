@@ -274,19 +274,24 @@ export class ViewHosts {
    * chain stopped at the shell, and the terminal the person read the view in
    * stayed open to an agent's clicks and keys. Each such link's parent is
    * asked, it is a host, and the chain goes on from above it. Undefined where
-   * the table says no parent for a link it cannot read: the view's terminal
-   * is then not known.
+   * the chain does not reach init: the table says no parent for a link it
+   * cannot read, cannot say parents at all (Linux, where another account's
+   * process is hidden), or the chain is longer than it reads. The view's
+   * terminal is then not known, and every terminal is excluded.
    */
   private async over(chain: readonly ProcessFacts[], out: Set<number>): Promise<readonly ProcessFacts[] | undefined> {
     const table = this.options.table;
-    if (table.parentOf === undefined) return chain;
     let whole = chain;
     let gap = whole[whole.length - 1]!.parent;
+    // Windows does not reparent: a chain there ends at a parent that has gone, and is whole.
+    if (gap <= 1 || this.platform === "win32") return whole;
+    // A table that cannot say the parent of what it cannot read leaves the terminal above unknown.
+    if (table.parentOf === undefined) return undefined;
     for (let hops = 0; gap > 1 && whole.length < CHAIN && hops < CHAIN; hops += 1) {
       const above = await table.parentOf(gap).catch(() => undefined);
       if (above === undefined) return undefined;
       out.add(gap);
-      if (above <= 1) break;
+      if (above <= 1) return whole;
       const more = await ancestry(table, above, CHAIN - whole.length).catch(() => [] as ProcessFacts[]);
       for (const one of more) if (one.pid > 1) out.add(one.pid);
       if (more.length === 0) {
@@ -296,7 +301,8 @@ export class ViewHosts {
       whole = [...whole, ...more];
       gap = whole[whole.length - 1]!.parent;
     }
-    return whole;
+    // Stopped short of init by the length it reads: the terminal above is not known.
+    return gap <= 1 ? whole : undefined;
   }
 
   /**
