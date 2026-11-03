@@ -234,6 +234,27 @@ function inPty(
 }
 
 /**
+ * Captured until it shows what a case checks, up to a deadline (W5-338).
+ *
+ * `--capture <ms>` ends the cockpit after that long, and a capture of a fixed
+ * 2.5 s found no title on a loaded machine, where the service and the first
+ * frame take longer: the case failed on how busy the machine was, not on what
+ * the cockpit draws. A capture without what is looked for is taken again, each
+ * twice as long, until it has it or the next would pass the deadline; the last
+ * is returned, and the case's own expectations say what it lacked.
+ */
+function inPtyUntil(args: string[], shows: (captured: string) => boolean, first = 2_500, deadline = 45_000): string {
+  let wait = first;
+  let spent = 0;
+  for (;;) {
+    const captured = plain(inPty(args, wait));
+    spent += wait;
+    if (shows(captured) || spent + wait * 2 > deadline) return captured;
+    wait *= 2;
+  }
+}
+
+/**
  * A backspace erases the character before it, so a capture read as text has to
  * honour it (P11).
  *
@@ -383,7 +404,7 @@ describe.runIf(hasScript)("`yam ui` draws in a pseudo-terminal (T9.4)", () => {
     ["access", "Access"],
     ["settings", "Settings"],
   ] as const)("draws the %s screen in a real terminal (T10.1, T10.2)", (screen, title) => {
-    const captured = plain(inPty(["--screen", screen], 2_500));
+    const captured = inPtyUntil(["--screen", screen], (drawn) => drawn.includes(title) && drawn.includes("4 ") && drawn.includes("^K"));
 
     // Its own title, from the model, on the header.
     expect(captured, `the ${screen} screen drew no title`).toContain(title);
