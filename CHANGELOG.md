@@ -640,6 +640,42 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A stop says who made it, how, and what to do (W5-205, W5-200).** Every
+  view said "Every agent is stopped by …" followed by a name: "by the stop
+  keys (Ctrl+Alt+Shift+Escape)" on a Mac, "by yam stop", "by You (Yam)"
+  whichever of the chord, the tray or Access made the stop. Each view now
+  says, for example, "You stopped every agent from Yam's icon in the menu
+  bar. What they were doing was cancelled, permissions for a while were
+  taken back, and lasting ones are paused. To let them act again, choose
+  Resume.", with the platform's names for the stop keys. The stop records
+  whether the stop keys, the tray, the small window, Yam, the cockpit, the
+  watch or `yam stop` made it, and the small window says it under its chip.
+- **`yam access watch` says a stop of one agent (W5-201).** A stop of one
+  agent was not said at all; the watch now says "You stopped cursor in the
+  cockpit. … To let it act again, press R." once, and "cursor may act again:
+  you lifted its stop from a terminal." when it ends.
+- **The cockpit's notices fill their pane (W5-202).** Panel 2 cut the stop,
+  a person's pause and the other notices into 36-column lines at any width;
+  each now wraps to the pane, and "press R" is never split. The watch's
+  pause, presence and held-key lines break between words at the terminal's
+  width instead of mid-word.
+- **The window a person's view runs in is refused before asking
+  (W5-204).** Closing, moving or focusing the terminal a cockpit or watch
+  runs in asked the person for something no answer could do; it is refused
+  at once, as keys and clicks there are (W5-86).
+- **The person is told the agents were stopped (W5-83).** The watch said
+  nothing of a stop; it now says the stop once, and when agents may act again.
+- **After a stop the cockpit's Access says one thing (W5-84).** It said the
+  stop, a person's pause and "Agents may use the screen again" together; it
+  now says the stop, no pause, and how each request ended.
+- **`yam access watch` says each thing once (W5-85).** A request seen on two
+  copies of Yam was printed twice and the emptied queue said twice; each is
+  said once, with what changed since it was shown.
+- **An agent's input into the terminal a person's view runs in is refused
+  before the person is asked (W5-86).** On GNOME's Xorg desktop the person
+  was asked to let an agent type into the terminal running the watch, and
+  allowing it did nothing.
+
 - **A kind Session cannot connect to says why (W5-89).** Session drew
   "A page — not here" with the kind's own sentence beside it, and greyed
   "A page" with the tooltip "Not ready on this computer". The reason was only
