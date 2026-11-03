@@ -695,14 +695,26 @@
  * columns, with the key as wide as the grid's first column, so a value that
  * fits starts where every other value does.
  */
-.sv-kv-row.sv-kv-whole {
+.sv-kv-row.sv-kv-whole,
+.sv-kv-row.sv-kv-under {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: 6px 12px;
 }
-.sv-kv-whole > .sv-kv-key {
+.sv-kv-whole > .sv-kv-key,
+.sv-kv-under > .sv-kv-key {
   flex: 0 0 max(84px, 32%);
+}
+/*
+ * A value that moves whole under its key, and breaks only where it is wider
+ * than the grid (W5-257): Data's inspector broke `user.email`'s value
+ * after its "@" beside "Value", with room for it on the line below.
+ */
+.sv-kv-under > .sv-kv-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 .sv-kv-whole > .sv-kv-value {
   flex: 0 1 auto;

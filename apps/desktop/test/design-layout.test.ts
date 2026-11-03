@@ -469,3 +469,24 @@ describe("an alert's mark sits on its first line, and Data's box keeps the table
   });
 });
 
+describe("Data's inspector breaks a value only where it must (W5-257)", () => {
+  it("user.email's value is one line, under its key where it does not fit beside it", async () => {
+    const faults = await everywhere(
+      (page) =>
+        page.evaluate(() => {
+          const value = [...document.querySelectorAll("#inspector .sv-kv-value")].find((one) => (one.textContent ?? "").includes("@"));
+          if (value === undefined) return ["no value"];
+          const range = document.createRange();
+          range.selectNodeContents(value);
+          const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+          return lines.size === 1 ? [] : [`"${value.textContent ?? ""}" is drawn on ${String(lines.size)} lines`];
+        }),
+      async (page) => {
+        await goTo(page, "data");
+        await page.locator("#data-table tr", { hasText: "user.email" }).first().click();
+        await settle(page);
+      },
+    );
+    expect(faults).toEqual([]);
+  });
+});

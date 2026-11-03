@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Data's inspector breaks a value only where it must (W5-257).**
+  `user.email`'s value was broken after its "@" in the narrow column beside
+  "Value", with room for it whole on the line below. A value now stays
+  beside its key while it fits, moves whole under it when it does not, and
+  breaks at its separators only where it is wider than the inspector.
 - **An alert's mark is on its sentence's line, and an alert over a table
   starts on the table's (W5-256).** Where a button made an alert's first
   line taller, as the record view's "Choose what to connect" did, the "!"

@@ -547,7 +547,14 @@ export function DataInspector(props: ScreenProps<DataState>): React.JSX.Element 
                   value: <span className="sv-mono">{"${" + (chosen.reads ?? "?") + "}"}</span>,
                 },
               ]
-            : [{ key: "Value", value: <span className="sv-mono"><Breakable text={chosen.value} /></span> }]),
+            : [
+                /*
+                 * Beside its key while it fits, whole under it when it does
+                 * not, and broken at its separators only where it is wider
+                 * than the inspector (W5-257): it broke after the "@".
+                 */
+                { key: "Value", under: true, value: <span className="sv-mono"><Breakable text={chosen.value} /></span> },
+              ]),
         ]}
       />
       {/*

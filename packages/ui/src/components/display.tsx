@@ -412,16 +412,24 @@ export function InspectorSection({
  * at 1100 wide. Such a value stays beside its key while it fits there, moves
  * whole to the line under it when it does not, and scrolls sideways only
  * where it is wider than the inspector itself.
+ *
+ * `under`: the value moves whole under its key where it does not fit beside
+ * it, and breaks only where it is wider than the grid (W5-257). Data's
+ * inspector broke `user.email`'s value after its "@" in the 153 px
+ * column beside "Value", with room for it whole on the line below.
  */
 export function KeyValues({
   rows,
 }: {
-  readonly rows: ReadonlyArray<{ key: string; value: ReactNode; whole?: boolean }>;
+  readonly rows: ReadonlyArray<{ key: string; value: ReactNode; whole?: boolean; under?: boolean }>;
 }): React.JSX.Element {
   return (
     <dl className="sv-kv">
       {rows.map((row) => (
-        <div key={row.key} className={row.whole === true ? "sv-kv-row sv-kv-whole" : "sv-kv-row"}>
+        <div
+          key={row.key}
+          className={row.whole === true ? "sv-kv-row sv-kv-whole" : row.under === true ? "sv-kv-row sv-kv-under" : "sv-kv-row"}
+        >
           <dt className="sv-kv-key">{row.key}</dt>
           <dd className="sv-kv-value">{row.value}</dd>
         </div>
