@@ -756,13 +756,22 @@ def wm_client(owners):
     return {"base": base_of(named[0]), "owner": owners.of(named[0])}
 
 def by_wm(window, wm, owners):
-    # Made by the window manager: its client, or another connection of its process (by pid and start, as the server says).
+    # Made by the window manager: its client, or another connection of its process (by pid and start, as the server says),
+    # or a process the manager started itself, on a window that is no application's (no WM_STATE): GNOME's mutter 44 and
+    # later has its frames made and drawn by mutter-x11-frames, its own child, so every framed window was read as that
+    # program's and masked and refused whole (W5-81). An application the shell launched is its child too, but its windows
+    # carry WM_STATE; its menus do not, and a frame with no application's window in it is judged as itself, as before.
     if wm is None:
         return False
     if base_of(window) == wm["base"]:
         return True
     mine, theirs = owners.of(window), wm["owner"]
-    return mine is not None and theirs is not None and mine["pid"] == theirs["pid"] and mine.get("start") == theirs.get("start")
+    if mine is None or theirs is None:
+        return False
+    if mine["pid"] == theirs["pid"] and mine.get("start") == theirs.get("start"):
+        return True
+    chain = mine.get("ancestors") or []
+    return len(chain) > 1 and chain[1] == "%d@%s" % (theirs["pid"], theirs.get("start")) and prop(window, A_WM_STATE) is None
 
 def walk(top, wm, visible, owners, asked=None):
     """One walk of a top-level's windows (W3A-11): the application's window, and the viewable windows inside the top-level
