@@ -109,6 +109,48 @@ describe("the terminals that show a person's view (W3B-101)", () => {
     expect(failedSafe()).toBe(0);
   });
 
+  /*
+   * W5-172: Terminal and iTerm2 start the shell through /usr/bin/login, which
+   * runs as root, and macOS reads another user's process only by its parent
+   * (`proc_pidinfo` answers EPERM for the rest). The chain stopped at the
+   * shell, and Terminal stayed open to an agent's clicks and keys while the
+   * person's `yam access watch` ran in it.
+   */
+  it("reaches the terminal over the login it starts the shell with, which the table cannot read (W5-172)", async () => {
+    const rows = [...TREE, proc(900, 650, "/usr/local/bin/node")];
+    const parents = new Map(rows.map((one) => [one.pid, one.parent]));
+    let failedSafe = 0;
+    const hosts = new ViewHosts({
+      table: { ...tableOf(rows.filter((one) => one.pid !== 640)), parentOf: async (pid) => parents.get(pid) },
+      tmux: stubTmux({}).tmux,
+      tmuxSockets: () => [],
+      terminals: () => {
+        failedSafe += 1;
+        return EVERY_TERMINAL;
+      },
+      now: () => 0,
+    });
+    expect((await hosts.hosts([900])).sort((a, b) => a - b)).toEqual([600, 640, 650, 900]);
+    expect(failedSafe).toBe(0);
+  });
+
+  it("fails safe — every terminal — where a link it cannot read hides whose the view is, and nothing says its parent (W5-172)", async () => {
+    const rows = [...TREE, proc(900, 650, "/usr/local/bin/node")];
+    let failedSafe = 0;
+    const hosts = new ViewHosts({
+      table: { ...tableOf(rows.filter((one) => one.pid !== 640)), parentOf: async () => undefined },
+      tmux: stubTmux({}).tmux,
+      tmuxSockets: () => [],
+      terminals: () => {
+        failedSafe += 1;
+        return EVERY_TERMINAL;
+      },
+      now: () => 0,
+    });
+    expect((await hosts.hosts([900])).sort((a, b) => a - b)).toEqual([600, 650, 760, 900]);
+    expect(failedSafe).toBe(1);
+  });
+
   it("asks tmux for the clients of the view's session, and excludes their terminals and only theirs", async () => {
     const { tmux, asked } = stubTmux({
       // Another server's socket in the same directory: its answer is not this view's.

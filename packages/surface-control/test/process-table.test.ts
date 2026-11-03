@@ -178,6 +178,12 @@ describe.skipIf(process.platform !== "darwin")("macOS without python3, live: ps 
 describe.skipIf(process.platform !== "darwin")("macOS, live: the table reads this machine", () => {
   afterAll(() => stopProcessHelpers());
 
+  it("says the parent of a process another user owns, which the full read is refused (W5-172)", async () => {
+    // launchd is root's: a person's view reaches Terminal over root's `login` only by its parent.
+    expect(await darwinProcessTable.parentOf?.(1)).toBe(0);
+    expect(await darwinProcessTable.parentOf?.(process.pid)).toBe(process.ppid);
+  });
+
   it("reads the real executable, not argv[0], and the session from getsid", async () => {
     // `exec -a` sets argv[0], which is what `ps -o comm=` reports on macOS (W1A-02).
     const child = spawn("/bin/bash", ["-c", "exec -a /Applications/Yam.app/Contents/MacOS/Yam /bin/sleep 30"], { stdio: "ignore" });

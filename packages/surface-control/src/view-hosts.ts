@@ -236,6 +236,8 @@ const TMUX_CLIENTS = "#{pid}\t#{client_pid}\t#{session_id}";
 
 /** How deep a multiplexer inside a multiplexer is followed before the answer is to fail safe. */
 const NESTING = 4;
+/** How far up a view's chain is read. */
+const CHAIN = 16;
 
 /**
  * The processes a live person view runs under, and the terminals that show
@@ -266,6 +268,38 @@ export class ViewHosts {
   }
 
   /**
+   * The chain carried on over the processes the table cannot read (W5-172).
+   * Terminal and iTerm2 start the shell through `/usr/bin/login`, which runs
+   * as root, and macOS reads another user's process only by its parent: the
+   * chain stopped at the shell, and the terminal the person read the view in
+   * stayed open to an agent's clicks and keys. Each such link's parent is
+   * asked, it is a host, and the chain goes on from above it. Undefined where
+   * the table says no parent for a link it cannot read: the view's terminal
+   * is then not known.
+   */
+  private async over(chain: readonly ProcessFacts[], out: Set<number>): Promise<readonly ProcessFacts[] | undefined> {
+    const table = this.options.table;
+    if (table.parentOf === undefined) return chain;
+    let whole = chain;
+    let gap = whole[whole.length - 1]!.parent;
+    for (let hops = 0; gap > 1 && whole.length < CHAIN && hops < CHAIN; hops += 1) {
+      const above = await table.parentOf(gap).catch(() => undefined);
+      if (above === undefined) return undefined;
+      out.add(gap);
+      if (above <= 1) break;
+      const more = await ancestry(table, above, CHAIN - whole.length).catch(() => [] as ProcessFacts[]);
+      for (const one of more) if (one.pid > 1) out.add(one.pid);
+      if (more.length === 0) {
+        gap = above;
+        continue;
+      }
+      whole = [...whole, ...more];
+      gap = whole[whole.length - 1]!.parent;
+    }
+    return whole;
+  }
+
+  /**
    * Add a process's chain, and through any multiplexer in it the chains of
    * the clients showing it; false where some terminal that may show it could
    * not be told.
@@ -276,9 +310,11 @@ export class ViewHosts {
      * at once: Linux's cannot, and taking that as no chain left the terminal
      * of every live view on Linux open to an agent's keys (`ancestry`).
      */
-    const chain = await ancestry(this.options.table, pid, 16).catch(() => [] as ProcessFacts[]);
-    for (const one of chain) if (one.pid > 1) out.add(one.pid);
-    if (chain.length === 0) return false;
+    const read = await ancestry(this.options.table, pid, CHAIN).catch(() => [] as ProcessFacts[]);
+    for (const one of read) if (one.pid > 1) out.add(one.pid);
+    if (read.length === 0) return false;
+    const chain = await this.over(read, out);
+    if (chain === undefined) return false;
     // The process itself is not its own server: a tmux client's chain is read from the client up.
     const at = chain.findIndex((one, index) => index > 0 && multiplexerOf(one) !== undefined);
     if (at === -1) {

@@ -86,6 +86,12 @@ export interface ProcessTable {
    * still known as Yam's (W4-17).
    */
   executableOf?(pid: number): Promise<string | undefined>;
+  /**
+   * The parent of a process `read` cannot read, where the system says it of
+   * any process: on macOS another user's process, such as the root `login`
+   * between Terminal and the shell (W5-172). `undefined` when it cannot say.
+   */
+  parentOf?(pid: number): Promise<number | undefined>;
 }
 
 /** The chain from a process up to the first one the table cannot read, nearest first. */
@@ -728,6 +734,11 @@ export function darwinProcessTableFor(pythons: readonly string[] = DARWIN_PYTHON
       const out = await run("/usr/sbin/lsof", ["-a", "-p", String(pid), "-d", "txt", "-Fn"]);
       const path = /^n(\/.*)$/m.exec(out ?? "")?.[1];
       return path;
+    },
+    // `proc_pidinfo`'s full read of another user's process answers EPERM; `ps` reads the kernel's process list, which says its parent (W5-172).
+    async parentOf(pid: number): Promise<number | undefined> {
+      const out = (await run("/bin/ps", ["-o", "ppid=", "-p", String(pid)]))?.trim() ?? "";
+      return /^\d+$/.test(out) ? Number(out) : undefined;
     },
   };
 }
