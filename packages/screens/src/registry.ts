@@ -111,6 +111,12 @@ const NO_RUN = "There is no run here yet.";
 const runShown = (state: ScreenStateBase): string | undefined =>
   !loaded(state) ? undefined : typeof (state as { runId?: unknown }).runId === "string" ? undefined : NO_RUN;
 
+/**
+ * Why Data's Save cannot run (W5-194): Data shows data.yaml and edits none of
+ * it. The app says it beside the chosen key, and both palettes on its row.
+ */
+const NOTHING_EDITED = "Nothing here is edited yet: values change in data.yaml itself.";
+
 /** Bindings with none listed: nothing for a dry-resolve to resolve. */
 const noBindings = (state: ScreenStateBase): string | undefined =>
   state.screen === "bindings" && ((state as { rows?: readonly unknown[] }).rows ?? []).length === 0 ? "There are no bindings to check yet." : undefined;
@@ -1346,7 +1352,16 @@ const ACTIONS_ONLY: readonly Action[] = [
     label: "Save data",
     group: "Actions",
     screen: "data",
-    availableWhen: loaded,
+    /*
+     * Unavailable, with why, wherever Data has loaded (W5-194; TV-08). It was
+     * available whenever Data had loaded, and always answered "Nothing to
+     * save.": it writes the values it is handed, and nothing on Data edits
+     * one, in the app or the cockpit. There is no draft to save until Data has
+     * an editor, which wave 5 does not build. The SDK, which hands the values
+     * in itself, can still run it.
+     */
+    availableWhen: () => false,
+    unavailable: (state) => (loaded(state) ? NOTHING_EDITED : undefined),
     async run(service, args): Promise<ActionOutcome> {
       const values = args["values"];
       if (values === undefined) return refused("Nothing to save.");

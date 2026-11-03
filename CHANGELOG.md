@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Data no longer offers a Save that saves nothing.** "Save data" was Data's
+  main button and always answered "Nothing to save.", because nothing on
+  Data edits a value. It is gone from the bar; the command palette lists it
+  greyed with why ("Nothing here is edited yet: values change in data.yaml
+  itself."), and the inspector says the same beside the chosen key. The
+  inspector no longer says a secret's variable name "is edited here".
 - **"?" opens the keys sheet the status bar promised.** The status bar said
   "? keys" on every screen, and nothing opened. Now "?", or a click on
   "? keys", opens a list of the keys of the screen in front and the

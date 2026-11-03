@@ -519,6 +519,7 @@ export function DataScreen(props: ScreenProps<DataState>): React.JSX.Element {
 
 export function DataInspector(props: ScreenProps<DataState>): React.JSX.Element {
   const chosen = props.state.rows.find((one) => one.selected);
+  const notEdited = props.actions.find((one) => one.id === "data.save")?.unavailable?.(props.state);
   if (chosen === undefined) {
     return (
       <EmptyInspector id="inspector-empty" title="Inspector">
@@ -545,11 +546,22 @@ export function DataInspector(props: ScreenProps<DataState>): React.JSX.Element 
             : [{ key: "Value", value: <span className="sv-mono"><Breakable text={chosen.value} /></span> }]),
         ]}
       />
-      {chosen.secret ? (
-        <p className="sv-card">
-          The value is never shown, never saved to <span className="sv-mono">data.yaml</span>, and
-          never reaches a prompt, the audit, a result, a trace or a screenshot. What is edited here
-          is the <i>name</i> of the variable it is read from.
+      {/*
+        What is true of the key, and why there is no Save (W5-194): it said
+        "What is edited here is the *name* of the variable", and nothing on
+        Data edits anything. The reason is Save's own, as the palette gives it.
+      */}
+      {chosen.secret || notEdited !== undefined ? (
+        <p className="sv-card" id="data-value-note">
+          {chosen.secret ? (
+            <>
+              The value is never shown, never saved to <span className="sv-mono">data.yaml</span>,
+              and never reaches a prompt, the audit, a result, a trace or a screenshot.{" "}
+              <span className="sv-mono">data.yaml</span> holds only the <i>name</i> of the variable
+              it is read from.{notEdited === undefined ? null : " "}
+            </>
+          ) : null}
+          {notEdited}
         </p>
       ) : null}
     </InspectorSection>
