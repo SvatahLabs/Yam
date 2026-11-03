@@ -640,6 +640,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **W5-286: the way out of a stop has one name, "Let agents act again".** On the stopped Access the banner said "To let them act again, choose Resume.", the top bar's chip said "Resume", and the bar's button and the palette said "Let agents act again". The chip's button, in the main window and the small one, now says "Let agents act again", and the banner ends "… lasting ones are paused until you let agents act again.", beside the button that says those words. The small window's note says who stopped the agents, under the chip's button.
+
 - **`yam run --flow` names a flow of the project, or is refused (W5-179).** A
   `--flow` is the flow's path in the project, such as `flows/login.flow`. One
   that named no flow (`--flow login.flow`) ran nothing, said "0 passed, 0

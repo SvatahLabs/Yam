@@ -994,13 +994,17 @@ export function AccessChip(props: {
           {shown}
         </span>
       </button>
-      {/* Stop, or Resume, in sight on every screen at every size (W2U-13): at 200 % zoom it was past the window's edge. */}
+      {/*
+        Stop, or the way out of a stop, in sight on every screen at every size (W2U-13): at 200 % zoom it was past the
+        window's edge. The way out is called what the bar's button and the palette call it, "Let agents act again"
+        (W5-286): it said "Resume", a second name for one act on one screen.
+      */}
       {chip.kind === "stopped" ? (
         <Button
           id="access-chip-resume"
-          label="Resume"
+          label="Let agents act again"
           disabled={!resumable}
-          {...(resumable ? {} : { title: props.state?.you.reason ?? "Only a person resumes." })}
+          {...(resumable ? {} : { title: props.state?.you.reason ?? "Only a person lets agents act again." })}
           data={{ "in-view": "true" }}
           onPress={pressed("access.resume")}
         />
@@ -1335,8 +1339,12 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
         )}
         {state.stop.global ? (
           <div className="sv-access-warn" id="access-stopped" role="status">
-            {/* Who stopped them and how, in the words every view uses (W5-205): it was "by You (Yam)" for the chord, the tray and the small window alike. */}
-            {stoppedSentence(state.stop, { resume: "choose Resume", platform: platformHere(), ...(state.stop.chord === undefined ? {} : { keys: state.stop.chord.keys }) })}
+            {/*
+              Who stopped them and how, in the words every view uses (W5-205): it was "by You (Yam)" for the chord, the tray and the small window alike.
+              And how they act again in the act's own words, "… paused until you let agents act again.", beside the bar's button that says them
+              (W5-286): "To let them act again, choose Resume." named the act a second way, and the chip a third.
+            */}
+            {stoppedSentence(state.stop, { platform: platformHere(), ...(state.stop.chord === undefined ? {} : { keys: state.stop.chord.keys }) })}
           </div>
         ) : null}
         {/* What a screen helper may have left down, because nothing could let go of it (design §8; CA-K05). */}

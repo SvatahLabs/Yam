@@ -22,7 +22,7 @@ const load = async (answers: FakeResponses["access"]): Promise<AccessState> => (
 const shared = { params: {}, actions: actionsForScreen("access"), onAction: () => undefined, onParams: () => undefined } as const;
 const flat = (text: string | null | undefined): string => (text ?? "").replace(/\s+/g, " ").trim();
 const tray = platformHere() === "darwin" ? "menu bar" : "tray";
-const WHAT = "What they were doing was cancelled, permissions for a while were taken back, and lasting ones are paused.";
+const WHAT = "What they were doing was cancelled, permissions for a while were taken back, and lasting ones are paused until you let agents act again.";
 
 describe("the app's Access says who stopped the agents, and how (W5-205)", () => {
   it.each([
@@ -34,16 +34,18 @@ describe("the app's Access says who stopped the agents, and how (W5-205)", () =>
   ])("%s", async (_how, by, lead) => {
     const state = await load(access({ stopped: true, stop: { global: true, agents: [], by, chord: { keys: "Ctrl+Alt+Shift+Esc", registered: true } } }));
     const banner = flat(render(<AccessScreen state={state} {...shared} />).container.querySelector("#access-stopped")?.textContent);
-    expect(banner).toBe(`${lead} ${WHAT} To let them act again, choose Resume.`);
+    // How they act again in the act's own words, the bar's button's (W5-286): not "choose Resume".
+    expect(banner).toBe(`${lead} ${WHAT}`);
     expect(banner).not.toContain("You (");
   });
 });
 
 describe("the small window says it too, under its chip (W5-205)", () => {
-  it("says who stopped the agents and how to resume, while no request waits", async () => {
+  it("says who stopped the agents, under the chip whose button lets them act again, while no request waits", async () => {
     const view = await mountSmall(access({ stopped: true, stop: { global: true, agents: [], by: STOPPED_BY.tray } }));
     await settle();
-    expect(flat(view.container.querySelector("#small-window-stopped")?.textContent)).toBe(`You stopped every agent from Yam's icon in the ${tray}. To let them act again, choose Resume.`);
+    expect(flat(view.container.querySelector("#small-window-stopped")?.textContent)).toBe(`You stopped every agent from Yam's icon in the ${tray}.`);
+    expect(flat(view.container.querySelector("#access-chip-resume")?.textContent)).toBe("Let agents act again");
   });
 });
 
