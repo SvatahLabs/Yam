@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A point into an old screenshot is refused before a person is asked
+  (W5-492).** When another window had opened over a point after the
+  screenshot, the batch still asked a person to allow it, naming the window
+  the screenshot showed there, and only after they allowed it was it refused
+  as stale. Now the batch's first point into the screenshot is checked against
+  the window table when it is planned: if another program or window is there,
+  it is refused at once, "Something else is at that point than in the
+  screenshot. Take a new screenshot and point into it. Nothing was sent.", and
+  nobody is asked. Points the screenshot looks through on macOS are left to
+  the check at the moment of the act, as before.
 - **The desktop is called the desktop (W5-412).** On GNOME the desktop's
   icons are a gjs program, so a click or a key there was asked about and
   refused in its executable's name: "type and press keys in gjs-console", and

@@ -12,7 +12,7 @@
  * first event that is wrong is refused and every other is `not-run`.
  */
 import type { DisplayPoint as WirePoint, InputEvent, InputModifier, InputOutcome } from "@svatah/yam-schema";
-import { inFrame, monitorCalled, onMonitor, toDisplay, toFrame, windowAt, type FrameRecord } from "./frames.js";
+import { applicationOf, inFrame, monitorCalled, onMonitor, toDisplay, toFrame, windowAt, type FrameRecord } from "./frames.js";
 import { MODIFIER_KEYSYMS, UnknownKey, chordNeeds, keysymOf, modifierOf, parseChord, parseKeys } from "./keys.js";
 import type { GuardSet } from "./scope.js";
 import type { InputHit, InputPlan, InputRun, PlannedApplication } from "@svatah/yam-surface";
@@ -314,6 +314,8 @@ export interface PlanContext extends Omit<ResolveContext, "guard"> {
   readonly under?: (point: DisplayPoint) => Promise<WindowInfo | undefined>;
   /** Where the pointer is now, in display units. */
   readonly pointer?: () => Promise<DisplayPoint>;
+  /** The window table now, as a frame records one: what the batch's first point into an old frame is checked against (W5-492). */
+  readonly table?: () => Promise<readonly WindowInfo[]>;
   /** Where a button held from the last call went down (CA-K11): a release over another window drops there (W5-10). */
   readonly pressedAt?: DisplayPoint;
   /** The pointer moved, in an earlier call, while that button was held: its release drops, even over the window pressed (W5-111). */
@@ -362,6 +364,34 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
   if ("refused" in resolved) {
     const { index, code, message, next, details } = resolved.refused;
     return { ...(ctx.frame === undefined ? {} : { frame: ctx.frame.frame.id }), applications: [], events: [], refused: { index, code, message, ...(next === undefined ? {} : { next }), ...(details === undefined ? {} : { details }) } };
+  }
+  /*
+   * A point into an old frame, refused as stale before anything is asked
+   * (W5-492): the helper compares what the frame recorded at a point with
+   * what is there as it injects (CC-08), so a request named what the frame
+   * showed — on GNOME, "gjs-console" — and the person was asked about a batch
+   * the helper then refused. The batch's first event is checked here as the
+   * helper will check it; a later one is the helper's alone, since the events
+   * before it may change what is there. By the window table, as the frame
+   * recorded it — no hit test, which macOS's may not answer (W5-20) — and not
+   * where the frame looks through a window that takes no input there
+   * (`through`): that point is the helper's alone.
+   */
+  const first = resolved.batch.events[0];
+  const firstAt = first === undefined ? undefined : first.type === "drag" ? { at: first.from, expect: first.expect } : "at" in first && first.at !== undefined ? { at: first.at, expect: "expect" in first ? first.expect : undefined } : undefined;
+  if (ctx.frame !== undefined && ctx.table !== undefined && firstAt?.expect !== undefined && ctx.through?.get(pointKey(firstAt.at)) === undefined) {
+    const table = await ctx.table().catch(() => undefined);
+    const now = table === undefined ? null : windowAt(table, firstAt.at);
+    const was = firstAt.expect.owner === undefined ? undefined : `${String(firstAt.expect.owner.pid)}@${firstAt.expect.owner.start ?? "?"}`;
+    const differs = now !== null && (firstAt.expect.window !== undefined ? (now?.id ?? "root") !== firstAt.expect.window : applicationOf(now) !== was);
+    if (differs) {
+      return {
+        frame: ctx.frame.frame.id,
+        applications: [],
+        events: [],
+        refused: { index: 0, code: "STALE_REFERENCE", message: "Something else is at that point than in the screenshot. Take a new screenshot and point into it. Nothing was sent.", next: { kind: "screenshot" }, details: { kind: "frame" } },
+      };
+    }
   }
   const applications: PlannedApplication[] = [];
   const indexOf = (window: WindowInfo | undefined): number | null => {
