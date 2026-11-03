@@ -26,7 +26,11 @@ import { actionsForScreen } from "../registry.js";
 import type { Pill, Screen, ScreenParams, ScreenStateBase } from "../types.js";
 import type { ServiceEventLike } from "../service.js";
 import {
+  ALLOWED_WAITS_CHIP,
+  ALLOWED_WAITS_PROGRAM_CHIP,
   HIDDEN_CHARACTERS,
+  PERSON_PAUSED_SHORTER,
+  PROGRAM_PAUSED_SHORTER,
   PERSON_PAUSED,
   PERSON_PAUSED_SENTENCE,
   PROGRAM_PAUSED,
@@ -1828,7 +1832,13 @@ export function chipOf(
   state: AccessState | undefined,
   now: number = Date.now(),
 ): { kind: ChipKind; words: string; count: number; agent?: string; target?: string; until?: number; shorter?: readonly string[] } {
-  if (state === undefined) return { kind: "unchecked", words: "Checking access…", count: 0 };
+  /*
+   * One rule for a chip with little room (W5-402): each state has its fewer
+   * words, each whole, and the chip draws the most of them that fit — cut
+   * only when even the fewest does not. "Agents stopped" was cut to
+   * "Agents…" beside "Let agents act again" at 200 %.
+   */
+  if (state === undefined) return { kind: "unchecked", words: "Checking access…", count: 0, shorter: ["Checking…"] };
   const connected = state.agents.filter((one) => one.connected);
   /*
    * A key or a button an agent's helper could not let go of (W3B-105) is the
@@ -1839,7 +1849,7 @@ export function chipOf(
   const [stillDown, ...shorter] = stillHeldChips(state) ?? [];
   if (state.stop.global)
     return stillDown === undefined
-      ? { kind: "stopped", words: "Agents stopped", count: connected.length }
+      ? { kind: "stopped", words: "Agents stopped", count: connected.length, shorter: ["Stopped"] }
       : { kind: "stopped", words: `Agents stopped · ${stillDown}`, count: connected.length, shorter: shorter.map((one) => `Agents stopped · ${one}`) };
   if (stillDown !== undefined) return { kind: "held", words: stillDown, count: connected.length, shorter };
   /*
@@ -1849,7 +1859,18 @@ export function chipOf(
    * which `until` gives a renderer to draw it again then.
    */
   const paused = pausedUntil(state, now);
-  if (paused !== undefined) return { kind: "paused", words: pausedBy(state, now) === "another-program" ? PROGRAM_PAUSED : PERSON_PAUSED, count: connected.length, until: paused };
+  if (paused !== undefined) {
+    const program = pausedBy(state, now) === "another-program";
+    /*
+     * An act the person allowed, waiting out their hand (W5-540; TV-01): the
+     * chip says what Access says, not the pause it waits for.
+     */
+    if (allowedSentence(state, now) !== undefined) {
+      const [words, ...shorter] = program ? ALLOWED_WAITS_PROGRAM_CHIP : ALLOWED_WAITS_CHIP;
+      return { kind: "paused", words, count: connected.length, until: paused, shorter };
+    }
+    return { kind: "paused", words: program ? PROGRAM_PAUSED : PERSON_PAUSED, count: connected.length, until: paused, shorter: program ? PROGRAM_PAUSED_SHORTER : PERSON_PAUSED_SHORTER };
+  }
   /*
    * Input sent to the screen in the last ten seconds (design §16.2; CA-K05):
    * a display session holds nothing, so an agent clicking and typing on the
@@ -1886,11 +1907,17 @@ export function chipOf(
     const agent = agentName(held.holder).name;
     return { kind: "controlling", words: `${agent} is using ${held.targetName}`, count: 0, agent, target: held.targetName };
   }
-  if (state.requests.length > 0) return { kind: "requests", words: `${state.requests.length === 1 ? "1 request" : `${state.requests.length} requests`} waiting`, count: state.requests.length };
-  if (state.error !== undefined) return { kind: "unchecked", words: "Access not checked", count: 0 };
+  if (state.requests.length > 0) {
+    const requests = state.requests.length === 1 ? "1 request" : `${state.requests.length} requests`;
+    return { kind: "requests", words: `${requests} waiting`, count: state.requests.length, shorter: [requests] };
+  }
+  if (state.error !== undefined) return { kind: "unchecked", words: "Access not checked", count: 0, shorter: ["Not checked"] };
   // Agents nobody could list are not "No agents" (W3A-56): unchecked, with Stop.
-  if (state.agentsNote !== undefined && connected.length === 0) return { kind: "unchecked", words: "Agents not checked", count: 0 };
-  if (connected.length > 0) return { kind: "agents", words: `${connected.length === 1 ? "1 agent" : `${connected.length} agents`} connected`, count: connected.length };
+  if (state.agentsNote !== undefined && connected.length === 0) return { kind: "unchecked", words: "Agents not checked", count: 0, shorter: ["Not checked"] };
+  if (connected.length > 0) {
+    const agents = connected.length === 1 ? "1 agent" : `${connected.length} agents`;
+    return { kind: "agents", words: `${agents} connected`, count: connected.length, shorter: [agents] };
+  }
   return { kind: "none", words: "No agents", count: 0 };
 }
 

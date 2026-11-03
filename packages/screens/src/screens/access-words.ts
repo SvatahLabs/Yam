@@ -575,6 +575,19 @@ export const PERSON_RESUMED = "Agents may use the screen again: nobody has used 
  * saw nothing happen (W5-520). By the agent's name where a view knows it.
  */
 export const ALLOWED_WAITS = "Allowed. It runs once your hands have been off the keyboard and mouse for 3 seconds.";
+/**
+ * The chip's words while an allowed act waits (W5-540; TV-01): what Access
+ * says, short enough for the top bar, then fewer, each whole, for less room.
+ * The chip said "Paused: someone is using this computer" beside Access's
+ * "Allowed. … goes ahead once your hands have been off …", and a person read
+ * "someone" for their own key.
+ */
+export const ALLOWED_WAITS_CHIP = ["Allowed: goes ahead once your hands are off", "Allowed: waits for your hands", "Allowed: waiting"] as const;
+/** The same while another program's input holds it. */
+export const ALLOWED_WAITS_PROGRAM_CHIP = ["Allowed: goes ahead once the other program stops", "Allowed: waits for the other program", "Allowed: waiting"] as const;
+/** A pause's chip in fewer words, each whole, for a chip with little room (W5-402's rule). */
+export const PERSON_PAUSED_SHORTER = ["Paused: computer in use", "Paused"] as const;
+export const PROGRAM_PAUSED_SHORTER = ["Paused: another program's input", "Paused"] as const;
 /** The same by the agent's name, "Allowed. Claude Code goes ahead once …"; another program's input as another program's. */
 export function allowedWaitsSentence(name?: string, by?: "another-program"): string {
   const who = name === undefined || name === "" ? undefined : name;

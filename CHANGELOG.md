@@ -640,6 +640,19 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The top bar's chip says what Access says while an act you allowed waits,
+  and says fewer whole words when its room is short (W5-540, W5-402).** While
+  an allowed act waited for your hands, Access said "Allowed. Claude Code goes
+  ahead once your hands have been off the keyboard and mouse for 3 seconds."
+  and the chip beside it "Paused: someone is using this computer", cut at 200
+  % to "Paused: someone is using this…"; stopped, at 200 %, the chip could cut
+  "Agents stopped" to "Agents…". The chip now says "Allowed: goes ahead once
+  your hands are off" (or the other program's words), in the app's top bar and
+  the cockpit's status line, and every state of the chip but an agent's has
+  fewer words, each whole ("Allowed: waits for your hands", "Allowed:
+  waiting"; "Stopped"; "Paused: computer in use", "Paused"), the most of which
+  that fit are drawn.
+
 - **A request on GNOME's desktop carries the words a person knows it by
   (W5-481, the request's half).** A request's asks carried only their scope,
   the program (`gjs-console`), so Access's list of asks could name nothing
