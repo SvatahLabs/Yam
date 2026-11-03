@@ -640,6 +640,19 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **What a person allows with a key or a click happens once their hands are
+  off (W5-419).** Answering a request with the watch's o or t, or the app's
+  Allow, is a press on the keyboard or mouse, and a person's press pauses
+  agent input for 3 seconds. So the act the person had just allowed was
+  refused, "Someone at this computer is using its keyboard or mouse", and did
+  not happen. Now an allowed act waits until the person's hands have been off
+  the keyboard and mouse for 3 seconds, then runs; if they keep typing, it
+  keeps waiting. Nothing is sent while their hand is on the computer, as
+  before. A stop ends the wait at once, with nothing sent. If the hand
+  outlasts the call's time, the agent is told that the person allowed it and
+  that nothing was sent. While it waits, the person's views are told which
+  request's act waits and until when. A batch nobody was asked about is still
+  refused at once while a person uses the computer.
 - **A point into an old screenshot is refused before a person is asked
   (W5-492).** When another window had opened over a point after the
   screenshot, the batch still asked a person to allow it, naming the window

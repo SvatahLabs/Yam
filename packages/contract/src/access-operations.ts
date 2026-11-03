@@ -84,6 +84,13 @@ const statusOutput = z.object({
         pausedUntil: z.string().optional(),
         by: z.literal("another-program").optional(),
         programsReason: z.string().optional(),
+        /**
+         * An act a person allowed in a request that waits for this pause to
+         * end (W5-419; CC-16): the request, and whose act — the agent's label
+         * and id. It runs once their hands have been off the keyboard and
+         * mouse for the grace.
+         */
+        allowed: z.object({ request: z.string(), by: z.string(), agent: z.string().optional(), paired: z.boolean().optional() }).optional(),
       }),
     )
     .optional(),

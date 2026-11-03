@@ -1,4 +1,4 @@
-import type { AgentSurface, DisplayGuardSet, DisplayPresence, DisplayRefusal, InputHit } from "@svatah/yam-surface";
+import type { AgentSurface, DisplayGuardSet, DisplayPresence, DisplayRefusal, InputHit, InputRun } from "@svatah/yam-surface";
 import type { InputEvent, InputResult, PointRequest, WindowRequest } from "@svatah/yam-schema";
 import type { ReadKind, CheckSubject, Ref, ActArgs } from "@svatah/yam-schema";
 import { SurfaceError, UnsupportedError } from "@svatah/yam-surface";
@@ -87,6 +87,23 @@ export interface DispatchContext {
      */
     readonly screen?: () => Promise<AgentSurface>;
   };
+  /**
+   * The person allowed this call in a request (W5-419; CC-16; the owner,
+   * 2026-11-03: "Wait, then run"). A batch refused for their hand with
+   * nothing sent — the key or click that answered is one — waits until their
+   * hands have been off the keyboard and mouse for the grace, and is tried
+   * again: within the call's deadline, and never past a stop. `onWaiting` is
+   * told as each wait begins, for the views to say.
+   */
+  allowed?: { readonly request: string; readonly onWaiting?: (wait: HandsWait) => void };
+  /** How a wait for a person's hands is slept (W5-419): until `until`; a stop ends it at once whatever this does. A test hands in its own. */
+  waitOutHands?: (until: number, signal: AbortSignal | undefined) => Promise<void>;
+}
+
+/** An allowed act waiting for a person's hands, or another program's input, to be off the keyboard and mouse for the grace (W5-419). */
+export interface HandsWait {
+  readonly until: number;
+  readonly by: "person" | "another-program";
 }
 
 /**
@@ -1345,6 +1362,63 @@ function batchEnvelope(requestId: string, session: string, result: InputResult, 
  * other session, a native application's included, takes no input by point,
  * whatever its grants: refused here, before its adapter is called.
  */
+/** CC-16's grace after the last physical event, when a refusal does not say until when (the display surface's PHYSICAL_GRACE_MS). */
+const HANDS_GRACE_MS = 3_000;
+/** A call's own deadline when nothing holds a lease on its target (coordination's default). */
+const CALL_DEADLINE_MS = 30_000;
+
+/** What an agent stopped while its allowed act waited is told (W5-419; design §8): nothing was sent, and the stop's own next. */
+const STOPPED_WHILE_WAITING = "Agents were stopped by a person while this waited for their hands to be off the keyboard and mouse. Nothing was sent.";
+/** A session that ended while its allowed act waited (W5-419). */
+const ENDED_WHILE_WAITING = "The session ended while this waited for the person's hands to be off the keyboard and mouse. Nothing was sent.";
+/** What an agent is told when the person's hand outlasts the call's deadline (W5-419): what it waited for, and that nothing was sent. */
+function ranOutWords(request: string, by: HandsWait["by"]): string {
+  const whose = by === "another-program" ? "another program's input to stop" : "their hands to be off the keyboard and mouse for 3 seconds";
+  return `The person allowed this (request ${request}), and it waited for ${whose}, but not within this call's time. Nothing was sent; call again once they have stopped.`;
+}
+
+/**
+ * A batch refused for a hand on the computer before anything of it was sent
+ * (CC-16): its first event refused `CONTROL_BUSY` to wait for release, by the
+ * display surface or by the helper's own check, and none of the rest run.
+ * One refused mid-batch sent what came before, and is answered as it is.
+ */
+function handBeforeAnything(outcomes: InputRun["outcomes"]): HandsWait | undefined {
+  const [first, ...rest] = outcomes;
+  if (first === undefined || first.index !== 0 || first.status !== "refused" || first.code !== "CONTROL_BUSY" || first.next?.kind !== "wait-for-release") return undefined;
+  if (rest.some((one) => one.status !== "not-run")) return undefined;
+  const details = (first.details ?? {}) as { kind?: unknown; until?: unknown };
+  const until = typeof details.until === "string" ? Date.parse(details.until) : Number.NaN;
+  return { until: Number.isFinite(until) ? until : Date.now() + HANDS_GRACE_MS, by: details.kind === "another-program" ? "another-program" : "person" };
+}
+
+/** Sleep until `until`, or until the signal aborts, whichever is first: "stopped" when it aborted. */
+async function waitOutHands(ctx: DispatchContext, until: number): Promise<"waited" | "stopped"> {
+  const signal = ctx.signal;
+  if (signal?.aborted === true) return "stopped";
+  let timer: NodeJS.Timeout | undefined;
+  let onAbort: (() => void) | undefined;
+  const slept = ctx.waitOutHands?.(until, signal) ?? new Promise<void>((done) => (timer = setTimeout(done, Math.max(0, until - Date.now()))));
+  const stopped = new Promise<"stopped">((done) => {
+    onAbort = () => done("stopped");
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([slept.then(() => "waited" as const), stopped]);
+  } finally {
+    clearTimeout(timer);
+    if (onAbort !== undefined) signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+/** The batch's outcomes with its first event's refusal replaced, the rest not run: nothing of it was sent. */
+function nothingSent(events: readonly InputEvent[], first: { code: string; reason: string; next: { kind: "wait-for-release" | "do-not-retry" }; details?: Record<string, unknown> }): InputRun {
+  return {
+    outcomes: events.map((event, index) => (index === 0 ? { index, type: event.type, status: "refused" as const, ...first } : { index, type: event.type, status: "not-run" as const })),
+    verified: false,
+  } as InputRun;
+}
+
 export async function dispatchInput(
   ctx: DispatchContext,
   input: {
@@ -1381,10 +1455,46 @@ export async function dispatchInput(
     const store = ctx.screenshots ?? defaultScreenshotStore();
     const path = input.screenshot === true ? store.next() : undefined;
     // The evidence beside the result is the broker's, never the agent's (design §15): kept in the event and the steps below.
-    const { hits, ...result } = await entry.surface.input(
-      { ...(input.frame === undefined ? {} : { frame: input.frame }), events: input.events, ...(input.screenshot === undefined ? {} : { screenshot: input.screenshot }) },
-      { ...(input.guard === undefined ? {} : { guard: input.guard }), ...(ctx.signal === undefined ? {} : { signal: ctx.signal }), ...(path === undefined ? {} : { screenshotPath: path }), ...(input.person === true ? { person: true } : {}) },
-    );
+    const send = async (): Promise<InputRun> =>
+      await entry.surface.input!(
+        { ...(input.frame === undefined ? {} : { frame: input.frame }), events: input.events, ...(input.screenshot === undefined ? {} : { screenshot: input.screenshot }) },
+        { ...(input.guard === undefined ? {} : { guard: input.guard }), ...(ctx.signal === undefined ? {} : { signal: ctx.signal }), ...(path === undefined ? {} : { screenshotPath: path }), ...(input.person === true ? { person: true } : {}) },
+      );
+    let run = await send();
+    /*
+     * An act the person has just allowed waits out their hand (W5-419; CC-16;
+     * the owner, 2026-11-03: "Wait, then run"). The key or click that answered
+     * is their hand, inside the grace, so the batch came back refused with
+     * nothing sent. It waits until they have been off the keyboard and mouse
+     * for the grace, and is sent again — to the same checks, the helper's
+     * own included, which refuse it again inside a grace a later press began,
+     * and it waits again. The call's deadline bounds the wait, a stop ends it
+     * at once (W5-184's rule: what has not run when the stop is written does
+     * not run), and so does the session's end. A batch nobody was asked about
+     * is refused for the hand as before.
+     */
+    const allowed = ctx.allowed;
+    if (allowed !== undefined) {
+      const deadline = start + (ctx.coordination?.leaseLeftMs(ctx.sessions.targetKeyOf(input.session)) ?? input.deadlineMs ?? CALL_DEADLINE_MS);
+      for (let hand = handBeforeAnything(run.outcomes); hand !== undefined; hand = handBeforeAnything(run.outcomes)) {
+        if (hand.until >= deadline) {
+          const first = run.outcomes[0]!;
+          run = nothingSent(input.events, { code: "CONTROL_BUSY", reason: ranOutWords(allowed.request, hand.by), next: { kind: "wait-for-release" }, details: { ...(first.details ?? {}), request: allowed.request } });
+          break;
+        }
+        allowed.onWaiting?.(hand);
+        if ((await waitOutHands(ctx, hand.until)) === "stopped") {
+          run = nothingSent(input.events, { code: "ACCESS_STOPPED", reason: STOPPED_WHILE_WAITING, next: { kind: "do-not-retry" } });
+          break;
+        }
+        if (ctx.sessions.get(input.session) === undefined) {
+          mutation.end("failed");
+          return failedEnvelope(requestId, input.session, "SESSION_CLOSED", ENDED_WHILE_WAITING);
+        }
+        run = await send();
+      }
+    }
+    const { hits, ...result } = run;
     const hitOf = (index: number): InputHit | undefined => hits?.find((one) => one.index === index);
     if (path !== undefined && result.frame !== undefined) store.seal(path);
     const ok = result.outcomes.every((one) => one.status === "succeeded");
@@ -1403,7 +1513,9 @@ export async function dispatchInput(
       const step = event === undefined ? undefined : inputStep(event, outcome, input.secrets, hitOf(outcome.index));
       if (step !== undefined) ctx.promotion?.record(input.session, step);
     }
-    const envelope = batchEnvelope(requestId, input.session, path === undefined || result.frame === undefined ? result : ({ ...result, path } as InputResult), Date.now() - start);
+    const batched = batchEnvelope(requestId, input.session, path === undefined || result.frame === undefined ? result : ({ ...result, path } as InputResult), Date.now() - start) as Record<string, unknown> & { error?: Record<string, unknown> };
+    // A stop's refusal is not one to call again for (design §8), as the decision point's is not.
+    const envelope = batched.error?.["code"] === "ACCESS_STOPPED" && (batched.error["next"] as { kind?: unknown } | undefined)?.kind === "do-not-retry" ? { ...batched, error: { ...batched.error, retryable: false } } : batched;
     return maybeRedact(ctx, envelope, input.session);
   } catch (err) {
     mutation.end("failed");

@@ -141,7 +141,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `dispatchControl` | function | `export async function dispatchControl(` |  |
 | `dispatchDescribe` | function | `export async function dispatchDescribe(` |  |
 | `dispatchEvents` | function | `export async function dispatchEvents(` | What this session did, and what of it would compile (T17, SF-19). |
-| `dispatchInput` | function | `export async function dispatchInput(` | Input on a display session (computer-control design §12.1). |
+| `dispatchInput` | function | `export async function dispatchInput(` |  |
 | `dispatchRead` | function | `export async function dispatchRead(` |  |
 | `dispatchRequest` | function | `export async function dispatchRequest(` | Send an HTTP request on an HTTP surface (T15, SF-04). |
 | `dispatchScreenshot` | function | `export async function dispatchScreenshot(` |  |
@@ -181,6 +181,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `grantsFor` | function | `export function grantsFor(ctx: AccessPointContext, connection: Connection, controls?: Controls): { grants: Grant[]; policyProblem?: string }` | The grants that might apply to a connection: the person's policy, its agent's launch grants, and approvals — and, for a known program set to *Allow*, the grants it has for what is *Allowed* (D12). |
 | `GuardContext` | interface | `export interface GuardContext` | Who the guard set is made for, and how the decision point names them. |
 | `guardFor` | function | `export function guardFor(ctx: GuardContext): DisplayGuardSet` | The guard set the driver checks every event and every screenshot against (design §12.4), from the principal's live grants: what each of `screen.view`, `input.pointer` and `input.keyboard` allows, less what a grant denies; the hard exclusions — Yam by identity, what is never driven, the terminals hosting a person's view — whatever they say; and the sensitive set outside every wildcard. |
+| `HandsWait` | interface | `export interface HandsWait` | An allowed act waiting for a person's hands, or another program's input, to be off the keyboard and mouse for the grace (W5-419). |
 | `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS: readonly [` | Never driven, whatever is granted (design §10.2). |
 | `hashInput` | function | `function hashInput(input: unknown): string` |  |
 | `hashOf` | function | `export function hashOf(prev: string, entry: Omit<AuditEntry, "hash">): string` |  |
