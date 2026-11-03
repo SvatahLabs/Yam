@@ -929,6 +929,18 @@
   white-space: nowrap;
 }
 
+/*
+ * Where the window is narrow (1280 x 800 at 200 % is 640 px), each row says
+ * what it does in words, and its command, which the search still matches,
+ * is drawn where there is room (W5-404): the command lines were all the
+ * palette showed.
+ */
+@media (max-width: 760px) {
+  .sv-palette-cli {
+    display: none;
+  }
+}
+
 /* ── the keys sheet (`?`) ─────────────────────────────────────────────────── */
 
 /*

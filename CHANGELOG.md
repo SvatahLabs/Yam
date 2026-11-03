@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The app's palette leads with the screen's own actions, in words, and says
+  which run "Go to Run" opens (W5-404).** On Access, ⌘K led with Session's
+  surface rows and their commands ("yam surface connect [--url <url> | --app
+  <name> | --attach <endpoint>]"), and at 1280 x 800 at 200 % those were all
+  it showed; "Go to Run" sat beside "Go to Runs" with nothing to say which
+  run. The screen in view's actions now come first, a narrow window draws each
+  row's words without its command (the search still matches it), and "Go to
+  Run" says "the newest run".
+
 - **A request on GNOME's desktop names the desktop in Access, the cockpit and
   the watch (W5-481, the views' half).** Each ask carries `said` ("the
   desktop") since the request's half, but the views drew only its scope: "move
