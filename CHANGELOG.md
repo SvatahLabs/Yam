@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The command palette fits the window and its names are readable.** A
+  command's name, such as "Perform the action", was drawn a word to a line
+  beside its long command line, even at 1280×800, and a wrapped command
+  broke inside a flag ("--kind text -" over "-ref <ref>"). In a window
+  zoomed to 200 % the palette touched both sides and its last rows were
+  below the window's foot. Now the name keeps room for a few words, the
+  command wraps between its words, and the palette stays inside the window
+  with its list scrolling.
 - **Session's first sentence fits the status bar on one line.** At 1100
   wide on Linux and Windows, "…and press Connect." wrapped, leaving
   "Connect." alone on a second line. It now reads "Nothing is connected

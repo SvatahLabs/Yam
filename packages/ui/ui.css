@@ -725,13 +725,23 @@
   z-index: 20;
 }
 
+/*
+ * Inside the window, with its list's foot in sight (W5-212). It was 640 px
+ * wide and 120 px down whatever the window: at 1280×800 zoomed to 200 % it
+ * touched both sides and its last rows were below the window's foot, out of
+ * reach. Now, as the keys sheet does, it keeps 16 px from the sides and the
+ * foot, and its list scrolls inside the room left.
+ */
 .sv-palette {
   z-index: 21;
   position: fixed;
   left: 50%;
-  top: 120px;
+  top: clamp(16px, 15vh, 120px);
   transform: translateX(-50%);
-  width: 640px;
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100vh - clamp(16px, 15vh, 120px) - 16px);
+  display: flex;
+  flex-direction: column;
   background: var(--bg1);
   border: 1px solid var(--line2);
   border-radius: 8px;
@@ -740,6 +750,7 @@
 }
 
 .sv-palette-field {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -762,6 +773,8 @@
 }
 
 .sv-palette-rows {
+  flex: 1 1 auto;
+  min-height: 0;
   padding: 6px 0;
   font-size: 12.5px;
   max-height: 420px;
@@ -805,8 +818,15 @@
   flex: none;
 }
 
+/*
+ * The name, and why it is grey, before the command (W5-212). The command
+ * took its whole width first, and "Perform the action" was drawn a word to a
+ * line beside `yam surface act --session <id> …`, at 1280×800 and wider. The
+ * name keeps room for a few words; the command gives way and wraps.
+ */
 .sv-palette-label {
-  flex: 1;
+  flex: 1 1 14em;
+  min-width: min(14em, 45%);
 }
 
 .sv-palette-detail {
@@ -814,7 +834,14 @@
 }
 
 .sv-palette-cli {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: right;
   color: var(--dim);
+}
+
+.sv-palette-cli-word {
+  white-space: nowrap;
 }
 
 /* ── the keys sheet (`?`) ─────────────────────────────────────────────────── */
