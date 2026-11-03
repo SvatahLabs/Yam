@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **At 1280 x 800 at 200 % the foot pins only what is said now (W5-621).**
+  W5-602 pinned the whole status line to the window's foot, and the line is
+  most often the screen's description and the key hints. On Access it covered
+  the waiting request's only answer. Now only a sentence about now is pinned,
+  on one row: an action's answer, a capture recording what the person does,
+  or how it ended. With nothing to say now nothing is pinned, and the
+  description and hints stay at the page's foot. Below 720 px a listed
+  request's answers come straight after its name, so they are in view when
+  Access opens.
+
 - **`yam access os` names the package to install for a missing X library
   (W5-567).** On a Linux desktop without libxtst6, the Mouse, keys row said
   "unknown" and its fix sent the person to `yam surface doctor` for the

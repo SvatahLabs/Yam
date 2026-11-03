@@ -321,6 +321,21 @@ function capturedSaid(record: RecordView): string {
 }
 
 /**
+ * Whether a screen's status line says what is happening now (W5-621), not
+ * what the screen is for: a capture recording what the person does (W5-550),
+ * or, in Do, how the capture that was recording ended. Every other status is a
+ * description, a name or a hint, which a window too small to give the line a
+ * row of its own leaves at the page's foot: pinned there at 200 %, Access's
+ * description covered the waiting request's only answer.
+ */
+export function statusSaysNow(state: ScreenStateBase): boolean {
+  if (state.screen !== "session") return false;
+  const session = state as SessionState;
+  if (session.record.capturing) return true;
+  return session.mode === "do" && session.status === capturedSaid(session.record);
+}
+
+/**
  * An event on Session, folded (W5-331): the record half by `applyRecordEvent`,
  * and the bar's subtitle and status said again from it, so the bar says what
  * the mode row does. Folding the record half alone left a capture begun at a

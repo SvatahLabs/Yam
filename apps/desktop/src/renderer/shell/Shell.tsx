@@ -32,6 +32,7 @@ import {
   applyEvent,
   sessionListReadAgain,
   withSessionsReadAgain,
+  statusSaysNow,
   endsAnswer,
   screenById,
   type Answer,
@@ -171,8 +172,6 @@ const measured =
   };
 const measureTopBar = measured("--topbar-now");
 const measureDock = measured("--dock-now");
-/* And what is pinned at the foot, the status line (W5-602), for what the page keeps above it. */
-const measureStatusBar = measured("--statusbar-now");
 
 /**
  * How many of the recent projects the top bar keeps on its one row (W5-285).
@@ -1123,6 +1122,35 @@ export function Shell(props: ShellProps): React.JSX.Element {
   const sectionLabel = SECTIONS.find((one) => one.id === sectionOf(showing))?.label ?? "Session";
 
   /*
+   * Whether the status line says what is happening now (W5-621): an action's
+   * answer, a refusal among them, or a capture recording what the person does
+   * and how it ended. Only that is pinned at the window's foot where the app is
+   * a page that scrolls; a screen's description and the service and keys hints
+   * stay the page's last row. Pinned whole (W5-602), the line took two or three
+   * of the 400 rows at 200 %, and on Access covered a waiting request's answer.
+   */
+  const now = message !== undefined || (state !== undefined && statusSaysNow(state));
+  const footRef = useRef<HTMLElement>(null);
+  /*
+   * What is pinned there costs the page what it measures, as the top bar does:
+   * `--statusbar-now`, its height while it is pinned and nothing otherwise, is
+   * the page's scroll padding at the foot and what a docked request gives it.
+   */
+  useLayoutEffect(() => {
+    const line = footRef.current?.querySelector<HTMLElement>(".sv-status-line");
+    if (line === null || line === undefined || typeof ResizeObserver === "undefined") return undefined;
+    const page = document.documentElement;
+    const set = (): void => page.style.setProperty("--statusbar-now", `${String(getComputedStyle(line).position === "fixed" ? line.offsetHeight : 0)}px`);
+    set();
+    const observer = new ResizeObserver(set);
+    observer.observe(line);
+    return () => {
+      observer.disconnect();
+      page.style.removeProperty("--statusbar-now");
+    };
+  }, [now]);
+
+  /*
    * Light, dark or follow the machine (`EX-02`), on Settings (CA-X02).
    *
    * Three named options rather than a cycling button, because a button that
@@ -1423,7 +1451,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         One sentence that wraps rather than being cut at the window's edge, with
         the raw message behind Details (CA-X02, EX-05).
       */}
-      <footer className="sv-statusbar" ref={measureStatusBar}>
+      <footer className="sv-statusbar" ref={footRef} {...(now ? { "data-now": "" } : {})}>
         <StatusLine
           id="status-context"
           label="Status"
