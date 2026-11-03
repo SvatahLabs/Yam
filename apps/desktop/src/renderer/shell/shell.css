@@ -624,9 +624,14 @@ body {
   overflow: hidden;
 }
 
+/*
+ * The audit below is as tall as what it holds, up to 220 px, then scrolls
+ * (W5-521): Record's empty Decisions kept 220 px under its one line, and the
+ * sentences above it were cut at their sixth line at 1100x732.
+ */
 .sv-split {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) 220px;
+  grid-template-rows: minmax(0, 1fr) fit-content(220px);
 }
 
 .sv-totals {

@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record's Decisions is as tall as what it says (W5-521).** While nothing
+  was decided, Decisions kept 220 px under its one line, "Nothing has been
+  decided yet.", and the sentences of a capture above it were cut through
+  their sixth line at 1100x732. The audit under Record, Run and the other
+  split screens is now as tall as what it holds, up to 220 px, then scrolls.
+
 - **`yam access watch` says the program where you answer, as the app and the
   cockpit do (W5-481).** An agent's try at the terminal you answer Yam's
   requests in was "… tried to use the window where you answer Yam's

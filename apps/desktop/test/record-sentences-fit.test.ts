@@ -57,7 +57,7 @@ afterAll(async () => {
   renderer?.remove();
 });
 
-async function captureWritten(size: SeeSize): Promise<{ page: Page; close: () => Promise<void> }> {
+async function captureWritten(size: SeeSize, more: readonly string[] = []): Promise<{ page: Page; close: () => Promise<void> }> {
   const base = SEE_STATES.find((one) => one.name === "session-record");
   if (base === undefined) throw new Error("no see state session-record");
   const state: SeeState = { ...base, name: `w5-471-${size.name.replace(/\W+/g, "-")}` };
@@ -69,8 +69,8 @@ async function captureWritten(size: SeeSize): Promise<{ page: Page; close: () =>
   // Bind targets' session (rec-1) ends, then a capture begun at a terminal writes its sentences (W5-336).
   host.emit(state.name, { kind: "record.finished", sessionId: "rec-1", report: { flows: [] } });
   host.emit(state.name, { kind: "capture.started", sessionId: "cap-1" });
-  for (const sentence of SENTENCES) host.emit(state.name, { kind: "capture.step", sessionId: "cap-1", sentence });
-  await page.locator("#record-sentences li").nth(SENTENCES.length - 1).waitFor({ state: "attached", timeout: 30_000 });
+  for (const sentence of [...SENTENCES, ...more]) host.emit(state.name, { kind: "capture.step", sessionId: "cap-1", sentence });
+  await page.locator("#record-sentences li").nth(SENTENCES.length + more.length - 1).waitFor({ state: "attached", timeout: 30_000 });
   await settle(page);
   return { page, close: () => context.close() };
 }
@@ -128,6 +128,26 @@ describe("a capture's sentences read as a list of sentences (W5-471)", () => {
         const listAfter = (await list.boundingBox())!;
         expect(last.y).toBeGreaterThanOrEqual(listAfter.y - 1);
         expect(last.y + last.height).toBeLessThanOrEqual(listAfter.y + listAfter.height + 1);
+      } finally {
+        await close();
+      }
+    }, 120_000);
+  }
+});
+
+/*
+ * W5-521 (c50, from c46's frames): Decisions kept a 220 px row while it was
+ * empty, under one line that says so, and the sentences above it were cut
+ * at their sixth line at 1100x732. Empty, it is as tall as what it says.
+ */
+describe("Record's Decisions is as tall as what it says (W5-521)", () => {
+  for (const size of SIZES) {
+    it(`at ${size.name}: empty, it takes its head and its one line, and the sentences have the rest`, async () => {
+      const { page, close } = await captureWritten(size);
+      try {
+        const panel = (await page.locator(".sv-audit-panel").filter({ has: page.locator("#record-decisions") }).boundingBox())!;
+        const said = (await page.locator("#record-decisions").boundingBox())!;
+        expect(panel.y + panel.height - (said.y + said.height), "room left empty under Decisions' one line").toBeLessThanOrEqual(8);
       } finally {
         await close();
       }
