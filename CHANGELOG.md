@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A bar's subtitle breaks between its parts, never inside one (W5-603).**
+  Access at 1100x732 read "0 agents connected · 0 requests waiting · 0" over
+  "permissions given". Each part between the " · " is now kept on one line
+  while it fits.
+
 - **A bar draws only what can be pressed, and the screen's primary (W5-601).**
   Over a capture with nothing connected, Do's bar drew Stop recording and,
   greyed beside it, "Check the page or app" and "Refresh and select again",

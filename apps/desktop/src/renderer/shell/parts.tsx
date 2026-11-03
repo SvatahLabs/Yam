@@ -193,7 +193,22 @@ export function Toolbar(props: ToolbarProps): React.JSX.Element {
           </h1>
           {props.beside}
         </div>
-        {props.state.subtitle === "" ? null : <span className="sv-toolbar-sub">{props.state.subtitle}</span>}
+        {props.state.subtitle === "" ? null : (
+          <span className="sv-toolbar-sub">
+            {/*
+              Broken between its parts, never inside one (W5-603): Access at
+              1100x732 read "… · 0 requests waiting · 0" over "permissions
+              given". Each part is a box of its own that wraps inside only when
+              it is wider than the line.
+            */}
+            {props.state.subtitle.split(" · ").map((part, at) => (
+              <Fragment key={at}>
+                {at === 0 ? null : " · "}
+                <span className="sv-toolbar-sub-part">{part}</span>
+              </Fragment>
+            ))}
+          </span>
+        )}
       </div>
       <ShedBar label="Actions" onShed={setShed} watch={[props.actions, props.state, props.children]}>
         {props.children}
