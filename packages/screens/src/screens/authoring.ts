@@ -1064,7 +1064,12 @@ const healScreen: Screen<HealState> = {
       runId: one.runId ?? "",
       failed: one.totals?.failed ?? 0,
       at: one.endedAt ?? "",
-      subject: subjectOf(one, []),
+      /*
+       * What the run was, or nothing (W5-606): Heal reads no results, so a run
+       * begun with `yam run --story` names no flow here, and its row read
+       * "— · 12 h ago". Runs' table keeps its dash, in a column of its own.
+       */
+      subject: subjectOf(one, []) === "—" ? "" : subjectOf(one, []),
       selected: one.runId === runId,
     }));
     return {

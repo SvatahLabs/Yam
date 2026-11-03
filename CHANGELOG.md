@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Heal review's run row leaves out what it does not know (W5-606).** A run
+  begun with `yam run --story` names no flow in its summary, and Heal reads no
+  results, so its row read "— · 12 h ago". It now reads "12 h ago"; a run
+  whose summary names its flows still names them.
+
 - **Record over a capture shows the capture (W5-607).** A capture begun over
   the API, and Bind targets pressed on Flows, opened Record with Bind
   targets' flow list, the fake gateway's note about "groundings" and an empty
