@@ -683,6 +683,36 @@ function record(state: RecordView): PaneModel {
   const decision = state.decision;
   /* No project, and nothing already being recorded: nothing here can start (W2U-91). */
   const noProject = !state.projectOpen && !state.capturing && state.sessionId === undefined;
+  /*
+   * A capture is what Record shows while one records, or once it has (W5-607):
+   * the tree listed Bind targets' gateways and flows beside a capture begun
+   * over the API, which has neither. It says what records, where, and how far.
+   */
+  const capture = state.capturing || state.sentences.length > 0 || state.captured !== undefined;
+  const count = state.sentences.length;
+  if (capture) {
+    const what = state.page === undefined ? "Yam is recording what you do" : `Yam is recording what you do on ${state.page}`;
+    return {
+      tree: {
+        title: state.captured === undefined ? "Recording" : "Recorded",
+        empty: "",
+        lines: [
+          ...(state.captured === undefined ? [{ key: "what", cells: [text(what, { grow: true })], wrap: true as const }] : []),
+          { key: "steps", cells: [dim(count === 0 ? "No step yet" : count === 1 ? "1 step" : `${String(count)} steps`, { grow: true })] },
+        ],
+      },
+      main: recordMain(state, decision, noProject),
+      inspector: { title: "Decision", empty: "nothing to decide · each element is bound as you use it", lines: [] },
+      audit: {
+        title: "Decisions",
+        empty: "a capture asks for none · press s to stop recording",
+        lines:
+          state.failure === undefined
+            ? []
+            : [{ key: "failure", cells: [text(`${state.failure.message} ${state.failure.advice}`, { grow: true, tone: "fail" as const })], wrap: true as const }],
+      },
+    };
+  }
   return {
     tree: {
       title: "Gateway",
@@ -707,81 +737,7 @@ function record(state: RecordView): PaneModel {
         })),
       ],
     },
-    main: {
-      title: noProject
-        ? "Record · needs a project"
-        : state.sessionId === undefined
-          ? "Record · nothing being recorded"
-          : state.capturing
-            ? "Recording what you do"
-            : state.ended === true && state.captured === undefined && state.failure === undefined
-              ? "Binding finished"
-              : "Ready to record",
-      /*
-       * It said "press c to connect something to watch, then ^s to start
-       * capturing" (W2U-91): c connects only in Do, ^s starts nothing on
-       * Session, and a recording is started from Flows.
-       */
-      empty: noProject
-        ? projectWay(NEEDS_PROJECT.record)
-        : state.sessionId === undefined
-          ? "nothing is being bound · m goes back to connect and act, where R records a flow from what you do"
-          : state.capturing
-            ? "drive the application; each thing you do becomes a sentence"
-            : state.ended === true
-              ? "the session has ended · m goes back to connect and act, where R records a flow from what you do"
-              : "waiting for the first grounding",
-      lines: [
-        /*
-         * The sentences a capture is writing (Draft 2.23). The cockpit shows
-         * the same session the app does, so it shows them here too.
-         */
-        ...(state.sentences.length === 0
-          ? []
-          : [
-              heading(state.captured === undefined ? "the flow so far" : "the flow"),
-              ...state.sentences.map((sentence, at) => ({
-                key: `sentence-${at}`,
-                cells: [dim(String(at + 1), { width: 3 }), text(sentence, { grow: true })],
-              })),
-            ]),
-        ...(state.captured === undefined
-          ? []
-          : [
-              kv("wrote", state.captured.file),
-              kv("story", state.captured.story),
-              kv("bound", String(state.captured.bound)),
-              ...(state.captured.unbound.length === 0
-                ? []
-                : [kv("not bound", state.captured.unbound.join(", "))]),
-            ]),
-        ...(decision === undefined
-          ? []
-          : [
-              heading(`grounding ${decision.target}`),
-              ...decision.snapshot.map((line, at) => ({
-                key: `snap-${at}`,
-                cells: [
-                  {
-                    text: line,
-                    grow: true,
-                    ...(at === decision.chose ? { tone: "info" as const } : { dim: true }),
-                  },
-                ],
-              })),
-            ]),
-        ...state.steps.map((step, at) => ({
-          key: `step-${at}`,
-          cells: [
-            { text: GLYPH[step.status.tone], tone: step.status.tone, width: 1 },
-            text(step.text, { grow: true }),
-          ],
-        })),
-      ],
-      ...(state.failure === undefined
-        ? {}
-        : { footer: { text: state.failure.message, tone: "fail" as const } }),
-    },
+    main: recordMain(state, decision, noProject),
     inspector: {
       title: decision === undefined ? "Decision" : decision.target,
       empty:
@@ -834,6 +790,85 @@ function record(state: RecordView): PaneModel {
             ]),
       ],
     },
+  };
+}
+
+/** Record's main pane: the flow a session writes or binds; a capture's panes share it (W5-607). */
+function recordMain(state: RecordView, decision: RecordView["decision"], noProject: boolean): PaneModel["main"] {
+  return {
+    title: noProject
+      ? "Record · needs a project"
+      : state.sessionId === undefined
+        ? "Record · nothing being recorded"
+        : state.capturing
+          ? "Recording what you do"
+          : state.ended === true && state.captured === undefined && state.failure === undefined
+            ? "Binding finished"
+            : "Ready to record",
+    /*
+     * It said "press c to connect something to watch, then ^s to start
+     * capturing" (W2U-91): c connects only in Do, ^s starts nothing on
+     * Session, and a recording is started from Flows.
+     */
+    empty: noProject
+      ? projectWay(NEEDS_PROJECT.record)
+      : state.sessionId === undefined
+        ? "nothing is being bound · m goes back to connect and act, where R records a flow from what you do"
+        : state.capturing
+          ? `use ${state.page ?? "the page"} in the browser Yam opened; each click and each value you enter becomes a step here`
+          : state.ended === true
+            ? "the session has ended · m goes back to connect and act, where R records a flow from what you do"
+            : "waiting for the first grounding",
+    lines: [
+      /*
+       * The sentences a capture is writing (Draft 2.23). The cockpit shows
+       * the same session the app does, so it shows them here too.
+       */
+      ...(state.sentences.length === 0
+        ? []
+        : [
+            heading(state.captured === undefined ? "the flow so far" : "the flow"),
+            ...state.sentences.map((sentence, at) => ({
+              key: `sentence-${at}`,
+              cells: [dim(String(at + 1), { width: 3 }), text(sentence, { grow: true })],
+            })),
+          ]),
+      ...(state.captured === undefined
+        ? []
+        : [
+            kv("wrote", state.captured.file),
+            kv("story", state.captured.story),
+            kv("bound", String(state.captured.bound)),
+            ...(state.captured.unbound.length === 0
+              ? []
+              : [kv("not bound", state.captured.unbound.join(", "))]),
+          ]),
+      ...(decision === undefined
+        ? []
+        : [
+            heading(`grounding ${decision.target}`),
+            ...decision.snapshot.map((line, at) => ({
+              key: `snap-${at}`,
+              cells: [
+                {
+                  text: line,
+                  grow: true,
+                  ...(at === decision.chose ? { tone: "info" as const } : { dim: true }),
+                },
+              ],
+            })),
+          ]),
+      ...state.steps.map((step, at) => ({
+        key: `step-${at}`,
+        cells: [
+          { text: GLYPH[step.status.tone], tone: step.status.tone, width: 1 },
+          text(step.text, { grow: true }),
+        ],
+      })),
+    ],
+    ...(state.failure === undefined
+      ? {}
+      : { footer: { text: state.failure.message, tone: "fail" as const } }),
   };
 }
 

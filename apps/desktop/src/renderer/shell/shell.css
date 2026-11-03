@@ -1574,7 +1574,7 @@ body {
    * bar: what is asked scrolls inside the panel, and the answers do not.
    */
   .sv-request-panel {
-    max-height: 70vh;
+    max-height: calc(70vh - var(--statusbar-now, 0px));
   }
   /*
    * And they stay there as the page scrolls, with the top bar and its Stop
@@ -1586,10 +1586,27 @@ body {
    */
   html {
     scroll-padding-top: calc(var(--topbar-now, 0px) + var(--dock-now, 0px));
+    scroll-padding-bottom: var(--statusbar-now, 0px);
   }
   .sv-topbar {
     position: sticky;
     top: 0;
+    z-index: 3;
+  }
+  /*
+   * And the status line at the window's foot (W5-602). As the page's last row
+   * it was below the frame on every screen at 200 %: Session's "Yam is
+   * recording what you do on …" and Bind targets' refusal were said where no
+   * one could read them. Pinned, it covered what scrolled under it, because
+   * the pinned top and foot left a docked request's page nothing: so it costs
+   * the page what it measures (Shell.tsx, `--statusbar-now`), as the top bar
+   * does. A focused control stops above it; a docked request gives it its
+   * height, so the room between them is what it was; and the page's end is
+   * above it, where it stood before.
+   */
+  .sv-statusbar {
+    position: sticky;
+    bottom: 0;
     z-index: 3;
   }
   .sv-request-dock {

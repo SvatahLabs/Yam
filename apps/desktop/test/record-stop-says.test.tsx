@@ -43,7 +43,8 @@ describe("Record's Stop recording, over a capture begun at a terminal (W5-374)",
     expect(stopButton(shell.container)?.disabled ?? true, "nothing to stop yet").toBe(true);
     // `yam record` at a terminal starts a capture, and Record shows it.
     shell.fire({ kind: "capture.started", sessionId: "cap-1" });
-    await waitFor(() => expect(shell.container.querySelector("#session-recording")).not.toBeNull());
+    // Record's own panel shows the capture (W5-607); the mode row's chip is not drawn over it.
+    await waitFor(() => expect(shell.container.querySelector("#record-sentences")).not.toBeNull());
     expect(stopButton(shell.container)?.disabled).toBe(false);
 
     fireEvent.click(stopButton(shell.container)!);
@@ -71,7 +72,9 @@ describe("Record's bar follows a capture begun at a terminal (W5-331)", () => {
     const shell = await recordShowing(false);
     expect(subtitle(shell.container)).toBe("Nothing connected yet · ready to record");
     shell.fire({ kind: "capture.started", sessionId: "cap-1" });
-    await waitFor(() => expect(shell.container.querySelector("#session-recording")?.textContent).toContain("recording · 0"));
+    // Record's own panel says what records (W5-607), and the mode row's chip no longer says it again over it.
+    await waitFor(() => expect(shell.container.querySelector("#record-sentences")?.textContent).toContain("No step yet"));
+    expect(shell.container.querySelector("#session-recording")).toBeNull();
     expect(subtitle(shell.container)).toBe("Recording what you do");
     shell.fire({ kind: "capture.finished", sessionId: "cap-1", captured: { file: "flows/boots.flow", story: "Find boots", steps: ["Click the Search box"], bound: [], unbound: [] } });
     await waitFor(() => expect(shell.container.querySelector("#session-recording")).toBeNull());
@@ -114,11 +117,13 @@ describe("Record follows a terminal capture after Bind targets has ended (W5-336
     expect(stopButton(shell.container)?.disabled ?? true, "nothing left to stop").toBe(true);
 
     shell.fire({ kind: "capture.started", sessionId: "cap-1" });
-    await waitFor(() => expect(shell.container.querySelector("#session-recording")?.textContent).toContain("recording · 0"));
+    // Record's own panel says what records (W5-607), and the mode row's chip no longer says it again over it.
+    await waitFor(() => expect(shell.container.querySelector("#record-sentences")?.textContent).toContain("No step yet"));
+    expect(shell.container.querySelector("#session-recording")).toBeNull();
     expect(subtitle(shell.container)).toBe("Recording what you do");
     shell.fire({ kind: "capture.step", sessionId: "cap-1", sentence: "Click the Search box" });
     await waitFor(() => expect(shell.container.querySelector("#record-sentences")?.textContent).toContain("Click the Search box"));
-    expect(shell.container.querySelector("#session-recording")?.textContent).toContain("recording · 1");
+    expect(shell.container.querySelector("#record-sentences .sv-panel-head")?.textContent).toContain("1 step");
 
     fireEvent.click(stopButton(shell.container)!);
     await waitFor(() => expect(shell.fake.calls.some((one) => one.method === "postCaptureByIdStop")).toBe(true));

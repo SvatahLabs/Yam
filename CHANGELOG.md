@@ -664,6 +664,35 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   *Deny* or a switch turned *Off* answers `next: do-not-retry`. The views
   hear that the act the person allowed did not run, and why.
 
+- **Session's recording chip says what records (W5-620).** It read
+  "recording · 1", with no page and no unit, beside a status line that said
+  "Yam is recording what you do on 127.0.0.1:4173. 1 step so far." It now
+  reads "Recording on 127.0.0.1:4173 · 1 step", and is not drawn on Record,
+  whose own panel says it.
+
+- **Heal review's run row leaves out what it does not know (W5-606).** A run
+  begun with `yam run --story` names no flow in its summary, and Heal reads no
+  results, so its row read "— · 12 h ago". It now reads "12 h ago"; a run
+  whose summary names its flows still names them.
+
+- **Record over a capture shows the capture (W5-607).** A capture begun over
+  the API, and Bind targets pressed on Flows, opened Record with Bind
+  targets' flow list, the fake gateway's note about "groundings" and an empty
+  Decisions around it, and counted "0 sentences" where the status line said
+  steps. Record now says "Yam is recording what you do on 127.0.0.1:4173",
+  counts steps as the status line does ("No step yet", "1 step"), lists them
+  as they come, and offers Stop recording. The cockpit's Record says the same,
+  in place of its gateways and flows.
+
+- **At 200 % the status line is in view on every screen, and covers nothing
+  (W5-602).** At 1280x800 zoomed to 200 %, where the app is a page that
+  scrolls, the status line was the page's foot, below the window on every
+  screen: Session's "Yam is recording what you do on …" and Bind targets'
+  refusal over a capture were said where no one could read them. It now stays
+  at the window's foot there, as the top bar stays at its top. A focused
+  control stops above it, a docked request gives it its height so the page
+  keeps the room it had, and the page's end is above it.
+
 - **On macOS a notification is out of `*`'s reach, and an act a notification
   is in the way of waits for it to go (W5-571; the owner, 2026-11-03: "B and
   C").** Every banner and alert is a window of Notification Center's process,

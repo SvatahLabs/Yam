@@ -20,7 +20,7 @@
 import { useRef, useState } from "react";
 import { Alert, Button, Field, InspectorSection, KeyValues, Pill, Table, useGhostLineStarts } from "@svatah/yam-ui";
 import { NEEDS_PROJECT, SHOWN_SESSION_MODES, SESSION_MODE_WORDS, modeExplain, type SessionMode, type SessionState } from "@svatah/yam-screens";
-import { RecordInspector, RecordScreen, type DrawnRecordLoad } from "./Record.js";
+import { RecordInspector, RecordScreen, stepsSaid, type DrawnRecordLoad } from "./Record.js";
 import { SurfacesInspector, SurfacesScreen, type DrawnSurfaceLoad } from "./Surfaces.js";
 import type { ScreenProps } from "./Secondary.js";
 
@@ -67,6 +67,8 @@ export function ModeStrip(props: {
    */
   readonly capturing?: boolean;
   readonly sentences?: number;
+  /** The page a capture records on, as the status line names it (W5-550). */
+  readonly page?: string;
   readonly connected?: boolean;
   /**
    * Whether a project is open (W2U-91). Record and Say write into one, and a
@@ -143,10 +145,16 @@ export function ModeStrip(props: {
           onPress={() => props.onMode("do")}
         />
       )}
-      {props.capturing === true ? (
+      {/* Not in Record, whose own panel says it (W5-607): the chip said it again over it. */}
+      {props.capturing === true && props.mode !== "record" ? (
         <span className="sv-mode-live" id="session-recording">
           <span className="sv-mode-dot" aria-hidden="true" />
-          {`recording · ${props.sentences ?? 0}`}
+          {/*
+            What records, as the status line says it (W5-550): "recording · 1"
+            named no page and no unit beside "Yam is recording what you do on
+            127.0.0.1:4173. 1 step so far." It wraps in the row's room.
+          */}
+          {`Recording${props.page === undefined ? "" : ` on ${props.page}`} · ${stepsSaid(props.sentences ?? 0)}`}
         </span>
       ) : null}
       {props.mode === "do" && props.recording === true ? (
@@ -183,6 +191,7 @@ export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Eleme
       explain={modeExplain(state)}
       capturing={record.capturing === true}
       sentences={record.sentences?.length ?? 0}
+      {...(record.page === undefined ? {} : { page: record.page })}
       // A session open anywhere, chosen or not (W2U-89): the form for another one leaves it open.
       connected={surface.session !== undefined || surface.sessions.length > 0}
       project={state.project}
