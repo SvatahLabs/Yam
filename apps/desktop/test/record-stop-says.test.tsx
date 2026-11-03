@@ -63,3 +63,18 @@ describe("Record's Stop recording, over a capture begun at a terminal (W5-374)",
     expect(stops.map((one) => [one.method, one.args[0]])).toEqual([["postRecordByIdStop", "rec-1"]]);
   });
 });
+
+/* Record's bar says what Record is doing (W5-331): it kept "Nothing connected yet · ready to record" over "recording · 0". */
+describe("Record's bar follows a capture begun at a terminal (W5-331)", () => {
+  const subtitle = (root: HTMLElement): string => root.querySelector(".sv-toolbar-sub")?.textContent?.trim() ?? "";
+  it("says the capture's session records, then that its flow is written, as the mode row does", async () => {
+    const shell = await recordShowing(false);
+    expect(subtitle(shell.container)).toBe("Nothing connected yet · ready to record");
+    shell.fire({ kind: "capture.started", sessionId: "cap-1" });
+    await waitFor(() => expect(shell.container.querySelector("#session-recording")?.textContent).toContain("recording · 0"));
+    expect(subtitle(shell.container)).toBe("Session cap-1 · recording");
+    shell.fire({ kind: "capture.finished", sessionId: "cap-1", captured: { file: "flows/boots.flow", story: "Find boots", steps: ["Click the Search box"], bound: [], unbound: [] } });
+    await waitFor(() => expect(shell.container.querySelector("#session-recording")).toBeNull());
+    expect(subtitle(shell.container)).toBe("Session cap-1 · flow written");
+  });
+});

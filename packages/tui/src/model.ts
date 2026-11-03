@@ -15,7 +15,7 @@ import {
   applyAccessEvent,
   applyEvent,
   applyHealEvent,
-  applyRecordEvent,
+  applySessionEvent,
   screenById,
   type AccessState,
   type HealState,
@@ -149,7 +149,8 @@ export function applyToScreen(ui: UiState, event: ServiceEventLike): UiState {
   if (ui.screen === "heal") return { ...ui, state: applyHealEvent(ui.state as HealState, event) };
   if (ui.screen === "session") {
     const session = ui.state as SessionState;
-    const folded: SessionState = { ...session, record: applyRecordEvent(session.record, event) };
+    // The bar said again from the folded record (W5-331), as the app says it.
+    const folded: SessionState = applySessionEvent(session, event);
     return { ...ui, state: folded as ScreenStateBase };
   }
   /*

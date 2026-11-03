@@ -104,3 +104,18 @@ describe("the cockpit's `s` in Record (W5-374)", () => {
     expect(one.frame()).toContain("Stopped the recording session.");
   });
 });
+
+/* Record's bar says what Record is doing (W5-331): it kept "ready to record" over "recording · 0". */
+describe("the cockpit's Record says a capture begun at a terminal is recording (W5-331)", () => {
+  it("says the capture's session and that it records, then that its flow is written", async () => {
+    const one = await cockpit({ mode: "record" });
+    expect(one.frame()).toContain("ready to record");
+    one.service.emit({ kind: "capture.started", sessionId: "cap-1" } as never);
+    await settle(120);
+    expect(one.frame()).toContain("Session cap-1 · recording");
+    expect(one.frame()).not.toContain("ready to record");
+    one.service.emit({ kind: "capture.finished", sessionId: "cap-1", captured: { file: "flows/boots.flow", story: "Find boots", steps: ["Click the Search box"], bound: [], unbound: [] } } as never);
+    await settle(120);
+    expect(one.frame()).toContain("Session cap-1 · flow written");
+  });
+});

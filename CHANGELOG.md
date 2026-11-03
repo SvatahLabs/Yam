@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record's bar says what a capture begun at a terminal is doing
+  (W5-331).** With Record open and empty, a `yam record` started at a
+  terminal showed in Record's mode row ("recording · 2") while the bar
+  kept the words it loaded with, "Nothing connected yet · ready to record",
+  through the capture and after it. The bar now says "Session cap-1 ·
+  recording" while it records, "· flow written" once it stops, and
+  "· recording stopped" if it fails, in the app and in `yam ui`; the
+  status line no longer says what Bind targets does over a capture that
+  has ended.
+
 - **In the cockpit's Access, the answer box, the inspector and the marked
   row are one request (W5-440).** When a second request arrived while
   Access was on screen, the answer box opened on it, but the inspector and
