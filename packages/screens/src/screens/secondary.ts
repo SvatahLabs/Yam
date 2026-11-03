@@ -329,7 +329,8 @@ const dataScreen: Screen<DataState> = {
         "Data",
         dotted(
           plural(rows.length, "value"),
-          `${secrets.size} secret(s), redacted`,
+          // In words, as the Data artboard says it; none to redact is not said (W5-214).
+          secrets.size === 0 ? undefined : `${plural(secrets.size, "secret")}, redacted`,
           unset === 0 ? undefined : `${unset} unset`,
         ),
         "data.yaml",

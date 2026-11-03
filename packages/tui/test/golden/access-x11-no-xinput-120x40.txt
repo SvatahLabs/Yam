@@ -2,13 +2,13 @@
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 2 connected      │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │
-│ Claude Code    controlling  │┃ ▌Not detectable here: a library Yam needs  ┃│ who answers   you, in Yam               │
-│ cursor         connected    │┃ ▌to hear the keyboard and mouse is not     ┃│ also shows in Yam's window              │
-│                             │┃ ▌installed. An agent's clicks and keys do  ┃│ THIS COMPUTER'S PERMISSIONS             │
-│                             │┃ ▌not wait for you on it; Stop still stops  ┃│ Accessibility    allowed, for Yam       │
-│                             │┃ ▌them. Install it from your system's       ┃│ Screen Recording not allowed, for Yam   │
-│                             │┃ ▌packages: on Debian and Ubuntu it is      ┃│                  Turn on Screen         │
-│                             │┃ ▌libxi6.                                   ┃│                  Recording for Yam in   │
+│ Claude Code    controlling  │┃ Not detectable here: a library Yam needs   ┃│ who answers   you, in Yam               │
+│ cursor         connected    │┃ to hear the keyboard and mouse is not      ┃│ also shows in Yam's window              │
+│                             │┃ installed. An agent's clicks and keys do   ┃│ THIS COMPUTER'S PERMISSIONS             │
+│                             │┃ not wait for you on it; Stop still stops   ┃│ Accessibility    allowed, for Yam       │
+│                             │┃ them. Install it from your system's        ┃│ Screen Recording not allowed, for Yam   │
+│                             │┃ packages: on Debian and Ubuntu it is       ┃│                  Turn on Screen         │
+│                             │┃ libxi6.                                    ┃│                  Recording for Yam in   │
 │                             │┃                                            ┃│                  System Settings.       │
 │                             │┃                                            ┃│ c Check this computer's permissions     │
 │                             │┃                                            ┃│   again                                 │

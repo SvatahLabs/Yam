@@ -286,7 +286,12 @@ export function Frame(props: FrameProps): React.JSX.Element {
     }
   } else {
     shown.forEach(({ row, line }, at) => {
-      const current = props.showCursor !== false && props.focused && line === cursor;
+      /*
+       * Never a notice (W3B-106), even where the pane holds nothing else and
+       * the cursor has nowhere to go (W5-260): "What agents may do · 0" drew
+       * a key that may be held down as the chosen row, ▌ on each of its rows.
+       */
+      const current = props.showCursor !== false && props.focused && line === cursor && content.lines[line]?.inert !== true;
       const width = body - (current ? 1 : 0);
       /*
        * The bar at the pane's edge, whatever is in the row (W3A-87): a row as
