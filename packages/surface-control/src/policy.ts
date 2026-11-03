@@ -129,6 +129,18 @@ export function readPolicy(stateDir: string): PolicyRead {
 }
 
 /**
+ * What this process last wrote to each policy file, whole: a watch of the
+ * file tells the broker's own write, which its route told the views of
+ * already, from an edit somebody made by hand (W5-177).
+ */
+const writtenHere = new Map<string, string>();
+
+/** The policy this process last wrote to the state directory, as written; none when it wrote none. */
+export function policyWrittenHere(stateDir: string): string | undefined {
+  return writtenHere.get(policyPath(stateDir));
+}
+
+/**
  * Replace the person's grants, keeping their settings, paired agents,
  * switches and known programs unless given new ones: owner-only, whole,
  * atomically.
@@ -158,8 +170,11 @@ export function writePolicy(
     ...(Object.keys(switches).length === 0 ? {} : { switches: switchesSchema.parse(switches) }),
     ...(known.length === 0 ? {} : { known: known.map((one) => knownProgramSchema.parse(one)) }),
   };
-  writeFileSync(temporary, `${JSON.stringify(body, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  const text = `${JSON.stringify(body, null, 2)}\n`;
+  writeFileSync(temporary, text, { encoding: "utf8", mode: 0o600 });
   if (process.platform !== "win32") chmodSync(temporary, 0o600);
+  // Noted before the rename, so a watch that sees the new file knows it already.
+  writtenHere.set(path, text);
   renameSync(temporary, path);
 }
 

@@ -81,7 +81,7 @@ import {
 } from "./access-point.js";
 import { exeNamesNoProgram, heldUntilConfirmed, launchPolicyRefusal, namesPrincipal, normalizeScope, rulesStoppingNothing, scopeNeverHolds, terminalName, wildcardEntry } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
-import { confirmedConfigurations, forgetKnown, forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
+import { confirmedConfigurations, forgetKnown, forgetPaired, pairAgent, pairedByCredential, policyPath, policyWrittenHere, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
 import { allowRefusedFor, asRead, codeSigner, executableLabel, realPathOf } from "./known-programs.js";
 import { ASK_WAIT_MS, AccessRequests, parseUntil, whileHeld } from "./requests.js";
 import { PersonViews, presenceRow, VIEW_REFUSED_HOLD_MS } from "./views.js";
@@ -808,6 +808,32 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   watchFile(stopFile, { interval: 250, persistent: false }, onStopFile);
   // A stop that outlived the broker before this one: there is nothing it was running, but it is logged and shown.
   onStopFile();
+  /*
+   * The policy, edited by hand (W5-177). Every decision reads the file, so a
+   * deny written into it held at once, but nothing told a view: the app's
+   * Access showed it only when its 15-second reread came round, and the
+   * cockpit, which reads again only on an event, not until something else
+   * happened. Watched as the stop is, an edit somebody else made is told to
+   * the views as `access.decided`, the kind each already reads its lists
+   * again on; what the broker wrote itself its own route has told them.
+   */
+  const policyFile = policyPath(stateDir);
+  const policyText = (): string => {
+    try {
+      return readFileSync(policyFile, "utf8");
+    } catch {
+      return "";
+    }
+  };
+  let policySeen = policyText();
+  const onPolicyFile = (): void => {
+    const now = policyText();
+    if (now === policySeen) return;
+    policySeen = now;
+    if (now === policyWrittenHere(stateDir)) return;
+    views.broadcast("access.decided", { policy: "edited", by: "the policy file" });
+  };
+  watchFile(policyFile, { interval: 250, persistent: false }, onPolicyFile);
   /*
    * `SIGUSR2` to the broker: a stop of every agent (design §8). `written` is
    * true when whoever took the signal wrote the stop already — the broker's
@@ -2608,6 +2634,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       if (idle !== undefined) clearTimeout(idle);
       clearInterval(sweeper);
       unwatchFile(stopFile, onStopFile);
+      unwatchFile(policyFile, onPolicyFile);
       views.close();
       for (const unregister of unregisters) unregister();
       await sessions.closeAll();

@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A deny you write into the policy file by hand shows in Access at once
+  (W5-177).** The broker held a hand-written deny from the next decision, but
+  nothing told the views: the app's Access showed it only when its 15-second
+  reread came round, and the cockpit not until something else happened. The
+  broker now watches `access/policy.json` as it watches the stop file, every
+  250 ms, and tells every view of an edit it did not make itself
+  (`access.decided`, by "the policy file"), so the app and the cockpit read
+  their lists again within a quarter of a second. What the broker writes
+  itself is told once, by the route that wrote it.
 - **Two sessions on one screen take turns, whatever each called it
   (W5-178).** On a Mac, agent A connected as `--display primary` and agent B
   as `--display 1` (the same screen's CGDirectDisplayID) were held as two
