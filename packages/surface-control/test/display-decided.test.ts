@@ -1595,7 +1595,7 @@ describe("what an agent reads of its own request", () => {
       })();
     };
     /** A connect, then a click the agent has no grant for: held on a request, which the person is about to answer. */
-    const askedClick = async (): Promise<{ held: Promise<Answer>; request: string; batch: string; session: string }> => {
+    const askedClick = async (): Promise<{ held: Promise<Answer>; request: string; batch: string; session: string; agent: ReturnType<(typeof PRINCIPALS)["an agent"]> }> => {
       // A person view is live: the call waits on its request, and the views hear of the wait.
       if (stream === undefined) await listen();
       clock += 5 * 60_000;
@@ -1616,7 +1616,7 @@ describe("what an agent reads of its own request", () => {
         if (pending.length === 0) await new Promise((wake) => setTimeout(wake, 20));
       }
       expect(pending).toHaveLength(1);
-      return { held, request: pending[0]!.id, batch: JSON.stringify(events), session: opened.sessionId! };
+      return { held, request: pending[0]!.id, batch: JSON.stringify(events), session: opened.sessionId!, agent };
     };
     const approve = async (request: string): Promise<void> => {
       const answered = await accessBroker(me(), "POST", `/access/requests/${request}/approve`, { until: "once" });
@@ -1696,6 +1696,25 @@ describe("what an agent reads of its own request", () => {
       } finally {
         await accessBroker(me(), "POST", "/access/resume", { at: readStop(state).at });
       }
+    });
+
+    it("ends SESSION_CLOSED, sending nothing, when the session closes during the wait", async () => {
+      const { held, request, session, agent } = await askedClick();
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      // The agent closes its session while the act waits out the person's hand.
+      const closed = (await callBroker(agent, "close", { session })) as Answer;
+      expect(closed.status, JSON.stringify(closed)).toBe("succeeded");
+      // Their hands come off: the wait ends, and the act is not sent to a session that is gone.
+      personUntil = 0;
+      handWaits[0]!.done();
+      const answer = await held;
+      expect(answer.status, JSON.stringify(answer)).not.toBe("succeeded");
+      expect(answer.error?.code, JSON.stringify(answer)).toBe("SESSION_CLOSED");
+      expect(finished).toEqual([]);
+      expect(reached("input")).toHaveLength(1);
+      expect(handWaits).toHaveLength(1);
     });
 
     it("is refused, nothing sent, saying so, when the hand outlasts the call's deadline", async () => {
