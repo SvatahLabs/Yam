@@ -396,6 +396,15 @@ const failed = (checks: readonly SurfaceCheck[], key: string): boolean => checks
  */
 const SCREEN_HELPER = "Yam checks this once its screen helper can run.";
 const THE_SCREEN = "Yam checks this once it can reach the screen.";
+/*
+ * The package to install, from the adapter's "Install libXtst (Debian and
+ * Ubuntu: libxtst6)." (W5-567): the package is what a person types, and the
+ * library's own name is X11's (the words pass's x11-term).
+ */
+function installPackage(fix: string): string {
+  const named = /Debian and Ubuntu: ([a-z0-9][a-z0-9.+-]*)\)/.exec(fix)?.[1];
+  return named === undefined ? "Install it from your system's packages: `yam surface doctor` names it." : `Install the ${named} package from your system's packages (its name on Debian and Ubuntu).`;
+}
 const LINUX_FIXES: Readonly<Record<string, (check: SurfaceCheck, checks: readonly SurfaceCheck[]) => string>> = {
   "atspi/reachable": () =>
     "Yam could not reach this desktop's accessibility features. Run Yam inside your desktop session, and if it already is, `yam surface doctor` says what is missing.",
@@ -404,10 +413,11 @@ const LINUX_FIXES: Readonly<Record<string, (check: SurfaceCheck, checks: readonl
       ? SCREEN_HELPER
       : "Yam cannot reach this computer's screen. Run Yam inside your desktop session, not over a remote connection.",
   // A library not installed, as App windows says it (W5-360): told to sign in to another session, which changes nothing.
+  // The row names the library and its package (W5-567): sent to `yam surface doctor` for the name, a person ran another command.
   "display/xtest": (check, checks) =>
     check.fix !== undefined
       ? /^Install\b/.test(check.fix)
-        ? "A library Yam needs to move the pointer and type is not installed. Install it from your system's packages: `yam surface doctor` names it."
+        ? `A library Yam needs to move the pointer and type is not installed. ${installPackage(check.fix)}`
         : "This desktop does not let a program move the pointer or type, so Yam cannot. Sign in to a standard desktop session, which does."
       : failed(checks, "display/python")
         ? SCREEN_HELPER
@@ -418,7 +428,7 @@ const LINUX_FIXES: Readonly<Record<string, (check: SurfaceCheck, checks: readonl
         ? SCREEN_HELPER
         : THE_SCREEN
       : /^Install\b/.test(check.fix)
-        ? "A library Yam needs to tell which app owns a window is not installed, so Yam shows no window. Install it from your system's packages: `yam surface doctor` names it."
+        ? `A library Yam needs to tell which app owns a window is not installed, so Yam shows no window. ${installPackage(check.fix)}`
         : "This desktop cannot say which app owns a window, so Yam shows no window. Sign in to a standard desktop session, which can.",
   "display/python": () => "Install Python 3 from your system's packages: Yam's screen helper runs on it.",
 };

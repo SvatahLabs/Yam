@@ -247,7 +247,7 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
                   <span className="sv-chip">{stepsSaid(state.sentences.length)}</span>
                 </div>
                 {state.sentences.length === 0 ? (
-                  <p className="sv-empty">
+                  <p className="sv-empty sv-record-nostep" id="record-no-step">
                     Use {state.page === undefined ? "the page" : state.page} in the browser Yam opened for it. Each
                     click and each value you enter becomes a step here. Press Stop recording when you are done.
                   </p>

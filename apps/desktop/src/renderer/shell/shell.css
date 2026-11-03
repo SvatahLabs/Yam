@@ -1594,20 +1594,31 @@ body {
     z-index: 3;
   }
   /*
-   * And the status line at the window's foot (W5-602). As the page's last row
-   * it was below the frame on every screen at 200 %: Session's "Yam is
-   * recording what you do on …" and Bind targets' refusal were said where no
-   * one could read them. Pinned, it covered what scrolled under it, because
-   * the pinned top and foot left a docked request's page nothing: so it costs
-   * the page what it measures (Shell.tsx, `--statusbar-now`), as the top bar
-   * does. A focused control stops above it; a docked request gives it its
-   * height, so the room between them is what it was; and the page's end is
-   * above it, where it stood before.
+   * And what the status line says now at the window's foot (W5-602, W5-621).
+   * As the page's last row the line was below the frame on every screen at
+   * 200 %: Session's "Yam is recording what you do on …" and Bind targets'
+   * refusal were said where no one could read them. Pinned whole, it took two
+   * or three of the 400 rows for the screen's description, "Yam is running"
+   * and the keys, and on Access covered the waiting request's only answer. So
+   * only a sentence about now is pinned (Shell.tsx marks the bar `data-now`):
+   * an action's answer, a refusal, a capture recording. It is one row where it
+   * fits, and it costs the page what it measures (`--statusbar-now`), as the
+   * top bar does: a focused control stops above it, a docked request gives it
+   * its height, and the page's end, the bar with the service and the keys, is
+   * above it. A description, and the hints, stay the page's last row.
    */
-  .sv-statusbar {
-    position: sticky;
-    bottom: 0;
+  .sv-statusbar[data-now] > .sv-status-line {
+    position: fixed;
+    inset: auto 0 0 0;
     z-index: 3;
+    min-height: var(--statusbar-h);
+    box-sizing: border-box;
+    padding: 4px 18px;
+    border-top: 1px solid var(--line);
+    background: var(--bg1);
+  }
+  .sv-app {
+    padding-bottom: var(--statusbar-now, 0px);
   }
   .sv-request-dock {
     position: sticky;
@@ -2126,4 +2137,40 @@ body {
  */
 #request-receipt > .sv-request-top {
   flex: none;
+}
+
+/*
+ * A waiting request's answers under who asks, where its row is stacked
+ * (W5-621). At 1280x800 zoomed to 200 % each row is a block: who, then every
+ * ask whole (design §7.1), what it would do, its risk, and its answers last,
+ * below the window's first screen for a batch, or under a stop's sentence.
+ * "Read and allow" opens the request beside the list to be read, and Deny
+ * acts after the guard every answer keeps, so neither answers before the
+ * request is read: they are drawn second, where a person who opens Access
+ * finds them. A screen reader, and Tab, keep the row's order.
+ */
+@container sv-table (width < 720px) {
+  #access-requests > tbody > tr {
+    display: flex;
+    flex-direction: column;
+  }
+  #access-requests > tbody > tr > td {
+    order: 2;
+  }
+  #access-requests > tbody > tr > td:first-child {
+    order: 0;
+  }
+  #access-requests > tbody > tr > td:last-child:not(:first-child) {
+    order: 1;
+  }
+}
+/*
+ * Record over a capture with no step yet (W5-641): what to do comes straight
+ * under "Yam is recording what you do on …", as the first step will. An empty
+ * state's 24 px and a paragraph's margin left a tall blank above it, which
+ * read as something that had not drawn.
+ */
+#record-sentences > .sv-record-nostep {
+  margin: 0;
+  padding: 10px 20px 14px;
 }

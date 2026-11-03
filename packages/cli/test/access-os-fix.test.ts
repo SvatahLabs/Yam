@@ -84,9 +84,10 @@ describe("a Linux row that is not ready says what to do (W3A-70)", () => {
     expect(await fixOf("no python3", "The screen")).toMatch(/once its screen helper can run/);
     expect(await fixOf("no python3", "Screen helper")).toMatch(/^Install Python 3/);
     expect(await fixOf("an X server without XTEST, and no libXRes", "Mouse, keys")).toMatch(/move the pointer or type/);
-    expect(await fixOf("an X server without XTEST, and no libXRes", "App windows")).toMatch(/Install it from your system's packages: `yam surface doctor` names it/);
+    // The row names the library and how to install it, not another command to run for its name (W5-567).
+    expect(await fixOf("an X server without XTEST, and no libXRes", "App windows")).toMatch(/is not installed, so Yam shows no window\. Install the libxres1 package from your system's packages \(its name on Debian and Ubuntu\)\.$/);
     // Without the library, signing in to another session changes nothing: it says to install it (W5-360).
-    expect(await fixOf("an X server with XTEST, without its client library", "Mouse, keys")).toMatch(/^A library Yam needs to move the pointer and type is not installed\. Install it from your system's packages: `yam surface doctor` names it\.$/);
+    expect(await fixOf("an X server with XTEST, without its client library", "Mouse, keys")).toBe("A library Yam needs to move the pointer and type is not installed. Install the libxtst6 package from your system's packages (its name on Debian and Ubuntu).");
     expect(await fixOf("an X server without the X Resource extension", "App windows")).toMatch(/cannot say which app owns a window/);
     // The probe's line was what the adapter is driven against, not anything to do.
     expect(await fixOf("no accessibility bus", "Accessibility")).toMatch(/^Yam could not reach this desktop's accessibility features/);

@@ -651,6 +651,29 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   with nothing sent: "Your access changed while this waited. Nothing was
   sent."
 
+- **Record with no steps yet says what to do straight under its head
+  (W5-641).** Over a capture with no step, Record drew a tall blank above
+  "becomes a step here": the empty list's centred padding. The sentence now
+  starts under the panel's head.
+
+- **At 1280 x 800 at 200 % the foot pins only what is said now (W5-621).**
+  W5-602 pinned the whole status line to the window's foot, and the line is
+  most often the screen's description and the key hints. On Access it covered
+  the waiting request's only answer. Now only a sentence about now is pinned,
+  on one row: an action's answer, a capture recording what the person does,
+  or how it ended. With nothing to say now nothing is pinned, and the
+  description and hints stay at the page's foot. Below 720 px a listed
+  request's answers come straight after its name, so they are in view when
+  Access opens.
+
+- **`yam access os` names the package to install for a missing X library
+  (W5-567).** On a Linux desktop without libxtst6, the Mouse, keys row said
+  "unknown" and its fix sent the person to `yam surface doctor` for the
+  library's name: another command to run before they could act. App windows
+  did the same without libxres1. Each row now says "Install the libxtst6
+  package from your system's packages (its name on Debian and Ubuntu).", or
+  libxres1, in the row itself.
+
 - **An input call queued behind its holder's own is decided again when its
   turn comes (W5-610).** A holder's calls on one target run one at a time,
   and a call that arrives while its own earlier call runs waits its turn, up
