@@ -18,6 +18,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Kbd } from "./controls.js";
+import { unmarked, withCode } from "./inline.js";
 import { portalHost } from "./portal.js";
 
 /** One row of the palette, as the app and `yam ui` both build it. */
@@ -169,8 +170,8 @@ export function CommandPalette(props: PaletteProps): React.JSX.Element {
                        * rather than one being a substring of the other.
                        */
                       aria-label={row.label}
-                      // The label is its name; the second line, a greyed row's reason among them (W5-164), is read after it.
-                      {...(row.detail === undefined ? {} : { "aria-description": row.detail })}
+                      // The label is its name; the second line, a greyed row's reason among them (W5-164), is read after it, with no marks (W5-213).
+                      {...(row.detail === undefined ? {} : { "aria-description": unmarked(row.detail) })}
                       aria-selected={false}
                       className="sv-palette-row"
                       disabled={!row.available}
@@ -183,7 +184,8 @@ export function CommandPalette(props: PaletteProps): React.JSX.Element {
                       <span className="sv-palette-label">
                         {row.label}
                         {row.detail === undefined ? null : (
-                          <span className="sv-palette-detail"> {row.detail}</span>
+                          // What a reason marks, a file or a command, drawn as code and the marks gone (W5-213).
+                          <span className="sv-palette-detail"> {withCode(row.detail)}</span>
                         )}
                       </span>
                       {row.cli === undefined ? null : (

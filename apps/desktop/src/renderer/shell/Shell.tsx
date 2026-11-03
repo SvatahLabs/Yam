@@ -758,10 +758,12 @@ export function Shell(props: ShellProps): React.JSX.Element {
           /*
            * Why it is grey (W5-164; TV-08: listed, greyed, with why): the
            * action's own reason, "Nothing is stopped.", as the cockpit's
-           * palette gives it since W5-162; where it gives none, that it is not
-           * this screen's. The rows were greyed and said nothing.
+           * palette gives it since W5-162; where it gives none, that it cannot
+           * run now (W5-213): "Not available on this screen." was said of
+           * Session's own actions on Session. The rows were greyed and said
+           * nothing.
            */
-          ...(available ? {} : { detail: (state === undefined ? undefined : action.unavailable?.(state)) ?? "Not available on this screen." }),
+          ...(available ? {} : { detail: (state === undefined ? undefined : action.unavailable?.(state)) ?? "Not available now." }),
         };
       }),
     [state],

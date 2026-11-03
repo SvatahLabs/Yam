@@ -27,6 +27,15 @@ export function withCode(text: string): ReactNode {
   return marked(text, false);
 }
 
+/**
+ * A sentence with its marks gone and nothing drawn as code (W5-213): what an
+ * attribute holds — a reason read after a row's name, a hover — where no
+ * element can be drawn, and a person would otherwise read the backticks.
+ */
+export function unmarked(text: string): string {
+  return text.replace(/`([^`\n]+)`/g, "$1");
+}
+
 function marked(text: string, command: boolean): ReactNode {
   const parts = text.split(/`([^`\n]+)`/g);
   if (parts.length === 1) return text;

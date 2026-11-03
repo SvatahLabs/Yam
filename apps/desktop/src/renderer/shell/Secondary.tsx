@@ -518,24 +518,6 @@ export function DataScreen(props: ScreenProps<DataState>): React.JSX.Element {
   );
 }
 
-/** A file's name in a sentence: a stem, and the extension of a file Yam reads. */
-const FILE_NAME = /(\b[\w-]+(?:\.[\w-]+)*\.(?:yaml|yml|flow|json)\b)/u;
-
-/**
- * A sentence with each file's name in it drawn in the mono face, as the
- * design's inspector cards draw one (W5-216).
- *
- * Save's reason comes from the registry, which the palette and the cockpit
- * share and which marks nothing, so the secret's card drew `data.yaml` in mono
- * twice and then plain in the sentence after: "values change in data.yaml
- * itself."
- */
-function withFileNames(text: string): React.ReactNode {
-  const parts = text.split(FILE_NAME);
-  if (parts.length === 1) return text;
-  return <>{parts.map((part, at) => (at % 2 === 1 ? <span key={at} className="sv-mono">{part}</span> : part))}</>;
-}
-
 export function DataInspector(props: ScreenProps<DataState>): React.JSX.Element {
   const chosen = props.state.rows.find((one) => one.selected);
   const notEdited = props.actions.find((one) => one.id === "data.save")?.unavailable?.(props.state);
@@ -582,7 +564,13 @@ export function DataInspector(props: ScreenProps<DataState>): React.JSX.Element 
               it is read from.{notEdited === undefined ? null : " "}
             </>
           ) : null}
-          {notEdited === undefined ? null : withFileNames(notEdited)}
+          {/*
+            The file's name in the mono face, as the design's inspector cards
+            draw one (W5-216): the registry marks it (W5-213), which the
+            palettes and the cockpit share, and each draws the mark its way.
+            This found file names by their extension before.
+          */}
+          {notEdited === undefined ? null : withCode(notEdited)}
         </p>
       ) : null}
     </InspectorSection>

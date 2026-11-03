@@ -89,3 +89,20 @@ describe("the selection moves, and stops at the ends", () => {
     expect(moveSelection(0, 1, 0)).toBe(0);
   });
 });
+
+describe("a greyed row says why now (W5-213)", () => {
+  const STATE = { screen: "agents", title: "Agents", subtitle: "", status: "", sources: [] } as unknown as ScreenStateBase;
+
+  it("says \"Not available now.\" where the action gives no reason, not that it is another screen's", () => {
+    const rows = rowsFor(ACTIONS, { query: "", state: STATE });
+    const fallback = rows.filter((one) => !one.available && one.why === "Not available now.");
+    expect(fallback.length).toBeGreaterThan(0);
+    expect(rows.some((one) => /this screen/i.test(one.why ?? ""))).toBe(false);
+  });
+
+  it("draws a command a reason marks as its words, with no marks: a terminal has no code style", () => {
+    const serve = rowsFor(ACTIONS, { query: "tool server", state: STATE }).find((one) => one.id === "agents.serve");
+    expect(serve?.available).toBe(false);
+    expect(serve?.why).toBe("It runs from a terminal, as yam tool serve.");
+  });
+});

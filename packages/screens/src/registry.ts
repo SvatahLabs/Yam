@@ -81,6 +81,16 @@ const openSessions = (state: ScreenStateBase): number => {
   return Array.isArray(rows) ? rows.length : 0;
 };
 
+/** Why an action that needs a chosen session cannot run on Session now (W5-213), or nothing off Session. */
+const chooseFirst =
+  (doOnly: boolean) =>
+  (state: ScreenStateBase): string | undefined => {
+    if (state.screen !== "session" || !loaded(state)) return undefined;
+    if (doOnly && !inMode("do")(state)) return DO_ONLY;
+    if (half(state, "surface")["session"] !== undefined) return undefined;
+    return openSessions(state) === 0 ? NOTHING_CONNECTED : NONE_CHOSEN;
+  };
+
 /**
  * An action that belongs to some of Session's three modes and not the others
  * (REQ-ADE-14, TV-15).
@@ -115,7 +125,21 @@ const runShown = (state: ScreenStateBase): string | undefined =>
  * Why Data's Save cannot run (W5-194): Data shows data.yaml and edits none of
  * it. The app says it beside the chosen key, and both palettes on its row.
  */
-const NOTHING_EDITED = "Nothing here is edited yet: values change in data.yaml itself.";
+const NOTHING_EDITED = "Nothing here is edited yet: values change in `data.yaml` itself.";
+
+/*
+ * Why Session's actions on what is connected cannot run now (W5-213; TV-08).
+ *
+ * The palette said "Not available on this screen." of Disconnect, Perform the
+ * action, Check the page or app, Read a value and Refresh and select again on
+ * Session itself, where they are drawn. What is missing is said instead:
+ * nothing connected, none chosen, the wrong mode. Off Session the state does
+ * not know what is connected, so they give none, and the renderers say "Not
+ * available now."
+ */
+const NOTHING_CONNECTED = "Nothing is connected yet.";
+const NONE_CHOSEN = "No session is chosen: choose one in Open sessions.";
+const DO_ONLY = "Only in Do: choose Do to act on what is connected.";
 
 /** Bindings with none listed: nothing for a dry-resolve to resolve. */
 const noBindings = (state: ScreenStateBase): string | undefined =>
@@ -415,6 +439,11 @@ const ACTIONS_ONLY: readonly Action[] = [
          * has nothing to act on.
          */
         openSessions(state) === 1),
+    unavailable: (state) => {
+      if (state.screen !== "session" || !loaded(state)) return undefined;
+      const open = openSessions(state);
+      return open === 0 ? NOTHING_CONNECTED : `${plural(open, "session")} are open: choose one in Open sessions.`;
+    },
     async run(service, args): Promise<ActionOutcome> {
       let session =
         typeof args.selected === "string"
@@ -511,6 +540,9 @@ const ACTIONS_ONLY: readonly Action[] = [
       const surface = half(state, "surface");
       return surface["session"] !== undefined && surface["httpSurface"] !== true;
     }),
+    unavailable: (state) =>
+      chooseFirst(true)(state) ??
+      (state.screen === "session" && half(state, "surface")["httpSurface"] === true ? "An API takes requests, not actions: use Send the request." : undefined),
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
       if (session === undefined) return refused("Choose a session first.");
@@ -576,6 +608,7 @@ const ACTIONS_ONLY: readonly Action[] = [
     cli: "yam surface check --session <id> --input <file.json>",
     modes: ["do"],
     availableWhen: both(inMode("do"), hasIn("surface", "session")),
+    unavailable: chooseFirst(true),
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
       if (session === undefined) return refused("Choose a session first.");
@@ -612,6 +645,7 @@ const ACTIONS_ONLY: readonly Action[] = [
     cli: "yam surface read --session <id> --kind text --ref <ref>",
     modes: ["do"],
     availableWhen: both(inMode("do"), hasIn("surface", "session")),
+    unavailable: chooseFirst(true),
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
       if (session === undefined) return refused("Choose a session first.");
@@ -634,6 +668,7 @@ const ACTIONS_ONLY: readonly Action[] = [
     /* a fresh snapshot is what those two modes act on. */
     modes: ["do", "say"],
     availableWhen: hasIn("surface", "session"),
+    unavailable: chooseFirst(false),
     async run(_service, args): Promise<ActionOutcome> {
       /*
        * The way out of a stale reference (SF-17). The screen re-loads with the
@@ -1379,6 +1414,8 @@ const ACTIONS_ONLY: readonly Action[] = [
     // the screen lists what is exposed and its invocations, and the command is
     // how it is started.
     availableWhen: () => false,
+    // Why, in the palettes (W5-213): it said "Not available on this screen." on the screen that lists the tools.
+    unavailable: (state) => (loaded(state) ? "It runs from a terminal, as `yam tool serve`." : undefined),
     async run(): Promise<ActionOutcome> {
       return refused("Run `yam tool serve` from a terminal; the service has no route for it.");
     },

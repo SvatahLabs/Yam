@@ -17,7 +17,8 @@ import { actionById, fakeService, screenById, type ScreenStateBase } from "../sr
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = JSON.parse(readFileSync(join(HERE, "fixtures", "fixtures-project.json"), "utf8"));
 const SAVE = actionById("data.save")!;
-const REASON = "Nothing here is edited yet: values change in data.yaml itself.";
+// The file is marked as a command is (W5-213): each renderer draws the mark its own way.
+const REASON = "Nothing here is edited yet: values change in `data.yaml` itself.";
 
 const loaded = async (responses: Record<string, unknown> = FIXTURES): Promise<ScreenStateBase> =>
   screenById("data").load(fakeService(responses as never), {});

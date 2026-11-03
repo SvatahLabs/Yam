@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The palette says why an action is greyed now (W5-213).** It said "Not
+  available on this screen." of Session's Disconnect, Perform the action,
+  Check the page or app, Read a value and Refresh and select again, on
+  Session, and of "Start the tool server". Each now says what is missing:
+  "Nothing is connected yet.", "No session is chosen: choose one in Open
+  sessions.", "Only in Do: …", "It runs from a terminal, as yam tool serve.".
+  Where an action gives no reason, both palettes say "Not available now.". A
+  file or command a reason names is drawn as code in the app and as plain
+  words in the cockpit, never with its backticks.
 - **A stop says who made it, how, and what to do (W5-205, W5-200).** Every
   view said "Every agent is stopped by …" followed by a name: "by the stop
   keys (Ctrl+Alt+Shift+Escape)" on a Mac, "by yam stop", "by You (Yam)"
