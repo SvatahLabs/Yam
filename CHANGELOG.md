@@ -640,6 +640,21 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The app's and the tray's resume leave a newer stop in force too
+  (W5-392).** W5-390 held only for a resume that said which stop it lifts.
+  The app's "Let agents act again" (Access, its chip, its palette) and the
+  tray's sent nothing of the kind, and the service passed them on as they
+  came, so in the app a resume that reached a busy broker after the
+  person's next stop keys still lifted that newer stop. The service now
+  names the stop on disk the moment a resume reaches it, before it waits
+  on any broker, as `yam access resume` does when it sends; the tray's
+  resume runs in turn with its stop keys and says, on its first line,
+  "Agents were stopped again after you chose to resume, so they stay
+  stopped. Resume again to let them act." A broker no longer lifts a stop
+  for a resume that names none: an older `yam` or a program of the
+  person's own is told "Agents stay stopped: this resume did not say which
+  stop it lifts, …" and where to resume.
+
 - **A resume never lifts a stop made after it (W5-390).** A stop is on
   disk the moment it is made; a resume is a request to the broker. A
   resume that reached a busy broker after the person's next ^x lifted that

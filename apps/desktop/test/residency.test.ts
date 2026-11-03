@@ -16,6 +16,7 @@ import {
   notificationFor,
   onLastWindowClosed,
   reportChord,
+  resumeEveryAgent,
   stopChordShown,
   stopEveryAgent,
   trayMenu,
@@ -128,6 +129,34 @@ describe("the calls go to the service as the app (design §3.3)", () => {
     expect(JSON.parse(String(seen[2]!.init?.body))).toEqual({ from: "tray" });
   });
 
+  /*
+   * W5-392: the tray's resume posted `{}` to the service and read nothing of
+   * the answer, then drew the menu again. The service now names the stop on
+   * disk as the resume reaches it, so a stop the person makes after choosing
+   * to resume stays (W5-390); the tray says so, in W5-390's words, on its
+   * first line while agents stay stopped, and says nothing once they may act.
+   */
+  it("resumes through the service's resume route, and says why agents stay stopped when they do (W5-392)", async () => {
+    const STOPPED_AGAIN = "Agents were stopped again after you chose to resume, so they stay stopped. Resume again to let them act.";
+    const seen: Array<{ url: string; init?: RequestInit }> = [];
+    let answer: Response = new Response(JSON.stringify({ status: "failed", error: { code: "STALE_REFERENCE", message: STOPPED_AGAIN } }), { status: 409 });
+    const fake = async (url: string, init?: RequestInit): Promise<Response> => {
+      seen.push({ url, ...(init === undefined ? {} : { init }) });
+      return answer;
+    };
+    const refused = await resumeEveryAgent(door, fake);
+    expect(refused).toEqual({ ok: false, said: STOPPED_AGAIN });
+    expect(seen.map((one) => [one.init?.method, one.url])).toEqual([["POST", "http://127.0.0.1:9/access/resume"]]);
+    expect((seen[0]!.init?.headers as Record<string, string>)["x-yam-app"]).toBe("s3cret");
+    const stopped = { you: { kind: "person" }, stop: { global: true } };
+    expect(trayMenu(stopped, refused.said)[0]).toEqual({ id: "state", label: STOPPED_AGAIN, enabled: false });
+    expect(trayMenu(stopped, refused.said).find((one) => one.id === "resume")?.enabled).toBe(true);
+    // Once agents may act, the menu says what holds, not what the resume once answered.
+    expect(trayMenu({ you: { kind: "person" }, stop: { global: false } }, refused.said)[0]!.label).toBe("No request waiting");
+    answer = new Response(JSON.stringify({ ok: true, stop: { global: false, agents: [] } }), { status: 200 });
+    expect(await resumeEveryAgent(door, fake)).toEqual({ ok: true });
+  });
+
   it("names the stop keys as every view names them (W5-152, W5-205)", () => {
     for (const platform of ["darwin", "linux", "win32"] as const) expect(stopChordShown(platform)).toBe(stopKeysShown(platform));
   });
@@ -168,6 +197,20 @@ describe("the main process uses them (CA-U04)", () => {
    * waited as long. Where the work runs is a matter of this source, so it is
    * read here; the timing is the harness's (fix-stopfast/w3b83-*.txt).
    */
+  /*
+   * W5-392: the tray's resume, like its stop, runs on Node's event loop, so a
+   * stop keys' press after it reaches the service after it — the service
+   * names the stop on disk as the resume reaches it — and its answer is what
+   * the menu says next.
+   */
+  it("runs the tray's resume on Node's event loop through resumeEveryAgent, and the menu says its answer (W5-392)", () => {
+    expect(main).toContain('onNodeLoop(() => void resumeAll())');
+    const resumeAll = main.slice(main.indexOf("async function resumeAll"), main.indexOf("function showMainWindow"));
+    expect(resumeAll).toContain("await resumeEveryAgent(reached)");
+    expect(resumeAll).toContain("traySaid = ");
+    expect(main).toContain("trayMenu(status, traySaid)");
+    expect(main).not.toContain('"/access/resume", {}');
+  });
   it("runs the chord's and the tray's stop on Node's event loop, not in Chromium's callback (W3B-83)", () => {
     expect(main).toMatch(/function onNodeLoop\(work: \(\) => void\): void \{\n\s*setImmediate\(work\);\n\}/);
     expect(main).toMatch(/globalShortcut\.register\(STOP_CHORD, \(\) => onNodeLoop\(\(\) => void stopAll\("chord"\)\)\)/);

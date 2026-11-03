@@ -296,6 +296,9 @@ const YAM_GRANT_MAX_MS = 60 * 60_000;
 const STOPPED_ANSWER_WAIT_MS = 250;
 /** A resume that reached the broker after a newer stop (W5-390): the stop stays. */
 const STOPPED_AGAIN = "Agents were stopped again after you chose to resume, so they stay stopped. Resume again to let them act.";
+/** A resume that does not say which stop it lifts (W5-392): a stop made with its time stays. */
+const UNNAMED_RESUME =
+  "Agents stay stopped: this resume did not say which stop it lifts, so it could have lifted a stop made after you chose to resume. Let agents act again from Yam's Access, its icon in the tray, or yam access resume.";
 const YAM_FOR_AN_HOUR = "A grant that names Yam lasts an hour at most, unless it is to a paired agent. Give --until 1h or less, or pair the agent.";
 
 /** Every operation, by name, so adding one to the catalogue is one line here. */
@@ -1985,11 +1988,26 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
        * ^x lifted that newer stop: their last word was "stop", and the agents
        * could act. A resume says which stop it lifts, by when it was made, as
        * the person's view read it from disk; a stop on disk made later stays,
-       * and the person is told. One that says nothing lifts what is there.
+       * and the person is told.
+       *
+       * One that names no stop lifts none made with its time (W5-392): it
+       * could be lifting one made after the person chose to resume. Every way
+       * Yam resumes names it — `yam access resume`, the watch and the cockpit
+       * as they send, the service for the app and its tray as the resume
+       * reaches it — so what names none is an older yam or a program of the
+       * person's own, told how to resume. A stop with no time, one that could
+       * not be read, is lifted as before: nothing could name it. Nor could
+       * anything name a stop this broker holds for want of a state that could
+       * (W2-20): a resume names what is on disk, so that is what it is judged by.
        */
+      const named = unwritten === undefined ? inForce : readStop(stateDir);
       const shown = typeof input["at"] === "string" ? Date.parse(input["at"]) : Number.NaN;
-      const made = inForce.at === undefined ? Number.NaN : Date.parse(inForce.at);
-      if (!Number.isNaN(shown) && !Number.isNaN(made) && made > shown && (inForce.global || inForce.agents.length > 0)) {
+      const made = named.at === undefined ? Number.NaN : Date.parse(named.at);
+      const stopped = inForce.global || inForce.agents.length > 0;
+      if (stopped && !Number.isNaN(made) && Number.isNaN(shown)) {
+        return [409, failedEnvelope(makeRequestId(), undefined, "STALE_REFERENCE", UNNAMED_RESUME)];
+      }
+      if (stopped && !Number.isNaN(shown) && !Number.isNaN(made) && made > shown) {
         return [409, failedEnvelope(makeRequestId(), undefined, "STALE_REFERENCE", STOPPED_AGAIN)];
       }
       // Resuming one agent lifts the stop on its configuration too (W1B-05).

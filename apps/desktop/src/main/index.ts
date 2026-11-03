@@ -48,6 +48,7 @@ import {
   type NotificationState,
   onLastWindowClosed,
   reportChord,
+  resumeEveryAgent,
   stopEveryAgent,
   trayMenu,
   type ServiceDoor,
@@ -300,8 +301,25 @@ function onNodeLoop(work: () => void): void {
 async function stopAll(from: "chord" | "tray"): Promise<void> {
   const reached = door();
   if (reached === undefined) return;
+  traySaid = undefined;
   const done = await stopEveryAgent(reached, from === "chord" ? "keys" : "tray").catch(() => ({ ok: false, ms: 0 }));
   debug("access.stop", { from, ok: done.ok, ms: Math.round(done.ms) });
+  void refreshTray();
+}
+
+/**
+ * What the tray's last resume was answered, when agents stayed stopped
+ * (W5-392): the menu says it until the next stop or resume from the tray.
+ */
+let traySaid: string | undefined;
+
+/** Let agents act again from the tray: on Node's event loop, as its stop is, so a stop pressed after it reaches the service after it. */
+async function resumeAll(): Promise<void> {
+  const reached = door();
+  if (reached === undefined) return;
+  const done = await resumeEveryAgent(reached).catch(() => ({ ok: false, said: undefined }));
+  traySaid = done.ok ? undefined : done.said;
+  debug("access.resume", { from: "tray", ok: done.ok });
   void refreshTray();
 }
 
@@ -317,7 +335,7 @@ function showMainWindow(): void {
 async function refreshTray(): Promise<void> {
   if (tray === undefined) return;
   const status = await accessStatus();
-  const lines = trayMenu(status);
+  const lines = trayMenu(status, traySaid);
   tray.setToolTip(`Yam · ${lines[0]?.label ?? ""}`);
   tray.setContextMenu(
     Menu.buildFromTemplate(
@@ -329,10 +347,8 @@ async function refreshTray(): Promise<void> {
         click: () => {
           if (line.id === "open") showMainWindow();
           else if (line.id === "stop") onNodeLoop(() => void stopAll("tray"));
-          else if (line.id === "resume") {
-            const reached = door();
-            if (reached !== undefined) void callService(reached, "POST", "/access/resume", {}).then(() => refreshTray());
-          } else if (line.id === "quit") app.quit();
+          else if (line.id === "resume") onNodeLoop(() => void resumeAll());
+          else if (line.id === "quit") app.quit();
         },
       })),
     ),

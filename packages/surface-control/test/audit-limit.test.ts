@@ -19,7 +19,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentSurface } from "@svatah/yam-surface";
-import {
+import { readStop,
   CONNECTION_HEADER,
   callBroker,
   createAdapterFactory,
@@ -170,7 +170,7 @@ describe("what one writer may put into the audit (W1B-26)", () => {
     await fetch(`${broker.url}/access/resume`, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json", [CONNECTION_HEADER]: mine },
-      body: "{}",
+      body: JSON.stringify({ at: readStop(state).at }),
     });
   });
 

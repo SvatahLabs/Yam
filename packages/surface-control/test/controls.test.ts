@@ -26,7 +26,7 @@ import { basename, join } from "node:path";
 import type { AgentSurface, DisplayGuardSet, InputPlan } from "@svatah/yam-surface";
 import { executableFingerprint } from "@svatah/yam-surface";
 import { CAPABILITIES, NAME_NOT_ALLOWED, RUNS_CODE_NOT_ALLOWED, type Capability } from "@svatah/yam-contract";
-import {
+import { readStop,
   accessBroker,
   callBroker,
   createAdapterFactory,
@@ -533,7 +533,7 @@ describe("known programs (D12)", () => {
       expect(reached("input")).toEqual([]);
     } finally {
       right = TERMINAL;
-      await accessBroker(me() as never, "POST", "/access/resume", {});
+      await accessBroker(me() as never, "POST", "/access/resume", { at: readStop(state).at });
       done();
       await clean();
     }

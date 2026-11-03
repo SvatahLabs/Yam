@@ -31,7 +31,7 @@ import { holdView } from "./fixtures/hold-view.js";
 import type * as Discovery from "../src/discovery.js";
 import type { AgentSurface, DisplayGuardSet } from "@svatah/yam-surface";
 import { CAPABILITIES, type Capability } from "@svatah/yam-contract";
-import {
+import { readStop,
   accessBroker,
   callBroker,
   createAdapterFactory,
@@ -356,7 +356,7 @@ describe("an agent's screenshot of an application's session (W4-146)", () => {
       nothingCaptured();
       expect(made).toEqual([]);
     } finally {
-      await accessBroker(me() as never, "POST", "/access/resume", {});
+      await accessBroker(me() as never, "POST", "/access/resume", { at: readStop(state).at });
       done();
       await clean();
     }
@@ -612,7 +612,7 @@ describe("a person's and an unattributed client's screenshot of an application's
         expect(display.error?.code, label).toBe("ACCESS_STOPPED");
         expect(display.error?.message, label).toBe(shot.error?.message);
         // Once a person resumes: that application alone, never the adapter's whole screen (D4 narrowed).
-        expect((await accessBroker(me() as never, "POST", "/access/resume", {})).status).toBe(200);
+        expect((await accessBroker(me() as never, "POST", "/access/resume", { at: readStop(state).at })).status).toBe(200);
         reset();
         const again = await call(who, "screenshot", { session });
         expect(again.status, `${label}: ${JSON.stringify(again)}`).toBe("succeeded");
@@ -620,7 +620,7 @@ describe("a person's and an unattributed client's screenshot of an application's
         expect(reached("screenshotFrame").map((one) => one.guard?.view), label).toEqual([{ pids: [TEXTEDIT_PID] }]);
         await call(who, "close", { session });
       } finally {
-        await accessBroker(me() as never, "POST", "/access/resume", {});
+        await accessBroker(me() as never, "POST", "/access/resume", { at: readStop(state).at });
         done();
         await clean();
       }
@@ -702,7 +702,7 @@ describe("a person's and an unattributed client's screenshot of an application's
       expect(stopped.error?.code, JSON.stringify(stopped)).toBe("ACCESS_STOPPED");
       nothingCaptured();
     } finally {
-      await accessBroker(me() as never, "POST", "/access/resume", {});
+      await accessBroker(me() as never, "POST", "/access/resume", { at: readStop(state).at });
       done();
       await clean();
     }
