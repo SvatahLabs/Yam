@@ -204,7 +204,8 @@ describe("the cockpit's access (CA-U05)", () => {
       expect.soft(line.trimEnd(), `${columns}: the size is the line's end`).toMatch(new RegExp(`${columns}×24$`));
       expect.soft(line, `${columns}: the title is whole`).toMatch(/^ yam Access /);
       expect.soft(line, `${columns}: the stop key and its word`).toContain(" · ^x stop");
-      expect.soft(line, `${columns}: the agent is named, if only in part`).toMatch(/● Visu/);
+      // Unpaired, and marked whole before its name (W3A-21, W5-569).
+      expect.soft(line, `${columns}: the agent is named, if only in part`).toMatch(/● Unpaired Visu/);
       expect.soft(lines.length, `${columns}: the frame is the terminal`).toBe(24);
       for (const one of lines) expect.soft(one.length, `${columns}: a line wider than the terminal`).toBeLessThanOrEqual(columns);
       // The rail is the second row, and nothing of the status line ran onto it.
@@ -1994,16 +1995,16 @@ describe("a request does not take the keys of a line being typed (W3A-18)", () =
 /* ── the chip marks a holder nobody paired (W3A-21) ───────────────────────── */
 
 describe("the chip marks a holder nobody paired (W3A-21)", () => {
-  it("says not paired beside the name on the status line, and keeps W2U-52's rules at 60, 80 and 120 columns", async () => {
+  it("marks an unpaired agent before its name on the status line, and keeps W2U-52's rules at 60, 80 and 120 columns", async () => {
     const borrowed = { id: "p_borrow", label: "Claude Code (MCP)", connected: true, transport: "stdio", verified: false, paired: false, holder: "Claude Code (MCP) borrowed", configuration: "cfg_borrow" };
     const agents = { agents: [...(PERSON.agents as { agents: Array<Record<string, unknown>> }).agents.map((one) => ({ ...one, connected: one["paired"] === true ? false : one["connected"] })), borrowed] };
     const status = { ...QUIET, holds: [{ target: "app:Terminal", holder: "Claude Code (MCP) borrowed", label: "Terminal", kind: "App" }] };
     const wide = await cockpit("session", undefined, { columns: 120, rows: 40 }, { status, agents, os: PERSON.os });
-    expect(plain(wide.frame()).split("\n")[0]).toContain("Claude Code (not paired) in Terminal · ^x stop");
+    expect(plain(wide.frame()).split("\n")[0]).toContain("Unpaired Claude Code in Terminal · ^x stop");
     for (const columns of [60, 80]) {
       const one = await cockpit("access", undefined, { columns, rows: 24 }, { status, agents, os: PERSON.os });
       const line = plain(one.frame()).split("\n")[0] ?? "";
-      expect.soft(line, `${columns}`).toContain("(not paired)");
+      expect.soft(line, `${columns}`).toContain("● Unpaired ");
       expect.soft(line, `${columns}`).toContain(" · ^x stop");
       expect.soft(line.trimEnd(), `${columns}`).toMatch(new RegExp(`${columns}×24$`));
       expect.soft(line.length, `${columns}`).toBeLessThanOrEqual(columns);

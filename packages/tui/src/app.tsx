@@ -1605,8 +1605,10 @@ export function App(props: AppProps): React.JSX.Element {
         /*
          * And when that is not enough, the agent's own name, then what it is
          * using, shortened — never `^x stop` (W2U-52): an agent names itself.
+         * Not the mark before an unpaired agent's name (W3A-21, W5-569): the
+         * name after it gives way, so "Unpaired" stays whole at 60 columns.
          */
-        shorten={chipText === undefined ? undefined : { item: chipText, parts: [chip.agent ?? "", chip.target ?? ""], instead: (chip.shorter ?? []).map(chipLine) }}
+        shorten={chipText === undefined ? undefined : { item: chipText, parts: [(chip.agent ?? "").replace(/^(?:Unpaired|An unpaired) /, ""), chip.target ?? ""], instead: (chip.shorter ?? []).map(chipLine) }}
       />
 
       <RailStrip

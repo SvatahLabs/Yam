@@ -29,6 +29,7 @@ const ALLOWED: Record<string, string> = {
   ".sv-keys-sheet": "the keys sheet (W5-191): a modal dialog, like the palette",
   ".sv-picker": "a question the app asks (AskOverlay, ConfirmDialog): a modal over a scrim",
   ".sv-switch-knob::after": "the knob drawn inside its own switch, not beside another control",
+  ".sv-statusbar[data-now] > .sv-status-line": "what the status line says now, pinned across the window's foot where the app is a page that scrolls (W5-602, W5-621), as the sticky top bar is pinned across its top: the page's scroll padding and its own padding at the foot are its height (`--statusbar-now`), so a focused control stops above it and the page's end is drawn above it",
   ".sv-preview-box": "the highlight drawn over the preview picture of a page, not a control (pointer-events: none)",
 };
 

@@ -654,6 +654,34 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   nothing is sent: "Your access changed while this waited. Nothing was
   sent.", or `ACCESS_STOPPED` after a stop.
 
+- **The Access chip keeps the agent's name and what it is using in a narrow
+  window, and still marks an agent nobody paired (W5-569).** An unpaired
+  agent was "<name> (not paired) in <app>", and in a 380 px window the name
+  went first: "(not paired) in underapp". The mark is now the front of the
+  name, "Unpaired Claude Code in gedit", which a narrow chip and the
+  cockpit's status line keep whole as they shorten the name after it. A
+  paired agent is "Claude Code is using gedit", as before.
+
+- **The terminal calls the broker Yam's background service, and says what
+  it does (W5-568).** A command that started it said "starting the surface
+  broker; it holds your sessions between commands.", and its other lines
+  spoke of "the surface broker" and "the broker", which a person has no
+  name for. Each line now says, for example, "Starting Yam's background
+  service; it keeps your sessions open between commands.", and a line that
+  sends the person to run it by hand names `yam surface broker` once.
+  docs/setup.md quotes the new line.
+
+- **At 1280x800 zoomed to 200 %, what you just allowed is one row, and a
+  connect that failed is brought into sight (W5-640).** Four approvals made
+  on Session were drawn as a panel pinned under the top bar for a minute,
+  each sentence two lines long with Take it back: 227 of the window's 400
+  px, with Connect below the window. Where the window is a page that
+  scrolls, they are now one row, "You just allowed Claude Code 4 things.",
+  with Show them; with room, every row is drawn as before. A connect that
+  failed was drawn under Connect, below the line pinned at the window's
+  foot, so the fix it offered was covered; it is now brought into sight
+  above that line.
+
 - **An act or a request queued behind its holder's own is not sent once the
   person has taken its access back (W5-611).** A call that arrives while its
   holder's earlier call runs on the same target waits its turn, up to that

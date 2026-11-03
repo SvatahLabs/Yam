@@ -765,9 +765,35 @@ function JustAllowed(props: {
     const timer = setTimeout(() => rerender((one) => one + 1), RECEIPT_MS);
     return () => clearTimeout(timer);
   }, [recent.length]);
+  /*
+   * Where the window is a page that scrolls (1280x800 at 200 %), what was
+   * just allowed is one row until the person asks to see it (W5-640): four
+   * approvals, each a sentence two lines long with Take it back, were a panel
+   * pinned under the top bar, 227 of the window's 400 px, for a minute, and
+   * Session's Connect was below the window. shell.css folds it there only;
+   * with room, every row is drawn as before.
+   */
+  const [shown, setShown] = useState(false);
   if (recent.length === 0) return null;
+  const names = [...new Set(recent.map((one) => one.name))];
   return (
-    <div className="sv-request-panel" id="request-receipt" role="region" aria-label="What you just allowed" ref={receiptRef}>
+    <div
+      className="sv-request-panel"
+      id="request-receipt"
+      role="region"
+      aria-label="What you just allowed"
+      ref={receiptRef}
+      {...(recent.length > 1 ? { "data-folded": shown ? "false" : "true" } : {})}
+    >
+      {recent.length > 1 ? (
+        <div className="sv-request-top sv-receipt-summary" id="request-receipt-summary">
+          <span>
+            You just allowed {names.length === 1 ? names[0] : "agents"} {String(recent.length)} things.
+          </span>
+          <span className="sv-spacer" />
+          <Button id="request-receipt-show" label={shown ? "Hide them" : "Show them"} onPress={() => setShown(!shown)} />
+        </div>
+      ) : null}
       {recent.map((grant) => {
         // Allowed during a stop applies once agents may act again, and says so (W2U-12).
         const stopped = whileStopped(props.state.stop, { principals: [grant.principal], name: grant.name }, "after");

@@ -224,7 +224,7 @@ process list.
 | `No Yam project here` | You are outside a project. Run `yam init` or `cd` into one. |
 | An adapter says `not installed` | The message names the one command that fixes it. |
 | `The macOS Accessibility permission is not granted` | The message names the program to grant it to. Grant that one. |
-| `The surface broker did not start` | Run `yam surface broker` in another terminal and read what it says. |
+| `Yam's background service, which keeps your sessions open between commands, did not start` | Run `yam surface broker` in another terminal and read what it says. |
 | A run fails on one step | Open the run in the app or run `yam runs tail`. Yam lists every way it tried to find the element. |
 
 Every Yam error names the command that resolves it. If one does not, that is a

@@ -2140,6 +2140,29 @@ body {
 }
 
 /*
+ * More than one thing just allowed is one row where the window is a page
+ * that scrolls (W5-640), until the person asks to see them: pinned whole
+ * under the top bar, four took 227 of the 400 px at 200 %. With room, the
+ * rows are drawn and the row that sums them up is not.
+ */
+#request-receipt > .sv-receipt-summary {
+  display: none;
+}
+@media (max-width: 820px), (max-height: 600px) {
+  .sv-request-dock #request-receipt > .sv-receipt-summary {
+    display: flex;
+  }
+  .sv-request-dock #request-receipt[data-folded="true"] > .sv-request-top:not(.sv-receipt-summary) {
+    display: none;
+  }
+  /* One row, in a box no taller than it needs: the request's 14 px of padding and 12 px of margin were a third of it. */
+  .sv-request-dock #request-receipt[data-folded="true"] {
+    margin-block: 6px;
+    padding: 6px 12px;
+  }
+}
+
+/*
  * A waiting request's answers under who asks, where its row is stacked
  * (W5-621). At 1280x800 zoomed to 200 % each row is a block: who, then every
  * ask whole (design §7.1), what it would do, its risk, and its answers last,

@@ -168,9 +168,16 @@ export function measure(options) {
    * reflow sizes. Like a modal, each covers what scrolls under it by intent,
    * so what is under one is not drawn over it: a band cuts the part of a box
    * that shows, where it spans the box's width; one that covers only some of
-   * it still crosses it.
+   * it still crosses it. The line the status bar pins at the window's foot
+   * (W5-602, W5-621) is such a band too, fixed rather than sticky: what scrolls
+   * under it shows above it as the page scrolls on, and the page's end is
+   * drawn above it (status-line-in-view.test.ts), as what scrolls under the
+   * top bar shows below it.
    */
-  const pinned = Array.from(document.querySelectorAll("body *")).filter((one) => getComputedStyle(one).position === "sticky");
+  const pinned = Array.from(document.querySelectorAll("body *")).filter((one) => {
+    const style = getComputedStyle(one);
+    return style.position === "sticky" || (style.position === "fixed" && one.matches(".sv-statusbar[data-now] > .sv-status-line"));
+  });
 
   /** Is the element inside a modal layer, which by intent covers what is under it? @param {Element} element */
   const layerOf = (element) => {

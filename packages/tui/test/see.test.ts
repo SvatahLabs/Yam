@@ -1018,7 +1018,7 @@ describe("the cockpit draws what wave 3b added (W3B-50)", () => {
   const STEP_15: ReadonlyArray<{ what: string; frame: string; says: string }> = [
     ...(["80x24", "120x40"] as const).flatMap((size) => [
       { what: "a batch request, as the overlay draws it", frame: `request-batch-${size}`, says: "it would · click in gedit" },
-      { what: "the status line's chip after an agent's input", frame: `chip-controlling-input-${size}`, says: "Claude Code (not paired) in gedit" },
+      { what: "the status line's chip after an agent's input", frame: `chip-controlling-input-${size}`, says: "Unpaired Claude Code in gedit" },
       { what: "what a screen helper may still hold", frame: `access-still-held-${size}`, says: "Shift may still be held down" },
       { what: "a configuration held until it is confirmed", frame: `access-unconfirmed-${size}`, says: "C confirms it" },
       { what: "a refusal a person is shown, and the agent asking again", frame: `access-refused-asked-again-${size}`, says: "Waiting for you · 1" },
