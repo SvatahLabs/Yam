@@ -228,6 +228,38 @@ const WAVE_3B: ReadonlyArray<[string, ScreenId, FakeResponses, ServiceEventLike?
   ["session-ways-linux", "session", { ...FIXTURES, surface: { ...(FIXTURES as { surface?: object }).surface, targets: TARGETS_LINUX } } as FakeResponses],
 ];
 /*
+ * p2b+1's cockpit-stopped (W5-290, W5-292, W5-293): two agents whose names
+ * begin alike, both stopped, with the switches and the known programs under
+ * them. Each name was "p2b-agent-scre…", each switch's description a word or
+ * two to a row, and the heading over the switches the row the cursor began
+ * on. Stopped by "You (Yam)", so the frame is the same on every platform.
+ */
+const P2B = (name: string, id: string, since: string): Record<string, unknown> => ({ id, label: `${name} (MCP)`, connected: true, transport: "stdio", verified: false, paired: true, holder: `${name} (MCP)`, since });
+const TWO_AGENTS_STOPPED: FakeResponses = {
+  ...FIXTURES,
+  access: {
+    status: {
+      ...QUIET,
+      grants: [],
+      shares: [],
+      stop: { global: true, agents: [], by: "You (Yam)", at: "2026-09-09T18:40:30.000Z" },
+      controls: {
+        ...(LINUX_3B["controls"]!.status["controls"] as Record<string, unknown>),
+        known: [
+          { id: "k_1", identity: { kind: "name", name: "p2b-agent-screens" }, label: "p2b-agent-screens", effect: "ask", setBy: "You (terminal)", setAt: "2026-09-09T18:35:00.000Z" },
+          { id: "k_2", identity: { kind: "name", name: "p2b-agent-screens-2" }, label: "p2b-agent-screens-2", effect: "deny", setBy: "You (terminal)", setAt: "2026-09-09T18:36:00.000Z" },
+        ],
+      },
+      recent: [
+        { at: "2026-09-09T18:39:00.000Z", kind: "access", who: "p2b-agent-screens-2 (MCP)", detail: { event: "access.view-refused", agent: "p_2", operation: "input", application: "Yam", since: "2026-09-09T18:39:00.000Z", count: 1 } },
+        { at: "2026-09-09T18:40:30.000Z", kind: "access", who: "You", detail: { event: "access.stopped", global: true, stoppedAgents: 2, by: "You (Yam)", revoked: [] } },
+      ],
+    },
+    agents: { agents: [P2B("p2b-agent-screens", "p_1", "2026-09-09T18:31:00.000Z"), P2B("p2b-agent-screens-2", "p_2", "2026-09-09T18:32:00.000Z")] },
+    os: PERSON.os,
+  },
+};
+/*
  * What wave 4 draws (contract step 15; W4-39; `access-wave-4.json`, built by
  * packages/cli's see-wave-4-fixture test from the code that says it, and the
  * app's see pass draws the same): no frame drew macOS's readiness rows, the
@@ -287,6 +319,7 @@ const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readon
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `session-record-no-project-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: NOT_A_PROJECT, params: { mode: "record" } })),
   { name: "session-record-120x40", screen: "session" as ScreenId, size: [120, 40] as const, fixtures: FIXTURES, params: { mode: "record" } },
   ...([[80, 24], [120, 40], [200, 50]] as const).map(([columns, rows]) => ({ name: `access-view-refused-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: VIEW_REFUSED, event: VIEW_TRIED, now: "2026-09-09T18:41:00.000Z" })),
+  ...SIZES.map(([columns, rows]) => ({ name: `access-two-agents-stopped-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: TWO_AGENTS_STOPPED, now: "2026-09-09T18:41:00.000Z" })),
   ...WAVE_3B.flatMap(([name, screen, fixtures, event]) =>
     ([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `${name}-${columns}x${rows}`, screen, size: [columns, rows] as const, fixtures, ...(event === undefined ? {} : { event }), now: "2026-09-09T18:41:00.000Z" })),
   ),

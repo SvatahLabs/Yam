@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **What a switch covers reads as a sentence at 80×24 and 120×40 (W5-292).**
+  In "What Yam may control", each switch's description was wrapped in the
+  column left beside its name and its pill: at 80×24 a word or two to a row,
+  "Type, press / keys, and press / the shortcuts / your computer / keeps for /
+  itself." Where that column is narrower than 24, the description now goes on
+  the rows under its name, two columns in, at the pane's width ("Type, press
+  keys, and press the shortcuts your computer keeps for itself." in two rows).
+  A known program's "known by …" and its notes go under its name the same way.
+  At 200×50, where the column is wide, they stay beside the name.
+
 - **What Access says is whole, never cut with "…" (W5-291).** A request in
   panel 2 cut what it asks for to one row ("see the wind… high risk"), Recent
   cut what came of an entry to 22 columns ("press and let go of it" lost its

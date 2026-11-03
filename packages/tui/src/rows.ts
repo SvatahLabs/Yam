@@ -99,6 +99,14 @@ export interface Line {
    */
   readonly readByRow?: true;
   /**
+   * A sentence beside a name that goes under the name where its column is
+   * narrower than this many columns (W5-292): the growing cell is drawn on
+   * the rows under the other cells, two columns in, at the pane's width.
+   * Wrapped in the column beside "The keyboard" and its pill at 80x24, what
+   * the switch covers was a word or two to a row, six rows of it.
+   */
+  readonly under?: number;
+  /**
    * Which ask of which waiting request this line draws (design §7.1; W2U-47).
    * A frame reports the rows it put on screen, and an allow waits until every
    * row of every ask has been there: the line says what it is, so the cockpit
@@ -203,6 +211,8 @@ const kv = (key: string, value: string, tone?: StatusTone, width = 13): Line => 
  * a name as wide as its column ran into what follows it, "a configured agent
  * move and click your pointer", read as one phrase.
  */
+/** The narrowest column a description is read in beside its name; narrower, it goes under the name (W5-292). */
+const SENTENCE = 24;
 const nameColumn = (names: readonly string[]): number => Math.min(20, Math.max(14, ...names.map((one) => columnsOf(one) + 1)));
 const named = (one: string, width: number): Cell => text(one, { width, cut: "middle" });
 
@@ -1590,6 +1600,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
                 ],
                 // What it covers whole, wrapped under itself: cut, "Read what you cop…" said nothing (EX-03).
                 wrap: true,
+                // Under its name where the column beside it is too narrow to read (W5-292).
+                under: SENTENCE,
                 select: { selected: one.capability },
               })),
             ]),
@@ -1603,16 +1615,17 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
                   key: `known:${one.id ?? one.names.agent ?? one.names.program ?? one.names.name ?? one.who}`,
                   cells: [named(one.who, controlled), pill({ tone: one.effect === "deny" ? "fail" : one.effect === "allow" ? "pass" : "neutral", label: one.label }, 9), dim(`known by ${one.by}`, { grow: true })],
                   wrap: true,
+                  under: SENTENCE,
                   select: { selected: one.names.agent ?? one.names.program ?? one.names.name ?? one.who },
                 },
                 // What the settings say, when Yam reads it otherwise; then why it is never Allow.
-                ...(one.note === undefined ? [] : [{ ...kv("", one.note, "abort", controlled - 1), key: `known-note:${one.who}`, wrap: true, ...NOTE }]),
+                ...(one.note === undefined ? [] : [{ ...kv("", one.note, "abort", controlled - 1), key: `known-note:${one.who}`, wrap: true, under: SENTENCE, ...NOTE }]),
                 ...(one.noAllow === undefined
                   ? []
-                  : [{ ...kv("", one.names.program !== undefined ? "never Allow: it runs any code it is handed; pair the agent" : "never Allow: it is only the name it gives itself", "abort", controlled - 1), key: `known-name:${one.who}`, wrap: true, ...NOTE }]),
+                  : [{ ...kv("", one.names.program !== undefined ? "never Allow: it runs any code it is handed; pair the agent" : "never Allow: it is only the name it gives itself", "abort", controlled - 1), key: `known-name:${one.who}`, wrap: true, under: SENTENCE, ...NOTE }]),
               ]),
-              { ...kv("", state.unlisted, undefined, controlled - 1), key: "known-unlisted", wrap: true },
-              ...(state.knownNote === undefined ? [] : [{ ...kv("", state.knownNote, "abort", controlled - 1), key: "known-note", wrap: true }]),
+              { ...kv("", state.unlisted, undefined, controlled - 1), key: "known-unlisted", wrap: true, under: SENTENCE },
+              ...(state.knownNote === undefined ? [] : [{ ...kv("", state.knownNote, "abort", controlled - 1), key: "known-note", wrap: true, under: SENTENCE }]),
             ]),
       ]),
     },

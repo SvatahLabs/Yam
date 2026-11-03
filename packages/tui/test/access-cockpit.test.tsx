@@ -2828,3 +2828,33 @@ describe("the stopped chip says where R resumes (W5-159)", () => {
     expect(top(flows.frame())).toContain("Agents stopped · R on Access resumes");
   });
 });
+
+/*
+ * W5-292 (p2b+1's cockpit-stopped, c31 at the head): what each switch covers
+ * was wrapped in the column left beside its name and its pill. At 80x24 that
+ * column was a word or two wide: "Type, press / keys, and press / the
+ * shortcuts / your computer / keeps for / itself." took six rows, and at
+ * 120x40 it was not much wider. Where the column is too narrow to read, the
+ * description goes on the rows under its name, at the pane's width.
+ */
+describe("what a switch covers reads as a sentence, under its name where the column is narrow (W5-292)", () => {
+  const CONTROLS = (JSON.parse(readFileSync(join(SCREENS, "access-linux-3b.json"), "utf8")) as { controls: { status: { controls: { switches: Array<{ name: string; covers: string }>; known: unknown[] } } } }).controls.status.controls;
+  const words = (one: string): string => one.replace(/\s+/g, " ").trim();
+  for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }, { columns: 200, rows: 50 }]) {
+    it(`draws each switch's description whole, never a word or two to a row, at ${String(size.columns)}x${String(size.rows)}`, async () => {
+      const status = { ...QUIET, grants: [], shares: [], stop: { global: true, agents: [], by: "You (Yam)" }, controls: CONTROLS };
+      const view = await cockpit("access", status, size);
+      await view.press("2");
+      for (const one of CONTROLS.switches) {
+        const pane = paneOf(view.frame(), "2 What agents may do");
+        // The chosen switch's rows: each carries the cursor's mark.
+        const rows = pane.filter((row) => row.includes("▌")).map((row) => row.replace(/^.*?▌/, "").replace(/[▓░┃│\s]+$/, ""));
+        expect(rows[0], pane.join("\n")).toContain(one.name);
+        expect(words(rows.join(" ")), pane.join("\n")).toContain(words(one.covers));
+        // No row between the first and the last holds a word or two of it.
+        for (const row of rows.slice(1, -1)) expect(row.trim().length, `${one.name}:\n${rows.join("\n")}`).toBeGreaterThanOrEqual(24);
+        await view.press("j");
+      }
+    });
+  }
+});

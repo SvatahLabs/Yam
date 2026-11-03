@@ -16,20 +16,20 @@
 │                             │┃               not paired — this is the   ▓ ┃│ it would      press super in xterm      │
 │                             │┃               name it gives itself       ▓ ┃│               press keys your computer  │
 │                             │┃ WHAT YAM MAY CONTROL · NOTHING OFF       ▓ ┃│               keeps for itself          │
-│                             │┃ The screen     Ask       See the windows ▓ ┃│ why           high risk: It presses     │
-│                             │┃                          on your screen. ▓ ┃│               shortcuts your computer   │
-│                             │┃ The pointer    Ask       Move and click  ░ ┃│               keeps for itself, such    │
-│                             │┃                          your pointer.   ░ ┃│               as opening a launcher.    │
-│                             │┃ The keyboard   Ask       Type, press     ░ ┃│               xterm runs commands as    │
-│                             │┃                          keys, and press ░ ┃│               you: allowing it allows   │
-│                             │┃                          the shortcuts   ░ ┃│               everything you can do.    │
-│                             │┃                          your computer   ░ ┃│ goes away     in 10 minutes             │
-│                             │┃                          keeps for       ░ ┃│                                         │
-│                             │┃                          itself.         ░ ┃│                                         │
-│                             │┃ The clipboard  Ask       Read what you   ░ ┃│                                         │
-│                             │┃                          copied, and     ░ ┃│                                         │
-│                             │┃                          copy over it.   ░ ┃│                                         │
-│                             │┃ Windows        Ask       Move, resize,   ░ ┃│                                         │
+│                             │┃ The screen     Ask                       ▓ ┃│ why           high risk: It presses     │
+│                             │┃   See the windows on your screen.        ▓ ┃│               shortcuts your computer   │
+│                             │┃ The pointer    Ask                       ▓ ┃│               keeps for itself, such    │
+│                             │┃   Move and click your pointer.           ▓ ┃│               as opening a launcher.    │
+│                             │┃ The keyboard   Ask                       ▓ ┃│               xterm runs commands as    │
+│                             │┃   Type, press keys, and press the        ░ ┃│               you: allowing it allows   │
+│                             │┃   shortcuts your computer keeps for      ░ ┃│               everything you can do.    │
+│                             │┃   itself.                                ░ ┃│ goes away     in 10 minutes             │
+│                             │┃ The clipboard  Ask                       ░ ┃│                                         │
+│                             │┃   Read what you copied, and copy over    ░ ┃│                                         │
+│                             │┃   it.                                    ░ ┃│                                         │
+│                             │┃ Windows        Ask                       ░ ┃│                                         │
+│                             │┃   Move, resize, minimise and close       ░ ┃│                                         │
+│                             │┃   windows.                               ░ ┃│                                         │
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │

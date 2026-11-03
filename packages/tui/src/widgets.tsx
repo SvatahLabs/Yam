@@ -79,6 +79,7 @@ export function rowsOf(line: Line, width: number): readonly Line[] {
   const sizes = budget(line.cells, width);
   const grows = line.cells.map((cell) => cell.grow === true).lastIndexOf(true);
   const at = grows < 0 ? line.cells.length - 1 : grows;
+  if (line.under !== undefined && at > 0 && (sizes[at] ?? 0) < line.under) return underneath(line, at, width);
   // A name is cut in its middle, never broken onto rows (W5-290).
   if (line.cells[at]!.cut === "middle") return [line];
   // A command breaks only between its arguments (W2U-15); a sentence between its words.
@@ -97,6 +98,24 @@ export function rowsOf(line: Line, width: number): readonly Line[] {
     // Every row of an ask is part of it: read whole is every one of them on screen (W2U-47).
     ...(line.ask === undefined ? {} : { ask: line.ask }),
   }));
+}
+
+/**
+ * A sentence too narrow to read beside its name, put under it (W5-292): the
+ * name and the cells before the sentence on a row of their own, then the
+ * sentence wrapped at the pane's width, two columns in, as what folds under a
+ * name in Agents is (W5-290). A note with nothing before its sentence goes
+ * there too, so it stays with the sentence above it. Every table of these lays
+ * out the same way at a width, since the column the sentence had is the same
+ * on every row of it.
+ */
+function underneath(line: Line, at: number, width: number): readonly Line[] {
+  const { under: _under, ...plain } = line;
+  const head: Line = { ...plain, cells: line.cells.map((cell, index) => (index === at ? { ...cell, text: "" } : cell)), wrap: false };
+  const { width: _width, ...sentence } = line.cells[at]!;
+  const rows = rowsOf({ key: `${line.key}~under`, cells: [{ text: "", width: 1 }, { ...sentence, grow: true }], wrap: true, ...(line.ask === undefined ? {} : { ask: line.ask }) }, width);
+  // A note under a name has nothing before its sentence: it goes under the name, with no blank row of its own.
+  return line.cells.slice(0, at).every((cell) => cell.text === "") ? rows.map((row, index) => (index === 0 && line.select !== undefined ? { ...row, select: line.select } : row)) : [head, ...rows];
 }
 
 /**

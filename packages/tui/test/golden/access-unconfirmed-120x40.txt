@@ -12,11 +12,11 @@
 │                             │┃                     in gedit             ▓ ┃│               features. Run Yam inside  │
 │                             │┃                     C confirms it        ▓ ┃│               your desktop session,     │
 │                             │┃                    not paired — this is  ▓ ┃│               and if it already is,     │
-│                             │┃                    the name it gives     ░ ┃│               yam surface doctor says   │
-│                             │┃                    itself                ░ ┃│               what is missing.          │
-│                             │┃ cursor 9            see everything on    ░ ┃│ The screen    allowed                   │
-│                             │┃                     the screen named :99 ░ ┃│ Mouse, keys   allowed                   │
-│                             │┃                     until it disconnects ░ ┃│ App windows   allowed                   │
+│                             │┃                    the name it gives     ▓ ┃│               yam surface doctor says   │
+│                             │┃                    itself                ▓ ┃│               what is missing.          │
+│                             │┃ cursor 9            see everything on    ▓ ┃│ The screen    allowed                   │
+│                             │┃                     the screen named :99 ▓ ┃│ Mouse, keys   allowed                   │
+│                             │┃                     until it disconnects ▓ ┃│ App windows   allowed                   │
 │                             │┃                    not paired — this is  ░ ┃│ Screen helper allowed                   │
 │                             │┃                    the name it gives     ░ ┃│ c Check this computer's permissions     │
 │                             │┃                    itself                ░ ┃│   again                                 │
@@ -27,9 +27,9 @@
 │                             │┃                    the name it gives     ░ ┃│                                         │
 │                             │┃                    itself                ░ ┃│                                         │
 │                             │┃ WHAT YAM MAY CONTROL · NOTHING OFF       ░ ┃│                                         │
-│                             │┃ The screen          Ask       See the    ░ ┃│                                         │
-│                             │┃                               windows on ░ ┃│                                         │
-│                             │┃                               your       ░ ┃│                                         │
+│                             │┃ The screen          Ask                  ░ ┃│                                         │
+│                             │┃   See the windows on your screen.        ░ ┃│                                         │
+│                             │┃ The pointer         Ask                  ░ ┃│                                         │
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │
