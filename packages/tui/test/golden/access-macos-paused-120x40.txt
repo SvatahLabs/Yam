@@ -6,9 +6,9 @@
 │ cursor         connected    │┃ Agents' clicks and keys wait until 3       ┃│ also shows in Yam's window              │
 │                             │┃ seconds after the keyboard and mouse are   ┃│ THIS COMPUTER'S PERMISSIONS             │
 │                             │┃ left alone.                                ┃│ Accessibility    allowed, for Yam       │
-│                             │┃                                            ┃│ Automation       allowed, for Yam       │
-│                             │┃                                            ┃│ Screen Recording allowed, for Yam       │
-│                             │┃                                            ┃│ Computer control allowed, for Yam       │
+│                             │┃ No agent may do anything beyond what Yam   ┃│ Automation       allowed, for Yam       │
+│                             │┃ allows by itself. Run yam access grant to  ┃│ Screen Recording allowed, for Yam       │
+│                             │┃ allow one.                                 ┃│ Computer control allowed, for Yam       │
 │                             │┃                                            ┃│ Input Monitoring allowed, for Yam       │
 │                             │┃                                            ┃│ Typing           allowed, for Yam       │
 │                             │┃                                            ┃│                                         │

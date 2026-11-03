@@ -199,3 +199,60 @@ describe("the cockpit's Recent says a stop as the stop is said (W5-220)", () => 
     expect(frame).not.toContain("yam stop stopped");
   });
 });
+
+/*
+ * W5-261 (c28): with notices in panel 2 and no permission or request — a key
+ * that may still be held, a person's pause, "Not detectable here" — the
+ * cockpit never said its zero state: a notice was a line, so the pane was not
+ * empty. The app says "What agents may do"'s zero state under its notices
+ * (TV-01: the views say the same thing). The cockpit says it under them now,
+ * except while a stop is in force: then panel 2 says one thing, the stop
+ * (W5-84).
+ */
+describe("panel 2 says its zero state under its notices, except after a stop (W5-261)", () => {
+  const ZERO = "No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.";
+  const HELD = [{ session: "s_1", keys: ["Shift"], buttons: [], at: new Date(NOW).toISOString() }];
+  /** The words inside panel 2's border, read down from its title, as one line. */
+  const panel2 = (frame: string): string => {
+    const lines = frame.split("\n");
+    const row = lines.findIndex((line) => line.includes("2 What agents may do"));
+    if (row < 0) return "";
+    const at = lines[row]!.indexOf("2 What agents may do");
+    const left = Math.max(lines[row]!.lastIndexOf("│", at), lines[row]!.lastIndexOf("┃", at));
+    const right = Math.min(...["│", "┃"].map((one) => lines[row]!.indexOf(one, at)).filter((one) => one >= 0));
+    const out: string[] = [];
+    for (const line of lines.slice(row + 1)) {
+      const cell = line.slice(left, right + 1);
+      if (/^[└┗]/.test(cell)) break;
+      out.push(cell.slice(1, -1).replace(/[▌▓░]/g, " "));
+    }
+    return out.join(" ").replace(/\s+/g, " ").trim();
+  };
+
+  for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }]) {
+    const at = `${String(size.columns)}x${String(size.rows)}`;
+    it(`says it under a person's pause, at ${at}`, async () => {
+      const said = panel2((await cockpit("access", { ...QUIET, grants: [], presence: PAUSED }, size)).frame());
+      expect(said).toMatch(/^Paused: someone is using this computer/);
+      expect(said).toContain(ZERO);
+      expect(said.indexOf(ZERO)).toBeGreaterThan(said.indexOf("Paused:"));
+    });
+
+    it(`says it under a key that may still be held, at ${at}`, async () => {
+      const said = panel2((await cockpit("access", { ...QUIET, grants: [], stillHeld: HELD }, size)).frame());
+      expect(said).toMatch(/^A key may still be held down/);
+      expect(said).toContain(ZERO);
+    });
+
+    it(`says only the stop while one is in force, at ${at}`, async () => {
+      const said = panel2((await cockpit("access", { ...QUIET, grants: [], stop: CHORD, stillHeld: HELD }, size)).frame());
+      expect(said).toMatch(/^You stopped every agent/);
+      expect(said).not.toContain("No agent may do anything");
+    });
+  }
+
+  it("says it once, as the pane's zero state, when nothing else is in the pane", async () => {
+    const frame = (await cockpit("access", { ...QUIET, grants: [] }, { columns: 120, rows: 40 })).frame();
+    expect(panel2(frame).split(ZERO).length - 1, panel2(frame)).toBe(1);
+  });
+});

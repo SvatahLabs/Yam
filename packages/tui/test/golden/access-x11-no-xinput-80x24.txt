@@ -9,9 +9,9 @@
 │                              │┃ them. Install it from your system's          ┃
 │                              │┃ packages: on Debian and Ubuntu it is         ┃
 │                              │┃ libxi6.                                      ┃
-│                              │┃                                              ┃
-│                              │┃                                              ┃
-│                              │┃                                              ┃
+│                              │┃ No agent may do anything beyond what Yam     ┃
+│                              │┃ allows by itself. Run yam access grant to    ┃
+│                              │┃ allow one.                                   ┃
 │                              │┃                                              ┃
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐

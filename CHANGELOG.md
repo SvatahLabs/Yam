@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit says no agent may do anything, under its notices
+  (W5-261).** Where Access's "What agents may do" held a notice — a person
+  using the computer, a key that may still be held, "Not detectable here"
+  — or the sessions you shared, and no permission, the cockpit left the
+  rest of the pane blank; the app says "No agent may do anything beyond
+  what Yam allows by itself." under its notices. The cockpit now says it
+  there too ("… Run yam access grant to allow one."), except while agents
+  are stopped, when the pane says the stop alone.
 - **The cockpit and the watch break a path between its names (W5-173).**
   The cockpit cut a long path at its pane's edge, so a rule read
   "exe:/applications/textedi" over "t.app/contents/macos/text" over
