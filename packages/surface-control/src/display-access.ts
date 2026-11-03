@@ -60,6 +60,12 @@ import { looksLikeYamApp } from "./yam-app.js";
 
 /** What every refusal about a window no agent may use says: never which application it was (design §7.3). */
 export const EXCLUDED_WINDOW = "That would reach a window no agent may use.";
+/**
+ * The window a person's cockpit or watch runs in (W5-86): the guard refuses
+ * it whatever the person answers, so it is refused before they are asked, and
+ * the agent reads why — without being told what the window is (W3B-34).
+ */
+export const EXCLUDED_VIEW_HOST = "That would reach the window where a person answers Yam's requests, which no agent may use.";
 
 /**
  * What an agent reads in its own request for an application it may not see
@@ -246,8 +252,8 @@ export interface JudgedApplication {
   readonly names: readonly string[];
   readonly executable?: string;
   readonly sensitive?: string;
-  /** Yam's own, or one never driven: no grant covers it (§10.2). */
-  readonly excluded?: "yam" | "never";
+  /** Yam's own, one never driven, or the window a person's view runs in (W5-86): no grant covers it (§10.2). */
+  readonly excluded?: "yam" | "never" | "view";
 }
 
 /** What an application is by identity, beyond the name lists (W3B-112): its category of the sensitive set, if any. */
@@ -324,7 +330,9 @@ export function applicationCheck(permission: Permission, app: JudgedApplication,
     target: app.name,
     display,
     application: { names: app.names, ...(app.executable === undefined ? {} : { executable: app.executable }), ...(app.sensitive === undefined ? {} : { sensitive: app.sensitive }) },
-    ...(app.excluded === undefined ? {} : { excluded: EXCLUDED_WINDOW, ...(app.excluded === "never" ? { hard: true as const } : {}) }),
+    ...(app.excluded === undefined
+      ? {}
+      : { excluded: app.excluded === "view" ? EXCLUDED_VIEW_HOST : EXCLUDED_WINDOW, ...(app.excluded === "yam" ? {} : { hard: true as const }) }),
   };
 }
 

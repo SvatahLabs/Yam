@@ -275,7 +275,8 @@ export interface AccessState extends ScreenStateBase {
    * last. `unpaired`, when the agent a line is about is not paired: its name
    * and the mark, "cursor: not paired — …" (W2U-33).
    */
-  readonly recent: ReadonlyArray<{ readonly at: string; readonly agent: string; readonly summary: string; readonly outcome: string; readonly unpaired?: string }>;
+  /** Each line; `request` is the request a line asked or ended, and `ended` how, for the row that asked it (W5-84). */
+  readonly recent: ReadonlyArray<{ readonly at: string; readonly agent: string; readonly summary: string; readonly outcome: string; readonly unpaired?: string; readonly request?: string; readonly ended?: string }>;
   /** Who may drive Yam right now: while anyone may, the app's decision controls are inert. */
   readonly yamDrivers: readonly string[];
   /**
@@ -707,6 +708,39 @@ function decidedWords(status: string, by: string | undefined): { summary: string
   }
 }
 
+/**
+ * How a request ended, said on Recent's row that asked it (W5-84): that row
+ * said "waiting" for good, beside the row of how it ended — "asked to see …
+ * waiting" over "had its request withdrawn by the stop".
+ */
+function endedWords(status: string, by: string | undefined): string {
+  switch (status) {
+    case "approved":
+      return "allowed";
+    case "denied":
+      return "refused";
+    case "expired":
+      return "not answered";
+    case "cancelled":
+      return by === "the stop" ? "withdrawn by the stop" : "withdrawn";
+    default:
+      return "answered";
+  }
+}
+
+/**
+ * Recent's rows with each asking row's outcome as it stands (W5-84): how the
+ * request ended, from the entry that says so; "waiting" only while it is
+ * still asked; and otherwise no longer waiting — the broker that held it went.
+ */
+function askedOutcomes<T extends { readonly outcome: string; readonly request?: string; readonly ended?: string }>(rows: readonly T[], pending: ReadonlySet<string>): T[] {
+  const endings = new Map(rows.flatMap((one) => (one.request === undefined || one.ended === undefined ? [] : [[one.request, one.ended] as const])));
+  return rows.map((one) => {
+    if (one.outcome !== "waiting" || one.request === undefined || pending.has(one.request)) return one;
+    return { ...one, outcome: endings.get(one.request) ?? "no longer waiting" };
+  });
+}
+
 /** The names of the paired agents a state lists (W2U-32). */
 function pairedIn(agents: AccessState["agents"]): string[] {
   return agents.filter((one) => one.paired).map((one) => one.name);
@@ -745,7 +779,7 @@ function recentRow(
   raw: Raw,
   label: (id: string) => string,
   markOf: (principal: string) => string | undefined = () => undefined,
-): { at: string; agent: string; summary: string; outcome: string; unpaired?: string } {
+): { at: string; agent: string; summary: string; outcome: string; unpaired?: string; request?: string; ended?: string } {
   const row = recentWords(raw, label);
   /*
    * The agent a line is about, when it is not paired: its name and its mark
@@ -755,7 +789,12 @@ function recentRow(
   const detail = (raw["detail"] ?? {}) as Raw;
   const about = text(detail["event"]) === "access.granted" ? text(detail["principal"]) : text(detail["agent"]);
   const mark = raw["kind"] === "retention-cut" || about === "" ? undefined : markOf(about);
-  return mark === undefined ? row : { ...row, unpaired: `${agentName(label(about)).name}: ${mark}` };
+  // Which request a line asked or ended, and how it ended, for the row that asked it (W5-84).
+  const event = text(detail["event"]);
+  const request = (event === "access.requested" || event === "access.decided") && typeof detail["request"] === "string" && detail["request"] !== "" ? detail["request"] : undefined;
+  const ended = event === "access.decided" ? endedWords(text(detail["status"]), detail["by"] === undefined ? undefined : text(detail["by"])) : undefined;
+  const asked = { ...row, ...(request === undefined ? {} : { request }), ...(ended === undefined ? {} : { ended }) };
+  return mark === undefined ? asked : { ...asked, unpaired: `${agentName(label(about)).name}: ${mark}` };
 }
 
 /** One audit entry's words: who, and what happened. */
@@ -1277,7 +1316,10 @@ const accessScreen: Screen<AccessState> = {
       os,
       ...(osNote === undefined ? {} : { osNote }),
       ...(agentsNote === undefined ? {} : { agentsNote }),
-      recent: list(status["recent"]).map((one) => recentRow(one, label, markOf)),
+      recent: askedOutcomes(
+        list(status["recent"]).map((one) => recentRow(one, label, markOf)),
+        new Set(list(status["requests"]).filter((one) => one["status"] === undefined || one["status"] === "pending").map((one) => text(one["id"]))),
+      ),
       yamDrivers,
       ...(inputOf(status["input"]) === undefined ? {} : { input: inputOf(status["input"])! }),
       ...(list(status["stillHeld"]).length === 0 ? {} : { stillHeld: list(status["stillHeld"]).map(stillHeldRow) }),
@@ -1327,8 +1369,16 @@ function withPresence(state: AccessState, raw: Raw): AccessState {
   return { ...state, presence: [...(state.presence ?? []).filter((one) => one.session !== row.session), row] };
 }
 
-/** The latest end of a pause for a person that has not ended by `now` (CC-16), if any. */
+/**
+ * The latest end of a pause for a person that has not ended by `now` (CC-16),
+ * if any. None while every agent is stopped (W5-84): agents then wait for the
+ * person's resume, not for three seconds of quiet, and the cockpit's Access
+ * said "Paused: someone is using this computer… wait until 3 seconds after…"
+ * under its header's "Agents stopped". The app's Access and its small window
+ * read the pause here too.
+ */
 export function pausedUntil(state: AccessState | undefined, now: number = Date.now()): number | undefined {
+  if (state?.stop.global === true) return undefined;
   const ends = (state?.presence ?? []).map((one) => one.pausedUntil ?? 0).filter((until) => until > now);
   return ends.length === 0 ? undefined : Math.max(...ends);
 }
@@ -1339,6 +1389,7 @@ export function pausedUntil(state: AccessState | undefined, now: number = Date.n
  * when none is.
  */
 export function pausedBy(state: AccessState | undefined, now: number = Date.now()): "person" | "another-program" | undefined {
+  if (pausedUntil(state, now) === undefined) return undefined;
   const paused = (state?.presence ?? []).filter((one) => (one.pausedUntil ?? 0) > now);
   if (paused.length === 0) return undefined;
   return paused.every((one) => one.by === "another-program") ? "another-program" : "person";
@@ -1479,7 +1530,8 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
         requests,
         ...(state.selected === id ? { selected: requests[0]?.id } : {}),
         recent: [
-          ...state.recent,
+          // The row that asked it says how it ended (W5-84).
+          ...state.recent.map((one) => (one.request === id && one.outcome === "waiting" ? { ...one, outcome: endedWords(text(request["status"]), event["by"] === undefined ? undefined : text(event["by"])) } : one)),
           {
             at: text(event["at"]),
             agent: agentName(labelOf(text(request["principal"]))).name,

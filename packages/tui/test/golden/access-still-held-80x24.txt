@@ -16,7 +16,7 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │
-│ just now        Claude Code    asked to see everyth… waiting               ▓ │
+│ just now        Claude Code    asked to see everyth… allowed               ▓ │
 │                 Claude Code: not paired — this is the name it gives itself ░ │
 │ just now        Claude Code    was allowed what it … by you                ░ │
 └──────────────────────────────────────────────────────────────────────────────┘

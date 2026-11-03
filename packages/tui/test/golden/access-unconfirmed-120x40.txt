@@ -33,7 +33,7 @@
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │
-│ 1 minute ago    cursor 9       asked to see everything on the screen named :99               waiting               ▓ │
+│ 1 minute ago    cursor 9       asked to see everything on the screen named :99               allowed               ▓ │
 │                 cursor 9: not paired — this is the name it gives itself                                            ░ │
 │ 1 minute ago    cursor 9       was allowed what it asked                                     by you                ░ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

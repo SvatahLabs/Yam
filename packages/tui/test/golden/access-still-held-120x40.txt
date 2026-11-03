@@ -33,7 +33,7 @@
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │
-│ just now        Claude Code    asked to see everything on the screen named :99               waiting               ▓ │
+│ just now        Claude Code    asked to see everything on the screen named :99               allowed               ▓ │
 │                 Claude Code: not paired — this is the name it gives itself                                         ░ │
 │ just now        Claude Code    was allowed what it asked                                     by you                ░ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
