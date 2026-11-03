@@ -180,9 +180,22 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
    * rec-1, the bar offered Disconnect and Stop recording, and this said
    * "Nothing connected yet · ready to record".
    */
-  const running = mode === "record" && record.sessionId !== undefined ? `Session ${record.sessionId}` : undefined;
+  const running = mode === "record" && record.sessionId !== undefined;
+  /*
+   * Named as a person knows it, never by its id (W5-333): "Session cap-1 ·
+   * recording" put the broker's id where a person reads what Record is doing.
+   * With nothing else connected the recording is what is there, so the bar
+   * says what it is doing in words: recording what you do, finished, stopped,
+   * or binding the targets.
+   */
+  if (selected === undefined && running) {
+    if (record.capturing) return "Recording what you do";
+    if (record.captured !== undefined) return "Recording finished · flow written";
+    if (record.failure !== undefined) return "Recording stopped";
+    return "Binding targets";
+  }
   const where =
-    selected ?? running ?? (surface.sessions.length === 0 ? "Nothing connected yet" : `${plural(surface.sessions.length, "session")} open`);
+    selected ?? (surface.sessions.length === 0 ? "Nothing connected yet" : `${plural(surface.sessions.length, "session")} open`);
   switch (mode) {
     /* The mode in words where it changes what Yam does (REQ-ADE-14); "· do" said nothing, so Do says only what is connected. */
     /* "ready to record" with no project open was not true (W2U-91). */
@@ -194,7 +207,7 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
           ? `${where} · flow written`
           : record.failure !== undefined
             ? `${where} · recording stopped`
-            : running !== undefined
+            : running
               ? `${where} · recording`
               : record.projectOpen
           ? `${where} · ready to record`

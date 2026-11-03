@@ -112,10 +112,11 @@ describe("the cockpit's Record says a capture begun at a terminal is recording (
     expect(one.frame()).toContain("ready to record");
     one.service.emit({ kind: "capture.started", sessionId: "cap-1" } as never);
     await settle(120);
-    expect(one.frame()).toContain("Session cap-1 · recording");
+    expect(one.frame()).toContain("Recording what you do");
+    expect(one.frame()).not.toContain("cap-1");
     expect(one.frame()).not.toContain("ready to record");
     one.service.emit({ kind: "capture.finished", sessionId: "cap-1", captured: { file: "flows/boots.flow", story: "Find boots", steps: ["Click the Search box"], bound: [], unbound: [] } } as never);
     await settle(120);
-    expect(one.frame()).toContain("Session cap-1 · flow written");
+    expect(one.frame()).toContain("Recording finished · flow written");
   });
 });

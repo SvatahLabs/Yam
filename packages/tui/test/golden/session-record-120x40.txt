@@ -2,9 +2,9 @@
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌───────────────────────────────────┐
 │ 1 Gateway                    │┃ 2 Record · nothing being recorded               ┃│ 3 Decision                        │
-│   human                      │┃ nothing is being bound · m goes back to Do,     ┃│ no session                        │
-│   anthropic                  │┃ where R records a flow from what you do         ┃│                                   │
-│ ▸ fake                       │┃                                                 ┃│                                   │
+│   human                      │┃ nothing is being bound · m goes back to connect ┃│ no session                        │
+│   anthropic                  │┃ and act, where R records a flow from what you   ┃│                                   │
+│ ▸ fake                       │┃ do                                              ┃│                                   │
 │ FLOWS                        │┃                                                 ┃│                                   │
 │ ▸ booking-compensation.flow  │┃                                                 ┃│                                   │
 │   booking-workflow.flow      │┃                                                 ┃│                                   │

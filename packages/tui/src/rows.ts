@@ -720,7 +720,7 @@ function record(state: RecordView): PaneModel {
       empty: noProject
         ? projectWay(NEEDS_PROJECT.record)
         : state.sessionId === undefined
-          ? "nothing is being bound · m goes back to Do, where R records a flow from what you do"
+          ? "nothing is being bound · m goes back to connect and act, where R records a flow from what you do"
           : state.capturing
             ? "drive the application; each thing you do becomes a sentence"
             : "waiting for the first grounding",

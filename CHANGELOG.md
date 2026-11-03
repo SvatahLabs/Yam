@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record says what it records in words (W5-333).** During a recording
+  Record's bar said "Session cap-1 · recording", the broker's id; the
+  status bar said "Recording session rec-1 started.", or "Recording
+  session ? started." where the service named no session; and the way
+  back said "Back to Do", a name Yam never shows. The bar now says
+  "Recording what you do", "Recording finished · flow written",
+  "Recording stopped" or "Binding targets"; Bind targets says "Binding
+  the targets in checkout.flow.", or that nothing is being bound when no
+  session was named; and the way back is "Back to connect and act", in
+  the app and in `yam ui`.
+
 - **Session says when agents are stopped (W5-332).** While every agent
   was stopped, Session listed an open session, such as "Screen · The whole
   screen", as "ready" under the top bar's "Agents stopped · Let agents act

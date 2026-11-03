@@ -109,7 +109,7 @@ export const COMMAND_KEYS: readonly CommandKey[] = [
    * app: Record is Do's own key and Say is hidden. `m` is the app's Back to Do,
    * from the view Bind targets opens. Say's `i` went with Say.
    */
-  { key: "m", command: "mode.next", label: "back to Do (from Bind targets)" },
+  { key: "m", command: "mode.next", label: "back to connect and act (from Bind targets)" },
   { key: "^r", command: "stream.retry", label: "retry the event stream" },
   /*
    * Stop and the waiting request, from every screen (PA-08, PA-10, design
