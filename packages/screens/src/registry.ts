@@ -1833,8 +1833,17 @@ const ACCESS_ACTIONS: readonly Action[] = [
       id: "access.stop",
       label: "Stop every agent",
       cli: "yam stop",
-      async run(service) {
-        return await accessCall(() => service.postAccessStop({}), "Stopped every agent.");
+      async run(service, args) {
+        /*
+         * Which way the person stopped them (W5-221): the app's in-window
+         * chord passes `from: "keys"`, as the main process's global shortcut
+         * does, and the service records the stop keys. The palette's row and
+         * Access's button pass nothing and are "You (Yam)". Nothing else is
+         * passed on: the service names the tray and the small window from
+         * their own doors, and records any caller that is not the person as
+         * the service whatever it says.
+         */
+        return await accessCall(() => service.postAccessStop(args["from"] === "keys" ? { from: "keys" } : {}), "Stopped every agent.");
       },
     },
     /*

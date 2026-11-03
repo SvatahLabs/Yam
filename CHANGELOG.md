@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A stop made with the stop keys in Yam's window is the keys' (W5-221).**
+  Pressed while the window had focus, the stop keys were recorded as "You
+  (Yam)", the palette's and Access's Stop, and every view said "You stopped
+  every agent in Yam." They are now recorded as the stop keys, as the
+  shortcut pressed anywhere else is, and the palette's Stop stays Yam's.
 - **The palette says why an action is greyed now (W5-213).** It said "Not
   available on this screen." of Session's Disconnect, Perform the action,
   Check the page or app, Read a value and Refresh and select again, on

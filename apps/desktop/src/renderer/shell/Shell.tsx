@@ -655,11 +655,13 @@ export function Shell(props: ShellProps): React.JSX.Element {
       /*
        * Stop, in one key from anywhere in the window (PA-08, PA-10): the chord
        * the main process also registers for the whole desktop (CA-U04). First,
-       * so nothing open — the palette, a field — can swallow it.
+       * so nothing open — the palette, a field — can swallow it. Said as the
+       * stop keys, as the main process says its shortcut's (W5-221): it was
+       * recorded as "You (Yam)", the palette's and Access's Stop.
        */
       if (event.ctrlKey && event.altKey && event.shiftKey && event.key === "Escape") {
         event.preventDefault();
-        void runAction("access.stop");
+        void runAction("access.stop", { from: "keys" });
         return;
       }
       /*

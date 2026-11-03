@@ -10,11 +10,11 @@
  * keys as Access shows them beside its chord.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { actionsForScreen, fakeService, screenById, STOPPED_BY, stopKeysBy, type AccessState, type FakeResponses } from "@svatah/yam-screens";
 import { AccessScreen } from "../src/renderer/shell/Access.js";
 import { platformHere } from "../src/renderer/shell/keys.js";
-import { access, mountSmall, settle } from "./shell-harness.js";
+import { access, mountShell, mountSmall, settle } from "./shell-harness.js";
 
 afterEach(cleanup);
 
@@ -56,5 +56,26 @@ describe("the small window's Stop says it is the small window's (W5-200)", () =>
     await settle(100);
     const stops = view.fake.calls.filter((one) => one.method === "postAccessStop");
     expect(stops.map((one) => one.args[0])).toEqual([{ from: "small-window" }]);
+  });
+});
+
+describe("a stop made with the stop keys in the window is the keys' (W5-221)", () => {
+  /** What each stop asked the service for, in order. */
+  const stops = (view: Awaited<ReturnType<typeof mountShell>>): unknown[] => view.fake.calls.filter((one) => one.method === "postAccessStop").map((one) => one.args[0]);
+
+  it("the chord, pressed in the window, stops from the keys, as the main process's shortcut does", async () => {
+    const view = await mountShell(access());
+    fireEvent.keyDown(window, { key: "Escape", ctrlKey: true, altKey: true, shiftKey: true });
+    await settle(100);
+    expect(stops(view)).toEqual([{ from: "keys" }]);
+  });
+
+  it("the palette's Stop, chosen with the pointer, stops as Yam: the two record different `by`s", async () => {
+    const view = await mountShell(access());
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
+    await waitFor(() => expect(document.querySelector('button.sv-palette-row[aria-label="Stop every agent"]')).not.toBeNull());
+    fireEvent.click(document.querySelector<HTMLButtonElement>('button.sv-palette-row[aria-label="Stop every agent"]')!);
+    await settle(100);
+    expect(stops(view)).toEqual([{}]);
   });
 });
