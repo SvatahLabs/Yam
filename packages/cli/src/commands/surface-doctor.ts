@@ -220,6 +220,9 @@ export async function surfaceChecks(
   for (const adapter of ADAPTERS) {
     if (only !== undefined && only !== adapter) continue;
     const probe = await probeAdapter(adapter);
+    // The display's rows whatever the line above says (design §13.6): each says what is missing here.
+    const below = adapter === "display" ? await displayChecks() : [];
+    const pointed = probe.present ? undefined : pointAtRowsBelow(probe.reason, below);
     checks.push({
       adapter,
       name: "reachable",
@@ -236,26 +239,27 @@ export async function surfaceChecks(
         ? `${probe.version ?? "present"}${
             probe.reason === undefined || DEEPER_CHECKS.has(adapter) ? "" : ` — ${probe.reason}`
           }`
-        : (probe.reason ?? "not reachable on this host"),
+        : (pointed?.detail ?? probe.reason ?? "not reachable on this host"),
       /*
        * The command that fixes it comes before the range it is driven against
        * (PK-03, PK-10). "Not installed" is a third answer — distinct from "not
        * this host", which no command fixes, and from "not configured", which a
        * different one does — and it is the only one where `doctor` can hand
-       * somebody the line to run.
+       * somebody the line to run. Where a row below has a step, that step.
        */
       ...(probe.present
         ? {}
         : probe.install !== undefined
           ? { fix: `Not installed. Run \`${probe.install}\`.` }
-          : probe.range === undefined
-            ? {}
-            : { fix: `Driven here against ${probe.range}.` }),
+          : pointed?.fix !== undefined
+            ? { fix: pointed.fix }
+            : probe.range === undefined
+              ? {}
+              : { fix: `Driven here against ${probe.range}.` }),
     });
     if (adapter === "ax" && probe.present) checks.push(...(await (options.quiet === true ? quietAxChecks() : axChecks())));
     if (adapter === "uia" && probe.present) checks.push(...(await uiaChecks()));
-    // The display's rows whatever the line above says (design §13.6): each says what is missing here.
-    if (adapter === "display") checks.push(...(await displayChecks()));
+    checks.push(...below);
   }
   /*
    * One holder on every macOS row, the screen helper's, whichever adapters
@@ -266,6 +270,28 @@ export async function surfaceChecks(
   const ask = options.screenHolder ?? screenHelperHolder;
   const unanswered = process.platform === "darwin" && ask !== false && helperHolderOf(checks) === undefined && checks.some((one) => one.holder !== undefined);
   return oneHolder(checks, process.platform, unanswered ? await ask() : undefined);
+}
+
+/**
+ * The adapter's own row where a row of its own, below, already says what is
+ * missing (W5-182). Without libxtst6, "Screen, pointer, keys" said the "Mouse,
+ * keys" row's sentence again, word for word, and its arrow was the range Yam
+ * is driven against, which nobody can act on; without python3 it said "Not
+ * checked", which names nothing missing. It names the rows below that have a
+ * step, and its arrow is their steps, in their order: what a person installs
+ * comes first (PK-03, PK-10), and the rows say why (design §13.6). Where no
+ * row below says the probe's reason, the reason stands, as it did.
+ */
+function pointAtRowsBelow(reason: string | undefined, below: readonly SurfaceCheck[]): { detail: string; fix?: string } | undefined {
+  const failing = below.filter((one) => !one.ok && one.skipped !== true);
+  if (reason === undefined || !failing.some((one) => one.detail === reason)) return undefined;
+  const steps = failing.filter((one) => one.fix !== undefined);
+  const names = (steps.length > 0 ? steps : failing.filter((one) => one.detail === reason)).map((one) => `"${checkWords(one)}"`);
+  const named = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]!}`;
+  return {
+    detail: `Not ready: ${named} below ${names.length === 1 ? "says" : "say"} what is missing.`,
+    ...(steps.length > 0 ? { fix: steps.map((one) => one.fix).join(" ") } : {}),
+  };
 }
 
 /** One OS permission as the Access screen shows it (design §16.1's `os`). */

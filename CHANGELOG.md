@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam surface doctor` says what to install on the screen's own row (W5-182).**
+  Without libxtst6, "Screen, pointer, keys" said the "Mouse, keys" row's
+  sentence again, word for word, and its arrow was the range Yam is driven
+  against ("Driven here against an X11 server with the XTEST and X Resource
+  extensions…"), which nobody can act on; without python3 it said "Not
+  checked: there is no python3 to ask :0 with.". Where a row below already
+  says what is missing, the screen's row now names it and gives its step:
+  `Not ready: "Mouse, keys" below says what is missing.` then
+  `→ Install libXtst (Debian and Ubuntu: libxtst6).` In `--json`,
+  display/reachable keeps its keys; its `detail` and `fix` are those words.
+
 - **On Linux, the mark's border reaches each edge of its monitor from its first show (W5-181).**
   The mark is a row or a column larger than the monitor it covers, so the
   pixel that takes input is off every monitor. Chromium fits a window it
