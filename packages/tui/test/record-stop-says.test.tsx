@@ -118,6 +118,21 @@ describe("the cockpit's `S` in Do, over a capture the service has open (W5-563)"
   });
 });
 
+/* Session's list follows the agents (W5-531): read once per load, it missed a session an agent opened after. */
+describe("the cockpit's Session list, after an agent connects (W5-531)", () => {
+  it("lists the sessions it opened, with no key pressed", async () => {
+    const ok = (result: unknown): unknown => ({ schemaVersion: "1.0", requestId: "req_test", status: "succeeded", result });
+    const list = (...ids: string[]): unknown => ok({ sessions: ids.map((sessionId) => ({ sessionId, adapter: "playwright", kind: "web", status: "ready" })) });
+    const responses = { ...FIXTURES, surface: { ...(FIXTURES.surface ?? {}), sessions: list() } } as FakeResponses;
+    const one = await cockpit({ mode: "do" }, responses);
+    expect(one.frame()).toContain("Nothing connected yet");
+    (responses.surface as Record<string, unknown>)["sessions"] = list("s_1", "s_2");
+    one.service.emit({ kind: "agent.connected", agent: { id: "p_two", label: "two (MCP)" } } as never);
+    await settle(200);
+    expect(one.frame()).not.toContain("Nothing connected yet");
+  });
+});
+
 /* Record's bar says what Record is doing (W5-331): it kept "ready to record" over "recording · 0". */
 describe("the cockpit's Record says a capture begun at a terminal is recording (W5-331)", () => {
   it("says the capture's session and that it records, then that its flow is written", async () => {

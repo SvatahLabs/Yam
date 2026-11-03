@@ -325,6 +325,35 @@ export function applySessionEvent(state: SessionState, event: ServiceEventLike):
   };
 }
 
+/** The broker's events after which Session's list of sessions is read again (W5-531). */
+const SESSION_LIST_EVENTS: ReadonlySet<string> = new Set(["agent.connected", "agent.left", "control.changed"]);
+
+/**
+ * Whether Session reads its list of sessions again after this event (W5-531).
+ * Session said "No session is open yet." while the cockpit listed two: the list
+ * is `GET /sessions`, read once per load, and a session an agent or a terminal
+ * opened after Session loaded was not listed until the person navigated.
+ */
+export function sessionListReadAgain(event: ServiceEventLike): boolean {
+  return SESSION_LIST_EVENTS.has(event.kind);
+}
+
+/**
+ * Session's surface half read again, as a fold into the state Session holds
+ * when it answers (W5-531): the record half, its sentences and its Stop, as
+ * they stand, and the bar said again from the new list.
+ */
+export async function withSessionsReadAgain(service: ScreenService, params: ScreenParams = {}): Promise<(state: SessionState) => SessionState> {
+  const loaded = await loadSurface(service, params);
+  const surface = strip(loaded);
+  return (state) => ({
+    ...state,
+    surface,
+    subtitle: subtitleFor(state.mode, surface, state.record),
+    ...(state.mode === "do" ? { status: statusFor(state.mode, surface, state.record, loaded.status) } : {}),
+  });
+}
+
 export const sessionScreen: Screen<SessionState> = {
   id: "session",
   title: "Session",

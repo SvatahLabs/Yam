@@ -52,7 +52,7 @@ export type {
   RunsState,
 } from "./screens/authoring.js";
 
-export { sessionScreen, applySessionEvent, modeFrom, modeExplain, SESSION_MODES, SHOWN_SESSION_MODES, SESSION_MODE_WORDS, BIND_SENTENCE } from "./screens/session.js";
+export { sessionScreen, applySessionEvent, sessionListReadAgain, withSessionsReadAgain, modeFrom, modeExplain, SESSION_MODES, SHOWN_SESSION_MODES, SESSION_MODE_WORDS, BIND_SENTENCE } from "./screens/session.js";
 export { endsAnswer, type Answer } from "./answer.js";
 export type {
   SessionState,

@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Session's list of sessions follows the agents (W5-531).** Session read
+  its list (`GET /sessions`) once per load, and no session event read it
+  again, so it said "No session is open yet." while the cockpit listed two
+  sessions an agent had opened. The app's Session and the cockpit's now read
+  the list again when the broker says an agent connected or left, or who
+  holds control changed, and keep the recording they were drawing.
+
 - **A recording the service has open is on Session with its Stop, and Bind
   targets says which one is open (W5-563).** A capture started over the API
   showed on Session as "recording · 0", then "recording · 1", with no Stop

@@ -30,6 +30,8 @@ import {
   actionById,
   actionsForScreen,
   applyEvent,
+  sessionListReadAgain,
+  withSessionsReadAgain,
   endsAnswer,
   screenById,
   type Answer,
@@ -483,6 +485,17 @@ export function Shell(props: ShellProps): React.JSX.Element {
       setState((before) => (before === undefined ? before : foldShown(before, event)));
       // The window's Access: folded in, and read again when the event changes more than it says (W2-51).
       followAccess(event);
+      /*
+       * Session's list of sessions, read again after the broker's session
+       * events (W5-531): it was read once per load, and Session said "No
+       * session is open yet." while the cockpit listed two. The record half
+       * is folded as it stands when the read answers.
+       */
+      if (showingRef.current === "session" && sessionListReadAgain(event)) {
+        void withSessionsReadAgain(props.client, paramsRef.current)
+          .then((fold) => setState((before) => (before?.screen === "session" ? fold(before as SessionState) : before)))
+          .catch(() => undefined);
+      }
       /*
        * When the run ends, load the screen again from the files it wrote.
        *
