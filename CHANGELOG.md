@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The top bar stays one row in a narrow window (W5-253).** At 1280 x 800
+  at 200 %, 640 px across, it wrapped, with "No agents" alone on a second
+  row. The palette's button now draws the design's magnifier, and in a
+  window under 820 px keeps only it and its keys; its words stay its name
+  for a screen reader, and its hover.
 - **The do view's lines start on their column's line (W5-252).** The hint
   that recording needs a project ran flush from the rail's divider, 20 px
   left of the mode's line above it, and "Connect something else" sat 15 px

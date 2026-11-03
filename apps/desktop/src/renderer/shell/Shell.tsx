@@ -1108,10 +1108,23 @@ export function Shell(props: ShellProps): React.JSX.Element {
               />
             ))
           : null}
+        {/*
+          The artboard's magnifier (App-Session), which stays when a narrow
+          window keeps only it and the keys (W5-253): at 1280 x 800 at 200 %
+          the bar wrapped to two rows, with "No agents" alone on the second.
+          The words stay the button's name, and its hover.
+        */}
         <Button
           id="open-command-palette"
           label="Search or run a command"
+          title="Search or run a command"
           variant="ghost"
+          icon={
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6">
+              <circle cx="7" cy="7" r="4.5" />
+              <path d="M10.5 10.5L14 14" />
+            </svg>
+          }
           accelerator={namedKey("palette")}
           onPress={() => setPaletteOpen(true)}
         />

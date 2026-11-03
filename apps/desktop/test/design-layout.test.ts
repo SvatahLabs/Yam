@@ -323,3 +323,18 @@ describe("a line in the do view starts on its column's line (W5-252)", () => {
   });
 });
 
+describe("the top bar is one row (W5-253)", () => {
+  it("with a project open, at 1100, 1280 and 1280 at 200 %: \"No agents\" is not alone on a second row", async () => {
+    const faults = await everywhere((page) =>
+      page.evaluate(() => {
+        const bar = document.querySelector(".sv-topbar");
+        if (bar === null) return ["no top bar"];
+        const middles = [...bar.children].map((one) => one.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => Math.round(r.top + r.height / 2));
+        const spread = Math.max(...middles) - Math.min(...middles);
+        return spread <= 4 ? [] : [`its items' middles are ${String(spread)} px apart (${middles.join(", ")}): it wrapped`];
+      }),
+    );
+    expect(faults).toEqual([]);
+  });
+});
+
