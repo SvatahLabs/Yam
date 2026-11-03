@@ -278,6 +278,12 @@ const waysDarwin = (display: Record<string, unknown>): FakeResponses => {
   const targets = TARGETS_DARWIN as { result: { adapters: Array<Record<string, unknown>> } };
   return { ...FIXTURES, surface: { ...(FIXTURES as { surface?: object }).surface, targets: { ...targets, result: { ...targets.result, adapters: targets.result.adapters.map((one) => (one["adapter"] === "display" ? display : one)) } } } } as FakeResponses;
 };
+/* Wave 4's macPaused with the broker's `allowed` on its person row (W5-419; W5-520): its own file, as access-wave-4.json is built from the code. */
+const allowedWaits = (): FakeResponses => {
+  const file = JSON.parse(readFileSync(join(HERE, "..", "..", "screens", "test", "fixtures", "access-allowed-waits.json"), "utf8")) as Record<string, { status: Record<string, unknown>; agents: unknown; os: unknown }>;
+  const one = movedBy(file["macAllowedWaits"], FOUR_MINUTES_BACK) as { status: Record<string, unknown>; agents: unknown; os: unknown };
+  return { ...FIXTURES, access: { status: one.status, agents: one.agents, os: one.os } };
+};
 const WAVE_4: ReadonlyArray<[string, ScreenId, FakeResponses, ServiceEventLike?]> = [
   ["access-macos-ready", "access", wave4("macReady")],
   ["access-macos-not-yam", "access", wave4("macHeldByTerminal")],
@@ -286,7 +292,7 @@ const WAVE_4: ReadonlyArray<[string, ScreenId, FakeResponses, ServiceEventLike?]
   ["chip-paused", "session", wave4("macPaused")],
   ["access-macos-paused", "access", wave4("macPaused")],
   // The person has just allowed a request with a key: its act waits for their hands (W5-419; W5-520).
-  ["access-macos-allowed-waits", "access", wave4("macAllowedWaits")],
+  ["access-macos-allowed-waits", "access", allowedWaits()],
   ["chip-held", "session", wave4("macStillHeld")],
   ["access-macos-held", "access", wave4("macStillHeld")],
   ["request-asks-wave-4", "session", wave4("asksWave4"), askedOf("asksWave4")],
