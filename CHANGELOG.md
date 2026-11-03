@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access os` names the package to install for a missing X library
+  (W5-567).** On a Linux desktop without libxtst6, the Mouse, keys row said
+  "unknown" and its fix sent the person to `yam surface doctor` for the
+  library's name: another command to run before they could act. App windows
+  did the same without libxres1. Each row now says "Install the libxtst6
+  package from your system's packages (its name on Debian and Ubuntu).", or
+  libxres1, in the row itself.
+
 - **An input call queued behind its holder's own is decided again when its
   turn comes (W5-610).** A holder's calls on one target run one at a time,
   and a call that arrives while its own earlier call runs waits its turn, up
