@@ -657,6 +657,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   there would land on it. Nothing was sent. Wait for it to go, or ask the
   person to close it."
 
+- **A request says what a notification is over (W5-565).** On macOS a
+  request's lines said "click in a notification" where a banner is over
+  G1Oracle; they now say "click in a notification over G1Oracle", by the
+  platform's hit test at that point, as a person sees it there. Its asks still
+  say "a notification", since a grant covers every one, and a refusal says
+  nothing of what is under it.
+
 - **The broker tells an agent "on the desktop", as the views say it
   (W5-580).** The views said "click on the desktop" since c55, but the
   broker's own sentence to an agent still said "type and press keys in the

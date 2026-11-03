@@ -561,6 +561,18 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
   }
   // In a person's words: the desktop, not the program that draws it (W5-412).
   const where = (index: number | null | undefined): string => (typeof index === "number" ? (apps[index]!.said ?? apps[index]!.name) : "a window Yam cannot name");
+  /*
+   * And a notification by what it is over there, by the platform's hit test
+   * (W5-565): "a notification over G1Oracle", as a person sees it. In the
+   * lines alone: an ask grants all of Notification Center, and a refusal
+   * names no application the agent may not see (§7.3).
+   */
+  const wherePointer = (event: InputPlan["events"][number]): string => {
+    const words = where(event.pointer);
+    const beneath = event.over?.beneath;
+    const onNotification = typeof event.pointer === "number" && event.over?.application === event.pointer && apps[event.pointer]!.said === A_NOTIFICATION;
+    return onNotification && typeof beneath === "number" && beneath !== event.pointer ? `${words} over ${where(beneath)}` : words;
+  };
   for (const [at, event] of plan.events.entries()) {
     /*
      * What a release drops, and onto what: a terminal types it (W5-10), and
@@ -577,9 +589,9 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
       const verb = event.type === "drag" ? "drag" : "let go of the mouse button";
       // A drag said once: its start's line is its end's, said with why.
       const last = lines.at(-1);
-      if (inside && event.type === "drag" && last?.length === 1 && last[0]!.text === `${verb} ${placeOf(where(event.pointer))}`) lines.pop();
-      if (inside) lines.push(said(`${verb} ${placeOf(where(event.pointer))}${terminal ? ", which can type what is dragged there, so it needs the keyboard" : ""}`));
-      else lines.push(said(`drop onto ${where(event.pointer)}${terminal ? ", which types what is dropped there, so it needs the keyboard" : ""}`));
+      if (inside && event.type === "drag" && last?.length === 1 && last[0]!.text === `${verb} ${placeOf(wherePointer(event))}`) lines.pop();
+      if (inside) lines.push(said(`${verb} ${placeOf(wherePointer(event))}${terminal ? ", which can type what is dragged there, so it needs the keyboard" : ""}`));
+      else lines.push(said(`drop onto ${wherePointer(event)}${terminal ? ", which types what is dropped there, so it needs the keyboard" : ""}`));
       continue;
     }
     switch (event.type) {
@@ -595,18 +607,18 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
         lines.push([{ text: "let go of " }, { text: event.keys ?? "", typed: true }, { text: ` ${placeOf(where(event.keyboard))}` }]);
         break;
       case "move":
-        lines.push(said(`move the pointer over ${where(event.pointer)}`));
+        lines.push(said(wherePointer(event) === where(event.pointer) ? `move the pointer over ${where(event.pointer)}` : `move the pointer onto ${wherePointer(event)}`));
         break;
       case "scroll":
-        lines.push(said(`scroll ${placeOf(where(event.pointer))}`));
+        lines.push(said(`scroll ${placeOf(wherePointer(event))}`));
         break;
       case "drag":
-        lines.push(said(`drag ${placeOf(where(event.pointer))}`));
+        lines.push(said(`drag ${placeOf(wherePointer(event))}`));
         break;
       case "wait":
         break;
       default:
-        lines.push(said(`${event.type === "down" ? "press the mouse button" : event.type === "up" ? "let go of the mouse button" : "click"} ${placeOf(where(event.pointer))}`));
+        lines.push(said(`${event.type === "down" ? "press the mouse button" : event.type === "up" ? "let go of the mouse button" : "click"} ${placeOf(wherePointer(event))}`));
     }
     for (const need of event.needs) {
       lines.push(said(need === "input.system" ? "press keys your computer keeps for itself" : need === "clipboard.read" ? "paste what you last copied" : "change what is on your clipboard"));

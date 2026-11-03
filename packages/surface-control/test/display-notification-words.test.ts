@@ -88,4 +88,40 @@ describe("a notification, in a person's words (W5-565)", () => {
     for (const one of onBanner) expect(one.said).toBe("a notification");
     expect(asks.filter((one) => one.scope[0] === "G1Oracle").some((one) => one.said !== undefined)).toBe(false);
   });
+  /*
+   * What the notification is over (W5-565's rest): the plan says, by the
+   * platform's hit test, the application under it at that point, and a
+   * request's lines say it — "click in a notification over G1Oracle" — as a
+   * person sees it there. Only in the lines: an ask grants all of
+   * Notification Center, so its words stay "a notification", and a refusal
+   * says the owner's words alone (W5-571's C), naming no application the
+   * agent may not see (§7.3). Since C, an agent's request carries such a line
+   * only when a grant names Notification Center: without one, an act on a
+   * notification waits for it to go instead.
+   */
+  it("says what a notification is over in the request's lines, and not in its asks", () => {
+    const editor = { pid: 63, start: "t63", executable: "/System/Applications/TextEdit.app/Contents/MacOS/TextEdit", name: "TextEdit" };
+    const plan: InputPlan = {
+      display: "primary",
+      applications: [ORACLE, NOTIFICATIONS, editor],
+      events: [
+        { index: 0, type: "move", pointer: 1, over: { application: 1, beneath: 0 }, needs: [] },
+        { index: 1, type: "click", pointer: 1, over: { application: 1, beneath: 0 }, needs: [] },
+        { index: 2, type: "scroll", pointer: 1, over: { application: 1, beneath: 2 }, needs: [] },
+        { index: 3, type: "click", pointer: 1, over: { application: 1, beneath: null }, needs: [] },
+        { index: 4, type: "click", pointer: 0, needs: [] },
+      ],
+    };
+    const apps = judgeApplications(plan, yam, [], "darwin");
+    expect(batchPreview(plan, apps, []).slice(1)).toEqual([
+      "move the pointer onto a notification over G1Oracle",
+      "click in a notification over G1Oracle",
+      "scroll in a notification over TextEdit",
+      "click in a notification",
+      "click in G1Oracle",
+    ]);
+    const asks = batchAsks(batchChecks(plan, apps));
+    for (const one of asks.filter((ask) => ask.scope[0] === "Notification Center")) expect(one.said).toBe("a notification");
+    expect(JSON.stringify(asks)).not.toContain("over");
+  });
 });
