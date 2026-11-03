@@ -1109,11 +1109,27 @@ function proposalOf(value: unknown): HealProposal | undefined {
       : {
           verified:
             one["verified"] === true
-              ? { tone: "pass" as const, label: "re-ran green" }
-              : { tone: "fail" as const, label: "did not verify" },
+              ? // Under the column's "Re-ran" (W5-600): "re-ran green" and "did not verify" were the test runner's words.
+                { tone: "pass" as const, label: "passed" }
+              : { tone: "fail" as const, label: "failed" },
         }),
     applied: one["applied"] === true,
   };
+}
+
+/**
+ * What a heal found, as a person says it (W5-600): a proposal is not a repair
+ * until it is applied, and "still failing" said nothing of what failed.
+ */
+function healSaid(repaired: number, unrepaired: number, applied: boolean): string {
+  if (repaired === 0 && unrepaired === 0) return "Nothing to repair: no step of this run failed to find its control.";
+  if (repaired === 0) return `Yam found no repair for ${plural(unrepaired, "binding")}.`;
+  if (applied) {
+    const saved = `Yam repaired ${plural(repaired, "binding")} and saved ${repaired === 1 ? "it" : "them"}`;
+    return unrepaired === 0 ? `${saved}.` : `${saved}, and found no repair for ${String(unrepaired)}.`;
+  }
+  const found = `Yam found a repair for ${plural(repaired, "binding")}${unrepaired === 0 ? "" : ` and none for ${String(unrepaired)}`}`;
+  return `${found}. Nothing is written until you apply a proposal.`;
 }
 
 /** Fold one event into the Heal screen's state (LLD §13.5's stream). */
@@ -1141,17 +1157,22 @@ export function applyHealEvent(state: HealState, event: ServiceEventLike): HealS
   }
 
   if (event.kind === "heal.summary" || event.kind === "heal.finished") {
-    const repaired = Number(event["repaired"] ?? 0);
-    const unrepaired = Number(event["unrepaired"] ?? 0);
+    /*
+     * The healer's counts are in `heal.finished`'s report (W5-600): read off
+     * the event itself, where they never are, every heal ended "0 bindings
+     * repaired, 0 still failing." under the proposals it had just listed. A
+     * binding re-grounded is one repaired.
+     */
+    const report = (typeof event["report"] === "object" && event["report"] !== null ? event["report"] : {}) as Record<string, unknown>;
+    const totals = (typeof report["totals"] === "object" && report["totals"] !== null ? report["totals"] : event) as Record<string, unknown>;
+    const repaired = Number(totals["repaired"] ?? 0) + Number(totals["regrounded"] ?? 0);
+    const unrepaired = Number(totals["unrepaired"] ?? 0);
     return {
       ...state,
       report: {
         repaired,
         unrepaired,
-        message: String(
-          event["message"] ??
-            `${plural(repaired, "binding")} repaired, ${unrepaired} still failing.`,
-        ),
+        message: String(event["message"] ?? healSaid(repaired, unrepaired, report["applied"] === true)),
       },
     };
   }
