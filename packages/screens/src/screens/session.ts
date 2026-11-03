@@ -175,13 +175,23 @@ export const SESSION_MODE_WORDS: Readonly<Record<SessionMode, { readonly label: 
 function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView): string {
   const selected = surface.session?.name ?? surface.sessions.find((one) => one.sessionId === surface.selected)?.name;
   // With none chosen, what is open is still open (W2U-89): "Nothing connected yet" beside a listed page was false.
+  /*
+   * A recording's own session is connected (W5-251): Bind targets started
+   * rec-1, the bar offered Disconnect and Stop recording, and this said
+   * "Nothing connected yet · ready to record".
+   */
+  const running = mode === "record" && record.sessionId !== undefined ? `Session ${record.sessionId}` : undefined;
   const where =
-    selected ?? (surface.sessions.length === 0 ? "Nothing connected yet" : `${plural(surface.sessions.length, "session")} open`);
+    selected ?? running ?? (surface.sessions.length === 0 ? "Nothing connected yet" : `${plural(surface.sessions.length, "session")} open`);
   switch (mode) {
     /* The mode in words where it changes what Yam does (REQ-ADE-14); "· do" said nothing, so Do says only what is connected. */
     /* "ready to record" with no project open was not true (W2U-91). */
     case "record":
-      return record.capturing ? `${where} · recording` : record.projectOpen ? `${where} · ready to record` : `${where} · recording needs a project`;
+      return record.capturing || running !== undefined
+        ? `${where} · recording`
+        : record.projectOpen
+          ? `${where} · ready to record`
+          : `${where} · recording needs a project`;
     case "say":
       return record.projectOpen ? `${where} · saying steps in words` : `${where} · saying steps needs a project`;
     default:
@@ -202,7 +212,8 @@ function statusFor(mode: SessionMode, surface: SurfaceView, record: RecordView, 
    * project to write it into, and that is the loop the owner went round.
    */
   if (!record.projectOpen && !record.capturing) return NEEDS_PROJECT[mode];
-  return surface.session === undefined && surface.sessions.length === 0
+  const recording = mode === "record" && record.sessionId !== undefined;
+  return surface.session === undefined && surface.sessions.length === 0 && !recording
     ? "Nothing is connected yet. Choose what to connect, in Do."
     : SESSION_MODE_WORDS[mode].explain;
 }

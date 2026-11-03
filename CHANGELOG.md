@@ -688,6 +688,57 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   more than one row, as the artboards' chosen row is a bar down the whole
   item.
 
+- **Data's inspector breaks a value only where it must (W5-257).**
+  `user.email`'s value was broken after its "@" in the narrow column beside
+  "Value", with room for it whole on the line below. A value now stays
+  beside its key while it fits, moves whole under it when it does not, and
+  breaks at its separators only where it is wider than the inspector.
+- **An alert's mark is on its sentence's line, and an alert over a table
+  starts on the table's (W5-256).** Where a button made an alert's first
+  line taller, as the record view's "Choose what to connect" did, the "!"
+  sat 6 px above the words beside it. Data's alert box sat 6 px right of
+  the table's caption and cells. The mark now shares the first line's
+  baseline, and an alert over a table keeps the table's 14 px line.
+- **Session's discovery list keeps its heading in sight (W5-255).** Scrolled,
+  "What you can connect to here" and its Discover button went up with the
+  rows. The heading now stays at the list's top on its own ground, and the
+  shade that says more is below is 16 % ink over 14 px, where 9 % over 10 px
+  was hard to see.
+- **An empty inspector says what is true, under its heading (W5-254).** The
+  record view's and Data's empty inspectors were headed "Inspector", inside
+  the region already named Inspector. They now say "Nothing to decide yet"
+  and "Nothing selected", as Session's does, and every empty inspector's
+  sentence starts on its heading's line, 8 px under it, not 2 px right of it
+  and 48 px under it.
+- **The top bar stays one row in a narrow window (W5-253).** At 1280 x 800
+  at 200 %, 640 px across, it wrapped, with "No agents" alone on a second
+  row. The palette's button now draws the design's magnifier, and in a
+  window under 820 px keeps only it and its keys; its words stay its name
+  for a screen reader, and its hover.
+- **The do view's lines start on their column's line (W5-252).** The hint
+  that recording needs a project ran flush from the rail's divider, 20 px
+  left of the mode's line above it, and "Connect something else" sat 15 px
+  right of "Open sessions". Both now start where the line above them does.
+- **The record view says what is true while its session runs (W5-251).**
+  With Bind targets' session running, Disconnect and Stop recording on its
+  bar and "Recording session rec-1 started." below, the view said "Nothing is
+  connected, so there is nothing to watch yet." and "Nothing connected yet ·
+  ready to record". It now names the session, "Session rec-1 · recording",
+  and says what recording does.
+- **A stop made with the stop keys in Yam's window is the keys' (W5-221).**
+  Pressed while the window had focus, the stop keys were recorded as "You
+  (Yam)", the palette's and Access's Stop, and every view said "You stopped
+  every agent in Yam." They are now recorded as the stop keys, as the
+  shortcut pressed anywhere else is, and the palette's Stop stays Yam's.
+- **The palette says why an action is greyed now (W5-213).** It said "Not
+  available on this screen." of Session's Disconnect, Perform the action,
+  Check the page or app, Read a value and Refresh and select again, on
+  Session, and of "Start the tool server". Each now says what is missing:
+  "Nothing is connected yet.", "No session is chosen: choose one in Open
+  sessions.", "Only in Do: …", "It runs from a terminal, as yam tool serve.".
+  Where an action gives no reason, both palettes say "Not available now.". A
+  file or command a reason names is drawn as code in the app and as plain
+  words in the cockpit, never with its backticks.
 - **A stop says who made it, how, and what to do (W5-205, W5-200).** Every
   view said "Every agent is stopped by …" followed by a name: "by the stop
   keys (Ctrl+Alt+Shift+Escape)" on a Mac, "by yam stop", "by You (Yam)"

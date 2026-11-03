@@ -10,6 +10,7 @@
  * with no Ink in it, so it is checked without a terminal.
  */
 import type { Action, ScreenStateBase } from "@svatah/yam-screens";
+import { unmarked } from "./layout.js";
 
 export interface PaletteRow {
   readonly id: string;
@@ -104,7 +105,8 @@ export function rowsFor(actions: readonly Action[], options: PaletteOptions): Pa
       hits: best.hits,
       available,
       // The action's own reason where it gives one (W5-162): "Nothing is stopped.", not a guess about the screen.
-      ...(available ? {} : { why: (options.state === undefined ? undefined : action.unavailable?.(options.state)) ?? "not available on this screen" }),
+      // Where it gives none, that it cannot run now (W5-213), and a command it marks as its words: a terminal has no code style.
+      ...(available ? {} : { why: unmarked((options.state === undefined ? undefined : action.unavailable?.(options.state)) ?? "Not available now.") }),
       score:
         best.score +
         (recent >= 0 ? 40 - recent * 4 : 0) +

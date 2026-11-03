@@ -654,6 +654,16 @@
   font-weight: 600;
 }
 
+/*
+ * An empty inspector's sentence, under its heading and on its line (W5-254):
+ * the empty state's own 24 px and 20 px, and a paragraph's margin, put "Nothing
+ * selected"'s sentence 2 px right of it and 48 px under it.
+ */
+.sv-inspector-section > .sv-empty {
+  margin: 0;
+  padding: 0 18px 8px;
+}
+
 .sv-kv {
   display: grid;
   grid-template-columns: minmax(84px, 32%) minmax(0, 1fr);
@@ -685,14 +695,26 @@
  * columns, with the key as wide as the grid's first column, so a value that
  * fits starts where every other value does.
  */
-.sv-kv-row.sv-kv-whole {
+.sv-kv-row.sv-kv-whole,
+.sv-kv-row.sv-kv-under {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: 6px 12px;
 }
-.sv-kv-whole > .sv-kv-key {
+.sv-kv-whole > .sv-kv-key,
+.sv-kv-under > .sv-kv-key {
   flex: 0 0 max(84px, 32%);
+}
+/*
+ * A value that moves whole under its key, and breaks only where it is wider
+ * than the grid (W5-257): Data's inspector broke `user.email`'s value
+ * after its "@" beside "Value", with room for it on the line below.
+ */
+.sv-kv-under > .sv-kv-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 .sv-kv-whole > .sv-kv-value {
   flex: 0 1 auto;
@@ -719,11 +741,25 @@
   font-size: 13px;
   display: flex;
   gap: 10px;
-  align-items: flex-start;
+  /*
+   * The mark on the sentence's first line (W5-256). Aligned by their tops, a
+   * first line made taller by a button in it, as the record view's "Choose
+   * what to connect" is, left the "!" 6 px above the words beside it.
+   */
+  align-items: baseline;
 }
 
 .sv-alert + .sv-alert {
   margin-top: 0;
+}
+
+/*
+ * An alert over a table starts on the table's line (W5-256): the table's
+ * caption and cells are 14 px in, and Data's alert box sat 6 px right of
+ * them, at the 20 px every other alert keeps.
+ */
+.sv-alert:has(+ .sv-table-wrap) {
+  margin-inline: 14px;
 }
 
 .sv-alert.sv-tone-fail {

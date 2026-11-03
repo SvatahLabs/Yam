@@ -82,7 +82,7 @@ export { DetailsButton, EmptyState, FailureNotice, FieldRow, Section, ShedBar, S
 export type { EmptyStateProps, FailureNoticeProps, FieldRowProps, SectionProps, ShedBarProps, ShortenedProps, StatusLineProps } from "./components/layout.js";
 
 /* A command in a sentence, drawn as one (W2U-17). */
-export { withCode, withCommands } from "./components/inline.js";
+export { unmarked, withCode, withCommands } from "./components/inline.js";
 
 /* The primitives Session needs (TV-A03). */
 export { Tree, Log, ModeStrip, PickerOverlay, AskOverlay, Toast, Split } from "./components/session.js";

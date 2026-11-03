@@ -7,7 +7,7 @@
  * would answer by looking: is there room between two boxes, is a name drawn
  * whole, which comes first, does a list say it scrolls, can a grey reason be
  * read. The frames that show each one, before and after, are in
- * R/c25/evidence/frames/.
+ * R/c25/evidence/frames/, and for W5-251 to W5-256 in R/c27/evidence/frames/.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser, type Page } from "@playwright/test";
@@ -41,8 +41,8 @@ afterAll(async () => {
   renderer?.remove();
 });
 
-async function windowOf(size: SeeSize, system: System, theme = "light"): Promise<{ page: Page; close: () => Promise<void> }> {
-  const state = SEE_STATES.find((one) => one.name === "session-empty")!;
+async function windowOf(size: SeeSize, system: System, theme = "light", name = "session-empty"): Promise<{ page: Page; close: () => Promise<void> }> {
+  const state = SEE_STATES.find((one) => one.name === name)!;
   const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.scale ?? 1, reducedMotion: "reduce", userAgent: AGENT[system] });
   await context.addInitScript(bridgeScript());
   const page = await context.newPage();
@@ -52,11 +52,11 @@ async function windowOf(size: SeeSize, system: System, theme = "light"): Promise
 }
 
 /** Each system at each size, with what went wrong at each said where. */
-async function everywhere(check: (page: Page) => Promise<string[]>, before?: (page: Page) => Promise<void>, theme = "light"): Promise<string[]> {
+async function everywhere(check: (page: Page) => Promise<string[]>, before?: (page: Page) => Promise<void>, theme = "light", state = "session-empty"): Promise<string[]> {
   const faults: string[] = [];
   for (const system of SYSTEMS) {
     for (const size of SIZES) {
-      const { page, close } = await windowOf(size, system, theme);
+      const { page, close } = await windowOf(size, system, theme, state);
       try {
         if (before !== undefined) await before(page);
         for (const fault of await check(page)) faults.push(`${system} ${size.name}: ${fault}`);
@@ -267,4 +267,226 @@ describe("the palette's greyed row reads as unavailable, and its reason can be r
       expect(faults).toEqual([]);
     });
   }
+});
+
+describe("the record view says what is true while its session runs (W5-251)", () => {
+  it("says nothing of nothing connected beside Disconnect and a running session", async () => {
+    const faults = await everywhere(
+      (page) =>
+        page.evaluate(() => {
+          const found: string[] = [];
+          const said = document.querySelector("#session-record-needs-surface");
+          if (said !== null) found.push(`it says "${(said.textContent ?? "").trim()}"`);
+          const bar = document.querySelector(".sv-toolbar")?.textContent ?? "";
+          if (/Nothing connected/.test(bar)) found.push(`its bar says "${bar.slice(0, 80)}"`);
+          if (document.querySelector("#action-surface-disconnect") === null && !/Disconnect/.test(bar)) found.push("no Disconnect: not the state this is about");
+          return found;
+        }),
+      undefined,
+      "light",
+      "session-record",
+    );
+    expect(faults).toEqual([]);
+  });
+});
+
+describe("a line in the do view starts on its column's line (W5-252)", () => {
+  it("the needs-project hint starts where the mode's line does, and Connect something else's words where Open sessions does", async () => {
+    const faults = await everywhere(
+      (page) =>
+        page.evaluate(() => {
+          const at = (e: Element | null): { left: number; top: number; bottom: number } | undefined => {
+            if (e === null) return undefined;
+            const r = document.createRange();
+            r.selectNodeContents(e);
+            const one = [...r.getClientRects()].find((b) => b.width > 0);
+            return one === undefined ? undefined : { left: Math.round(one.left), top: Math.round(one.top), bottom: Math.round(one.bottom) };
+          };
+          const found: string[] = [];
+          const explain = at(document.querySelector("#session-mode-explain"));
+          const hint = at(document.querySelector("#session-do-record-needs-project"));
+          if (explain === undefined || hint === undefined) found.push("no mode line or no hint");
+          else if (Math.abs(hint.left - explain.left) > 1) found.push(`the hint starts at ${String(hint.left)}, the mode's line at ${String(explain.left)}`);
+          const pane = document.querySelector("#surfaces-sessions-pane");
+          const heading = [...(pane?.querySelectorAll("caption, h2, h3, .sv-table-caption") ?? [])].find((one) => (one.textContent ?? "").trim() === "Open sessions") ?? null;
+          const open = at(heading);
+          const another = at(document.querySelector("#surfaces-connect-another .sv-btn-label"));
+          if (open === undefined || another === undefined) found.push("no Open sessions or no Connect something else");
+          else if (Math.abs(another.left - open.left) > 1) found.push(`Connect something else starts at ${String(another.left)}, Open sessions at ${String(open.left)}`);
+          return found;
+        }),
+      undefined,
+      "light",
+      "session-do-no-project",
+    );
+    expect(faults).toEqual([]);
+  });
+});
+
+describe("the top bar is one row (W5-253)", () => {
+  it("with a project open, at 1100, 1280 and 1280 at 200 %: \"No agents\" is not alone on a second row", async () => {
+    const faults = await everywhere((page) =>
+      page.evaluate(() => {
+        const bar = document.querySelector(".sv-topbar");
+        if (bar === null) return ["no top bar"];
+        const middles = [...bar.children].map((one) => one.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => Math.round(r.top + r.height / 2));
+        const spread = Math.max(...middles) - Math.min(...middles);
+        return spread <= 4 ? [] : [`its items' middles are ${String(spread)} px apart (${middles.join(", ")}): it wrapped`];
+      }),
+    );
+    expect(faults).toEqual([]);
+  });
+});
+
+describe("an empty inspector says what it is, and its sentence starts on its heading's line (W5-254)", () => {
+  for (const [state, heading] of [["session-empty", "Nothing selected"], ["session-record", "Nothing to decide yet"]] as const) {
+    it(`${state}: "${heading}", not "Inspector", with its sentence under it`, async () => {
+      const faults = await everywhere(
+        (page) =>
+          page.evaluate(
+            (want) => {
+              const at = (e: Element | null): { left: number; top: number; bottom: number } | undefined => {
+            if (e === null) return undefined;
+            const r = document.createRange();
+            r.selectNodeContents(e);
+            const one = [...r.getClientRects()].find((b) => b.width > 0);
+            return one === undefined ? undefined : { left: Math.round(one.left), top: Math.round(one.top), bottom: Math.round(one.bottom) };
+          };
+              const found: string[] = [];
+              const title = document.querySelector("#inspector-empty-heading");
+              if ((title?.textContent ?? "").trim() !== want) found.push(`its heading is "${(title?.textContent ?? "").trim()}"`);
+              const head = at(title);
+              const said = at(document.querySelector("#inspector-empty > .sv-empty"));
+              if (head === undefined || said === undefined) return [...found, "no heading or no sentence"];
+              if (Math.abs(said.left - head.left) > 1) found.push(`the sentence starts at ${String(said.left)}, the heading at ${String(head.left)}`);
+              if (said.top - head.bottom > 16) found.push(`the sentence is ${String(said.top - head.bottom)} px under its heading`);
+              return found;
+            },
+            heading,
+          ),
+        undefined,
+        "light",
+        state,
+      );
+      expect(faults).toEqual([]);
+    });
+  }
+});
+
+describe("Session's discovery list keeps its heading in sight, and says it scrolls (W5-255)", () => {
+  it("scrolled, its heading stays at the list's top on the window's ground; while more is below, its foot is darker by a tenth or more", async () => {
+    const faults = await everywhere(
+      (page) =>
+        page.evaluate(() => {
+          const list = document.querySelector<HTMLElement>("#surfaces-discovery");
+          const head = document.querySelector<HTMLElement>("#surfaces-discovery > .sv-panel-head");
+          if (list === null || head === null) return ["no list or no heading"];
+          const found: string[] = [];
+          if (list.scrollHeight > list.clientHeight + 1 && list.scrollTop > 0) {
+            const gap = Math.round(head.getBoundingClientRect().top - list.getBoundingClientRect().top);
+            if (Math.abs(gap) > 1) found.push(`scrolled by ${String(list.scrollTop)}, the heading is ${String(gap)} px from the list's top`);
+            const ground = getComputedStyle(head).backgroundColor;
+            if (ground === "rgba(0, 0, 0, 0)" || ground === "transparent") found.push("the heading has no ground of its own: the rows show through it");
+          }
+          // The shade's strength: the alpha its second layer ends at, as the browser resolves the ink mixed into nothing.
+          const image = getComputedStyle(list).backgroundImage;
+          const shade = image.slice(image.indexOf("linear-gradient", image.indexOf("linear-gradient") + 1));
+          const alphas = [...shade.matchAll(/(?:\/ ?|rgba\([^)]*, )([\d.]+)\)/g)].map((one) => Number(one[1]));
+          const share = alphas.length === 0 ? undefined : Math.round(Math.max(...alphas) * 100);
+          if (list.scrollHeight > list.clientHeight + 1 && (share === undefined || share < 14)) found.push(`the foot's shade is ${String(share)} % ink`);
+          return found;
+        }),
+      async (page) => {
+        await page.evaluate(() => {
+          const list = document.querySelector<HTMLElement>("#surfaces-discovery");
+          if (list !== null) list.scrollTop = 60;
+        });
+        await settle(page);
+      },
+    );
+    expect(faults).toEqual([]);
+  });
+});
+
+describe("an alert's mark sits on its first line, and Data's box keeps the table's line (W5-256)", () => {
+  /*
+   * The record view's "Nothing is connected" alert put its "!" 7 px above its
+   * sentence at 1100 wide, where "Choose what to connect" shared the first
+   * line and made it taller. That alert is shown less now (W5-251), so the
+   * case puts a ghost button on the first line of Data's alert, as that one
+   * had, and asks the same of it.
+   */
+  it("an alert whose first line holds a button keeps its \"!\" on that line", async () => {
+    const faults = await everywhere(
+      (page) =>
+        page.evaluate(() => {
+          const alert = document.querySelector("#data-secret-unset");
+          const words = alert?.children[1];
+          const button = document.querySelector("#open-project")?.cloneNode(true) as HTMLElement | undefined;
+          if (alert === null || words === undefined || button === undefined) return ["no alert"];
+          button.removeAttribute("id");
+          words.prepend(button, " ");
+          const bottom = (node: Node): number | undefined => {
+            const r = document.createRange();
+            r.selectNodeContents(node);
+            const one = [...r.getClientRects()].find((b) => b.width > 0);
+            return one === undefined ? undefined : Math.round(one.bottom);
+          };
+          const mark = bottom(alert.children[0]!);
+          const text = [...words.childNodes].find((one) => one.nodeType === Node.TEXT_NODE && (one.textContent ?? "").trim() !== "");
+          const said = text === undefined ? undefined : bottom(text);
+          if (mark === undefined || said === undefined) return ["no mark or no sentence"];
+          return Math.abs(mark - said) <= 2 ? [] : [`the mark's line ends at ${String(mark)}, its sentence's first at ${String(said)}`];
+        }),
+      (page) => goTo(page, "data"),
+    );
+    expect(faults).toEqual([]);
+  });
+
+  it("Data: the alert's box starts on the line of the table's words under it", async () => {
+    const faults = await everywhere(
+      (page) =>
+        page.evaluate(() => {
+          const at = (e: Element | null): { left: number; top: number; bottom: number } | undefined => {
+            if (e === null) return undefined;
+            const r = document.createRange();
+            r.selectNodeContents(e);
+            const one = [...r.getClientRects()].find((b) => b.width > 0);
+            return one === undefined ? undefined : { left: Math.round(one.left), top: Math.round(one.top), bottom: Math.round(one.bottom) };
+          };
+          const alert = document.querySelector("#data-secret-unset")?.getBoundingClientRect();
+          const caption = at(document.querySelector("#data-table caption"));
+          const cell = at(document.querySelector("#data-table tbody td"));
+          if (alert === undefined || caption === undefined || cell === undefined) return ["no alert or no table"];
+          const found: string[] = [];
+          if (Math.abs(Math.round(alert.left) - caption.left) > 1) found.push(`the alert's box starts at ${String(Math.round(alert.left))}, "Run data" at ${String(caption.left)}`);
+          if (Math.abs(cell.left - caption.left) > 1) found.push(`the first cell's words start at ${String(cell.left)}, "Run data" at ${String(caption.left)}`);
+          return found;
+        }),
+      (page) => goTo(page, "data"),
+    );
+    expect(faults).toEqual([]);
+  });
+});
+
+describe("Data's inspector breaks a value only where it must (W5-257)", () => {
+  it("user.email's value is one line, under its key where it does not fit beside it", async () => {
+    const faults = await everywhere(
+      (page) =>
+        page.evaluate(() => {
+          const value = [...document.querySelectorAll("#inspector .sv-kv-value")].find((one) => (one.textContent ?? "").includes("@"));
+          if (value === undefined) return ["no value"];
+          const range = document.createRange();
+          range.selectNodeContents(value);
+          const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+          return lines.size === 1 ? [] : [`"${value.textContent ?? ""}" is drawn on ${String(lines.size)} lines`];
+        }),
+      async (page) => {
+        await goTo(page, "data");
+        await page.locator("#data-table tr", { hasText: "user.email" }).first().click();
+        await settle(page);
+      },
+    );
+    expect(faults).toEqual([]);
+  });
 });

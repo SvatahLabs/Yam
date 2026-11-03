@@ -655,11 +655,13 @@ export function Shell(props: ShellProps): React.JSX.Element {
       /*
        * Stop, in one key from anywhere in the window (PA-08, PA-10): the chord
        * the main process also registers for the whole desktop (CA-U04). First,
-       * so nothing open — the palette, a field — can swallow it.
+       * so nothing open — the palette, a field — can swallow it. Said as the
+       * stop keys, as the main process says its shortcut's (W5-221): it was
+       * recorded as "You (Yam)", the palette's and Access's Stop.
        */
       if (event.ctrlKey && event.altKey && event.shiftKey && event.key === "Escape") {
         event.preventDefault();
-        void runAction("access.stop");
+        void runAction("access.stop", { from: "keys" });
         return;
       }
       /*
@@ -758,10 +760,12 @@ export function Shell(props: ShellProps): React.JSX.Element {
           /*
            * Why it is grey (W5-164; TV-08: listed, greyed, with why): the
            * action's own reason, "Nothing is stopped.", as the cockpit's
-           * palette gives it since W5-162; where it gives none, that it is not
-           * this screen's. The rows were greyed and said nothing.
+           * palette gives it since W5-162; where it gives none, that it cannot
+           * run now (W5-213): "Not available on this screen." was said of
+           * Session's own actions on Session. The rows were greyed and said
+           * nothing.
            */
-          ...(available ? {} : { detail: (state === undefined ? undefined : action.unavailable?.(state)) ?? "Not available on this screen." }),
+          ...(available ? {} : { detail: (state === undefined ? undefined : action.unavailable?.(state)) ?? "Not available now." }),
         };
       }),
     [state],
@@ -1104,10 +1108,23 @@ export function Shell(props: ShellProps): React.JSX.Element {
               />
             ))
           : null}
+        {/*
+          The artboard's magnifier (App-Session), which stays when a narrow
+          window keeps only it and the keys (W5-253): at 1280 x 800 at 200 %
+          the bar wrapped to two rows, with "No agents" alone on the second.
+          The words stay the button's name, and its hover.
+        */}
         <Button
           id="open-command-palette"
           label="Search or run a command"
+          title="Search or run a command"
           variant="ghost"
+          icon={
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6">
+              <circle cx="7" cy="7" r="4.5" />
+              <path d="M10.5 10.5L14 14" />
+            </svg>
+          }
           accelerator={namedKey("palette")}
           onPress={() => setPaletteOpen(true)}
         />

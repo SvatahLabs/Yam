@@ -37,11 +37,11 @@ describe("the app's palette, a greyed row's reason (W5-164)", () => {
     expect(resume!.getAttribute("aria-description")).toBe("Nothing is stopped.");
   });
 
-  it("says a command is not for this screen where the action gives no reason, and says nothing under one that runs", async () => {
+  it("says \"Not available now.\" where the action gives no reason, and says nothing under one that runs (W5-213)", async () => {
     const shell = await mountShell(access());
     await openPalette(shell, "access");
     expect(row("Apply proposal")!.disabled).toBe(true);
-    expect(why("Apply proposal")).toBe("Not available on this screen.");
+    expect(why("Apply proposal")).toBe("Not available now.");
     expect(row("Go to Flows")!.disabled).toBe(false);
     expect(why("Go to Flows")).toBeUndefined();
   });
@@ -51,5 +51,25 @@ describe("the app's palette, a greyed row's reason (W5-164)", () => {
     await openPalette(shell, "access");
     expect(row("Heal")!.disabled).toBe(true);
     expect(why("Heal")).toBe("There is no run here yet.");
+  });
+});
+
+describe("the app's palette says why now, on the screen the action is on (W5-213)", () => {
+  it("Disconnect, with nothing connected on Session, says so: it said \"Not available on this screen.\"", async () => {
+    const shell = await mountShell(access());
+    await openPalette(shell, "session");
+    expect(row("Disconnect")!.disabled).toBe(true);
+    expect(why("Disconnect")).toBe("Nothing is connected yet.");
+    expect(why("Read a value")).toBe("Nothing is connected yet.");
+  });
+
+  it("the tool server's reason draws its command as a command, and reads it without marks", async () => {
+    const shell = await mountShell(access());
+    await openPalette(shell, "access");
+    const serve = row("Start the tool server")!;
+    expect(serve.disabled).toBe(true);
+    expect(why("Start the tool server")).toBe("It runs from a terminal, as yam tool serve.");
+    expect(serve.querySelector(".sv-palette-detail code")?.textContent).toBe("yam tool serve");
+    expect(serve.getAttribute("aria-description")).toBe("It runs from a terminal, as yam tool serve.");
   });
 });

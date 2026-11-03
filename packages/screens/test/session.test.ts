@@ -219,3 +219,23 @@ describe("Record and Say need a project, and say so first (W2U-91)", () => {
     for (const words of Object.values(NEEDS_PROJECT)) expect(drawnFindings(words), words).toEqual([]);
   });
 });
+
+describe("the record view says what is true while its session runs (W5-251)", () => {
+  /*
+   * Bind targets started session rec-1 and the record view showed it running,
+   * with Disconnect and Stop recording on its bar, while its subtitle said
+   * "Nothing connected yet · ready to record". The session is what is
+   * connected, and it is recording.
+   */
+  it("names the running session in the subtitle, and says it is recording", async () => {
+    const state = (await load({ mode: "record", sessionId: "rec-1" })) as SessionState;
+    expect(state.subtitle).toBe("Session rec-1 · recording");
+    expect(state.status).toBe("Yam writes down what you do, as steps you can run again.");
+  });
+
+  it("says nothing is connected only while nothing is", async () => {
+    const state = (await load({ mode: "record" })) as SessionState;
+    expect(state.subtitle).toBe("Nothing connected yet · ready to record");
+    expect(state.status).toBe("Nothing is connected yet. Choose what to connect, in Do.");
+  });
+});

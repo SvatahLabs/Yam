@@ -99,6 +99,23 @@ body {
   margin-left: auto;
 }
 
+/*
+ * A narrow window keeps the bar on one row (W5-253). At 1280 x 800 at 200 %,
+ * 640 px across, the bar wrapped and "No agents" sat alone on a second row.
+ * There the palette's button keeps its magnifier and its keys; its words stay
+ * its name for a screen reader, and its hover.
+ */
+@media (max-width: 820px) {
+  #open-command-palette .sv-btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+
 #open-project {
   max-width: min(36ch, 100%);
 }
@@ -1593,9 +1610,24 @@ body {
  * the list and hides it once the end, and its 20 px of padding, is in sight.
  */
 #surfaces-discovery.sv-scroll {
+  /*
+   * 16 % ink over 14 px (W5-255): at 9 % over 10 px the shade was there to be
+   * measured and hard to see.
+   */
   background:
     linear-gradient(transparent, var(--bg0) 60%) center bottom / 100% 20px no-repeat local,
-    linear-gradient(transparent, color-mix(in srgb, var(--fg) 9%, transparent)) center bottom / 100% 10px no-repeat scroll;
+    linear-gradient(transparent, color-mix(in srgb, var(--fg) 16%, transparent)) center bottom / 100% 14px no-repeat scroll;
+}
+
+/*
+ * The list's heading stays at its top while the list scrolls under it
+ * (W5-255): it scrolled away with the rows, and with it the Discover button
+ * and what the list is. Its own ground covers the rows passing under it.
+ */
+#surfaces-discovery > .sv-panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 
 /*
@@ -1610,6 +1642,16 @@ body {
 }
 .sv-section-pad {
   padding: 14px 16px;
+}
+/*
+ * Connect something else's words start where "Open sessions" does (W5-252).
+ * The table's caption and cells are 14 px in; the pad's 16 px and the
+ * button's own 13 (its padding and border) put its words 15 px right of the
+ * caption. A ghost button draws no box until it is pointed at, so its words
+ * are its line.
+ */
+#surfaces-sessions-pane > .sv-section-pad {
+  padding-inline: 1px 16px;
 }
 .sv-statusbar-service {
   display: inline-flex;
@@ -1769,6 +1811,15 @@ body {
   margin: 0;
   color: var(--muted);
   font-size: 13px;
+}
+
+/*
+ * The do view's needs-project hint, on the mode line's inset (W5-252). It ran
+ * flush from the rail's divider, 20 px left of the line above it, at every
+ * size.
+ */
+#session-do-record-needs-project {
+  padding: 6px 20px 0;
 }
 
 /* A live badge on the chosen mode reads in the mode's ink, not green on green. */

@@ -262,6 +262,13 @@ function ConnectFirst(
    * connected" beside "1 session open".
    */
   if (props.state.surface.session !== undefined || props.state.surface.sessions.length > 0) return null;
+  /*
+   * A recording's own session is connected too (W5-251): with rec-1 running,
+   * Disconnect and Stop recording on the bar and "Recording session rec-1
+   * started." below, this said "Nothing is connected, so there is nothing to
+   * watch yet."
+   */
+  if (props.mode === "record" && props.state.record.sessionId !== undefined) return null;
   return (
     <Alert tone="abort" id={`session-${props.mode}-needs-surface`}>
       {props.mode === "record"

@@ -89,7 +89,7 @@ async function inspectorHeading(one: Page): Promise<{ size: string; weight: stri
 /*
  * Say's inspector said "Will be written" at the browser's size for an `h2`,
  * 21 px, flush against the inspector's edge, where Do's and Record's say
- * "Nothing selected" and "Inspector" as every inspector section does. Say draws
+ * "Nothing selected" and "Nothing to decide yet" as every inspector section does. Say draws
  * no title, so the rule that compares a heading with the screen's title has
  * nothing to compare it with: it is compared with its siblings in the other
  * modes instead.
