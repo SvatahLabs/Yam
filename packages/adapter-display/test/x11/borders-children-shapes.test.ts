@@ -31,6 +31,7 @@
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { takeFrame } from "../../src/capture.js";
+import { BenchCannot } from "../../src/conformance.js";
 import type { DriverEvent } from "../../src/driver.js";
 import { countColour } from "../../src/mask.js";
 import { decodePng } from "../../src/png.js";
@@ -76,7 +77,15 @@ describe.skipIf(!here.ready)(`masking and the guard beyond a window's box on X11
 
       // The application in scope; another's bordered window over it, and its window inside it; a shaped window of its own with a hole over that other's window.
       const main = await bench.open("in", box(50, 50, 800, 600), { colour: IN });
-      const bordered = await bench.open("out", box(300, 200, 100, 80), { colour: BODY, border: { width: edge, colour: EDGE[0] } });
+      // A window manager that takes every top-level window's border away (mutter, W5-413) leaves no border to click
+      // on: the window is then opened without one, and the cases about its border say so in the report.
+      let noBorder: string | undefined;
+      const bordered = await bench.open("out", box(300, 200, 100, 80), { colour: BODY, border: { width: edge, colour: EDGE[0] } }).catch(async (error: unknown) => {
+        if (!(error instanceof BenchCannot)) throw error;
+        noBorder = error.message;
+        note(`beyond the box ${where}	skipped	the cases about a border: ${noBorder}`);
+        return bench.open("out", box(300, 200, 100, 80), { colour: BODY });
+      });
       const child = await bench.open("out", box(500, 300, 120, 60), { inside: main, colour: CHILD[0] });
       const under = await bench.open("out", box(900, 120, 200, 200), { colour: UNDER[0] });
       const asked = box(880, 100, 240, 240);
@@ -138,7 +147,7 @@ describe.skipIf(!here.ready)(`masking and the guard beyond a window's box on X11
       const pressesOf = async (window: typeof main) => (await bench.received(window)).filter((one) => one.kind === "button-press");
 
       const clicks = [
-        ["a click on the other application's border, over the in-scope window", { x: bordered.box.x - Math.floor(edge / 2), y: centre(bordered.box).y }, bordered],
+        ...(noBorder === undefined ? ([["a click on the other application's border, over the in-scope window", { x: bordered.box.x - Math.floor(edge / 2), y: centre(bordered.box).y }, bordered]] as const) : []),
         ["a click on the other application's window inside the in-scope one", centre(child.box), child],
         ["a click in the shaped in-scope window's hole, over the other application's window", centre(hole), under],
       ] as const;
@@ -185,7 +194,7 @@ describe.skipIf(!here.ready)(`masking and the guard beyond a window's box on X11
 
       // The focus following the pointer, on the border and in the hole.
       for (const [what, at, theirs] of [
-        ["on the other application's border", { x: bordered.box.x - Math.floor(edge / 2), y: centre(bordered.box).y }, bordered],
+        ...(noBorder === undefined ? ([["on the other application's border", { x: bordered.box.x - Math.floor(edge / 2), y: centre(bordered.box).y }, bordered]] as const) : []),
         ["in the shaped window's hole", centre(hole), under],
       ] as const) {
         await inApp!.ask({ op: "focus", id: "pointer-root" });

@@ -245,7 +245,7 @@ export async function x11Bench(options: X11BenchOptions): Promise<DriverBench & 
       // A child's place is its parent's: the box asked for is in display units, from where the parent is.
       const parent = options.inside;
       const at = parent === undefined ? box : { ...box, x: box.x - parent.box.x, y: box.y - parent.box.y };
-      const answer = await client.ask<{ id: string; box: [number, number, number, number] }>({
+      const answer = await client.ask<{ id: string; box: [number, number, number, number]; border?: number }>({
         op: "open",
         box: [at.x, at.y, at.width, at.height],
         colour,
@@ -259,6 +259,12 @@ export async function x11Bench(options: X11BenchOptions): Promise<DriverBench & 
         ...(options.hole === undefined ? {} : { shapeHole: [options.hole.x - box.x, options.hole.y - box.y, options.hole.width, options.hole.height] }),
       });
       owner.set(answer.id, client);
+      // A window manager may take a top-level window's border away: mutter sets every one to 0, override-redirect ones
+      // too (W5-413). A case about a border cannot be arranged there, and says so rather than clicking on nothing.
+      if (options.border !== undefined && answer.border !== undefined && answer.border !== options.border.width) {
+        await client.ask({ op: "close", id: answer.id });
+        throw new BenchCannot(`the window manager here set a new window's ${String(options.border.width)} px border to ${String(answer.border)} px (mutter does that to every top-level window), so no window border of another application's can lie over the in-scope window`);
+      }
       const [x, y, width, height] = answer.box;
       // The window manager's frame around it, read by the client itself: the root's child that holds it, when that is not the window.
       const frame = options.decorated === true ? (await client.ask<{ frame: [number, number, number, number] | null }>({ op: "frame", id: answer.id })).frame : null;

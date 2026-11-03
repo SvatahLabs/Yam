@@ -318,7 +318,10 @@ def handle(cmd):
         x11.XSync(dpy, 0)
         drain()
         LOG[window] = []
-        return {"id": "0x%x" % window, "box": box_of(window, w, h)}
+        # The border the server keeps, which a window manager may have set to 0 (mutter does, on every top-level).
+        kept = XWindowAttributes()
+        x11.XGetWindowAttributes(dpy, window, byref(kept))
+        return {"id": "0x%x" % window, "box": box_of(window, w, h), "border": kept.border_width}
     if op == "move":
         window = int(cmd["id"], 16)
         x, y, w, h = cmd["box"]
