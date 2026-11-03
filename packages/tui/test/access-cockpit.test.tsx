@@ -2494,6 +2494,58 @@ describe("a rule that stops nothing is said under it (W5-160)", () => {
   });
 });
 
+/*
+ * W5-173 (p2b, the macOS guest, run1 w578b): the cockpit broke a rule's path
+ * inside its names, "exe:/applications/textedi" over "t.app/contents/macos/text"
+ * over "edit", and the sentence under it the same way. A path that must wrap
+ * now wraps after a "/", and inside a name only when the name is wider than
+ * the row. (p2b also read that the cockpit did not say the rule stops
+ * nothing: it does, under the rule, as W5-160 made it — below the pane's fold
+ * with seven permissions at 120x30, and split "so it stops" / "nothing:" in
+ * run2's frame, where the check looked for "stops nothing" on one row.)
+ */
+describe("a rule's path wraps at a /, never inside a name (W5-173)", () => {
+  const PATH = "exe:/applications/textedit.app/contents/macos/textedit";
+  const dead = { id: "g_dead", principal: "p_cursor", permission: "input.pointer", scope: [PATH], effect: "deny", lifetime: { kind: "persistent" }, origin: "person", attendance: "unattended", createdAt: new Date().toISOString() };
+  const others = ["window.list", "screen.view", "input.keyboard"].map((permission, at) => ({ ...dead, id: `g_${String(at)}`, permission, scope: ["app:TextEdit"], effect: "allow" }));
+  const sentence = "This denial names no program, so it stops nothing: there is no program at /applications/textedit.app/contents/macos/textedit. There is one at /System/Applications/TextEdit.app/Contents/MacOS/TextEdit.";
+  const NAMES = ["applications/", "textedit.app/", "contents/", "macos/", "/System/", "Applications/", "TextEdit.app/", "Contents/", "MacOS/"];
+  for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }]) {
+    it(`draws each name of the path whole, and says the rule stops nothing when it is chosen, at ${String(size.columns)}x${String(size.rows)}`, async () => {
+      const status = { ...QUIET, grants: [...others, dead] };
+      const view = await cockpit("access", status, size, {
+        status,
+        agents: PERSON.agents,
+        os: PERSON.os,
+        grants: { grants: [...others, dead], stopsNothing: [{ grant: "g_dead", permission: "input.pointer", effect: "deny", entry: PATH, sentence }] },
+      });
+      await view.press("2");
+      const rowsNow = (): { pane: string; rows: string[] } => {
+        const pane = paneOf(view.frame(), "2 What agents may do");
+        return { pane: pane.join("\n"), rows: pane.map((one) => one.replace(/[▌▓░]/g, " ").trim()) };
+      };
+      // To the rule: a permission given to an agent nobody paired has a line under it the cursor stops on too.
+      for (let step = 0; step < others.length * 2; step += 1) await view.press("j");
+      const rule = rowsNow();
+      expect(rule.rows.some((one) => one.startsWith("cursor") && one.includes("not move and click")), rule.pane).toBe(true);
+      expect(rule.rows.join(" "), rule.pane).toContain("exe:/applications/");
+      expect(rule.rows.some((one) => /textedi$|^t\.app|text$|^edit\b/.test(one)), rule.pane).toBe(false);
+      // W5-160's words, under the rule, read on to their end with j (taller than the pane at 80x24, a row at a time: W3A-88).
+      for (let step = 0; step < 2; step += 1) await view.press("j");
+      const note = rowsNow();
+      expect(note.rows.join(" ").replace(/\s+/g, " "), note.pane).toContain("This denial names no program, so it stops nothing");
+      let end = note;
+      for (let step = 0; step < 4 && !end.rows.join(" ").includes("take it back."); step += 1) {
+        await view.press("j");
+        end = rowsNow();
+      }
+      expect(end.rows.join(" ").replace(/\s+/g, " "), end.pane).toContain("Change its path in the policy file, or take it back.");
+      // Every name of both paths whole on a row: the rows break after a "/".
+      for (const name of NAMES) expect([...rule.rows, ...note.rows].some((one) => one.includes(name)), `${name}\n${rule.pane}\n${note.pane}`).toBe(true);
+    });
+  }
+});
+
 /* ── a hint only where its key does something (W5-158) ──────────────────── */
 
 /*

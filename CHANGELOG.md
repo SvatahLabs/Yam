@@ -640,6 +640,56 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The last "element(s)" are counted in words (W5-262).** The macOS and
+  Windows adapters said a waited-for element "cannot be told apart from the 1
+  element(s) like it in the window now"; recording said the best candidate
+  "resolved to 2 element(s) rather than to the one it was made from"; and
+  `pnpm self:relocalize` said the recorded candidate "now resolves to 0
+  element(s)". They now say "the 1 element like it", "2 elements", "another
+  element" or "no element", and "no element", "1 element" or "2 elements".
+
+- **The mark on the screen says the stop keys in the words Access says
+  them (W5-272).** On a Mac the mark said "⌃⌥⇧ Esc stops it.", in the
+  menus' glyphs, which read as "^⌥⇧⊘" at its size (W5-152), while the app's
+  Access, the cockpit and `yam access watch` say
+  "Control-Option-Shift-Escape". The mark now says "Claude is using this
+  screen. Control-Option-Shift-Escape stops it."; elsewhere it still says
+  "Ctrl+Alt+Shift+Esc", as Access does.
+
+- **`yam access watch` says how many times an agent tried the window where
+  you answer Yam, once the stretch is over (W5-271).** The watch said a
+  stretch of refused tries once, by its first try, and never how many there
+  were, while Recent said "tried 3 times … and was refused each time". The
+  watch now says the count once, when the stretch closes: a minute after the
+  agent's last try, as Yam counts a stretch, or as the same agent's next
+  stretch begins, so the count comes before the next stretch's line. A
+  stretch of one try is not said twice.
+
+- **The cockpit says no agent may do anything, under its notices
+  (W5-261).** Where Access's "What agents may do" held a notice — a person
+  using the computer, a key that may still be held, "Not detectable here"
+  — or the sessions you shared, and no permission, the cockpit left the
+  rest of the pane blank; the app says "No agent may do anything beyond
+  what Yam allows by itself." under its notices. The cockpit now says it
+  there too ("… Run yam access grant to allow one."), except while agents
+  are stopped, when the pane says the stop alone.
+- **The cockpit and the watch break a path between its names (W5-173).**
+  The cockpit cut a long path at its pane's edge, so a rule read
+  "exe:/applications/textedi" over "t.app/contents/macos/text" over
+  "edit", and `yam access watch` left a path wider than the terminal for
+  the terminal to cut the same way. A path or an address now breaks after
+  a "/" or "\\", or before an "@", and inside a name only when the name is
+  wider than the line: "exe:/applications/" over "textedit.app/contents/"
+  over "macos/textedit".
+- **Recent says a stop the way the stop is said (W5-220).** Access →
+  Recent, in the app and the cockpit, said "You stopped every agent"
+  whichever of the tray, the small window, Access, the cockpit or a
+  terminal made the stop, "The stop keys (Ctrl+Alt+Shift+Escape) stopped
+  every agent" for the keys and "yam stop stopped every agent" for the
+  command. It now says the stop's own sentence: "You stopped every agent
+  from Yam's icon in the menu bar", "You stopped every agent with the stop
+  keys (Control-Option-Shift-Escape)", "Every agent was stopped by the
+  command yam stop", with the names of the system Yam runs on.
 - **The cockpit's Recent shows what just happened, whole (W5-240).** Its
   pane is three or four rows, and it listed the oldest line first: at
   120x40 a person saw last month's record cut and an old share, while the

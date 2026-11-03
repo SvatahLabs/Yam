@@ -170,3 +170,113 @@ describe("the cockpit's notices fill the pane they are in (W5-202)", () => {
     expect(rowsWith(wide, "Paused: someone is using this computer.").length, wide).toBe(1);
   });
 });
+
+/*
+ * W5-220 (c24): Recent's line for a stop read "You (Yam's tray) stopped every
+ * agent", then "You stopped every agent" for every way a person stops them,
+ * "The stop keys (Ctrl+Alt+Shift+Escape) stopped every agent" for the keys and
+ * "yam stop stopped every agent" for the command. It is the stop's own
+ * sentence now, from screens, in the names of the system the broker runs on.
+ */
+describe("the cockpit's Recent says a stop as the stop is said (W5-220)", () => {
+  const stopRecord = (at: string, by: string) => ({ at, kind: "access", detail: { event: "access.stopped", global: true, stoppedAgents: 0, by, revoked: [] } });
+  const words = (frame: string): string => frame.replace(/[│┃|]/g, " ").replace(/\s+/g, " ");
+
+  it("says who stopped every agent and how, for the tray, the keys and the command", async () => {
+    const recent = [
+      stopRecord("2026-11-02T21:40:00.000Z", "You (Yam's tray)"),
+      stopRecord("2026-11-02T21:41:00.000Z", "The stop keys (Control-Option-Shift-Escape)"),
+      stopRecord("2026-11-02T21:42:00.000Z", "yam stop"),
+    ];
+    const one = await cockpit("access", undefined, { columns: 200, rows: 50 }, { status: { ...QUIET, recent }, agents: PERSON.agents, os: PERSON.os });
+    const frame = one.frame();
+    const said = words(frame);
+    expect(said, frame).toContain("You stopped every agent from Yam's icon in the menu bar");
+    expect(said, frame).toContain("You stopped every agent with the stop keys (Control-Option-Shift-Escape)");
+    expect(said, frame).toContain("Every agent was stopped by the command yam stop");
+    expect(frame).not.toContain("You (Yam's tray)");
+    expect(frame).not.toContain("The stop keys (");
+    expect(frame).not.toContain("yam stop stopped");
+  });
+});
+
+/*
+ * W5-261 (c28): with notices in panel 2 and no permission or request — a key
+ * that may still be held, a person's pause, "Not detectable here" — the
+ * cockpit never said its zero state: a notice was a line, so the pane was not
+ * empty. The app says "What agents may do"'s zero state under its notices
+ * (TV-01: the views say the same thing). The cockpit says it under them now,
+ * except while a stop is in force: then panel 2 says one thing, the stop
+ * (W5-84).
+ */
+describe("panel 2 says its zero state under its notices, except after a stop (W5-261)", () => {
+  const ZERO = "No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.";
+  const HELD = [{ session: "s_1", keys: ["Shift"], buttons: [], at: new Date(NOW).toISOString() }];
+  /** The words inside panel 2's border, read down from its title, as one line. */
+  const panel2 = (frame: string): string => {
+    const lines = frame.split("\n");
+    const row = lines.findIndex((line) => line.includes("2 What agents may do"));
+    if (row < 0) return "";
+    const at = lines[row]!.indexOf("2 What agents may do");
+    const left = Math.max(lines[row]!.lastIndexOf("│", at), lines[row]!.lastIndexOf("┃", at));
+    const right = Math.min(...["│", "┃"].map((one) => lines[row]!.indexOf(one, at)).filter((one) => one >= 0));
+    const out: string[] = [];
+    for (const line of lines.slice(row + 1)) {
+      const cell = line.slice(left, right + 1);
+      if (/^[└┗]/.test(cell)) break;
+      out.push(cell.slice(1, -1).replace(/[▌▓░]/g, " "));
+    }
+    return out.join(" ").replace(/\s+/g, " ").trim();
+  };
+
+  for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }]) {
+    const at = `${String(size.columns)}x${String(size.rows)}`;
+    it(`says it under a person's pause, at ${at}`, async () => {
+      const said = panel2((await cockpit("access", { ...QUIET, grants: [], presence: PAUSED }, size)).frame());
+      expect(said).toMatch(/^Paused: someone is using this computer/);
+      expect(said).toContain(ZERO);
+      expect(said.indexOf(ZERO)).toBeGreaterThan(said.indexOf("Paused:"));
+    });
+
+    it(`says it under a key that may still be held, at ${at}`, async () => {
+      const said = panel2((await cockpit("access", { ...QUIET, grants: [], stillHeld: HELD }, size)).frame());
+      expect(said).toMatch(/^A key may still be held down/);
+      expect(said).toContain(ZERO);
+    });
+
+    it(`says only the stop while one is in force, at ${at}`, async () => {
+      const said = panel2((await cockpit("access", { ...QUIET, grants: [], stop: CHORD, stillHeld: HELD }, size)).frame());
+      expect(said).toMatch(/^You stopped every agent/);
+      expect(said).not.toContain("No agent may do anything");
+    });
+  }
+
+  it("says it once, as the pane's zero state, when nothing else is in the pane", async () => {
+    const frame = (await cockpit("access", { ...QUIET, grants: [] }, { columns: 120, rows: 40 })).frame();
+    expect(panel2(frame).split(ZERO).length - 1, panel2(frame)).toBe(1);
+  });
+});
+
+/*
+ * W5-270 (p2b, the macOS guest, run3 tui0): read as words, the cockpit's
+ * Flows said "● Checking access… · ^x stop" in its header while every agent
+ * was stopped, and Access said "Agents stopped · R resumes". The typescript
+ * (tui-flows-stopped.typescript) has three frames: the first, drawn before
+ * the first read of Access answered, says "Checking access…" (W3A-45: nothing
+ * is known yet, and Stop is kept); the second and third say "● Agents stopped
+ * · R on Access resumes". The words were the first frame's. Every screen's
+ * header says the stop once Access is read, and this keeps it so.
+ */
+describe("every screen's header says the stop (W5-270)", () => {
+  for (const screen of ["flows", "session"] as const) {
+    for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }]) {
+      it(`on ${screen}, at ${String(size.columns)}x${String(size.rows)}`, async () => {
+        const one = await cockpit(screen, { ...QUIET, stop: CHORD }, size);
+        const header = one.frame().split("\n")[0] ?? "";
+        expect(header, one.frame()).toContain("Agents stopped");
+        expect(header).not.toContain("Checking access");
+        expect(header).not.toContain("^x stop");
+      });
+    }
+  }
+});

@@ -8,9 +8,9 @@
 │                             │┃ still stops them. Turn on Yam in System    ┃│ Accessibility    allowed, for Yam       │
 │                             │┃ Settings → Privacy & Security → Input      ┃│ Automation       allowed, for Yam       │
 │                             │┃ Monitoring.                                ┃│ Screen Recording allowed, for Yam       │
-│                             │┃                                            ┃│ Computer control allowed, for Yam       │
-│                             │┃                                            ┃│ Input Monitoring not allowed, for Yam   │
-│                             │┃                                            ┃│ Typing           allowed, for Yam       │
+│                             │┃ No agent may do anything beyond what Yam   ┃│ Computer control allowed, for Yam       │
+│                             │┃ allows by itself. Run yam access grant to  ┃│ Input Monitoring not allowed, for Yam   │
+│                             │┃ allow one.                                 ┃│ Typing           allowed, for Yam       │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │

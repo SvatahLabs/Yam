@@ -5,9 +5,9 @@
 │ Claude Code     controlling  │┃ Shift and the left mouse button may still    ┃
 │ cursor          connected    │┃ be held down: an agent's screen helper       ┃
 │                              │┃ could not let go. Press and let go of each.  ┃
-│                              │┃                                              ┃
-│                              │┃                                              ┃
-│                              │┃                                              ┃
+│                              │┃ No agent may do anything beyond what Yam     ┃
+│                              │┃ allows by itself. Run yam access grant to    ┃
+│                              │┃ allow one.                                   ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃

@@ -208,6 +208,38 @@ describe("the dry-check: a binding has to be re-findable (REQ-REC-3)", () => {
     expect(decision.outcome).toBe("unverified");
     expect(entry).toBeUndefined();
   });
+
+  /*
+   * The dry-check's message counted "2 element(s)": a plural left to the
+   * reader (W5-262). It says the count in words: two elements, or one other.
+   */
+  it("says in words how many elements the best candidate resolved to when the page changed (W5-262)", async () => {
+    const page = recordedPage("/login");
+    const changed = (refs: string[]) => {
+      const surface = new RecordedSurface(page);
+      const seen = new Set<string>();
+      const locate = surface.locate.bind(surface);
+      // Synthesis finds each candidate as recorded; asked again, the page has changed under it.
+      surface.locate = async (candidate) => {
+        const key = JSON.stringify(candidate);
+        const found = await locate(candidate);
+        if (!seen.has(key)) {
+          seen.add(key);
+          return found;
+        }
+        return refs;
+      };
+      return surface;
+    };
+    const twice = await ground({ id: "login.username-field", phrase: "the username field" }, changed(["r10", "r11"]), options(chooses("r10")));
+    expect(twice.decision.outcome).toBe("unverified");
+    expect(twice.decision.message).toContain("resolved to 2 elements rather than to the one it was made from.");
+    const other = await ground({ id: "login.username-field", phrase: "the username field" }, changed(["r11"]), options(chooses("r10")));
+    expect(other.decision.message).toContain("resolved to another element rather than to the one it was made from.");
+    const none = await ground({ id: "login.username-field", phrase: "the username field" }, changed([]), options(chooses("r10")));
+    expect(none.decision.message).toContain("resolved to no element rather than to the one it was made from.");
+    for (const one of [twice, other, none]) expect(one.decision.message).not.toContain("(s)");
+  });
 });
 
 /* ── pruning ──────────────────────────────────────────────────────────────── */

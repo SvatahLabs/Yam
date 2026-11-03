@@ -12,7 +12,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { actionsForScreen, fakeService, screenById, STOPPED_BY, stopKeysBy, type AccessState, type FakeResponses } from "@svatah/yam-screens";
-import { AccessScreen } from "../src/renderer/shell/Access.js";
+import { AccessInspector, AccessScreen } from "../src/renderer/shell/Access.js";
 import { platformHere } from "../src/renderer/shell/keys.js";
 import { access, mountShell, mountSmall, settle } from "./shell-harness.js";
 
@@ -77,5 +77,28 @@ describe("a stop made with the stop keys in the window is the keys' (W5-221)", (
     fireEvent.click(document.querySelector<HTMLButtonElement>('button.sv-palette-row[aria-label="Stop every agent"]')!);
     await settle(100);
     expect(stops(view)).toEqual([{}]);
+  });
+});
+
+/*
+ * W5-220 (c24): the app's Recent said a stop as the record's label and a verb:
+ * "You stopped every agent" for the tray, the small window and Access alike,
+ * "The stop keys (Ctrl+Alt+Shift+Escape) stopped every agent", "yam stop
+ * stopped every agent". It says the stop's own sentence now, from screens.
+ */
+describe("the app's Recent says a stop as the stop is said (W5-220)", () => {
+  const stopRecord = (at: string, by: string) => ({ at, kind: "access", detail: { event: "access.stopped", global: true, stoppedAgents: 0, by, revoked: [] } });
+  it("says who stopped every agent and how, in this system's names", async () => {
+    const platform = platformHere() === "darwin" ? "darwin" : "linux";
+    const answers = access({
+      recent: [stopRecord("2026-11-02T21:40:00.000Z", STOPPED_BY.tray), stopRecord("2026-11-02T21:41:00.000Z", stopKeysBy("Ctrl+Alt+Shift+Escape")), stopRecord("2026-11-02T21:42:00.000Z", STOPPED_BY.command)],
+    });
+    const state = await load({ ...answers, os: { rows: [], platform } });
+    const recent = [...render(<AccessInspector state={state} {...shared} />).container.querySelectorAll("#access-recent li")].map((one) => flat(one.textContent));
+    const keys = platform === "darwin" ? "Control-Option-Shift-Escape" : "Ctrl+Alt+Shift+Esc";
+    expect(recent.some((one) => one.endsWith(`You stopped every agent from Yam's icon in the ${tray}`)), recent.join("\n")).toBe(true);
+    expect(recent.some((one) => one.endsWith(`You stopped every agent with the stop keys (${keys})`)), recent.join("\n")).toBe(true);
+    expect(recent.some((one) => one.endsWith("Every agent was stopped by the command yam stop")), recent.join("\n")).toBe(true);
+    for (const one of recent) expect(one).not.toMatch(/You \(|The stop keys \(|yam stop stopped/);
   });
 });

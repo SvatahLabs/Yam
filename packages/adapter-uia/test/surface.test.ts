@@ -604,9 +604,10 @@ describe("waiting for an element to be in a state", () => {
         return true;
       }),
     );
-    await expect(
-      surface.act("waitFor", first.ref, { state: "detached", timeoutMs: 3_000 }),
-    ).rejects.toThrow(LocateError);
+    const refused = surface.act("waitFor", first.ref, { state: "detached", timeoutMs: 3_000 });
+    await expect(refused).rejects.toThrow(LocateError);
+    // The count in words, not "1 element(s)" (W5-262).
+    await expect(refused).rejects.toThrow(/cannot be told apart from the 1 element like it in the window now \(2 when the reference was issued\)/);
   });
 
   it("refuses a state it does not know, naming the six", async () => {

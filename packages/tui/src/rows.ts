@@ -164,6 +164,22 @@ const kv = (key: string, value: string, tone?: StatusTone): Line => ({
 /** A heading inside a pane: the artboards' small upper-case section labels. */
 const heading = (one: string): Line => ({ key: `heading:${one}`, cells: [dim(one.toUpperCase())] });
 
+/** Access's panel 2 with no permission given: what its pane says when it holds nothing else. */
+const NO_GRANTS = "No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.";
+
+/**
+ * Access's panel 2 with its zero state (W5-261) when `zero`: after the notices
+ * it opens with, a stop, a key that may be held, a person's pause, a copy of
+ * Yam not read, and before what else it holds. With no line at all, the
+ * pane's own zero state says it, with what it offers.
+ */
+function underNotices(zero: boolean, lines: readonly Line[]): Line[] {
+  if (!zero || lines.length === 0) return [...lines];
+  const said: Line = { key: "no-grants", inert: true, cells: [dim(NO_GRANTS, { grow: true })], wrap: true };
+  const at = lines.findIndex((one) => one.inert !== true && one.key !== "unreached");
+  return at < 0 ? [...lines, said] : [...lines.slice(0, at), said, ...lines.slice(at)];
+}
+
 const none: PaneContent = { title: "—", lines: [], empty: "nothing here · press ? for the keys" };
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -1407,8 +1423,15 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
     },
     main: {
       title: state.requests.length === 0 ? `What agents may do · ${state.grants.length}` : `Waiting for you · ${state.requests.length}`,
-      empty: "No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.",
-      lines: [
+      empty: NO_GRANTS,
+      /*
+       * Its zero state under its notices, and over what else it holds (W5-261;
+       * TV-01): a notice is a line, so a pane of a person's pause, a key that
+       * may be held or the sessions shared never said that no agent may do
+       * anything, which the app says under its notices. While a stop is in
+       * force panel 2 says one thing, the stop (W5-84).
+       */
+      lines: underNotices(state.requests.length === 0 && state.grants.length === 0 && !state.stop.global, [
         /*
          * Every agent stopped (design §8; W5-84): what stopped them and how to
          * resume, in the words the watch and the app use, where a person's
@@ -1527,7 +1550,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
               { ...kv("", state.unlisted), key: "known-unlisted", wrap: true },
               ...(state.knownNote === undefined ? [] : [{ ...kv("", state.knownNote, "abort"), key: "known-note", wrap: true }]),
             ]),
-      ],
+      ]),
     },
     inspector: {
       title: request === undefined ? "You" : `Request from ${request.name}`,
