@@ -821,7 +821,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
        * order Session's surface rows came first on every screen, and on
        * Access at 200 % they were all the palette showed.
        */
-      [...ACTIONS].sort((a, b) => Number(b.screen === showing) - Number(a.screen === showing)).map((action: Action) => {
+      ACTIONS.map((action: Action) => {
         // An Access action over another screen is judged by what Access holds (W5-450): "Nothing is stopped." greyed the resume under "Agents stopped".
         const over = state === undefined ? undefined : stateFor(action, state, access);
         const available = over === undefined ? action.group === "Go to" : action.availableWhen(over);
@@ -845,7 +845,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
           // Which run it opens (p2c+1): "Go to Run" sat beside "Go to Runs" and said nothing of it.
           ...(available && action.id === "go.run" ? { detail: "the newest run" } : {}),
         };
-      }),
+      }).sort((a, b) => Number(actionById(b.id)?.screen === showing) - Number(actionById(a.id)?.screen === showing)),
     [state, showing],
   );
 
