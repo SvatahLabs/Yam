@@ -640,6 +640,22 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Stop recording after Bind targets ends what is running and says so, and
+  Record says how a session ended (W5-406).** On a Mac with no model key,
+  Flows' Bind targets failed at once ("Recording needs a model…") while
+  Record said "human gateway" and "The session is running": the app's
+  service, which has no terminal, chose no gateway when Bind targets named
+  none, and the end came while the window was still loading Record, so it
+  was never drawn. Stop recording then said "That did not work." over a raw
+  404. Now a Bind targets that names no gateway takes the one Record shows
+  (the model's when there is a key, a person's clicks when there is a
+  display); `GET /project` says which recording is open and how the last
+  ones ended (`recording`), so Record loaded after an end draws it ended,
+  with the recorder's words, and offers no Stop; Record says what an ended
+  session did ("Binding targets finished: it bound 2 targets."); and a stop
+  of a session that had already ended answers 409 in words ("That recording
+  had already finished: it bound 2 targets.") instead of a bare 404.
+
 - **A request on GNOME's desktop carries the words a person knows it by
   (W5-481, the request's half).** A request's asks carried only their scope,
   the program (`gjs-console`), so Access's list of asks could name nothing

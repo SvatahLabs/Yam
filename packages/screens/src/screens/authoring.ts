@@ -583,6 +583,13 @@ export interface RecordView {
    */
   readonly ended?: boolean;
   /**
+   * What the session did, said once it ended (W5-406): "Binding targets
+   * finished: it bound 2 targets." The service's words, from the end's event
+   * or, when the window was elsewhere as it ended, from `GET /project`'s
+   * `recording.ended`.
+   */
+  readonly endedSaid?: string;
+  /**
    * Whether a project is open, for a recording to be written into (W2U-91).
    *
    * The service's own answer, `configured`: a folder with no config file is
@@ -656,6 +663,7 @@ export async function loadRecord(
     const credential = project.gateway?.credential === true;
     const display = project.gateway?.display === true;
     const file = params.file ?? project.flows?.[0];
+    const ended = params.sessionId === undefined ? undefined : endedFrom(project, params.sessionId);
     return {
       ...sources.envelope(
         /*
@@ -674,6 +682,7 @@ export async function loadRecord(
         credential ? "a model credential is available" : "no model credential on this service",
       ),
       ...(params.sessionId === undefined ? {} : { sessionId: params.sessionId }),
+      ...(ended ?? {}),
       gateways: [
         {
           id: "human",
@@ -720,11 +729,57 @@ export async function loadRecord(
       ...(file === undefined ? {} : { file }),
       decisions: [],
       steps: [],
-      capturing: params.capturing === true,
+      capturing: params.capturing === true && ended === undefined,
       sentences: [],
       // A service that did not answer is not one that said there is none.
       projectOpen: project === UNANSWERED || isProject(project),
     };
+}
+
+/** What Record advises when a session failed: written for the screen, never a CLI flag (REQ-ADE-4, Draft 2.7). */
+const BIND_FAILED_ADVICE =
+  "Nothing was written to the bindings store. Check that the application is " +
+  "running at the project's base URL, then press Bind targets on Flows again.";
+const CAPTURE_FAILED_ADVICE =
+  "Nothing was written. Check that the application is running at the project's " +
+  "base URL, then press Record on Flows again.";
+
+/**
+ * The session Record was opened on, when it is no longer open (W5-406).
+ *
+ * The record half was built from the screen's parameters alone, so a session
+ * that ended before Record loaded — Bind targets that failed at once, while
+ * the window was still on Flows and folded the end into nothing — was drawn
+ * running, with Stop offered, and Stop answered a 404. `GET /project` says
+ * which session is open and how the last ones ended. A service that says
+ * nothing of recordings (an older one, or no answer) is read as the session
+ * running: "could not ask" is not "it ended".
+ */
+function endedFrom(
+  project: ProjectResponse,
+  sessionId: string,
+): Pick<RecordView, "ended" | "endedSaid" | "failure"> | undefined {
+  const recording = (project as { recording?: { open?: unknown; ended?: unknown } }).recording;
+  if (recording === undefined || !Array.isArray(recording.open) || !Array.isArray(recording.ended)) return undefined;
+  const named = (one: unknown): boolean => (one as { sessionId?: unknown } | null)?.sessionId === sessionId;
+  if (recording.open.some(named)) return undefined;
+  const one = recording.ended.find(named) as
+    | { kind?: unknown; outcome?: unknown; said?: unknown; message?: unknown }
+    | undefined;
+  // One it has no word of — a service started again since, or an end long ago — is left as it was: a stop says so in words.
+  if (one === undefined) return undefined;
+  return {
+    ended: true,
+    ...(typeof one.said === "string" ? { endedSaid: one.said } : {}),
+    ...(one.outcome === "failed"
+      ? {
+          failure: {
+            message: typeof one.message === "string" ? one.message : "The recording session stopped.",
+            advice: one.kind === "capture" ? CAPTURE_FAILED_ADVICE : BIND_FAILED_ADVICE,
+          },
+        }
+      : {}),
+  };
 }
 
 /** The events a session sends while it runs: the ones that can be the next session's first (W5-336). */
@@ -762,6 +817,7 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
         captured: undefined,
         failure: undefined,
         ended: false,
+        endedSaid: undefined,
       };
     }
   }
@@ -843,6 +899,7 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
       captured: undefined,
       failure: undefined,
       ended: false,
+      endedSaid: undefined,
       ...(typeof event["sessionId"] === "string" ? { sessionId: event["sessionId"] } : {}),
     };
   }
@@ -859,6 +916,7 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
       ...state,
       capturing: false,
       ended: true,
+      ...(typeof event["said"] === "string" ? { endedSaid: event["said"] } : {}),
       sentences: Array.isArray(steps) ? steps.map((one) => String(one)) : state.sentences,
       captured: {
         file: String(captured["file"] ?? ""),
@@ -875,11 +933,10 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
       ...state,
       capturing: false,
       ended: true,
+      ...(typeof event["said"] === "string" ? { endedSaid: event["said"] } : {}),
       failure: {
         message: String(event["message"] ?? "The recording stopped."),
-        advice:
-          "Nothing was written. Check that the application is running at the project's " +
-          "base URL, then press Record on Flows again.",
+        advice: CAPTURE_FAILED_ADVICE,
       },
     };
   }
@@ -903,6 +960,7 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
       ...state,
       decision: undefined,
       ended: true,
+      ...(typeof event["said"] === "string" ? { endedSaid: event["said"] } : {}),
       failure: {
         message: String(event["message"] ?? "The recording session stopped."),
         /*
@@ -910,17 +968,13 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
          * Draft 2.7). Whoever is looking at this pressed a button; telling them
          * to pass `--rebind` is telling them to leave.
          */
-        advice: String(
-          event["advice"] ??
-            "Nothing was written to the bindings store. Check that the application is " +
-              "running at the project's base URL, then press Bind targets on Flows again.",
-        ),
+        advice: String(event["advice"] ?? BIND_FAILED_ADVICE),
       },
     };
   }
 
   if (event.kind === "record.stopped" || event.kind === "record.finished") {
-    return { ...state, decision: undefined, ended: true };
+    return { ...state, decision: undefined, ended: true, ...(typeof event["said"] === "string" ? { endedSaid: event["said"] } : {}) };
   }
 
   return state;

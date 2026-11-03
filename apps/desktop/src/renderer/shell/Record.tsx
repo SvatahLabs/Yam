@@ -278,6 +278,18 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
                  * record`.
                  */
                 <div id="record-start">
+                  {/*
+                    How the session ended (W5-406): "Binding targets failed, so
+                    nothing was written." Record went back to the ways in with
+                    nothing said, or — when the end went by while the window was
+                    still loading Record — said the session was running and
+                    offered Stop for a session that was gone.
+                  */}
+                  {state.ended === true && state.endedSaid !== undefined ? (
+                    <p id="record-ended" className="sv-card" role="status">
+                      {state.endedSaid}
+                    </p>
+                  ) : null}
                   <p className="sv-empty">
                     Record a new flow in Do: each action you take on the page there becomes a step.
                     Or choose a flow on the left and bind its targets.

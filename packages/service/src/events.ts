@@ -58,15 +58,16 @@ export type ServiceEvent =
       readonly elementId: string;
       readonly afterMs: number;
     }
-  | { readonly kind: "record.finished"; readonly sessionId: string; readonly report: unknown }
-  | { readonly kind: "record.failed"; readonly sessionId: string; readonly message: string }
+  /** `said`: what the session did, in the words Record says it (W5-406), as `GET /project`'s `recording.ended` has them. */
+  | { readonly kind: "record.finished"; readonly sessionId: string; readonly report: unknown; readonly said?: string }
+  | { readonly kind: "record.failed"; readonly sessionId: string; readonly message: string; readonly said?: string }
   /* ── capture: the flow a person records by doing it (T14.12, REQ-REC-13) ─ */
   | { readonly kind: "capture.started"; readonly sessionId: string }
   /** One sentence, as the recorder writes it. */
   | { readonly kind: "capture.step"; readonly sessionId: string; readonly sentence: string }
   /** The flow file, the story, its sentences and what was bound. */
-  | { readonly kind: "capture.finished"; readonly sessionId: string; readonly captured: unknown }
-  | { readonly kind: "capture.failed"; readonly sessionId: string; readonly message: string }
+  | { readonly kind: "capture.finished"; readonly sessionId: string; readonly captured: unknown; readonly said?: string }
+  | { readonly kind: "capture.failed"; readonly sessionId: string; readonly message: string; readonly said?: string }
   /* ── heal review (T5.7, REQ-ADE-5) ─────────────────────────────────────── */
   | { readonly kind: "heal.proposal"; readonly healId: string; readonly proposal: unknown }
   | { readonly kind: "heal.finished"; readonly healId: string; readonly report: unknown }

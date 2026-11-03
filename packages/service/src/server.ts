@@ -87,6 +87,59 @@ function insideProject(root: string, relativePath: string): string | undefined {
 const SUBSCRIBE_FIRST_MS = 500;
 const SUBSCRIBE_LAST_MS = 15_000;
 
+/** How long, and how many, ended recording sessions are remembered (W5-406). */
+const ENDED_KEPT_MS = 10 * 60_000;
+const ENDED_KEPT = 8;
+
+/** How a recording session ended, kept for a while after (W5-406). */
+interface EndedSession {
+  readonly sessionId: string;
+  readonly kind: "record" | "capture";
+  readonly outcome: "finished" | "failed";
+  readonly at: string;
+  /** What the session did, as Record says it once it ended. */
+  readonly said: string;
+  /** The same, as the answer to a stop that came after it. */
+  readonly stopSaid: string;
+  /** What the recorder said when it failed: Record's alert, word for word. */
+  readonly message?: string;
+}
+
+/** What `GET /project` and a late stop's answer show of an ended session: everything but the stop's own sentence. */
+function endedView(one: EndedSession): Omit<EndedSession, "stopSaid"> {
+  const { stopSaid: _stop, ...view } = one;
+  return view;
+}
+
+const plural = (count: number, noun: string): string => `${String(count)} ${noun}${count === 1 ? "" : "s"}`;
+
+/** A bind that ended with a report: what it bound, or why it wrote nothing (W5-406). */
+function recordEndedWords(report: unknown): { said: string; stopSaid: string } {
+  const read = (report ?? {}) as { complete?: unknown; written?: unknown };
+  const written = Array.isArray(read.written) ? read.written.length : 0;
+  if (read.complete === false) {
+    const what = "stopped before every step passed, so nothing was written.";
+    return { said: `Binding targets ${what}`, stopSaid: `That recording had already ${what}` };
+  }
+  const what = written === 0 ? "every target was bound already, so it wrote nothing." : `it bound ${plural(written, "target")}.`;
+  return { said: `Binding targets finished: ${what}`, stopSaid: `That recording had already finished: ${what}` };
+}
+
+/** A capture that ended with its flow written: how many steps, to which file. */
+function captureEndedWords(captured: unknown): { said: string; stopSaid: string } {
+  const read = (captured ?? {}) as { file?: unknown; steps?: unknown };
+  const steps = Array.isArray(read.steps) ? read.steps.length : 0;
+  const file = typeof read.file === "string" && read.file !== "" ? read.file.split("/").pop()! : undefined;
+  const what = `it wrote ${plural(steps, "step")}${file === undefined ? "" : ` to ${file}`}.`;
+  return { said: `Recording finished: ${what}`, stopSaid: `That recording had already finished: ${what}` };
+}
+
+/** A session that failed: the recorder's message is Record's alert, and these are the sentence around it. */
+const FAILED_WORDS = {
+  record: { said: "Binding targets failed, so nothing was written.", stopSaid: "That recording had already ended: it failed, so nothing was written." },
+  capture: { said: "Recording failed, so nothing was written.", stopSaid: "That recording had already ended: it failed, so nothing was written." },
+} as const;
+
 export async function createService(options: ServeOptions): Promise<RunningService> {
   const root = resolve(options.project);
   const token = options.token ?? randomBytes(24).toString("base64url");
@@ -221,6 +274,16 @@ export async function createService(options: ServeOptions): Promise<RunningServi
        * crosses the wire.
        */
       gateway: { credential: api.hasModelCredential?.() ?? false, display: api.hasDisplay?.() ?? false },
+      /*
+       * Which recording is open and how the last ones ended (W5-406), so Record
+       * loaded after a session ended draws it ended, with what it did, and does
+       * not offer Stop for it. The same reason `gateway` is here: Record reads
+       * this answer, and a session is the project's, open in its browser.
+       */
+      recording: {
+        open: [...recording].map(([sessionId, one]) => ({ sessionId, kind: one.kind })),
+        ended: [...ended.values()].reverse().map(endedView),
+      },
     };
   });
 
@@ -702,6 +765,8 @@ export async function createService(options: ServeOptions): Promise<RunningServi
     string,
     {
       readonly abort: AbortController;
+      /** A flow being bound (`POST /record`) or one being written from what a person does (`POST /capture`). */
+      readonly kind: "record" | "capture";
       /** Set while a grounding is waiting for `POST /record/:id/decision`. */
       pending?: {
         readonly elementId: string;
@@ -712,6 +777,27 @@ export async function createService(options: ServeOptions): Promise<RunningServi
       surface?: { snapshot(options?: unknown): Promise<unknown> };
     }
   >();
+
+  /**
+   * How the last sessions ended, for a while after (W5-406).
+   *
+   * A session is deleted from `recording` as it ends, and the end is said once,
+   * on the stream. A window that was loading Record as the end went by — Bind
+   * targets that failed at once does exactly that — drew the session as
+   * running, and its Stop answered a bare 404 the person saw as raw JSON. So
+   * the outcome is kept: `GET /project` says which session is open and how the
+   * last ones ended, and a stop of one that ended says so in words. Kept ten
+   * minutes, the last eight; nothing here becomes an artifact.
+   */
+  const ended = new Map<string, EndedSession>();
+  const remember = (one: EndedSession): void => {
+    ended.delete(one.sessionId);
+    ended.set(one.sessionId, one);
+    const oldest = Date.now() - ENDED_KEPT_MS;
+    for (const [id, each] of ended) {
+      if (ended.size > ENDED_KEPT || Date.parse(each.at) < oldest) ended.delete(id);
+    }
+  };
 
   /**
    * How long a pending decision may wait (LLD §13.5, Draft 2.7).
@@ -748,9 +834,19 @@ export async function createService(options: ServeOptions): Promise<RunningServi
     }
 
     const body = request.body ?? {};
+    /*
+     * The gateway Record shows when none is chosen (W5-406): the model when
+     * there is a key, a person's clicks when there is a display, by
+     * `loadRecord`'s rule. Flows' Bind targets sends none, and the recorder's
+     * own rule is a terminal's — a person can pick only at a TTY — so in the
+     * app's service, which has none, it chose no gateway and failed at once
+     * ("Recording needs a model…") under Record's "human gateway".
+     */
+    const gateway =
+      body.gateway ?? (api.hasModelCredential?.() === true ? "anthropic" : api.hasDisplay?.() === true ? "human" : undefined);
     const sessionId = api.newRunId();
     const abort = new AbortController();
-    const session: NonNullable<ReturnType<(typeof recording)["get"]>> = { abort };
+    const session: NonNullable<ReturnType<(typeof recording)["get"]>> = { abort, kind: "record" };
     recording.set(sessionId, session);
 
     void (async () => {
@@ -763,7 +859,7 @@ export async function createService(options: ServeOptions): Promise<RunningServi
           ...(body.flows === undefined ? {} : { flows: body.flows }),
           ...(body.rebind === undefined ? {} : { rebind: body.rebind }),
           ...(body.headed === undefined ? {} : { headed: body.headed }),
-          ...(body.gateway === undefined ? {} : { gateway: body.gateway }),
+          ...(gateway === undefined ? {} : { gateway }),
           ...(body.inputs === undefined ? {} : { inputs: body.inputs }),
           signal: abort.signal,
           onSurface: (surface) => {
@@ -823,13 +919,13 @@ export async function createService(options: ServeOptions): Promise<RunningServi
               });
             }),
         });
-        events.emit({ kind: "record.finished", sessionId, report });
+        const said = recordEndedWords(report);
+        remember({ sessionId, kind: "record", outcome: "finished", at: new Date().toISOString(), ...said });
+        events.emit({ kind: "record.finished", sessionId, report, said: said.said });
       } catch (error) {
-        events.emit({
-          kind: "record.failed",
-          sessionId,
-          message: error instanceof Error ? error.message : String(error),
-        });
+        const message = error instanceof Error ? error.message : String(error);
+        remember({ sessionId, kind: "record", outcome: "failed", at: new Date().toISOString(), message, ...FAILED_WORDS.record });
+        events.emit({ kind: "record.failed", sessionId, message, said: FAILED_WORDS.record.said });
       } finally {
         recording.delete(sessionId);
       }
@@ -901,7 +997,7 @@ export async function createService(options: ServeOptions): Promise<RunningServi
 
     const sessionId = api.newRunId();
     const abort = new AbortController();
-    recording.set(sessionId, { abort });
+    recording.set(sessionId, { abort, kind: "capture" });
 
     void (async () => {
       try {
@@ -913,13 +1009,13 @@ export async function createService(options: ServeOptions): Promise<RunningServi
           log: (message) =>
             events.emit({ kind: "log", at: new Date().toISOString(), level: "info", message }),
         });
-        events.emit({ kind: "capture.finished", sessionId, captured });
+        const said = captureEndedWords(captured);
+        remember({ sessionId, kind: "capture", outcome: "finished", at: new Date().toISOString(), ...said });
+        events.emit({ kind: "capture.finished", sessionId, captured, said: said.said });
       } catch (error) {
-        events.emit({
-          kind: "capture.failed",
-          sessionId,
-          message: error instanceof Error ? error.message : String(error),
-        });
+        const message = error instanceof Error ? error.message : String(error);
+        remember({ sessionId, kind: "capture", outcome: "failed", at: new Date().toISOString(), message, ...FAILED_WORDS.capture });
+        events.emit({ kind: "capture.failed", sessionId, message, said: FAILED_WORDS.capture.said });
       } finally {
         recording.delete(sessionId);
       }
@@ -929,21 +1025,33 @@ export async function createService(options: ServeOptions): Promise<RunningServi
   });
 
   /**
+   * A stop of a session that is not open (W5-406): in words, from how it
+   * ended — "That recording had already finished: it bound 2 targets." — and
+   * 409, since there was a session and it is over; 404 only for an id this
+   * service never had or no longer remembers.
+   */
+  const goneSession = (id: string, reply: { code(status: number): { send(body: unknown): unknown } }): unknown => {
+    const one = ended.get(id);
+    if (one === undefined) {
+      return reply.code(404).send({ error: "no-session", message: "Yam has no recording by that id: it may have ended before the service last started." });
+    }
+    return reply.code(409).send({ error: "session-ended", message: one.stopSaid, ended: endedView(one) });
+  };
+
+  /**
    * Stop a capture, which is how one finishes: the flow and the bindings are
    * written on the way out.
    */
   fastify.post<{ Params: { id: string } }>("/capture/:id/stop", async (request, reply) => {
     const session = recording.get(request.params.id);
-    if (session === undefined) return reply.code(404).send({ error: "no-session" });
+    if (session === undefined) return goneSession(request.params.id, reply);
     session.abort.abort();
     return reply.code(202).send({ ok: true });
   });
 
   fastify.post<{ Params: { id: string } }>("/record/:id/stop", async (request, reply) => {
     const session = recording.get(request.params.id);
-    if (session === undefined) {
-      return reply.code(404).send({ error: "no-session" });
-    }
+    if (session === undefined) return goneSession(request.params.id, reply);
     if (session.pending !== undefined) clearTimeout(session.pending.deadline);
     session.pending?.resolve({ accept: false, why: "the session was stopped" });
     session.pending = undefined;

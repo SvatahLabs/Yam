@@ -66,7 +66,9 @@ export function openApiDocument(version: string): Record<string, unknown> {
             "Each story carries its `signature` when it declares one, so a client can " +
             "prompt for inputs before starting a run (LLD §13.5). `gateway.credential` " +
             "says whether a model credential is present, without revealing it, so the " +
-            "Record screen can offer a gateway it can reach (REQ-ADE-4).",
+            "Record screen can offer a gateway it can reach (REQ-ADE-4). `recording` says which " +
+            "recording session is open and how the last ones ended, with what they did in words, " +
+            "so Record drawn after a session ended does not offer to stop it (W5-406).",
           security: bearer,
           responses: {
             200: {
@@ -411,6 +413,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
           responses: {
             202: { description: "Stopping; `capture.finished` follows", ...json({ type: "object" }) },
             404: { description: "No such session", ...json({ type: "object" }) },
+            409: { description: "The session had already ended: `message` says how, in words, and `ended` is its outcome (W5-406)", ...json({ type: "object" }) },
           },
         },
       },
@@ -438,7 +441,11 @@ export function openApiDocument(version: string): Record<string, unknown> {
           summary: "Stop a recording session",
           security: bearer,
           parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
-          responses: { 202: { description: "Stopping", ...json({ type: "object" }) }, 404: { description: "No such session", ...json({ type: "object" }) } },
+          responses: {
+            202: { description: "Stopping", ...json({ type: "object" }) },
+            404: { description: "No such session", ...json({ type: "object" }) },
+            409: { description: "The session had already ended: `message` says how, in words, and `ended` is its outcome (W5-406)", ...json({ type: "object" }) },
+          },
         },
       },
       "/migrate": {
