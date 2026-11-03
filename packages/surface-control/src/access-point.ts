@@ -1899,18 +1899,8 @@ async function admitDisplay(
    * second question inside one act's wait is one they did not start. Allowed,
    * the guard set is made again, from the grants and switches now.
    */
-  const decideAgain = async (): Promise<DecidedAgain> => {
-    for (const check of checks) {
-      const { decision } = await judgeCheck(ctx, connection, { ...check, ...(decided.batch === undefined ? {} : { batch: decided.batch }), ...(secrets.length === 0 ? {} : { secrets }) }, decided.spent);
-      if (decision.effect === "allow") continue;
-      const now = asDeny(decision);
-      // §7: worth calling again exactly when an answer could change it — a person to ask, or one to come.
-      const answerable = decision.effect === "ask" || now.asked === true;
-      const next = decision.effect === "ask" ? { kind: "tell-person" as const, sentence: ASK_AGAIN_SENTENCE } : (now.next as { kind: "do-not-retry" | "tell-person"; sentence?: string });
-      return { refused: { code: now.code, next, retryable: answerable, details: { kind: "access-changed", permissions: [check.permission] } } };
-    }
-    return { guard: await guarded() };
-  };
+  const decideAgain = async (): Promise<DecidedAgain> =>
+    (await changedSince(ctx, connection, checks.map((check) => ({ ...check, ...(decided.batch === undefined ? {} : { batch: decided.batch }), ...(secrets.length === 0 ? {} : { secrets }) })), decided.spent)) ?? { guard: await guarded() };
   // The frame the batch was decided against: a point resolves there, and nowhere else (§5.1's hash names it).
   /*
    * The person's own batch, from the app (§8; W3B-84 F5): a stop of everyone
@@ -1939,6 +1929,65 @@ async function admitDisplay(
 
 /** What the agent tells the person when what they allowed changed while its act waited, and calling again would ask them (W5-566). */
 const ASK_AGAIN_SENTENCE = "What you allowed changed while I waited, so I did nothing. I can ask you again.";
+
+/** A check no longer allowed after a wait, as the call that waited is refused (W5-566): §7's rule says whether calling again could go otherwise. */
+function refusedAgain(decision: Decision, permission: string): Extract<DecidedAgain, { refused: unknown }> {
+  const now = asDeny(decision);
+  // §7: worth calling again exactly when an answer could change it — a person to ask, or one to come.
+  const answerable = decision.effect === "ask" || now.asked === true;
+  const next = decision.effect === "ask" ? { kind: "tell-person" as const, sentence: ASK_AGAIN_SENTENCE } : (now.next as { kind: "do-not-retry" | "tell-person"; sentence?: string });
+  return { refused: { code: now.code, next, retryable: answerable, details: { kind: "access-changed", permissions: [permission] } } };
+}
+
+/**
+ * The first of a call's checks no longer allowed under what the person says
+ * now (W5-566, W5-611): each judged quietly, with what they allowed once for
+ * the call, and nothing asked. Nothing when each still holds.
+ */
+async function changedSince(ctx: AccessPointContext, connection: Connection, checks: readonly Check[], spent: readonly Grant[]): Promise<Extract<DecidedAgain, { refused: unknown }> | undefined> {
+  for (const check of checks) {
+    const { decision } = await judgeCheck(ctx, connection, check, spent);
+    if (decision.effect !== "allow") return refusedAgain(decision, check.permission);
+  }
+  return undefined;
+}
+
+/**
+ * An `act` or a `request` decided again at its turn (W5-611): one queued
+ * behind its holder's own call (CA-K06) waits up to that call's time after
+ * it was decided — behind an act waiting out the person's hands (W5-419) or a
+ * notification (W5-571), say. What refused it as it arrived is asked again,
+ * quietly: a stop of its agent, or of everyone where the session is on the
+ * person's display; Apps Off or the agent set to Deny, in a session on an
+ * application or a browser that was already running (D12); and each check
+ * the action asked (a page opened, a file uploaded, script run), with what
+ * the person allowed once for it. Nothing is asked: one no longer allowed
+ * refuses the call, nothing sent, as for input (W5-610).
+ */
+async function decideCallAgain(ctx: AccessPointContext, connection: Connection, args: Record<string, unknown>, checks: readonly Check[], spent: readonly Grant[]): Promise<DecidedAgain> {
+  const principal = connection.principal;
+  const session = sessionOf(args);
+  const entry = session === undefined ? undefined : ctx.sessions.get(session);
+  const agent = ctx.principals.agentOf(connection);
+  const stop = ctx.stop?.();
+  const onTheApp = principal.kind === "person" && principal.channel === "app";
+  const stoppedHere = agent !== undefined && stop !== undefined && (isStopped(stop, agent.id, agent.configuration) || (agent.paired !== undefined && stop.agents.includes(agent.paired)));
+  if (stoppedHere || (stop?.global === true && !onTheApp && touchesTheDisplay(entry))) {
+    return { refused: { code: "ACCESS_STOPPED", next: { kind: "do-not-retry" }, retryable: false, details: { kind: "access-changed" } } };
+  }
+  const target = entry?.targetId ?? "";
+  if (principal.kind !== "person" && entry !== undefined && /^(app|attach):/.test(target)) {
+    const controls = await controlsFor(ctx, connection);
+    const check = { permission: "app.drive" as const, target };
+    const decision = controls.switches.apps === "off"
+      ? decide(principal, check, { grants: [], personViewLive: false, switches: controls.switches })
+      : controls.known?.effect === "deny"
+        ? decide(principal, check, { grants: [], personViewLive: false, known: { id: controls.known.id, effect: "deny", label: controls.known.label } })
+        : undefined;
+    if (decision !== undefined && decision.effect === "deny") return refusedAgain(decision, check.permission);
+  }
+  return (await changedSince(ctx, connection, checks, spent)) ?? { allowed: true };
+}
 
 /** Whether an operation may go ahead, and with what arguments (design §1, §4, §18). */
 export async function admit(
@@ -2076,10 +2125,23 @@ export async function admit(
     if (quiet.effect !== "allow" && quiet.grant?.reason === UNCONFIRMED) held.add(check);
   }
   const checks = [...asked.filter((one) => !held.has(one)), ...asked.filter((one) => held.has(one))];
+  const spent: Grant[] = [];
   for (const check of checks) {
     const answered = await decideAsking(ctx, connection, check, operation, args);
     if ("refused" in answered) return { refused: answered.refused };
     access = answered.access ?? access;
+    if (answered.spent !== undefined) spent.push(answered.spent);
+  }
+  /*
+   * An act or a request queued behind its holder's own call is decided again
+   * at its turn (W5-611), as input is (W5-610): its checks with the batch
+   * they were asked under, and what the person allowed once for them.
+   */
+  if (operation === "act" || operation === "request") {
+    const asker = ctx.principals.agentOf(connection);
+    const batch = asker === undefined ? undefined : batchOf(asker.id, operation, args);
+    const again = checks.map((check) => (batch === undefined ? check : { ...check, batch }));
+    decideAgain = async (): Promise<DecidedAgain> => await decideCallAgain(ctx, connection, args, again, spent);
   }
   const kept = { ...(audit === undefined ? {} : { audit }), ...(points === undefined ? {} : { points }), ...(monitors === undefined ? {} : { monitors }), ...(decideAgain === undefined ? {} : { decideAgain }) };
   if (principal.kind !== "agent") return { args, ...kept };
