@@ -153,7 +153,8 @@ describe.skipIf(!posix)("stop, with the broker's event loop held (PA-08)", () =>
       process.kill(broker.pid, "SIGCONT");
       expect((await queued).error?.code).toBe("ACCESS_STOPPED");
       expect((await openTerminal(address)).error?.code).toBe("ACCESS_STOPPED");
-      await seen("Stopped every agent", from);
+      // The watch says the stop in its own sentence (W5-83, W5-220): who stopped every agent, and where.
+      await seen("You stopped every agent in yam access watch.", from);
 
       // The person resumes from their view.
       const resumedFrom = output.length;
