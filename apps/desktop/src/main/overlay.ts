@@ -179,12 +179,15 @@ export function markDisplayFor(point: { readonly x: number; readonly y: number }
 }
 
 /**
- * The stop chord as the mark says it (W4-108): the last key in a word. At the
- * mark's 14 px, ⎋ read as a circular arrow in the macOS guest's VNC frame;
- * the modifiers' glyphs are the ones macOS's menus draw, and read at that size.
+ * The stop chord as the mark says it: in the words the app's Access, the
+ * cockpit and the watch say it, screens' stopKeysShown (W5-272). At the mark's
+ * 14 px, ⎋ read as a circular arrow (W4-108), and the modifiers' glyphs as
+ * "^⌥⇧⊘" (W5-152). Written here rather than imported: the main process does
+ * not bundle screens, and importing it for one string drew in all of it
+ * (600 KB); overlay.test.ts holds the two the same.
  */
 export function markChord(platform: NodeJS.Platform): string {
-  return platform === "darwin" ? "⌃⌥⇧ Esc" : "Ctrl+Alt+Shift+Esc";
+  return platform === "darwin" ? "Control-Option-Shift-Escape" : "Ctrl+Alt+Shift+Esc";
 }
 
 /** What the mark says. */

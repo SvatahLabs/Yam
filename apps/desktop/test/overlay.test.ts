@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { wordsFindings } from "@svatah/yam-screens";
+import { stopKeysShown, wordsFindings } from "@svatah/yam-screens";
 import { CLICK_THROUGH_AGAIN_MS, compositorRuns, keepClickThrough, markBounds, markChord, markDisplayFor, markShower, monitorInDips, OVERLAY_TITLE, overlayAgent, overlayHow, overlayMonitor, overlayMonitors, overlayPage, overlayPoint, overlayWords, type CompositorAsk, type MarkWindow, type MarkWindowEvents } from "../src/main/overlay.js";
 
 const main = readFileSync(join(import.meta.dirname, "..", "src", "main", "index.ts"), "utf8");
@@ -507,10 +507,26 @@ describe("the mark names a program Yam cannot attribute, and the chord, in words
     for (const platform of ["darwin", "linux", "win32"] as const) {
       const chord = markChord(platform);
       expect(chord, platform).not.toContain("⎋");
-      expect(chord, platform).toMatch(/Esc$/);
+      expect(chord, platform).toMatch(/Esc(ape)?$/);
     }
-    expect(markChord("darwin")).toBe("⌃⌥⇧ Esc");
     expect(markChord("linux")).toBe("Ctrl+Alt+Shift+Esc");
     expect(overlayWords("Claude")).toContain(`${markChord(process.platform)} stops it.`);
+  });
+});
+
+/*
+ * The mark said the chord in the menus' glyphs, "⌃⌥⇧ Esc", while the app's
+ * Access, the cockpit and the watch say "Control-Option-Shift-Escape" (W5-152:
+ * at a small size the glyphs read "^⌥⇧⊘"). One chord, one way of saying it,
+ * wherever a person reads it (W5-272).
+ */
+describe("the mark says the stop chord in the words Access says it (W5-272)", () => {
+  it("draws stopKeysShown's words on every platform, with no modifier glyphs", () => {
+    for (const platform of ["darwin", "linux", "win32"] as const) {
+      expect(markChord(platform), platform).toBe(stopKeysShown(platform));
+      expect(markChord(platform), platform).not.toMatch(/[⌃⌥⇧⌘]/);
+    }
+    expect(markChord("darwin")).toBe("Control-Option-Shift-Escape");
+    expect(overlayWords("Claude")).toBe(`Claude is using this screen. ${stopKeysShown(process.platform)} stops it.`);
   });
 });

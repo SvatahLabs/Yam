@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The mark on the screen says the stop keys in the words Access says
+  them (W5-272).** On a Mac the mark said "⌃⌥⇧ Esc stops it.", in the
+  menus' glyphs, which read as "^⌥⇧⊘" at its size (W5-152), while the app's
+  Access, the cockpit and `yam access watch` say
+  "Control-Option-Shift-Escape". The mark now says "Claude is using this
+  screen. Control-Option-Shift-Escape stops it."; elsewhere it still says
+  "Ctrl+Alt+Shift+Esc", as Access does.
+
 - **`yam access watch` says how many times an agent tried the window where
   you answer Yam, once the stretch is over (W5-271).** The watch said a
   stretch of refused tries once, by its first try, and never how many there
