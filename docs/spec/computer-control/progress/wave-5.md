@@ -582,6 +582,29 @@ Each layout was run with no window manager and under openbox. Every step's VM lo
 - **UX:** Session's default choice says "A page — not here" and gives no reason (run2-yamtest-basic-20s.png). Yet `yam surface doctor --adapter playwright` there says reachable 1.62.1. This is p3's to read. W3B-44 (⌘K on Linux) is still open.
 - **Not run here:** DESKTOP's cases (p3's), CA-V04 (it needs yam-w5l-portal), and Windows (g2 and p4).
 
+**g1b, 2026-11-02 20:56 to 21:05, under Lume 0.6.1, WT at `b441597c`.** g1b built the owner's keyring answer of 2026-11-02 ("Empty keyring in the VM (Recommended)") into a new base, `yam-w5l-ready2`. The Mac's load was 4 to 27, the 27 from another session's work; the guest's was 0.1 to 2. g1b holds no slot now. The record is R/g1b/RECORD.md.
+- **The keyring.**
+  - In a copy of yam-w5l-ready, a script wrote `~/.local/share/keyrings/Default_keyring.keyring` with an empty password. That is gnome-keyring's plain "textual" format, which it writes itself for an empty password. Beside it, `default` names that keyring.
+  - Nothing asked gnome-keyring for anything, so nothing could prompt.
+  - gnome-keyring 46.1 read both at the next start. The `default` alias is `/org/freedesktop/secrets/collection/Default_5fkeyring`, with no item.
+- **Yam at the head.**
+  - Yam was built in the same copy at `b441597c`: install, browsers, build and package:test all exit 0.
+  - The test build is `out-test/yam-test-linux-arm64/yam-test` (W5-51). Its chrome-sandbox is root:root 4755, and so is that of the copy `~/yam-test`.
+  - g1's build-yam.sh and yam-test-smoke.sh now name the new path.
+- **The proof, in a fresh clone of that copy, after the autologin.**
+  - Yam Test was started as a user unit of the session, with the default password store (g1's smoke). The unit is active, with 7 processes.
+  - The VNC frames at 20 s and 60 s show Session loaded and no keyring dialog (R/g1b/shots/proof1-20s.png, proof1-60s.png).
+  - The keyring opened with no prompt and now holds "Yam Test Safe Storage".
+  - Started straight from out-test, Yam Test loads too (proof1-outtest-22s.png).
+- **Bases.**
+  - yam-w5l-ready2 is the proven copy, stopped, and never used to start Yam Test. p3 and every later Linux run clone it.
+  - yam-w5l-ready (Yam at `feca2569`, no keyring) and yam-w5l-installed are kept. The run copies are deleted.
+- **W5-53 (new, open):** on Ubuntu's GNOME the tray icon is a black dot on the black top bar (below).
+- **UX, seen in proof1-20s.png:**
+  - Yam Test shows in the dock as a generic gear, and its title bar says "Yam";
+  - Session's default choice, "A page", says "not here" with no reason;
+  - "⌘K" shows on Linux (W3B-44, still open).
+
 ## Findings
 
 | Id | Sev | Where | Finding | Found by | State |
@@ -646,6 +669,7 @@ Each layout was run with no window manager and under openbox. Every step's VM lo
 | W5-50 | low | the local prompt's THE LINUX GUEST against this wave's plan | The local prompt names the base after the owner's sitting yam-w5l-ready. This wave's plan names it yam-w5l-portal, and has yam-w5l-ready before the sitting. A CA-V04 run following the prompt would raise the portal's dialog again | g1 | answered by the coordinator: the plan stands. p3 clones yam-w5l-ready, CA-V04 clones yam-w5l-portal |
 | W5-51 | low | the packaged Linux test build (forge.config out-test), Ubuntu 24.04 | `kernel.apparmor_restrict_unprivileged_userns=1` makes Electron use chrome-sandbox. From out-test, Yam Test aborts: the helper is not root:root 4755. With the bits set, it still fails ("failed to execvp: …/out-test/Yam"), because Chromium splits the helper's path at the space in "Yam Test-linux-arm64" | g1 (R/g1/run1/smoke-1-default.txt, smoke-2-setuid.txt, smoke-3-nospace.txt) | fixed a09cfadb: on Linux the test build is packaged as `yam-test` (packagerConfig `name` and `executableName`, and MakerDeb `bin`): `out-test/yam-test-linux-<arch>/yam-test`. productName stays "Yam Test". The person's build ("Yam", no space) and the macOS and Windows test builds are unchanged. The sandbox bits are still needed (docs/ci.md). The live half → p3 (c18/live-cases.md L18-1) |
 | W5-52 | low | W4-133 (say why the window waits), long-wait.ts | With autologin no login keyring exists. The first start therefore raises GNOME's "Choose password for new keyring" (Cancel / Continue), while the window said only "If a window asks for your password to unlock it" | g1 (R/g1/run1/run1-yamtest-nospace-20s.png) | fixed `feca2569`; shown live in R/g1/run2/run2-yamtest-default-20s.png |
+| W5-53 | low | design §16.2 (the tray where the desktop has one), CA-U04; residency.ts `hasTray`, main/index.ts `TRAY_ICON` | On Ubuntu's GNOME (`ubuntu:GNOME`, so `hasTray` is true) the tray icon is the macOS template image drawn as it is. That is a black 16 px dot on the top bar: pixels (0,0,0) on (19,19,19), about 1.1:1, where WCAG 1.4.11 asks 3:1. The tray's menu holds "Stop every agent" and "Open Access", and a person cannot see where to click | g1b (R/g1b/shots/proof1-60s-topbar-crop.png, against g1b-desktop-topbar-crop-no-yam.png before Yam started) | open, for a c-part: off macOS, draw the icon so it reads on dark and light panels (a light dot with a dark rim, or the reverse), with a test that checks its contrast against both; p3 then looks again in a clone of yam-w5l-ready2 |
 
 ## NOT RUN
 
