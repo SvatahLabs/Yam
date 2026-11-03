@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record says what it does once (W5-523).** "Yam writes down what you do, as
+  steps you can run again." was in Record's mode row and again on the status
+  line. The status line now says where the recording is: "Not recording.",
+  "Recording. No step written down yet." or "Recording. 3 steps written
+  down.", in the app and the cockpit.
+
 - **The app's palette leads with the screen's own actions, in words, and says
   which run "Go to Run" opens (W5-404).** On Access, ⌘K led with Session's
   surface rows and their commands ("yam surface connect [--url <url> | --app

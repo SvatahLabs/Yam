@@ -277,9 +277,21 @@ function statusFor(mode: SessionMode, surface: SurfaceView, record: RecordView, 
   if (!record.projectOpen && !record.capturing) return NEEDS_PROJECT[mode];
   const recording = mode === "record" && record.sessionId !== undefined;
   if (binding(mode, record)) return BIND_SENTENCE;
-  return surface.session === undefined && surface.sessions.length === 0 && !recording
-    ? "Nothing is connected yet. Choose what to connect, in Do."
-    : SESSION_MODE_WORDS[mode].explain;
+  if (surface.session === undefined && surface.sessions.length === 0 && !recording) return "Nothing is connected yet. Choose what to connect, in Do.";
+  /*
+   * Record's sentence is the mode row's (W5-523): the status said it again,
+   * "Yam writes down what you do, as steps you can run again." twice on one
+   * screen. The status says where the recording is instead.
+   */
+  if (mode === "record") return recordingStatus(record);
+  return SESSION_MODE_WORDS[mode].explain;
+}
+
+/** Where a recording is, for the status line (W5-523): recording or not, and how many steps it has written down. */
+function recordingStatus(record: RecordView): string {
+  if (!record.capturing) return "Not recording.";
+  const count = record.sentences.length;
+  return count === 0 ? "Recording. No step written down yet." : `Recording. ${count === 1 ? "1 step" : `${String(count)} steps`} written down.`;
 }
 
 /**

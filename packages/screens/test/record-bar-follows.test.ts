@@ -37,7 +37,8 @@ describe("Record's bar follows a capture begun at a terminal (W5-331)", () => {
     expect(started.subtitle).not.toContain("cap-1");
     const stepped = applySessionEvent(started, { kind: "capture.step", sessionId: "cap-1", sentence: "Click the Search box" });
     expect(stepped.subtitle).toBe("Recording what you do");
-    expect(stepped.status).toBe("Yam writes down what you do, as steps you can run again.");
+    // The mode row says what Record does; the status, once, where it is (W5-523).
+    expect(stepped.status).toBe("Recording. 1 step written down.");
   });
 
   it("says the flow is written once it stops, and never what Bind targets does", async () => {
@@ -110,7 +111,7 @@ describe("Record follows a terminal capture after Bind targets has ended (W5-336
     expect(started.record.capturing).toBe(true);
     expect(started.record.ended).toBe(false);
     expect(started.subtitle).toBe("Recording what you do");
-    expect(started.status).toBe("Yam writes down what you do, as steps you can run again.");
+    expect(started.status).toBe("Recording. No step written down yet.");
     // Bind targets' steps were rec-1's, not this capture's.
     expect(started.record.steps).toEqual([]);
     const stepped = applySessionEvent(started, { kind: "capture.step", sessionId: "cap-1", sentence: "Click the Search box" });
