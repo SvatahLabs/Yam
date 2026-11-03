@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access watch` says a pause once, however many screen sessions it
+  pauses (W5-483).** The broker says a pause for each screen session, so a
+  person typing with two sessions open read "Paused: someone is using this
+  computer." twice, and "Agents may use the screen again" twice, the first
+  while the other session still waited. The watch now says the pause as the
+  first session pauses, and the resume as the last one resumes.
+
 - **Access, the cockpit and the watch say an act you allowed waits for your
   hands (W5-520).** Since W5-419 an act a person allows with a key or a
   click waits until their hands have been off the keyboard and mouse for 3

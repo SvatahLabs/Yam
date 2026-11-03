@@ -167,3 +167,33 @@ describe("yam access watch says an act the person allowed waits for their hands 
     }
   }, 120_000);
 });
+
+/*
+ * W5-483 (c46): the broker sends one `display.person` for each screen
+ * session, so a person typing with two sessions open was "Paused: …" twice,
+ * and "Agents may use the screen again" twice. The pause is said as the
+ * first session pauses, and the resume as the last one resumes.
+ */
+describe("yam access watch says a pause once however many sessions it pauses (W5-483)", () => {
+  it.runIf(process.platform !== "win32")("says paused on the first session's pause, and agents may go on only after the last one's end", async () => {
+    const now = Date.now();
+    const at = (session: string, paused: boolean) => ({ kind: "display.person", session, detectable: true, lastAt: new Date(now).toISOString(), ...(paused ? { pausedUntil: new Date(now + 600_000).toISOString() } : {}) });
+    const copy = await copyWithPerson([at("s_1", true), at("s_2", true), at("s_1", true), at("s_1", false), at("s_2", false)]);
+    const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-copy-sessions", stateDir: join(root, "copy-sessions"), startedAt: new Date().toISOString() }, registry);
+    try {
+      const view = await watching();
+      const opened = Date.now();
+      await view.seen("Agents may use the screen again");
+      // Said as the last session's pause ends (the fifth event, 5 s in), not the first's (the fourth).
+      expect(Date.now() - opened).toBeGreaterThan(4_500);
+      await new Promise((done) => setTimeout(done, 1_500));
+      const said = view.output();
+      const count = (text: string): number => said.split(text).length - 1;
+      expect(count("Paused: someone is using this computer."), said).toBe(1);
+      expect(count("Agents may use the screen again"), said).toBe(1);
+    } finally {
+      unregister();
+      await copy.close();
+    }
+  }, 120_000);
+});

@@ -1433,8 +1433,19 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
   const silent = new Set<string>();
   /** When each agent last sent input to the screen, by copy and agent: said when it starts, not at every batch (CA-K05). */
   const inputAt = new Map<string, number>();
-  /** The screen sessions a pause for a person was said of, by copy and session: their end is said too (CC-16). */
-  const pausedFor = new Set<string>();
+  /**
+   * The screen sessions paused for a person, by copy and session, with when
+   * each pause was said to end (CC-16). The broker says a pause once for each
+   * session, and a person typing with two open was "Paused: …" twice, and
+   * "Agents may use the screen again" twice (W5-483): the pause is said as the
+   * first pauses, and the resume as the last resumes. A pause a minute past
+   * its end with no end said — its session went away — holds no resume back.
+   */
+  const pausedFor = new Map<string, number>();
+  const stillPaused = (): number => {
+    for (const [key, until] of pausedFor) if (until < Date.now() - 60_000) pausedFor.delete(key);
+    return pausedFor.size;
+  };
   /** The requests whose allowed act was said to wait for the person's hands, by copy and request: once each, however often it waits again (W5-520). */
   const allowedSaid = new Set<string>();
   /** The stretches of an agent's tries at the window where you answer Yam already said, by copy, agent and when they began (W5-203). */
@@ -1585,8 +1596,10 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
           const key = `${broker.url}\u0000${event.session ?? ""}`;
           // During a stop a pause is not said: nothing waits on it, and "Agents may use the screen again" beside the stop said two things (W5-85).
           if (event.pausedUntil !== undefined) {
-            pausedFor.add(key);
-            if (stoppedOn.size === 0) fitted(io.out, event.by === "another-program" ? PROGRAM_PAUSED_SENTENCE : PERSON_PAUSED_SENTENCE);
+            const first = stillPaused() === 0;
+            const until = Date.parse(event.pausedUntil);
+            pausedFor.set(key, Number.isNaN(until) ? Date.now() : until);
+            if (first && stoppedOn.size === 0) fitted(io.out, event.by === "another-program" ? PROGRAM_PAUSED_SENTENCE : PERSON_PAUSED_SENTENCE);
             /*
              * An act the person has just allowed waits out their hand (W5-419; W5-520): the o or t that
              * allowed it is their hand. Said once a request, by the agent, as the app and the cockpit say it.
@@ -1599,7 +1612,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
               if (stoppedOn.size === 0) fitted(io.out, allowedWaitsSentence(label === "" ? undefined : agentName(label).name, event.by === "another-program" ? "another-program" : undefined));
             }
           } else if (pausedFor.delete(key)) {
-            if (stoppedOn.size === 0) fitted(io.out, PERSON_RESUMED);
+            if (stillPaused() === 0 && stoppedOn.size === 0) fitted(io.out, PERSON_RESUMED);
           }
           else if (event.detectable !== true) fitted(io.out, presenceWords(false, event.reason ?? ""));
         }
