@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Heal run is offered only for what healing can repair, and "Healing run …"
+  ends when the healer finishes (W5-407, W5-408's status).** A run whose only
+  failure was a missing input was offered "Heal run <id>", and Heal review
+  then had nothing to propose. Heal run is now greyed on such a run, saying
+  "Healing repairs controls a run could not find. This run failed on something
+  else (data), which healing cannot repair." And the status line kept "Healing
+  run <id>." after the healer had finished; the healer's summary now ends it.
+
 - **Record says what it does once (W5-523).** "Yam writes down what you do, as
   steps you can run again." was in Record's mode row and again on the status
   line. The status line now says where the recording is: "Not recording.",

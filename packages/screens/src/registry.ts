@@ -122,6 +122,20 @@ const runShown = (state: ScreenStateBase): string | undefined =>
   !loaded(state) ? undefined : typeof (state as { runId?: unknown }).runId === "string" ? undefined : NO_RUN;
 
 /**
+ * Why Heal run cannot help the run in view (W5-407): healing repairs the
+ * controls a run could not find (a locator failure). A run whose only
+ * failure was a missing input ("data") was offered Heal run, and Heal
+ * review then had nothing to propose.
+ */
+const HEALS = new Set(["locator"]);
+const nothingToHeal = (state: ScreenStateBase): string | undefined => {
+  if (state.screen !== "run" || !loaded(state)) return undefined;
+  const classes = [...new Set(((state as { steps?: ReadonlyArray<{ failureClass?: { label?: string } }> }).steps ?? []).map((one) => one.failureClass?.label).filter((one): one is string => one !== undefined && one !== ""))];
+  if (classes.length === 0 || classes.some((one) => HEALS.has(one))) return undefined;
+  return `Healing repairs controls a run could not find. This run failed on something else (${classes.join(", ")}), which healing cannot repair.`;
+};
+
+/**
  * Why Data's Save cannot run (W5-194): Data shows data.yaml and edits none of
  * it. The app says it beside the chosen key, and both palettes on its row.
  */
@@ -1287,8 +1301,8 @@ const ACTIONS_ONLY: readonly Action[] = [
     group: "Actions",
     screen: "run",
     cli: "yam heal --run <id>",
-    availableWhen: (state) => loaded(state) && runShown(state) === undefined,
-    unavailable: runShown,
+    availableWhen: (state) => loaded(state) && runShown(state) === undefined && nothingToHeal(state) === undefined,
+    unavailable: (state) => runShown(state) ?? nothingToHeal(state),
     async run(service, args): Promise<ActionOutcome> {
       if (typeof args.runId !== "string") return refused("No run is selected.");
       const value = await service.postHeal({ runId: args.runId });

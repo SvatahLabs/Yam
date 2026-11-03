@@ -31,8 +31,18 @@ const OWN: Readonly<Record<string, readonly string[]>> = {
   "access.resumed": ["access.resume"],
 };
 
+/**
+ * The events that say an action's work is over (W5-408): "Healing run <id>."
+ * stood on the status line after the healer had finished.
+ */
+const FINISHES: Readonly<Record<string, readonly string[]>> = {
+  "heal.summary": ["heal.run"],
+  "heal.finished": ["heal.run"],
+};
+
 /** Whether `event`, which folded the screen in view from `before` to `after`, ends `answer`. */
 export function endsAnswer(answer: Answer, event: { readonly kind: string }, before?: ScreenStateBase, after?: ScreenStateBase): boolean {
+  if (answer.from !== undefined && FINISHES[event.kind]?.includes(answer.from) === true) return true;
   const own = OWN[event.kind];
   if (own !== undefined) return !(answer.ok && answer.from !== undefined && own.includes(answer.from));
   return before !== undefined && after !== undefined && before.screen !== "access" && after.status !== before.status;
