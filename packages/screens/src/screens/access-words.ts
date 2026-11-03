@@ -334,7 +334,7 @@ export const STOPPED_BY = {
   app: "You (Yam)",
   cockpit: "You (the cockpit)",
   watch: "You (yam access watch)",
-  terminal: "You (terminal)",
+  personTerminal: "You (terminal)",
   command: "yam stop",
   service: "the service",
 } as const;
@@ -367,11 +367,11 @@ function placeOf(by: string, platform: string | undefined): string | undefined {
       return "in the cockpit";
     case STOPPED_BY.watch:
       return "in yam access watch";
-    case STOPPED_BY.terminal:
+    case STOPPED_BY.personTerminal:
       return "from a terminal";
   }
-  const yours = /^You \((.+)\)$/.exec(by);
-  return yours === null ? undefined : `in ${yours[1]!}`;
+  const place = by.startsWith("You (") && by.endsWith(")") ? by.slice("You (".length, -1) : "";
+  return place === "" ? undefined : `in ${place}`;
 }
 
 /**
