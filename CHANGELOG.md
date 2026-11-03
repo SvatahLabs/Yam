@@ -670,6 +670,32 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   the events heard since a load set out and folds them into its answer before
   it draws it, on every screen that follows events.
 
+- **On macOS a click into a screenshot is no longer refused as stale
+  (W5-570).** Since W5-492 a batch's first point into a screenshot was
+  checked against the window list, and macOS lists the Dock's window over
+  the whole display, above every application, with no shape (a capture
+  reads where it paints). The Dock was the window at every point, so every
+  click into a screenshot was refused STALE_REFERENCE, "Something else is at
+  that point than in the screenshot", and a new screenshot did not help.
+  The check now reads the list as the screenshot does: a window keeps the
+  shape the screenshot read while its box is the same, and a window over a
+  quarter of a display or more above the applications whose shape no
+  screenshot read (Notification Center's, while a banner shows) does not
+  count as what is at a point. Where the click is sent, the hit test still
+  decides, so a click under a banner is never sent into it.
+
+- **A request about a macOS notification says "a notification" (W5-565).**
+  A banner is a window of Notification Center's process, drawn over whatever
+  application is under it, so an agent's moves across an application under
+  one were asked about as "move the pointer over NotificationCenter", and the
+  person was asked to let it "move and click your pointer in
+  NotificationCenter". The request's lines, each ask's `said` and a refusal
+  now say "a notification", for the system's own Notification Center (by its
+  executable's path, never by a name). Words only: the scope stays
+  `NotificationCenter`, as it is granted, and nothing else changes in what
+  is asked or allowed. Who posted a notification is not said: it is in what
+  the notification shows, which Yam masks.
+
 - **The views are told when an act you allowed did not run (W5-524, the
   broker's half).** An allowed act that waited for the person's hands past
   its call's time was refused to the agent alone (CONTROL_BUSY, with the

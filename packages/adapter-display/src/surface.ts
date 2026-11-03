@@ -61,7 +61,7 @@ import { MacDriver, holderOf } from "./drivers/macos.js";
 import { X11Driver } from "./drivers/x11.js";
 import { WindowsDriver } from "./drivers/windows.js";
 import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, monitorCalled, toDisplay, toFrame, windowAt, windowMeant, type FrameRecord } from "./frames.js";
-import { EventRate, lookThrough, movedWhileHeld, placePoint, planBatch, runInput } from "./resolve.js";
+import { EventRate, asFramed, lookThrough, movedWhileHeld, placePoint, planBatch, runInput } from "./resolve.js";
 import { NOTHING, covers, revealable, type Refusal } from "./scope.js";
 import { stopRegistryDir } from "./stop-registry.js";
 import type { Box, DisplayPoint, Monitor, ProcessIdentity, WindowInfo } from "./types.js";
@@ -559,8 +559,11 @@ export class DisplaySurface implements AgentSurface {
       )),
       under: async (point) => (await driver.hitTest(point).catch(() => ({ window: undefined as WindowInfo | undefined }))).window,
       pointer: async () => await driver.pointer(),
-      // The window table now: a first point into an old frame is refused as stale before anything is asked (W5-492).
-      table: async () => await driver.windows(),
+      // The window table now: a first point into an old frame is refused as stale before anything is asked (W5-492), read as the frame reads it (W5-570).
+      table: async () => {
+        const now = await driver.windows();
+        return driver.shapesFromCapture === true && frame.record !== undefined ? asFramed(now, frame.record.windows, monitors) : now;
+      },
       // A button held from the last call: a release over another window than where it went down drops there (W5-10), and over the same one once the pointer moved (W5-111).
       ...(driver.held() === undefined ? {} : { pressedAt: driver.held()!.origin, ...(this.heldMoved ? { pressedMoved: true } : {}) }),
     });
