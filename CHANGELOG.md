@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Every "Let agents act again" names the stop it shows (W5-450).** The top
+  bar's chip, pressed over another screen, sent no stop, so the service named
+  the one on disk as the resume reached it, which could be a stop made after
+  the press; and Access's own button sent none after one agent was resumed
+  while others stayed stopped. The palette, over any screen but Access,
+  greyed the action as "Nothing is stopped." under "Agents stopped". Now an
+  Access action pressed anywhere is judged and sent by what Access holds, and
+  Access keeps the time of the stop that remains after one agent is resumed,
+  in the app and in `yam ui`.
 - **Record's sentences read as a list of sentences (W5-471).** The sentences
   a capture writes were drawn one word to a line, in the log's monospace face,
   and cut off by Decisions below them ("Click / the / Search / box…"). Each

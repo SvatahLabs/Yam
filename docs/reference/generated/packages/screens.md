@@ -48,7 +48,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `applyHealEvent` | function | `export function applyHealEvent(state: HealState, event: ServiceEventLike): HealState` | Fold one event into the Heal screen's state (LLD §13.5's stream). |
 | `applyRecordEvent` | function | `export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceEventLike): T` | Fold one event into the Record screen's state (LLD §13.5's stream). |
 | `applySessionEvent` | function | `export function applySessionEvent(state: SessionState, event: ServiceEventLike): SessionState` | An event on Session, folded (W5-331): the record half by `applyRecordEvent`, and the bar's subtitle and status said again from it, so the bar says what the mode row does. |
-| `argsFor` | function | `export function argsFor(action: Action, state: ScreenStateBase, given: ActionArgs): ActionArgs` | What an action is run with: what it is given, and over it what its screen shows (`Action.shown`, W5-374). |
+| `argsFor` | function | `export function argsFor(action: Action, state: ScreenStateBase, given: ActionArgs, own?: ScreenStateBase): ActionArgs` | What an action is run with: what it is given, and over it what its screen shows (`Action.shown`, W5-374). |
 | `AuditResponse` | interface | `export interface AuditResponse` | One `audit.jsonl` line (LLD §3.4, REQ-AUTO-6). |
 | `AuditRow` | interface | `export interface AuditRow` |  |
 | `AUTHORING_SCREENS` | variable | `AUTHORING_SCREENS = [` |  |
@@ -212,6 +212,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `SHOWN_SESSION_MODES` | variable | `SHOWN_SESSION_MODES: readonly SessionMode[] = ["do"]` |  |
 | `Sources` | class | `export class Sources` | Collects the endpoints a load touched and the first thing that went wrong. |
 | `stamp` | function | `export function stamp(at: string \| undefined, startedAt: string \| undefined): string` | `2026-09-05T09:13:42.896Z` and the run's start → `08.451`, the mockup's stamp. |
+| `stateFor` | function | `export function stateFor(action: Action, state: ScreenStateBase, own?: ScreenStateBase): ScreenStateBase` | The state an action is judged and run over (W5-450): the screen's, or — pressed over another screen — its own screen's, where the view holds it. |
 | `StatusTone` | typealias | `export type StatusTone = "pass" \| "fail" \| "skip" \| "healed" \| "abort" \| "info" \| "neutral";` | A status word with the colour token beside it (LLD §13.7: never colour alone). |
 | `StepInspector` | interface | `export interface StepInspector` | What the inspector shows about the selected step. |
 | `StepResultResponse` | interface | `export interface StepResultResponse` |  |

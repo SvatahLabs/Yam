@@ -1634,7 +1634,20 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
       if (fromAnotherCopy(event)) return state;
       const stop = (event["stop"] ?? {}) as Raw;
       const stillStopped = strings(stop["agents"]);
-      const now: AccessState["stop"] = { ...(state.stop.chord === undefined ? {} : { chord: state.stop.chord }), global: stop["global"] === true, agents: stillStopped };
+      /*
+       * And who made the stop that remains, and when (W5-450): one agent
+       * resumed while others stay stopped leaves the stop the broker keeps,
+       * which its event says with both. Dropped, Access's next "Let agents act
+       * again" named no stop, and the service named the disk's as the resume
+       * reached it — which could be one made after the person pressed (W5-430).
+       */
+      const now: AccessState["stop"] = {
+        ...(state.stop.chord === undefined ? {} : { chord: state.stop.chord }),
+        global: stop["global"] === true,
+        agents: stillStopped,
+        ...(typeof stop["by"] === "string" ? { by: stop["by"] } : {}),
+        ...(typeof stop["at"] === "string" ? { at: stop["at"] } : {}),
+      };
       return {
         ...state,
         stop: now,

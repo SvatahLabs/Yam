@@ -58,6 +58,7 @@ import {
   applyHealEvent,
   applySessionEvent,
   argsFor,
+  stateFor,
   SCREEN_IDS,
   type AccessState,
   type AgentsState,
@@ -561,7 +562,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
           ? (state as { runId?: unknown }).runId
           : undefined;
       // And what the screen shows, over its parameters (W5-374): Record's Stop recording stops the capture an event showed.
-      const given: Record<string, unknown> = argsFor(action, state, { ...(params as Record<string, unknown>), ...(typeof shown === "string" ? { runId: shown } : {}), ...extra });
+      // An Access action pressed elsewhere — the chip, the palette — reads what Access holds: the stop it shows (W5-450).
+      const given: Record<string, unknown> = argsFor(action, state, { ...(params as Record<string, unknown>), ...(typeof shown === "string" ? { runId: shown } : {}), ...extra }, access);
       const has = (name: string): boolean =>
         given[name] !== undefined && String(given[name]).trim() !== "";
       const missing = (action.needs ?? []).find(
@@ -797,7 +799,9 @@ export function Shell(props: ShellProps): React.JSX.Element {
   const paletteRows = useMemo<PaletteRow[]>(
     () =>
       ACTIONS.map((action: Action) => {
-        const available = state === undefined ? action.group === "Go to" : action.availableWhen(state);
+        // An Access action over another screen is judged by what Access holds (W5-450): "Nothing is stopped." greyed the resume under "Agents stopped".
+        const over = state === undefined ? undefined : stateFor(action, state, access);
+        const available = over === undefined ? action.group === "Go to" : action.availableWhen(over);
         return {
           id: action.id,
           label: action.label,
@@ -814,7 +818,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
            * Session's own actions on Session. The rows were greyed and said
            * nothing.
            */
-          ...(available ? {} : { detail: (state === undefined ? undefined : action.unavailable?.(state)) ?? "Not available now." }),
+          ...(available ? {} : { detail: (over === undefined ? undefined : action.unavailable?.(over)) ?? "Not available now." }),
         };
       }),
     [state],

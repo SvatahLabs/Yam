@@ -28,7 +28,7 @@ export type {
 
 export type { ScreenService, ServiceEventLike, ServiceConnectionInfo, StreamCallbacks } from "./service.js";
 
-export { ACTIONS, actionById, actionsForScreen, argsFor } from "./registry.js";
+export { ACTIONS, actionById, actionsForScreen, argsFor, stateFor } from "./registry.js";
 
 export { flowsScreen } from "./screens/flows.js";
 export type { FlowsState, FlowRow, FlowLine, StepInspector } from "./screens/flows.js";

@@ -27,6 +27,7 @@ import {
   accessLoaded,
   actionById,
   argsFor,
+  stateFor,
   chipOf,
   everythingSentence,
   failureLine,
@@ -128,8 +129,8 @@ const refusalLine = (outcome: { readonly message: string; readonly code?: string
   failureLine({ message: outcome.message, source, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
 
 /** The palette's rows: the registry, scored and ordered for what was typed. */
-const paletteRows = (ui: UiState): PaletteRow[] =>
-  rowsFor(ACTIONS, { query: ui.paletteQuery, state: ui.state, recents: ui.recents });
+const paletteRows = (ui: UiState, access?: AccessState): PaletteRow[] =>
+  rowsFor(ACTIONS, { query: ui.paletteQuery, state: ui.state, recents: ui.recents, ...(access === undefined ? {} : { access }) });
 
 /** One row of the request overlay, and which of the request's asks it draws part of. */
 interface OverlayRow {
@@ -773,12 +774,18 @@ export function App(props: AppProps): React.JSX.Element {
        */
       const shown = actionId === "heal.run" && base["runId"] === undefined ? (ui.state as { runId?: unknown }).runId : undefined;
       // And what the screen shows, over its parameters (W5-374): `s` in Record stops the capture an event showed.
-      const given: Record<string, unknown> = argsFor(action, ui.state, {
-        ...base,
-        ...(typeof shown === "string" ? { runId: shown } : {}),
-        ...(typeof marked === "string" && marked !== "" ? { selected: marked } : {}),
-        ...answers,
-      });
+      // An Access action pressed elsewhere — the palette — reads what Access holds: the stop it shows (W5-450).
+      const given: Record<string, unknown> = argsFor(
+        action,
+        ui.state,
+        {
+          ...base,
+          ...(typeof shown === "string" ? { runId: shown } : {}),
+          ...(typeof marked === "string" && marked !== "" ? { selected: marked } : {}),
+          ...answers,
+        },
+        access,
+      );
       /*
        * What a person allows is what they read (design §7.1; W2U-47), on every
        * path that allows. W2-42 held the `a` key alone, and only under 120
@@ -814,7 +821,9 @@ export function App(props: AppProps): React.JSX.Element {
        * (W3A-87): with nothing waiting, `a` asked how long to allow it, and
        * only the answer was told nothing was waiting.
        */
-      if (!action.availableWhen(ui.state)) {
+      // An Access action over another screen, by what Access holds (W5-450), as the palette offered it.
+      const judged = stateFor(action, ui.state, access);
+      if (!action.availableWhen(judged)) {
         setUi((before) =>
           before === undefined
             ? before
@@ -822,7 +831,7 @@ export function App(props: AppProps): React.JSX.Element {
                 ...before,
                 paletteOpen: false,
                 // Why, where the action says (W2U-74): `r` on what a configuration allows says where it is changed, as the app's row does.
-                message: action.unavailable?.(ui.state) ?? `${action.label} is not available here.`,
+                message: action.unavailable?.(judged) ?? `${action.label} is not available here.`,
                 messageTone: "skip" as StatusTone,
               },
         );
@@ -1056,15 +1065,15 @@ export function App(props: AppProps): React.JSX.Element {
       }
       /* The selection moves (TV-08): `Enter` used to run the first row, always. */
       if (key.downArrow || (key.ctrl && input === "n")) {
-        setUi({ ...ui, paletteAt: moveSelection(ui.paletteAt, 1, paletteRows(ui).length) });
+        setUi({ ...ui, paletteAt: moveSelection(ui.paletteAt, 1, paletteRows(ui, access).length) });
         return;
       }
       if (key.upArrow || (key.ctrl && input === "p")) {
-        setUi({ ...ui, paletteAt: moveSelection(ui.paletteAt, -1, paletteRows(ui).length) });
+        setUi({ ...ui, paletteAt: moveSelection(ui.paletteAt, -1, paletteRows(ui, access).length) });
         return;
       }
       if (key.return) {
-        const chosen = paletteRows(ui)[ui.paletteAt];
+        const chosen = paletteRows(ui, access)[ui.paletteAt];
         if (chosen !== undefined) void run(chosen.id);
         return;
       }
@@ -1700,7 +1709,7 @@ export function App(props: AppProps): React.JSX.Element {
             <Text {...ink(CHROME.accent)}>›</Text> {ui.paletteQuery}
             <Text inverse> </Text>
           </Text>
-          {paletteRows(ui)
+          {paletteRows(ui, access)
             .slice(Math.max(0, ui.paletteAt - 6), Math.max(0, ui.paletteAt - 6) + 8)
             .map((row, at) => {
               const chosen = Math.max(0, ui.paletteAt - 6) + at === ui.paletteAt;
