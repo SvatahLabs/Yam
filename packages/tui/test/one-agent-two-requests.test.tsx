@@ -67,6 +67,25 @@ class FakeStdin extends EventEmitter {
 }
 
 const settle = (ms = 60): Promise<void> => new Promise((done) => setTimeout(done, ms));
+/**
+ * Until a check holds, up to a deadline (W5-604). Each case waited a fixed
+ * while (150 ms for the screen, 60 ms a key, 200 ms or 900 ms an event) and
+ * then looked: on a loaded machine the cockpit had not drawn yet, and the case
+ * failed 2 or 3 times in 8 while passing 8 of 8 alone (c52). Now each waits
+ * for what it checks, and fails with the check's own words at the deadline.
+ */
+async function until(check: () => void, deadline = 15_000): Promise<void> {
+  const end = Date.now() + deadline;
+  for (;;) {
+    try {
+      check();
+      return;
+    } catch (cause) {
+      if (Date.now() > end) throw cause;
+    }
+    await settle(20);
+  }
+}
 let mounted: Array<() => void> = [];
 afterEach(() => {
   for (const one of mounted) one();
@@ -117,7 +136,12 @@ async function access(size: { columns: number; rows: number }, waiting: unknown[
     patchConsole: false,
   });
   mounted.push(instance.unmount);
-  await settle(150);
+  // Loaded and drawn: the screen's state given, and its Waiting for you pane on the terminal.
+  await until(() => {
+    expect(seen?.state.screen).toBe("access");
+    expect(plain(stdout.frames[stdout.frames.length - 1] ?? "")).toContain("Waiting for you");
+    if (waiting.length > 0) expect(chosenRequest(seen!.state as AccessState, seen!.params)?.id).toBeDefined();
+  });
   return {
     service,
     now,
@@ -143,9 +167,10 @@ for (const size of [
       expect(chosen(one.ui())).toBe("ar_paste");
       one.now.requests = [FIRST, SECOND];
       one.service.emit({ kind: "access.requested", request: SECOND });
-      await settle(200);
-      expect(overlayOf(one.frame())).toContain("type into xterm");
-      expect(chosen(one.ui()), "the inspector and the chosen row stayed on the first request under the second's answer box").toBe("ar_type");
+      await until(() => {
+        expect(overlayOf(one.frame())).toContain("type into xterm");
+        expect(chosen(one.ui()), "the inspector and the chosen row stayed on the first request under the second's answer box").toBe("ar_type");
+      });
     });
 
     it("^o on Access opens the request chosen there, not the first that waits", async () => {
@@ -156,13 +181,12 @@ for (const size of [
       for (let step = 0; step < 6 && chosen(one.ui()) !== "ar_type"; step += 1) {
         await one.press("j");
         await one.press("\r");
-        await settle(100);
+        await until(() => expect(chosen(one.ui())).toBe("ar_type"), 2_000).catch(() => undefined);
       }
       expect(chosen(one.ui())).toBe("ar_type");
       await one.press("\u000f");
-      await settle(100);
+      await until(() => expect(overlayOf(one.frame()), "^o opened the first request over the second, chosen").toContain("type into xterm"));
       const box = overlayOf(one.frame());
-      expect(box, "^o opened the first request over the second, chosen").toContain("type into xterm");
       expect(box).not.toContain("paste what you last copied");
       expect(chosen(one.ui())).toBe("ar_type");
     });
@@ -171,12 +195,17 @@ for (const size of [
       const one = await access(size, [FIRST]);
       one.now.requests = [FIRST, SECOND];
       one.service.emit({ kind: "access.requested", request: SECOND });
-      await settle(900);
+      // The box open on the second, chosen, before `n` is pressed in it.
+      await until(() => {
+        expect(overlayOf(one.frame())).toContain("type into xterm");
+        expect(chosen(one.ui())).toBe("ar_type");
+      });
+      // Past the box's guard, from when it was drawn: a key within 750 ms of a request arriving is no answer to it (app.tsx).
+      await settle(800);
       await one.press("n");
-      await settle(150);
-      const denied = one.service.calls.filter((call) => /^postAccessRequests/.test(call.method)).map((call) => JSON.stringify(call.args));
-      expect(denied.join("\n")).toContain("ar_type");
-      expect(denied.join("\n")).not.toContain("ar_paste");
+      const denied = (): string[] => one.service.calls.filter((call) => /^postAccessRequests/.test(call.method)).map((call) => JSON.stringify(call.args));
+      await until(() => expect(denied().join("\n")).toContain("ar_type"));
+      expect(denied().join("\n")).not.toContain("ar_paste");
     });
   });
 }
