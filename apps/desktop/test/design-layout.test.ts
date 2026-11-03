@@ -490,3 +490,46 @@ describe("Data's inspector breaks a value only where it must (W5-257)", () => {
     expect(faults).toEqual([]);
   });
 });
+
+describe("a ghost button in a column of text puts its words on the column's line (W5-282)", () => {
+  /*
+   * A ghost button is drawn as its words: its box and border are transparent.
+   * Set where its box starts, the words stood 9 or 13 px in from the text
+   * above them — "Details" under "No picture…", "Copy id" under "this
+   * request's id" — or, in Runs' inspector, 20 px out of the card it explains.
+   */
+  const cases = [
+    { state: "access-one-request", button: "#inspector-request-copy-id", text: "#inspector-request-copy-id-value" },
+    { state: "session-one", button: "#inspector-session-copy-id", text: "#inspector-session-copy-id-value" },
+    { state: "session-one", button: "#surfaces-preview-details", text: "#surfaces-preview-unavailable" },
+    { state: "session-do-no-project", button: "#inspector-promote-open-project", text: "#inspector-promote-needs-project" },
+    { state: "runs", button: "#inspector-failure-details", text: "#inspector-failure-why" },
+    { state: "import", button: "#import-writes-copy", text: "#import-writes-copy-value" },
+  ] as const;
+  it.each(cases)("$button in $state: on a line of its own, its words start where $text's do", async ({ state, button, text }) => {
+    const faults = await everywhere(
+      (page) =>
+        page.evaluate(
+          ([button, text]) => {
+            const first = (e: Element | null): DOMRect | undefined => {
+              if (e === null) return undefined;
+              const r = document.createRange();
+              r.selectNodeContents(e);
+              return [...r.getClientRects()].find((b) => b.width > 0);
+            };
+            const words = first(document.querySelector(`${button} .sv-btn-label`));
+            const line = first(document.querySelector(text));
+            if (words === undefined || line === undefined) return [`${button} or ${text} is not drawn`];
+            // On the line of the text it follows, a button is not in the column's line; it is when it starts a line.
+            if (words.top < line.bottom - 1) return [];
+            return Math.abs(words.left - line.left) > 1 ? [`${button}'s words start at ${String(Math.round(words.left))}, ${text}'s at ${String(Math.round(line.left))}`] : [];
+          },
+          [button, text] as const,
+        ),
+      undefined,
+      "light",
+      state,
+    );
+    expect(faults).toEqual([]);
+  }, 240_000);
+});

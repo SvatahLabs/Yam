@@ -640,6 +640,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **W5-282: a ghost button in a column of text puts its words on the column's line.** "Copy id" under "this request's id" or "this session's id", and "Copy the path" in Import, stood 9 px in from the value above them; "Details" under "No picture…" and "Open a project" under the sentence that asks for one stood 13 px in; Runs' "Details" stood 20 px out of the card it explains. Each now starts its words where the text it belongs to does, and Runs' "Details" is in its card.
+
 - **W5-283: while Bind targets runs, the record view's status line says what binding does.** It said "Yam writes down what you do, as steps you can run again." — the capture's sentence — while Yam was running the flow and binding its steps. It now says "Yam runs the flow and binds each step to the control it means, asking you first where it is unsure."; a capture still says the capture's sentence.
 
 - **Every empty inspector says what is true (W5-281).** Bindings, Flows,
