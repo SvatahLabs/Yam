@@ -633,7 +633,15 @@ export type Admission =
       readonly monitors?: ReadonlyArray<MonitorBounds>;
       /** An input batch decided again under what the person says now, after a wait inside the call and before it is sent (W5-566). */
       readonly decideAgain?: () => Promise<DecidedAgain>;
+      /** What the call spent of an *Allow once*: the person's to take back until the call ends, when the broker lets it go (W5-420). */
+      readonly spent?: readonly Grant[];
     };
+
+/** The `spent` of an admission: what of an *Allow once* it spent, when it spent any (W5-420). */
+const spentOf = (grants: ReadonlyArray<Grant | undefined>): { spent?: readonly Grant[] } => {
+  const spent = grants.filter((one): one is Grant => one !== undefined && one.lifetime.kind === "once");
+  return spent.length === 0 ? {} : { spent };
+};
 
 /**
  * A call refused because it would reach the window where a person answers
@@ -1601,7 +1609,7 @@ async function admitApplicationScreenshot(
     pids = [];
   }
   const admitted = { ...args, guard: { ...guard, view: applicationView(app, pids, guard.view) } };
-  return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
+  return answered.access === undefined ? { args: admitted, ...spentOf([answered.spent]) } : { args: admitted, access: answered.access, ...spentOf([answered.spent]) };
 }
 
 /**
@@ -1653,7 +1661,7 @@ async function admitDisplay(
      */
     // A connect by one monitor's id opens that monitor alone (W5-300; the owner, 2026-11-03), held as the whole display it is part of.
     const admitted: Record<string, unknown> = { ...args, display: opens, displayOpen: { id: opens, ...(named.monitor === undefined ? {} : { monitor: named.monitor }), principals: stopNames(ctx, connection) } };
-    return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
+    return answered.access === undefined ? { args: admitted, ...spentOf([answered.spent]) } : { args: admitted, access: answered.access, ...spentOf([answered.spent]) };
   }
   const entry = ctx.sessions.get(session!)!;
   const display = entry.surface.displayName?.() ?? "primary";
@@ -1667,7 +1675,7 @@ async function admitDisplay(
     const agent = ctx.principals.agentOf(connection);
     const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
     const admitted = { ...args, guard: await guardOf(ctx, connection, display, { ...once, names }) };
-    return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
+    return answered.access === undefined ? { args: admitted, ...spentOf([answered.spent]) } : { args: admitted, access: answered.access, ...spentOf([answered.spent]) };
   }
   if (operation === "point") {
     // What is at a point is what a screenshot shows there (§14.1): `screen.view`, and the guard set's `view` decides what is named.
@@ -1676,7 +1684,7 @@ async function admitDisplay(
     const agent = ctx.principals.agentOf(connection);
     const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
     const admitted = { ...args, guard: await guardOf(ctx, connection, display, { ...once, names }) };
-    return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
+    return answered.access === undefined ? { args: admitted, ...spentOf([answered.spent]) } : { args: admitted, access: answered.access, ...spentOf([answered.spent]) };
   }
   if (operation === "clipboard") {
     /*
@@ -1695,7 +1703,7 @@ async function admitDisplay(
     const admitted = { ...args, guard: await guarded() };
     // A write queued behind its holder's own call is decided again at its turn (W5-630).
     const decideAgain = displayCallAgain(ctx, connection, operation, args, check, answered.spent, guarded);
-    return answered.access === undefined ? { args: admitted, decideAgain } : { args: admitted, access: answered.access, decideAgain };
+    return answered.access === undefined ? { args: admitted, decideAgain, ...spentOf([answered.spent]) } : { args: admitted, access: answered.access, decideAgain, ...spentOf([answered.spent]) };
   }
   if (operation === "window") {
     /*
@@ -1760,7 +1768,7 @@ async function admitDisplay(
     const admitted = { ...args, guard: await guarded() };
     // And a window change queued so, on the application its window was resolved to as it arrived (W5-630).
     const decideAgain = displayCallAgain(ctx, connection, operation, args, check, answered.spent, guarded);
-    return answered.access === undefined ? { args: admitted, decideAgain } : { args: admitted, access: answered.access, decideAgain };
+    return answered.access === undefined ? { args: admitted, decideAgain, ...spentOf([answered.spent]) } : { args: admitted, access: answered.access, decideAgain, ...spentOf([answered.spent]) };
   }
   // input: resolved first (§12.1), every check decided as one, asked about once.
   const parsed = inputRequestSchema.safeParse({
@@ -1930,7 +1938,7 @@ async function admitDisplay(
   // Where its pointer events land on the display, for the mark on the display being driven (PA-19; W4-69).
   const points: PlacedPoint[] = plan.events.flatMap((one) => (one.at === undefined ? [] : [{ index: one.index, at: { x: one.at.x, y: one.at.y }, ...(one.monitor === undefined ? {} : { monitor: one.monitor }) }]));
   const placed = points.length === 0 ? {} : { points, ...(plan.monitors === undefined || plan.monitors.length === 0 ? {} : { monitors: plan.monitors.map(({ x, y, width, height }) => ({ x, y, width, height })) }) };
-  return decided.access === undefined ? { args: admitted, audit, ...placed, decideAgain } : { args: admitted, access: decided.access, audit, ...placed, decideAgain };
+  return decided.access === undefined ? { args: admitted, audit, ...placed, decideAgain, ...spentOf(decided.spent) } : { args: admitted, access: decided.access, audit, ...placed, decideAgain, ...spentOf(decided.spent) };
 }
 
 /** What the agent tells the person when what they allowed changed while its act waited, and calling again would ask them (W5-566). */
@@ -1951,8 +1959,15 @@ function refusedAgain(decision: Decision, permission: string): Extract<DecidedAg
  * the call, and nothing asked. Nothing when each still holds.
  */
 async function changedSince(ctx: AccessPointContext, connection: Connection, checks: readonly Check[], spent: readonly Grant[]): Promise<Extract<DecidedAgain, { refused: unknown }> | undefined> {
+  /*
+   * Less what of it the person has since taken back (W5-420): the once
+   * grants were kept as they were at the decision, so a Take back during the
+   * wait — of the grant spent, or of the rest of its answer, which Access
+   * lists — did not reach the act, and it was sent.
+   */
+  const standing = spent.filter((one) => ctx.requests?.takenBackOnce(one) !== true);
   for (const check of checks) {
-    const { decision } = await judgeCheck(ctx, connection, check, spent);
+    const { decision } = await judgeCheck(ctx, connection, check, standing);
     if (decision.effect !== "allow") return refusedAgain(decision, check.permission);
   }
   return undefined;
@@ -2122,6 +2137,7 @@ export async function admit(
   let points: ReadonlyArray<PlacedPoint> | undefined;
   let monitors: ReadonlyArray<MonitorBounds> | undefined;
   let decideAgain: (() => Promise<DecidedAgain>) | undefined;
+  let spentHere: readonly Grant[] = [];
   // Anyone's screenshot of an application's session shows that application alone (W4-146; W4-147, D4 narrowed).
   const display = shows ? await admitApplicationScreenshot(ctx, connection, operation, args) : await admitDisplay(ctx, connection, operation, args);
   if (display !== undefined) {
@@ -2132,6 +2148,7 @@ export async function admit(
     points = display.points; // where an input batch lands on the display, for the mark (PA-19; W4-69)
     monitors = display.monitors; // and the monitors round it, for the mark's corner (W5-67)
     decideAgain = display.decideAgain; // and the batch decided again after a wait inside the call (W5-566)
+    spentHere = display.spent ?? []; // and what it spent of an Allow once (W5-420)
   }
   /*
    * What a flag allows and nobody has confirmed is decided last (D10): where
@@ -2165,7 +2182,7 @@ export async function admit(
     const again = checks.map((check) => (batch === undefined ? check : { ...check, batch }));
     decideAgain = async (): Promise<DecidedAgain> => await decideCallAgain(ctx, connection, args, again, spent);
   }
-  const kept = { ...(audit === undefined ? {} : { audit }), ...(points === undefined ? {} : { points }), ...(monitors === undefined ? {} : { monitors }), ...(decideAgain === undefined ? {} : { decideAgain }) };
+  const kept = { ...(audit === undefined ? {} : { audit }), ...(points === undefined ? {} : { points }), ...(monitors === undefined ? {} : { monitors }), ...(decideAgain === undefined ? {} : { decideAgain }), ...spentOf([...spentHere, ...spent]) };
   if (principal.kind !== "agent") return { args, ...kept };
   const admitted = await admitAgent(ctx, connection, operation, args, session);
   return { ...("refused" in admitted || access === undefined ? admitted : { ...admitted, access }), ...kept };

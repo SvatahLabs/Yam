@@ -266,6 +266,55 @@ describe("the request queue (design §7.1, §7.4)", () => {
       done();
     }
   });
+
+  /*
+   * An *Allow once* is one answer for one call (W5-420): taking back any
+   * grant of it, spent or not, takes back all of it until the call that
+   * spent it ends, and no other answer — the next one for the same call
+   * included.
+   */
+  it("takes back all of an Allow once answer by any of its grants, spent or not, and only that answer", () => {
+    const now = { at: 6_100_000 };
+    const { requests, done } = queue(now);
+    try {
+      const answerFor = () => {
+        const made = requests.ask(AGENT, { asks: [{ permission: "input.pointer", scope: ["gedit"] }, { permission: "input.keyboard", scope: ["gedit"] }], preview: ["click in gedit"], batch: "sha256:click", bundled: true });
+        if (!("request" in made)) throw new Error("not made");
+        const approved = requests.approve(made.request.id, "You (terminal)", "once");
+        if (!("grants" in approved)) throw new Error("not approved");
+        return { pointer: approved.grants.find((one) => one.permission === "input.pointer")!, keyboard: approved.grants.find((one) => one.permission === "input.keyboard")! };
+      };
+      const first = answerFor();
+      // The click spends the pointer's as it is decided; the typing is left, and listed.
+      expect(requests.consume(first.pointer)).toBe(true);
+      expect(requests.grants().map((one) => one.id)).toEqual([first.keyboard.id]);
+      expect(requests.grantById(first.pointer.id)).toEqual(first.pointer);
+      // The row left, taken back, takes back what the click spent.
+      expect(requests.revokeGrant(first.keyboard.id)?.id).toBe(first.keyboard.id);
+      expect(requests.takenBackOnce(first.pointer)).toBe(true);
+      expect(requests.grantById(first.pointer.id)).toBeUndefined();
+      requests.release([first.pointer]);
+      expect(requests.takenBackOnce(first.pointer)).toBe(false);
+      // The next answer for the same call is its own: taken back by the spent grant's id, it alone.
+      now.at += 1_000;
+      const second = answerFor();
+      expect(requests.takenBackOnce(second.pointer)).toBe(false);
+      expect(requests.consume(second.pointer)).toBe(true);
+      now.at += 1_000;
+      const third = answerFor();
+      expect(requests.revokeGrant(second.pointer.id)?.id).toBe(second.pointer.id);
+      expect(requests.takenBackOnce(second.pointer)).toBe(true);
+      expect(requests.takenBackOnce(third.pointer)).toBe(false);
+      expect(requests.grants().map((one) => one.id).sort()).toEqual([third.pointer.id, third.keyboard.id].sort());
+      // Spent and ended: nothing is left of it to take back.
+      requests.release([second.pointer]);
+      expect(requests.consume(third.pointer)).toBe(true);
+      requests.release([third.pointer]);
+      expect(requests.revokeGrant(third.pointer.id)).toBeUndefined();
+    } finally {
+      done();
+    }
+  });
 });
 
 describe("lifetimes (design §7.2)", () => {
