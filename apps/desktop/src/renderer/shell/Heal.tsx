@@ -138,7 +138,8 @@ export function HealScreen(props: HealProps): React.JSX.Element {
 
           {state.report === undefined ? null : (
             <p
-              className={`sv-run-outcome sv-tone-${state.report.unrepaired > 0 ? "abort" : "pass"}`}
+              // Green only for a repair made (W5-408): "0 bindings repaired, 0 still failing." was green beside a proposal.
+              className={`sv-run-outcome sv-tone-${state.report.unrepaired > 0 ? "abort" : state.report.repaired > 0 ? "pass" : "neutral"}`}
             >
               {state.report.message}
             </p>

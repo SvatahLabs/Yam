@@ -633,6 +633,23 @@ body {
   display: grid;
   grid-template-rows: minmax(0, 1fr) fit-content(220px);
 }
+/*
+ * Record's empty "Nothing has been decided yet." sat against the status bar
+ * (c50's frames): the audit's last line keeps a gap below it.
+ */
+.sv-split > .sv-audit {
+  padding-bottom: 8px;
+}
+
+/*
+ * Heal review's Proposals keep their heads and states on one line (W5-408):
+ * at 1100 the State column was cut ("proposed" clipped, a scrollbar) and
+ * "Re-ran" wrapped to two lines.
+ */
+#heal-proposals th,
+#heal-proposals .sv-pill {
+  white-space: nowrap;
+}
 
 .sv-totals {
   display: flex;

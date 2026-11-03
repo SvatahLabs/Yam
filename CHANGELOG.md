@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Heal review's table keeps its heads and states on one line, and "0
+  bindings repaired, 0 still failing." is no longer green (W5-408).** At 1100
+  the Proposals table cut its State column and "Re-ran" wrapped, and the
+  healer's summary was green when it had repaired nothing. Heads and states no
+  longer wrap, and the summary is green only for a repair made. The Run
+  inspector's Heal run is drawn only where healing can repair the run
+  (W5-407).
+
 - **Record's empty "Nothing has been decided yet." keeps a gap above the
   status bar (W5-541).** The line's box ended on the status bar's top edge at
   1100 x 732; the audit below Record's sentences now keeps 8 px below its last
