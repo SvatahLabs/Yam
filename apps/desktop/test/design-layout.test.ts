@@ -290,3 +290,36 @@ describe("the record view says what is true while its session runs (W5-251)", ()
   });
 });
 
+describe("a line in the do view starts on its column's line (W5-252)", () => {
+  it("the needs-project hint starts where the mode's line does, and Connect something else's words where Open sessions does", async () => {
+    const faults = await everywhere(
+      (page) =>
+        page.evaluate(() => {
+          const at = (e: Element | null): { left: number; top: number; bottom: number } | undefined => {
+            if (e === null) return undefined;
+            const r = document.createRange();
+            r.selectNodeContents(e);
+            const one = [...r.getClientRects()].find((b) => b.width > 0);
+            return one === undefined ? undefined : { left: Math.round(one.left), top: Math.round(one.top), bottom: Math.round(one.bottom) };
+          };
+          const found: string[] = [];
+          const explain = at(document.querySelector("#session-mode-explain"));
+          const hint = at(document.querySelector("#session-do-record-needs-project"));
+          if (explain === undefined || hint === undefined) found.push("no mode line or no hint");
+          else if (Math.abs(hint.left - explain.left) > 1) found.push(`the hint starts at ${String(hint.left)}, the mode's line at ${String(explain.left)}`);
+          const pane = document.querySelector("#surfaces-sessions-pane");
+          const heading = [...(pane?.querySelectorAll("caption, h2, h3, .sv-table-caption") ?? [])].find((one) => (one.textContent ?? "").trim() === "Open sessions") ?? null;
+          const open = at(heading);
+          const another = at(document.querySelector("#surfaces-connect-another .sv-btn-label"));
+          if (open === undefined || another === undefined) found.push("no Open sessions or no Connect something else");
+          else if (Math.abs(another.left - open.left) > 1) found.push(`Connect something else starts at ${String(another.left)}, Open sessions at ${String(open.left)}`);
+          return found;
+        }),
+      undefined,
+      "light",
+      "session-do-no-project",
+    );
+    expect(faults).toEqual([]);
+  });
+});
+

@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The do view's lines start on their column's line (W5-252).** The hint
+  that recording needs a project ran flush from the rail's divider, 20 px
+  left of the mode's line above it, and "Connect something else" sat 15 px
+  right of "Open sessions". Both now start where the line above them does.
 - **The record view says what is true while its session runs (W5-251).**
   With Bind targets' session running, Disconnect and Stop recording on its
   bar and "Recording session rec-1 started." below, the view said "Nothing is
