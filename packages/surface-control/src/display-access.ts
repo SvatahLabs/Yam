@@ -61,11 +61,20 @@ import { looksLikeYamApp } from "./yam-app.js";
 /** What every refusal about a window no agent may use says: never which application it was (design §7.3). */
 export const EXCLUDED_WINDOW = "That would reach a window no agent may use.";
 /**
- * The window a person's cockpit or watch runs in (W5-86): the guard refuses
+ * The program a person's cockpit or watch runs in (W5-86): the guard refuses
  * it whatever the person answers, so it is refused before they are asked, and
- * the agent reads why — without being told what the window is (W3B-34).
+ * the agent reads why — without being told what the program is (W3B-34).
+ *
+ * Every window of it (W5-491): one process draws every window of GNOME
+ * Terminal, Terminal, iTerm2, Konsole and Windows Terminal, and nothing the
+ * platform keeps tells which of them shows the view. A tab moves to another
+ * window after its shell started, so the `WINDOWID` that shell was given goes
+ * stale, and a window's title is what a program writes. So the exclusion is
+ * the process's, as everywhere else (§10.2), and the sentence is true of each
+ * of its windows: it named "the window where a person answers" about another.
  */
-export const EXCLUDED_VIEW_HOST = "That would reach the window where a person answers Yam's requests, which no agent may use.";
+export const EXCLUDED_VIEW_HOST =
+  "That would reach the program where a person answers Yam's requests. Yam cannot tell which of its windows they answer in, so no agent may use any of them while they do.";
 
 /**
  * What an agent reads in its own request for an application it may not see

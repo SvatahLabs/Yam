@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An agent refused a terminal's other window is told the truth about it
+  (W5-491).** On GNOME one process draws every GNOME Terminal window, as
+  Terminal and iTerm2 draw theirs, so while `yam access watch` ran in one of
+  them every one was refused, and the refusal called each "the window where a
+  person answers Yam's requests". Every window stays refused — nothing the
+  platform keeps tells which one shows the watch: a tab moves between windows
+  after its shell started, and a title is what a program writes — and the
+  refusal now says so: "That would reach the program where a person answers
+  Yam's requests. Yam cannot tell which of its windows they answer in, so no
+  agent may use any of them while they do."
 - **A click by point on Linux X11 records the element under it (W3B-63).** On a
   GNOME desktop a click on gedit's Save button recorded gedit's window and no
   element, where macOS records the button AX names there. A press, a release
