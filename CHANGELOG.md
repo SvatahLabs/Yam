@@ -652,6 +652,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   there is no ⌘ key there and Ctrl is the key that does it. There it now
   says Ctrl+K, Ctrl+Shift+A, Ctrl+Enter and Ctrl+S. macOS is unchanged
   (W3B-44).
+- **The app's API saves its request on ⌘S (Ctrl+S).** Save request showed
+  the key beside its name, and the key did nothing. It now saves what is in
+  the form, as the button does, from a field too (W5-190).
 - **On Linux, a window that waits for the keyring names GNOME's first
   prompt too.** After an automatic login, with no keyring yet, GNOME asks
   the person to choose a password for a new keyring, not to unlock one, and
