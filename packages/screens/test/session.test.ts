@@ -16,6 +16,7 @@ import {
   ACTIONS,
   NEEDS_PROJECT,
   SESSION_MODES,
+  SESSION_MODE_WORDS,
   drawnFindings,
   fakeService,
   loadRecord,
@@ -220,6 +221,9 @@ describe("Record and Say need a project, and say so first (W2U-91)", () => {
   });
 });
 
+/** What Bind targets' session does, in the status bar (W5-283). */
+const BIND_SENTENCE = "Yam runs the flow and binds each step to the control it means, asking you first where it is unsure.";
+
 describe("the record view says what is true while its session runs (W5-251)", () => {
   /*
    * Bind targets started session rec-1 and the record view showed it running,
@@ -230,7 +234,27 @@ describe("the record view says what is true while its session runs (W5-251)", ()
   it("names the running session in the subtitle, and says it is recording", async () => {
     const state = (await load({ mode: "record", sessionId: "rec-1" })) as SessionState;
     expect(state.subtitle).toBe("Session rec-1 · recording");
-    expect(state.status).toBe("Yam writes down what you do, as steps you can run again.");
+  });
+
+  /*
+   * Bind targets' session binds a flow that is already written (W5-283): its
+   * status said the capture sentence, "Yam writes down what you do, as steps
+   * you can run again.", while Yam, not the person, drove the flow and nothing
+   * was being written down from what the person did.
+   */
+  it("says what binding does while Bind targets' session runs (W5-283)", async () => {
+    const state = (await load({ mode: "record", sessionId: "rec-1" })) as SessionState;
+    expect(state.status).toBe(BIND_SENTENCE);
+    expect(state.status).not.toBe(SESSION_MODE_WORDS.record.explain);
+  });
+
+  it("says what capturing does while a capture runs (W5-283)", async () => {
+    const state = (await load({ mode: "record", sessionId: "rec-1", capturing: true })) as SessionState;
+    expect(state.status).toBe(SESSION_MODE_WORDS.record.explain);
+  });
+
+  it("writes the binding sentence in a person's words (W5-283)", () => {
+    expect(drawnFindings(BIND_SENTENCE)).toEqual([]);
   });
 
   it("says nothing is connected only while nothing is", async () => {

@@ -205,6 +205,13 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
  * where there is no Connect: they send a person to Do, which has it, and once
  * something is connected say what the mode does with it.
  */
+/**
+ * What Bind targets' session does, in the status bar (W5-283): it runs the
+ * flow and binds each step, so "Yam writes down what you do" — the capture's
+ * sentence — said what it does not.
+ */
+export const BIND_SENTENCE = "Yam runs the flow and binds each step to the control it means, asking you first where it is unsure.";
+
 function statusFor(mode: SessionMode, surface: SurfaceView, record: RecordView, said: string): string {
   if (mode === "do") return said;
   /*
@@ -213,6 +220,7 @@ function statusFor(mode: SessionMode, surface: SurfaceView, record: RecordView, 
    */
   if (!record.projectOpen && !record.capturing) return NEEDS_PROJECT[mode];
   const recording = mode === "record" && record.sessionId !== undefined;
+  if (recording && !record.capturing) return BIND_SENTENCE;
   return surface.session === undefined && surface.sessions.length === 0 && !recording
     ? "Nothing is connected yet. Choose what to connect, in Do."
     : SESSION_MODE_WORDS[mode].explain;

@@ -640,6 +640,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **W5-283: while Bind targets runs, the record view's status line says what binding does.** It said "Yam writes down what you do, as steps you can run again." — the capture's sentence — while Yam was running the flow and binding its steps. It now says "Yam runs the flow and binds each step to the control it means, asking you first where it is unsure."; a capture still says the capture's sentence.
+
 - **Every empty inspector says what is true (W5-281).** Bindings, Flows,
   Heal, Run, Runs, Agents and API headed theirs "Inspector", inside the
   region already named Inspector, so a screen reader said it twice. Each
