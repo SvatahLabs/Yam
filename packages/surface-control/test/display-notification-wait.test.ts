@@ -377,6 +377,61 @@ describe("what the person does while an act waits for a notification (W5-566)", 
     }
   });
 
+  /*
+   * An *Allow once* taken back while its act waits for a banner (W5-420, as
+   * p1d+1 saw it in the hands' wait): by the id the answer gave for what the
+   * click spent, and by the row Access lists for the rest of the answer.
+   */
+  for (const route of ["the id its answer gave", "the row Access lists"] as const) {
+    it(`sends nothing when the person takes back the Allow once that allowed it during the wait, by ${route} (W5-420)`, async () => {
+      await revokeAll();
+      const done = await watching();
+      try {
+        await grant("screen.view", ["*"]);
+        const agent = agentClient();
+        const session = await connected(agent);
+        let gave: (grants: Array<{ id: string; permission: string }>) => void = () => undefined;
+        const given = new Promise<Array<{ id: string; permission: string }>>((resolve) => (gave = resolve));
+        type Listed = { grants: Array<{ id: string; origin: string; permission: string; lifetime: { kind: string } }> };
+        const before = new Set(((await accessBroker(me(), "GET", "/access/grants")).body as Listed).grants.map((one) => one.id));
+        const takeBack = async (): Promise<void> => {
+          const listed = ((await accessBroker(me(), "GET", "/access/grants")).body as Listed).grants;
+          // By the id, or by the row that came with the answer, as Access lists it.
+          const id =
+            route === "the id its answer gave"
+              ? (await given).find((one) => one.permission === "input.pointer")?.id
+              : listed.find((one) => !before.has(one.id) && one.origin === "approval" && one.lifetime.kind === "once" && one.permission === "input.keyboard")?.id;
+          expect(id, JSON.stringify(listed)).toBeDefined();
+          expect((await accessBroker(me(), "DELETE", `/access/grants/${id!}`)).status).toBe(200);
+        };
+        fresh({ lastsLooks: 2, duringLook: once(takeBack) });
+        const call = callBroker(agent, "input", { session, events: [{ type: "click", at: UNDER }] }) as Promise<Answer & { error?: { retryable?: boolean; details?: { kind?: string } } }>;
+        let pending: Array<{ id: string }> = [];
+        for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
+          pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: typeof pending }).requests;
+          if (pending.length === 0) await new Promise((later) => setTimeout(later, 20));
+        }
+        expect(pending).toHaveLength(1);
+        // The banner comes over the point as the person answers, so the act they allowed waits for it to go.
+        banner = true;
+        const answered = await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/approve`, { until: "once" });
+        expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+        gave((answered.body as { grants: Array<{ id: string; permission: string }> }).grants);
+        const answer = await call;
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        expect(answer.error?.message).toBe("Your access changed while this waited. Nothing was sent.");
+        expect(answer.error?.code).toBe("PERMISSION_REQUIRED");
+        expect(answer.error?.details?.kind).toBe("access-changed");
+        expect(answer.error?.retryable).toBe(true);
+        expect(looks).toBeGreaterThanOrEqual(1);
+        expect(sent).toEqual([]);
+      } finally {
+        done();
+        await revokeAll();
+      }
+    });
+  }
+
   it("sends nothing when the person turns the pointer's switch Off during the wait, and says it is not one to call again for", async () => {
     await revokeAll();
     const done = await watching();

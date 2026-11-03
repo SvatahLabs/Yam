@@ -640,6 +640,29 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Access no longer lists what was left of an Allow once after its act
+  ran (W5-670).** A click's Allow once also allowed typing in that
+  application, once, for that click. The click used only the pointing, and
+  the typing stayed in Access as a permission the agent had, after the click
+  ran and after the agent disconnected, until agents were stopped or Yam
+  restarted. Nothing could use it. Now all of an Allow once goes when its
+  act ends, and what an agent was allowed once and did not use goes when it
+  disconnects.
+
+- **Taking back an Allow once while its act waits means it is not sent
+  (W5-420).** An act a person allowed once can wait after their answer: for
+  their hands to leave the keyboard and mouse, for a notification to go, or
+  for its turn behind the same holder's call. A click's answer allows
+  pointing and, beside it, typing in that application, once, for that click.
+  The click uses the pointing as it is decided, and Access went on listing
+  the typing. A person who pressed Take back on that row inside the wait
+  took back only the typing, and the click was sent seconds later; the id
+  the answer gave for the pointing was "no grant" by then. Now taking back
+  any grant of an Allow once, from Access, the cockpit, `yam access revoke`
+  or the API, takes back all of that answer until its act has ended.
+  Nothing is sent: "Your access changed while this waited. Nothing was
+  sent.", and the views say the act you allowed did not run.
+
 - **A clipboard write or a window change queued behind its holder's own is
   not sent once the person has taken its access back (W5-630).** On a
   session on the whole screen, a `clipboard` write or a `window` change that

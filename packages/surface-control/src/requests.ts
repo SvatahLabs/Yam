@@ -213,6 +213,16 @@ export class AccessRequests {
   private readonly denials = new Map<string, number[]>();
   /** Approvals that live in memory: once, until disconnect, for a time. */
   private approvals: Grant[] = [];
+  /*
+   * What calls spent of an *Allow once* as they were decided, until each call
+   * has ended (W5-420). No decision reads them: they are there to be taken
+   * back by their id while the act they allowed waits — for the person's
+   * hands, a notification, or its turn. At most SPENT_ONCE_KEPT, the oldest
+   * let go first, for a call refused after it spent.
+   */
+  private spentOnce: Grant[] = [];
+  /* The *Allow once* answers a person took back, by `answerOf` (W5-420): what a waiting call spent of one allows nothing. */
+  private readonly takenBack = new Set<string>();
 
   constructor(options: RequestsOptions) {
     this.dir = join(options.stateDir, "access", "requests");
@@ -567,12 +577,48 @@ export class AccessRequests {
     if (grant.lifetime.kind !== "once") return true;
     const before = this.approvals.length;
     this.approvals = this.approvals.filter((one) => one.id !== grant.id);
-    return this.approvals.length < before;
+    if (this.approvals.length === before) return false;
+    // Still the person's to take back while its call waits (W5-420).
+    this.spentOnce = [...this.spentOnce, grant].slice(-SPENT_ONCE_KEPT);
+    return true;
   }
 
-  /** An agent is gone: what it was allowed until it disconnected goes with it. */
+  /**
+   * A call that spent these *Allow once* grants has ended, sent or not
+   * (W5-420): they can no longer be taken back, and nothing is left to.
+   */
+  release(spent: readonly Grant[]): void {
+    if (spent.length === 0) return;
+    const ids = new Set(spent.map((one) => one.id));
+    const answers = new Set(spent.map(answerOf).filter((one): one is string => one !== undefined));
+    this.spentOnce = this.spentOnce.filter((one) => !ids.has(one.id));
+    /*
+     * And the rest of each answer, bound to this call alone (W5-670): the
+     * typing beside a click stayed listed after the click ran, and after
+     * the agent left, as something it might still do once.
+     */
+    this.approvals = this.approvals.filter((one) => !answers.has(answerOf(one) ?? ""));
+    for (const answer of answers) if (!this.spentOnce.some((left) => answerOf(left) === answer)) this.takenBack.delete(answer);
+  }
+
+  /**
+   * Whether a person took back the *Allow once* answer this grant is of,
+   * spent or not (W5-420): a call it allowed, decided again after a wait,
+   * is then not allowed by it.
+   */
+  takenBackOnce(grant: Grant): boolean {
+    const answer = answerOf(grant);
+    return answer !== undefined && this.takenBack.has(answer);
+  }
+
+  /** A grant this queue holds by its id: live, or spent by a call that has not ended (W5-420). */
+  grantById(id: string): Grant | undefined {
+    return this.approvals.find((one) => one.id === id) ?? this.spentOnce.find((one) => one.id === id);
+  }
+
+  /** An agent is gone: what it was allowed until it disconnected goes with it, and what it was allowed once and did not use (W5-670). */
   forgetAgent(agent: string): void {
-    this.approvals = this.approvals.filter((one) => !(one.principal === agent && one.lifetime.kind === "disconnect"));
+    this.approvals = this.approvals.filter((one) => !(one.principal === agent && (one.lifetime.kind === "disconnect" || one.lifetime.kind === "once")));
   }
 
   /** A grant a person made directly that lives in memory (`yam access grant --until disconnect`). */
@@ -582,8 +628,23 @@ export class AccessRequests {
 
   /** Revoke one grant this queue holds; answers it, or nothing when it holds no such grant. */
   revokeGrant(id: string): Grant | undefined {
-    const found = this.approvals.find((one) => one.id === id);
-    if (found !== undefined) this.approvals = this.approvals.filter((one) => one.id !== id);
+    const found = this.grantById(id);
+    if (found === undefined) return undefined;
+    const answer = answerOf(found);
+    if (answer === undefined) {
+      this.approvals = this.approvals.filter((one) => one.id !== id);
+      return found;
+    }
+    /*
+     * An *Allow once* is one answer, for one call (W5-420): taking back any
+     * grant of it takes back all of it, spent or not. A click spends the
+     * pointer's as it is decided and leaves the typing its request asked
+     * for, which Access lists; taking that row back while the click waited
+     * for the person's hands reached nothing, and the click was sent.
+     */
+    this.takenBack.add(answer);
+    this.approvals = this.approvals.filter((one) => answerOf(one) !== answer);
+    this.spentOnce = this.spentOnce.filter((one) => answerOf(one) !== answer);
     return found;
   }
 
@@ -594,6 +655,14 @@ export class AccessRequests {
     this.approvals = this.approvals.filter((one) => !gone.includes(one));
     return gone;
   }
+}
+
+/** How many spent *Allow once* grants are kept to be taken back while their calls wait (W5-420). */
+const SPENT_ONCE_KEPT = 256;
+
+/** The *Allow once* answer a grant is of: its agent, the call it is bound to, and when it was given. Nothing for any other grant. */
+function answerOf(grant: Grant): string | undefined {
+  return grant.lifetime.kind === "once" ? [grant.principal, grant.lifetime.batch, grant.createdAt].join("\u0000") : undefined;
 }
 
 /** Why a request can no longer be answered, in a person's words. */

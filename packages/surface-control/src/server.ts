@@ -1770,7 +1770,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const person = connection.principal.kind === "person";
       const policy = readPolicy(stateDir).grants;
       const fromPolicy = policy.find((one) => one.id === id);
-      const fromMemory = requests.grants().find((one) => one.id === id);
+      // Or an *Allow once* a call spent and has not ended: it is still the person's to take back (W5-420).
+      const fromMemory = requests.grantById(id);
       const found = fromPolicy ?? fromMemory;
       if (found === undefined) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no grant ${id}.`)];
       const own = agent !== undefined && (found.principal === agent.id || found.principal === agent.configuration);
@@ -2596,6 +2597,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         } finally {
           if (owner !== undefined) running.get(owner)?.delete(call);
           if (waitingOn !== undefined) allowedWaiting.delete(waitingOn);
+          // What it spent of an Allow once was the person's to take back while it waited; the call has ended (W5-420).
+          if (admitted.spent !== undefined) requests.release(admitted.spent);
         }
         answer = visibleOnly(connection, operation as BrokerOperation, args, answer);
         if (operation === "connect" && connection.principal.kind === "agent") {

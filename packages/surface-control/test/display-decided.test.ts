@@ -1775,6 +1775,128 @@ describe("what an agent reads of its own request", () => {
     });
 
     /*
+     * An *Allow once* taken back while its act waits (W5-420; p1d+1 on
+     * GNOME). The answer grants what the request asked — pointing and typing
+     * in gedit, once, bound to the click — and the click spent the pointer's
+     * as it was decided. Access listed what was left of the answer, with
+     * Take back; the person pressed it inside the wait, and the click was
+     * sent 9.2 s later: the act was decided again with the once grants as
+     * they were at the decision, and its own was spent, so neither the row
+     * nor the id its answer gave reached it.
+     */
+    type Listed = { grants: Array<{ id: string; origin: string; permission: string; lifetime: { kind: string } }> };
+    const takenBackRefused = async (held: Promise<Answer>, request: string): Promise<void> => {
+      personUntil = 0;
+      handWaits[0]!.done();
+      const answer = (await held) as Answer & { error?: { retryable?: boolean; details?: { kind?: string } } };
+      expect(answer.status, JSON.stringify(answer)).toBe("refused");
+      expect(answer.error?.message).toBe("Your access changed while this waited. Nothing was sent.");
+      expect(answer.error?.code).toBe("PERMISSION_REQUIRED");
+      expect(answer.error?.details?.kind).toBe("access-changed");
+      // Nothing was sent, and the person's answer could change it: calling again asks them.
+      expect(answer.error?.retryable).toBe(true);
+      expect(finished).toEqual([]);
+      expect(reached("input")).toHaveLength(1);
+      await vi.waitFor(() => expect(rows.find((one) => one["kind"] === "display.person" && (one["notRun"] as { why?: string } | undefined)?.why === "access-changed")).toBeDefined());
+      const told = rows.find((one) => one["kind"] === "display.person" && one["notRun"] !== undefined)!;
+      expect(told["notRun"]).toMatchObject({ request, said: "The act you allowed did not run: your access changed while it waited. Nothing was sent." });
+    };
+
+    it("sends nothing when the person takes back the Allow once from the row Access lists for it during the wait (W5-420)", async () => {
+      const { held, request } = await askedClick();
+      const before = new Set(((await accessBroker(me(), "GET", "/access/grants")).body as Listed).grants.map((one) => one.id));
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      // The row p1d+1 pressed: what the answer made, as Access lists it while the act waits.
+      const listed = (await accessBroker(me(), "GET", "/access/grants")).body as Listed;
+      const row = listed.grants.find((one) => !before.has(one.id) && one.origin === "approval" && one.lifetime.kind === "once" && one.permission === "input.keyboard");
+      expect(row, JSON.stringify(listed)).toBeDefined();
+      expect((await accessBroker(me(), "DELETE", `/access/grants/${row!.id}`)).status).toBe(200);
+      await takenBackRefused(held, request);
+    });
+
+    it("sends nothing when the person takes back the Allow once the act spent, by the id its answer gave, during the wait (W5-420)", async () => {
+      const { held, request } = await askedClick();
+      personUntil = Date.now() + 3_000;
+      const answered = await accessBroker(me(), "POST", `/access/requests/${request}/approve`, { until: "once" });
+      expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+      await waitsFor(1);
+      // `yam access revoke <id>`, the API, or a view's Take back on a receipt: the pointer's, which the click spent as it was decided.
+      const pointer = (answered.body as Listed).grants.find((one) => one.permission === "input.pointer");
+      expect(pointer, JSON.stringify(answered.body)).toBeDefined();
+      const revoked = await accessBroker(me(), "DELETE", `/access/grants/${pointer!.id}`);
+      expect(revoked.status, JSON.stringify(revoked.body)).toBe(200);
+      await takenBackRefused(held, request);
+    });
+
+    /*
+     * And once the act has ended, nothing of its Allow once is listed
+     * (W5-670): the typing beside the click stayed in Access as a row the
+     * agent might use once, after the click ran and after the agent left,
+     * though it was bound to that click alone.
+     */
+    it("lists nothing of an Allow once after its act has run (W5-670)", async () => {
+      const { held, request } = await askedClick();
+      const before = new Set(((await accessBroker(me(), "GET", "/access/grants")).body as Listed).grants.map((one) => one.id));
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      personUntil = 0;
+      handWaits[0]!.done();
+      expect((await held).status).toBe("succeeded");
+      const after = ((await accessBroker(me(), "GET", "/access/grants")).body as Listed).grants.filter((one) => !before.has(one.id));
+      expect(after, JSON.stringify(after)).toEqual([]);
+    });
+
+    it("sends nothing of a queued act when the person takes back its Allow once while it waits its turn, and the other act runs (W5-420, W5-610)", async () => {
+      if (stream === undefined) await listen();
+      clock += 5 * 60_000;
+      await revokeAll();
+      const agent = PRINCIPALS["an agent"]();
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      finished.length = 0;
+      rows.length = 0;
+      handWaits.length = 0;
+      const pendingNow = async (): Promise<Asked> => {
+        let pending: Asked[] = [];
+        for (let tries = 0; tries < 100 && pending.length === 0; tries += 1) {
+          pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests;
+          if (pending.length === 0) await new Promise((wake) => setTimeout(wake, 20));
+        }
+        expect(pending).toHaveLength(1);
+        return pending[0]!;
+      };
+      // Each act allowed once: the first waits out the person's hand, the second queues behind it.
+      const first = callBroker(agent, "input", { session: opened.sessionId, holder: "h", events: [{ type: "click", at: { x: 100, y: 100 } }] }) as Promise<Answer>;
+      const asked1 = await pendingNow();
+      personUntil = Date.now() + 3_000;
+      await approve(asked1.id);
+      await waitsFor(1);
+      const second = callBroker(agent, "input", { session: opened.sessionId, holder: "h", events: [{ type: "click", at: { x: 120, y: 120 } }] }) as Promise<Answer>;
+      const asked2 = await pendingNow();
+      const answered = await accessBroker(me(), "POST", `/access/requests/${asked2.id}/approve`, { until: "once" });
+      expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+      await vi.waitFor(() => expect(rows.filter((one) => one["kind"] === "input.starting")).toHaveLength(2));
+      // The second's, by the id its answer gave for what it spent.
+      const pointer = (answered.body as Listed).grants.find((one) => one.permission === "input.pointer")!;
+      const revoked = await accessBroker(me(), "DELETE", `/access/grants/${pointer.id}`);
+      expect(revoked.status, JSON.stringify(revoked.body)).toBe(200);
+      personUntil = 0;
+      handWaits[0]!.done();
+      const [one, two] = (await Promise.all([first, second])) as Array<Answer & { error?: { retryable?: boolean } }>;
+      // The first, its own once untouched, runs; the second sends nothing.
+      expect(one!.status, JSON.stringify(one)).toBe("succeeded");
+      expect(two!.status, JSON.stringify(two)).toBe("refused");
+      expect(two!.error?.message).toBe("Your access changed while this waited. Nothing was sent.");
+      expect(two!.error?.retryable).toBe(true);
+      expect(finished).toHaveLength(1);
+    });
+
+    /*
      * A third wait inside a call (W5-610): a holder's call queued behind its
      * own running one is decided as it arrives and sent when its turn comes,
      * up to that call's time later. Here the first act waits out the person's
