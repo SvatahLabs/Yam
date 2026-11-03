@@ -556,6 +556,34 @@ describe("what a stop does in the broker (design §8)", () => {
     expect((await resume()).status).toBe(200);
   });
 
+  /*
+   * A resume lifts the stop it was shown, and never one made after it (W5-390).
+   * A person's resume is a request to the broker; a stop is written on disk at
+   * once by whoever makes it. So a resume that reached a busy broker after the
+   * person's next ^x lifted that newer stop: their last word was "stop", and
+   * the agents could act. The resume now says which stop it lifts — when it
+   * was made, as the person's view read it from disk — and one made later
+   * stays in force. Shown failing by the resume route as it was: the late
+   * resume answered 200 and took the newer stop off the disk.
+   */
+  it("leaves in force a stop made after the one a person's resume lifts, though the resume reaches the broker after it (W5-390)", async () => {
+    const one = await ready(agent(100, "stopped-again"));
+    const shown = writeStop(state, { by: "You (yam access watch)" }).at!;
+    // The trigger's notice keeps the stop as it was made: its time too.
+    expect((await accessBroker(person(), "POST", "/access/stop", { written: shown })).status).toBe(200);
+    expect(readStop(state).at).toBe(shown);
+    // The person resumes, and stops again before the broker reads the resume.
+    const newer = writeStop(state, { by: "You (yam access watch)", now: Date.parse(shown) + 1_000 }).at!;
+    const late = await accessBroker(person(), "POST", "/access/resume", { at: shown });
+    expect(late.status).toBe(409);
+    expect(JSON.stringify(late.body)).toContain("stopped again after you chose to resume");
+    expect(readStop(state)).toMatchObject({ global: true, at: newer });
+    expect((await op(one, "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
+    // A resume of the stop in force lifts it.
+    expect((await accessBroker(person(), "POST", "/access/resume", { at: newer })).status).toBe(200);
+    expect(existsSync(stopPath(state))).toBe(false);
+  });
+
   it("cancels a stopped agent's running call, which says its outcome is unknown, and passes the adapter its signal", async () => {
     const one = await ready(agent(100, "running"));
     const session = (await op(one, "connect", { url: "https://example.com/" })).result!.sessionId!;
