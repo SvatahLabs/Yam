@@ -99,3 +99,24 @@ describe("the display's reachable row says a step, and points at the row that na
     expect(lines[0]).toBe("ok    Screen, pointer, keys  present");
   });
 });
+
+/*
+ * A step wrapped over two rows had an arrow on each, so one step read as two:
+ * p1c's doctor.txt had "→ Driven here against an X11 server with the XTEST
+ * and X Resource extensions, as Xvfb 21" and then "→ serves them." (W5-361).
+ * A step has one arrow; its next rows start under its first word.
+ */
+describe("a step wrapped over rows has one arrow (W5-361)", () => {
+  it("puts the arrow on a step's first row only, and the rest under its first word", () => {
+    const rows: SurfaceCheck[] = [{ adapter: "display", name: "python", ok: false, detail: "No python3 in /usr/bin, /usr/local/bin or /bin.", fix: PYTHON_STEP }];
+    for (const columns of [200, 100, 80, 40]) {
+      const lines = doctorLines(rows, columns);
+      const step = lines.slice(lines.findIndex((line) => line.includes("→")));
+      expect(step.length, `${String(columns)}: ${lines.join("\n")}`).toBeGreaterThan(columns >= 200 ? 0 : 1);
+      expect(step.filter((line) => line.includes("→")), `${String(columns)}:\n${lines.join("\n")}`).toEqual([step[0]]);
+      expect(step[0]!.startsWith("      → Install Python 3")).toBe(true);
+      for (const line of step.slice(1)) expect(line.search(/\S/), `${String(columns)}: "${line}"`).toBe("      → ".length);
+      expect(step.map((line) => line.replace("→", "").trim()).join(" ")).toBe(PYTHON_STEP);
+    }
+  });
+});

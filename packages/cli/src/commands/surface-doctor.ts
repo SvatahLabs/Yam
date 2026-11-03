@@ -800,7 +800,8 @@ export function doctorLines(checks: readonly SurfaceCheck[], columns: number | u
     const said = columns === undefined ? [check.detail] : wrap(check.detail, Math.max(24, columns - lead.length));
     said.forEach((line, at) => lines.push(`${at === 0 ? lead : indent}${line}`));
     if (!check.ok && check.skipped !== true && check.fix !== undefined) {
-      for (const line of wrap(check.fix, columns === undefined ? 88 : Math.max(24, Math.min(88, columns - 8)))) lines.push(`      → ${line}`);
+      // One arrow to a step, its next rows under its first word: an arrow on each read as a second step (W5-361).
+      wrap(check.fix, columns === undefined ? 88 : Math.max(24, Math.min(88, columns - 8))).forEach((line, at) => lines.push(`${at === 0 ? "      → " : "        "}${line}`));
     }
   }
   return lines;

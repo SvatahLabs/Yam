@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **In `yam surface doctor`, a step that wraps has one arrow (W5-361).** A
+  step longer than a row had an arrow on each of its rows, so it read as
+  two steps: "→ Driven here against an X11 server with the XTEST and X
+  Resource extensions, as Xvfb 21" and then "→ serves them.". The arrow is
+  now on a step's first row only, and its next rows start under its first
+  word.
+
 - **Without libxtst6, Access says to install a library, not to sign in again (W5-360).**
   On Linux, with an X server that has XTEST but without its client library,
   Access's "Mouse, keys" row (and `yam access os`) said "This desktop does
