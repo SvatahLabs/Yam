@@ -475,6 +475,31 @@ export function App(props: AppProps): React.JSX.Element {
   }, [waitingBehind, ui, access, jumping]);
 
   /*
+   * The answer box's request is the one Access has chosen (W5-65): its row
+   * marked, its inspector open. A second request from one agent opened the
+   * box as it arrived, while the inspector and the marked row stayed on the
+   * first — "it would · type into xterm" in the box over "it would · click in
+   * xterm · paste what you last copied" beside it — and a person who read the
+   * inspector and pressed `t` allowed the request they had not read. While the
+   * box is open its keys are the person's only keys, so nothing else moves the
+   * choice, and once it closes the request read in it stays chosen, as `v`
+   * leaves it.
+   */
+  useEffect(() => {
+    if (overlay === undefined || ui === undefined || ui.screen !== "access") return;
+    const state = ui.state as AccessState;
+    const now = chosenRequest(state, ui.params);
+    if (now !== undefined && isThe(now, overlay)) return;
+    if (!state.requests.some((one) => isThe(one, overlay))) return;
+    const { broker: _before, ...rest } = ui.params as Record<string, unknown>;
+    const params = { ...rest, selected: overlay.id, ...(overlay.broker === undefined ? {} : { broker: overlay.broker }) } as UiState["params"];
+    const chosenState = { ...state, selected: overlay.id } as AccessState;
+    const row = viewFor(chosenState, undefined, params).panes.main?.lines.findIndex((line) => line.key === `request:${requestKey(overlay)}`) ?? -1;
+    const { main: _read, ...scroll } = ui.lineScroll ?? {};
+    setUi({ ...ui, state: chosenState, params, ...(row < 0 ? {} : { cursor: { ...ui.cursor, main: row }, lineScroll: scroll }) });
+  }, [overlay, ui]);
+
+  /*
    * The event stream (TV-09, TV-T14).
    *
    * The cockpit re-read only when a key was pressed, in a product whose subject
@@ -943,7 +968,16 @@ export function App(props: AppProps): React.JSX.Element {
         // Not "nothing is waiting" while a copy of Yam could not be read (W2U-09): a request may be waiting there.
         setUi({ ...ui, message: access.unreached.sentence, messageTone: "abort" });
       } else if (first === undefined) setUi({ ...ui, message: "Nothing is waiting for you.", messageTone: "pass" });
-      else setOverlay({ id: first.id, ...(first.broker === undefined ? {} : { broker: first.broker }), shownAt: Date.now(), top: 0 });
+      else {
+        /*
+         * On Access, the request chosen there (W5-65): `^o` opened the first
+         * that waits over the second, chosen and read in the inspector, so the
+         * box answered the one the person had not read.
+         */
+        const picked = ui.screen === "access" ? chosenRequest(ui.state as AccessState, ui.params) : undefined;
+        const open = picked !== undefined && access?.requests.some((one) => isThe(one, picked)) === true ? picked : first;
+        setOverlay({ id: open.id, ...(open.broker === undefined ? {} : { broker: open.broker }), shownAt: Date.now(), top: 0 });
+      }
       return;
     }
     if (overlay !== undefined) {

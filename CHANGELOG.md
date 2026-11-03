@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **In the cockpit's Access, the answer box, the inspector and the marked
+  row are one request (W5-440).** When a second request arrived while
+  Access was on screen, the answer box opened on it, but the inspector and
+  the marked row stayed on the first: the box said "it would · type into
+  xterm" beside an inspector that said "it would · click in xterm · paste
+  what you last copied", so a person who read the inspector and pressed `t`
+  allowed the request they had not read. Access now chooses the box's
+  request the moment the box opens, and keeps it chosen once the box
+  closes; `^o` on Access opens the request chosen there, not the first that
+  waits. A list no longer opens part way into a line it can show whole.
+
 - **A resume never lifts a stop made after it (W5-390).** A stop is on
   disk the moment it is made; a resume is a request to the broker. A
   resume that reached a busy broker after the person's next ^x lifted that
