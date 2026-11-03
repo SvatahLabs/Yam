@@ -36,10 +36,12 @@ function project(): string {
 describe("yam run --flow names a flow of the project (W5-179)", () => {
   it("a --flow that is no flow is refused, before a run is written, with the flows it could name", async () => {
     const dir = project();
-    const { code, out, err } = await cli("run", dir, "--host", "none", "--flow", "a.flow");
+    const { code, out, err } = await cli("run", dir, "--host", "none", "--flow", "b.flow");
     expect(code).toBe(EXIT.usage);
-    expect(err).toContain("There is no flow a.flow in this project, so nothing would run.");
+    expect(err).toContain("There is no flow b.flow in this project, so nothing would run.");
     expect(err).toContain("flows/a.flow, flows/b.flow");
+    // The command it offers runs the flow whose file has the name given.
+    expect(err).toContain(`→ yam run ${dir} --flow flows/b.flow`);
     expect(`${out}${err}`).not.toMatch(/0 passed/);
     expect(existsSync(join(dir, "runs"))).toBe(false);
   });

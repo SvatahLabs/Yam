@@ -120,7 +120,9 @@ export async function runCommand(args: ParsedArgs, io: CommandIo): Promise<ExitC
   const unknown = stringOptions(args, "flow").filter((one) => !flows.includes(one));
   if (unknown.length > 0) {
     for (const one of unknown) io.err(`There is no flow ${one} in this project, so nothing would run.`);
-    io.err(`Its flows: ${flows.join(", ")}. → yam run ${root} --flow ${flows[0] ?? "flows/<file>.flow"}`);
+    // The flow the person most likely meant: the one whose file has the name they gave.
+    const meant = flows.find((one) => one.endsWith(`/${unknown[0]}`)) ?? flows[0] ?? "flows/<file>.flow";
+    io.err(`Its flows: ${flows.join(", ")}. → yam run ${root} --flow ${meant}`);
     return EXIT.usage;
   }
 
