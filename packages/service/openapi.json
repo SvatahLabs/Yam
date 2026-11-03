@@ -33,7 +33,7 @@
     "/project": {
       "get": {
         "summary": "Config, flows, stories, compositions, run blocks and API names",
-        "description": "Each story carries its `signature` when it declares one, so a client can prompt for inputs before starting a run (LLD §13.5). `gateway.credential` says whether a model credential is present, without revealing it, so the Record screen can offer a gateway it can reach (REQ-ADE-4).",
+        "description": "Each story carries its `signature` when it declares one, so a client can prompt for inputs before starting a run (LLD §13.5). `gateway.credential` says whether a model credential is present, without revealing it, so the Record screen can offer a gateway it can reach (REQ-ADE-4). `recording` says which recording session is open and how the last ones ended, with what they did in words, so Record drawn after a session ended does not offer to stop it (W5-406).",
         "security": [
           {
             "bearerAuth": []
@@ -1045,6 +1045,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The session had already ended: `message` says how, in words, and `ended` is its outcome (W5-406)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
       }
@@ -1143,6 +1153,16 @@
           },
           "404": {
             "description": "No such session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The session had already ended: `message` says how, in words, and `ended` is its outcome (W5-406)",
             "content": {
               "application/json": {
                 "schema": {

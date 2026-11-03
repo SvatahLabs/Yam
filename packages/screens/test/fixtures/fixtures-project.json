@@ -335,6 +335,10 @@
     "gateway": {
       "credential": false,
       "display": false
+    },
+    "recording": {
+      "open": [],
+      "ended": []
     }
   },
   "plan": {
