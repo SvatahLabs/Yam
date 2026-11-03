@@ -5,6 +5,9 @@
  * - A bar's subtitle breaks between its parts, never inside one (W5-603):
  *   Access at 1100x732 read "0 agents connected · 0 requests waiting · 0" over
  *   "permissions given".
+ * - Heal review's proposals fit the window at 200 % (W5-605): with four
+ *   proposals the table ran 50 px past a 640 px window and its State column
+ *   was cut ("appl").
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser, type Page } from "@playwright/test";
@@ -19,6 +22,7 @@ const AGENT = {
 } as const;
 type System = keyof typeof AGENT;
 const S1100: SeeSize = { name: "1100x732", width: 1100, height: 732 };
+const S200: SeeSize = { name: "1280x800-at-200", width: 640, height: 400, scale: 2 };
 
 let renderer: ReturnType<typeof buildRenderer>;
 let host: SeeHost;
@@ -86,5 +90,38 @@ describe("a bar's subtitle breaks between its parts (W5-603)", () => {
         await close();
       }
     }, 120_000);
+  }
+});
+
+const PROPOSALS = [
+  { id: "checkout.card-number-field", phrase: "Card number", method: "relocalize", confidence: 0.94, verified: true, applied: true, before: [], after: [], scores: {} },
+  { id: "checkout.name-on-the-card", phrase: "Name on the card", method: "relocalize", confidence: 0.81, verified: false, before: [], after: [], scores: {} },
+  { id: "checkout.pay-now-button", phrase: "Pay now", method: "reground", confidence: 0.62, before: [], after: [], scores: {} },
+  { id: "checkout.back-to-the-shop-link", phrase: "Back to the shop", method: "relocalize", before: [], after: [], scores: {} },
+];
+
+/** Each cell of a table drawn past the window's edge, or cut inside its box. */
+const cutCells = async (page: Page, table: string): Promise<string[]> =>
+  page.locator(`${table} th, ${table} td`).evaluateAll((cells) =>
+    cells
+      .filter((one) => one.getBoundingClientRect().right > window.innerWidth + 1 || one.scrollWidth > one.clientWidth + 1)
+      .map((one) => `${(one.textContent ?? "").trim().slice(0, 24)}: right ${Math.round(one.getBoundingClientRect().right)} of ${window.innerWidth}, ${one.scrollWidth} in ${one.clientWidth}`),
+  );
+
+describe("Heal review's proposals fit the window (W5-605)", () => {
+  for (const system of ["darwin", "linux"] as const) {
+    for (const size of [S1100, S200]) {
+      it(`four proposals of different states at ${size.name} on ${system}: no column past the edge or cut`, async () => {
+        const { page, close } = await windowOf("heal", size, system);
+        try {
+          for (const proposal of PROPOSALS) host.emit("heal", { kind: "heal.proposal", healId: "h_1", proposal });
+          await page.locator("#heal-proposals").getByText("checkout.back-to-the-shop-link").waitFor({ timeout: 30_000 });
+          expect(await page.locator("#heal-proposals").getByText("applied").count()).toBe(1);
+          expect(await cutCells(page, "#heal-proposals")).toEqual([]);
+        } finally {
+          await close();
+        }
+      }, 120_000);
+    }
   }
 });

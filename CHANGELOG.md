@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Heal review's proposals fit the window at 200 % (W5-605).** With four
+  proposals the table ran past a 640 px window and cut its State column
+  ("appl"). How a control was found again and how sure Yam is now read under
+  the binding ("Card number · found again on the page · 94 % sure") instead
+  of as "relocalize" and "0.94" in columns of their own.
+
 - **A bar's subtitle breaks between its parts, never inside one (W5-603).**
   Access at 1100x732 read "0 agents connected · 0 requests waiting · 0" over
   "permissions given". Each part between the " · " is now kept on one line
