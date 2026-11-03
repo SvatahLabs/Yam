@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's Recent shows what just happened, whole (W5-240).** Its
+  pane is three or four rows, and it listed the oldest line first: at
+  120x40 a person saw last month's record cut and an old share, while the
+  answers of the last minute were below the pane. Each line was also cut at
+  its column ("tried to use the window where you answer Yam's reques…").
+  Recent now lists the newest line first and wraps a long line onto the
+  rows under it; a line with nothing to add after it uses that column too.
 - **The X11 screen helper names the stop keys as the views do (W5-222).**
   Its record of a stop said "The stop keys (Ctrl+Alt+Shift+Escape)" and,
   when another program held the keys, "Another program already uses

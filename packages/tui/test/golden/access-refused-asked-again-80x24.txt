@@ -16,9 +16,9 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │
-│ just now        cursor 9       asked to see everyth… allowed               ▓ │
-│                 cursor 9: not paired — this is the name it gives itself    ░ │
-│ just now        cursor 9       was allowed what it … by you                ░ │
+│ just now        cursor 9       asked to see the      waiting               ▓ │
+│                                windows of xterm;                           ░ │
+│                                move and click your                         ░ │
 └──────────────────────────────────────────────────────────────────────────────┘
  3 Request from cursor 9 has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

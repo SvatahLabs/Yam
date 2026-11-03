@@ -317,6 +317,28 @@ describe("no screen draws a warning into its own frame (TV-11)", () => {
   });
 });
 
+/*
+ * The cockpit's Recent shows what just happened, whole (W5-240). Its pane is
+ * three or four rows at 120x40 and 200x50, and it drew the oldest line
+ * first: the record's cut of last month at the top, and the two answers of
+ * the last minute below the pane, where nobody scrolls. Each line was cut at
+ * its column, so "cursor tried to use the window where you answer Yam's
+ * reques…" never said that it was refused (W5-203).
+ */
+describe("the cockpit's Recent shows what just happened, whole (W5-240)", () => {
+  const tried = { at: "2026-09-09T18:41:30.000Z", kind: "access", who: "Claude Code (MCP)", detail: { event: "access.view-refused", agent: "p_claude", operation: "input", application: "GNOME Terminal", since: "2026-09-09T18:40:00.000Z", count: 3 } };
+  const pane = (drawn: string): string[] => {
+    const rows = drawn.split("\n");
+    const from = rows.findIndex((row) => row.includes("4 Recent"));
+    return rows.slice(from + 1).map((row) => row.replace(/[│▓░└┘─]/g, " ").trim()).filter((row) => row !== "" && !row.startsWith("^K"));
+  };
+  it.each([[120, 40], [200, 50]] as const)("draws the newest line first and the whole of it, at %ix%i", async (columns, rows) => {
+    const shown = pane(await frameOf("access", columns, rows, asPerson({ ...QUIET, recent: [...(PERSON.status["recent"] as unknown[]), tried] })));
+    expect(shown[0], shown.join("\n")).toContain("Claude Code");
+    expect(shown.join(" ").replace(/\s+/g, " "), shown.join("\n")).toContain("tried 3 times to use the window where you answer Yam's requests, and was refused each time");
+  });
+});
+
 describe("every screen, at every size, is the frame that was reviewed (TV-11)", () => {
   if (!existsSync(GOLDEN)) mkdirSync(GOLDEN, { recursive: true });
 

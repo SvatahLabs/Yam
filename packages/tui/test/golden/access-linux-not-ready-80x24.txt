@@ -16,9 +16,9 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │
-│ 10 hours ago    Yam            stopped keeping the … it was older than Yam…▓ │
-│ 29 minutes ago  You            shared a session wit…                       ▓ │
-│                 cursor: not paired — this is the name it gives itself      ░ │
+│ just now        Claude Code    was allowed what it   by you                ▓ │
+│                                asked                                       ░ │
+│ 1 minute ago    cursor         was refused what it   by you                ░ │
 └──────────────────────────────────────────────────────────────────────────────┘
  3 You has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit
