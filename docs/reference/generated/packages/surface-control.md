@@ -12,6 +12,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 
 | Export | Kind | Signature | |
 |---|---|---|---|
+| `ACCESS_CHANGED_WHILE_WAITING` | variable | `ACCESS_CHANGED_WHILE_WAITING = "Your access changed while this waited. Nothing was sent."` | What an act that waited is refused with when what the person says changed meanwhile (W5-566): nothing of it was sent. |
 | `ACCESS_EVENT_KINDS` | variable | `ACCESS_EVENT_KINDS = [` | The kinds of event the broker's stream carries (design §16.4). |
 | `ACCESS_OPERATIONS` | variable | `ACCESS_OPERATIONS: readonly AccessOperationDescriptor[]` |  |
 | `accessBroker` | function | `export async function accessBroker(` | Call one of the broker's access routes (design §14.1), as whoever `address.hello` says. |
@@ -119,6 +120,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `decideBroker` | function | `export async function decideBroker(` | Ask the decision point about an operation that runs outside the broker — a project's run, record or heal (design §4). |
 | `decideCheck` | function | `export async function decideCheck(ctx: AccessPointContext, connection: Connection, check: Check, quietly = false): Promise<Decision>` | One check, decided for this connection with everything that might apply; recorded unless `quietly`. |
 | `DECIDED_ELSEWHERE` | variable | `DECIDED_ELSEWHERE: readonly DecidedElsewhere[]` | Every service route and MCP tool that runs a project's code or changes it, or starts a program, without going through the broker's dispatcher. |
+| `DecidedAgain` | typealias | `export type DecidedAgain ` | A batch decided again after a wait (W5-566): still allowed, with the guard set made now, or refused with what now decides it — its code, what to do next, and whether calling again could go otherwise (§7: true exactly when nothing was sent and an answer could change it). |
 | `DecidedElsewhere` | interface | `interface DecidedElsewhere` |  |
 | `decideFor` | function | `export async function decideFor(` | One question to the decision point, as `POST /decide` asks it (design §4). |
 | `Decision` | typealias | `export type Decision ` |  |

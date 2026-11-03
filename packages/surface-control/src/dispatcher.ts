@@ -101,12 +101,39 @@ export interface DispatchContext {
     readonly onWaiting?: (wait: HandsWait) => void;
     /** The wait outlasted the call's time, so nothing was sent (W5-524): what the views are told, as the agent is refused. */
     readonly onRanOut?: (wait: HandsWait) => void;
+    /** Or when what the person says changed during the wait, so nothing was sent (W5-566): what the views are told, as the agent is refused. */
+    readonly onChanged?: () => void;
   };
+  /**
+   * The batch decided again under what the person says now (W5-566), set by
+   * the decision point for the batch it allowed: called after each wait
+   * inside the call — for their hands (W5-419), for a notification to go
+   * (W5-571) — and before anything is sent. Each check the batch was allowed
+   * is judged again, with what the person allowed once for it, and the guard
+   * set is made again from the grants and switches now; a check no longer
+   * allowed refuses the batch, nothing sent. Without it a grant the person
+   * revoked during the wait, or the agent they set to Deny, did not reach the
+   * act: it was sent seconds later with the guard made before the wait.
+   */
+  decideAgain?: () => Promise<DecidedAgain>;
   /** How a wait for a person's hands is slept (W5-419): until `until`; a stop ends it at once whatever this does. A test hands in its own. */
   waitOutHands?: (until: number, signal: AbortSignal | undefined) => Promise<void>;
   /** How an act a notification is in the way of sleeps between its looks (W5-571): for the time given; a stop ends it at once whatever this does. A test hands in its own. */
   waitOutNotification?: (ms: number) => Promise<void>;
 }
+
+/**
+ * A batch decided again after a wait (W5-566): still allowed, with the guard
+ * set made now, or refused with what now decides it — its code, what to do
+ * next, and whether calling again could go otherwise (§7: true exactly when
+ * nothing was sent and an answer could change it).
+ */
+export type DecidedAgain =
+  | { readonly guard: DisplayGuardSet }
+  | { readonly refused: { readonly code: string; readonly next: { kind: "wait-for-release" | "do-not-retry" | "tell-person"; sentence?: string }; readonly retryable: boolean; readonly details: Record<string, unknown> } };
+
+/** What an act that waited is refused with when what the person says changed meanwhile (W5-566): nothing of it was sent. */
+export const ACCESS_CHANGED_WHILE_WAITING = "Your access changed while this waited. Nothing was sent.";
 
 /** An allowed act waiting for a person's hands, or another program's input, to be off the keyboard and mouse for the grace (W5-419). */
 export interface HandsWait {
@@ -209,7 +236,7 @@ async function beginMutation(
   input: { session: string; holder?: string; deadlineMs?: number },
   requestId: string,
   operationName: string,
-): Promise<{ refusal: Record<string, unknown> } | { mutation: { end(outcome: "succeeded" | "failed"): void } }> {
+): Promise<{ refusal: Record<string, unknown> } | { mutation: { end(outcome: "succeeded" | "failed"): void }; queued?: true }> {
   const coordination = ctx.coordination;
   if (!coordination) return { mutation: { end: () => undefined } };
   // By target, not session: two sessions on one application contend as one (PA-15).
@@ -221,6 +248,8 @@ async function beginMutation(
   // that names no holder is nobody this broker can tell apart, and is refused while one runs, as before.
   const left = coordination.leaseLeftMs(targetKey);
   const until = Date.now() + (left ?? input.deadlineMs ?? 30_000);
+  // Whether it waits behind a call of its own, decided before it: what the person says by its turn holds (W5-610).
+  const queued = input.holder !== undefined && turns.has(`${targetKey}\u0000${me}`);
   const turn = input.holder === undefined ? () => undefined : await waitTurn(`${targetKey}\u0000${me}`, until);
   if (turn === undefined) {
     return {
@@ -262,6 +291,7 @@ async function beginMutation(
         turn();
       },
     },
+    ...(queued ? { queued: true as const } : {}),
   };
 }
 
@@ -1487,13 +1517,38 @@ export async function dispatchInput(
   try {
     const store = ctx.screenshots ?? defaultScreenshotStore();
     const path = input.screenshot === true ? store.next() : undefined;
+    // The guard set the batch is sent with: the decision point's, made again after a wait (W5-566).
+    let guard = input.guard;
     // The evidence beside the result is the broker's, never the agent's (design §15): kept in the event and the steps below.
     const send = async (): Promise<InputRun> =>
       await entry.surface.input!(
         { ...(input.frame === undefined ? {} : { frame: input.frame }), events: input.events, ...(input.screenshot === undefined ? {} : { screenshot: input.screenshot }) },
-        { ...(input.guard === undefined ? {} : { guard: input.guard }), ...(ctx.signal === undefined ? {} : { signal: ctx.signal }), ...(path === undefined ? {} : { screenshotPath: path }), ...(input.person === true ? { person: true } : {}) },
+        { ...(guard === undefined ? {} : { guard }), ...(ctx.signal === undefined ? {} : { signal: ctx.signal }), ...(path === undefined ? {} : { screenshotPath: path }), ...(input.person === true ? { person: true } : {}) },
       );
-    let run = await send();
+    /*
+     * What the person says at the end of a wait holds before anything is sent
+     * (W5-566): the batch is decided again, and refused, nothing sent, when a
+     * check it was allowed no longer is. Whether calling again could go
+     * otherwise is the new decision's to say.
+     */
+    let retryable: boolean | undefined;
+    const changedMeanwhile = async (): Promise<InputRun | undefined> => {
+      const again = await ctx.decideAgain?.();
+      if (again === undefined) return undefined;
+      if ("guard" in again) {
+        guard = again.guard;
+        return undefined;
+      }
+      retryable = again.refused.retryable;
+      return nothingSent(input.events, { code: again.refused.code, reason: ACCESS_CHANGED_WHILE_WAITING, next: again.refused.next, details: again.refused.details });
+    };
+    /*
+     * And a call that waited its turn behind its holder's own (W5-610): it
+     * was decided as it arrived, and its turn may come up to the running
+     * call's time later — one waiting out a hand or a notification, say. It
+     * is decided again then, before anything is sent.
+     */
+    let run = ("queued" in begun ? await changedMeanwhile() : undefined) ?? (await send());
     /*
      * An act the person has just allowed waits out their hand (W5-419; CC-16;
      * the owner, 2026-11-03: "Wait, then run"). The key or click that answered
@@ -1525,6 +1580,12 @@ export async function dispatchInput(
           mutation.end("failed");
           return failedEnvelope(requestId, input.session, "SESSION_CLOSED", ENDED_WHILE_WAITING);
         }
+        const changed = await changedMeanwhile();
+        if (changed !== undefined) {
+          run = changed;
+          allowed.onChanged?.();
+          break;
+        }
         run = await send();
       }
     }
@@ -1543,7 +1604,8 @@ export async function dispatchInput(
      * then is refused in the owner's words, nothing sent.
      */
     const wait = input.notifications?.wait ?? [];
-    if (wait.length > 0 && typeof entry.surface.resolveInput === "function") {
+    // A batch refused for access changed during the hands' wait does not wait again for a notification (W5-566).
+    if (wait.length > 0 && retryable === undefined && typeof entry.surface.resolveInput === "function") {
       const deadline = start + (ctx.coordination?.leaseLeftMs(ctx.sessions.targetKeyOf(input.session)) ?? input.deadlineMs ?? CALL_DEADLINE_MS);
       const replan = async (): Promise<NotificationInTheWay | undefined> => {
         const plan = await entry.surface.resolveInput!({ ...(input.frame === undefined ? {} : { frame: input.frame }), events: input.events });
@@ -1566,6 +1628,11 @@ export async function dispatchInput(
         if (ctx.sessions.get(input.session) === undefined) {
           mutation.end("failed");
           return failedEnvelope(requestId, input.session, "SESSION_CLOSED", ENDED_WHILE_A_NOTIFICATION);
+        }
+        const changed = await changedMeanwhile();
+        if (changed !== undefined) {
+          run = changed;
+          break;
         }
         inTheWay = await replan();
         if (inTheWay !== undefined) continue;
@@ -1593,8 +1660,9 @@ export async function dispatchInput(
       if (step !== undefined) ctx.promotion?.record(input.session, step);
     }
     const batched = batchEnvelope(requestId, input.session, path === undefined || result.frame === undefined ? result : ({ ...result, path } as InputResult), Date.now() - start) as Record<string, unknown> & { error?: Record<string, unknown> };
-    // A stop's refusal is not one to call again for (design §8), as the decision point's is not.
-    const envelope = batched.error?.["code"] === "ACCESS_STOPPED" && (batched.error["next"] as { kind?: unknown } | undefined)?.kind === "do-not-retry" ? { ...batched, error: { ...batched.error, retryable: false } } : batched;
+    // A stop's refusal is not one to call again for (design §8), as the decision point's is not; one for access changed during a wait is as its new decision says (W5-566).
+    const stopped = batched.error?.["code"] === "ACCESS_STOPPED" && (batched.error["next"] as { kind?: unknown } | undefined)?.kind === "do-not-retry";
+    const envelope = batched.error !== undefined && (stopped || retryable !== undefined) ? { ...batched, error: { ...batched.error, retryable: stopped ? false : retryable } } : batched;
     return maybeRedact(ctx, envelope, input.session);
   } catch (err) {
     mutation.end("failed");

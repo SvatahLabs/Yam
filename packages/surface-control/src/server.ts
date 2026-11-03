@@ -2575,12 +2575,22 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
                       },
                     });
                   },
+                  // And when what the person says changed during the wait, nothing sent (W5-566): the row says it did not run, and why.
+                  onChanged: (): void => {
+                    allowedWaiting.delete(waitingOn);
+                    const presence = sessions.get(waitingOn)?.surface.presence?.() ?? { detectable: true };
+                    views.broadcast("display.person", {
+                      ...presenceRow(waitingOn, presence),
+                      notRun: { request: approved.request.id, by: connection.principal.label, ...ownedBy, why: "access-changed", said: NOT_RUN_ACCESS_CHANGED },
+                    });
+                  },
                 },
               };
         let answer: unknown;
         try {
           answer = await Promise.race([
-            run({ ...context, signal: call.signal, ...allowed }, needsAdapterInfo ? withAdapterInfo(args, connection) : args),
+            // With the batch decided again after a wait inside the call, so what the person says then holds before it is sent (W5-566).
+            run({ ...context, signal: call.signal, ...allowed, ...(admitted.decideAgain === undefined ? {} : { decideAgain: admitted.decideAgain }) }, needsAdapterInfo ? withAdapterInfo(args, connection) : args),
             cancelled,
           ]);
         } finally {
@@ -3168,6 +3178,9 @@ function sameSecret(given: string | undefined, expected: string): boolean {
  * hand it waited for, past the call's time. The agent's refusal says the same
  * to the agent (`ranOutWords`); this is the person's.
  */
+/** What the views say of an act the person allowed that did not run because their access changed while it waited (W5-566). */
+const NOT_RUN_ACCESS_CHANGED = "The act you allowed did not run: your access changed while it waited. Nothing was sent.";
+
 function notRunWords(by: HandsWait["by"]): string {
   const whose = by === "another-program" ? "another program's input went on" : "your hands were on the keyboard or mouse";
   return `The act you allowed did not run: ${whose} until its time ran out. Nothing was sent; the agent may ask again.`;

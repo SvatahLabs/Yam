@@ -640,6 +640,30 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An input call queued behind its holder's own is decided again when its
+  turn comes (W5-610).** A holder's calls on one target run one at a time,
+  and a call that arrives while its own earlier call runs waits its turn, up
+  to that call's time. It was decided as it arrived and sent with that guard
+  set when its turn came. If the person revoked its grant while it queued,
+  for instance behind an act waiting out their hands, it was still sent. Now
+  it is decided again at its turn, as an act that waited is (W5-566), and
+  refused with nothing sent if its access changed.
+
+- **What a person takes back while an act waits holds when the act is sent
+  (W5-566).** An act can wait inside one call after it was decided: for the
+  person's hands after they allowed it (W5-419), or for a notification to go
+  (W5-571). It was then sent with the guard set made before the wait, so a
+  grant the person revoked meanwhile, the agent they set to *Deny*, or a
+  switch they turned *Off* did not reach it, and it ran seconds later against
+  what they now said. Only a stop or the agent leaving ended the wait. Now the
+  broker decides the batch again after each wait and before anything is sent,
+  under the grants, switches and known programs at that moment. If the
+  batch's access changed, nothing is sent: "Your access changed while this
+  waited. Nothing was sent.", with `details.kind: "access-changed"`.
+  `retryable` is true only when calling again would ask the person; a
+  *Deny* or a switch turned *Off* answers `next: do-not-retry`. The views
+  hear that the act the person allowed did not run, and why.
+
 - **On macOS a notification is out of `*`'s reach, and an act a notification
   is in the way of waits for it to go (W5-571; the owner, 2026-11-03: "B and
   C").** Every banner and alert is a window of Notification Center's process,
