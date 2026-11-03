@@ -1223,6 +1223,50 @@ Guest yam-w5l-p3b (a clone of yam-w5l-ready2): GNOME 46 on Xorg under mutter, 25
   - In a 380 px window the chip reads "An unnamed... (not paired)".
 - **Not run here: the coordinator's GNOME list for p1d** (L39-1, L42-1, L44-3, L45-1, L51-1 to L51-3; L48-1, L50-2, L50-3, L52-1; L49-3, L49-5, L52-2; c46's cockpit with r; W5-417, W5-418 and W5-230 three times each; the guest's monitor count). They need the GNOME guest (yam-w5l-ready3, rebuilt at the head), which is a second VM after colima, and the budget was spent on the legs at the two heads.
 
+## p1d (continuation 1) — the GNOME list on the desktop at f01d81ab and 6ababb86: W5-230's cause, W5-420 found (done; the record cases left)
+
+**p1d+1, 2026-11-03, in the Lume guest yam-w5l-p1da (a copy of yam-w5l-ready3: GNOME on Xorg, mutter, one monitor at 2560x1600).** Yam was built in the guest at `f01d81ab` (runs 1 to 3), then again at `6ababb86` (runs 4 and 5, and the X11 tests).
+- The person's hand is Lume's VNC (p3/rig/vnchand.mjs). The agents are MCP stdio clients.
+- The watch, the watch's JSON and the cockpit ran under script(1) in GNOME Terminals, beside the packaged test app.
+- Guest load was 0.1 to 1.8 throughout, and the Mac's 4 to 14.
+- Records: R/p1d/g/out/desk-run2, desk-run3, desk4-run, desk5-run and x11-3-6ababb8.out. Frames: R/p1d/g/shots.
+
+- **W5-230 was the rig, not Yam.**
+  - A VNC click at the same absolute point as the last one does not move the X pointer back after an agent's XTEST move. So the person's "click on the watch" landed in gedit, and the key went there ("gedito").
+  - With a move to another point first (the rig's `tap`), every key reached the watch: 10 of 10 (o ×3, n ×3, t ×3, and the desktop's n).
+  - g3's lost n has the same cause.
+- **L48-1 passes 3 of 3.**
+  - o1 to o3: access.decided, then input.dispatched 3.3, 3.3 and 3.2 s later, one dispatch each.
+  - n1 to n3: "The person said no. Nothing was done.", about 7 s each.
+  - t1 to t3: the act runs about 3.2 s after the decision. The agent's next click is not asked about, and succeeds in 236 ms.
+- **L50-2 and L50-3 pass.** The person's clicks and typing give one "Paused" line and one "Agents may use the screen again…", with many sessions open.
+- **L49-3 passes.** An agent's click by point on gedit's second tab (AT-SPI "page tab second-page.txt") is allowed and lands. input.dispatched names the application (gedit), not the tab.
+- **L49-5, L52-2 and L55-4.** "On the desktop" holds in the watch, the cockpit and the app, but each also says "the program gjs-console" (W5-422).
+- **L52-1 is shown by the DOM only.** At 200 % the chip reads "Allowed: waiting" and fits (scrollWidth 96 = clientWidth). The frame is not evidence: the rig's emulated zoom draws the page in half the window.
+- **L58-3's stop half passes.** A `yam stop --registry` during the hand wait gives ACCESS_STOPPED ("Agents were stopped by a person while this waited for their hands…"). Nothing was dispatched, and the watch says so.
+- **L58-3's revoke half fails at `6ababb86` (W5-420).**
+  - The person pressed o, then the app's "Take back what p1d-l58b-revoke may do" 0.19 s after the decision, inside the wait (access.revoked 22:04:23.605).
+  - The act was dispatched 9.2 s later, and the agent's click succeeded.
+- **c46's cockpit passes at `6ababb86` with the request sheet closed.**
+  - A click on the request marks it, and r there says "The cursor is not on a permission…".
+  - A click on a permission marks it, and r says "Taken back. The agent can no longer do that." (4 permissions to 3).
+  - With the request sheet open below (runs 3 and 4, a fresh cockpit; what opened it is not known), r and d did nothing and said nothing, while j moved pane 2's highlight (W5-421).
+  - At `f01d81ab`, a click on a request's fourth line marked the first permission instead.
+- **W5-418 does not reproduce.** oracle-page.test.ts, multi-click included, passes 3 of 3 runs at `6ababb86` under mutter (guest load 0.1 to 0.3).
+- **W5-417 reproduces 3 of 3 at `6ababb86`.** In drop.test.ts W3B-65, round 0 drops 0 and 1 of 2, and round 1 drops 1 of 2. It stays open.
+- **The guest has one monitor** (xrandr: Virtual-1 at 2560x1600). L48-5, L49-1 and L49-2 are not run, and no monitor was added to the base.
+- **Not run: the record cases** (L39-1, L42-1, L44-3, L45-1, and L51-1 to L51-3). They need an app rig this part did not build: a fixture project through YAM_APP_PROJECT, a capture started from the app's Record, Stop recording, and Bind targets on Flows. p2c's macOS rig is the model.
+- **Seen on the screen** (for c61; frames in R/p1d/g/shots):
+  - The watch says Allowed twice, once with the raw id ("Allowed ar_54303463…."): p1d-2-o1-after.png.
+  - The cockpit's "Paused…" lines are put at the top of Waiting as the person's hand moves, so the rows shift under the pointer: p1d-4-cockpit-after-k5.png, sheet-cock2-run4.png.
+  - "Paused: someone is using this computer" is said about the person's own keys, and it takes the status line as they press one: sheet-cock2-run4.png.
+  - GNOME's "yam-test … Open Yam to answer; nothing is allowed unti…" covers the app and the watch, cut: p1d-2-o1-before.png.
+  - Other things seen:
+    - "Pane 3, Request from …, has no room at this width · press 3 to open it below" is jargon.
+    - A click's request also asks to "type and press keys in gedit".
+    - Selecting a permission scrolls the request out of Waiting.
+    - d on a permission opens "Once, or always ›" without saying what it answers: sheet-cock2-run5.png.
+
 ## Findings
 
 | Id | Sev | Where | Finding | Found by | State |
@@ -1483,6 +1527,9 @@ Guest yam-w5l-p3b (a clone of yam-w5l-ready2): GNOME 46 on Xorg under mutter, 25
 | W5-567 | low (UX) | cli commands/surface-doctor.ts (the `display/xtest` row), commands/access.ts | Without libxtst6, `yam access os` says "Mouse, keys: unknown", though Yam knows exactly what is missing. Its fix line sends the person to a second command ("`yam surface doctor` names it") instead of naming libxtst6, which the doctor's own row names. | p1d (R/p1d/out/w451b-noxtst/access-os.txt) | open → c61 |
 | W5-568 | low (UX) | cli commands/surface-control.ts (lines 367, 404, 462) | The first CLI call says "starting the surface broker; it holds your sessions between commands." "Surface broker" is Yam's internal word, not a person's. | p1d (the X11 scenarios' first call) | open → c61 |
 | W5-569 | low (UX) | the chip | In a 380 px window the chip is cut to "An unnamed... (not paired) in underapp": the noun is lost, and "(not paired)" is not explained there. | p1d (R/p1d/out/mark5/root-single1280-none-1_click_on_primary.png) | open → c61 |
+| W5-420 | high | surface-control access-point.ts `changedSince` (line 1947): the re-decision after the wait (W5-566), W5-419's hand wait, design §7 | The person allowed an act once (o in the watch), then took it back in Yam's Access ("Take back what p1d-l58b-revoke may do") while it waited for their hands. The act was sent 9.2 s later, and the agent's click succeeded: access.decided 22:04:23.411, access.revoked 23.605, input.dispatched 32.588. The re-decision judges each check "with what they allowed once for it", `spent`: the once grants taken at the decision, kept as they were. So taking that grant back does not reach the act. The words for it exist (ACCESS_CHANGED_WHILE_WAITING) | p1d+1 (the GNOME guest at 6ababb86; R/p1d/g/out/desk5-run/desk.jsonl, R/p1d/g/shots/p1d-2-l58b-revoke-*.png) | open → c60 (surface-control). Failing test first: a once grant revoked during the hand wait refuses the batch, and nothing is sent |
+| W5-421 | low (UX) | tui: Access with the request sheet open below (narrow width) | With "Request from …" open below the panes, r and d did nothing and said nothing. Pane 2 kept a highlight that j moved, and r on a marked permission left the 4 permissions as they were. With the sheet closed, the same keys work. What opened the sheet in a fresh cockpit is not known | p1d+1 (runs 3 and 4; R/p1d/g/shots/sheet-cock2.png, sheet-cock2-run4.png) | open → c59 |
+| W5-422 | low (UX) | the desktop's name in a request (watch, cockpit, app) | A click on the desktop asks to "see the windows of the desktop, the program gjs-console; move and click your pointer on the desktop, the program gjs-console…". "On the desktop" is right. "The program gjs-console" (GNOME's desktop-icons process) means nothing to a person. W5-412's kind | p1d+1 (R/p1d/g/shots/sheet-desk.png) | open → c61 |
 
 ## NOT RUN
 
