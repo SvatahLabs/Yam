@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Session's first sentence fits the status bar on one line.** At 1100
+  wide on Linux and Windows, "…and press Connect." wrapped, leaving
+  "Connect." alone on a second line. It now reads "Nothing is connected
+  yet. Choose a page, an app on this computer, an API or a program, and
+  press Connect."
 - **The command palette dims the whole window.** In a small or zoomed
   window, where the top bar stays pinned, the bar stayed bright above the
   palette's dimmed backdrop, its buttons looking as if they could be

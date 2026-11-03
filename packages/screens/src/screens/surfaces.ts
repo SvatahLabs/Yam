@@ -1154,8 +1154,13 @@ export async function loadSurface(
                * and "device" is Appium, which is not installed on most
                * machines. What is ready is named by the discovery panel, which
                * asks the host rather than the copy.
+               *
+               * One line in the status bar from 1100 wide (W5-210): the longer
+               * "Choose what to connect to — a page, an app on this computer,
+               * …" wrapped on Linux and Windows, leaving "Connect." alone on a
+               * second line, and a sentence is not cut (EX-03, EX-05).
                */
-              "Nothing is connected yet. Choose what to connect to — a page, an app on this computer, an API or a program — and press Connect."
+              "Nothing is connected yet. Choose a page, an app on this computer, an API or a program, and press Connect."
             : `${plural(rows.length, "session")} open. Choose one to work in it.`
           : (element?.name ?? "Click a control, or search its name."),
       ),

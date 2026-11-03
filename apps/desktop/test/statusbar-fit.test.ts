@@ -150,6 +150,40 @@ describe("the status bar's right-hand group stays on one line (W5-191)", () => {
   }
 });
 
+/** How many lines Session's sentence takes, as drawn. */
+const sentenceLines = async (page: Page): Promise<number> =>
+  page.evaluate(() => {
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector("#status-context")!);
+    const tops = new Set<number>();
+    for (const rect of range.getClientRects()) if (rect.width > 0 && rect.height > 0) tops.add(Math.round(rect.top + rect.height / 2));
+    const sorted = [...tops].sort((a, b) => a - b);
+    return sorted.filter((one, at) => at === 0 || one - sorted[at - 1]! > 8).length;
+  });
+
+/*
+ * And the sentence itself is one line from 1100 wide (W5-210). Session's first
+ * sentence wrapped at 1100 on Linux and Windows, leaving "Connect." alone on a
+ * second line (R/c21/evidence/frames/statusbar-session-empty-1100x732-linux.png).
+ * EX-03 and EX-05 forbid cutting a sentence, so it is shorter instead.
+ */
+describe("Session's sentence is one line from 1100 wide (W5-210)", () => {
+  for (const system of ["darwin", "linux", "win32"] as const) {
+    it(`on ${system}`, async () => {
+      const found: string[] = [];
+      for (const name of STATES) {
+        for (const size of atLeast1100) {
+          const { page, close } = await windowOf(name, size, system);
+          const lines = await sentenceLines(page);
+          if (lines !== 1) found.push(`${name} ${size.name}: on ${String(lines)} lines: ${(await page.locator("#status-context").textContent()) ?? ""}`);
+          await close();
+        }
+      }
+      expect(found, "the sentence as drawn").toEqual([]);
+    }, 600_000);
+  }
+});
+
 describe("the keys sheet fits the window (W5-191)", () => {
   for (const system of ["darwin", "linux"] as const) {
     it(`on ${system}, opened with ?`, async () => {
