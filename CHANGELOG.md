@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The words of what a batch would do are evenly spaced (W5-472).** At 200 %
+  the space before "xterm" in "click in xterm" was 4.6 px wider than the
+  others: each word was an inline-block with a hanging indent, so the spaces
+  fell on rounded box edges. The words of a would sentence are now drawn
+  inline; every gap measures 0.0 px apart in Chromium at 1100 x 732 and at 200
+  %.
+
 - **Heal run is offered only for what healing can repair, and "Healing run …"
   ends when the healer finishes (W5-407, W5-408's status).** A run whose only
   failure was a missing input was offered "Heal run <id>", and Heal review

@@ -1759,6 +1759,19 @@ p.sv-card > .sv-btn-ghost {
   padding: 0;
 }
 /*
+ * And its words are drawn inline, as a sentence's are (W5-472): each an
+ * inline-block with a hanging indent, the spaces between them fell on
+ * rounded box edges, and at 200 % the one before "xterm" was 4.6 px wider
+ * than the others (measured in Chromium). A word wider than the line still
+ * breaks inside itself.
+ */
+.sv-ask-scope.sv-ask-words .sv-ask-arg {
+  display: inline;
+  padding-left: 0;
+  text-indent: 0;
+  background: none;
+}
+/*
  * A character a person could not see, drawn as its mark where it is (W2U-35):
  * smaller, boxed and in the warning colour, so it reads as "a hidden character
  * here" and not as part of a name. Inline, not a box of its own: a box offers
