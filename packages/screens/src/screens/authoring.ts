@@ -565,6 +565,13 @@ export interface RecordView {
   readonly capturing: boolean;
   /** The sentences a capture has written, in order (`capture.step`). */
   readonly sentences: readonly string[];
+  /**
+   * The page a capture records on, as a person says it (W5-550): the
+   * project's base URL without its scheme, "127.0.0.1:4173", which the
+   * capture's browser opens. Session said "Nothing is connected yet" while a
+   * capture recorded, and nothing said where.
+   */
+  readonly page?: string;
   /** Where a finished capture put the flow, and what it bound. */
   readonly captured?: {
     readonly file: string;
@@ -741,9 +748,21 @@ export async function loadRecord(
       steps: [],
       capturing: capturing && ended === undefined,
       sentences: [],
+      ...(pageOf(project.config?.app?.baseUrl) === undefined ? {} : { page: pageOf(project.config?.app?.baseUrl)! }),
       // A service that did not answer is not one that said there is none.
       projectOpen: project === UNANSWERED || isProject(project),
     };
+}
+
+/** An address as a person reads it (W5-550): no scheme, no lone trailing slash. */
+function pageOf(url: unknown): string | undefined {
+  if (typeof url !== "string" || url.trim() === "") return undefined;
+  try {
+    const one = new URL(url);
+    return `${one.host}${one.pathname === "/" ? "" : one.pathname}`;
+  } catch {
+    return url.trim();
+  }
 }
 
 /** What Record advises when a session failed: written for the screen, never a CLI flag (REQ-ADE-4, Draft 2.7). */

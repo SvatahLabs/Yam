@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ALLOWED_WAITS, PERSON_PAUSED, PERSON_PAUSED_SENTENCE, allowedSentence, PROGRAM_PAUSED, PROGRAM_PAUSED_SENTENCE, applyAccessEvent, chipOf, fakeService, pausedSentence, pausedUntil, presenceWords, screenById, type AccessState, type FakeResponses } from "../src/index.js";
+import { ALLOWED_WAITS, NOT_RUN_SHOWN_MS, notRunSentence, PERSON_PAUSED, PERSON_PAUSED_SENTENCE, allowedSentence, PROGRAM_PAUSED, PROGRAM_PAUSED_SENTENCE, applyAccessEvent, chipOf, fakeService, pausedSentence, pausedUntil, presenceWords, screenById, type AccessState, type FakeResponses } from "../src/index.js";
 
 const FIXTURE = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "access-person.json"), "utf8")) as {
   status: Record<string, unknown>;
@@ -176,5 +176,33 @@ describe("the chip says what Access says, in fewer whole words when its room is 
     expect(program.shorter).toEqual(["Paused: another program's input", "Paused"]);
     expect(chipOf(undefined).shorter).toEqual(["Checking…"]);
     for (const one of [stopped, paused, program]) for (const words of one.shorter ?? []) expect(one.words.length).toBeGreaterThan(words.length);
+  });
+});
+
+/*
+ * W5-524's views half: since c51 the broker's `display.person` carries
+ * `notRun` when an act the person allowed ran out of its call's time, and the
+ * views drew nothing of it: "Allowed. … goes ahead once your hands …" went,
+ * and the person who allowed it could not tell that it did not run.
+ */
+describe("an allowed act that did not run is said once, where Allowed was, and in the chip (W5-524)", () => {
+  const SAID = "The act you allowed did not run: your hands were on the keyboard or mouse until its time ran out. Nothing was sent; the agent may ask again.";
+  it("says the broker's words in place of Allowed, keeps them past the pause's end, and drops them after a while or for a new allowed act", async () => {
+    const quiet = await load({ status: { ...FIXTURE.status, holds: [], requests: [] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    const now = Date.now();
+    const row = { kind: "display.person", session: "s_display", detectable: true, lastAt: iso(now) };
+    const waits = applyAccessEvent(quiet, { ...row, pausedUntil: iso(now + 3_000), allowed: { request: "r_1", by: "Claude Code (MCP)", agent: "a_claude" } });
+    expect(allowedSentence(waits, now)).toBeDefined();
+    const ran = applyAccessEvent(waits, { ...row, notRun: { request: "r_1", by: "Claude Code (MCP)", agent: "a_claude", why: "hands-past-deadline", said: SAID } });
+    expect(allowedSentence(ran, now)).toBeUndefined();
+    expect(notRunSentence(ran, now)).toBe(SAID);
+    expect(chipOf(ran, now).words).toBe("The act you allowed did not run");
+    expect(chipOf(ran, now).shorter).toEqual(["Allowed act did not run", "Did not run"]);
+    const ended = applyAccessEvent(ran, row);
+    expect(notRunSentence(ended, now), "the pause's end after it keeps it said").toBe(SAID);
+    expect(notRunSentence(ended, now + NOT_RUN_SHOWN_MS + 1)).toBeUndefined();
+    expect(chipOf(ended, now + NOT_RUN_SHOWN_MS + 1).words).not.toBe("The act you allowed did not run");
+    const again = applyAccessEvent(ended, { ...row, pausedUntil: iso(now + 3_000), allowed: { request: "r_2", by: "Claude Code (MCP)", agent: "a_claude" } });
+    expect(notRunSentence(again, now), "a new allowed act replaces it").toBeUndefined();
   });
 });

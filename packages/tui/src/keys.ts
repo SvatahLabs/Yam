@@ -291,8 +291,9 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly KeyBinding[]>> = {
    * channel the action says why it cannot.
    */
   access: [
-    { key: "a", action: "access.approve", label: "Allow the request" },
-    { key: "d", action: "access.deny", label: "Deny the request" },
+    /* "allow" and "deny" where the whole words do not fit beside the selected request (W5-403). */
+    { key: "a", action: "access.approve", label: "Allow the request", footer: "allow" },
+    { key: "d", action: "access.deny", label: "Deny the request", footer: "deny" },
     { key: "r", action: "access.revoke", label: "Take back the permission" },
     { key: "G", action: "access.grant", label: "Allow an agent to do something" },
     { key: "R", action: "access.resume", label: "Let agents act again" },

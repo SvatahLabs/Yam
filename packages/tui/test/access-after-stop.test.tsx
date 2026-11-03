@@ -393,3 +393,21 @@ describe("the cockpit's Access says an allowed act waits for the person's hands 
     });
   }
 });
+
+/* W5-524: the broker says an allowed act did not run (`notRun`); the cockpit said nothing of it. */
+describe("the cockpit's Access says an allowed act that did not run, once (W5-524)", () => {
+  const RAN = { session: "s_1", detectable: true, lastAt: new Date(NOW).toISOString(), notRun: { request: "ar_term", by: "cursor (MCP)", agent: "p_cursor", why: "hands-past-deadline", said: "The act you allowed did not run: your hands were on the keyboard or mouse until its time ran out. Nothing was sent; the agent may ask again." } };
+  const words = (frame: string): string => frame.split("\n").map((line) => line.split("┃")[1] ?? "").join(" ").replace(/[▓░▌]/g, " ").replace(/\s+/g, " ");
+  for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }]) {
+    it(`at ${String(size.columns)}x${String(size.rows)}, in place of Allowed, and in the status line's chip`, async () => {
+      const one = await cockpit("access", { ...QUIET, presence: [{ ...PAUSED[0], allowed: { request: "ar_term", by: "cursor (MCP)", agent: "p_cursor" } }] }, size);
+      one.service.emit({ kind: "display.person", ...RAN } as never);
+      await new Promise((done) => setTimeout(done, 150));
+      const frame = one.frame();
+      expect(words(frame), frame).toContain("The act you allowed did not run: your hands were on the keyboard or mouse until its time ran out.");
+      expect(words(frame).split("The act you allowed did not run:").length - 1, frame).toBe(1);
+      expect(frame, frame).not.toContain("Allowed. cursor goes ahead");
+      expect(frame.split("\n")[0], frame).toMatch(/did not run/);
+    });
+  }
+});

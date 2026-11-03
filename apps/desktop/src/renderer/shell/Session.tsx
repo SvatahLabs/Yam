@@ -205,7 +205,15 @@ export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Eleme
   const forMode = {
     ...props,
     actions: props.actions.filter(
-      (one) => one.modes === undefined || one.modes.includes(state.mode),
+      (one) =>
+        (one.modes === undefined || one.modes.includes(state.mode)) &&
+        /*
+         * Disconnect only with something to disconnect (W5-564): with no
+         * session open it was drawn, disabled, beside Stop recording, in Do
+         * and in Record. With two open and none chosen it stays, disabled,
+         * since choosing one makes it work.
+         */
+        (one.id !== "surface.disconnect" || state.surface.session !== undefined || state.surface.sessions.length > 0),
     ),
   };
   /*

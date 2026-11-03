@@ -194,6 +194,8 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
    * "Nothing connected yet · ready to record".
    */
   const running = mode === "record" && record.sessionId !== undefined;
+  /* And in Do (W5-550): a capture open with nothing connected said "Nothing connected yet". */
+  if (selected === undefined && mode === "do" && record.capturing) return "Recording what you do";
   /*
    * Named as a person knows it, never by its id (W5-333): "Session cap-1 ·
    * recording" put the broker's id where a person reads what Record is doing.
@@ -269,7 +271,12 @@ export function modeExplain(state: { readonly mode: SessionMode; readonly record
 }
 
 function statusFor(mode: SessionMode, surface: SurfaceView, record: RecordView, said: string): string {
-  if (mode === "do") return said;
+  /*
+   * A capture is what Do is doing while it records (W5-550): the line said
+   * "Nothing is connected yet. Choose a page, … and press Connect." under a
+   * capture, and only a small "recording · 1" said anything recorded.
+   */
+  if (mode === "do") return record.capturing ? capturingSaid(record) : said;
   /*
    * The project first (W2U-91): connecting is no way in to a recording with no
    * project to write it into, and that is the loop the owner went round.
@@ -287,11 +294,30 @@ function statusFor(mode: SessionMode, surface: SurfaceView, record: RecordView, 
   return SESSION_MODE_WORDS[mode].explain;
 }
 
-/** Where a recording is, for the status line (W5-523): recording or not, and how many steps it has written down. */
+/** Where a recording is, for the status line (W5-523): recording or not, on which page (W5-550), and how many steps it has written down. */
 function recordingStatus(record: RecordView): string {
   if (!record.capturing) return "Not recording.";
   const count = record.sentences.length;
-  return count === 0 ? "Recording. No step written down yet." : `Recording. ${count === 1 ? "1 step" : `${String(count)} steps`} written down.`;
+  const on = record.page === undefined ? "Recording." : `Recording on ${record.page}.`;
+  return count === 0 ? `${on} No step written down yet.` : `${on} ${count === 1 ? "1 step" : `${String(count)} steps`} written down.`;
+}
+
+/**
+ * What Yam is doing while a capture records, as Do's status line and the
+ * cockpit's Do say it (W5-550): that it records what the person does, on which
+ * page, and how many steps so far.
+ */
+export function capturingSaid(record: RecordView): string {
+  const count = record.sentences.length;
+  const on = record.page === undefined ? "Yam is recording what you do." : `Yam is recording what you do on ${record.page}.`;
+  return `${on} ${count === 0 ? "No step yet." : `${count === 1 ? "1 step" : `${String(count)} steps`} so far.`}`;
+}
+
+/** Do's status once a capture it said has ended (W5-550): how it ended, not that it records. */
+function capturedSaid(record: RecordView): string {
+  if (record.endedSaid !== undefined) return record.endedSaid;
+  if (record.failure !== undefined) return record.failure.message;
+  return record.captured === undefined ? "Not recording." : `Recording finished: the flow is in ${record.captured.file}.`;
 }
 
 /**
@@ -321,7 +347,14 @@ export function applySessionEvent(state: SessionState, event: ServiceEventLike):
     record,
     say: sayFrom(record),
     subtitle: subtitleFor(state.mode, state.surface, record),
-    ...(state.mode === "do" ? {} : { status: statusFor(state.mode, state.surface, record, state.status) }),
+    /* Do says a capture while it records, and how it ended once it has (W5-550); otherwise Do's sentence is the surface's own. */
+    ...(state.mode !== "do"
+      ? { status: statusFor(state.mode, state.surface, record, state.status) }
+      : record.capturing
+        ? { status: capturingSaid(record) }
+        : state.record.capturing
+          ? { status: capturedSaid(record) }
+          : {}),
   };
 }
 

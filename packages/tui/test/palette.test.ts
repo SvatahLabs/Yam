@@ -106,3 +106,20 @@ describe("a greyed row says why now (W5-213)", () => {
     expect(serve?.why).toBe("It runs from a terminal, as yam tool serve.");
   });
 });
+
+/*
+ * W5-404's cockpit half (p2c+2; the app's was c52's): on Access the cockpit's
+ * palette led with Session's surface rows, each beside its command line, and
+ * Access's own actions came after them.
+ */
+describe("the palette leads with the screen's own actions (W5-404)", () => {
+  it("on Access, with nothing typed, the first rows are Access's", () => {
+    const access = state({ screen: "access", title: "Access", requests: [], agents: [], stop: { global: false, agents: [] }, permissions: [] });
+    const rows = rowsFor(ACTIONS, { query: "", state: access });
+    const ownCount = ACTIONS.filter((one) => one.screen === "access" && one.group !== "Go to" && rows.some((each) => each.id === one.id && each.available)).length;
+    expect(ownCount, "Access has actions that can run").toBeGreaterThan(0);
+    const firsts = rows.slice(0, ownCount).map((one) => one.id);
+    expect(firsts.every((id) => id.startsWith("access.")), firsts.join(", ")).toBe(true);
+    expect(rows.findIndex((one) => one.id.startsWith("surface.")), "Session's rows after Access's").toBeGreaterThanOrEqual(ownCount);
+  });
+});

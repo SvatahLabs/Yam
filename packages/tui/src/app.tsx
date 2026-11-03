@@ -1523,6 +1523,33 @@ export function App(props: AppProps): React.JSX.Element {
    * key that opens it.
    */
   const behind = waitingBehind !== undefined && access?.requests.some((one) => isThe(one, waitingBehind)) === true ? [REQUEST_WAITING] : [];
+  /* Whether an action is the selected row's (W5-403): on Access, a request's, as its command names one. */
+  const chosen = selectionAt(ui, ui.focus)?.selected;
+  const requestChosen = ui.screen === "access" && typeof chosen === "string" && access?.requests.some((one) => one.id === chosen) === true;
+  const forSelected = (action: string): boolean => requestChosen && (actionById(action)?.cli ?? "").includes("<request>");
+  const offered =
+    /*
+     * The screen's keys whose action works in the state the screen
+     * is in (W3A-87): Access offered "a allow the request  d deny the
+     * request" with nothing waiting, and Session "t take control"
+     * with nothing connected. Every key still works from the help
+     * and the palette, and says why when it cannot.
+     */
+    keys
+      .filter(
+        (one) =>
+          actionById(one.action)?.availableWhen(ui.state) !== false &&
+          !idleOn(ui.screen, one.action, ui.state) &&
+          // Enter opens the row the cursor is on (W5-161): over no row, "Enter open run" opened nothing.
+          (one.key !== "Enter" || !one.action.startsWith("go.") || selectionAt(ui, ui.focus) !== undefined),
+      )
+      /*
+       * The keys for what is selected first (W5-403): the line is
+       * filled in the order it is given, and with a request selected
+       * at 80x24 "a allow the request · d deny the request", bound
+       * last, were the keys left out.
+       */
+      .sort((a, b) => Number(forSelected(b.action)) - Number(forSelected(a.action)));
   const footer =
     request !== undefined
       ? fitHeld(HELD_KEYS.request.filter((one) => one.key !== "j k" || !fits), ui.layout.columns)
@@ -1534,20 +1561,9 @@ export function App(props: AppProps): React.JSX.Element {
             ? fitHeld(HELD_KEYS.help, ui.layout.columns)
             : footerFor(
                 ui.layout.columns,
-                /*
-                 * The screen's keys whose action works in the state the screen
-                 * is in (W3A-87): Access offered "a allow the request  d deny the
-                 * request" with nothing waiting, and Session "t take control"
-                 * with nothing connected. Every key still works from the help
-                 * and the palette, and says why when it cannot.
-                 */
-                keys.filter(
-                  (one) =>
-                    actionById(one.action)?.availableWhen(ui.state) !== false &&
-                    !idleOn(ui.screen, one.action, ui.state) &&
-                    // Enter opens the row the cursor is on (W5-161): over no row, "Enter open run" opened nothing.
-                    (one.key !== "Enter" || !one.action.startsWith("go.") || selectionAt(ui, ui.focus) !== undefined),
-                ),
+                offered,
+                // And room for them (W5-403): the cockpit's own keys give way first.
+                offered.filter((one) => forSelected(one.action)).length,
               );
 
   return (

@@ -75,8 +75,13 @@ export function said(permission: string, scope: readonly string[], place?: strin
   const parts = saidAs(permission, scope);
   const words = place?.trim() ?? "";
   if (words === "" || parts.scope === "") return parts;
-  return { verb: `${parts.verb} ${words}, the program`, scope: parts.scope };
+  /* A place a person is on, said with "on" (c52): "your pointer in the desktop" read oddly. */
+  const verb = ON_PLACE.test(words) && parts.verb.endsWith(" in") ? `${parts.verb.slice(0, -" in".length)} on` : parts.verb;
+  return { verb: `${verb} ${words}, the program`, scope: parts.scope };
 }
+
+/** The places a person says they are on, not in: the desktop, and the bars along its edges. */
+const ON_PLACE = /^(the |your )?(desktop|top bar|menu bar|dock|panel|taskbar)\b/i;
 
 function saidAs(permission: string, scope: readonly string[]): SaidAsk {
   /*

@@ -270,7 +270,8 @@ describe("the palette's greyed row reads as unavailable, and its reason can be r
 });
 
 describe("the record view says what is true while its session runs (W5-251)", () => {
-  it("says nothing of nothing connected beside Disconnect and a running session", async () => {
+  /* Beside its Stop: Disconnect is not offered for the service's own session since W5-564. */
+  it("says nothing of nothing connected beside a running session's Stop", async () => {
     const faults = await everywhere(
       (page) =>
         page.evaluate(() => {
@@ -279,7 +280,8 @@ describe("the record view says what is true while its session runs (W5-251)", ()
           if (said !== null) found.push(`it says "${(said.textContent ?? "").trim()}"`);
           const bar = document.querySelector(".sv-toolbar")?.textContent ?? "";
           if (/Nothing connected/.test(bar)) found.push(`its bar says "${bar.slice(0, 80)}"`);
-          if (document.querySelector("#action-surface-disconnect") === null && !/Disconnect/.test(bar)) found.push("no Disconnect: not the state this is about");
+          if (document.querySelector("#action-record-stop") === null && !/Stop/.test(bar)) found.push("no Stop: not the state this is about");
+          if (document.querySelector("#action-surface-disconnect") !== null) found.push("Disconnect offered with nothing of the broker's connected (W5-564)");
           return found;
         }),
       undefined,

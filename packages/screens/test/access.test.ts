@@ -1913,8 +1913,20 @@ describe("a request's asks by the words a person knows the place by (W5-481)", (
     state = applyAccessEvent(state, { kind: "access.requested", request: { ...desk, asks: [{ permission: "input.pointer", scope: ["gjs-console"], said: "the desktop" }, { permission: "input.keyboard", scope: ["gjs-console"] }] } });
     const row = state.requests.find((one) => one.id === "ar_desk")!;
     expect(row.said).toEqual([
-      { verb: "move and click your pointer in the desktop, the program", scope: "gjs-console" },
+      { verb: "move and click your pointer on the desktop, the program", scope: "gjs-console" },
       { verb: "type and press keys in", scope: "gjs-console" },
+    ]);
+  });
+
+  /* "in the desktop" read oddly (c52): people say "on the desktop", and "on" the top bar, the dock or the panel. */
+  it("says a place a person is on with on, and every other with in", async () => {
+    let state = await load({ status: FIXTURE.status, agents: FIXTURE.agents });
+    const desk = { id: "ar_on", principal: "p_cursor", preview: ["type on the desktop"], risk: "high", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z" };
+    state = applyAccessEvent(state, { kind: "access.requested", request: { ...desk, asks: [{ permission: "input.keyboard", scope: ["gjs-console"], said: "the desktop" }, { permission: "input.pointer", scope: ["gnome-shell"], said: "the top bar" }, { permission: "input.pointer", scope: ["Notes"], said: "a notification" }] } });
+    expect(state.requests.find((one) => one.id === "ar_on")!.said.map((one) => one.verb)).toEqual([
+      "type and press keys on the desktop, the program",
+      "move and click your pointer on the top bar, the program",
+      "move and click your pointer in a notification, the program",
     ]);
   });
 });

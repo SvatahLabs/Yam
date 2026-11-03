@@ -84,6 +84,7 @@ describe("one label, one action (W5-342)", () => {
       expect(actionById("surface.disconnect")!.availableWhen(state), `${mode}, nothing connected`).toBe(false);
     }
     const recording = await screenById("session").load(nothing, { mode: "record", sessionId: "rec-1" });
-    expect(actionById("surface.disconnect")!.availableWhen(recording), "record, rec-1 running").toBe(true);
+    // A recording's own session is the service's browser, which Stop ends; Disconnect has nothing of the broker's to close (W5-564).
+    expect(actionById("surface.disconnect")!.availableWhen(recording), "record, rec-1 running").toBe(false);
   });
 });

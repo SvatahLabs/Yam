@@ -38,7 +38,7 @@ describe("Record's bar follows a capture begun at a terminal (W5-331)", () => {
     const stepped = applySessionEvent(started, { kind: "capture.step", sessionId: "cap-1", sentence: "Click the Search box" });
     expect(stepped.subtitle).toBe("Recording what you do");
     // The mode row says what Record does; the status, once, where it is (W5-523).
-    expect(stepped.status).toBe("Recording. 1 step written down.");
+    expect(stepped.status).toBe("Recording on 127.0.0.1:4173. 1 step written down.");
   });
 
   it("says the flow is written once it stops, and never what Bind targets does", async () => {
@@ -56,10 +56,11 @@ describe("Record's bar follows a capture begun at a terminal (W5-331)", () => {
     expect(failed.status).not.toContain("binds each step");
   });
 
-  it("leaves Do's bar as it is: Do's status is the surface's own sentence", async () => {
+  /* Do's status is the surface's own sentence, but not under a capture (W5-550): it said "Nothing is connected yet" while one recorded. */
+  it("says the capture in Do's status while it records", async () => {
     const doing = (await screenById("session").load(fakeService(FIXTURES), { mode: "do" })) as SessionState;
     const after = applySessionEvent(doing, { kind: "capture.step", sentence: "Click the Search box" });
-    expect(after.status).toBe(doing.status);
+    expect(after.status).toBe("Yam is recording what you do on 127.0.0.1:4173. 1 step so far.");
   });
 });
 
@@ -111,7 +112,7 @@ describe("Record follows a terminal capture after Bind targets has ended (W5-336
     expect(started.record.capturing).toBe(true);
     expect(started.record.ended).toBe(false);
     expect(started.subtitle).toBe("Recording what you do");
-    expect(started.status).toBe("Recording. No step written down yet.");
+    expect(started.status).toBe("Recording on 127.0.0.1:4173. No step written down yet.");
     // Bind targets' steps were rec-1's, not this capture's.
     expect(started.record.steps).toEqual([]);
     const stepped = applySessionEvent(started, { kind: "capture.step", sessionId: "cap-1", sentence: "Click the Search box" });

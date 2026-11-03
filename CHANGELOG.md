@@ -640,6 +640,57 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's palette leads with the screen's own actions (W5-404).** On
+  Access, ^K led with Session's surface rows, each beside its command line;
+  the screen in view's own actions now come first, as in the app's palette.
+
+- **The cockpit's key line on Access leads with the keys for the selected
+  request (W5-403).** With a request selected at 80x24 the line said
+  "^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit"
+  and left out allow and deny: it was filled in the order the keys were
+  bound, and a and d came last. The selected request's keys now come first,
+  and the cockpit's own keys give way for them ("… Enter open  a allow  d deny
+  ? keys  q quit" at 80 columns; whole words where there is room).
+
+- **A request on the desktop says "on the desktop" (W5-580).** A GNOME
+  desktop request read "move and click your pointer in the desktop, the
+  program gjs-console" in Access, the cockpit and the watch. A place a person
+  is on (the desktop, the top bar, the menu bar, the dock, the panel, the
+  taskbar) is now said with "on"; every other place keeps "in".
+
+- **An act you allowed that did not run is said, once (W5-524).** When an
+  act a person allowed ran out of its call's time because their hands stayed
+  on the keyboard or mouse, the broker said so (`display.person`'s `notRun`)
+  and no view drew it: "Allowed. … goes ahead once your hands …" went away,
+  and the person could not tell that nothing ran. The app's Access, the
+  cockpit's Access and `yam access watch` now say the broker's words once,
+  where "Allowed…" was ("The act you allowed did not run: your hands were on
+  the keyboard or mouse until its time ran out. Nothing was sent; the agent
+  may ask again."), for 30 seconds or until a new act is allowed, and the
+  chip says "The act you allowed did not run" ("Did not run" where room is
+  short).
+
+- **Disconnect is offered only with something to disconnect, and the rail's
+  Session reads as a thing to press (W5-564).** Record and Do drew
+  "Disconnect" beside Stop recording with nothing connected: a recording's own
+  session is the service's browser, not one the broker lists, so Disconnect
+  had nothing it could close, and Stop recording is what ends it. Disconnect
+  is now available only for a chosen session or the one the broker has open,
+  and Session's bar leaves it out when no session is open. And since W5-482
+  the rail's Session was drawn in its section heading's small grey type, over
+  Flows and Runs; it is now drawn as the rail item it is, like its neighbours.
+
+- **Session says that Yam is recording what you do, on which page, and how
+  far (W5-550).** While a capture recorded with nothing connected, Do's status
+  line said "Nothing is connected yet. Choose a page, … and press Connect."
+  and the bar "Nothing connected yet"; only a small "recording · 1" said
+  anything was recording, and nothing said what. Do's status line now says
+  "Yam is recording what you do on 127.0.0.1:4173. 1 step so far." and the bar
+  "Recording what you do", in the app and the cockpit (whose Do pane says it,
+  with S to stop); Record's status names the page too ("Recording on
+  127.0.0.1:4173. 1 step written down."), and once the capture ends Do says
+  how it ended.
+
 - **Session's list of sessions follows the agents (W5-531).** Session read
   its list (`GET /sessions`) once per load, and no session event read it
   again, so it said "No session is open yet." while the cockpit listed two

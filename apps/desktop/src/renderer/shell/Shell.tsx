@@ -1297,10 +1297,19 @@ export function Shell(props: ShellProps): React.JSX.Element {
             <button
               id={lone ? `rail-${section.rail[0]!}` : `section-${section.id}`}
               type="button"
+              /*
+               * A lone section is drawn as the item it is (W5-564): in the
+               * heading's small grey type, "Session" read as a label over
+               * Flows and Runs, not as a thing to press like them.
+               */
               className={
-                sectionOf(showing) === section.id
-                  ? "sv-rail-heading sv-rail-section sv-rail-section-active"
-                  : "sv-rail-heading sv-rail-section"
+                lone
+                  ? sectionOf(showing) === section.id
+                    ? "sv-rail-item sv-rail-active"
+                    : "sv-rail-item"
+                  : sectionOf(showing) === section.id
+                    ? "sv-rail-heading sv-rail-section sv-rail-section-active"
+                    : "sv-rail-heading sv-rail-section"
               }
               {...(sectionOf(showing) === section.id ? { "aria-current": "page" as const } : {})}
               /*
@@ -1335,7 +1344,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
                 setShowing(defaultScreenOf(section.id));
               }}
             >
-              {section.label}
+              {lone ? <span className="sv-rail-label">{section.label}</span> : section.label}
               {section.id === "settings" && (access?.requests.length ?? 0) > 0 ? (
                 <span className="sv-rail-waiting" id="rail-request-waiting" title="A request is waiting for you" />
               ) : null}

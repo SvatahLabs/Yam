@@ -314,6 +314,12 @@ export interface AccessState extends ScreenStateBase {
     readonly by?: "another-program";
     /** An act the person allowed in a request that waits for this pause to end (W5-419; W5-520): the request, and whose act. */
     readonly allowed?: { readonly request: string; readonly by: string; readonly agent?: string };
+    /**
+     * An act the person allowed that did not run (W5-524): it ran out of its
+     * call's time while their hands stayed on. The broker's words, and when
+     * this view heard them (ms), for `notRunSentence` to say them a while.
+     */
+    readonly notRun?: { readonly request: string; readonly by: string; readonly agent?: string; readonly said: string; readonly heard: number };
   }>;
   /**
    * The other copies of Yam on this computer that this view follows and could
@@ -1405,13 +1411,50 @@ function presenceRow(one: Raw): NonNullable<AccessState["presence"]>[number] {
     ...(allowed === undefined || text(allowed["request"]) === ""
       ? {}
       : { allowed: { request: text(allowed["request"]), by: text(allowed["by"]), ...(text(allowed["agent"]) === "" ? {} : { agent: text(allowed["agent"]) }) } }),
+    ...notRunOf(one["notRun"]),
   };
 }
 
+/** The broker's `notRun` (W5-524), as a row keeps it: its words and when they were heard. */
+function notRunOf(value: unknown): { notRun?: NonNullable<NonNullable<AccessState["presence"]>[number]["notRun"]> } {
+  if (value === null || typeof value !== "object") return {};
+  const one = value as Raw;
+  if (text(one["said"]) === "" || text(one["request"]) === "") return {};
+  return { notRun: { request: text(one["request"]), by: text(one["by"]), ...(text(one["agent"]) === "" ? {} : { agent: text(one["agent"]) }), said: text(one["said"]), heard: Date.now() } };
+}
+
+/** How long an allowed act that did not run is said after the broker says so (W5-524). */
+export const NOT_RUN_SHOWN_MS = 30_000;
+
+/**
+ * What Access says of an act the person allowed that did not run (W5-524), in the allowed wait's place: the broker's words, once, for NOT_RUN_SHOWN_MS after they were heard.
+ *
+ * It stands where "Allowed, … goes ahead once your hands …" stood, and is
+ * undefined while an act the person allowed still waits, the newer news.
+ */
+export function notRunSentence(state: AccessState | undefined, now: number = Date.now()): string | undefined {
+  if (allowedSentence(state, now) !== undefined) return undefined;
+  const heard = (state?.presence ?? [])
+    .map((one) => one.notRun)
+    .filter((one): one is NonNullable<typeof one> => one !== undefined && now - one.heard < NOT_RUN_SHOWN_MS)
+    .sort((a, b) => b.heard - a.heard);
+  return heard[0]?.said;
+}
+
+/** The chip's words for it (W5-524), each whole, fewest last. */
+export const NOT_RUN_CHIP = ["The act you allowed did not run", "Allowed act did not run", "Did not run"] as const;
+
 /** A person's rows with a session's replaced: one row a session, the latest the broker said. */
 function withPresence(state: AccessState, raw: Raw): AccessState {
-  const row = presenceRow(raw);
-  if (row.session === "") return state;
+  const fresh = presenceRow(raw);
+  if (fresh.session === "") return state;
+  /*
+   * An allowed act that did not run stays said past the pause's end that
+   * follows it (W5-524); a new allowed act, or another that did not run, is
+   * the newer news.
+   */
+  const before = (state.presence ?? []).find((one) => one.session === fresh.session)?.notRun;
+  const row = before === undefined || fresh.allowed !== undefined || fresh.notRun !== undefined ? fresh : { ...fresh, notRun: before };
   return { ...state, presence: [...(state.presence ?? []).filter((one) => one.session !== row.session), row] };
 }
 
@@ -1859,6 +1902,13 @@ export function chipOf(
    * agent using the screen — until three seconds after their last event,
    * which `until` gives a renderer to draw it again then.
    */
+  /* An act the person allowed that did not run (W5-524): said in the chip as Access says it, for as long as Access does. */
+  const notRun = notRunSentence(state, now);
+  if (notRun !== undefined) {
+    const heard = Math.max(...(state.presence ?? []).map((one) => one.notRun?.heard ?? 0));
+    const [words, ...shorter] = NOT_RUN_CHIP;
+    return { kind: "paused", words, count: connected.length, until: heard + NOT_RUN_SHOWN_MS, shorter };
+  }
   const paused = pausedUntil(state, now);
   if (paused !== undefined) {
     const program = pausedBy(state, now) === "another-program";

@@ -40,6 +40,7 @@ import {
   whileStopped,
   pausedUntil,
   allowedSentence,
+  notRunSentence,
   pausedSentence,
   stoppedSentence,
   type AccessRequestRow,
@@ -1419,6 +1420,11 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
         {allowedSentence(state) !== undefined ? (
           <div className="sv-access-warn" id="access-allowed-waits" role="status">
             {allowedSentence(state)}
+          </div>
+        ) : notRunSentence(state) !== undefined ? (
+          /* An act the person allowed that did not run (W5-524): the broker's words, once, where Allowed was. */
+          <div className="sv-access-warn" id="access-not-run" role="status">
+            {notRunSentence(state)}
           </div>
         ) : pausedUntil(state) === undefined ? null : (
           <div className="sv-access-warn" id="access-person-paused" role="status">

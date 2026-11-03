@@ -26,8 +26,8 @@ const said = (request: typeof DESKTOP): string => watchLines(request, ASKER, { c
 describe("the watch says a request by the words a person knows the place by (W5-481)", () => {
   it("says the desktop, with the program it grants beside it", () => {
     const line = said(DESKTOP);
-    expect(line).toContain("move and click your pointer in the desktop, the program gjs-console");
-    expect(line).toContain("type and press keys in the desktop, the program gjs-console");
+    expect(line).toContain("move and click your pointer on the desktop, the program gjs-console");
+    expect(line).toContain("type and press keys on the desktop, the program gjs-console");
   });
 
   it("says the program where an ask carries no words of its own", () => {

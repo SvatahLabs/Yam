@@ -62,8 +62,13 @@ describe("Session's actions say why they are greyed on Session (W5-213)", () => 
     expect(why("surface.act", api)).toBe("An API takes requests, not actions: use Send the request.");
   });
 
-  it("the record view's own session is a connection: Disconnect is offered there", () => {
-    expect(actionById("surface.disconnect")!.availableWhen(session("record", {}, { sessionId: "rec-1" }))).toBe(true);
+  /*
+   * Not since W5-564: the record view's own session is the service's browser,
+   * not a session the broker lists, so Disconnect had nothing it could close;
+   * Stop the session ends it.
+   */
+  it("the record view's own session is not a connection Disconnect can close (W5-564)", () => {
+    expect(actionById("surface.disconnect")!.availableWhen(session("record", {}, { sessionId: "rec-1" }))).toBe(false);
   });
 
   it("off Session they give no reason of their own, for the renderers' \"Not available now.\"", () => {
