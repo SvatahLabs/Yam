@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An act or a request queued behind its holder's own is not sent once the
+  person has taken its access back (W5-611).** A call that arrives while its
+  holder's earlier call runs on the same target waits its turn, up to that
+  call's time. An `act` or a `request` was decided as it arrived and sent
+  when its turn came. If the person revoked the grant that allowed it, set
+  the agent to Deny, turned Apps Off or stopped agents while it queued, it
+  was still sent, and after a stop the agent was told it succeeded. Now it
+  is decided again at its turn, as an input call is (W5-610), and refused
+  with nothing sent: "Your access changed while this waited. Nothing was
+  sent."
+
 - **An input call queued behind its holder's own is decided again when its
   turn comes (W5-610).** A holder's calls on one target run one at a time,
   and a call that arrives while its own earlier call runs waits its turn, up

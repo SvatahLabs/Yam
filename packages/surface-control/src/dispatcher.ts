@@ -126,10 +126,12 @@ export interface DispatchContext {
  * A batch decided again after a wait (W5-566): still allowed, with the guard
  * set made now, or refused with what now decides it — its code, what to do
  * next, and whether calling again could go otherwise (§7: true exactly when
- * nothing was sent and an answer could change it).
+ * nothing was sent and an answer could change it). An `act` or a `request`
+ * has no guard set: still allowed, it goes as it was (W5-611).
  */
 export type DecidedAgain =
   | { readonly guard: DisplayGuardSet }
+  | { readonly allowed: true }
   | { readonly refused: { readonly code: string; readonly next: { kind: "wait-for-release" | "do-not-retry" | "tell-person"; sentence?: string }; readonly retryable: boolean; readonly details: Record<string, unknown> } };
 
 /** What an act that waited is refused with when what the person says changed meanwhile (W5-566): nothing of it was sent. */
@@ -293,6 +295,23 @@ async function beginMutation(
     },
     ...(queued ? { queued: true as const } : {}),
   };
+}
+
+/**
+ * An `act` or a `request` that waited its turn behind its holder's own call
+ * (W5-611), decided again through the decision point before anything is
+ * sent, as input is (W5-610): it was decided as it arrived, and its turn may
+ * come up to the running call's time later. Refused, its mutation ends with
+ * nothing sent, in W5-566's words and with what now decides it; allowed, it
+ * goes on as it was. Nothing when it may go.
+ */
+async function changedWhileQueued(ctx: DispatchContext, requestId: string, session: string, operationName: string, mutation: { end(outcome: "succeeded" | "failed"): void }): Promise<Record<string, unknown> | undefined> {
+  const again = await ctx.decideAgain?.();
+  if (again === undefined || !("refused" in again)) return undefined;
+  mutation.end("failed");
+  ctx.events?.emit({ sessionId: session, kind: "operation.refused", operationName, data: { code: again.refused.code, why: "access-changed" } });
+  const envelope = refusedEnvelope(requestId, session, again.refused.code as ErrorCode, ACCESS_CHANGED_WHILE_WAITING, again.refused.details) as Record<string, unknown> & { error: Record<string, unknown> };
+  return { ...envelope, error: { ...envelope.error, next: again.refused.next, retryable: again.refused.retryable } };
 }
 
 /**
@@ -839,6 +858,9 @@ export async function dispatchAct(
   const begun = await beginMutation(ctx, input, requestId, input.action);
   if ("refusal" in begun) return begun.refusal;
   const { mutation } = begun;
+  // Queued behind its holder's own call, it is decided again at its turn, before anything is sent (W5-611).
+  const changed = "queued" in begun ? await changedWhileQueued(ctx, requestId, input.session, input.action, mutation) : undefined;
+  if (changed !== undefined) return changed;
 
   /*
    * `act screenshot` writes where the broker says, never where it was told
@@ -1286,6 +1308,9 @@ export async function dispatchRequest(
   const begun = await beginMutation(ctx, input, requestId, "request");
   if ("refusal" in begun) return begun.refusal;
   const { mutation } = begun;
+  // And a request queued the same way (W5-611).
+  const changed = "queued" in begun ? await changedWhileQueued(ctx, requestId, input.session, "request", mutation) : undefined;
+  if (changed !== undefined) return changed;
   try {
     const response = await surface.request(input.request, {
       withSessionCookies: input.withSessionCookies === true,
@@ -1535,8 +1560,8 @@ export async function dispatchInput(
     const changedMeanwhile = async (): Promise<InputRun | undefined> => {
       const again = await ctx.decideAgain?.();
       if (again === undefined) return undefined;
-      if ("guard" in again) {
-        guard = again.guard;
+      if (!("refused" in again)) {
+        if ("guard" in again) guard = again.guard;
         return undefined;
       }
       retryable = again.refused.retryable;
