@@ -19,6 +19,7 @@ const SHEETS = ["packages/ui/ui.css", "apps/desktop/src/renderer/shell/shell.css
 const ALLOWED: Record<string, string> = {
   ".sv-visually-hidden": "a 1 px box read by an accessibility tree and drawn as nothing",
   "#open-command-palette .sv-btn-label": "the palette button's words in a window under 820 px (W5-253): its name for an accessibility tree and its hover, drawn as nothing, as `.sv-visually-hidden` is",
+  ".sv-crumb:has(#crumb-screen) > #crumb-section": "the crumb's section in a window under 820 px (W5-285): its name for an accessibility tree, drawn as nothing, as `.sv-visually-hidden` is; the rail's heading says it",
   ".sv-section .sv-table-caption": "a table's caption inside a titled section: its accessible name, drawn as nothing (the section's heading says it)",
   ".sv-table-titled .sv-table > .sv-table-caption": "a table's caption the screen's title names (W3A-89): its accessible name, drawn as nothing (the title says it), held in the table's own box",
   ".sv-table-stack .sv-table > thead": "a stacked table's header row (W3A-64): kept for the accessibility tree and drawn as nothing, because each block names its cells beside them",

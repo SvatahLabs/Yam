@@ -116,7 +116,14 @@ body {
  * its name for a screen reader, and its hover.
  */
 @media (max-width: 820px) {
-  #open-command-palette .sv-btn-label,
+  #open-command-palette .sv-btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
   /*
    * And the crumb says the screen alone (W5-285): "Settings / Access" is
    * "Access" beside the rail, whose heading over it says "Settings". A screen
