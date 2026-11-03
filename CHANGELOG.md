@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A click on a GNOME page's tab names the tab, not the tab list
+  (W5-493).** On X11, the element a press acted on is asked of AT-SPI, which
+  walks down by "what is at this point". GNOME's page tab list answers that
+  with nothing over its own tabs, so the walk stopped there and the evidence
+  named "page tab list". A container that answers nothing is now asked for
+  its children and where each one is, and the walk goes on into the one the
+  point is in, so the click names the tab ("page tab", "Inbox"). The probe is
+  bounded (24 children a container, 4 containers deep, and the lookup's own
+  time limit), so a large tree cannot hold up a click.
+
 - **The MCP display tools say what a one-monitor session holds, which
   coordinates a point is in, and what an allowed act's wait answers
   (W5-512).** `surface_connect`'s `display` said only "primary, or a display

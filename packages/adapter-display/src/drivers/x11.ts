@@ -778,6 +778,13 @@ export const GDBUS_CANDIDATES = ["/usr/bin/gdbus", "/bin/gdbus"] as const;
 const ATSPI_CALL_MS = 1_000;
 const ATSPI_TOTAL_MS = 2_500;
 const ATSPI_NULL = "/org/a11y/atspi/null";
+/**
+ * How far the walk probes a container that answers GetAccessibleAtPoint with
+ * null (W5-493): the children whose extents it asks, per container, and the
+ * containers deep it does so. A large tree cannot stall a point.
+ */
+export const ATSPI_PROBE_CHILDREN = 24;
+export const ATSPI_PROBE_DEPTH = 4;
 
 /** What is said where no element can be named, in a person's words. */
 export const NO_ATSPI = {
@@ -890,6 +897,24 @@ export async function atspiElementAt(
     const found = answer === undefined ? undefined : gvariantReferences(answer)[0];
     return found === undefined || found.path === ATSPI_NULL ? undefined : found;
   };
+  /*
+   * A container that answers null over its own children (W5-493: GNOME's
+   * page tab list over its tabs): its children, and each one's extents in
+   * screen coordinates, the first the point is in. Bounded, in children and
+   * in depth (`ATSPI_PROBE_CHILDREN`, `ATSPI_PROBE_DEPTH`), and by the call's
+   * own deadline.
+   */
+  const inChild = async (from: { bus: string; path: string }): Promise<{ bus: string; path: string } | undefined> => {
+    for (const child of ((await children(from.bus, from.path)) ?? []).slice(0, ATSPI_PROBE_CHILDREN)) {
+      if (Date.now() >= until) return undefined;
+      const answer = await gdbus(program, ["call", ...on, "--dest", child.bus, "--object-path", child.path, "--method", "org.a11y.atspi.Component.GetExtents", "0"], until);
+      const box = answer === undefined ? undefined : /\(\s*\(\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/.exec(answer);
+      if (box === undefined || box === null) continue;
+      const [x, y, width, height] = [Number(box[1]), Number(box[2]), Number(box[3]), Number(box[4])];
+      if (point.x >= x && point.y >= y && point.x < x + width && point.y < y + height) return child;
+    }
+    return undefined;
+  };
   let current: { bus: string; path: string } | undefined;
   for (const top of (await children(app.bus, app.path)) ?? []) {
     current = await atPoint(top);
@@ -897,8 +922,13 @@ export async function atspiElementAt(
   }
   // The descent's path, outermost first: each one after the first is inside the one before it.
   const path: Array<{ bus: string; path: string }> = current === undefined ? [] : [current];
+  let probed = 0;
   for (let depth = 0; current !== undefined && depth < 32 && Date.now() < until; depth += 1) {
-    const deeper = await atPoint(current);
+    let deeper = await atPoint(current);
+    if (deeper === undefined && probed < ATSPI_PROBE_DEPTH) {
+      probed += 1;
+      deeper = await inChild(current);
+    }
     if (deeper === undefined || deeper.path === current.path) break;
     current = deeper;
     path.push(deeper);
