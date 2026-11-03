@@ -12,6 +12,7 @@
  * terminal would fail that comparison, which is the point of making it.
  */
 import {
+  endsAnswer,
   applyAccessEvent,
   applyEvent,
   applyHealEvent,
@@ -94,6 +95,8 @@ export interface UiState {
    * the terminal has no colour.
    */
   readonly messageTone?: StatusTone;
+  /** The action whose answer `message` is: an event that echoes the change it made keeps it (W5-470, W5-401). */
+  readonly answeredBy?: string;
   /** The project and service, for the header. */
   readonly connection: { readonly url: string; readonly project: string };
   /**
@@ -145,6 +148,14 @@ export function resize(ui: UiState, columns: number, rows: number): UiState {
  * screen that is not open.
  */
 export function applyToScreen(ui: UiState, event: ServiceEventLike): UiState {
+  const next = foldInto(ui, event);
+  // The last answer ends when the event changes what it was said over, as in the app (W5-470, W5-401).
+  const answer = { ok: ui.messageTone === "pass", ...(ui.answeredBy === undefined ? {} : { from: ui.answeredBy }) };
+  if (ui.message === undefined || !endsAnswer(answer, event, ui.state, next.state)) return next;
+  return { ...next, message: undefined, messageTone: undefined, answeredBy: undefined };
+}
+
+function foldInto(ui: UiState, event: ServiceEventLike): UiState {
   if (ui.screen === "run") return { ...ui, state: applyEvent(ui.state as RunState, event) };
   if (ui.screen === "heal") return { ...ui, state: applyHealEvent(ui.state as HealState, event) };
   if (ui.screen === "session") {

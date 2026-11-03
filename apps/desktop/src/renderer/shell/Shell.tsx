@@ -30,7 +30,10 @@ import {
   actionById,
   actionsForScreen,
   applyEvent,
+  endsAnswer,
   screenById,
+  type Answer,
+  type ServiceEventLike,
   type Action,
   type ScreenId,
   type ScreenParams,
@@ -213,6 +216,28 @@ function useRecentsThatFit(count: number): { readonly shown: number; readonly ba
   return { shown, bar };
 }
 
+/**
+ * An event folded into the screen in view (T10.1). Which fold applies is the
+ * *state's* screen and not the event's kind: an event for a screen nobody is
+ * looking at is dropped, and a screen that is showing folds every event it
+ * understands. The model decides what each means — a renderer that had built
+ * a decision itself would be a renderer that could disagree with `yam ui`
+ * about what the recorder chose.
+ */
+function foldShown(before: ScreenStateBase, event: ServiceEventLike): ScreenStateBase {
+  if (before.screen === "run") return applyEvent(before as RunState, event);
+  /*
+   * A capture's sentences arrive while Session is showing them, and the half
+   * they belong to is `record` (REQ-ADE-14). Folding into the whole state
+   * would put a sentence where the snapshot lives. And the bar is said again
+   * from it (W5-331): "ready to record" stood over "recording · 2".
+   */
+  if (before.screen === "session") return applySessionEvent(before as SessionState, event);
+  if (before.screen === "heal") return applyHealEvent(before as HealState, event);
+  // Access is not folded here: the screen is the window's Access state, which `followAccess` folds (W2U-42).
+  return before;
+}
+
 export function Shell(props: ShellProps): React.JSX.Element {
   // Surfaces opens by default (SF-02, SF-16, T14): the app's first screen is
   // "connect to something", not a project's flows.
@@ -253,6 +278,9 @@ export function Shell(props: ShellProps): React.JSX.Element {
       : shown;
   }, [chosen, held, showing]);
   const [state, setState] = useState<ScreenStateBase | undefined>(undefined);
+  /** The state as last drawn, for the subscription, which is set up once: what an event is folded from to judge the answer (W5-470). */
+  const stateRef = useRef(state);
+  stateRef.current = state;
   /* A first load that waits past the bound says why (W4-133): a keychain or keyring prompt may hold every request. */
   const waitedLong = useLongWait(state === undefined);
   const [tab, setTab] = useState<"editor" | "plan" | "history">("editor");
@@ -268,6 +296,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
     { action: string; field: string; label: string; placeholder?: string } | undefined
   >(undefined);
   const [message, setMessage] = useState<string | undefined>(undefined);
+  /** Who said `message`, and whether it worked: what decides which event ends it (W5-470, W5-401). */
+  const answerRef = useRef<Answer | undefined>(undefined);
   /** What went wrong, in words, with its action and the raw text for Details (CA-X05, EX-05). */
   const [failure, setFailure] = useState<FailureWords | undefined>(undefined);
   /**
@@ -277,6 +307,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
    */
   const say = useCallback((text: string, worked: boolean, from: { readonly code?: string; readonly source?: string } = {}): void => {
     const words = worked ? undefined : failureWords({ message: text, ...from });
+    answerRef.current = { ok: worked, ...(from.source === undefined ? {} : { from: from.source }) };
     setFailure(words);
     setMessage(words?.sentence ?? text);
   }, []);
@@ -414,31 +445,18 @@ export function Shell(props: ShellProps): React.JSX.Element {
 
   useEffect(() => {
     return props.client.subscribe((event) => {
-      /*
-       * One subscription, four screens (T10.1). Which fold applies is the
-       * *state's* screen and not the event's kind: an event for a screen nobody
-       * is looking at is dropped, and a screen that is showing folds every event
-       * it understands. The model decides what each means — a renderer that had
-       * built a decision itself would be a renderer that could disagree with
-       * `yam ui` about what the recorder chose.
-       */
-      setState((before) => {
-        if (before === undefined) return before;
-        if (before.screen === "run") return applyEvent(before as RunState, event);
-        /*
-         * A capture's sentences arrive while Session is showing them, and the
-         * half they belong to is `record` (REQ-ADE-14). Folding into the whole
-         * state would put a sentence where the snapshot lives.
-         */
-        if (before.screen === "session") {
-          const session = before as SessionState;
-          // And the bar said again from it (W5-331): "ready to record" stood over "recording · 2".
-          return applySessionEvent(session, event);
-        }
-        if (before.screen === "heal") return applyHealEvent(before as HealState, event);
-        // Access is not folded here: the screen is the window's Access state, which `followAccess` folds (W2U-42).
-        return before;
-      });
+      // One subscription, four screens (T10.1): `foldShown`.
+      const shownBefore = stateRef.current;
+      const shownAfter = shownBefore === undefined ? undefined : foldShown(shownBefore, event);
+      // Kept for the next event before the window draws this one.
+      stateRef.current = shownAfter;
+      // The last answer ends when the event changes what it was said over (W5-470, W5-401).
+      if (answerRef.current !== undefined && endsAnswer(answerRef.current, event, shownBefore, shownAfter)) {
+        answerRef.current = undefined;
+        setFailure(undefined);
+        setMessage(undefined);
+      }
+      setState((before) => (before === undefined ? before : foldShown(before, event)));
       // The window's Access: folded in, and read again when the event changes more than it says (W2-51).
       followAccess(event);
       /*

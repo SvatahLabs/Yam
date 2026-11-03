@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An action's answer leaves the status bar once the service tells of a
+  change to it (W5-470, W5-401).** Only the next action ended an answer, so
+  "Binding the targets in the project's flows." stood through a capture begun
+  after Bind targets' session had ended, "Agents were stopped again after you
+  chose to resume…" stood in red after agents were let act again, and "Denied.
+  The agent was told no." stood through a stop. In the app and in the cockpit,
+  an event that changes what the screen in view says of itself now ends the
+  answer, and so do a stop and a resume, except an answer that worked heard
+  back as its own action's change. Record's mode row under Bind targets now
+  says what Bind targets does, not "Yam writes down what you do".
 - **A click in the cockpit's Access chooses the row under it, and r takes back
   the permission the cursor is on (W5-480).** A click took the row's number on
   screen as the number of a line, so a click on "Waiting for you · 3" put the

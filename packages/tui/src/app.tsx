@@ -653,7 +653,7 @@ export function App(props: AppProps): React.JSX.Element {
    */
   const recording = useRef<{ readonly selected: string; readonly recording: number } | undefined>(undefined);
   const reload = useCallback(
-    async (screen: ScreenId, asked: ScreenParams, message?: string, messageTone?: StatusTone): Promise<void> => {
+    async (screen: ScreenId, asked: ScreenParams, message?: string, messageTone?: StatusTone, answeredBy?: string): Promise<void> => {
       const held = recording.current;
       const params = held !== undefined && screen === "session" && asked["recording"] === undefined ? { ...asked, selected: held.selected, recording: held.recording } : asked;
       setBusy(true);
@@ -662,7 +662,7 @@ export function App(props: AppProps): React.JSX.Element {
         setUi((before) =>
           before === undefined
             ? before
-            : { ...before, screen, params, state, paletteOpen: false, paletteQuery: "", ...(message === undefined ? {} : { message, messageTone: messageTone ?? "neutral" }) },
+            : { ...before, screen, params, state, paletteOpen: false, paletteQuery: "", ...(message === undefined ? {} : { message, messageTone: messageTone ?? "neutral", answeredBy }) },
         );
       } finally {
         setBusy(false);
@@ -902,6 +902,7 @@ export function App(props: AppProps): React.JSX.Element {
           { ...ui.params, ...outcome.params },
           outcome.ok ? outcome.message : noGrant ? TAKE_BACK_WHICH : refusalLine(outcome, actionId),
           outcome.ok ? "pass" : noGrant ? "skip" : "abort",
+          actionId,
         );
       } catch (cause) {
         setUi((before) =>
@@ -932,7 +933,7 @@ export function App(props: AppProps): React.JSX.Element {
         return;
       }
       const outcome = await action.run(props.service, args).catch((cause: unknown) => ({ ok: false, message: cause instanceof Error ? cause.message : String(cause) }));
-      setUi((before) => (before === undefined ? before : { ...before, message: outcome.ok ? outcome.message : refusalLine(outcome, actionId), messageTone: outcome.ok ? "pass" : "abort" }));
+      setUi((before) => (before === undefined ? before : { ...before, message: outcome.ok ? outcome.message : refusalLine(outcome, actionId), messageTone: outcome.ok ? "pass" : "abort", answeredBy: actionId }));
       await loadAccess();
     },
     [loadAccess, props.service, unreadAllow],
