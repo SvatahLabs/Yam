@@ -17,8 +17,8 @@
  * ground, offering the three groundings the product already has rather than
  * failing the line.
  */
-import { useState } from "react";
-import { Alert, Button, Field, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
+import { useRef, useState } from "react";
+import { Alert, Button, Field, InspectorSection, KeyValues, Pill, Table, useGhostLineStarts } from "@svatah/yam-ui";
 import { NEEDS_PROJECT, SHOWN_SESSION_MODES, SESSION_MODE_WORDS, type SessionMode, type SessionState } from "@svatah/yam-screens";
 import { RecordInspector, RecordScreen, type DrawnRecordLoad } from "./Record.js";
 import { SurfacesInspector, SurfacesScreen, type DrawnSurfaceLoad } from "./Surfaces.js";
@@ -80,8 +80,11 @@ export function ModeStrip(props: {
    * way back is a button.
    */
   const tabs = SHOWN_SESSION_MODES.length > 1 ? SHOWN_SESSION_MODES : [];
+  // Back to Do, starting its line, puts its words under the session's name, not 13 px in from it (W5-287).
+  const row = useRef<HTMLDivElement | null>(null);
+  useGhostLineStarts(row);
   return (
-    <div className="sv-modes-row">
+    <div className="sv-modes-row" ref={row}>
     {tabs.length === 0 ? null : (
     <div className="sv-modes" role="tablist" aria-label="Session mode">
       {tabs.map((one) => (

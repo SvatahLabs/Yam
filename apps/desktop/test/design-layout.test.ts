@@ -581,3 +581,58 @@ describe("the top bar stays one row, stopped or not (W5-285)", () => {
     expect(faults).toEqual([]);
   }, 240_000);
 });
+
+describe("a ghost button that starts a line puts its words on the line's edge (W5-287)", () => {
+  /*
+   * A ghost is drawn as its words; its box, 13 px past them each side, is not
+   * seen. What a person lines up is what is drawn: a bordered button's edge, a
+   * line's first letter. Back to Do, starting the line under the session's
+   * name, stood 13 px in from it, and More answers, where it wrapped under
+   * Allow once, 13 px in from that button's edge: each read as a step in.
+   * After another button on its line, a ghost keeps the bar's gap.
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1100x732", width: 1100, height: 732 }, { name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }, { name: "1440x900", width: 1440, height: 900 }];
+  const cases = [
+    { state: "session-record", ghost: "#session-back-to-do" },
+    { state: "access-one-request", ghost: "#inspector-request-more" },
+    { state: "session-request", ghost: "#request-panel-more" },
+  ] as const;
+  it.each(cases)("$state: $ghost's words start the line where its bar's edge is, and after a button it keeps the gap", async ({ state, ghost }) => {
+    const faults: string[] = [];
+    let measured = 0;
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          const found = await page.evaluate((selector) => {
+            const one = document.querySelector<HTMLElement>(selector);
+            const bar = one?.parentElement;
+            const words = one?.querySelector(".sv-btn-label");
+            if (one === null || one === undefined || bar === null || bar === undefined || words === null || words === undefined) return undefined;
+            const box = one.getBoundingClientRect();
+            if (box.width === 0) return undefined;
+            const style = getComputedStyle(bar);
+            const edge = bar.getBoundingClientRect().left + (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.borderLeftWidth) || 0);
+            let before: DOMRect | undefined;
+            for (let at = one.previousElementSibling; at !== null && before === undefined; at = at.previousElementSibling) {
+              const r = at.getBoundingClientRect();
+              if (r.width > 0) before = r;
+            }
+            const starts = before === undefined || before.bottom <= box.top + 1;
+            const gap = Number.parseFloat(style.columnGap) || 0;
+            return { starts, words: Math.round(words.getBoundingClientRect().left), edge: Math.round(edge), after: before === undefined ? 0 : Math.round(box.left - before.right), gap: Math.round(gap) };
+          }, ghost);
+          if (found === undefined) continue;
+          measured += 1;
+          if (found.starts && Math.abs(found.words - found.edge) > 1) faults.push(`${system} ${size.name}: it starts its line, and its words are at ${String(found.words)}, its bar's edge at ${String(found.edge)}`);
+          if (!found.starts && Math.abs(found.after - found.gap) > 1) faults.push(`${system} ${size.name}: after a button, it stands ${String(found.after)} px from it, the bar's gap ${String(found.gap)}`);
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(measured, "the ghost is in sight somewhere").toBeGreaterThan(0);
+    expect(faults).toEqual([]);
+  }, 240_000);
+});

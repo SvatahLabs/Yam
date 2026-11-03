@@ -26,7 +26,7 @@
  * there is more than one, with why that matters.
  */
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, ConfirmDialog, EmptyState, InspectorSection, KeyValues, Pill, Section, Shortened, Table, withCommands, type Column } from "@svatah/yam-ui";
+import { Button, ConfirmDialog, EmptyState, InspectorSection, KeyValues, Pill, Section, Shortened, Table, useGhostLineStarts, withCommands, type Column } from "@svatah/yam-ui";
 import {
   chipOf,
   everythingSentence,
@@ -377,9 +377,12 @@ function Decisions(props: {
    * panel's fold. The geometry pass holds every control marked so to it.
    */
   const inView = props.inView === true ? { data: { "in-view": "true" } } : {};
+  // More answers, where it wraps under Allow once, puts its words on that button's edge (W5-287).
+  const answers = useRef<HTMLDivElement | null>(null);
+  useGhostLineStarts(answers);
   return (
     <>
-      <div className="sv-request-acts sv-access-decide" id={`${props.prefix}-answers`}>
+      <div className="sv-request-acts sv-access-decide" id={`${props.prefix}-answers`} ref={answers}>
         <Button
           id={`${props.prefix}-allow-disconnect`}
           label="Allow until it disconnects"

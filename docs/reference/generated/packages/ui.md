@@ -80,5 +80,6 @@ The Yam design system: React components on Radix primitives, every one of them n
 | `TreeProps` | interface | `export interface TreeProps` |  |
 | `unmarked` | function | `export function unmarked(text: string): string` | A sentence with its marks gone and nothing drawn as code (W5-213): what an attribute holds — a reason read after a row's name, a hover — where no element can be drawn, and a person would otherwise read the backticks. |
 | `UnnamedControlError` | class | `export class UnnamedControlError extends Error` |  |
+| `useGhostLineStarts` | function | `export function useGhostLineStarts(bar: { readonly current: HTMLElement \| null }): void` | Marks each ghost button in a bar that starts a line, so it puts its words on the line's edge (W5-287). |
 | `withCode` | function | `export function withCode(text: string): ReactNode` | A sentence with what it marks `like this` drawn as code, and the marks gone (W2U-81): what the project's check says of a person's file — "api/orders.yaml at `headers`: Expected object, received array" — marks a key or a value in that file, not a command to type, so it is code without `data-command`. |
 | `withCommands` | function | `export function withCommands(text: string): ReactNode` | A sentence with each command it marks `like this` drawn as a command, and the marks gone (W2U-17). |

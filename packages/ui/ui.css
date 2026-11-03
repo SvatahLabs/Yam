@@ -1538,6 +1538,20 @@ p.sv-card > .sv-btn-ghost {
   margin-inline-start: -13px;
 }
 
+/*
+ * And a ghost that starts a line in a bar of controls (W5-287), marked by
+ * useGhostLineStarts: its words where the line begins — the bordered button's
+ * edge above it, the first letter of the line above — not 13 px in from it.
+ * Drawn out, not moved: nothing else on the line changes place. After another
+ * button on its line, it keeps the bar's gap.
+ */
+.sv-btn-ghost[data-starts-line] {
+  translate: -13px 0;
+}
+[dir="rtl"] .sv-btn-ghost[data-starts-line] {
+  translate: 13px 0;
+}
+
 /* A row of actions that sheds what does not fit into the palette. */
 .sv-shed-bar {
   display: flex;
