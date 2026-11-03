@@ -791,6 +791,56 @@ body {
 
 /* ── the run's steps and audit ────────────────────────────────────────────── */
 
+/*
+ * Record's session is a column (W5-471): what it holds keeps its height, and
+ * a capture's sentences give way, scrolling in their own list under their
+ * head, so the head stays in view and the list ends above Decisions. Each
+ * sentence was a `sv-mono` span in the audit's grid, one word to a line in
+ * its 62 px column, cut off by Decisions.
+ */
+#record-session {
+  display: flex;
+  flex-direction: column;
+}
+
+#record-session > * {
+  flex-shrink: 0;
+}
+
+#record-sentences {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+#record-sentences > * {
+  flex-shrink: 0;
+}
+
+#record-sentences > .sv-sentences {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 6px 20px 8px 44px;
+  list-style: decimal;
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--fg);
+  overflow-y: auto;
+}
+
+.sv-sentences li {
+  padding: 2px 0;
+  overflow-wrap: break-word;
+}
+
+.sv-sentences li::marker {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .sv-steps {
   overflow-y: auto;
 }

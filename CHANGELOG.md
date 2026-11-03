@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record's sentences read as a list of sentences (W5-471).** The sentences
+  a capture writes were drawn one word to a line, in the log's monospace face,
+  and cut off by Decisions below them ("Click / the / Search / box…"). Each
+  is now a numbered line of words in the text's face, and the list scrolls in
+  its own space under its heading, ending above Decisions.
 - **A point into an old screenshot is refused before a person is asked
   (W5-492).** When another window had opened over a point after the
   screenshot, the batch still asked a person to allow it, naming the window
