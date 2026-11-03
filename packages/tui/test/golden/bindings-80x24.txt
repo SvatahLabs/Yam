@@ -20,5 +20,5 @@
 │  v   Verify all bindings                                                     │
 │ 30 elements · 0 unverified                                                   │
 └──────────────────────────────────────────────────────────────────────────────┘
- 3 app.bookings-link has no room at this width · press 3 to open it below
+ Pane 3, app.bookings-link, has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

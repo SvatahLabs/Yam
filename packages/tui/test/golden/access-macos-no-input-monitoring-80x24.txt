@@ -20,5 +20,5 @@
 │ access log for the full record.                                              │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
- 3 You has no room at this width · press 3 to open it below
+ Pane 3, You, has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

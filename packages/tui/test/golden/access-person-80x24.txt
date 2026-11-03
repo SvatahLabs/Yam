@@ -20,5 +20,5 @@
 │                                by you                                      ░ │
 │ 1 minute ago    cursor         was refused what it asked                   ░ │
 └──────────────────────────────────────────────────────────────────────────────┘
- 3 Request from Claude Code has no room at this width · press 3 to open it below
+ Pane 3, Request from Claude Code, has no room here · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

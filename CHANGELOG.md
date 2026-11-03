@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The line under the panes names a pane as a pane (W5-321).** At 80×24 it
+  said "3 You has no room at this width": the pane's number, its title and
+  then the verb, so a pane called You read as a person. It now says "Pane 3,
+  You, has no room at this width · press 3 to open it below", the title set
+  off by commas whatever the pane is called ("Pane 3, user.email, has no room
+  …"). A title too long for the row keeps its place with "has no room here"
+  before the pane is named by its number alone.
+
 - **What a switch covers reads as a sentence at 80×24 and 120×40 (W5-292).**
   In "What Yam may control", each switch's description was wrapped in the
   column left beside its name and its pill: at 80×24 a word or two to a row,

@@ -20,5 +20,5 @@
 │ secret · unset  card.number              ${YAM_SAMPLE_CARD_NUMBER}           │
 │ secret · unset  card.cvv                 ${YAM_SAMPLE_CARD_CVV}              │
 └──────────────────────────────────────────────────────────────────────────────┘
- 3 user.email has no room at this width · press 3 to open it below
+ Pane 3, user.email, has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

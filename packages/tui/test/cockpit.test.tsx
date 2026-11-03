@@ -33,6 +33,7 @@ import type { UiState } from "../src/model.js";
 import { INSPECTOR_MIN_COLUMNS, layoutFor } from "../src/layout.js";
 import { paneModel } from "../src/rows.js";
 import { keysFor } from "../src/keys.js";
+import { noRoomNotice } from "../src/views.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = JSON.parse(
@@ -575,6 +576,55 @@ describe("the cockpit renders the model and adds nothing (LLD §13.7)", () => {
  * furniture before a character of content. These are the two widths that matter:
  * one with room for four panes, one without.
  */
+/*
+ * W5-321: at 80x24 the line under the panes said "3 You has no room at this
+ * width": the pane's number, then its title, then the verb, so a pane called
+ * You read as a person ("You has"). The pane is named as a pane, its title
+ * set off by commas, so the sentence reads as English whatever the pane is
+ * called. These are the titles the goldens draw the line with.
+ */
+describe("the line that says a pane has no room reads as English, whatever the pane is called (W5-321)", () => {
+  const TITLES = [
+    "You",
+    "Selected",
+    "Step 5 · Click the pay button",
+    "Where this comes from",
+    "Where it may write",
+    "user.email",
+    "Tool",
+    "Run comp",
+    "Response",
+    "Request from cursor 9",
+    "Request from Claude Code",
+    "Proposal",
+    "Inspect",
+    "Decision",
+    "app.bookings-link",
+  ];
+  it.each(TITLES)("pane 3, %s", (title) => {
+    expect(noRoomNotice([{ number: 3, title }], 200)).toBe(`Pane 3, ${title}, has no room at this width · press 3 to open it below`);
+  });
+  it("a pane with no title is named by its number", () => {
+    expect(noRoomNotice([{ number: 3, title: "" }], 80)).toBe("Pane 3 has no room at this width · press 3 to open it below");
+  });
+  it("two and three panes, each title set off", () => {
+    expect(noRoomNotice([{ number: 1, title: "Agents" }, { number: 3, title: "You" }], 200)).toBe(
+      "Pane 1, Agents, and pane 3, You, have no room at this width · press 1 or 3 to open one below",
+    );
+    expect(noRoomNotice([{ number: 1, title: "" }, { number: 3, title: "You" }], 200)).toBe(
+      "Pane 1 and pane 3, You, have no room at this width · press 1 or 3 to open one below",
+    );
+    expect(noRoomNotice([{ number: 1, title: "Agents" }, { number: 2, title: "" }, { number: 3, title: "You" }], 200)).toBe(
+      "Pane 1, Agents, pane 2, and pane 3, You, have no room at this width · press 1, 2 or 3 to open one below",
+    );
+  });
+  it("the sentence at 80x24 keeps the pane's title where it fits", () => {
+    expect(noRoomNotice([{ number: 3, title: "You" }], 79)).toBe("Pane 3, You, has no room at this width · press 3 to open it below");
+    expect(noRoomNotice([{ number: 3, title: "Request from Claude Code" }], 79)).toBe("Pane 3, Request from Claude Code, has no room here · press 3 to open it below");
+    expect(noRoomNotice([{ number: 3, title: "Where this comes from" }], 79)).toBe("Pane 3, Where this comes from, has no room here · press 3 to open it below");
+  });
+});
+
 describe("the panes are sized to the terminal (T10.4, P9-F4)", () => {
   it("draws three panes at 100 columns, and says the inspector is collapsed", async () => {
     const { lastFrame } = track(await cockpit("run", { runId: "comp" }, NARROW));
@@ -587,7 +637,7 @@ describe("the panes are sized to the terminal (T10.4, P9-F4)", () => {
     // The one that is not, and the reason, in words.
     expect(frame).not.toContain("CANDIDATES TRIED");
     // By the number and title it is drawn with, not the cockpit's id for it (W3A-87).
-    expect(frame).toContain("3 Step 5 · Click the pay button has no room at this width · press 3 to open it below");
+    expect(frame).toContain("Pane 3, Step 5 · Click the pay button, has no room at this width · press 3 to open it below");
     expect(frame).not.toContain("inspector");
     // And the size, so the capture is self-describing.
     expect(frame).toContain("100×30");

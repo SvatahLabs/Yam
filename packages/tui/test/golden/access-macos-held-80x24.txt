@@ -20,5 +20,5 @@
 │                                button for an agent                           │
 │                                press and let go of each                      │
 └──────────────────────────────────────────────────────────────────────────────┘
- 3 You has no room at this width · press 3 to open it below
+ Pane 3, You, has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit
