@@ -183,3 +183,44 @@ describe("a pointer act with no point stays on the monitor a session holds (W5-5
     await surface.close();
   });
 });
+
+/*
+ * The snapshot's windows (W5-511): a one-monitor session listed every window
+ * of the whole display, the other monitor's too, though it may neither see
+ * nor point at them. It lists the monitor it holds and the windows that show
+ * on it — a window across two monitors shows on both — with their boxes in
+ * display space (origin the primary's top-left), as its points are.
+ */
+describe("a one-monitor session's snapshot lists that monitor's windows alone (W5-511)", () => {
+  function threeWindows() {
+    const made = twoMonitors();
+    // Across the two monitors' edge: it shows on both.
+    made.screen.open({ owner: { pid: 30, start: "t30", executable: "/usr/bin/gedit", name: "gedit" }, bounds: { x: 1000, y: 500, width: 600, height: 200 }, colour: [10, 10, 200], title: "Across — gedit" });
+    // Another program on the primary alone: not shared, and not on monitor 2 either.
+    made.screen.open({ owner: { pid: 40, start: "t40", executable: "/usr/bin/xterm", name: "xterm" }, bounds: { x: 100, y: 100, width: 300, height: 200 }, colour: [90, 90, 90], title: "Secret — xterm" });
+    return made;
+  }
+
+  it("lists the monitor it holds and the windows on it, a window across both included", async () => {
+    const { surface } = threeWindows();
+    await surface.openDisplay({ id: "primary", monitor: "2", stateDir: stateDir() });
+    const { text } = await surface.displaySnapshot(editors);
+    expect(text).toContain('window "Right — gedit" app=gedit box=1280,0,1280,800');
+    expect(text).toContain('window "Across — gedit" app=gedit box=1000,500,600,200');
+    expect(text).not.toContain("Left — gedit");
+    expect(text).not.toContain("not shared");
+    expect(text).toMatch(/monitor "2" 1280x800 origin 1280,0 display=2 /);
+    expect(text).not.toMatch(/display=primary/);
+    await surface.close();
+  });
+
+  it("keeps a whole-display session's list as it was: every monitor and every window", async () => {
+    const { surface } = threeWindows();
+    await surface.openDisplay({ id: "primary", stateDir: stateDir() });
+    const { text } = await surface.displaySnapshot(editors);
+    for (const title of ["Left — gedit", "Right — gedit", "Across — gedit"]) expect(text).toContain(title);
+    expect(text).toContain("window (not shared)");
+    expect(text).toMatch(/display=primary \(or 1\)/);
+    await surface.close();
+  });
+});

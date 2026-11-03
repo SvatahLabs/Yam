@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A one-monitor session's snapshot lists that monitor's windows alone
+  (W5-511).** A session opened for one monitor (`--display 2`) listed every
+  monitor and every window of the whole display in its snapshot, the other
+  monitor's too, though it may neither see nor point at them. It now lists
+  the monitor it holds and the windows that show on it (a window across two
+  monitors shows on both), their boxes in display space as its points are;
+  a window only on another monitor is not listed, not even as "not shared".
+  A connect with no display, or by the whole display's name, lists
+  everything as before.
+
 - **A click, a scroll or a press "where the pointer is" stays on the monitor
   a session holds (W5-510).** A session opened for one monitor (`--display 2`)
   refused a point off that monitor, but a pointer act with no point acted
