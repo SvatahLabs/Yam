@@ -27,6 +27,7 @@ The Yam design system: React components on Radix primitives, every one of them n
 | `ConfirmDialog` | function | `export function ConfirmDialog(props: ConfirmDialogProps): React.JSX.Element \| null` | Ask before doing something that cannot be taken back quietly — asking macOS for a permission it asks about only once per program, granting a shell. |
 | `ConfirmDialogProps` | interface | `export interface ConfirmDialogProps extends Named` |  |
 | `DetailsButton` | function | `export function DetailsButton(props: { readonly id: string; readonly details: string }): React.JSX.Element` | *Details*: what the system said, word for word, in a dialog with *Copy* (EX-05). |
+| `detailsSentence` | function | `export function detailsSentence(details: string): string` | What failed, in words, over the raw text (W5-409): a service's answer, "/record/<id>/stop answered 404: {"error":"no-session"}", is said "Yam's service did not find what was asked for: no session."; anything else is introduced as what the system said. |
 | `EmptyState` | function | `export function EmptyState(props: EmptyStateProps): React.JSX.Element` | A zero state that ends in its action (AX-07, CX-04): the sentence, and the button that does it. |
 | `EmptyStateProps` | interface | `export interface EmptyStateProps` |  |
 | `FailureNotice` | function | `export function FailureNotice(props: FailureNoticeProps): React.JSX.Element` | Something that went wrong where a screen would be (EX-05): the sentence, the button that fixes it, and *Details*. |

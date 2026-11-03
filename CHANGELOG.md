@@ -667,6 +667,78 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   of a session that had already ended answers 409 in words ("That recording
   had already finished: it bound 2 targets.") instead of a bare 404.
 
+- **Details says what failed in words, with the raw text under it, wrapped
+  (W5-409).** The status line's Details showed only "/record/<id>/stop
+  answered 404: {"error":"no-session"}", in a one-line box cut at the dialog's
+  width with a scrollbar. It now opens with a sentence ("Yam's service did not
+  find what was asked for: no session."), then the raw text under "What the
+  system said, word for word", wrapped at any character.
+
+- **Heal review's table keeps its heads and states on one line, and "0
+  bindings repaired, 0 still failing." is no longer green (W5-408).** At 1100
+  the Proposals table cut its State column and "Re-ran" wrapped, and the
+  healer's summary was green when it had repaired nothing. Heads and states no
+  longer wrap, and the summary is green only for a repair made. The Run
+  inspector's Heal run is drawn only where healing can repair the run
+  (W5-407).
+
+- **Record's empty "Nothing has been decided yet." keeps a gap above the
+  status bar (W5-541).** The line's box ended on the status bar's top edge at
+  1100 x 732; the audit below Record's sentences now keeps 8 px below its last
+  line.
+
+- **The words of what a batch would do are evenly spaced (W5-472).** At 200 %
+  the space before "xterm" in "click in xterm" was 4.6 px wider than the
+  others: each word was an inline-block with a hanging indent, so the spaces
+  fell on rounded box edges. The words of a would sentence are now drawn
+  inline; every gap measures 0.0 px apart in Chromium at 1100 x 732 and at 200
+  %.
+
+- **Heal run is offered only for what healing can repair, and "Healing run …"
+  ends when the healer finishes (W5-407, W5-408's status).** A run whose only
+  failure was a missing input was offered "Heal run <id>", and Heal review
+  then had nothing to propose. Heal run is now greyed on such a run, saying
+  "Healing repairs controls a run could not find. This run failed on something
+  else (data), which healing cannot repair." And the status line kept "Healing
+  run <id>." after the healer had finished; the healer's summary now ends it.
+
+- **Record says what it does once (W5-523).** "Yam writes down what you do, as
+  steps you can run again." was in Record's mode row and again on the status
+  line. The status line now says where the recording is: "Not recording.",
+  "Recording. No step written down yet." or "Recording. 3 steps written
+  down.", in the app and the cockpit.
+
+- **The app's palette leads with the screen's own actions, in words, and says
+  which run "Go to Run" opens (W5-404).** On Access, ⌘K led with Session's
+  surface rows and their commands ("yam surface connect [--url <url> | --app
+  <name> | --attach <endpoint>]"), and at 1280 x 800 at 200 % those were all
+  it showed; "Go to Run" sat beside "Go to Runs" with nothing to say which
+  run. The screen in view's actions now come first, a narrow window draws each
+  row's words without its command (the search still matches it), and "Go to
+  Run" says "the newest run".
+
+- **A request on GNOME's desktop names the desktop in Access, the cockpit and
+  the watch (W5-481, the views' half).** Each ask carries `said` ("the
+  desktop") since the request's half, but the views drew only its scope: "move
+  and click your pointer in gjs-console", a program a person at the desktop
+  never sees named. They now say "move and click your pointer in the desktop,
+  the program gjs-console": the place in a person's words, and the program it
+  grants beside it, exactly as asked. An ask without `said` is said by the
+  program, as before.
+
+- **The top bar's chip says what Access says while an act you allowed waits,
+  and says fewer whole words when its room is short (W5-540, W5-402).** While
+  an allowed act waited for your hands, Access said "Allowed. Claude Code goes
+  ahead once your hands have been off the keyboard and mouse for 3 seconds."
+  and the chip beside it "Paused: someone is using this computer", cut at 200
+  % to "Paused: someone is using this…"; stopped, at 200 %, the chip could cut
+  "Agents stopped" to "Agents…". The chip now says "Allowed: goes ahead once
+  your hands are off" (or the other program's words), in the app's top bar and
+  the cockpit's status line, and every state of the chip but an agent's has
+  fewer words, each whole ("Allowed: waits for your hands", "Allowed:
+  waiting"; "Stopped"; "Paused: computer in use", "Paused"), the most of which
+  that fit are drawn.
+
 - **A request on GNOME's desktop carries the words a person knows it by
   (W5-481, the request's half).** A request's asks carried only their scope,
   the program (`gjs-console`), so Access's list of asks could name nothing

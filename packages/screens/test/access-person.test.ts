@@ -138,3 +138,43 @@ describe("an act the person has just allowed waits out their hands, and Access s
     expect(pausedSentence(first, AT)).toBe(PERSON_PAUSED_SENTENCE);
   });
 });
+
+/*
+ * The chip and Access say the same thing (W5-540; TV-01): while an act the
+ * person allowed waits out their hand, Access said "Allowed. … goes ahead once
+ * your hands have been off …" and the chip beside it "Paused: someone is using
+ * this computer", cut at 200 % to "Paused: someone is using this…". And one
+ * rule for a chip with little room (W5-402): every state has fewer words, each
+ * whole — "Agents stopped" was cut to "Agents…" beside "Let agents act again".
+ */
+describe("the chip says what Access says, in fewer whole words when its room is short (W5-540, W5-402)", () => {
+  it("says the allowed act waits, as Access does, with shorter words that each still say so", async () => {
+    const quiet = await load({ status: { ...FIXTURE.status, holds: [], requests: [] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    const waits = applyAccessEvent(quiet, { kind: "display.person", session: "s_display", detectable: true, lastAt: iso(AT), pausedUntil: iso(AT + 3_000), allowed: { request: "r_1", by: "Claude Code (MCP)", agent: "a_claude" } });
+    const chip = chipOf(waits, AT + 500);
+    expect(allowedSentence(waits, AT + 500)).toMatch(/^Allowed\. .* goes ahead once your hands have been off the keyboard and mouse for 3 seconds\.$/);
+    expect(chip.words).toBe("Allowed: goes ahead once your hands are off");
+    expect(chip.shorter).toEqual(["Allowed: waits for your hands", "Allowed: waiting"]);
+    expect([chip.words, ...(chip.shorter ?? [])].every((one) => one.startsWith("Allowed"))).toBe(true);
+    // Another program's input: said as the other program, as Access says it.
+    const program = applyAccessEvent(quiet, { kind: "display.person", session: "s_display", detectable: true, by: "another-program", lastAt: iso(AT), pausedUntil: iso(AT + 3_000), allowed: { request: "r_1", by: "Claude Code (MCP)" } });
+    expect(chipOf(program, AT + 500).words).toBe("Allowed: goes ahead once the other program stops");
+    // Over, it is not said: the pause's end gone by.
+    expect(chipOf(waits, AT + 3_100).words).not.toMatch(/^Allowed/);
+  });
+
+  it("gives every state of the chip but an agent's own fewer words, each whole", async () => {
+    const quiet = await load({ status: { ...FIXTURE.status, holds: [], requests: [] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    const stopped = chipOf({ ...quiet, stop: { ...quiet.stop, global: true } }, AT);
+    expect(stopped.words).toBe("Agents stopped");
+    expect(stopped.shorter).toEqual(["Stopped"]);
+    const paused = chipOf(applyAccessEvent(quiet, { kind: "display.person", session: "s_display", detectable: true, lastAt: iso(AT), pausedUntil: iso(AT + 3_000) }), AT + 500);
+    expect(paused.words).toBe(PERSON_PAUSED);
+    expect(paused.shorter).toEqual(["Paused: computer in use", "Paused"]);
+    const program = chipOf(applyAccessEvent(quiet, { kind: "display.person", session: "s_display", detectable: true, by: "another-program", lastAt: iso(AT), pausedUntil: iso(AT + 3_000) }), AT + 500);
+    expect(program.words).toBe(PROGRAM_PAUSED);
+    expect(program.shorter).toEqual(["Paused: another program's input", "Paused"]);
+    expect(chipOf(undefined).shorter).toEqual(["Checking…"]);
+    for (const one of [stopped, paused, program]) for (const words of one.shorter ?? []) expect(one.words.length).toBeGreaterThan(words.length);
+  });
+});

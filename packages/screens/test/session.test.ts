@@ -17,6 +17,7 @@ import {
   NEEDS_PROJECT,
   SESSION_MODES,
   SESSION_MODE_WORDS,
+  modeExplain,
   drawnFindings,
   fakeService,
   loadRecord,
@@ -250,7 +251,10 @@ describe("the record view says what is true while its session runs (W5-251)", ()
 
   it("says what capturing does while a capture runs (W5-283)", async () => {
     const state = (await load({ mode: "record", sessionId: "rec-1", capturing: true })) as SessionState;
-    expect(state.status).toBe(SESSION_MODE_WORDS.record.explain);
+    // Said once, in the mode row (W5-523); the status says where the recording is.
+    expect(modeExplain(state)).toBe(SESSION_MODE_WORDS.record.explain);
+    expect(state.status).not.toBe(SESSION_MODE_WORDS.record.explain);
+    expect(state.status).toMatch(/^Recording\. /);
   });
 
   it("writes the binding sentence in a person's words (W5-283)", () => {

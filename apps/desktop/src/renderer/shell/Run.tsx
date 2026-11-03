@@ -11,7 +11,7 @@
  * come to different conclusions about a run that is still going.
  */
 import { Button, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
-import { plural, type Action, type RunState, type ScreenParams } from "@svatah/yam-screens";
+import { actionById, plural, type Action, type RunState, type ScreenParams } from "@svatah/yam-screens";
 import { Breakable, EmptyInspector, Toolbar } from "./parts.js";
 
 export interface RunProps {
@@ -267,11 +267,14 @@ export function RunInspector(props: RunProps): React.JSX.Element {
               label="Open step in editor"
               onPress={() => props.onAction("go.flows")}
             />
-            <Button
-              id="inspector-heal-run"
-              label={`Heal run ${props.state.runId ?? ""}`.trim()}
-              onPress={() => props.onAction("heal.run")}
-            />
+            {/* Only for what healing repairs (W5-407): a run that failed on a missing input has nothing to heal. */}
+            {actionById("heal.run")?.availableWhen(props.state) === false ? null : (
+              <Button
+                id="inspector-heal-run"
+                label={`Heal run ${props.state.runId ?? ""}`.trim()}
+                onPress={() => props.onAction("heal.run")}
+              />
+            )}
           </div>
         </InspectorSection>
       )}

@@ -78,7 +78,7 @@ export { ConfirmDialog, Switch } from "./components/access.js";
 export type { ConfirmDialogProps, SwitchProps } from "./components/access.js";
 
 /* Shapes that cannot overlap (computer-control CA-X02, EX-03). */
-export { DetailsButton, EmptyState, FailureNotice, FieldRow, Section, ShedBar, Shortened, StatusLine, useGhostLineStarts } from "./components/layout.js";
+export { DetailsButton, detailsSentence, EmptyState, FailureNotice, FieldRow, Section, ShedBar, Shortened, StatusLine, useGhostLineStarts } from "./components/layout.js";
 export type { EmptyStateProps, FailureNoticeProps, FieldRowProps, SectionProps, ShedBarProps, ShortenedProps, StatusLineProps } from "./components/layout.js";
 
 /* A command in a sentence, drawn as one (W2U-17). */
