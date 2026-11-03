@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access watch --json` says it is a person's view (W5-231).** Its
+  help called `--json` "one JSON document on stdout, nothing else", as if a
+  script could read it, but a watch runs only in a person's own terminal: a
+  script, or a terminal a script opened, is refused, because while a watch
+  is open agents' requests wait for a person. The help now says `--json`
+  gives each event as one JSON line in place of the words, that the keys
+  still answer, and that a script reads its own calls' answers and `yam
+  access status --json` instead.
 - **The HTTP API's resume says it takes `at`, the stop it lifts (W5-335).**
   A resume names the stop it lifts by when it was made, and the broker
   refuses one that names none while a timed stop is in force, but the

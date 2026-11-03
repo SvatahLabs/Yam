@@ -1020,8 +1020,13 @@ function askerOf(
  */
 async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<ExitCode> {
   /*
-   * `--json` (PA-11): every event as one JSON line on stdout and nothing else —
-   * a script's view. The keys still answer.
+   * `--json` (PA-11): every event as one JSON line on stdout in place of the
+   * words, in the person's own terminal; the keys still answer. It is not a
+   * script's view (W5-231): a watch is a person view, and while one is open
+   * an agent's request waits for a person instead of being refused at once,
+   * so a script holding one would make agents wait for nobody and read what
+   * they would type. A script reads its own calls' answers, and `yam access
+   * status --json`, instead.
    */
   const human = json ? { out: () => undefined, err: io.err } : io;
   const hello = (await helloBroker(own)) as { principal: { kind: string; label: string }; notAPerson?: string };
