@@ -71,7 +71,7 @@ import {
   type SettingsState,
   type SessionState,
 } from "@svatah/yam-screens";
-import { APP_KEYS, acceleratorFor, keyShown, keysFor as appKeysFor, namedKey } from "./keys.js";
+import { APP_KEYS, acceleratorFor, bindingFor, keyInMode, keyShown, keysFor as appKeysFor, namedKey } from "./keys.js";
 import { SessionInspector, SessionScreen } from "./Session.js";
 import { AccessChecking, AccessCheckingInspector, AccessChip, AccessInspector, AccessScreen, AccessUncheckedBar, RequestPanel, isRequestKey } from "./Access.js";
 import { ACCESS_CHECKING, refusal, useAccess } from "./access-state.js";
@@ -724,9 +724,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
       const target = event.target as HTMLElement | null;
       if (target !== null && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
       if (event.metaKey || event.ctrlKey || event.altKey || event.key.length !== 1) return;
-      const binding = appKeysFor(screen).find(
-        (one) => one.key.toLowerCase() === event.key.toLowerCase() && one.key.length === 1,
-      );
+      // Of the screen's actions on this letter, the one for the mode in front (W5-193).
+      const binding = bindingFor(screen, event.key, state);
       if (binding !== undefined) {
         event.preventDefault();
         void runAction(binding.action);
@@ -790,15 +789,11 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * its actions — and the window's own, in this system's names. The stop
    * chord is said as the main process says it (W5-152), once Access has.
    */
-  const mode = (state as { mode?: unknown } | undefined)?.mode;
   const keySections: KeysSheetSection[] = [
     {
       title: `On ${screenById(screen).title}`,
       rows: appKeysFor(screen)
-        .filter((one) => {
-          const modes: readonly string[] | undefined = actionById(one.action)?.modes;
-          return modes === undefined || typeof mode !== "string" || modes.includes(mode);
-        })
+        .filter((one) => state === undefined || keyInMode(one, state))
         .map((one) => ({ keys: keyShown(one.key), label: one.label })),
     },
     {

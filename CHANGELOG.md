@@ -652,6 +652,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   nothing in the window answered either. Neither is in the design, so both
   are gone from the map; "Compile" is in the palette, and "Resume from
   step" is in the palette and on Run's toolbar (W5-192).
+- **S stops a recording on Session.** Session gives S to Refresh while you
+  work and to Stop recording while you record, and the window ran Refresh
+  either way. S now runs the one for the mode you are in. The keys sheet
+  also no longer lists Enter on Runs and Agents, which chooses a row and
+  opens nothing, or ⌘S on Data, which has nothing to edit (W5-193).
 - **Yam's tray icon is seen on Linux and Windows.** It was macOS's menu-bar
   dot, black, which only macOS tints to suit its bar: on Ubuntu's black top
   bar it was black on black, and the tray's "Stop every agent" had nowhere a

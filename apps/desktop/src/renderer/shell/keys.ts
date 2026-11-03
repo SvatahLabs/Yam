@@ -19,7 +19,7 @@
  * `Flows.tsx`). No other renderer file writes a glyph
  * (`test/key-names.test.ts`).
  */
-import type { ScreenId } from "@svatah/yam-screens";
+import { actionById, type ScreenId, type ScreenStateBase } from "@svatah/yam-screens";
 
 export interface AppKey {
   readonly key: string;
@@ -35,6 +35,11 @@ export interface AppKey {
  * "Resume from step 5" with no key, and Flows draws no Compile (W3A-78), since
  * GET /plan compiles on every load. Both actions stay in the palette, which
  * reaches every action (TV-02), and Run's Resume is on its toolbar.
+ *
+ * Three more were here and did nothing (W5-193). ↵ on Runs and on Agents said
+ * "Open the run": Enter on a row chooses it, for the inspector, and opens
+ * nothing, and the design gives Enter no other meaning (LLD §13.7). ⌘S on Data
+ * said "Save data.yaml": Data has nothing to edit, and nothing bound it.
  */
 const SCREEN_KEYS: Partial<Record<ScreenId, readonly AppKey[]>> = {
   session: [
@@ -60,7 +65,6 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly AppKey[]>> = {
     { key: "H", action: "heal.run", label: "Heal this run" },
   ],
   runs: [
-    { key: "↵", action: "go.run", label: "Open the selected run" },
     { key: "H", action: "heal.run", label: "Heal the selected run" },
   ],
   bindings: [
@@ -70,19 +74,42 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly AppKey[]>> = {
     { key: "A", action: "heal.apply", label: "Apply the proposal" },
     { key: "H", action: "heal.run", label: "Heal the selected run" },
   ],
-  agents: [
-    { key: "↵", action: "go.run", label: "Open the invocation's run" },
-  ],
   api: [
     { key: "⌘↵", action: "api.send", label: "Send the request" },
-  ],
-  data: [
-    { key: "⌘S", action: "data.save", label: "Save data.yaml" },
   ],
 };
 
 /** The keys this screen binds. */
 export const keysFor = (screen: ScreenId): readonly AppKey[] => SCREEN_KEYS[screen] ?? [];
+
+/**
+ * Whether a key's action belongs to the mode the screen is in: Session's
+ * Record keys are not Do's (REQ-ADE-14). The keys sheet lists only these.
+ */
+export function keyInMode(binding: AppKey, state: ScreenStateBase): boolean {
+  const mode = (state as unknown as { mode?: unknown }).mode;
+  const modes: readonly string[] | undefined = actionById(binding.action)?.modes;
+  return modes === undefined || typeof mode !== "string" || modes.includes(mode);
+}
+
+/**
+ * The binding a single letter runs on a screen in this state (W5-193).
+ *
+ * Session gives S to Refresh in Do and to Stop recording in Record, and the
+ * window ran the first S in the map whatever the mode, so S never stopped a
+ * recording. Now: the one that is in the mode and can run; else one that can
+ * run; else the one for the mode, which then says why it cannot.
+ */
+export function bindingFor(screen: ScreenId, key: string, state: ScreenStateBase): AppKey | undefined {
+  const bound = keysFor(screen).filter((one) => one.key.length === 1 && one.key.toLowerCase() === key.toLowerCase());
+  const available = (one: AppKey): boolean => actionById(one.action)?.availableWhen(state) ?? false;
+  return (
+    bound.find((one) => keyInMode(one, state) && available(one)) ??
+    bound.find(available) ??
+    bound.find((one) => keyInMode(one, state)) ??
+    bound[0]
+  );
+}
 
 /**
  * The keys the window binds on every screen, which the keys sheet lists under

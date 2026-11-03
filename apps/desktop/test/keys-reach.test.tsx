@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Every key the app's keys sheet lists does what the sheet says (W5-192;
- * TV-02, TV-07, LLD §13.7).
+ * Every key the app's keys sheet lists does what the sheet says (W5-192,
+ * W5-193; TV-02, TV-07, LLD §13.7).
  *
  * The app's key map declared ⌘B (Compile and lint, on Flows) and ⇧R (Resume
  * from the failing step, on Run), and nothing bound either: the shell's letter
@@ -20,8 +20,8 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
-import { ACTIONS, SCREEN_IDS, type ScreenId } from "@svatah/yam-screens";
-import { APP_KEYS, keysFor, type AppKey } from "../src/renderer/shell/keys.js";
+import { ACTIONS, SCREEN_IDS, type ScreenId, type ScreenStateBase } from "@svatah/yam-screens";
+import { APP_KEYS, bindingFor, keysFor, type AppKey } from "../src/renderer/shell/keys.js";
 import { goTo, press } from "./keys-harness.js";
 import { access, mountShell, pending, settle, type Mounted } from "./shell-harness.js";
 
@@ -84,25 +84,44 @@ async function reaches(screen: ScreenId, binding: AppKey): Promise<boolean> {
   return spy.mock.calls.length > 0;
 }
 
-/**
- * The keys found dead when this test was written, each said to fail: one that
- * starts working fails here until it is taken off, so the list only shrinks.
- * (W5-192's ⌘B and ⇧R, which no handler bound, are out of the map.) W5-193: S stopping a recording on
- * Session, where S ran Refresh, the first S in the map, whatever could run; ↵
- * on Runs and Agents, a Go to that Enter on a row never reached; ⌘S on Data,
- * which has nothing to edit.
- */
-const DEAD = new Set(["session S capture.stop", "runs ↵ go.run", "agents ↵ go.run", "data ⌘S data.save"]);
-
 describe("every key a screen lists does what it says (W5-192)", () => {
   for (const screen of SCREEN_IDS) {
     for (const binding of keysFor(screen)) {
-      const dead = DEAD.has(`${screen} ${binding.key} ${binding.action}`);
-      (dead ? it.fails : it)(`${screen}: ${binding.key} ${binding.label} (${binding.action})${dead ? ", known dead" : ""}`, async () => {
+      it(`${screen}: ${binding.key} ${binding.label} (${binding.action})`, async () => {
         expect(await reaches(screen, binding), `${binding.key} on ${screen} did not run ${binding.action}`).toBe(true);
       });
     }
   }
+});
+
+/*
+ * Six keys were found dead when this test was written (W5-191). ⌘B and ⇧R were
+ * bound by nothing (W5-192). Four more (W5-193): S on Session ran the first S
+ * in the map, Refresh, so S never stopped a recording; ↵ on Runs and on Agents
+ * said "Open the run", and Enter on a row chooses the row, which the inspector
+ * shows, and opens nothing; ⌘S on Data said "Save data.yaml", and Data has
+ * nothing to edit and no handler. Every key above now does what it says.
+ */
+
+describe("a letter two of a screen's actions share runs the one for the mode in front (W5-193)", () => {
+  it("S stops a recording in Record and refreshes the tree in Do", () => {
+    const refresh = ACTIONS.find((one) => one.id === "surface.refresh")!;
+    const stop = ACTIONS.find((one) => one.id === "capture.stop")!;
+    // A session is open in both, so Refresh's own test passes in both; Stop recording needs Record.
+    vi.spyOn(refresh, "availableWhen").mockReturnValue(true);
+    vi.spyOn(stop, "availableWhen").mockImplementation((state) => (state as unknown as { mode?: string }).mode === "record");
+    expect(bindingFor("session", "s", { mode: "record" } as unknown as ScreenStateBase)?.action, "S while recording").toBe("capture.stop");
+    expect(bindingFor("session", "s", { mode: "do" } as unknown as ScreenStateBase)?.action, "S in Do").toBe("surface.refresh");
+  });
+
+  it("names, when neither can run, the one for the mode in front, so the window says why", () => {
+    const refresh = ACTIONS.find((one) => one.id === "surface.refresh")!;
+    const stop = ACTIONS.find((one) => one.id === "capture.stop")!;
+    vi.spyOn(refresh, "availableWhen").mockReturnValue(false);
+    vi.spyOn(stop, "availableWhen").mockReturnValue(false);
+    expect(bindingFor("session", "S", { mode: "record" } as unknown as ScreenStateBase)?.action).toBe("capture.stop");
+    expect(bindingFor("session", "S", { mode: "do" } as unknown as ScreenStateBase)?.action).toBe("surface.refresh");
+  });
 });
 
 /**
