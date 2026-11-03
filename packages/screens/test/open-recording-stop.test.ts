@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { actionById, argsFor, fakeService, screenById, type FakeResponses, type ScreenStateBase, type SessionState } from "../src/index.js";
+import { actionById, applySessionEvent, argsFor, fakeService, screenById, type FakeResponses, type ScreenStateBase, type SessionState } from "../src/index.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = JSON.parse(readFileSync(join(HERE, "fixtures", "fixtures-project.json"), "utf8")) as FakeResponses;
@@ -77,5 +77,35 @@ describe("an open recording on Session, with its Stop (W5-563)", () => {
     expect(outcome.message).toBe("Yam is already recording what you do (session cap-9), and it records one thing at a time. Stop recording on Record ends it; then press Bind targets again.");
     expect(outcome.goTo).toBe("session");
     expect(outcome.params).toMatchObject({ mode: "record", sessionId: "cap-9", capturing: true });
+  });
+});
+
+/*
+ * W5-550: with a capture open and nothing connected, Do's status line said
+ * "Nothing is connected yet. Choose a page, … and press Connect." and the bar
+ * "Nothing connected yet". Only a small "recording · 1" said anything was
+ * recording, and nothing said what.
+ */
+describe("Session in Do says that Yam is recording, where, and how far (W5-550)", () => {
+  it("says what it records, on which page, and how many steps so far, and stops saying it once the capture ends", async () => {
+    const fake = fakeService(withOpen({ sessionId: "cap-9", kind: "capture" }));
+    const session = (await screenById("session").load(fake, { mode: "do" })) as SessionState;
+    expect(session.status).toBe("Yam is recording what you do on 127.0.0.1:4173. No step yet.");
+    expect(session.subtitle).toBe("Recording what you do");
+    expect(session.status).not.toContain("Nothing is connected yet");
+
+    const one = applySessionEvent(session, { kind: "capture.step", sessionId: "cap-9", sentence: "Click the Search box" });
+    expect(one.status).toBe("Yam is recording what you do on 127.0.0.1:4173. 1 step so far.");
+    const two = applySessionEvent(one, { kind: "capture.step", sessionId: "cap-9", sentence: "Type boots" });
+    expect(two.status).toBe("Yam is recording what you do on 127.0.0.1:4173. 2 steps so far.");
+
+    const finished = applySessionEvent(two, { kind: "capture.finished", sessionId: "cap-9", said: "Recording finished: 2 steps written to flows/boots.flow.", captured: { file: "flows/boots.flow", story: "Find boots", steps: ["Click the Search box", "Type boots"], bound: [], unbound: [] } });
+    expect(finished.status).toBe("Recording finished: 2 steps written to flows/boots.flow.");
+    expect(finished.status).not.toContain("is recording");
+  });
+
+  it("names the page it records on in Record's status too", async () => {
+    const session = (await screenById("session").load(fakeService(withOpen({ sessionId: "cap-9", kind: "capture" })), { mode: "record" })) as SessionState;
+    expect(session.status).toBe("Recording on 127.0.0.1:4173. No step written down yet.");
   });
 });

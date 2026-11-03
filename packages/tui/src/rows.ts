@@ -49,6 +49,7 @@ import {
   type AccessState,
   type SessionState,
   type SurfaceView,
+  capturingSaid,
 } from "@svatah/yam-screens";
 
 /** One column of a line. `grow` takes whatever width is left over. */
@@ -1171,7 +1172,8 @@ function data(state: DataState): PaneModel {
  */
 function session(state: SessionState): PaneModel {
   if (state.mode === "record") return record(state.record);
-  if (state.mode === "do") return surfaces(state.surface, state.recording);
+  /* A capture the service has open is said in Do (W5-550): the cockpit drew "Nothing connected yet" under one. */
+  if (state.mode === "do") return surfaces(state.surface, state.recording, state.record.capturing ? capturingSaid(state.record) : undefined);
 
   const say = state.say;
   return {
@@ -1226,7 +1228,7 @@ function session(state: SessionState): PaneModel {
   };
 }
 
-function surfaces(state: SurfaceView, recording?: number): PaneModel {
+function surfaces(state: SurfaceView, recording?: number, capture?: string): PaneModel {
   const session = state.session;
   const offer = state.offers.find((one) => one.chosen);
   return {
@@ -1275,7 +1277,7 @@ function surfaces(state: SurfaceView, recording?: number): PaneModel {
     },
     main: {
       /* Recording, where the app draws it: beside what is being recorded (owner's UAT, 2026-10-18). */
-      title: session === undefined ? "Sessions" : recording === undefined ? session.name : `● Recording · ${session.name}`,
+      title: session === undefined ? (capture === undefined ? "Sessions" : "● Recording what you do") : recording === undefined ? session.name : `● Recording · ${session.name}`,
       /* What this list is, not what the status bar already said (`EX-05`). */
       empty: "no session open · press c to connect something",
       lines: [
@@ -1305,6 +1307,9 @@ function surfaces(state: SurfaceView, recording?: number): PaneModel {
          * off. After the sessions, so their rows keep their places; Enter does
          * nothing on it.
          */
+        ...(capture === undefined
+          ? []
+          : [{ key: "capture", cells: [text(`${capture} S stops it and writes the flow.`, { grow: true, tone: "info" as const })], wrap: true }]),
         ...(recording === undefined
           ? []
           : [

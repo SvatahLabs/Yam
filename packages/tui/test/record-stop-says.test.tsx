@@ -118,6 +118,23 @@ describe("the cockpit's `S` in Do, over a capture the service has open (W5-563)"
   });
 });
 
+/* W5-550: the cockpit's Do said "Nothing connected yet" while a capture recorded, and nothing said what. */
+describe("the cockpit's Do while a capture records (W5-550)", () => {
+  it("says that Yam is recording what you do, on which page, and how many steps so far", async () => {
+    const open = { ...FIXTURES, project: { ...(FIXTURES.project as Record<string, unknown>), recording: { open: [{ sessionId: "cap-9", kind: "capture" }], ended: [] } } } as FakeResponses;
+    const one = await cockpit({ mode: "do" }, open);
+    /* The row wraps in its pane: each half on its line. */
+    expect(one.frame()).toContain("Yam is recording what you do on");
+    expect(one.frame()).toContain("127.0.0.1:4173. No step yet.");
+    expect(one.frame()).toContain("● Recording what you do");
+    expect(one.frame()).toContain("Recording what you do");
+    expect(one.frame()).not.toContain("Nothing connected yet");
+    one.service.emit({ kind: "capture.step", sessionId: "cap-9", sentence: "Click the Search box" } as never);
+    await settle(150);
+    expect(one.frame()).toContain("1 step so far.");
+  });
+});
+
 /* Session's list follows the agents (W5-531): read once per load, it missed a session an agent opened after. */
 describe("the cockpit's Session list, after an agent connects (W5-531)", () => {
   it("lists the sessions it opened, with no key pressed", async () => {

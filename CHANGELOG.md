@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Session says that Yam is recording what you do, on which page, and how
+  far (W5-550).** While a capture recorded with nothing connected, Do's status
+  line said "Nothing is connected yet. Choose a page, … and press Connect."
+  and the bar "Nothing connected yet"; only a small "recording · 1" said
+  anything was recording, and nothing said what. Do's status line now says
+  "Yam is recording what you do on 127.0.0.1:4173. 1 step so far." and the bar
+  "Recording what you do", in the app and the cockpit (whose Do pane says it,
+  with S to stop); Record's status names the page too ("Recording on
+  127.0.0.1:4173. 1 step written down."), and once the capture ends Do says
+  how it ended.
+
 - **Session's list of sessions follows the agents (W5-531).** Session read
   its list (`GET /sessions`) once per load, and no session event read it
   again, so it said "No session is open yet." while the cockpit listed two

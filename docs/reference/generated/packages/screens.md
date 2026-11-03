@@ -64,6 +64,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `BindingListRow` | interface | `export interface BindingListRow` | `GET /bindings` — the list, which is ids and file paths and nothing else. |
 | `BindingRow` | interface | `export interface BindingRow` |  |
 | `BindingsState` | interface | `export interface BindingsState extends ScreenStateBase` |  |
+| `capturingSaid` | function | `export function capturingSaid(record: RecordView): string` | What Yam is doing while a capture records, as Do's status line and the cockpit's Do say it (W5-550): that it records what the person does, on which page, and how many steps so far. |
 | `ChipKind` | typealias | `export type ChipKind = "none" \| "agents" \| "requests" \| "controlling" \| "stopped" \| "unchecked" \| "held" \| "paused";` |  |
 | `chipOf` | function | `export function chipOf(` | Which state the chip is in. |
 | `CompileResponse` | interface | `export interface CompileResponse` |  |

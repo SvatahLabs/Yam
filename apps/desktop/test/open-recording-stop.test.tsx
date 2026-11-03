@@ -47,6 +47,18 @@ describe("an open recording, in the app (W5-563)", () => {
     await waitFor(() => expect(shell.fake.calls.filter((one) => one.method === "postCaptureByIdStop").map((one) => one.args[0])).toEqual(["cap-9"]));
   });
 
+  /* W5-550: the status line said "Nothing is connected yet. … press Connect." under a capture, and the bar "Nothing connected yet". */
+  it("Session's status line says that Yam is recording what you do, on which page, and how far", async () => {
+    const shell = await mountShell(access());
+    captureOpen(shell);
+    await toSession(shell);
+    await waitFor(() => expect(shell.container.querySelector("#status-context")?.textContent ?? "").toContain("Yam is recording what you do on 127.0.0.1:4173. No step yet."));
+    expect(shell.container.textContent).not.toContain("Nothing is connected yet");
+    expect(shell.container.querySelector(".sv-toolbar-sub")?.textContent ?? "").toContain("Recording what you do");
+    shell.fake.emit({ kind: "capture.step", sessionId: "cap-9", sentence: "Click the Search box" } as never);
+    await waitFor(() => expect(shell.container.querySelector("#status-context")?.textContent ?? "").toContain("1 step so far."));
+  });
+
   it("Bind targets refused for it says which and opens Record on it, with its Stop", async () => {
     const shell = await mountShell(access());
     captureOpen(shell);
