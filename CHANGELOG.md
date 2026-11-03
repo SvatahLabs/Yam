@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam run --flow` names a flow of the project, or is refused (W5-179).** A
+  `--flow` is the flow's path in the project, such as `flows/login.flow`. One
+  that named no flow (`--flow login.flow`) ran nothing, said "0 passed, 0
+  failed, 0 skipped", exited 0, and wrote a run the app listed as passed, so a
+  typo in a CI job's flow name was a green build. It is now refused with exit
+  code 64 before anything is written: "There is no flow login.flow in this
+  project, so nothing would run.", followed by the project's flows.
 - **The last "element(s)" are counted in words (W5-262).** The macOS and
   Windows adapters said a waited-for element "cannot be told apart from the 1
   element(s) like it in the window now"; recording said the best candidate

@@ -111,6 +111,19 @@ export async function runCommand(args: ParsedArgs, io: CommandIo): Promise<ExitC
     return EXIT.usage;
   }
 
+  /*
+   * A `--flow` is a key of the plan's runs: the flow's path in the project
+   * (W5-179). One that named none of them ran nothing and passed, so a typo in
+   * a CI job's flow name was a green build. Refused before anything is written.
+   */
+  const flows = Object.keys(compiled.plan.runs);
+  const unknown = stringOptions(args, "flow").filter((one) => !flows.includes(one));
+  if (unknown.length > 0) {
+    for (const one of unknown) io.err(`There is no flow ${one} in this project, so nothing would run.`);
+    io.err(`Its flows: ${flows.join(", ")}. → yam run ${root} --flow ${flows[0] ?? "flows/<file>.flow"}`);
+    return EXIT.usage;
+  }
+
   // Before either host, and before anything is written: a store that will not
   // load is a diagnostic, not a stack trace out of a Playwright worker (F2).
   loadBindings(loaded);
