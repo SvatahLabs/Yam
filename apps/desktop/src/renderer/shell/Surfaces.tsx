@@ -104,7 +104,12 @@ function kindWhyNot(kind: (typeof CONNECT_KINDS)[number], adapters: readonly Sur
   return row === undefined ? "Not ready on this computer." : notReadyWords(row);
 }
 
-export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
+export function SurfacesScreen(
+  props: ScreenProps<DrawnSurfaceLoad> & {
+    /** What Session draws under this screen's title: the mode's strip and what the mode needs (W5-217). */
+    readonly lead?: React.ReactNode;
+  },
+): React.JSX.Element {
   const { state } = props;
 
   /*
@@ -238,6 +243,7 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
         */
         {...(state.httpSurface ? {} : { primary: recording ? "surface.record-stop" : "surface.record-start" })}
       />
+      {props.lead}
 
       {connected ? null : (
         <div className="sv-surfaces-connect" role="group" aria-label="Connect">

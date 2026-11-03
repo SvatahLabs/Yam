@@ -167,3 +167,22 @@ describe("Data's inspector draws a variable's name whole, and a file's name one 
     expect(faults).toEqual([]);
   });
 });
+
+describe("Session's title comes first, as the artboard draws it (W5-217)", () => {
+  it("the toolbar's title is above the line that says what the mode does, and before it in the page", async () => {
+    const faults = await everywhere((page) =>
+      page.evaluate(() => {
+        const title = document.querySelector("#toolbar-title");
+        const explain = document.querySelector("#session-mode-explain");
+        if (title === null || explain === null) return ["no title or no line"];
+        const found: string[] = [];
+        if (!(title.compareDocumentPosition(explain) & Node.DOCUMENT_POSITION_FOLLOWING)) found.push("the line is before the title in the page");
+        const t = title.getBoundingClientRect();
+        const e = explain.getBoundingClientRect();
+        if (e.top < t.bottom) found.push(`the line's top ${String(Math.round(e.top))} is above the title's foot ${String(Math.round(t.bottom))}`);
+        return found;
+      }),
+    );
+    expect(faults).toEqual([]);
+  });
+});

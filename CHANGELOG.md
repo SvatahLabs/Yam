@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Session's title comes first (W5-217).** The line that says what the
+  mode does ("Connect, look and act; …") was drawn above "Session", and in
+  the record view so were "Back to Do" and the alerts. Now they come under
+  the title and its subtitle, as the design draws the screen.
 - **Data's inspector draws a variable's name whole (W5-216).** At 1100
   wide it broke `${YAM_SAMPLE_` over `PASSWORD}`. Now the name stays beside
   "Reads" where it fits and moves whole under it where it does not. The
