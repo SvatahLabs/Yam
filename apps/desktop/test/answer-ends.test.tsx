@@ -36,8 +36,8 @@ describe("an answer ends when the service tells of a change to it (W5-470, W5-40
     await waitFor(() => expect(shell.container.querySelector<HTMLButtonElement>("#action-record-start")?.disabled).toBe(false));
     fireEvent.click(shell.container.querySelector("#action-record-start")!);
     await waitFor(() => expect(bar(shell.container)).toContain("Binding the targets"));
-    // The mode row says what Bind targets' session does while it runs.
-    expect(shell.container.querySelector("#session-mode-explain")?.textContent).toBe(BIND_SENTENCE);
+    // The mode row says what Bind targets' session does while it runs, once Session has loaded.
+    await waitFor(() => expect(shell.container.querySelector("#session-mode-explain")?.textContent).toBe(BIND_SENTENCE));
 
     shell.fire({ kind: "record.finished", sessionId: "rec-1", report: { flows: [] } });
     shell.fire({ kind: "capture.started", sessionId: "cap-1" });
