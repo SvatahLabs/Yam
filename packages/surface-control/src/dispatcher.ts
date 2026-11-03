@@ -95,7 +95,12 @@ export interface DispatchContext {
    * again: within the call's deadline, and never past a stop. `onWaiting` is
    * told as each wait begins, for the views to say.
    */
-  allowed?: { readonly request: string; readonly onWaiting?: (wait: HandsWait) => void };
+  allowed?: {
+    readonly request: string;
+    readonly onWaiting?: (wait: HandsWait) => void;
+    /** The wait outlasted the call's time, so nothing was sent (W5-524): what the views are told, as the agent is refused. */
+    readonly onRanOut?: (wait: HandsWait) => void;
+  };
   /** How a wait for a person's hands is slept (W5-419): until `until`; a stop ends it at once whatever this does. A test hands in its own. */
   waitOutHands?: (until: number, signal: AbortSignal | undefined) => Promise<void>;
 }
@@ -1481,6 +1486,7 @@ export async function dispatchInput(
         if (hand.until >= deadline) {
           const first = run.outcomes[0]!;
           run = nothingSent(input.events, { code: "CONTROL_BUSY", reason: ranOutWords(allowed.request, hand.by), next: { kind: "wait-for-release" }, details: { ...(first.details ?? {}), request: allowed.request } });
+          allowed.onRanOut?.(hand);
           break;
         }
         allowed.onWaiting?.(hand);

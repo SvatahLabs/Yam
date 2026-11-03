@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The views are told when an act you allowed did not run (W5-524, the
+  broker's half).** An allowed act that waited for the person's hands past
+  its call's time was refused to the agent alone (CONTROL_BUSY, with the
+  request); the views heard only the pause end, so a person could not tell
+  it ran from it did not. The session's `display.person` row now carries
+  `notRun` — the request, whose act, `why: "hands-past-deadline"` and the
+  sentence "The act you allowed did not run: your hands were on the
+  keyboard or mouse until its time ran out. Nothing was sent; the agent may
+  ask again." — with no `allowed`, so no view goes on saying it will go
+  ahead. The views draw it in a later part.
+
 - **Stop recording after Bind targets ends what is running and says so, and
   Record says how a session ended (W5-406).** On a Mac with no model key,
   Flows' Bind targets failed at once ("Recording needs a model…") while

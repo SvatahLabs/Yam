@@ -2547,6 +2547,27 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
                       allowed: said,
                     });
                   },
+                  /*
+                   * And when it ran out of the call's time, nothing sent
+                   * (W5-524): the agent was refused CONTROL_BUSY, and the
+                   * views heard only the pause end, so a person who allowed
+                   * it could not tell it did not run. The row says so, with
+                   * no `allowed`: it no longer waits.
+                   */
+                  onRanOut: (wait: HandsWait): void => {
+                    allowedWaiting.delete(waitingOn);
+                    const presence = sessions.get(waitingOn)?.surface.presence?.() ?? { detectable: true };
+                    views.broadcast("display.person", {
+                      ...presenceRow(waitingOn, presence),
+                      notRun: {
+                        request: approved.request.id,
+                        by: connection.principal.label,
+                        ...ownedBy,
+                        why: "hands-past-deadline",
+                        said: notRunWords(wait.by),
+                      },
+                    });
+                  },
                 },
               };
         let answer: unknown;
@@ -3133,4 +3154,14 @@ function sameSecret(given: string | undefined, expected: string): boolean {
   const a = createHash("sha256").update(given).digest();
   const b = createHash("sha256").update(expected).digest();
   return timingSafeEqual(a, b);
+}
+
+/**
+ * What a view says of an act a person allowed that did not run (W5-524): the
+ * hand it waited for, past the call's time. The agent's refusal says the same
+ * to the agent (`ranOutWords`); this is the person's.
+ */
+function notRunWords(by: HandsWait["by"]): string {
+  const whose = by === "another-program" ? "another program's input went on" : "your hands were on the keyboard or mouse";
+  return `The act you allowed did not run: ${whose} until its time ran out. Nothing was sent; the agent may ask again.`;
 }

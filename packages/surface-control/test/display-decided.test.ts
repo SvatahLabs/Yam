@@ -1733,6 +1733,36 @@ describe("what an agent reads of its own request", () => {
       expect(finished).toEqual([]);
     });
 
+    /*
+     * And the views are told it did not run (W5-524). The refusal went to the
+     * agent alone: the views heard the pause and, as it ended, a row without
+     * `allowed`, so a person who allowed the act could not tell it ran from
+     * it did not. Now the session's person row says so: `notRun`, with the
+     * request, whose act, why, and the sentence a view says.
+     */
+    it("tells the views an allowed act that ran out of its call's time did not run, and why (W5-524)", async () => {
+      const { held, request, session } = await askedClick();
+      personUntil = Date.now() + 10 * 60_000;
+      await approve(request);
+      const answer = await held;
+      expect(answer.error?.code).toBe("CONTROL_BUSY");
+      await vi.waitFor(() => expect(rows.find((one) => one["kind"] === "display.person" && one["notRun"] !== undefined)).toBeDefined());
+      const told = rows.find((one) => one["kind"] === "display.person" && one["notRun"] !== undefined)!;
+      expect(told).toMatchObject({
+        session,
+        notRun: {
+          request,
+          by: expect.stringContaining("an agent"),
+          agent: expect.any(String),
+          why: "hands-past-deadline",
+          said: "The act you allowed did not run: your hands were on the keyboard or mouse until its time ran out. Nothing was sent; the agent may ask again.",
+        },
+      });
+      // A row that no longer waits: no `allowed`, so no view goes on saying it will go ahead.
+      expect(told["allowed"]).toBeUndefined();
+      expect(finished).toEqual([]);
+    });
+
     it("keeps refusing at once, inside the grace, a batch nobody was asked about (CC-16 unchanged)", async () => {
       await listen();
       clock += 5 * 60_000;
