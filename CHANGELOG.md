@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Session's top reads as a column (W5-370).** In Record, "Back to Do"
+  and "Yam writes down what you do, as steps you can run again." shared a
+  line, the sentence starting at 276 where the title's words start at 170
+  (740 wide; 302 against 196 at 1100), and "Flows to record" sat 9 px under
+  it; in Do, "Open sessions" sat 2 px under "Connect, look and act; …". What
+  the mode does now has its own line under Back to Do, on the title's line,
+  and the list under the mode row starts 16 px down, the room a section has
+  above it.
+
 - **Record's bar has one Stop recording (W5-342).** With Bind targets'
   session running, the bar drew "Stop recording S" and "Stop recording" side
   by side (`capture.stop` and `record.stop`), and both ended the same

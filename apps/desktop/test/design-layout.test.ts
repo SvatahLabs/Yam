@@ -930,3 +930,57 @@ describe("in a narrow window, what is under a screen's title starts on its line 
     expect(faults).toEqual([]);
   }, 240_000);
 });
+
+describe("Session's top reads as a column: Back to Do, what the mode does, then room before the list's heading (W5-370)", () => {
+  /*
+   * In Record, at every size, the mode row set "Back to Do" and "Yam writes
+   * down what you do, as steps you can run again." on one line, the sentence
+   * starting at 276 where the title's words start at 170 (at 740), and "Flows
+   * to record" sat 9 px under it. In Do, "Open sessions" sat 2 px under "Connect,
+   * look and act; …". What the mode does now starts on the title's line under
+   * Back to Do, as Do's does, and the list's heading has room above it.
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1100x732", width: 1100, height: 732 }, { name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }];
+  const cases = [
+    { state: "session-record", heading: "Flows to record" },
+    { state: "session-one", heading: "Open sessions" },
+  ] as const;
+  it.each(cases)("$state: the mode's words on the title's line, and room above $heading", async ({ state, heading }) => {
+    const faults: string[] = [];
+    let measured = 0;
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          const found = await page.evaluate((heading) => {
+            const words = (e: Element | null | undefined) => {
+              if (e === null || e === undefined) return undefined;
+              const r = document.createRange();
+              r.selectNodeContents(e);
+              const all = [...r.getClientRects()].filter((one) => one.width > 0);
+              return all.length === 0 ? undefined : { left: Math.round(Math.min(...all.map((one) => one.left))), top: Math.round(Math.min(...all.map((one) => one.top))), bottom: Math.round(Math.max(...all.map((one) => one.bottom))) };
+            };
+            const title = words(document.querySelector(".sv-toolbar-title"));
+            const explain = words(document.querySelector("#session-mode-explain"));
+            const back = words(document.querySelector("#session-back-to-do .sv-btn-label") ?? document.querySelector("#session-back-to-do"));
+            const head = words([...document.querySelectorAll(".sv-main caption, .sv-main .sv-table-caption")].find((one) => (one.textContent ?? "").trim() === heading));
+            return title === undefined || explain === undefined || head === undefined ? undefined : { title, explain, back, head };
+          }, heading);
+          if (found === undefined) continue;
+          measured += 1;
+          const at = `${system} ${size.name}`;
+          if (Math.abs(found.explain.left - found.title.left) > 1) faults.push(`${at}: what the mode does starts at ${String(found.explain.left)}, the title's words at ${String(found.title.left)}`);
+          if (found.back !== undefined && Math.abs(found.back.left - found.title.left) > 1) faults.push(`${at}: Back to Do starts at ${String(found.back.left)}, the title's words at ${String(found.title.left)}`);
+          if (found.back !== undefined && found.explain.top < found.back.bottom) faults.push(`${at}: what the mode does is beside Back to Do, not under it`);
+          const room = found.head.top - found.explain.bottom;
+          if (room < 14) faults.push(`${at}: ${heading} is ${String(room)} px under what the mode does`);
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(measured, "the screen is drawn somewhere").toBeGreaterThan(0);
+    expect(faults).toEqual([]);
+  }, 240_000);
+});

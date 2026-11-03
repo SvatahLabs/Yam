@@ -1890,6 +1890,20 @@ body {
   color: var(--muted);
   font-size: 13px;
 }
+/*
+ * Session's top reads as a column (W5-370). Under Back to Do, what the mode
+ * does takes a line of its own on the title's line, as Do's has it: beside
+ * the button it started at 276 where the title's words start at 170 (740).
+ * And the list under the row starts 16 px down, the room a section has above
+ * it: "Open sessions" sat 2 px under Do's sentence, "Flows to record" 9 px
+ * under Record's.
+ */
+.sv-modes-row > .sv-btn-ghost ~ .sv-modes-explain {
+  flex-basis: 100%;
+}
+.sv-modes-row + .sv-main {
+  margin-top: 16px;
+}
 
 /*
  * The do view's needs-project hint, on the mode line's inset (W5-252). It ran
