@@ -856,7 +856,7 @@ What an agent's configuration allows and waits for a person to confirm (§5.3) i
 
 ### 16.4 Events
 
-`SERVICE_EVENT_KINDS` (`packages/service/src/events.ts:78-99`) gains `access.requested`, `access.decided`, `access.revoked`, `access.stopped`, `access.resumed`, `access.confirmed` (a configuration a person confirmed, with who may drive Yam now, so the app's answers are inert at once: W3B-43), `agent.connected`, `agent.left`, `control.changed`, `input.dispatched` (one per batch) and `screenshot.taken`. The broker gains `GET /events` (server-sent events) for person channels only; agents learn about themselves through `access_status`. Each service subscribes through the CLI-injected `ServiceApi` (§2) and rebroadcasts; `yam access watch` subscribes directly. The model folds them with `applyAccessEvent`, as it folds runs and recordings today.
+`SERVICE_EVENT_KINDS` (`packages/service/src/events.ts:78-99`) gains `access.requested`, `access.decided`, `access.revoked`, `access.stopped`, `access.resumed`, `access.confirmed` (a configuration a person confirmed, with who may drive Yam now, so the app's answers are inert at once: W3B-43), `access.view-refused` (an agent refused the window where a person answers Yam, with the stretch of tries it is one of: W5-203), `agent.connected`, `agent.left`, `control.changed`, `input.dispatched` (one per batch) and `screenshot.taken`. The broker gains `GET /events` (server-sent events) for person channels only; agents learn about themselves through `access_status`. Each service subscribes through the CLI-injected `ServiceApi` (§2) and rebroadcasts; `yam access watch` subscribes directly. The model folds them with `applyAccessEvent`, as it folds runs and recordings today.
 
 ### 16.5 First use
 

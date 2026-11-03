@@ -91,6 +91,8 @@ export const ACCESS_EVENT_KINDS = [
   "access.resumed",
   /** A configuration a person confirmed (D10), with who may drive Yam now (W3B-43). */
   "access.confirmed",
+  /** An agent refused the window where a person answers Yam, and the stretch of tries it is one of (W5-203). */
+  "access.view-refused",
   "agent.connected",
   "agent.left",
   "control.changed",

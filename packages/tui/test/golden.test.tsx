@@ -262,6 +262,19 @@ const WAVE_4: ReadonlyArray<[string, ScreenId, FakeResponses, ServiceEventLike?]
   ["session-ways-macos", "session", waysDarwin(WAVE_4_FILE.targets["ready"]!)],
   ["session-ways-macos-not-yam", "session", waysDarwin(WAVE_4_FILE.targets["heldByTerminal"]!)],
 ];
+/*
+ * An agent refused the window where the person answers Yam (W5-203): Recent
+ * says a stretch of tries once, with its count, as the record reads back, and
+ * a try as it happens, from an agent nobody paired. Neither names the
+ * application, nor says "terminal".
+ */
+const VIEW_REFUSED = asPerson({
+  ...QUIET,
+  recent: [
+    { at: "2026-09-09T18:40:20.000Z", kind: "access", who: "Claude Code (MCP)", detail: { event: "access.view-refused", agent: "p_claude", operation: "input", application: "GNOME Terminal", since: "2026-09-09T18:39:40.000Z", count: 3 } },
+  ],
+});
+const VIEW_TRIED: ServiceEventLike = { kind: "access.view-refused", at: "2026-09-09T18:40:50.000Z", agent: "p_cursor", operation: "window", application: "GNOME Terminal", since: "2026-09-09T18:40:50.000Z", count: 1, label: "cursor (MCP)" };
 const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readonly [number, number]; fixtures: FakeResponses; event?: ServiceEventLike; connection?: { url: string; project: string }; params?: Record<string, string>; now?: string }> = [
   ...SIZES.map(([columns, rows]) => ({ name: `access-person-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(PERSON.status) })),
   ...CHIPS.map(([kind, fixtures]) => ({ name: `chip-${kind}-120x40`, screen: "session" as ScreenId, size: [120, 40] as const, fixtures })),
@@ -273,6 +286,7 @@ const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readon
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `access-linux-not-ready-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: { ...FIXTURES, access: { status: QUIET, agents: PERSON.agents, os: LINUX_NOT_READY } } })),
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `session-record-no-project-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: NOT_A_PROJECT, params: { mode: "record" } })),
   { name: "session-record-120x40", screen: "session" as ScreenId, size: [120, 40] as const, fixtures: FIXTURES, params: { mode: "record" } },
+  ...([[80, 24], [120, 40], [200, 50]] as const).map(([columns, rows]) => ({ name: `access-view-refused-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: VIEW_REFUSED, event: VIEW_TRIED, now: "2026-09-09T18:41:00.000Z" })),
   ...WAVE_3B.flatMap(([name, screen, fixtures, event]) =>
     ([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `${name}-${columns}x${rows}`, screen, size: [columns, rows] as const, fixtures, ...(event === undefined ? {} : { event }), now: "2026-09-09T18:41:00.000Z" })),
   ),

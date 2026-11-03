@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { actionsForScreen, applyAccessEvent, chipOf, everythingSentence, fakeService, pausedSentence, pausedUntil, screenById, stillHeldSentence, wordsFindings, type AccessState, type FakeResponses } from "../src/index.js";
+import { actionsForScreen, applyAccessEvent, chipOf, everythingSentence, fakeService, pausedSentence, pausedUntil, screenById, stillHeldSentence, viewRefusedSentence, wordsFindings, type AccessState, type FakeResponses } from "../src/index.js";
 
 const FIXTURE = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "access-person.json"), "utf8"),
@@ -1842,5 +1842,59 @@ describe("Access after a stop says one thing (W5-84)", () => {
       agents: FIXTURE.agents,
     });
     expect(state.recent.filter((one) => one.summary.startsWith("asked to")).map((one) => one.outcome)).toEqual(["allowed", "refused", "not answered", "no longer waiting", "waiting"]);
+  });
+});
+
+/*
+ * An agent refused the window where the person answers Yam (W5-203): the
+ * terminal a cockpit or the watch runs in, refused before anyone is asked
+ * (W5-86, W5-204). A refused call was not an access record, so Recent never
+ * said it. A stretch of tries is one line with its count, the same as it
+ * happens as when it is read back (EX-06), and never names the application.
+ */
+describe("an agent's tries at the window where you answer Yam, in Recent (W5-203)", () => {
+  const S1 = "2026-09-09T18:40:00.000Z";
+  const S2 = "2026-09-09T18:45:00.000Z";
+  const tried = (at: string, count: number, since: string, agent = "p_claude") => ({
+    at,
+    kind: "access",
+    who: "Claude Code (MCP)",
+    detail: { event: "access.view-refused", agent, operation: "input", application: "Terminal", since, count },
+  });
+  const said = (state: AccessState) => state.recent.map((one) => [one.agent, one.summary, one.outcome, one.unpaired]);
+
+  it("says who tried and that it was refused, and how many times, and not on what", async () => {
+    const once = await load({ status: { ...FIXTURE.status, recent: [tried(S1, 1, S1)] }, agents: FIXTURE.agents });
+    expect(once.recent.at(-1)).toMatchObject({ agent: "Claude Code", summary: "tried to use the window where you answer Yam's requests, and was refused", outcome: "" });
+    const three = await load({ status: { ...FIXTURE.status, recent: [tried("2026-09-09T18:40:20.000Z", 3, S1)] }, agents: FIXTURE.agents });
+    expect(three.recent.at(-1)).toMatchObject({ summary: "tried 3 times to use the window where you answer Yam's requests, and was refused each time" });
+    expect(JSON.stringify([once.recent, three.recent])).not.toMatch(/Terminal|input/);
+    // The watch says it as a sentence, in the same words.
+    expect(viewRefusedSentence("Claude Code")).toBe("Claude Code tried to use the window where you answer Yam's requests, and was refused.");
+    expect(viewRefusedSentence("Claude Code", 3)).toBe("Claude Code tried 3 times to use the window where you answer Yam's requests, and was refused each time.");
+    for (const line of [viewRefusedSentence("Claude Code"), viewRefusedSentence("Claude Code", 3)]) expect(wordsFindings(line)).toEqual([]);
+  });
+
+  it("adds a try to its stretch's line as it happens, says a later stretch again, and reads back the same", async () => {
+    let state = await load({ status: { ...FIXTURE.status, recent: [] }, agents: FIXTURE.agents });
+    const live = (at: string, count: number, since: string, agent = "p_claude"): void => {
+      state = applyAccessEvent(state, { kind: "access.view-refused", at, agent, operation: "input", application: "Terminal", since, count, label: "Claude Code (MCP)" });
+    };
+    live(S1, 1, S1);
+    expect(state.recent).toHaveLength(1);
+    state = applyAccessEvent(state, { kind: "access.decided", at: "2026-09-09T18:40:05.000Z", request: { id: "ar_7f3c", principal: "p_claude", status: "approved" }, by: "You (Yam)" });
+    live("2026-09-09T18:40:10.000Z", 2, S1);
+    live("2026-09-09T18:40:20.000Z", 3, S1);
+    // One line for the stretch, last, with its count: not a line a try.
+    expect(state.recent.map((one) => one.summary)).toEqual(["was allowed what it asked", "tried 3 times to use the window where you answer Yam's requests, and was refused each time"]);
+    live(S2, 1, S2);
+    live(S2, 1, S2, "p_cursor");
+    expect(state.recent).toHaveLength(4);
+    // The record lists each stretch by its last try (the broker's Recent), and reads back as it was said.
+    const decided = { at: "2026-09-09T18:40:05.000Z", kind: "access", who: "You (Yam)", detail: { event: "access.decided", request: "ar_7f3c", agent: "p_claude", status: "approved", by: "You (Yam)" } };
+    const read = await load({ status: { ...FIXTURE.status, recent: [decided, tried("2026-09-09T18:40:20.000Z", 3, S1), tried(S2, 1, S2), tried(S2, 1, S2, "p_cursor")] }, agents: FIXTURE.agents });
+    expect(said(state)).toEqual(said(read));
+    // An agent nobody paired is marked, as on every line about it (W2U-33).
+    expect(state.recent.at(-1)?.unpaired).toMatch(/^cursor: /);
   });
 });

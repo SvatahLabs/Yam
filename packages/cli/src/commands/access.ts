@@ -41,6 +41,7 @@ import {
   STOPPED_BY,
   agentStoppedSentence,
   agentResumedSentence,
+  viewRefusedSentence,
   unpairedMark,
   visibleScope,
   whileStopped,
@@ -1250,6 +1251,8 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
   const inputAt = new Map<string, number>();
   /** The screen sessions a pause for a person was said of, by copy and session: their end is said too (CC-16). */
   const pausedFor = new Set<string>();
+  /** The stretches of an agent's tries at the window where you answer Yam already said, by copy, agent and when they began (W5-203). */
+  const viewTried = new Set<string>();
   const listen = async (broker: BrokerAddress, response: Response | undefined): Promise<void> => {
     if (response === undefined || !response.ok || response.body === null) return;
     const decoder = new TextDecoder();
@@ -1297,6 +1300,8 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
           pausedUntil?: string;
           presence?: PresenceRow[];
           stop?: { global?: boolean; by?: string; agents?: string[] };
+          since?: string;
+          label?: string;
         };
         if (json) io.out(JSON.stringify({ broker: broker.url, ...event }));
         /*
@@ -1335,6 +1340,21 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
         if (!json && event.kind === "access.resumed" && event.stop?.global !== true) sayResumed(broker.url, event.by);
         // One agent's stop, and its end (W5-201).
         if (!json && (event.kind === "access.stopped" || event.kind === "access.resumed")) await sayAgentsStopped(broker, event.stop, event.by);
+        /*
+         * An agent refused the window where you answer Yam (W5-203): this
+         * terminal, or a cockpit's, refused before you are asked (W5-86,
+         * W5-204), which nothing said. Once a stretch of tries — tries less
+         * than a minute apart, as the broker counts them — by the agent's
+         * name, in Recent's words: an agent retrying in a loop is one line.
+         */
+        if (!json && event.kind === "access.view-refused" && typeof event.agent === "string") {
+          const stretch = `${broker.url}\u0000${event.agent}\u0000${event.since ?? ""}`;
+          if (!viewTried.has(stretch)) {
+            viewTried.add(stretch);
+            const listed = (await agentsOn(broker)).get(event.agent);
+            fitted(io.out, viewRefusedSentence(agentName(listed?.label ?? event.label ?? "An agent").name));
+          }
+        }
         if (!json && event.kind === "display.held") {
           fitted(io.out, stillHeldSentence(event.keys ?? [], event.buttons ?? []));
         }

@@ -1,0 +1,50 @@
+ yam Access  yam-fixtures                                                                                        ● 2 agents connected · ^x stop  0 requests waiting · 3 permissions given  live  200×50
+ s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────────┐
+│ 1 Agents · 2 connected         │┃ 2 What agents may do · 3                                                                                             ┃│ 3 You                                      │
+│ Claude Code       connected    │┃ ▌Claude Code    use the app TextEdit                                                            until it disconnects ┃│ who answers   you, in Yam                  │
+│ cursor            connected    │┃ Claude Code    start git                                                                        its configuration    ┃│ also shows in Yam's window, a terminal     │
+│                                │┃ cursor         open https://docs.example.com                                                    for 1 hour more      ┃│ THIS COMPUTER'S PERMISSIONS                │
+│                                │┃               not paired — this is the name it gives itself                                                          ┃│ Accessibility    allowed, for Yam          │
+│                                │┃ SESSIONS YOU SHARED                                                                                                  ┃│ Screen Recording not allowed, for Yam      │
+│                                │┃ a session     shared with cursor                                                                                     ┃│                  Turn on Screen Recording  │
+│                                │┃               not paired — this is the name it gives itself                                                          ┃│                  for Yam in System         │
+│                                │┃                                                                                                                      ┃│                  Settings.                 │
+│                                │┃                                                                                                                      ┃│ c Check this computer's permissions again  │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+└────────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                                                                                                                                             │
+│ just now        Claude Code    tried 3 times to use the window where you answer Yam's requests, and was refused each time                                                                            │
+│ just now        cursor         tried to use the window where you answer Yam's requests, and was refused                                                                                              │
+│                 cursor: not paired — this is the name it gives itself                                                                                                                                │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r take back the permission  G allow an agent to do something  c check this computer's permissions again  q quit

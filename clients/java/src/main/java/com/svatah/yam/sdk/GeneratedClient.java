@@ -141,6 +141,7 @@ public class GeneratedClient {
       "access.stopped",
       "access.resumed",
       "access.confirmed",
+      "access.view-refused",
       "agent.connected",
       "agent.left",
       "control.changed",

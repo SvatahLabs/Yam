@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **You are told when an agent tries the window where you answer Yam
+  (W5-203).** Keys, clicks or a window change aimed at the terminal a
+  cockpit or `yam access watch` runs in are refused before you are asked
+  (W5-86, W5-204), and nothing told you an agent had tried. Each try is now
+  in the record with what it tried and on which application, and Access →
+  Recent (the app and the cockpit) and the watch say "cursor tried to use
+  the window where you answer Yam's requests, and was refused." Tries by one
+  agent less than a minute apart are one line: Recent counts them ("tried
+  3 times … and was refused each time") and the watch says them once. The
+  service's event stream and the SDKs carry the new `access.view-refused`
+  event.
 - **A stop says who made it, how, and what to do (W5-205, W5-200).** Every
   view said "Every agent is stopped by …" followed by a name: "by the stop
   keys (Ctrl+Alt+Shift+Escape)" on a Mac, "by yam stop", "by You (Yam)"

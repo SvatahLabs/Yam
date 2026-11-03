@@ -76,13 +76,14 @@ import {
   isDisplaySession,
   type AccessPointContext,
   type BatchAudit,
+  type ViewRefused,
 } from "./access-point.js";
 import { exeNamesNoProgram, heldUntilConfirmed, launchPolicyRefusal, namesPrincipal, normalizeScope, rulesStoppingNothing, scopeNeverHolds, terminalName, wildcardEntry } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
 import { confirmedConfigurations, forgetKnown, forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
 import { allowRefusedFor, asRead, codeSigner, executableLabel, realPathOf } from "./known-programs.js";
 import { ASK_WAIT_MS, AccessRequests, parseUntil, whileHeld } from "./requests.js";
-import { PersonViews, presenceRow } from "./views.js";
+import { PersonViews, presenceRow, VIEW_REFUSED_HOLD_MS } from "./views.js";
 import { AuditBudget, AuditLog, auditArgs, inputAuditEvents } from "./audit.js";
 import { YamIdentity } from "./display-access.js";
 import { ViewHosts } from "./view-hosts.js";
@@ -408,6 +409,27 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   const typedText = chosen.auditTypedText === true;
   const record = (kind: "access", detail: Record<string, unknown>, connection?: Connection): void => {
     audit.append({ kind, ...(connection === undefined ? {} : { principal: auditPrincipal(connection) }), detail });
+  };
+  /*
+   * An agent refused the window where the person answers Yam (W5-203): the
+   * terminal a cockpit or `yam access watch` runs in, refused before anyone
+   * is asked (W5-86, W5-204). A refused call is not an access record, so
+   * neither Recent nor the watch said it. Each try is one record and one
+   * event, with what it tried and the application, which the agent is not
+   * told (W3B-34). Tries of one agent less than VIEW_REFUSED_HOLD_MS apart are
+   * one stretch, named by when it began, with how many so far: the views say
+   * a stretch once, with its count, not a line a try.
+   */
+  const viewTries = new Map<string, { readonly since: string; readonly last: number; readonly count: number }>();
+  const viewRefused = (connection: Connection, refused: ViewRefused): void => {
+    const agent = principals.agentOf(connection)?.id ?? connection.principal.id;
+    const now = (options.now ?? Date.now)();
+    const before = viewTries.get(agent);
+    const stretch = before !== undefined && now - before.last < VIEW_REFUSED_HOLD_MS ? { since: before.since, last: now, count: before.count + 1 } : { since: new Date(now).toISOString(), last: now, count: 1 };
+    viewTries.set(agent, stretch);
+    const said = { agent, operation: refused.operation, application: refused.application, since: stretch.since, count: stretch.count };
+    record("access", { event: "access.view-refused", ...said }, connection);
+    views.broadcast("access.view-refused", { ...said, label: connection.principal.label });
   };
   /*
    * Every agent and unattributed operation, reads included; a person's
@@ -1031,6 +1053,20 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     const stop = stopOnDisk();
     const yamDrivers = await yamDriversNow();
     const quiet = new Set(["agent.connected", "agent.left"]);
+    /*
+     * An agent's stretch of tries at the window where the person answers Yam
+     * is one line (W5-203), its last try's, which carries the count: the log
+     * is read from its newest entry, so a stretch's earlier tries come after
+     * it and are left out. A looping agent filled Recent's thirty lines.
+     */
+    const stretches = new Set<string>();
+    const newestOfStretch = (detail: Record<string, unknown> | undefined): boolean => {
+      if (detail?.["event"] !== "access.view-refused") return true;
+      const stretch = `${String(detail["agent"])}\u0000${String(detail["since"])}`;
+      if (stretches.has(stretch)) return false;
+      stretches.add(stretch);
+      return true;
+    };
     return {
       stop: {
         global: stop.global,
@@ -1050,7 +1086,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       // What Yam may control, and which programs it knows (D12): drawn on Access.
       controls: controlsNow(),
       recent: audit
-        .tail(30, (entry) => entry.kind === "retention-cut" || (entry.kind === "access" && !quiet.has(String(entry.detail?.["event"] ?? ""))))
+        .tail(30, (entry) => entry.kind === "retention-cut" || (entry.kind === "access" && !quiet.has(String(entry.detail?.["event"] ?? "")) && newestOfStretch(entry.detail)))
         .map((entry) => ({ at: entry.at, kind: entry.kind, ...(entry.principal === undefined ? {} : { who: entry.principal.label }), ...(entry.detail === undefined ? {} : { detail: entry.detail }) })),
       yamDrivers,
       terminalTypists: terminalTypistsNow(),
@@ -2308,6 +2344,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         }
         if ("refused" in admitted) {
           recordOperation(connection, operation as string, body.args ?? {}, admitted.refused, admitted.audit);
+          if (admitted.viewRefused !== undefined) viewRefused(connection, admitted.viewRefused);
           send(200, told(admitted.refused));
           return;
         }

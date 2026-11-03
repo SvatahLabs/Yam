@@ -1531,6 +1531,92 @@ describe("what an agent reads of its own request", () => {
       await revokeAll();
     }
   });
+
+  /*
+   * And the person is told (W5-203): a refused call is not an access record,
+   * so an agent's tries at the window where they answer Yam — refused before
+   * they are asked (W5-86, W5-204) — reached neither Recent nor the watch.
+   * Each try is one record and one event, with what it tried and on what
+   * application (the agent is never told which); tries less than a minute
+   * apart are one stretch, which Recent lists once, with its count.
+   */
+  it("records an agent's try at the window where a person answers Yam, tells the views, and lists a stretch of tries once (W5-203)", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const stream = new AbortController();
+    const response = await openAccessEvents(me(), stream.signal, "watch");
+    let said = "";
+    void (async () => {
+      const reader = response.body!.getReader();
+      try {
+        for (;;) {
+          const { done: ended, value } = await reader.read();
+          if (ended) return;
+          said += new TextDecoder().decode(value);
+        }
+      } catch {
+        // Ended by the test.
+      }
+    })();
+    type Tried = { kind?: string; event?: string; agent?: string; operation?: string; application?: string; count?: number; since?: string };
+    const told = (): Tried[] =>
+      said
+        .split("\n")
+        .filter((line) => line.startsWith("data:") && line.includes('"access.view-refused"'))
+        .map((line) => JSON.parse(line.slice("data:".length)) as Tried);
+    const recorded = async (): Promise<Tried[]> =>
+      ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Array<{ kind: string; detail?: Tried }> }).entries
+        .filter((one) => one.kind === "access" && one.detail?.event === "access.view-refused")
+        .map((one) => one.detail!);
+    const recent = async (): Promise<Tried[]> =>
+      ((await accessBroker(me(), "GET", "/access")).body as { recent: Array<{ detail?: Tried }> }).recent
+        .filter((one) => one.detail?.event === "access.view-refused")
+        .map((one) => one.detail!);
+    const click = { type: "click", at: { x: 900, y: 100 } };
+    try {
+      const address = PRINCIPALS["an agent"]();
+      const agent = { ...address, hello: { ...address.hello, client: { name: "an agent that tries the watch" } } };
+      await grant({ permission: "screen.view", scope: ["xterm"], agent: "*" });
+      right = { pid: 30, start: "t30", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["30@t30", "10@t10", "1@t1"] };
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      const before = (await recorded()).length;
+      // Two batches into the watch's terminal, and a close of its window, ten seconds apart.
+      for (const call of [
+        () => callBroker(agent, "input", { session: opened.sessionId, events: [click] }),
+        () => callBroker(agent, "input", { session: opened.sessionId, events: [click, click] }),
+        () => callBroker(agent, "window", { session: opened.sessionId, action: "close", window: "0x2" }),
+      ]) {
+        const answer = (await call()) as Answer;
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        clock += 10_000;
+      }
+      const tries = (await recorded()).slice(before);
+      expect(tries.map((one) => [one.operation, one.application, one.count])).toEqual([
+        ["input", "xterm", 1],
+        ["input", "xterm", 2],
+        ["window", "xterm", 3],
+      ]);
+      expect(new Set(tries.map((one) => one.since)).size).toBe(1);
+      expect(tries.every((one) => typeof one.agent === "string" && one.agent !== "")).toBe(true);
+      // Every view is told each try, with the stretch it belongs to.
+      for (const until = Date.now() + 3_000; told().length < 3 && Date.now() < until; ) await new Promise((wait) => setTimeout(wait, 20));
+      expect(told().map((one) => [one.operation, one.count, one.since, one.agent])).toEqual(tries.map((one) => [one.operation, one.count, one.since, one.agent]));
+      // Recent lists the stretch once, as its last try.
+      expect((await recent()).filter((one) => one.since === tries[0]!.since).map((one) => one.count)).toEqual([3]);
+      // A try more than a minute after the last is a stretch of its own.
+      clock += 61_000;
+      expect(((await callBroker(agent, "input", { session: opened.sessionId, events: [click] })) as Answer).status).toBe("refused");
+      const again = (await recorded()).at(-1)!;
+      expect(again.count).toBe(1);
+      expect(again.since).not.toBe(tries[0]!.since);
+      expect((await recent()).slice(-2).map((one) => one.count)).toEqual([3, 1]);
+    } finally {
+      right = TERMINAL;
+      stream.abort();
+      await revokeAll();
+    }
+  });
 });
 
 /*
