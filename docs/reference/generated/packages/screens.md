@@ -47,6 +47,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `applyEvent` | function | `export function applyEvent(state: RunState, event: ServiceEventLike): RunState` | Fold one event into a run's state (LLD §13.5's stream, §13.7's live screen). |
 | `applyHealEvent` | function | `export function applyHealEvent(state: HealState, event: ServiceEventLike): HealState` | Fold one event into the Heal screen's state (LLD §13.5's stream). |
 | `applyRecordEvent` | function | `export function applyRecordEvent<T extends RecordView>(state: T, event: ServiceEventLike): T` | Fold one event into the Record screen's state (LLD §13.5's stream). |
+| `applySessionEvent` | function | `export function applySessionEvent(state: SessionState, event: ServiceEventLike): SessionState` | An event on Session, folded (W5-331): the record half by `applyRecordEvent`, and the bar's subtitle and status said again from it, so the bar says what the mode row does. |
 | `argsFor` | function | `export function argsFor(action: Action, state: ScreenStateBase, given: ActionArgs): ActionArgs` | What an action is run with: what it is given, and over it what its screen shows (`Action.shown`, W5-374). |
 | `AuditResponse` | interface | `export interface AuditResponse` | One `audit.jsonl` line (LLD §3.4, REQ-AUTO-6). |
 | `AuditRow` | interface | `export interface AuditRow` |  |

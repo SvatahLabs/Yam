@@ -24,7 +24,7 @@
  * screen parameter, which is what makes it a deep link in both renderers and
  * `--screen session --mode say` on the command line.
  */
-import { loadRecord, type RecordView } from "./authoring.js";
+import { applyRecordEvent, loadRecord, type RecordView } from "./authoring.js";
 import { loadSurface, type SurfaceView } from "./surfaces.js";
 import { Sources, plural } from "../load.js";
 import type {
@@ -33,7 +33,7 @@ import type {
   ScreenParams,
   ScreenStateBase,
 } from "../types.js";
-import type { ScreenService } from "../service.js";
+import type { ScreenService, ServiceEventLike } from "../service.js";
 import { actionsForScreen } from "../registry.js";
 
 /** The three ways of driving one session (REQ-ADE-14). */
@@ -186,10 +186,17 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
   switch (mode) {
     /* The mode in words where it changes what Yam does (REQ-ADE-14); "· do" said nothing, so Do says only what is connected. */
     /* "ready to record" with no project open was not true (W2U-91). */
+    /* And what a capture begun at a terminal is doing, as the mode row says it (W5-331): started, writing its flow, or stopped. */
     case "record":
-      return record.capturing || running !== undefined
+      return record.capturing
         ? `${where} · recording`
-        : record.projectOpen
+        : record.captured !== undefined
+          ? `${where} · flow written`
+          : record.failure !== undefined
+            ? `${where} · recording stopped`
+            : running !== undefined
+              ? `${where} · recording`
+              : record.projectOpen
           ? `${where} · ready to record`
           : `${where} · recording needs a project`;
     case "say":
@@ -220,10 +227,31 @@ function statusFor(mode: SessionMode, surface: SurfaceView, record: RecordView, 
    */
   if (!record.projectOpen && !record.capturing) return NEEDS_PROJECT[mode];
   const recording = mode === "record" && record.sessionId !== undefined;
-  if (recording && !record.capturing) return BIND_SENTENCE;
+  // A capture that has ended is not Bind targets' session (W5-331): it wrote its flow, or stopped.
+  if (recording && !record.capturing && record.captured === undefined && record.failure === undefined) return BIND_SENTENCE;
   return surface.session === undefined && surface.sessions.length === 0 && !recording
     ? "Nothing is connected yet. Choose what to connect, in Do."
     : SESSION_MODE_WORDS[mode].explain;
+}
+
+/**
+ * An event on Session, folded (W5-331): the record half by `applyRecordEvent`,
+ * and the bar's subtitle and status said again from it, so the bar says what
+ * the mode row does. Folding the record half alone left a capture begun at a
+ * terminal "recording · 2" in the row under "Nothing connected yet · ready to
+ * record" in the bar, through the capture and after it. Do's status is the
+ * surface's own sentence, which an event here does not change.
+ */
+export function applySessionEvent(state: SessionState, event: ServiceEventLike): SessionState {
+  const record = applyRecordEvent(state.record, event);
+  if (record === state.record) return state;
+  return {
+    ...state,
+    record,
+    say: sayFrom(record),
+    subtitle: subtitleFor(state.mode, state.surface, record),
+    ...(state.mode === "do" ? {} : { status: statusFor(state.mode, state.surface, record, state.status) }),
+  };
 }
 
 export const sessionScreen: Screen<SessionState> = {

@@ -270,7 +270,16 @@ export function Frame(props: FrameProps): React.JSX.Element {
   let notice = cursorRow;
   // A notice of the list's own, not a note under the line before (W5-273).
   while (notice > 0 && content.lines[visual[notice - 1]!.line]?.inert === true && content.lines[visual[notice - 1]!.line]?.note !== true) notice -= 1;
-  const start = cursorRow >= 0 && notice < cursorRow && placed > notice && cursorEnd - notice < listRows ? notice : placed;
+  const noticed = cursorRow >= 0 && notice < cursorRow && placed > notice && cursorEnd - notice < listRows ? notice : placed;
+  /*
+   * Nor does the window begin inside any line it can draw from its first row
+   * with the cursor's (W5-65): with the cursor moved to the second of two
+   * requests, the one an answer box opened on, centring began panel 2 at
+   * "left alone.", the last row of the pause above them.
+   */
+  let begins = noticed;
+  while (cursorRow >= 0 && begins > 0 && visual[begins - 1]!.line === visual[noticed]!.line) begins -= 1;
+  const start = cursorEnd - begins < listRows ? begins : noticed;
   const shown = visual.slice(start, start + listRows);
   const bar = scrollbar(start, listRows, total, listRows);
   const gutter = total > listRows;

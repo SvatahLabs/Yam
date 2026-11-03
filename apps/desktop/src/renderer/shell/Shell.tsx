@@ -56,7 +56,7 @@ import {
 } from "@svatah/yam-ui";
 import {
   applyHealEvent,
-  applyRecordEvent,
+  applySessionEvent,
   argsFor,
   SCREEN_IDS,
   type AccessState,
@@ -431,7 +431,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
          */
         if (before.screen === "session") {
           const session = before as SessionState;
-          return { ...session, record: applyRecordEvent(session.record, event) };
+          // And the bar said again from it (W5-331): "ready to record" stood over "recording · 2".
+          return applySessionEvent(session, event);
         }
         if (before.screen === "heal") return applyHealEvent(before as HealState, event);
         // Access is not folded here: the screen is the window's Access state, which `followAccess` folds (W2U-42).
