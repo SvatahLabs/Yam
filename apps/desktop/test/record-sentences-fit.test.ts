@@ -154,3 +154,34 @@ describe("Record's Decisions is as tall as what it says (W5-521)", () => {
     }, 120_000);
   }
 });
+
+/*
+ * W5-522 (c50, from c46's frames): a list of sentences longer than its room
+ * was cut at its foot through a line, with nothing to say more were below.
+ * While more are below, its foot is shaded; scrolled to the end, it is not.
+ */
+describe("Record's sentences say when more are below (W5-522)", () => {
+  for (const size of SIZES) {
+    it(`at ${size.name}: a shade at the list's foot while it scrolls, gone at its end`, async () => {
+      // A capture longer than the list's room at every size.
+      const { page, close } = await captureWritten(size, Array.from({ length: 16 }, (_, at) => `Click the row for order ${String(at + 1)}`));
+      try {
+        const list = page.locator("#record-sentences ol");
+        // At 200 % the screen is a stack that scrolls as a whole, and the list is as tall as its sentences.
+        const scrolls = await list.evaluate((one) => one.scrollHeight > one.clientHeight + 1);
+        expect(scrolls).toBe(size.scale === undefined);
+        if (!scrolls) return;
+        const box = (await list.boundingBox())!;
+        // The list's left edge, short of its numbers, where no sentence is drawn and no scroll bar is: only the shade can change it.
+        const foot = { x: Math.round(box.x + 4), y: Math.round(box.y + box.height - 7), width: 10, height: 5 };
+        const before = await page.screenshot({ clip: foot });
+        await list.evaluate((one) => { one.scrollTop = one.scrollHeight; });
+        await page.waitForTimeout(50);
+        const after = await page.screenshot({ clip: foot });
+        expect(before.equals(after), `nothing at the list's foot says more sentences are below (the list: ${JSON.stringify(box)})`).toBe(false);
+      } finally {
+        await close();
+      }
+    }, 120_000);
+  }
+});

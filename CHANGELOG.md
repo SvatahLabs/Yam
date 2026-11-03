@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record's sentences say when more are above or below (W5-522).** A
+  capture longer than its list's room was cut through a line at the list's
+  foot, with nothing to say more sentences were below. The list's edge is
+  now shaded while more are beyond it, and the shade goes once it is
+  scrolled to that end.
+
 - **Record's Decisions is as tall as what it says (W5-521).** While nothing
   was decided, Decisions kept 220 px under its one line, "Nothing has been
   decided yet.", and the sentences of a capture above it were cut through
