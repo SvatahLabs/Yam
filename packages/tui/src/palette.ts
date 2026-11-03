@@ -114,7 +114,13 @@ export function rowsFor(actions: readonly Action[], options: PaletteOptions): Pa
         best.score +
         (recent >= 0 ? 40 - recent * 4 : 0) +
         /* Available first, but present either way. */
-        (available ? 20 : 0),
+        (available ? 20 : 0) +
+        /*
+         * The screen in view's own actions lead (W5-404), as they do in the
+         * app's: on Access, Session's surface rows came first, each beside
+         * its command line. Below what can run elsewhere when they cannot.
+         */
+        (options.state !== undefined && action.screen === options.state.screen && action.group !== "Go to" ? 15 : 0),
     });
   }
 

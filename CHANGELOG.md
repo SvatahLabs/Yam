@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's palette leads with the screen's own actions (W5-404).** On
+  Access, ^K led with Session's surface rows, each beside its command line;
+  the screen in view's own actions now come first, as in the app's palette.
+
 - **The cockpit's key line on Access leads with the keys for the selected
   request (W5-403).** With a request selected at 80x24 the line said
   "^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit"
