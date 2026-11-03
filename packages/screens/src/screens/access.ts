@@ -1704,8 +1704,9 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
       return { ...state, yamDrivers, you: { channel: state.you.channel, decides, ...(reason === undefined ? {} : { reason }) } };
     }
     case "access.revoked": {
-      const id = text(event["grant"]);
-      return { ...state, grants: state.grants.filter((one) => one.id !== id) };
+      // One a person took back, or what an Allow once's act left listed once it has run (W5-671).
+      const gone = new Set([text(event["grant"]), ...strings(event["ended"])]);
+      return { ...state, grants: state.grants.filter((one) => !gone.has(one.id)) };
     }
     case "access.view-refused": {
       /*
