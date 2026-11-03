@@ -1017,3 +1017,92 @@ describe("the inspector's \"It may ask to use this computer\" switch starts on i
     expect(faults).toEqual([]);
   }, 240_000);
 });
+
+describe("a screen's title keeps a readable measure beside its bar, or the bar goes under it (W5-373)", () => {
+  /*
+   * At 960 px and less a toolbar wraps, and its heading took what the bar
+   * left: at 1280 x 800 at 200 % on the Mac, stopped Access's "2 agents
+   * connected · 1 request waiting · 1 permission given · every agent stopped"
+   * took three lines of 27 characters in the 203 px beside "Let agents act
+   * again", and Import's title "Import prototype database" two lines in 199.
+   * Beside its bar a heading is now as wide as its own words or 30ch,
+   * whichever is less; where the two do not fit side by side, the bar goes
+   * under it. A heading of a few words keeps its bar beside it.
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }];
+  const states = ["access-stopped", "access-not-a-person", "import", "access-checking", "access-unreachable", "access-quiet", "session-one", "session-record", "runs", "run", "flows", "heal", "bindings", "settings"] as const;
+  it("beside its bar, no heading is narrower than its words or 30ch, on any screen", async () => {
+    const faults: string[] = [];
+    let beside = 0;
+    let under = 0;
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        for (const state of states) {
+          const { page, close } = await windowOf(size, system, "light", state);
+          try {
+            await settle(page);
+            const found = await page.evaluate(() => {
+              const bar = document.querySelector(".sv-toolbar");
+              const heading = bar?.querySelector<HTMLElement>(".sv-toolbar-heading");
+              if (bar === null || bar === undefined || heading === null || heading === undefined) return undefined;
+              const first = [...(bar.querySelector(".sv-shed-bar")?.children ?? [])].find((one) => one.getBoundingClientRect().width > 0 && getComputedStyle(one).visibility !== "hidden");
+              if (first === undefined) return undefined;
+              const box = heading.getBoundingClientRect();
+              const measure = (node: HTMLElement): number => {
+                node.style.cssText = "position:absolute;visibility:hidden;left:0;top:0;flex:none;min-width:0;width:max-content";
+                bar.append(node);
+                const width = node.getBoundingClientRect().width;
+                node.remove();
+                return width;
+              };
+              const zeros = document.createElement("span");
+              zeros.textContent = "0".repeat(30);
+              zeros.style.font = getComputedStyle(heading).font;
+              return {
+                beside: first.getBoundingClientRect().top < box.bottom - 1,
+                width: Math.round(box.width),
+                words: Math.round(measure(heading.cloneNode(true) as HTMLElement)),
+                thirty: Math.round(measure(zeros)),
+                what: (heading.textContent ?? "").trim().slice(0, 40),
+              };
+            });
+            if (found === undefined) continue;
+            if (!found.beside) {
+              under += 1;
+              continue;
+            }
+            beside += 1;
+            const floor = Math.min(found.words, found.thirty);
+            if (found.width < floor - 1) faults.push(`${system} ${size.name} ${state}: "${found.what}" is ${String(found.width)} px beside its bar; its words need ${String(found.words)}, 30ch is ${String(found.thirty)}`);
+          } finally {
+            await close();
+          }
+        }
+      }
+    }
+    expect(beside, "some bars are beside their heading").toBeGreaterThan(0);
+    expect(under, "some bars are under their heading").toBeGreaterThan(0);
+    expect(faults).toEqual([]);
+  }, 240_000);
+
+  it("a heading of a few words keeps its bar beside it", async () => {
+    const faults: string[] = [];
+    for (const system of SYSTEMS) {
+      for (const state of ["access-checking", "access-unreachable"] as const) {
+        const { page, close } = await windowOf(sizes[0]!, system, "light", state);
+        try {
+          await settle(page);
+          const beside = await page.evaluate(() => {
+            const heading = document.querySelector(".sv-toolbar-heading")!.getBoundingClientRect();
+            const first = [...(document.querySelector(".sv-toolbar .sv-shed-bar")?.children ?? [])].find((one) => one.getBoundingClientRect().width > 0);
+            return first !== undefined && first.getBoundingClientRect().top < heading.bottom - 1;
+          });
+          if (!beside) faults.push(`${system} ${state}: its bar went under a heading of a few words`);
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(faults).toEqual([]);
+  }, 120_000);
+});

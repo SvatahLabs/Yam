@@ -640,6 +640,18 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A screen's title keeps a readable measure beside its bar (W5-373).** In
+  a window 960 px wide or less, a toolbar's heading took whatever its
+  actions left: at 1280 x 800 at 200 % on a Mac, stopped Access's "2 agents
+  connected · 1 request waiting · 1 permission given · every agent stopped"
+  took three lines of 27 characters in the 203 px beside "Let agents act
+  again", Import's title "Import prototype database" two lines in 199, and
+  on Linux Access's subtitle for a view that is not a person's two lines in
+  207. Beside its bar a heading is now at least as wide as its own words or
+  30 characters, whichever is less, and where the two do not fit side by
+  side the actions go under it (two lines, one, and one). A heading of a few
+  words, such as Access while it checks, keeps its bar beside it.
+
 - **Stop recording stops the capture Record shows, and says so (W5-374).**
   With Record open and nothing in it, a capture begun at a terminal (`yam
   record`) showed in Record and Stop recording was offered, in the app and

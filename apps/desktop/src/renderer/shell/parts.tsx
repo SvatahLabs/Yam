@@ -162,9 +162,15 @@ export function Toolbar(props: ToolbarProps): React.JSX.Element {
       .map(({ one }, at) => [one.id, at] as const),
   );
 
+  const headingWords = Math.max((typeof props.title === "string" ? props.title : props.state.title).length, props.state.subtitle.length);
+
   return (
     <div className="sv-toolbar">
-      <div className="sv-toolbar-heading">
+      {/*
+        Its longest line's length, in characters: the measure a narrow bar
+        keeps for it before the actions go under it (W5-373, shell.css).
+      */}
+      <div className="sv-toolbar-heading" style={{ "--sv-heading-words": String(headingWords) } as React.CSSProperties}>
         <div className="sv-toolbar-titleline">
           {/*
             `id="toolbar-title"`, so a desktop flow can read where it is (T11.2).

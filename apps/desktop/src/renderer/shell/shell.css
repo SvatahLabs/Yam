@@ -1336,6 +1336,20 @@ body {
     margin-left: -2px;
   }
   /*
+   * Beside its bar, a heading keeps a readable measure (W5-373): its own
+   * words or 30ch, whichever is less, and where the two do not fit side by
+   * side the bar goes under it, as at any narrow width. It took what the bar
+   * left: at 1280 x 800 at 200 % stopped Access's subtitle took three lines
+   * of 27 characters in the 203 px beside "Let agents act again", and
+   * Import's title two lines in 199. Its words are counted where they are
+   * drawn (`--sv-heading-words`, `Toolbar` in parts.tsx), so "Access" alone
+   * keeps "Stop every agent" beside it: CSS has no `fit-content(30ch)` for a
+   * flex basis. 14rem is the floor every heading had.
+   */
+  .sv-toolbar-heading {
+    flex-basis: max(14rem, min(30ch, calc(var(--sv-heading-words, 30) * 1ch)));
+  }
+  /*
    * A ghost first in the row is drawn as its words (W5-287), so its words are
    * what start on the title's line: Runs' "behavior: all" stood 13 px in. The
    * row is drawn out by the ghost's 13 px, not the ghost by a translate, so the
