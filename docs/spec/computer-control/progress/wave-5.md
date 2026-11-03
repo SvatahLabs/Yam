@@ -1137,6 +1137,41 @@ Guest yam-w5l-p3b (a clone of yam-w5l-ready2): GNOME 46 on Xorg under mutter, 25
   - W4-146, W4-147 and `--adapter ax` (the owner's choice).
   - W5-401..404 belong to c46/c50.
 
+## p1d — the final Linux legs at b06b6a03 and 2539094c, the X11 suite, L37-1 to L37-3, L18-6 to L18-8 and W5-184 under load (partial: the GNOME list is left)
+
+**p1d, 2026-11-03, in colima's `yam` profile (8 CPUs, 8 GiB, `--activate=false`, `--context colima-yam` only).** WT was `b06b6a03` when the run started (the code of `d342a131`). c53 and c54 were merged during the run (`2539094c`), so the X11 suite and both legs were run again there. The mark, the doctor and W5-184 depend on files c53 and c54 did not change (overlay.ts, surface-doctor.ts, access.ts, the stop path, mcp), so those results carry. Each container ran with `--init`, from a clean clone. The Mac's load was 3 to 23 (other sessions); each step's VM load is beside it. Evidence: R/p1d/ (rig in R/p1d/rig).
+
+- **W5-184 holds live under load, with c40's fix.** PA-07 and PA-08 ran alone in yam-verify-linux-full, with every round's queued answer logged (patch-mcp.py's first anchor fixed for c40's PA-08).
+  - With 24 busy loops on the 8 CPUs (VM load 19.7 to 25.9): **6 of 6 runs pass**, and 60 of 60 queued calls are refused `ACCESS_STOPPED`, 203 to 317 ms after the person's ^x.
+  - With no added load: 3 of 3 runs pass, and 30 of 30 are refused, 202 to 213 ms after.
+  - Every busy loop was stopped by its pid; none was left, and no process was over 20 % CPU after. p1c+1's 6 failing runs of 6 at the same load now pass.
+- **The X11 suite passes at both heads** (yam-w5p1-x11).
+  - At `b06b6a03`:
+    - CI's display-conformance-x11 steps: no window manager 245 passed, 9 skipped, plus 11 of 11; openbox 244 and 10, plus 11 of 11.
+    - Scenarios 45 of 45. Evidence "linux (X11): validated". Click-through 657 and 680 ms.
+    - run-suite.sh: none and openbox both exit 0 (649 and 671 ms).
+    - VM load 0.5 to 2.0.
+  - At `2539094c`: the same counts. Click-through 686 and 680 ms (CI steps), 680 and 713 ms (run-suite). VM load 0.4 to 0.9.
+- **W4-51 and L37-3 without libxtst6 pass.**
+  - physical.test.ts: 7 of 7 skipped, with no window manager and under openbox.
+  - `yam surface doctor --adapter display`: exit 1. "Screen, pointer, keys" says `Not ready: "Mouse, keys" below says what is missing.`, with the arrow `→ Install libXtst (Debian and Ubuntu: libxtst6).`.
+  - `--json` keeps its keys (`checks[]`: adapter, name, ok, detail, fix).
+  - `yam access os`, run in a terminal: "Mouse, keys: unknown", then "A library Yam needs to move the pointer and type is not installed. Install it from your system's packages: `yam surface doctor` names it." With the library back, it reads granted and the doctor exits 0.
+- **L37-1, L37-2 and L18-6 to L18-8 pass, with no window manager and under openbox.** The packaged Linux test build ran on Xvfb with xcompmgr, at VM load 0.4 to 1.7.
+  - L37-1 (L18-7): with p1right driven first, the mark is 1920×1081 at 1920,-1 from its first show, the orange reaches y=1079, and the input shape is [[0,0,1,1]].
+  - L37-2: one monitor on one output, 1921×1081 (1920×1080) and 1281×801 (1280×800), at -1,-1 on all four shows, the one after the hide included.
+  - L18-6: upleft's mark is at 1920,1079, 1920×1081. Its input pixel is on no monitor and finds "Yam mark"; the pixel left of it finds the window beneath.
+  - L18-8: with the watch in a pty, every input.starting and input.dispatched carries `monitors` and `monitor`.
+- **The Linux leg passes in both images at both heads: every step 0, the test step too, git status clean** (`xvfb-run --auto-servernum pnpm test:workspace`, W5-63).
+  - At `b06b6a03`: vitest 8,532 passed, 0 failed, 279 skipped (38 summaries); Playwright 288. Peak VM load 27.5 (x11 image) and 25.8 (full image).
+  - At `2539094c`: vitest 8,551 passed, 0 failed, 279 skipped (38 summaries); Playwright 288. Peak VM load 33.3 (x11 image) and 29.7 (full image); the Mac 3.5 to 47.
+- **Seen on the screen, and not findings of this part** (R/p1d/out/sheet-*.png, the frames in out/mark5):
+  - At `b06b6a03`, Session said "Nothing connected yet" while the chip said an agent was acting (W5-531, fixed since by c53's `762c0c26`).
+  - `yam access os` says "unknown" for a library it knows is missing, and sends the person to a second command for the library's name.
+  - The CLI's first call says "starting the surface broker".
+  - In a 380 px window the chip reads "An unnamed... (not paired)".
+- **Not run here: the coordinator's GNOME list for p1d** (L39-1, L42-1, L44-3, L45-1, L51-1 to L51-3; L48-1, L50-2, L50-3, L52-1; L49-3, L49-5, L52-2; c46's cockpit with r; W5-417, W5-418 and W5-230 three times each; the guest's monitor count). They need the GNOME guest (yam-w5l-ready3, rebuilt at the head), which is a second VM after colima, and the budget was spent on the legs at the two heads.
+
 ## Findings
 
 | Id | Sev | Where | Finding | Found by | State |
