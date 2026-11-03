@@ -2,7 +2,7 @@
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Requests · 1               │┃ 2 GET active count                           ┃
-│ GET     ▸ active count       │┃ ▌url           {data.baseUrl}/api/active-co… ┃
+│ GET     ▸ active count       │┃▌url           {data.baseUrl}/api/active-cou… ┃
 │                              │┃ HEADERS                                      ┃
 │                              │┃ accept        application/json               ┃
 │                              │┃                                              ┃

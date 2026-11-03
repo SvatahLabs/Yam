@@ -2,7 +2,7 @@
 ‹b Bindings  a Agents and tools  p API  d Data  i Import prototype database  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Elements · 0 unverified    │┃ 2 Bindings                                   ┃
-│ app.bookings-l… verified   ▓ │┃ ▌app.booki… /dashboard testid #0 verified  ▓ ┃
+│ app.bookings-l… verified   ▓ │┃▌app.booki… /dashboard testid #0  verified  ▓ ┃
 │ app.checkout-l… verified   ▓ │┃ app.check… /dashboard testid #0  verified  ▓ ┃
 │ app.logout-link verified   ▓ │┃ app.logou… /schedule… testid #0  verified  ▓ ┃
 │ app.schedule-b… verified   ▓ │┃ app.sched… /dashboard testid #0  verified  ▓ ┃

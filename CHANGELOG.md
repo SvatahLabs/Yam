@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The chosen row stays in its columns (W5-322).** The cursor's ▌ took a
+  column of the chosen row, so its name and value sat a column right of the
+  rows above and below it ("▌The screen           Off" over "The pointer
+  Allowed"). The mark is now drawn in the gutter every row has, between the
+  pane's border and its text, as the design's bar down the row's left edge
+  is, and the chosen row's text starts where every other row's does.
+
 - **The line under the panes names a pane as a pane (W5-321).** At 80×24 it
   said "3 You has no room at this width": the pane's number, its title and
   then the verb, so a pane called You read as a person. It now says "Pane 3,

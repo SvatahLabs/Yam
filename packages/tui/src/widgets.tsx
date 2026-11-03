@@ -201,7 +201,8 @@ export interface FrameProps {
 /**
  * A bordered region that fills its box exactly.
  *
- * The border takes two columns and two rows, and `paddingX` two more columns; a
+ * The border takes two columns and two rows, and a gutter each side two more
+ * columns — the left one the cursor's mark (W5-322), drawn by hand; a
  * footer takes one row when there is one. Everything else is the list, padded
  * with blank lines to the bottom of the box — which is the whole of TV-04, and
  * the reason `height` is a number here rather than something Ink decides.
@@ -217,8 +218,9 @@ export function Frame(props: FrameProps): React.JSX.Element {
   /*
    * The rows the lines are drawn on: one each, and a sentence on as many as
    * it needs (W2-25). A sentence is laid out a column narrower than the pane,
-   * the column the cursor's bar takes, and two when the scrollbar takes one
-   * too, so the cursor reaching it never cuts it. The cursor is a line's, and
+   * and two when the scrollbar takes one too: the column the cursor's bar
+   * took before it moved into the gutter (W5-322), kept so that no sentence
+   * is wrapped anew and its end never meets the bar. The cursor is a line's, and
    * every row of its line is drawn as the cursor's.
    */
   const laidOut = (width: number): Array<{ row: Line; line: number }> =>
@@ -302,13 +304,14 @@ export function Frame(props: FrameProps): React.JSX.Element {
     lines.forEach((one, at) =>
       drawn.push(
         <Text key={at === 0 ? "empty" : `empty-${String(at)}`} {...ink(CHROME.dim)}>
-          {fit(one, inner)}
+          {` ${fit(one, inner)}`}
         </Text>,
       ),
     );
     for (const one of offers) {
       drawn.push(
         <Text key={`next-${one.key}`}>
+          {" "}
           <Text
             {...inkBg(CHROME.accent)}
             {...ink(CHROME.accentInk)}
@@ -327,7 +330,14 @@ export function Frame(props: FrameProps): React.JSX.Element {
        * a key that may be held down as the chosen row, ▌ on each of its rows.
        */
       const current = props.showCursor !== false && props.focused && line === cursor && content.lines[line]?.inert !== true;
-      const width = body - (current ? 1 : 0);
+      /*
+       * The mark is in the gutter every row has, the column between the
+       * border and the text (W5-322): it took a column of the chosen row, so
+       * "▌The screen           Off" sat a column right of "The pointer
+       * Allowed" under it. The artboards' `.cur` bar is down the left edge of
+       * the row's box, in its padding, and its text stays where it is.
+       */
+      const width = body;
       /*
        * The bar at the pane's edge, whatever is in the row (W3A-87): a row as
        * wide as its text — a heading, a list whose columns do not fill the
@@ -338,7 +348,7 @@ export function Frame(props: FrameProps): React.JSX.Element {
       drawn.push(
         <Text key={row.key}>
           <Text {...(current ? { backgroundColor: "#231d3a", bold: true } : {})}>
-            {current ? "▌" : ""}
+            {current ? "▌" : " "}
             {cells(row.cells, width)}
           </Text>
           {pad > 0 ? " ".repeat(pad) : ""}
@@ -349,7 +359,7 @@ export function Frame(props: FrameProps): React.JSX.Element {
   }
   /* Pad to the bottom: this is the line that stops the black rectangle. */
   for (let at = drawn.length; at < rows; at += 1) {
-    drawn.push(<Text key={`pad-${at}`}>{" ".repeat(inner)}</Text>);
+    drawn.push(<Text key={`pad-${at}`}>{" ".repeat(inner + 2)}</Text>);
   }
 
   return (
@@ -359,7 +369,7 @@ export function Frame(props: FrameProps): React.JSX.Element {
       {...(CHROME.accent === undefined
         ? {}
         : { borderColor: props.focused ? CHROME.accent : CHROME.line })}
-      paddingX={1}
+      paddingX={0}
       width={box.width}
       height={box.height}
       flexGrow={0}
@@ -367,6 +377,7 @@ export function Frame(props: FrameProps): React.JSX.Element {
       overflow="hidden"
     >
       <Text {...ink(CHROME.dim)}>
+        {" "}
         {props.number === undefined ? null : (
           <Text {...ink(CHROME.accent)}>{props.number} </Text>
         )}
@@ -379,7 +390,7 @@ export function Frame(props: FrameProps): React.JSX.Element {
             ? { color: "gray" }
             : { color: colourOf(content.footer.tone) })}
         >
-          {fit(content.footer.text, inner)}
+          {` ${fit(content.footer.text, inner)}`}
         </Text>
       )}
     </InkBox>

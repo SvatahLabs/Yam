@@ -2,7 +2,7 @@
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────────┐
 │ 1 Requests · 1                 │┃ 2 GET active count                                                                                                   ┃│ 3 Response                                 │
-│ GET     ▸ active count         │┃ ▌url           {data.baseUrl}/api/active-count                                                                       ┃│ press Enter to send it                     │
+│ GET     ▸ active count         │┃▌url           {data.baseUrl}/api/active-count                                                                        ┃│ press Enter to send it                     │
 │                                │┃ HEADERS                                                                                                              ┃│                                            │
 │                                │┃ accept        application/json                                                                                       ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │

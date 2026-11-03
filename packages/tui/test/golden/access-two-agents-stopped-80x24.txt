@@ -5,8 +5,8 @@
 │ p2b-agent-screens    stopped │┃ You stopped every agent in Yam. To let     ▓ ┃
 │ p2b-agent-screens-2  stopped │┃ them act again, press R.                   ▓ ┃
 │                              │┃ WHAT YAM MAY CONTROL · 1 OFF               ▓ ┃
-│                              │┃ ▌The screen           Off                  ░ ┃
-│                              │┃ ▌  See the windows on your screen.         ░ ┃
+│                              │┃▌The screen           Off                   ░ ┃
+│                              │┃▌  See the windows on your screen.          ░ ┃
 │                              │┃ The pointer          Allowed               ░ ┃
 │                              │┃   Move and click your pointer.             ░ ┃
 │                              │┃ The keyboard         Ask                   ░ ┃

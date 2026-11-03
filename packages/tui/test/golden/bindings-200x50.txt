@@ -2,7 +2,7 @@
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────────┐
 │ 1 Elements · 0 unverified      │┃ 2 Bindings                                                                                                           ┃│ 3 app.bookings-link                        │
-│ app.bookings-link  verified    │┃ ▌app.bookings-link                the Bookings link                          /dashboard     testid #0    verified    ┃│ phrases       the Bookings link            │
+│ app.bookings-link  verified    │┃▌app.bookings-link                the Bookings link                           /dashboard     testid #0    verified    ┃│ phrases       the Bookings link            │
 │ app.checkout-link  verified    │┃ app.checkout-link                the Checkout link                           /dashboard     testid #0    verified    ┃│ context       /dashboard · 691ed483        │
 │ app.logout-link    verified    │┃ app.logout-link                  the logout link                             /schedule-bui… testid #0    verified    ┃│ platform      web                          │
 │ app.schedule-buil… verified    │┃ app.schedule-build-link          the Schedule Build link                     /dashboard     testid #0    verified    ┃│ state         verified                     │

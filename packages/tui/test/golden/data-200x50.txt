@@ -2,7 +2,7 @@
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────────┐
 │ 1 Keys · 8                     │┃ 2 data.yaml                                                                                                          ┃│ 3 user.email                               │
-│ ▸ user.email                   │┃ ▌user.email               connected2atul@gmail.com                                                   string          ┃│ kind          string                       │
+│ ▸ user.email                   │┃▌user.email               connected2atul@gmail.com                                                    string          ┃│ kind          string                       │
 │   user.password                │┃ user.password            reads ${YAM_SAMPLE_PASSWORD}                                                secret · unset  ┃│ value         connected2atul@gmail.com     │
 │   card.number                  │┃ card.number              reads ${YAM_SAMPLE_CARD_NUMBER}                                             secret · unset  ┃│                                            │
 │   card.cvv                     │┃ card.cvv                 reads ${YAM_SAMPLE_CARD_CVV}                                                secret · unset  ┃│                                            │

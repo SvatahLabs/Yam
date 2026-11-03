@@ -3,7 +3,7 @@
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Settings                   │┃ 2 Settings                                   ┃
 │ Project                      │┃ PROJECT                                    ▓ ┃
-│ Run                          │┃ ▌name          yam-fixtures                ▓ ┃
+│ Run                          │┃▌name          yam-fixtures                 ▓ ┃
 │ Service                      │┃ folder        fixtures                     ▓ ┃
 │                              │┃ environment   test                         ▓ ┃
 │                              │┃ flows         flows                        ▓ ┃

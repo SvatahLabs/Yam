@@ -2,7 +2,7 @@
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  ›
 ┌──────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Flows                  │┃ 2 flows/guards-and-compensation.flow             ┃
-│ booking-comp… not run    │┃ ▌  1   // Guards and compensation, end to end …▓ ┃
+│ booking-comp… not run    │┃▌  1   // Guards and compensation, end to end (…▓ ┃
 │ booking-work… not run    │┃   2   //                                       ▓ ┃
 │ execution.fl… not run    │┃   3   // `booking-compensation.flow` beside th…░ ┃
 │ aborted    run 12 h ago  │┃   4   // faithful sibling of `execution.flow`.…░ ┃

@@ -2,7 +2,7 @@
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Filters · 1 of 1           │┃ 2 Runs                                       ┃
-│ BEHAVIOR                     │┃ ▌comp     test     aborted  6 · 1 … 12 h a…  ┃
+│ BEHAVIOR                     │┃▌comp     test     aborted  6 · 1 ·… 12 h a…  ┃
 │ ▸ all                        │┃                                              ┃
 │   test                       │┃                                              ┃
 │ INVOKER                      │┃                                              ┃

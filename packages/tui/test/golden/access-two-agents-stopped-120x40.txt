@@ -5,8 +5,8 @@
 │ p2b-agent-screens   stopped │┃ You stopped every agent in Yam. To let   ▓ ┃│ who answers   you, in Yam               │
 │ p2b-agent-screens-2         │┃ them act again, press R.                 ▓ ┃│ also shows in Yam's window, a terminal  │
 │   stopped                   │┃ WHAT YAM MAY CONTROL · 1 OFF             ▓ ┃│ THIS COMPUTER'S PERMISSIONS             │
-│                             │┃ ▌The screen           Off                ▓ ┃│ Accessibility    allowed, for Yam       │
-│                             │┃ ▌  See the windows on your screen.       ▓ ┃│ Screen Recording not allowed, for Yam   │
+│                             │┃▌The screen           Off                 ▓ ┃│ Accessibility    allowed, for Yam       │
+│                             │┃▌  See the windows on your screen.        ▓ ┃│ Screen Recording not allowed, for Yam   │
 │                             │┃ The pointer          Allowed             ▓ ┃│                  Turn on Screen         │
 │                             │┃   Move and click your pointer.           ▓ ┃│                  Recording for Yam in   │
 │                             │┃ The keyboard         Ask                 ▓ ┃│                  System Settings.       │

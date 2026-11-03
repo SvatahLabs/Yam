@@ -2,13 +2,13 @@
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 1 connected      │┃ 2 Waiting for you · 1                      ┃│ 3 Request from cursor 9                 │
-│ cursor 9          connected │┃ ▌cursor 9       see the windows of xterm;▓ ┃│ who           cursor 9                  │
-│                             │┃ ▌               move and click your      ▓ ┃│               not paired — this is the  │
-│                             │┃ ▌               pointer in xterm; type   ▓ ┃│               name it gives itself      │
-│                             │┃ ▌               and press keys in xterm; ▓ ┃│ wants to      see the windows of xterm  │
-│                             │┃ ▌               press shortcuts your     ▓ ┃│               move and click your       │
-│                             │┃ ▌               computer keeps for itself▓ ┃│               pointer in xterm          │
-│                             │┃ ▌               high risk                ▓ ┃│               type and press keys in    │
+│ cursor 9          connected │┃▌cursor 9       see the windows of xterm; ▓ ┃│ who           cursor 9                  │
+│                             │┃▌               move and click your       ▓ ┃│               not paired — this is the  │
+│                             │┃▌               pointer in xterm; type    ▓ ┃│               name it gives itself      │
+│                             │┃▌               and press keys in xterm;  ▓ ┃│ wants to      see the windows of xterm  │
+│                             │┃▌               press shortcuts your      ▓ ┃│               move and click your       │
+│                             │┃▌               computer keeps for itself ▓ ┃│               pointer in xterm          │
+│                             │┃▌               high risk                 ▓ ┃│               type and press keys in    │
 │                             │┃ WHAT AGENTS MAY DO · 1                   ▓ ┃│               xterm                     │
 │                             │┃ cursor 9       see everything on the     ▓ ┃│               press shortcuts your      │
 │                             │┃                screen named :99          ▓ ┃│               computer keeps for        │

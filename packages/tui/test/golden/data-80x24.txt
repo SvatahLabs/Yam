@@ -2,7 +2,7 @@
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Keys · 8                   │┃ 2 data.yaml                                  ┃
-│ ▸ user.email                 │┃ ▌user.email               c… string          ┃
+│ ▸ user.email                 │┃▌user.email               co… string          ┃
 │   user.password              │┃ user.password            re… secret · unset  ┃
 │   card.number                │┃ card.number              re… secret · unset  ┃
 │   card.cvv                   │┃ card.cvv                 re… secret · unset  ┃

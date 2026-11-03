@@ -3,7 +3,7 @@
 ┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────────┐
 │ 1 Settings                     │┃ 2 Settings                                                                                                           ┃│ 3 Where this comes from                    │
 │ Project                        │┃ PROJECT                                                                                                              ┃│ yam.config.yaml in fixtures                │
-│ Run                            │┃ ▌name          yam-fixtures                                                                                          ┃│ yam ui --screen settings --json lists wha… │
+│ Run                            │┃▌name          yam-fixtures                                                                                           ┃│ yam ui --screen settings --json lists wha… │
 │ Service                        │┃ folder        fixtures                                                                                               ┃│                                            │
 │                                │┃ environment   test                                                                                                   ┃│                                            │
 │                                │┃ flows         flows                                                                                                  ┃│                                            │

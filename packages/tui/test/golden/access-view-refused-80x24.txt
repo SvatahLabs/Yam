@@ -2,8 +2,8 @@
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 2 connected       │┃ 2 What agents may do · 3                     ┃
-│ Claude Code        connected │┃ ▌Claude Code    use the app TextEdit       ▓ ┃
-│ cursor             connected │┃ ▌               until it disconnects       ▓ ┃
+│ Claude Code        connected │┃▌Claude Code    use the app TextEdit        ▓ ┃
+│ cursor             connected │┃▌               until it disconnects        ▓ ┃
 │                              │┃ Claude Code    start git                   ▓ ┃
 │                              │┃                its configuration           ▓ ┃
 │                              │┃ cursor         open                        ▓ ┃
