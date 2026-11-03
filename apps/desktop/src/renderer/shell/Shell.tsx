@@ -21,7 +21,7 @@
  * registry. A shell that formatted a duration would be a shell that formats it
  * differently from `yam ui`.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ACTIONS,
   SECTIONS,
@@ -164,6 +164,52 @@ const measured =
   };
 const measureTopBar = measured("--topbar-now");
 const measureDock = measured("--dock-now");
+
+/**
+ * How many of the recent projects the top bar keeps on its one row (W5-285).
+ *
+ * Three recent projects' names, beside "Open a project" and the chip, took the
+ * bar to a second row at 1100 x 732 and at 740 x 680. The bar keeps the most
+ * recent that fit, and lets the rest go, newest kept, before the chip's words
+ * give way: each render that leaves the bar on two rows drops one, before it
+ * is painted, and a wider or narrower bar starts again from all of them. The
+ * others stay in the palette's "Open a recent project".
+ */
+function useRecentsThatFit(count: number): { readonly shown: number; readonly bar: (element: HTMLElement | null) => () => void } {
+  const [shown, setShown] = useState(count);
+  const element = useRef<HTMLElement | null>(null);
+  useEffect(() => setShown(count), [count]);
+  useLayoutEffect(() => {
+    const at = element.current;
+    if (at === null || shown === 0) return;
+    const middles = [...at.children].flatMap((one) => {
+      const box = one.getBoundingClientRect();
+      return box.width > 0 ? [box.top + box.height / 2] : [];
+    });
+    if (middles.length > 1 && Math.max(...middles) - Math.min(...middles) > 4) setShown(shown - 1);
+  });
+  const bar = useCallback(
+    (at: HTMLElement | null): (() => void) => {
+      element.current = at;
+      const unmeasure = measureTopBar(at);
+      if (at === null || typeof ResizeObserver === "undefined") return () => unmeasure?.();
+      let width = at.clientWidth;
+      const observer = new ResizeObserver(() => {
+        if (at.clientWidth === width) return;
+        width = at.clientWidth;
+        setShown(count);
+      });
+      observer.observe(at);
+      return () => {
+        observer.disconnect();
+        unmeasure?.();
+        element.current = null;
+      };
+    },
+    [count],
+  );
+  return { shown, bar };
+}
 
 export function Shell(props: ShellProps): React.JSX.Element {
   // Surfaces opens by default (SF-02, SF-16, T14): the app's first screen is
@@ -816,6 +862,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * welcome screen read; nothing new is remembered.
    */
   const [recents, setRecents] = useState<readonly string[]>([]);
+  const topBar = useRecentsThatFit(props.projectless === true ? Math.min(3, recents.length) : 0);
   useEffect(() => {
     void bridge()
       .preferences()
@@ -1030,7 +1077,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
   return (
     <div className="sv-app">
       {/* ── top bar ───────────────────────────────────────────────────────── */}
-      <header className="sv-topbar" ref={measureTopBar}>
+      <header className="sv-topbar" ref={topBar.bar}>
         <span className="sv-brand">
           <span className="sv-brand-mark" aria-hidden="true" />
           Yam
@@ -1059,7 +1106,11 @@ export function Shell(props: ShellProps): React.JSX.Element {
             </>
           )}
         </nav>
-        <span className="sv-spacer" />
+        {/*
+          No spacer (W5-285): the project's button takes the row's free room
+          before it, and a spacer took a share of what the project's name and
+          the chip's words needed, with two of the bar's gaps.
+        */}
         {/*
           The project, where Automations and Activity need one (T17). Surfaces
           works without it, so this says what is open rather than gating the app.
@@ -1097,7 +1148,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
           the ones the bindings store already knows.
         */}
         {props.projectless === true
-          ? recents.slice(0, 3).map((directory, at) => (
+          ? recents.slice(0, topBar.shown).map((directory, at) => (
               <Button
                 key={directory}
                 id={`project-recent-${at}`}

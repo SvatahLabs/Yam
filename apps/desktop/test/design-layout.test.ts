@@ -533,3 +533,51 @@ describe("a ghost button in a column of text puts its words on the column's line
     expect(faults).toEqual([]);
   }, 240_000);
 });
+
+describe("the top bar stays one row, stopped or not (W5-285)", () => {
+  /*
+   * At 1280 x 800 at 200 % while every agent was stopped, the bar wrapped to
+   * two rows, "Agents stopped · Resume" alone on the second, and took 82 of
+   * the window's 400 px; on Access it wrapped too with an agent at work, and
+   * on the first run, with recent projects in it, at every size. The
+   * project's name, which may be drawn short, kept its whole width while the
+   * chip went to a row of its own.
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1100x732", width: 1100, height: 732 }, { name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }];
+  const states = ["access-stopped", "session-stopped", "access-controls", "access-one-request", "session-controlling", "session-first-run"] as const;
+  it.each(states)("%s: one row, nothing past its edge or over its neighbour, the chip's button whole", async (state) => {
+    const faults: string[] = [];
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          const found = await page.evaluate(() => {
+            const bar = document.querySelector(".sv-topbar");
+            if (bar === null) return ["no top bar"];
+            const edge = bar.getBoundingClientRect();
+            const items = [...bar.children].map((one) => ({ id: one.id || one.className.split(" ")[0] || one.tagName, r: one.getBoundingClientRect(), e: one as HTMLElement })).filter((one) => one.r.width > 0);
+            const out: string[] = [];
+            const middles = items.map((one) => Math.round(one.r.top + one.r.height / 2));
+            const spread = Math.max(...middles) - Math.min(...middles);
+            if (spread > 4) out.push(`it wrapped: its items' middles are ${String(spread)} px apart, ${String(Math.round(edge.height))} px tall`);
+            for (const one of items) if (one.r.right > edge.right + 0.5) out.push(`${one.id} runs ${String(Math.round(one.r.right - edge.right))} px past the bar's edge`);
+            for (let at = 1; at < items.length; at += 1) {
+              const [a, b] = [items[at - 1]!, items[at]!];
+              if (Math.abs(a.r.top - b.r.top) < 4 && b.r.left < a.r.right - 0.5) out.push(`${b.id} is drawn over ${a.id}`);
+            }
+            for (const one of bar.querySelectorAll<HTMLElement>("button")) {
+              const r = one.getBoundingClientRect();
+              if (r.width > 0 && one.scrollWidth > one.clientWidth + 1 && one.id !== "open-project" && !one.id.startsWith("project-recent-")) out.push(`#${one.id}'s words are cut`);
+            }
+            return out;
+          });
+          for (const fault of found) faults.push(`${system} ${size.name}: ${fault}`);
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(faults).toEqual([]);
+  }, 240_000);
+});
