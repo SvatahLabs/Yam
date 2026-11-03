@@ -50,6 +50,7 @@ import { noteCheck, preflight } from "../front-door.js";
 import { diagnostic, say } from "../diagnostics.js";
 import { report as reportDiagnostics } from "./compile.js";
 import { loadBindings, projectRunners } from "./run.js";
+import { openThePage } from "../open-page.js";
 
 export async function recordCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCode> {
   // `yam record` alone is capture: a person drives, Yam writes the flow (REQ-REC-13).
@@ -118,16 +119,10 @@ export async function recordCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
     say(io, args, diagnostic("cannot-pick", config.adapter));
     return EXIT.usage;
   }
-  await surface.open({
-    ...(config.app.baseUrl === undefined ? {} : { baseUrl: config.app.baseUrl }),
-    ...(config.app.storageState === undefined ? {} : { storageState: config.app.storageState }),
-  });
   // The same flow-start navigation the executor performs (LLD §8, Draft 2.4):
   // a session is not a page, and every legacy flow begins by clicking something
-  // on the home page.
-  if (config.app.baseUrl !== undefined && surface.kind === "web") {
-    await surface.act("navigate", undefined, { url: config.app.baseUrl });
-  }
+  // on the home page. A page that does not open is said in a sentence (W5-405).
+  if (!(await openThePage(surface, config.app, io, "bound"))) return EXIT.failed;
 
   const screenshotDir = resolve(loaded.root, ".yam", "record");
   mkdirSync(screenshotDir, { recursive: true });

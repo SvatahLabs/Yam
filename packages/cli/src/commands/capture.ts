@@ -24,6 +24,7 @@ import { registerAllAdapters } from "../adapters.js";
 import { diagnostic, say } from "../diagnostics.js";
 import { loadProject } from "../project.js";
 import { loadBindings } from "./run.js";
+import { openThePage } from "../open-page.js";
 
 /** Whether a person is at this terminal to drive, or a script stands in (`YAM_OBSERVE`). */
 export function personCanDrive(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -135,13 +136,9 @@ export async function captureCommand(args: ParsedArgs, io: CommandIo): Promise<E
     say(io, args, diagnostic("cannot-observe", config.adapter));
     return EXIT.usage;
   }
-  await surface.open({
-    ...(config.app.baseUrl === undefined ? {} : { baseUrl: config.app.baseUrl }),
-    ...(config.app.storageState === undefined ? {} : { storageState: config.app.storageState }),
-  });
-  if (config.app.baseUrl !== undefined && surface.kind === "web") {
-    await surface.act("navigate", undefined, { url: config.app.baseUrl });
-  }
+  // The same flow-start navigation the executor performs (LLD §8, Draft 2.4); a page that
+  // does not open is said in a sentence, not a trace (W5-405).
+  if (!(await openThePage(surface, config.app, io, "recorded"))) return EXIT.failed;
 
   const controller = new AbortController();
   let stdin: ReturnType<typeof createInterface> | undefined;

@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam record` says a page that does not open in a sentence, not a stack
+  trace (W5-405).** When the application did not answer in time, `yam record
+  --flow … --gateway fake` (and `yam record` alone) printed Playwright's
+  TimeoutError with Node's trace and the bundle's chunk names, and exited 1:
+  the first navigation was outside every handler, where `yam run` says the
+  same failure as a failed step. Both now close the browser and say "The
+  page at <address> did not open, so nothing was bound." (or "recorded"),
+  the reason ("page.goto: Timeout 10000ms exceeded"), and to check that the
+  application answers there; the exit is 1, as before.
+
 - **`yam access resume` waits for a busy broker instead of dropping the
   resume (W5-400).** When Yam's broker had not answered within two seconds,
   the command said "Your resume is on its way … Run yam access to see
