@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A connect to a screen that is not there is refused before anyone is
+  asked (W5-176).** `yam surface connect --display 999999` asked the person
+  to let an agent "see everything on the screen named 999999", and only a
+  click there said "There is no display called 999999 here." The broker now
+  asks the display adapter first, and a name it does not list is refused
+  with those words ("… Nothing was opened.", `INVALID_ARGUMENT`): no access
+  request is raised, no person is asked, and a grant on every screen does
+  not open it.
 - **A grant on a screen holds that screen by any of its names (W5-174).**
   On a Mac, `screen.view` granted on `display:primary` did not hold
   `yam surface connect --display 1`, though 1 is the main display's own id

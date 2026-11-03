@@ -276,3 +276,42 @@ describe("a grant on a screen holds it by any of its names (W5-174)", () => {
     expect(opened).toEqual(["primary"]);
   });
 });
+
+describe("a connect to a screen the display adapter does not list is refused before a person is asked (W5-176)", () => {
+  it("--display 999999 is refused in a click's own words, with no request and nothing opened", async () => {
+    await fresh();
+    const done = await watching();
+    try {
+      const refused = await connect("999999");
+      expect(refused.status, JSON.stringify(refused)).toBe("refused");
+      expect(refused.error?.code).toBe("INVALID_ARGUMENT");
+      expect(refused.error?.message ?? "").toContain("There is no display called 999999 here.");
+      // Not a question for a person: no request was raised, and none is waiting.
+      expect(refused.error?.details?.accessRequest).toBeUndefined();
+      expect(refused.error?.message ?? "").not.toContain("see everything");
+      expect(await requests()).toEqual([]);
+      expect(asked).toEqual(["999999"]);
+      expect(opened).toEqual([]);
+    } finally {
+      done();
+    }
+  });
+
+  it("a grant on every screen does not open one that is not there", async () => {
+    await fresh();
+    await grant({ scope: ["*"] });
+    const done = await watching();
+    try {
+      const refused = await connect("999999");
+      expect(refused.status, JSON.stringify(refused)).toBe("refused");
+      expect(refused.error?.message ?? "").toContain("There is no display called 999999 here.");
+      expect(opened).toEqual([]);
+      // The screens that are there still open under it.
+      const second = await connect("2");
+      expect(second.status, JSON.stringify(second)).toBe("succeeded");
+      expect(opened).toEqual(["primary"]);
+    } finally {
+      done();
+    }
+  });
+});

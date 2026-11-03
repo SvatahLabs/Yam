@@ -1617,7 +1617,13 @@ async function admitDisplay(
      * its names; a second screen is decided on its own id alone.
      */
     const named = await namedDisplay(ctx, id);
-    const { display, names, session: opens } = "none" in named ? spelt(id) : named;
+    /*
+     * A screen the adapter does not list is no screen to ask a person about
+     * (W5-176): refused in a click's own words before any request is raised,
+     * whatever a grant allows, and nothing is opened.
+     */
+    if ("none" in named) return { refused: refusedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${named.none} Nothing was opened.`) };
+    const { display, names, session: opens } = named;
     const answered = await decideAsking(ctx, connection, { permission: "screen.view", target: displayTarget(display, names), display, displayNames: names }, operation, args);
     if ("refused" in answered) return { refused: answered.refused };
     /*
