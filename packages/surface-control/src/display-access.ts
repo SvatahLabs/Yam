@@ -43,6 +43,7 @@ import {
   linuxNamesFor,
   macApplication,
   macNamesFor,
+  placeOf,
   sameExecutable,
   windowsApplication,
   windowsNamesFor,
@@ -573,11 +574,11 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
       const terminal = onto !== undefined && judgedTerminal(onto);
       const pressed = event.type === "drag" ? plan.events[at - 1] : plan.events.slice(0, at).findLast((one) => one.type === "down");
       const inside = pressed !== undefined && typeof event.pointer === "number" && pressed.pointer === event.pointer;
-      const verb = event.type === "drag" ? "drag in" : "let go of the mouse button in";
+      const verb = event.type === "drag" ? "drag" : "let go of the mouse button";
       // A drag said once: its start's line is its end's, said with why.
       const last = lines.at(-1);
-      if (inside && event.type === "drag" && last?.length === 1 && last[0]!.text === `${verb} ${where(event.pointer)}`) lines.pop();
-      if (inside) lines.push(said(`${verb} ${where(event.pointer)}${terminal ? ", which can type what is dragged there, so it needs the keyboard" : ""}`));
+      if (inside && event.type === "drag" && last?.length === 1 && last[0]!.text === `${verb} ${placeOf(where(event.pointer))}`) lines.pop();
+      if (inside) lines.push(said(`${verb} ${placeOf(where(event.pointer))}${terminal ? ", which can type what is dragged there, so it needs the keyboard" : ""}`));
       else lines.push(said(`drop onto ${where(event.pointer)}${terminal ? ", which types what is dropped there, so it needs the keyboard" : ""}`));
       continue;
     }
@@ -588,24 +589,24 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
       case "key":
       case "keyDown":
       case "hold":
-        lines.push([{ text: "press " }, { text: event.keys ?? "", typed: true }, { text: ` in ${where(event.keyboard)}` }]);
+        lines.push([{ text: "press " }, { text: event.keys ?? "", typed: true }, { text: ` ${placeOf(where(event.keyboard))}` }]);
         break;
       case "keyUp":
-        lines.push([{ text: "let go of " }, { text: event.keys ?? "", typed: true }, { text: ` in ${where(event.keyboard)}` }]);
+        lines.push([{ text: "let go of " }, { text: event.keys ?? "", typed: true }, { text: ` ${placeOf(where(event.keyboard))}` }]);
         break;
       case "move":
         lines.push(said(`move the pointer over ${where(event.pointer)}`));
         break;
       case "scroll":
-        lines.push(said(`scroll in ${where(event.pointer)}`));
+        lines.push(said(`scroll ${placeOf(where(event.pointer))}`));
         break;
       case "drag":
-        lines.push(said(`drag in ${where(event.pointer)}`));
+        lines.push(said(`drag ${placeOf(where(event.pointer))}`));
         break;
       case "wait":
         break;
       default:
-        lines.push(said(`${event.type === "down" ? "press the mouse button" : event.type === "up" ? "let go of the mouse button" : "click"} in ${where(event.pointer)}`));
+        lines.push(said(`${event.type === "down" ? "press the mouse button" : event.type === "up" ? "let go of the mouse button" : "click"} ${placeOf(where(event.pointer))}`));
     }
     for (const need of event.needs) {
       lines.push(said(need === "input.system" ? "press keys your computer keeps for itself" : need === "clipboard.read" ? "paste what you last copied" : "change what is on your clipboard"));

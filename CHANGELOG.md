@@ -657,6 +657,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   there would land on it. Nothing was sent. Wait for it to go, or ask the
   person to close it."
 
+- **The broker tells an agent "on the desktop", as the views say it
+  (W5-580).** The views said "click on the desktop" since c55, but the
+  broker's own sentence to an agent still said "type and press keys in the
+  desktop", and a request's lines "click in the top bar". The desktop and the
+  bars along its edges (the top bar, the menu bar, the Dock, a panel, the
+  taskbar) are now places an act is on; an application is still one it is in.
+
 - **The cockpit's palette leads with the screen's own actions (W5-404).** On
   Access, ^K led with Session's surface rows, each beside its command line;
   the screen in view's own actions now come first, as in the app's palette.

@@ -202,6 +202,14 @@ export function permissionByName(name: string): PermissionDescriptor | undefined
 /** What a refusal says in place of an application it may not name (design §7.3). */
 export const WINDOW_YOU_MAY_NOT_USE = "a window you may not use";
 
+/** The places a person says they are on, not in (W5-580, as the views say it since c55): the desktop, and the bars along its edges. */
+const ON_PLACE = /^(the |your )?(desktop|top bar|menu bar|dock|panel|taskbar)\b/i;
+
+/** Where something is done, in a person's words (W5-580): "on the desktop", "on the top bar", and "in" an application. */
+export function placeOf(words: string): string {
+  return `${ON_PLACE.test(words) ? "on" : "in"} ${words}`;
+}
+
 /**
  * A permission's sentence about one application (design §7.3; W4-20), where
  * the catalogue's says "these applications" or "these windows" of the list a
@@ -219,9 +227,9 @@ export function applicationSentence(name: string, application: string | undefine
     case "screen.view":
       return `See ${windows} on your screen.`;
     case "input.pointer":
-      return `Move and click your pointer in ${app}.`;
+      return `Move and click your pointer ${placeOf(app)}.`;
     case "input.keyboard":
-      return `Type and press keys in ${app}.`;
+      return `Type and press keys ${placeOf(app)}.`;
     case "window.manage":
       return `Move, resize, minimise and close ${windows}.`;
     default:

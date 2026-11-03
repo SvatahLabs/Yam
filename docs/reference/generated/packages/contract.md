@@ -104,6 +104,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `PERMISSIONS` | variable | `PERMISSIONS = [` |  |
 | `permissionSchema` | variable | `permissionSchema = z.enum(PERMISSION_NAMES as [Permission, ...Permission[]])` |  |
 | `PermissionScope` | typealias | `export type PermissionScope ` | What a permission's scope names. |
+| `placeOf` | function | `export function placeOf(words: string): string` | Where something is done, in a person's words (W5-580): "on the desktop", "on the top bar", and "in" an application. |
 | `pointInputSchema` | variable | `pointInputSchema = z.object(` | What is at a point of a display session's frame (design §14.1, §15; CA-D06): the application, its window and the element there, and the nearest element at or above it a click acts on (W4-71), as far as `screen.view` shows that window. |
 | `pointOutputSchema` | variable | `pointOutputSchema = resultEnvelopeSchema.extend({ result: pointResultSchema })` |  |
 | `Principal` | typealias | `export type Principal = z.infer<typeof principalSchema>;` |  |
