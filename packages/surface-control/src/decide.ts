@@ -53,7 +53,13 @@ export interface Check {
    * its executable's real path for `exe:` scopes, and its sensitive category
    * when it has one, which no wildcard covers.
    */
-  readonly application?: { readonly names: readonly string[]; readonly executable?: string; readonly sensitive?: string };
+  readonly application?: {
+    readonly names: readonly string[];
+    readonly executable?: string;
+    readonly sensitive?: string;
+    /** What a person calls it where its name is not one they know — "the desktop" (W5-412): the words alone, never what a grant covers. */
+    readonly said?: string;
+  };
   /** A hard exclusion no grant lifts, not even one that names it (Linux's authentication prompts and screen locks). */
   readonly hard?: true;
   /** The display a computer-control check is on, as the window system names it (`:99`): an unattended grant covers only its own (§5.2). */
@@ -634,7 +640,7 @@ function todaysRefusal(check: Check): string {
 function oneApplication(check: Check): string | undefined {
   const target = check.target.trim();
   if (target === "" || target.startsWith("display:")) return undefined;
-  return applicationSentence(check.permission, sensitiveCheck(check) || check.excluded !== undefined ? undefined : target);
+  return applicationSentence(check.permission, sensitiveCheck(check) || check.excluded !== undefined ? undefined : (check.application?.said ?? target));
 }
 
 /** Whether a check is about an application of the sensitive set (design §4, §10.2): by its category on the display, or by its name. */

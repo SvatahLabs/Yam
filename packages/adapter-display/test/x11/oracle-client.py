@@ -307,6 +307,10 @@ def handle(cmd):
         x11.XChangeProperty(dpy, window, atom("_NET_WM_PID"), atom("CARDINAL"), 32, 0, ctypes.cast(pid, c_void_p), 1)
         title = cmd.get("title", "oracle").encode()
         x11.XChangeProperty(dpy, window, atom("WM_NAME"), atom("STRING"), 8, 0, ctypes.c_char_p(title), len(title))
+        if cmd.get("desktop"):
+            # The desktop itself, as GNOME's desktop icons say of their window (W5-412).
+            kind = (c_long * 1)(atom("_NET_WM_WINDOW_TYPE_DESKTOP"))
+            x11.XChangeProperty(dpy, window, atom("_NET_WM_WINDOW_TYPE"), atom("ATOM"), 32, 0, ctypes.cast(kind, c_void_p), 1)
         LOG[window] = []
         if cmd.get("mapped", True) is False:
             x11.XSync(dpy, 0)

@@ -63,6 +63,13 @@ export interface WindowInfo {
   /** For a menu or a dialog: the window it belongs to (`WM_TRANSIENT_FOR`). */
   readonly transientFor?: string;
   /**
+   * The desktop itself, by the window's own type (X11: EWMH's
+   * `_NET_WM_WINDOW_TYPE_DESKTOP`; GNOME's desktop icons are a gjs program's):
+   * what a person calls it, for the words alone (W5-412). Its client writes
+   * it, so it is never evidence of whose the window is or what may reach it.
+   */
+  readonly desktop?: true;
+  /**
    * The application's window, its border included: what it draws and where
    * it is hit. On X11 a window's border is its own, outside its inside box;
    * inside a window manager's frame, this is the client area.

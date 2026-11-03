@@ -92,4 +92,32 @@ describe("a batch's plan places its pointer events on the display (W4-69)", () =
     expect(plan.monitors).toEqual([left.bounds, right.bounds]);
     expect(there.monitors).toEqual([left.bounds, right.bounds]);
   });
+
+  /*
+   * The desktop, in a person's words (W5-412): GNOME's desktop icons are a
+   * gjs program's window of type _NET_WM_WINDOW_TYPE_DESKTOP, and the plan
+   * says which application drew it, for the decision point to say "the
+   * desktop" where it named gjs-console. The words alone: the owner is the
+   * same process either way.
+   */
+  it("marks the application whose desktop window a batch points at or types into, and no other", async () => {
+    const driver = new FakeDriver(new FakeScreen());
+    const icons = { pid: 40, start: "t40", executable: "/usr/bin/gjs-console", name: "gjs-console" };
+    driver.screen.focus = driver.screen.open({ owner: icons, bounds: { x: 0, y: 0, width: 1280, height: 800 }, colour: [40, 40, 90], title: "Desktop Icons 1", desktop: true });
+    driver.screen.open({ owner: EDITOR, bounds: { x: 700, y: 0, width: 400, height: 400 }, colour: [10, 200, 10], title: "Notes — gedit" });
+    const surface = createDisplaySurface({ platform: "linux", env: { DISPLAY: ":99" }, driver: () => driver });
+    const state = mkdtempSync(join(tmpdir(), "yam-display-plan-desktop-"));
+    dirs.push(state);
+    await surface.openDisplay({ id: "primary", stateDir: state });
+    const everything = { all: true };
+    const frame = await surface.screenshotFrame(join(state, "one.png"), {}, { guard: { view: everything, pointer: everything, keyboard: everything, excluded: {} } });
+    const typed = await surface.resolveInput({ events: [{ type: "type", text: "hi" }] });
+    expect(typed.applications).toEqual([expect.objectContaining({ pid: 40, desktop: true })]);
+    const plan = await surface.resolveInput({ frame: frame.id, events: [{ type: "click", at: { x: 800, y: 100 } }, { type: "click", at: { x: 100, y: 600 } }] });
+    expect(plan.refused).toBeUndefined();
+    expect(plan.applications.map((one) => [one.pid, one.desktop === true]).sort((a, b) => Number(a[0]) - Number(b[0]))).toEqual([
+      [10, false],
+      [40, true],
+    ]);
+  });
 });

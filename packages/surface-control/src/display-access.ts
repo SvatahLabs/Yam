@@ -265,7 +265,18 @@ export interface JudgedApplication {
   readonly sensitive?: string;
   /** Yam's own, one never driven, or the window a person's view runs in (W5-86): no grant covers it (§10.2). */
   readonly excluded?: "yam" | "never" | "view";
+  /**
+   * What a person calls it where its name is not one they know (W5-412):
+   * "the desktop", for a program whose window the batch touches is the
+   * desktop itself — GNOME's desktop icons are `gjs-console`. The words
+   * alone: its window's client writes that type, so the target, the names
+   * and the executable a grant covers stay the process's (§10.2).
+   */
+  readonly said?: string;
 }
+
+/** What a person calls the desktop (W5-412). */
+export const THE_DESKTOP = "the desktop";
 
 /** What an application is by identity, beyond the name lists (W3B-112): its category of the sensitive set, if any. */
 export type ClassifyByIdentity = (owner: { readonly executable?: string }, platform: NodeJS.Platform) => SensitiveCategory | undefined;
@@ -293,12 +304,15 @@ export function judgeApplications(
     const known = application(owner);
     const excluded = yam.isYam(app, except) ? "yam" : known.never === true ? "never" : undefined;
     const category = known.category ?? (app.executable === undefined ? undefined : classify({ executable: app.executable }, platform));
+    // The desktop, by its window's type (W5-412) — never for one excluded or in the sensitive set, whose own name says what it is.
+    const desktop = app.desktop === true && excluded === undefined && category === undefined;
     return {
       name: known.name,
       names: known.names,
       ...(app.executable === undefined ? {} : { executable: app.executable }),
       ...(category === undefined ? {} : { sensitive: category }),
       ...(excluded === undefined ? {} : { excluded }),
+      ...(desktop ? { said: THE_DESKTOP } : {}),
     };
   });
 }
@@ -341,7 +355,12 @@ export function applicationCheck(permission: Permission, app: JudgedApplication,
     target: app.name,
     display,
     ...(displayNames === undefined ? {} : { displayNames }),
-    application: { names: app.names, ...(app.executable === undefined ? {} : { executable: app.executable }), ...(app.sensitive === undefined ? {} : { sensitive: app.sensitive }) },
+    application: {
+      names: app.names,
+      ...(app.executable === undefined ? {} : { executable: app.executable }),
+      ...(app.sensitive === undefined ? {} : { sensitive: app.sensitive }),
+      ...(app.said === undefined ? {} : { said: app.said }),
+    },
     ...(app.excluded === undefined
       ? {}
       : { excluded: app.excluded === "view" ? EXCLUDED_VIEW_HOST : EXCLUDED_WINDOW, ...(app.excluded === "yam" ? {} : { hard: true as const }) }),
@@ -458,7 +477,8 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
     const app = apps[index]!;
     if (app.sensitive !== undefined) lines.push(said(`${app.name} ${RISK[app.sensitive] ?? "is one Yam asks about by name"}.`));
   }
-  const where = (index: number | null | undefined): string => (typeof index === "number" ? apps[index]!.name : "a window Yam cannot name");
+  // In a person's words: the desktop, not the program that draws it (W5-412).
+  const where = (index: number | null | undefined): string => (typeof index === "number" ? (apps[index]!.said ?? apps[index]!.name) : "a window Yam cannot name");
   for (const [at, event] of plan.events.entries()) {
     /*
      * What a release drops, and onto what: a terminal types it (W5-10), and

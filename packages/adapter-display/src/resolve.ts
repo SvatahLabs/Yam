@@ -368,7 +368,11 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
     const owner = window?.owner;
     if (owner === undefined) return null;
     const known = applications.findIndex((one) => one.pid === owner.pid && one.start === owner.start);
-    if (known !== -1) return known;
+    // The desktop, by a window of it the batch touches: what a person calls it, the words alone (W5-412).
+    if (known !== -1) {
+      if (window?.desktop === true && applications[known]!.desktop !== true) applications[known] = { ...applications[known]!, desktop: true };
+      return known;
+    }
     applications.push({
       pid: owner.pid,
       ...(owner.start === undefined ? {} : { start: owner.start }),
@@ -376,6 +380,7 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
       ...(owner.name === undefined ? {} : { name: owner.name }),
       ...(owner.fingerprint === undefined ? {} : { fingerprint: owner.fingerprint }),
       ...(owner.ancestors === undefined ? {} : { ancestors: owner.ancestors }),
+      ...(window?.desktop === true ? { desktop: true as const } : {}),
     });
     return applications.length - 1;
   };
