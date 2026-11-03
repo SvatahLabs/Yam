@@ -224,6 +224,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `Sources` | class | `export class Sources` | Collects the endpoints a load touched and the first thing that went wrong. |
 | `stamp` | function | `export function stamp(at: string \| undefined, startedAt: string \| undefined): string` | `2026-09-05T09:13:42.896Z` and the run's start → `08.451`, the mockup's stamp. |
 | `stateFor` | function | `export function stateFor(action: Action, state: ScreenStateBase, own?: ScreenStateBase): ScreenStateBase` | The state an action is judged and run over (W5-450): the screen's, or — pressed over another screen — its own screen's, where the view holds it. |
+| `statusSaysNow` | function | `export function statusSaysNow(state: ScreenStateBase): boolean` | Whether a screen's status line says what is happening now (W5-621), not what the screen is for: a capture recording what the person does (W5-550), or, in Do, how the capture that was recording ended. |
 | `StatusTone` | typealias | `export type StatusTone = "pass" \| "fail" \| "skip" \| "healed" \| "abort" \| "info" \| "neutral";` | A status word with the colour token beside it (LLD §13.7: never colour alone). |
 | `StepInspector` | interface | `export interface StepInspector` | What the inspector shows about the selected step. |
 | `StepResultResponse` | interface | `export interface StepResultResponse` |  |
