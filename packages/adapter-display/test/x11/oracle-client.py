@@ -107,6 +107,38 @@ if not dpy:
     print(json.dumps({"ready": False, "error": "no display"}), flush=True)
     sys.exit(2)
 root = x11.XDefaultRootWindow(dpy)
+
+# What the X server refuses is said, not fatal (W5-180). Xlib's default handler ends the process on any error, so
+# a refused request left the bench waiting on an oracle that had gone, and the test said only "did not answer".
+# During a command the refusal is that command's answer; outside one (an armed focus, the flicker), it ends the
+# oracle as before, now with the server's words on stderr.
+class XErrorEvent(ctypes.Structure):
+    _fields_ = [("type", c_int), ("display", c_void_p), ("resourceid", c_ulong), ("serial", c_ulong),
+                ("error_code", ctypes.c_ubyte), ("request_code", ctypes.c_ubyte), ("minor_code", ctypes.c_ubyte)]
+X_ERROR_HANDLER = ctypes.CFUNCTYPE(c_int, c_void_p, POINTER(XErrorEvent))
+proto(x11.XSetErrorHandler, c_void_p, X_ERROR_HANDLER)
+proto(x11.XGetErrorText, c_int, c_void_p, c_int, ctypes.c_char_p, c_int)
+X_ERRORS = []
+REQUESTS = {1: "CreateWindow", 2: "ChangeWindowAttributes", 3: "GetWindowAttributes", 4: "DestroyWindow", 8: "MapWindow",
+            10: "UnmapWindow", 12: "ConfigureWindow", 18: "ChangeProperty", 42: "SetInputFocus", 43: "GetInputFocus"}
+
+def x_error(_display, event):
+    e = event.contents
+    X_ERRORS.append((e.error_code, e.request_code, e.resourceid))
+    return 0
+
+X_ERROR_HOLD = X_ERROR_HANDLER(x_error)  # kept, so the callback outlives this line
+x11.XSetErrorHandler(X_ERROR_HOLD)
+
+def x_errors_said():
+    said = []
+    for code, request, resource in X_ERRORS:
+        text = ctypes.create_string_buffer(128)
+        x11.XGetErrorText(dpy, code, text, 128)
+        said.append("the X server refused %s on 0x%x: %s" % (REQUESTS.get(request, "request %d" % request), resource, text.value.decode(errors="replace")))
+    del X_ERRORS[:]
+    return "; ".join(said)
+
 LOG = {}
 STAMP = {"window": None, "times": []}  # a hidden window whose property changes read the server's clock
 ARMED = {"focus": None, "raise": None}
@@ -194,6 +226,19 @@ def wait_mapped(window, timeout=3.0):
                 x11.XRefreshKeyboardMapping(byref(event.xmapping))
         time.sleep(0.005)
     return False
+
+def wait_viewable(window, seconds):
+    """Until the window is shown (IsViewable): under a window manager a map is the manager's to make, and a focus on a
+    window not yet shown is refused BadMatch (W5-180). Events that come meanwhile are logged as the main loop logs them."""
+    attrs = XWindowAttributes()
+    until = time.time() + seconds
+    while True:
+        if x11.XGetWindowAttributes(dpy, window, byref(attrs)) and attrs.map_state == 2:
+            return None
+        if time.time() >= until:
+            return attrs.map_state
+        drain()
+        time.sleep(0.005)
 
 def handle(cmd):
     op = cmd.get("op")
@@ -338,6 +383,11 @@ def handle(cmd):
         return {}
     if op == "focus":
         target = 1 if cmd["id"] == "pointer-root" else int(cmd["id"], 16)
+        if target != 1:
+            within = int(cmd.get("within", 5000))
+            state = wait_viewable(target, within / 1000.0)
+            if state is not None:
+                raise RuntimeError("0x%x is not shown (%s) after %d ms, so it cannot take the focus" % (target, {0: "unmapped", 1: "its parent is not shown"}.get(state, "map state %d" % state), within))
         x11.XSetInputFocus(dpy, target, 2 if target != 1 else 1, 0)
         x11.XSync(dpy, 0)
         return {}
@@ -427,6 +477,9 @@ stdin = sys.stdin.fileno()
 while True:
     ready, _, _ = select.select([stdin, fd], [], [], 0.002 if FLICKER["id"] else 0.005)
     drain()
+    if X_ERRORS:
+        sys.stderr.write("oracle: %s, outside any command\n" % x_errors_said())
+        sys.exit(1)
     if FLICKER["id"] and time.time() >= FLICKER["next"]:
         FLICKER["mapped"] = not FLICKER["mapped"]
         (x11.XMapRaised if FLICKER["mapped"] else x11.XUnmapWindow)(dpy, FLICKER["id"])
@@ -442,9 +495,13 @@ while True:
             if not line.strip():
                 continue
             cmd = json.loads(line)
+            del X_ERRORS[:]
             try:
                 reply = handle(cmd)
+                x11.XSync(dpy, 0)
             except Exception as error:
                 reply = {"error": "%s: %s" % (type(error).__name__, error)}
+            if X_ERRORS:
+                reply = {"error": x_errors_said()}
             reply["seq"] = cmd.get("seq")
             print(json.dumps(reply), flush=True)
