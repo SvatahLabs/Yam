@@ -993,7 +993,7 @@ describe("Access's switches and known programs (D12)", () => {
 describe("the cockpit draws what wave 4 added (W4-39)", () => {
   const WAVE_4: ReadonlyArray<{ what: string; frame: string; says: string }> = [
     ...(["80x24", "120x40"] as const).flatMap((size) => [
-      { what: "the chip while a person's hand pauses agents", frame: `chip-paused-${size}`, says: "Paused: someone is using this computer" },
+      { what: "the chip while a person's hand pauses agents", frame: `chip-paused-${size}`, says: "Paused while you use the keyboard or mouse" },
       { what: "a person's hand not detectable on macOS", frame: `access-macos-no-input-monitoring-${size}`, says: "Not detectable here" },
       { what: "a person's hand not detectable on Xvfb", frame: `access-x11-xvfb-${size}`, says: "Not detectable here" },
       // At 80 columns the chip counts what is held, whole, rather than cut naming it (W4-61).

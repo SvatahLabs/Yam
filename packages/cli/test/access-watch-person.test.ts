@@ -121,7 +121,7 @@ describe("yam access watch says a person's hand wins (CC-16; CA-D04)", () => {
       const lines = view.output().split("\n");
       expect(lines.some((one) => one.startsWith("Not detectable here: this screen is a virtual one (Xvfb)"))).toBe(true);
       expect(lines.some((one) => one.startsWith("Not detectable here: this screen cannot tell a person's input from Yam's."))).toBe(true);
-      const paused = lines.findIndex((one) => one.startsWith("Paused: someone is using this computer."));
+      const paused = lines.findIndex((one) => one.startsWith("Paused while you use the keyboard or mouse."));
       const resumed = lines.findIndex((one) => one.startsWith("Agents may use the screen again: nobody has used the keyboard or mouse for 3 seconds."));
       expect(paused).toBeGreaterThanOrEqual(0);
       expect(resumed).toBeGreaterThan(paused);
@@ -219,7 +219,7 @@ describe("yam access watch says a pause once however many sessions it pauses (W5
       await new Promise((done) => setTimeout(done, 1_500));
       const said = view.output();
       const count = (text: string): number => said.split(text).length - 1;
-      expect(count("Paused: someone is using this computer."), said).toBe(1);
+      expect(count("Paused while you use the keyboard or mouse."), said).toBe(1);
       expect(count("Agents may use the screen again"), said).toBe(1);
     } finally {
       unregister();

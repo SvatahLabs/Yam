@@ -479,7 +479,7 @@ describe("a person at the computer, on the chip (CC-16; CA-D04)", () => {
       await waitFor(() => expect(one.container.querySelector("#access-chip")?.getAttribute("aria-label")).toBe("Access: 1 agent connected"));
       const now = Date.now();
       one.fire({ kind: "display.person", session: "s_display", detectable: true, lastAt: new Date(now).toISOString(), pausedUntil: new Date(now + 3_000).toISOString(), at: new Date(now).toISOString() });
-      await waitFor(() => expect(one.container.querySelector("#access-chip")?.getAttribute("aria-label"), "the chip said nothing of the person").toBe("Access: Paused: someone is using this computer"));
+      await waitFor(() => expect(one.container.querySelector("#access-chip")?.getAttribute("aria-label"), "the chip said nothing of the person").toBe("Access: Paused while you use the keyboard or mouse"));
       expect(one.container.querySelector("#access-chip")?.getAttribute("data-chip")).toBe("paused");
       expect(one.container.querySelector("#access-chip-stop")).not.toBeNull();
       one.fire({ kind: "display.person", session: "s_display", detectable: true, lastAt: new Date(now).toISOString(), at: new Date().toISOString() });

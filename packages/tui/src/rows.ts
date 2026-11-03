@@ -23,10 +23,8 @@ import {
   untilWords,
   UNNAMED_HOLDER,
   visibleScope,
-  pausedUntil,
   allowedSentence,
   notRunSentence,
-  pausedSentence,
   stoppedSentence,
   type SaidAsk,
   adapterWords,
@@ -1602,9 +1600,12 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
           : /* An act the person allowed that did not run (W5-524): the broker's words, once, where Allowed was. */
             notRunSentence(state) !== undefined
             ? [{ key: "not-run", inert: true as const, cells: [text(notRunSentence(state) ?? "", { grow: true, tone: "abort" as const })], wrap: true as const }]
-            : pausedUntil(state) === undefined
-            ? []
-            : [{ key: "person-paused", inert: true as const, cells: [text(pausedSentence(state) ?? "", { grow: true, tone: "abort" as const })], wrap: true as const }]),
+            : /*
+               * A pause itself is the chip's to say (W5-424): a row for it at
+               * the top of Waiting came and went as the person's hand moved,
+               * and the rows under it moved under their pointer.
+               */
+              []),
         ...(state.presence ?? [])
           .filter((one) => !one.detectable)
           .flatMap((one) =>
@@ -1892,3 +1893,15 @@ export const GLYPH: Readonly<Record<StatusTone, string>> = {
   info: "•",
   neutral: "·",
 };
+
+/**
+ * Whether a pause is the cockpit's own keys (W5-425): the broker's pause ends
+ * the grace after the last input it saw, and when that is no later than a
+ * second past the grace after this cockpit's last key, the key was it. The
+ * status line said "Paused: someone is using this computer" as the person
+ * pressed j in the cockpit.
+ */
+export function pauseIsOwnKeys(until: number | undefined, ownKeyAt: number | undefined, grace: number = PAUSE_GRACE_MS): boolean {
+  return until !== undefined && ownKeyAt !== undefined && until <= ownKeyAt + grace + 1_000;
+}
+const PAUSE_GRACE_MS = 3_000;

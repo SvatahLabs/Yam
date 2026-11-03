@@ -1,14 +1,14 @@
- yam Access     ● Paused: someone is using this computer · ^x stop  live  80×24
+ yam Access       ● Paused while you use the keyboard or mouse · ^x stop  80×24
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 2 connected       │┃ 2 What agents may do · 0                     ┃
-│ Claude Code      controlling │┃ Paused: someone is using this computer.      ┃
-│ cursor           connected   │┃ Agents' clicks and keys wait until 3         ┃
-│                              │┃ seconds after the keyboard and mouse are     ┃
-│                              │┃ left alone.                                  ┃
-│                              │┃ No agent may do anything beyond what Yam     ┃
-│                              │┃ allows by itself. Run yam access grant to    ┃
+│ Claude Code      controlling │┃ No agent may do anything beyond what Yam     ┃
+│ cursor           connected   │┃ allows by itself. Run yam access grant to    ┃
 │                              │┃ allow one.                                   ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃

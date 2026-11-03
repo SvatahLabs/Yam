@@ -1,14 +1,14 @@
- yam Access  yam-fixtures                              ● Paused: someone is using this computer · ^x stop  live  120×40
+ yam Access  yam-fixtures                          ● Paused while you use the keyboard or mouse · ^x stop  live  120×40
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 2 connected      │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │
-│ Claude Code     controlling │┃ Paused: someone is using this computer.    ┃│ who answers   you, in Yam               │
-│ cursor          connected   │┃ Agents' clicks and keys wait until 3       ┃│ also shows in Yam's window              │
-│                             │┃ seconds after the keyboard and mouse are   ┃│ THIS COMPUTER'S PERMISSIONS             │
-│                             │┃ left alone.                                ┃│ Accessibility    allowed, for Yam       │
-│                             │┃ No agent may do anything beyond what Yam   ┃│ Automation       allowed, for Yam       │
-│                             │┃ allows by itself. Run yam access grant to  ┃│ Screen Recording allowed, for Yam       │
-│                             │┃ allow one.                                 ┃│ Computer control allowed, for Yam       │
+│ Claude Code     controlling │┃ No agent may do anything beyond what Yam   ┃│ who answers   you, in Yam               │
+│ cursor          connected   │┃ allows by itself. Run yam access grant to  ┃│ also shows in Yam's window              │
+│                             │┃ allow one.                                 ┃│ THIS COMPUTER'S PERMISSIONS             │
+│                             │┃                                            ┃│ Accessibility    allowed, for Yam       │
+│                             │┃                                            ┃│ Automation       allowed, for Yam       │
+│                             │┃                                            ┃│ Screen Recording allowed, for Yam       │
+│                             │┃                                            ┃│ Computer control allowed, for Yam       │
 │                             │┃                                            ┃│ Input Monitoring allowed, for Yam       │
 │                             │┃                                            ┃│ Typing           allowed, for Yam       │
 │                             │┃                                            ┃│                                         │

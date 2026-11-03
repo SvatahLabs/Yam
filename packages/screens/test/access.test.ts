@@ -1860,7 +1860,7 @@ describe("Access after a stop says one thing (W5-84)", () => {
     expect(pausedSentence(state, now)).toBeUndefined();
     expect(chipOf(state, now).words).toBe("Agents stopped");
     state = applyAccessEvent(state, { kind: "access.resumed", stop: { global: false, agents: [] } });
-    expect(pausedSentence(state, now)).toMatch(/^Paused: someone is using this computer/);
+    expect(pausedSentence(state, now)).toMatch(/^Paused while you use the keyboard or mouse/);
   });
 
   it("says on the row that asked how the request ended, as it ends", async () => {

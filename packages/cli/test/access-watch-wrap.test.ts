@@ -2,7 +2,7 @@
  * `yam access watch` breaks its pause lines at the terminal's width, between
  * words (W5-202, W5-154).
  *
- * "Paused: someone is using this computer. Agents' clicks and keys wait
+ * "Paused while you use the keyboard or mouse. Agents' clicks and keys wait
  * until 3 seconds after the keyboard and mouse are left alone." was one line
  * of 125 characters, which an 80-column terminal broke mid-word; the request
  * and the stop were already fitted.
@@ -135,7 +135,7 @@ describe("yam access watch fits its pause lines to the terminal (W5-202)", () =>
         await new Promise((done) => setTimeout(done, 800));
         const lines = view.raw().split("\n").map((one) => one.replace(ESCAPES, ""));
         const said = view.output();
-        for (const sentence of ["Paused: someone is using this computer.", "Agents may use the screen again", "Not detectable here"]) expect(said, said).toContain(sentence);
+        for (const sentence of ["Paused while you use the keyboard or mouse.", "Agents may use the screen again", "Not detectable here"]) expect(said, said).toContain(sentence);
         // A word wider than the terminal (a long path) stays whole on a line of its own; nothing else runs past the edge.
         const long = lines.filter((one) => [...one].length > columns && one.trim().includes(" "));
         expect(long, view.raw()).toEqual([]);

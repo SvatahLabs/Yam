@@ -38,6 +38,7 @@ import {
   sessionListReadAgain,
   visibleScope,
   withSessionsReadAgain,
+  PERSON_PAUSED,
   type SessionState,
   type AccessRequestRow,
   type AccessState,
@@ -67,7 +68,7 @@ import { footerFor, sizeOf, unmarked, wrap, wrapArguments } from "./layout.js";
 import { Regions, leavesBelow, regionsShowContent, treeFor, viewFor } from "./views.js";
 import { RailStrip, StatusBar, type FrameDrawn } from "./widgets.js";
 import { useAccess } from "./access-state.js";
-import { chosenRequest, cursorLine, requestKey } from "./rows.js";
+import { chosenRequest, cursorLine, pauseIsOwnKeys, requestKey } from "./rows.js";
 import { CHROME, STATUS, ink } from "./theme.js";
 import type { StatusTone } from "@svatah/yam-screens";
 import { railRow, screenForJump, walk } from "./rail.js";
@@ -275,6 +276,8 @@ export function App(props: AppProps): React.JSX.Element {
   const { access, reload: loadAccess, apply: applyAccess } = useAccess(loadAccessState);
   /* The chip says "controlling" for ten seconds after input (CA-K05): drawn again when that ends, with nothing else arriving. */
   const [, redrawChip] = useState(0);
+  /* When this cockpit last had a key (W5-425): a pause it started is not someone using the computer. */
+  const ownKeyAt = useRef<number | undefined>(undefined);
   const chipUntil = chipOf(access).until;
   useEffect(() => {
     if (chipUntil === undefined) return undefined;
@@ -968,6 +971,7 @@ export function App(props: AppProps): React.JSX.Element {
   );
 
   useInput((input, key) => {
+    ownKeyAt.current = Date.now();
     if (ui === undefined) return;
     /*
      * What the last key did is read until the next key (W3A-87). A message
@@ -1398,7 +1402,12 @@ export function App(props: AppProps): React.JSX.Element {
    * the quiet one and a stop is (W2U-24): it was the quiet one, and showed
    * nothing — a stop needs no answer from the broker, and `^x` makes one.
    */
-  const chip = chipOf(access);
+  /* A pause that is the person's own keys here takes nothing over (W5-425): the chip goes on saying what it said. */
+  const chip = ((): ReturnType<typeof chipOf> => {
+    const said = chipOf(access);
+    if (access === undefined || said.kind !== "paused" || said.words !== PERSON_PAUSED || !pauseIsOwnKeys(said.until, ownKeyAt.current)) return said;
+    return chipOf({ ...access, presence: (access.presence ?? []).map(({ pausedUntil: _gone, ...rest }) => rest) });
+  })();
   // Where R resumes: on Access, R itself (W5-159), which said "R on Access resumes" to a person already there.
   const resumes = ui.screen === "access" ? "R resumes" : "R on Access resumes";
   const chipLine = (words: string): string =>

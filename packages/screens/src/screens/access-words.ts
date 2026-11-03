@@ -582,7 +582,12 @@ export function letGoWords(keys: readonly string[], buttons: readonly string[]):
  * and `yam access watch` say while agent input waits for someone at the
  * computer, and of a screen where a person's input cannot be told from Yam's.
  */
-export const PERSON_PAUSED = "Paused: someone is using this computer";
+/*
+ * Said of the person's own keys and pointer (W5-425): "someone is using this
+ * computer" read as another person, beside the key the person had just
+ * pressed. What is true: Yam's agents wait while you use them.
+ */
+export const PERSON_PAUSED = "Paused while you use the keyboard or mouse";
 export const PERSON_PAUSED_SENTENCE = `${PERSON_PAUSED}. Agents' clicks and keys wait until 3 seconds after the keyboard and mouse are left alone.`;
 /**
  * Another program's injected keys and clicks pause agents as a person's hand

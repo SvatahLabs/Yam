@@ -3,7 +3,7 @@
  * what waits until when (CC-16; CA-D04; W4-87).
  *
  * The chip is one line, and its words are fitted to it (W3A-47): in the small
- * window "Paused: someone is using this computer" was drawn "Paused: someone
+ * window "Paused while you use the keyboard or mouse" was drawn "Paused: someone
  * is using this…", and nothing in the window said that agents' clicks and
  * keys wait, or until when — Access says it whole. Found looking at the
  * contact sheet in the wave 4 verification.

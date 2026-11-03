@@ -3,7 +3,7 @@
  * (design §8, CC-16; W5-84). On GNOME's Xorg desktop (p3,
  * shots/hand-1-held-key.png and hand-3-stop-chord.png) it contradicted
  * itself after the stop chord:
- * - panel 2 still said "Paused: someone is using this computer… wait until
+ * - panel 2 still said "Paused while you use the keyboard or mouse… wait until
  *   3 seconds after…" under the header's "Agents stopped";
  * - Recent kept "asked to see … waiting" beside "had its request withdrawn
  *   by the stop" (W5-75 withdraws what stopped agents asked);
@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { render } from "ink";
 import { fakeService, type FakeResponses, type FakeService } from "@svatah/yam-screens";
 import { App } from "../src/app.js";
+import { pauseIsOwnKeys } from "../src/rows.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCREENS = join(HERE, "..", "..", "screens", "test", "fixtures");
@@ -142,10 +143,12 @@ describe("the cockpit's Access says one thing after a stop (W5-84)", () => {
     one.service.emit({ kind: "access.requested", request: { ...ASKED, id: "ar_term2" } });
     await new Promise((done) => setTimeout(done, 150));
     const frame = one.frame().split("\n");
-    // Panel 2's first row, under its title: the header's chip says "Paused: someone is using this computer" too.
+    // Panel 2's first row, under its title: the header's chip says "Paused while you use the keyboard or mouse" too.
     const title = frame.findIndex((row) => row.includes("2 Waiting for you"));
     expect(title, frame.join("\n")).toBeGreaterThan(0);
-    expect(frame[title + 1], frame.join("\n")).toContain("Paused: someone is using this");
+    // A pause is the chip's to say (W5-424): panel 2's first row is the request's, where it was.
+    expect(frame[title + 1], frame.join("\n")).not.toContain("Paused");
+    expect(frame[0], frame.join("\n")).toContain("Paused while you use the keyboard or mouse");
   });
 });
 
@@ -168,7 +171,8 @@ describe("the cockpit's notices fill the pane they are in (W5-202)", () => {
 
   it("fills the pane's width with a person's pause at 120 wide", async () => {
     const wide = (await cockpit("access", { ...QUIET, presence: PAUSED }, { columns: 120, rows: 40 })).frame();
-    expect(rowsWith(wide, "Paused: someone is using this computer.").length, wide).toBe(1);
+    // Said once, in the status line, and not in the pane (W5-424).
+    expect(rowsWith(wide, "Paused while you use the keyboard or mouse").length, wide).toBe(1);
   });
 });
 
@@ -234,9 +238,9 @@ describe("panel 2 says its zero state under its notices, except after a stop (W5
     const at = `${String(size.columns)}x${String(size.rows)}`;
     it(`says it under a person's pause, at ${at}`, async () => {
       const said = panel2((await cockpit("access", { ...QUIET, grants: [], presence: PAUSED }, size)).frame());
-      expect(said).toMatch(/^Paused: someone is using this computer/);
+      // The pause is the chip's (W5-424): the zero state is where it is without one.
+      expect(said).not.toContain("Paused");
       expect(said).toContain(ZERO);
-      expect(said.indexOf(ZERO)).toBeGreaterThan(said.indexOf("Paused:"));
     });
 
     it(`says it under a key that may still be held, at ${at}`, async () => {
@@ -298,13 +302,13 @@ const panelTwo = (frame: string): string[] => {
 };
 
 describe("a short pane keeps a person's pause over one agent's two requests (W5-65, W5-84)", () => {
-  it("at 100x30 opens panel 2 on the pause, and leaves out what each would do, which the answer box says", async () => {
+  it("at 100x30 opens panel 2 on the first request, the pause in the chip (W5-424), and the box says what its own would do", async () => {
     const one = await cockpit("access", { ...QUIET, presence: PAUSED, requests: [ASKED] }, { columns: 100, rows: 30 });
     one.service.emit({ kind: "access.requested", request: TYPED });
     await settle(150);
     const panel = panelTwo(one.frame());
-    expect(panel[0], one.frame()).toContain("Paused: someone is using this");
-    expect(panel.join("\n"), one.frame()).not.toContain("it would");
+    expect(panel[0], one.frame()).not.toContain("Paused");
+    expect(one.frame().split("\n")[0], one.frame()).toContain("Paused while you use the keyboard or mouse");
     // Both requests are still there to choose between, and the box says what its own would do.
     expect(panel.filter((row) => row.includes("type and press keys in GNOME Terminal")).length, one.frame()).toBe(2);
     expect(one.frame()).toContain("it would · type into GNOME Terminal: “y”");
@@ -315,7 +319,7 @@ describe("a short pane keeps a person's pause over one agent's two requests (W5-
     one.service.emit({ kind: "access.requested", request: TYPED });
     await settle(150);
     const panel = panelTwo(one.frame());
-    expect(panel[0], one.frame()).toContain("Paused: someone is using this");
+    expect(panel[0], one.frame()).not.toContain("Paused");
     // Read across its rows: the panel is narrow beside the inspector, and its notes wrap.
     const squash = (text: string): string => text.replace(/[\s▓░▌]+/g, "");
     const said = squash(panel.join(""));
@@ -410,4 +414,37 @@ describe("the cockpit's Access says an allowed act that did not run, once (W5-52
       expect(frame.split("\n")[0], frame).toMatch(/did not run/);
     });
   }
+});
+
+/*
+ * W5-424 (p1d+1 on GNOME): the cockpit put "Paused: someone is using this
+ * computer…" at the top of Waiting as the person's hand moved, and took it
+ * away again, so the rows under it moved under the pointer. The chip says a
+ * pause; Waiting's rows stay where they are.
+ */
+describe("a pause moves no row of the cockpit's Access (W5-424)", () => {
+  for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }]) {
+    it(`draws every row below the status line in the same place at ${String(size.columns)}x${String(size.rows)}, paused or not`, async () => {
+      const paused = (await cockpit("access", { ...QUIET, presence: PAUSED }, size)).frame();
+      const still = (await cockpit("access", { ...QUIET, presence: [] }, size)).frame();
+      expect(paused.split("\n")[0], paused).toContain("Paused while you use the keyboard or mouse");
+      expect(paused.split("\n").slice(1).join("\n"), paused).toBe(still.split("\n").slice(1).join("\n"));
+    });
+  }
+});
+
+/*
+ * W5-425: the status line said "Paused: someone is using this computer" as
+ * the person pressed a key in the cockpit itself. A pause that ends the
+ * grace after the cockpit's own last key is that key, and takes nothing over.
+ */
+describe("a pause from the cockpit's own key (W5-425)", () => {
+  it("is the cockpit's own when it ends no later than a second past the grace after its last key", () => {
+    expect(pauseIsOwnKeys(NOW + 3_000, NOW)).toBe(true);
+    expect(pauseIsOwnKeys(NOW + 3_900, NOW)).toBe(true);
+    // The person's hand elsewhere after the key: someone's input the cockpit did not have.
+    expect(pauseIsOwnKeys(NOW + 6_000, NOW)).toBe(false);
+    expect(pauseIsOwnKeys(NOW + 3_000, undefined)).toBe(false);
+    expect(pauseIsOwnKeys(undefined, NOW)).toBe(false);
+  });
 });

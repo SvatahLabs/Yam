@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A pause says it is your keys, and moves no row (W5-424, W5-425).** The
+  cockpit put "Paused: someone is using this computer…" at the top of Waiting
+  as the person's hand moved, and took it away again, so the rows under it
+  moved under the pointer; the chip already said it. Waiting's rows now stay
+  where they are, and the chip alone says the pause. "Someone" was said of
+  the person's own keys: it now reads "Paused while you use the keyboard or
+  mouse" in the app, the cockpit and the watch. And a key pressed in the
+  cockpit itself no longer turns its status line to Paused.
+
 - **An allowed act that waits can be taken back from its row (W5-671).** An
   act that used up all of its *Allow once* as it was decided (a click whose
   typing and seeing were allowed already) had no row in Access while it waited

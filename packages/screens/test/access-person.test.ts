@@ -30,7 +30,7 @@ describe("a person's hand wins, on the chip and on Access (CC-16; CA-D04)", () =
     const using = applyAccessEvent(quiet, { kind: "input.dispatched", session: "s_display", by: "Claude Code (MCP)", agent: "a_claude", applications: ["gedit"], at: iso(AT) });
     const paused = applyAccessEvent(using, { kind: "display.person", session: "s_display", detectable: true, lastAt: iso(AT + 500), pausedUntil: iso(AT + 3_500) });
     expect(chipOf(paused, AT + 1_000)).toMatchObject({ kind: "paused", words: PERSON_PAUSED, until: AT + 3_500 });
-    expect(PERSON_PAUSED).toBe("Paused: someone is using this computer");
+    expect(PERSON_PAUSED).toBe("Paused while you use the keyboard or mouse");
     expect(pausedUntil(paused, AT + 1_000)).toBe(AT + 3_500);
     // Past the grace it is over, though no event said so yet: the agent is using the screen again.
     expect(chipOf(paused, AT + 3_600).kind).toBe("controlling");
