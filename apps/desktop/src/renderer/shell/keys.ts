@@ -43,7 +43,7 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly AppKey[]>> = {
     { key: "R", action: "capture.start", label: "Record a flow from what you do" },
     { key: "B", action: "record.start", label: "Bind the selected flow's targets" },
     { key: "H", action: "heal.run", label: "Heal the last run" },
-    { key: "⌘S", action: "flows.save", label: "Edit the open flow" },
+    { key: "⌘S", action: "flows.save", label: "Save the flow you are editing" },
     { key: "⌘B", action: "flows.compile", label: "Compile and lint" },
   ],
   run: [
@@ -76,6 +76,21 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly AppKey[]>> = {
 
 /** The keys this screen binds. */
 export const keysFor = (screen: ScreenId): readonly AppKey[] => SCREEN_KEYS[screen] ?? [];
+
+/**
+ * The keys the window binds on every screen, which the keys sheet lists under
+ * the screen's own (W5-191). Their `action` is the window's own command, not
+ * an action of the registry: `Shell.tsx`'s key handler is what binds each, and
+ * `test/keys-reach.test.tsx` presses each one and checks what it did, so a key
+ * listed here and bound nowhere fails there.
+ */
+export const APP_KEYS: readonly AppKey[] = [
+  { key: "⌘K", action: "palette.open", label: "Search or run a command" },
+  { key: "?", action: "keys.open", label: "Show these keys" },
+  { key: "⌘⇧A", action: "request.focus", label: "Move to a request waiting for your answer" },
+  { key: "⌃⌥⇧⎋", action: "access.stop", label: "Stop every agent" },
+  { key: "⎋", action: "overlay.close", label: "Close this list, the palette or a question" },
+];
 
 /**
  * What a button prints beside an action's label, when the app gives it one.
@@ -130,12 +145,17 @@ const MODIFIERS = ["Ctrl", "Alt", "Shift"];
 
 /**
  * A key, written as macOS draws it, in the names of the system the window runs
- * on: unchanged on macOS (`⌘⇧A`), and elsewhere the keys' names joined by
+ * on: unchanged on macOS (`⌘⇧A`) but for Escape, which is "Esc", and elsewhere the keys' names joined by
  * "+", Ctrl for ⌘ (`Ctrl+Shift+A`). A system the window cannot tell gets the
  * names, since only a Mac's keyboard has ⌘.
  */
 export function keyShown(key: string, platform: KeyPlatform | undefined = platformHere()): string {
-  if (platform === "darwin") return key;
+  /*
+   * Escape is "Esc" on a Mac too, as its key cap says: ⎋ read as "⊘" on the
+   * chip's Stop (W5-152) and as a circular arrow on the mark (main/overlay.ts),
+   * and in the keys sheet it read as "⊘" as well (W5-191).
+   */
+  if (platform === "darwin") return key.replace("⎋", "Esc");
   const held = /^[⌘⌃⌥⇧]*/.exec(key)![0];
   const last = key.slice(held.length);
   const modifiers = [...new Set([...held].map((one) => NAMES[one]!))].sort((a, b) => MODIFIERS.indexOf(a) - MODIFIERS.indexOf(b));

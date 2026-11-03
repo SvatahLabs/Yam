@@ -37,6 +37,10 @@ The Yam design system: React components on Radix primitives, every one of them n
 | `FieldRowProps` | interface | `export interface FieldRowProps` |  |
 | `InspectorSection` | function | `export function InspectorSection(` | One section of the right inspector: a heading and its rows. |
 | `Kbd` | function | `export function Kbd(` | A key, drawn the way the mockups draw one. |
+| `KeysSheet` | function | `export function KeysSheet(props: KeysSheetProps): React.JSX.Element` |  |
+| `KeysSheetProps` | interface | `export interface KeysSheetProps` |  |
+| `KeysSheetRow` | interface | `export interface KeysSheetRow` | One key and what it does, in the words and key names the window uses. |
+| `KeysSheetSection` | interface | `export interface KeysSheetSection` | A group of keys under a heading: "On Flows", "Everywhere". |
 | `KeyValues` | function | `export function KeyValues(` | The inspector's key–value grid: `Compiles at`, `Target`, `Binding`. |
 | `Log` | function | `export function Log(props:` | A tail that follows, and says when it has stopped following. |
 | `LogLine` | interface | `export interface LogLine` |  |

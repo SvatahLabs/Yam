@@ -47,6 +47,8 @@ export type {
 export { CommandPalette } from "./components/palette.js";
 export { PORTAL_HOST_ID, portalHost } from "./components/portal.js";
 export type { PaletteProps, PaletteRow } from "./components/palette.js";
+export { KeysSheet } from "./components/keys-sheet.js";
+export type { KeysSheetProps, KeysSheetRow, KeysSheetSection } from "./components/keys-sheet.js";
 
 export { ComponentSheet } from "./sheet.js";
 

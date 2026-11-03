@@ -15,8 +15,9 @@ import { STOP_CHORD, stopChordShown } from "../src/main/residency.js";
 
 describe("keyShown says a key in this system's names (W3B-44)", () => {
   const KEYS = ["⌘K", "⌘⇧A", "⌘↵", "⌘S", "⇧R", "↵", "C", "⌃⌥⇧⎋"] as const;
-  it("on macOS, as macOS draws it", () => {
-    expect(KEYS.map((key) => keyShown(key, "darwin"))).toEqual([...KEYS]);
+  it("on macOS, as macOS draws it, but for Escape, which is Esc (W5-191)", () => {
+    // ⎋ read as "⊘" on the chip's Stop (W5-152) and in the keys sheet: a Mac's key cap says "esc".
+    expect(KEYS.map((key) => keyShown(key, "darwin"))).toEqual([...KEYS.slice(0, -1), "⌃⌥⇧Esc"]);
   });
   for (const platform of ["linux", "win32"] as const) {
     it(`on ${platform}, as Ctrl+…`, () => {

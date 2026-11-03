@@ -48,6 +48,8 @@ import {
   CommandPalette,
   FailureNotice,
   Kbd,
+  KeysSheet,
+  type KeysSheetSection,
   RailItem,
   type PaletteRow,
   StatusLine,
@@ -69,7 +71,7 @@ import {
   type SettingsState,
   type SessionState,
 } from "@svatah/yam-screens";
-import { acceleratorFor, keysFor as appKeysFor, namedKey } from "./keys.js";
+import { APP_KEYS, acceleratorFor, keyShown, keysFor as appKeysFor, namedKey } from "./keys.js";
 import { SessionInspector, SessionScreen } from "./Session.js";
 import { AccessChecking, AccessCheckingInspector, AccessChip, AccessInspector, AccessScreen, AccessUncheckedBar, RequestPanel, isRequestKey } from "./Access.js";
 import { ACCESS_CHECKING, refusal, useAccess } from "./access-state.js";
@@ -207,6 +209,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
   const waitedLong = useLongWait(state === undefined);
   const [tab, setTab] = useState<"editor" | "plan" | "history">("editor");
   const [paletteOpen, setPaletteOpen] = useState(false);
+  /* The keys sheet, on `?` and the status bar's "? keys" (W5-191). */
+  const [keysOpen, setKeysOpen] = useState(false);
   /* Whether a request's notification reaches the person, as the main process last heard from the system (W2-36). */
   const [notifying, setNotifying] = useState<"on" | "off" | "unknown" | undefined>(undefined);
   // Why Yam shows no mark on the screen here, as the main process says it (W4-53).
@@ -676,10 +680,25 @@ export function Shell(props: ShellProps): React.JSX.Element {
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        setKeysOpen(false);
         setPaletteOpen((open) => !open);
         return;
       }
-      if (paletteOpen || state === undefined) return;
+      /*
+       * `?` opens the keys sheet, and closes it, as the cockpit's does (W5-191):
+       * the status bar said "? keys" on every screen and nothing bound it. Not
+       * from a field, where it is a character someone is typing, and not over
+       * the palette, whose field it is typed into.
+       */
+      if (event.key === "?" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const typing = event.target as HTMLElement | null;
+        if (paletteOpen || (typing !== null && (/^(INPUT|TEXTAREA|SELECT)$/.test(typing.tagName) || typing.isContentEditable))) return;
+        event.preventDefault();
+        setKeysOpen((open) => !open);
+        return;
+      }
+      // Nothing under the palette or the keys sheet runs while it is open.
+      if (paletteOpen || keysOpen || state === undefined) return;
       if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
         event.preventDefault();
         /*
@@ -715,7 +734,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [paletteOpen, runAction, screen, state]);
+  }, [keysOpen, paletteOpen, runAction, screen, state]);
 
   /*
    * The appearance is the document root's (TV-18, TV-A06), set by `useThemeRoot`
@@ -764,6 +783,29 @@ export function Shell(props: ShellProps): React.JSX.Element {
   );
 
   const actions = actionsForScreen(screen);
+
+  /*
+   * What the keys sheet lists (W5-191): the keys of the screen in front, in its
+   * mode — Session's record keys only while it records, as its toolbar offers
+   * its actions — and the window's own, in this system's names. The stop
+   * chord is said as the main process says it (W5-152), once Access has.
+   */
+  const mode = (state as { mode?: unknown } | undefined)?.mode;
+  const keySections: KeysSheetSection[] = [
+    {
+      title: `On ${screenById(screen).title}`,
+      rows: appKeysFor(screen)
+        .filter((one) => {
+          const modes: readonly string[] | undefined = actionById(one.action)?.modes;
+          return modes === undefined || typeof mode !== "string" || modes.includes(mode);
+        })
+        .map((one) => ({ keys: keyShown(one.key), label: one.label })),
+    },
+    {
+      title: "Everywhere",
+      rows: APP_KEYS.map((one) => ({ keys: one.action === "access.stop" ? (access?.stop.chord?.keys ?? keyShown(one.key)) : keyShown(one.key), label: one.label })),
+    },
+  ];
 
   /*
    * The project's name, or nothing when the app is on its private surfaces
@@ -1254,9 +1296,10 @@ export function Shell(props: ShellProps): React.JSX.Element {
           <span>
             <Kbd>{namedKey("palette")}</Kbd> commands
           </span>
-          <span>
+          {/* A button as well as a key (W5-191): what the bar says it opens, it opens. */}
+          <button type="button" id="open-keys-sheet" className="sv-statusbar-button" aria-haspopup="dialog" onClick={() => setKeysOpen(true)}>
             <Kbd>?</Kbd> keys
-          </span>
+          </button>
         </span>
       </footer>
 
@@ -1282,6 +1325,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
         onClose={() => setPaletteOpen(false)}
         onChoose={goTo}
       />
+
+      <KeysSheet open={keysOpen} sections={keySections} onClose={() => setKeysOpen(false)} />
     </div>
   );
 }

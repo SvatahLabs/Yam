@@ -807,6 +807,117 @@
   color: var(--dim);
 }
 
+/* ── the keys sheet (`?`) ─────────────────────────────────────────────────── */
+
+/*
+ * The palette's box, near the palette's place, so the two read as one family.
+ * Its height is the window's less the room above and below it, and its list
+ * scrolls inside it: a short window keeps Close in sight, and gives the list
+ * the room the gap above it had.
+ */
+/*
+ * Above the window's top bar, which is drawn over what comes before it in the
+ * page (the portal host is first) and, below 820 wide or 600 high, is pinned
+ * with a z-index: at 1280×800 zoomed to 200 % it covered the sheet's heading
+ * and Close, and the scrim left it bright.
+ */
+.sv-keys-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  z-index: 40;
+}
+
+.sv-keys-sheet {
+  z-index: 41;
+  position: fixed;
+  left: 50%;
+  top: clamp(16px, 12vh, 96px);
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - clamp(16px, 12vh, 96px) - 16px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg1);
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.sv-keys-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+
+.sv-keys-sheet-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+/*
+ * One grid for every section, so the keys and what they do line up from one
+ * section to the next: as grids of their own, Session's column was as wide as
+ * "C" and Everywhere's as "Ctrl+Alt+Shift+Esc". Each section and its list take
+ * the body's two columns (`subgrid`).
+ */
+.sv-keys-sheet-body {
+  overflow: auto;
+  padding: 4px 14px 12px;
+  font-size: 12.5px;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 14px;
+  align-content: start;
+}
+
+.sv-keys-sheet-body > section {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+}
+
+.sv-keys-sheet-section {
+  grid-column: 1 / -1;
+}
+
+.sv-keys-sheet-section {
+  margin: 12px 0 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sv-keys-sheet-list {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  row-gap: 6px;
+  margin: 0;
+}
+
+.sv-keys-sheet-row {
+  display: contents;
+}
+
+.sv-keys-sheet-row dt {
+  margin: 0;
+  justify-self: start;
+}
+
+.sv-keys-sheet-row dd {
+  margin: 0;
+  color: var(--fg);
+  overflow-wrap: break-word;
+}
+
 /* ── the component sheet ──────────────────────────────────────────────────── */
 
 .sv-sheet {

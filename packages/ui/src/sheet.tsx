@@ -33,6 +33,7 @@ import {
   Table,
 } from "./components/display.js";
 import { CommandPalette } from "./components/palette.js";
+import { KeysSheet } from "./components/keys-sheet.js";
 import { EmptyState, FieldRow, Section, Shortened, StatusLine } from "./components/layout.js";
 
 interface Row {
@@ -57,6 +58,7 @@ const ROWS: Row[] = [
 function Half({ theme }: { readonly theme: Theme }): React.JSX.Element {
   const suffix = theme === "dark" ? "" : "-light";
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
 
   /*
    * Every section's heading says which theme it belongs to (P9-F3, T10.4).
@@ -284,6 +286,19 @@ function Half({ theme }: { readonly theme: Theme }): React.JSX.Element {
               detail: "aborted 4 min ago",
               available: true,
             },
+          ]}
+        />
+      </InspectorSection>
+
+      <InspectorSection id={`sheet-keys${suffix}`} title={named("Keys sheet")}>
+        <Button id={`sheet-open-keys${suffix}`} label="Open the keys sheet" accelerator="?" onPress={() => setKeysOpen(true)} />
+        <KeysSheet
+          id={`sheet-keys-sheet${suffix}`}
+          open={keysOpen}
+          onClose={() => setKeysOpen(false)}
+          sections={[
+            { title: "On Run", rows: [{ keys: "⌘↵", label: "Run the same thing again" }, { keys: "H", label: "Heal this run" }] },
+            { title: "Everywhere", rows: [{ keys: "⌘K", label: "Search or run a command" }, { keys: "?", label: "Show these keys" }] },
           ]}
         />
       </InspectorSection>
