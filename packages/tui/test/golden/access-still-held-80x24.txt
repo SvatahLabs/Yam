@@ -16,9 +16,9 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │
-│ just now        Yam            could not let go of   press and let go of it▓ │
-│                                Shift for an agent                          ░ │
-│ just now        Claude Code    was allowed what it   by you                ░ │
+│ just now        Yam            could not let go of Shift for an agent      ▓ │
+│                                press and let go of it                      ░ │
+│ just now        Claude Code    was allowed what it asked                   ░ │
 └──────────────────────────────────────────────────────────────────────────────┘
  3 You has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

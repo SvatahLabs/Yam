@@ -2,23 +2,23 @@
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 2 connected       │┃ 2 Waiting for you · 1                        ┃
-│ Claude Code      controlling │┃ ▌Claude Code    start bash -c … high risk  ▓ ┃
-│ cursor           connected   │┃ WHAT AGENTS MAY DO · 3                     ▓ ┃
+│ Claude Code      controlling │┃ ▌Claude Code    start bash -c npm run build▓ ┃
+│ cursor           connected   │┃ ▌               high risk                  ▓ ┃
+│                              │┃ WHAT AGENTS MAY DO · 3                     ▓ ┃
 │                              │┃ Claude Code    use the app TextEdit        ▓ ┃
 │                              │┃                until it disconnects        ▓ ┃
 │                              │┃ Claude Code    start git                   ▓ ┃
 │                              │┃                its configuration           ▓ ┃
 │                              │┃ cursor         open                        ▓ ┃
-│                              │┃                https://docs.example.com    ▓ ┃
+│                              │┃                https://docs.example.com    ░ ┃
 │                              │┃                for 1 hour more             ░ ┃
 │                              │┃               not paired — this is the     ░ ┃
-│                              │┃               name it gives itself         ░ ┃
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │
-│ just now        Claude Code    was allowed what it   by you                ▓ │
-│                                asked                                       ░ │
-│ 1 minute ago    cursor         was refused what it   by you                ░ │
+│ just now        Claude Code    was allowed what it asked                   ▓ │
+│                                by you                                      ░ │
+│ 1 minute ago    cursor         was refused what it asked                   ░ │
 └──────────────────────────────────────────────────────────────────────────────┘
  3 Request from Claude Code has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

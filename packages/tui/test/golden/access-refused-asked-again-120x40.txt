@@ -2,39 +2,39 @@
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 1 connected      │┃ 2 Waiting for you · 1                      ┃│ 3 Request from cursor 9                 │
-│ cursor 9          connected │┃ ▌cursor 9       see the wind… high risk  ▓ ┃│ who           cursor 9                  │
-│                             │┃ WHAT AGENTS MAY DO · 1                   ▓ ┃│               not paired — this is the  │
-│                             │┃ cursor 9       see everything on the     ▓ ┃│               name it gives itself      │
-│                             │┃                screen named :99          ▓ ┃│ wants to      see the windows of xterm  │
-│                             │┃                until it disconnects      ▓ ┃│               move and click your       │
-│                             │┃               not paired — this is the   ▓ ┃│               pointer in xterm          │
-│                             │┃               name it gives itself       ▓ ┃│               type and press keys in    │
-│                             │┃ WHAT YAM MAY CONTROL · NOTHING OFF       ▓ ┃│               xterm                     │
-│                             │┃ The screen     Ask       See the windows ▓ ┃│               press shortcuts your      │
-│                             │┃                          on your screen. ▓ ┃│               computer keeps for        │
-│                             │┃ The pointer    Ask       Move and click  ▓ ┃│               itself                    │
-│                             │┃                          your pointer.   ▓ ┃│ it would      press super in xterm      │
-│                             │┃ The keyboard   Ask       Type, press     ▓ ┃│               press keys your computer  │
-│                             │┃                          keys, and press ▓ ┃│               keeps for itself          │
-│                             │┃                          the shortcuts   ▓ ┃│ why           high risk: It presses     │
-│                             │┃                          your computer   ▓ ┃│               shortcuts your computer   │
-│                             │┃                          keeps for       ▓ ┃│               keeps for itself, such    │
-│                             │┃                          itself.         ▓ ┃│               as opening a launcher.    │
-│                             │┃ The clipboard  Ask       Read what you   ▓ ┃│               xterm runs commands as    │
-│                             │┃                          copied, and     ░ ┃│               you: allowing it allows   │
-│                             │┃                          copy over it.   ░ ┃│               everything you can do.    │
-│                             │┃ Windows        Ask       Move, resize,   ░ ┃│ goes away     in 10 minutes             │
-│                             │┃                          minimise and    ░ ┃│                                         │
-│                             │┃                          close windows.  ░ ┃│                                         │
-│                             │┃ Programs       Ask       Start programs  ░ ┃│                                         │
-│                             │┃                          as you.         ░ ┃│                                         │
-│                             │┃ Apps           Ask       Use             ░ ┃│                                         │
-│                             │┃                          applications    ░ ┃│                                         │
+│ cursor 9          connected │┃ ▌cursor 9       see the windows of xterm;▓ ┃│ who           cursor 9                  │
+│                             │┃ ▌               move and click your      ▓ ┃│               not paired — this is the  │
+│                             │┃ ▌               pointer in xterm; type   ▓ ┃│               name it gives itself      │
+│                             │┃ ▌               and press keys in xterm; ▓ ┃│ wants to      see the windows of xterm  │
+│                             │┃ ▌               press shortcuts your     ▓ ┃│               move and click your       │
+│                             │┃ ▌               computer keeps for itself▓ ┃│               pointer in xterm          │
+│                             │┃ ▌               high risk                ▓ ┃│               type and press keys in    │
+│                             │┃ WHAT AGENTS MAY DO · 1                   ▓ ┃│               xterm                     │
+│                             │┃ cursor 9       see everything on the     ▓ ┃│               press shortcuts your      │
+│                             │┃                screen named :99          ▓ ┃│               computer keeps for        │
+│                             │┃                until it disconnects      ▓ ┃│               itself                    │
+│                             │┃               not paired — this is the   ▓ ┃│ it would      press super in xterm      │
+│                             │┃               name it gives itself       ▓ ┃│               press keys your computer  │
+│                             │┃ WHAT YAM MAY CONTROL · NOTHING OFF       ▓ ┃│               keeps for itself          │
+│                             │┃ The screen     Ask       See the windows ▓ ┃│ why           high risk: It presses     │
+│                             │┃                          on your screen. ▓ ┃│               shortcuts your computer   │
+│                             │┃ The pointer    Ask       Move and click  ░ ┃│               keeps for itself, such    │
+│                             │┃                          your pointer.   ░ ┃│               as opening a launcher.    │
+│                             │┃ The keyboard   Ask       Type, press     ░ ┃│               xterm runs commands as    │
+│                             │┃                          keys, and press ░ ┃│               you: allowing it allows   │
+│                             │┃                          the shortcuts   ░ ┃│               everything you can do.    │
+│                             │┃                          your computer   ░ ┃│ goes away     in 10 minutes             │
+│                             │┃                          keeps for       ░ ┃│                                         │
+│                             │┃                          itself.         ░ ┃│                                         │
+│                             │┃ The clipboard  Ask       Read what you   ░ ┃│                                         │
+│                             │┃                          copied, and     ░ ┃│                                         │
+│                             │┃                          copy over it.   ░ ┃│                                         │
+│                             │┃ Windows        Ask       Move, resize,   ░ ┃│                                         │
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │
-│ just now        cursor 9       asked to see the windows of xterm; move and click your        waiting               ▓ │
-│                                pointer in xterm; type and press keys in xterm; press                               ░ │
-│                                shortcuts your computer keeps for itself                                            ░ │
+│ just now        cursor 9       asked to see the windows of xterm; move and click your pointer in xterm; type and   ▓ │
+│                                press keys in xterm; press shortcuts your computer keeps for itself                 ░ │
+│                                waiting                                                                             ░ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  a allow the request  d deny the request  q quit

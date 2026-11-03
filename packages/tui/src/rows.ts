@@ -91,6 +91,14 @@ export interface Line {
    */
   readonly fold?: boolean;
   /**
+   * A folded line its region need not give every row (W5-291): where it is
+   * taller than its pane it is read a row at a time with `j` (W3A-88), as a
+   * line of Recent is. Recent is the region under the others; a line of it
+   * folded onto four rows at 80x24, counted as rows the region must have,
+   * would have sent Recent off the screen.
+   */
+  readonly readByRow?: true;
+  /**
    * Which ask of which waiting request this line draws (design §7.1; W2U-47).
    * A frame reports the rows it put on screen, and an allow waits until every
    * row of every ask has been there: the line says what it is, so the cockpit
@@ -1455,6 +1463,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
   const askers = nameColumn([...state.requests.map((one) => one.name), ...state.grants.map((one) => one.name)]);
   const controlled = nameColumn([...state.switches.map((one) => one.name), ...state.known.map((one) => one.who)]);
   const actors = nameColumn(state.recent.map((one) => one.agent));
+  const outcomes = Math.min(30, Math.max(0, ...state.recent.map((one) => columnsOf(one.outcome))));
   /* Agents' status as wide as the widest of them, and under a name that does not fit beside it (W5-290). */
   const statusWidth = Math.max(4, ...state.agents.map((one) => columnsOf(one.pill.label)));
   /* In a person's words, as the app says them (CA-X04): names, asks as sentences, times relative to now. */
@@ -1523,6 +1532,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
         ...state.requests.flatMap((one) => [
           {
             key: `request:${requestKey(one)}`,
+            // Whole, never cut (W5-291): what it asks wrapped, and its risk under it where both do not fit — "move and cli…" was cut at 80 columns.
+            fold: true,
             cells: [named(one.name, askers), text(one.said.map(ask).join("; "), { grow: true }), pill({ tone: one.risk === "high" ? "fail" : one.risk === "medium" ? "abort" : "neutral", label: risk(one.risk) }, 11)],
             select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) },
           },
@@ -1614,7 +1625,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
               kv("who answers", state.you.channel === "none" ? "not this view" : state.you.channel === "app" ? "you, in Yam" : "you, in this terminal", state.you.decides ? "pass" : "abort"),
               // Wrapped, not cut: its last words are where a person can decide instead (design §16.1; W2-25).
               ...(state.you.reason === undefined ? [] : [{ key: "why", cells: [dim(state.you.reason, { grow: true })], wrap: true }]),
-              kv("also shows in", views.length === 0 ? "nowhere else" : views.join(", ")),
+              // Whole, under its key (W5-291): "Yam's window, yam access…" was cut at 120 columns.
+              { ...kv("also shows in", views.length === 0 ? "nowhere else" : views.join(", ")), wrap: true },
               /*
                * This computer's permissions, measured where Yam runs (PA-12,
                * CA-U06), in words, under the app's heading for them, each name
@@ -1692,11 +1704,18 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
        * showed (W5-203). A line with no outcome gives its column to what
        * happened: at 80 columns that was 23 characters a row.
        */
+      /*
+       * And its outcome whole (W5-291): in a column as wide as the widest
+       * outcome, up to 30, and under what happened where the two do not fit
+       * side by side. In a column of 22, "press and let go of e…" was cut at
+       * every width.
+       */
       lines: [...state.recent].reverse().flatMap((one, at) => [
         {
           key: `recent-${at}`,
-          cells: [dim(relative(one.at, now) ?? "", { width: 15 }), named(one.agent, actors), text(one.summary, { grow: true }), ...(one.outcome === "" ? [] : [dim(one.outcome, { width: 22 })])],
-          wrap: true,
+          cells: [dim(relative(one.at, now) ?? "", { width: 15 }), named(one.agent, actors), text(one.summary, { grow: true }), ...(one.outcome === "" ? [] : [dim(one.outcome, { width: outcomes })])],
+          fold: true,
+          readByRow: true,
         },
         // The agent the line is about, when nobody paired it (W2U-33).
         ...(one.unpaired === undefined

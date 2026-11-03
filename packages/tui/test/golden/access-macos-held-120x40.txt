@@ -33,8 +33,8 @@
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │
-│ just now        Yam            could not let go of Shift and the left mouse button for an     press and let go of e… │
-│                                agent                                                                                 │
+│ just now        Yam            could not let go of Shift and the left mouse button for an agent                      │
+│                                press and let go of each                                                              │
 │                                                                                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  G allow an agent to do something  q quit

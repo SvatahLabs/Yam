@@ -2660,6 +2660,65 @@ describe("two agents whose names begin alike are told apart (W5-290)", () => {
 });
 
 /*
+ * W5-291 (p2b+1's cockpit-stopped, c31 at the head): three lines a person
+ * reads were cut with "…": the inspector's "also shows in Yam's window, a
+ * terminal…", a waiting request's ask in panel 2 ("move and cli…"), and
+ * Recent's outcome ("press and let go of e…"). Each is whole now: "also shows
+ * in" wraps under its key, and a request's row and a line of Recent fold,
+ * what follows the words going under them where it does not fit beside.
+ */
+describe("what a person reads on Access is whole, never cut with … (W5-291)", () => {
+  const ASKED = {
+    id: "ar_two",
+    principal: "p_cursor",
+    batch: "sha256:5f1c",
+    asks: [
+      { permission: "input.pointer", scope: ["app:TextEdit"] },
+      { permission: "input.keyboard", scope: ["app:TextEdit"] },
+    ],
+    preview: [],
+    risk: "high",
+    reason: { text: "type the notes", by: "agent" },
+    status: "pending",
+    expiresAt: new Date(Date.now() + 600_000).toISOString(),
+  };
+  const HELD = { at: new Date(Date.now() - 60_000).toISOString(), kind: "access", detail: { event: "display.held", session: "s_1", keys: ["Shift_L"], buttons: ["left"] } };
+  const VIEWS = { app: true, cockpit: 2, watch: 3 };
+  /** The rows of a pane on the way down it, the cursor's mark taken out. */
+  const readDown = async (view: { frame: () => string; press: (bytes: string) => Promise<void> }, key: string, title: string, steps: number): Promise<string[]> => {
+    await view.press(key);
+    const seen: string[] = [];
+    for (let step = 0; step < steps; step += 1) {
+      seen.push(...paneOf(view.frame(), title).map((row) => row.replace(/▌/g, " ")));
+      await view.press("j");
+    }
+    return seen;
+  };
+  const read = (rows: readonly string[]): string => rows.join(" ").replace(/[▓░]/g, " ").replace(/\s+/g, " ");
+  for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }, { columns: 200, rows: 50 }]) {
+    it(`a waiting request's asks and Recent's outcome, at ${String(size.columns)}x${String(size.rows)}`, async () => {
+      const view = await cockpit("access", { ...QUIET, views: VIEWS, requests: [ASKED], recent: [HELD] }, size);
+      const asked = paneOf(view.frame(), "2 Waiting for you");
+      const request = asked.slice(0, asked.findIndex((row) => /WHAT AGENTS MAY DO/.test(row)));
+      expect(request.filter((row) => row.includes("…")), asked.join("\n")).toEqual([]);
+      expect(read(request), asked.join("\n")).toMatch(/cursor .*TextEdit.*; .*TextEdit.* high risk/);
+      const recent = await readDown(view, "4", "4 Recent", 4);
+      expect(recent.filter((row) => row.includes("…")), recent.join("\n")).toEqual([]);
+      expect(read(recent), recent.join("\n")).toContain("press and let go of each");
+    });
+
+    it(`the inspector's "also shows in", at ${String(size.columns)}x${String(size.rows)}`, async () => {
+      const view = await cockpit("access", { ...QUIET, views: VIEWS }, size);
+      // At 80 columns the inspector has no room beside the others: 3 opens it below.
+      const you = size.columns < 120 ? await readDown(view, "3", "3 You", 1) : paneOf(view.frame(), "3 You");
+      const shows = you.slice(you.findIndex((row) => row.includes("also shows in")));
+      expect(shows.filter((row) => row.includes("…")), you.join("\n")).toEqual([]);
+      expect(read(shows), you.join("\n")).toContain("also shows in Yam's window, 2 terminals, 3 watching");
+    });
+  }
+});
+
+/*
  * W5-173 (p2b, the macOS guest, run1 w578b): the cockpit broke a rule's path
  * inside its names, "exe:/applications/textedi" over "t.app/contents/macos/text"
  * over "edit", and the sentence under it the same way. A path that must wrap

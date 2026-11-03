@@ -2,16 +2,18 @@
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 2 connected      │┃ 2 Waiting for you · 1                      ┃│ 3 Request from Claude Code              │
-│ Claude Code     controlling │┃ ▌Claude Code    start bash -c… high risk   ┃│ who           Claude Code               │
-│ cursor          connected   │┃ WHAT AGENTS MAY DO · 3                     ┃│ wants to      start bash -c npm run     │
-│                             │┃ Claude Code    use the app TextEdit        ┃│               build                     │
-│                             │┃                until it disconnects        ┃│ why           high risk: A program      │
-│                             │┃ Claude Code    start git                   ┃│               runs as you. A program    │
-│                             │┃                its configuration           ┃│               that runs other programs  │
-│                             │┃ cursor         open                        ┃│               runs anything.            │
-│                             │┃                https://docs.example.com    ┃│ in its words  "run the build to check   │
-│                             │┃                for 1 hour more             ┃│               it"                       │
-│                             │┃               not paired — this is the     ┃│ goes away     in 10 minutes             │
+│ Claude Code     controlling │┃ ▌Claude Code    start bash -c npm run      ┃│ who           Claude Code               │
+│ cursor          connected   │┃ ▌               build                      ┃│ wants to      start bash -c npm run     │
+│                             │┃ ▌               high risk                  ┃│               build                     │
+│                             │┃ WHAT AGENTS MAY DO · 3                     ┃│ why           high risk: A program      │
+│                             │┃ Claude Code    use the app TextEdit        ┃│               runs as you. A program    │
+│                             │┃                until it disconnects        ┃│               that runs other programs  │
+│                             │┃ Claude Code    start git                   ┃│               runs anything.            │
+│                             │┃                its configuration           ┃│ in its words  "run the build to check   │
+│                             │┃ cursor         open                        ┃│               it"                       │
+│                             │┃                https://docs.example.com    ┃│ goes away     in 10 minutes             │
+│                             │┃                for 1 hour more             ┃│                                         │
+│                             │┃               not paired — this is the     ┃│                                         │
 │                             │┃               name it gives itself         ┃│                                         │
 │                             │┃ SESSIONS YOU SHARED                        ┃│                                         │
 │                             │┃ a session     shared with cursor           ┃│                                         │
@@ -28,13 +30,11 @@
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
-│                             │┃                                            ┃│                                         │
-│                             │┃                                            ┃│                                         │
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │
-│ just now        Claude Code    was allowed what it asked                                     by you                ▓ │
-│ 1 minute ago    cursor         was refused what it asked                                     by you                ▓ │
+│ just now        Claude Code    was allowed what it asked                                by you                     ▓ │
+│ 1 minute ago    cursor         was refused what it asked                                by you                     ▓ │
 │                 cursor: not paired — this is the name it gives itself                                              ░ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  a allow the request  d deny the request  q quit

@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **What Access says is whole, never cut with "…" (W5-291).** A request in
+  panel 2 cut what it asks for to one row ("see the wind… high risk"), Recent
+  cut what came of an entry to 22 columns ("press and let go of it" lost its
+  end at 80 columns), and the inspector cut where a request also shows to one
+  row. A request now reads whole: what it asks wraps across the pane and its
+  risk goes on the row under it when the row is full. A Recent entry keeps
+  one row when it fits, and otherwise puts what came of it on the row under
+  the summary, at the pane's width. "also shows in" wraps in the inspector.
+  Recent keeps its place on the screen at 80×24 while its entries fold.
+
 - **The cockpit tells two agents apart by name (W5-290).** Access cut every
   agent's name to 14 columns at its end, so p2b-agent-screens and
   p2b-agent-screens-2 both read "p2b-agent-scre…" in Agents, in panel 2 and
