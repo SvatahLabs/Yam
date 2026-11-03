@@ -1220,11 +1220,13 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
   const watched = opened.filter((one) => one.response?.ok === true);
   const unwatched = opened.filter((one) => one.response?.ok !== true);
   const others = watched.filter((one) => one.address.url !== own.url);
-  human.out(
-    `Watching for requests${others.length === 0 ? "" : ` on ${String(watched.length)} brokers`}. Agents that need you will wait while this is open.`,
-  );
+  // Each line broken between words at the terminal's width, as the requests are (W5-202).
+  const fitted = (say: (line: string) => void, line: string): void => {
+    for (const one of fitLine(line, watchColumns())) say(one);
+  };
+  fitted(human.out, `Watching for requests${others.length === 0 ? "" : ` on ${String(watched.length)} brokers`}. Agents that need you will wait while this is open.`);
   for (const one of others.filter((broker) => !broker.canonical)) {
-    human.out(`  A broker keeps its state in ${one.stateDir}, not the usual place: an agent's configuration may have moved it.`);
+    fitted(human.out, `  A broker keeps its state in ${one.stateDir}, not the usual place: an agent's configuration may have moved it.`);
   }
   // A stop already in place as the watch opens is said first (W5-83), read as each broker reads it.
   for (const one of watched) sayStopped(one.address.url, readStop(one.stateDir));
@@ -1334,7 +1336,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
         // One agent's stop, and its end (W5-201).
         if (!json && (event.kind === "access.stopped" || event.kind === "access.resumed")) await sayAgentsStopped(broker, event.stop, event.by);
         if (!json && event.kind === "display.held") {
-          io.out(stillHeldSentence(event.keys ?? [], event.buttons ?? []));
+          fitted(io.out, stillHeldSentence(event.keys ?? [], event.buttons ?? []));
         }
         /*
          * A person's hand wins (CC-16; CA-D04): a pause for someone at the
@@ -1342,17 +1344,17 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
          * cannot be told, as it opens — and both for what was so before this
          * watched, from the first event.
          */
-        if (!json && event.kind === "access.snapshot") for (const line of personLines(event.presence ?? [])) io.out(line);
+        if (!json && event.kind === "access.snapshot") for (const line of personLines(event.presence ?? [])) fitted(io.out, line);
         if (!json && event.kind === "display.person") {
           const key = `${broker.url}\u0000${event.session ?? ""}`;
           // During a stop a pause is not said: nothing waits on it, and "Agents may use the screen again" beside the stop said two things (W5-85).
           if (event.pausedUntil !== undefined) {
             pausedFor.add(key);
-            if (stoppedOn.size === 0) io.out(event.by === "another-program" ? PROGRAM_PAUSED_SENTENCE : PERSON_PAUSED_SENTENCE);
+            if (stoppedOn.size === 0) fitted(io.out, event.by === "another-program" ? PROGRAM_PAUSED_SENTENCE : PERSON_PAUSED_SENTENCE);
           } else if (pausedFor.delete(key)) {
-            if (stoppedOn.size === 0) io.out(PERSON_RESUMED);
+            if (stoppedOn.size === 0) fitted(io.out, PERSON_RESUMED);
           }
-          else if (event.detectable !== true) io.out(presenceWords(false, event.reason ?? ""));
+          else if (event.detectable !== true) fitted(io.out, presenceWords(false, event.reason ?? ""));
         }
         // Whether a paired agent asked is read as the request arrives, before it is shown (W2-30).
         if (event.kind === "access.snapshot") {

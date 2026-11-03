@@ -2,13 +2,13 @@
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 2 connected       │┃ 2 What agents may do · 0                     ┃
-│ Claude Code     controlling  │┃ ▌Not detectable here: a library Yam          ┃
-│ cursor          connected    │┃ needs to hear the keyboard and mouse         ┃
-│                              │┃ is not installed. An agent's clicks          ┃
-│                              │┃ and keys do not wait for you on it;          ┃
-│                              │┃ Stop still stops them. Install it            ┃
-│                              │┃ from your system's packages: on              ┃
-│                              │┃ Debian and Ubuntu it is libxi6.              ┃
+│ Claude Code     controlling  │┃ ▌Not detectable here: a library Yam needs to ┃
+│ cursor          connected    │┃ ▌hear the keyboard and mouse is not          ┃
+│                              │┃ ▌installed. An agent's clicks and keys do    ┃
+│                              │┃ ▌not wait for you on it; Stop still stops    ┃
+│                              │┃ ▌them. Install it from your system's         ┃
+│                              │┃ ▌packages: on Debian and Ubuntu it is        ┃
+│                              │┃ ▌libxi6.                                     ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
