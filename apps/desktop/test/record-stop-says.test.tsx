@@ -127,3 +127,30 @@ describe("Record follows a terminal capture after Bind targets has ended (W5-336
   });
 });
 
+/*
+ * Record's heading and its way back (W5-337). Record is Session's record mode
+ * (REQ-ADE-14: "the mode is visible"); the design draws "Session" with the
+ * mode's tab beside it, and the app draws no strip of one tab, so the heading
+ * said "Session" and nothing on screen said Record. And "Back to connect and
+ * act", a ghost button at the row's start in the bar's own weight, read as a
+ * heading over the mode's sentence.
+ */
+describe("Record names its mode under Session, and its way back reads as one (W5-337)", () => {
+  it("heads the screen Record, with Session in the crumb", async () => {
+    const shell = await recordShowing();
+    await waitFor(() => expect(shell.container.querySelector("#toolbar-title")?.textContent).toBe("Record"));
+    expect(shell.container.querySelector("#crumb-section")?.textContent).toBe("Session");
+    expect(shell.container.querySelector("#crumb-screen")?.textContent).toBe("Record");
+  });
+
+  it("draws the way back with an arrow before its words, as a way back and not a heading", async () => {
+    const shell = await recordShowing();
+    const back = shell.container.querySelector<HTMLButtonElement>("#session-back-to-do")!;
+    expect(back.querySelector(".sv-btn-icon svg"), "an arrow").not.toBeNull();
+    expect(back.querySelector(".sv-btn-icon")?.getAttribute("aria-hidden")).toBe("true");
+    expect(back.querySelector(".sv-btn-label")?.textContent).toBe("Back to connect and act");
+    expect(back.getAttribute("data-way-back")).toBe("true");
+    fireEvent.click(back);
+    await waitFor(() => expect(shell.container.querySelector("#toolbar-title")?.textContent).toBe("Session"));
+  });
+});

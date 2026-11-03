@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Access and Record read as words (W5-337).** What a request would do
+  ("It would click in xterm; paste what you last copied") was drawn as
+  code, in monospace on grey chips, in Access's rows, its inspector and
+  the request panel; it is now drawn as the sentence it is, and only a
+  program's name under "Wants to" keeps its chip. Record's way back, "Back
+  to connect and act", read as a heading; it now has an arrow before its
+  words, in a link's colour and the text's weight. And Record's heading
+  said "Session", so nothing on screen said Record: the app's heading and
+  `yam ui`'s top line now say "Record", under Session in the crumb.
+
 - **Record shows a recording begun at a terminal after Bind targets
   (W5-336).** Once a Bind targets session had finished, Record stayed on
   it: the bar still said "Binding targets", the list "The session is

@@ -1927,6 +1927,20 @@ body {
 .sv-modes-row + .sv-main {
   margin-top: 16px;
 }
+/*
+ * The way back reads as a way back (W5-337): a link's colour, the text's
+ * weight and size, the arrow before its words. As a ghost button in the bar's
+ * weight, "Back to connect and act" at the row's start read as a heading.
+ */
+.sv-btn-ghost[data-way-back] {
+  color: var(--accent);
+  font-weight: 400;
+  font-size: 13px;
+  gap: 6px;
+}
+.sv-btn-ghost[data-way-back]:hover .sv-btn-label {
+  text-decoration: underline;
+}
 
 /*
  * The do view's needs-project hint, on the mode line's inset (W5-252). It ran

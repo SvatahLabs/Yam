@@ -132,3 +132,12 @@ describe("Record follows a terminal capture after Bind targets has ended (W5-336
     expect(other).toBe(running);
   });
 });
+
+/* The heading names the mode Session is in (W5-337): "Session" stood over Record, and nothing said Record. */
+describe("Session's heading names its mode (W5-337)", () => {
+  it("is Record in Record and Session in Do", async () => {
+    expect((await emptyRecord()).title).toBe("Record");
+    const doing = (await screenById("session").load(fakeService(FIXTURES), { mode: "do" })) as SessionState;
+    expect(doing.title).toBe("Session");
+  });
+});

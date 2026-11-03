@@ -193,9 +193,14 @@ function Ask(props: { readonly ask: SaidAsk }): React.JSX.Element {
  * re-checking W3A-20 in wave 3b), and a typed word wider than the panel ran
  * past its edge, its end never on screen, while Allow was live.
  */
-function ScopeArguments(props: { readonly text: string }): React.JSX.Element {
+function ScopeArguments(props: { readonly text: string; readonly words?: boolean }): React.JSX.Element {
+  /*
+   * What a batch would do is a sentence (W5-337), drawn in the text's own
+   * font: as code chips "click in xterm" and "paste what you last copied" read
+   * as commands to type. Broken and marked as an ask's arguments are.
+   */
   return (
-    <span className="sv-ask-scope" data-yours="true" dir="ltr">
+    <span className={props.words === true ? "sv-ask-scope sv-ask-words" : "sv-ask-scope"} data-yours="true" dir="ltr">
       {scopeArguments(props.text).map((argument, at) => (
         <Fragment key={at}>
           {at === 0 ? null : " "}
@@ -484,7 +489,7 @@ function RequestBody(props: { readonly request: AccessRequestRow; readonly idPre
           <ul className="sv-asks">
             {request.would.map((line, at) => (
               <li key={at} data-ask={request.said.length + at}>
-                <ScopeArguments text={line} />
+                <ScopeArguments text={line} words />
               </li>
             ))}
           </ul>
@@ -1485,7 +1490,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                         {row.would.map((line, at) => (
                           <span key={at}>
                             {at === 0 ? "" : "; "}
-                            <ScopeArguments text={line} />
+                            <ScopeArguments text={line} words />
                           </span>
                         ))}
                       </p>

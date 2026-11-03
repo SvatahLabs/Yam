@@ -55,9 +55,9 @@ it("reaches Record from Flows at every width the states are read at, Bind target
     }
   }
   expect(arrived).toEqual([
-    "session-record at 1280: Session, Back to Do",
-    "session-record-display at 1280: Session, Back to Do",
-    "session-record at 1100: Session, Back to Do",
-    "session-record-display at 1100: Session, Back to Do",
+    "session-record at 1280: Record, Back to Do",
+    "session-record-display at 1280: Record, Back to Do",
+    "session-record at 1100: Record, Back to Do",
+    "session-record-display at 1100: Record, Back to Do",
   ]);
 }, 300_000);

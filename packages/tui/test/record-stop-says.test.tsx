@@ -144,3 +144,17 @@ describe("the cockpit's Record follows a terminal capture after Bind targets has
     expect(stops(one.service)).toEqual([["postCaptureByIdStop", "cap-1"]]);
   });
 });
+
+/*
+ * The cockpit's heading names Record (W5-337): Record is Session's record
+ * mode, and the top line said "yam Session" over it, as the app's heading did.
+ */
+describe("the cockpit's top line names the mode Session is in (W5-337)", () => {
+  it("says Record in Record, and Session in Do", async () => {
+    const record = await cockpit({ mode: "record", sessionId: "rec-1" });
+    const top = (frame: string): string => frame.split("\n").find((line) => line.includes("yam")) ?? "";
+    expect(top(record.frame())).toMatch(/yam\s+Record\s/);
+    const doing = await cockpit({ mode: "do" });
+    expect(top(doing.frame())).toMatch(/yam\s+Session\s/);
+  });
+});
