@@ -147,11 +147,10 @@ export interface HitTest {
   /**
    * The element under the point, where the platform's accessibility found one
    * (design §15: AT-SPI's `getAccessibleAtPoint` on Linux). The X11 driver
-   * answers none here: its helper speaks to the X server only, so a pixel
-   * action on X11 still promotes to a line for a person to write (CC-21).
-   * Asking AT-SPI is `elementAt` (CA-D06), which `point` uses and the hit
-   * test does not yet. The fake driver answers the elements a test gives its
-   * windows.
+   * answers none here: its helper speaks to the X server only. Asking AT-SPI
+   * is `elementAt` (CA-D06), which `point` uses, and which a batch asks for
+   * each press before it runs (W3B-63's X11 half, `lookUnder`). The fake
+   * driver answers the elements a test gives its windows.
    */
   readonly element?: HitElement;
   /** The nearest element at or above `element` that a click or a press acts on (W4-71; CC-12): a button's, where `element` is its label. */

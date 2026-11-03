@@ -558,6 +558,9 @@ const POINTER_EVENTS = new Set(["move", "click", "down", "up", "drag", "scroll"]
  * once the pointer is there, as a web session's is (W3B-63). Design §15 says
  * so, and that moving in one call and pressing in the next records it.
  */
+/** The events whose element is recorded: what a press or a release acts on (W3B-63). */
+const PRESSES: ReadonlySet<string> = new Set(["click", "down", "up", "drag"]);
+
 async function lookUnder(driver: DisplayDriver, events: readonly DriverEvent[]): Promise<Looked[]> {
   let pointer = await driver.pointer().catch(() => undefined);
   let keyboard = await driver.focused().catch(() => undefined);
@@ -574,7 +577,19 @@ async function lookUnder(driver: DisplayDriver, events: readonly DriverEvent[]):
       out.push({});
       continue;
     }
-    const hit = await driver.hitTest(point).catch(() => undefined);
+    let hit = await driver.hitTest(point).catch(() => undefined);
+    /*
+     * A press's element, where the hit test names only the window (W3B-63's
+     * X11 half): the X11 helper speaks to the X server alone, so the element
+     * is asked of the driver's accessibility (AT-SPI on X11, `elementAt`),
+     * here, before the batch and outside its server grab, as the macOS
+     * driver's hit test asks AX. A move is not looked up: what it passes over
+     * is not what it acts on, and each lookup costs the bus's round trips.
+     */
+    if (PRESSES.has(event.type) && hit?.window !== undefined && hit.element === undefined && hit.decoration !== true && driver.elementAt !== undefined) {
+      const found = await driver.elementAt(point, hit.window).catch(() => undefined);
+      if (found?.element !== undefined) hit = { ...hit, element: found.element, ...(found.actionable === undefined ? {} : { actionable: found.actionable }) };
+    }
     // A click gives its window the keyboard, as the batch's plan assumes (`planBatch`).
     if ((event.type === "click" || event.type === "down" || event.type === "up") && hit?.window !== undefined) keyboard = hit.window;
     out.push({ point, ...(hit === undefined ? {} : { hit }) });

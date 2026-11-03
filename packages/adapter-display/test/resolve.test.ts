@@ -230,6 +230,41 @@ describe("what reaches the driver", () => {
     expect(JSON.stringify(refused.hits)).not.toContain("Send");
   });
 
+  /*
+   * W3B-63's X11 half: the X11 driver's hit test answers the window only (its
+   * helper speaks to the X server), so a click by point on GNOME recorded
+   * gedit's window and no element, where the macOS driver's records AX's
+   * (g3+2 on the desktop: three clicks on gedit, `hits` with no `element`).
+   * A press is now looked up through the driver's accessibility (AT-SPI on
+   * X11) before the batch, outside any server grab; a move is not.
+   */
+  it("records the element the driver's accessibility names under a press when its hit test names only the window (W3B-63)", async () => {
+    class WindowOnly extends FakeDriver {
+      readonly asked: Array<{ x: number; y: number }> = [];
+      override async hitTest(point: { x: number; y: number }) {
+        const { element: _element, actionable: _actionable, ...window } = await super.hitTest(point);
+        return window;
+      }
+      override async elementAt(point: { x: number; y: number }, info: Parameters<FakeDriver["elementAt"]>[1]) {
+        this.asked.push({ x: point.x, y: point.y });
+        return await super.elementAt(point, info);
+      }
+    }
+    const screen = new FakeScreen();
+    const editor = screen.open({ owner: { ...EDITOR, name: "editor" }, bounds: { x: 0, y: 0, width: 640, height: 800 }, elements: [{ box: { x: 10, y: 10, width: 100, height: 30 }, role: "push button", name: "Save" }] });
+    const driver = new WindowOnly(screen);
+    const region = screen.monitor.bounds;
+    const plan = planFrame(region, { maxLongEdge: 1280, maxPixels: 2_000_000 });
+    const record: FrameRecord = { frame: makeFrame({ display: "primary", region, plan, masked: [] }), configuration: displayConfiguration([screen.monitor]), windows: screen.table(), takenAtMs: Date.now() };
+    const ctx: ResolveContext = { monitors: [screen.monitor], frame: record, guard: { view: { pids: [10] }, pointer: { pids: [10] }, keyboard: { pids: [10] }, excluded: {} } };
+
+    const ran = await runInput(driver, [{ type: "move", at: { x: 30, y: 30 } }, { type: "click", at: { x: 20, y: 20 } }], ctx);
+    expect(ran.outcomes.map((one) => one.status)).toEqual(["succeeded", "succeeded"]);
+    expect(ran.hits?.[1]).toEqual({ index: 1, frame: record.frame.id, point: { x: 20, y: 20 }, application: "editor", window: editor, element: { role: "push button", name: "Save" } });
+    expect(ran.hits?.[0], "a move is not looked up").not.toHaveProperty("element");
+    expect(driver.asked).toEqual([{ x: 20, y: 20 }]);
+  });
+
   it("carries what the frame recorded under the point, so a window moved in is refused stale", async () => {
     const { screen, driver, ctx, mail } = setup({ pointer: { all: true } });
     screen.move(mail, { x: 100, y: 100, width: 300, height: 300 });

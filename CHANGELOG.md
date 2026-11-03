@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A click by point on Linux X11 records the element under it (W3B-63).** On a
+  GNOME desktop a click on gedit's Save button recorded gedit's window and no
+  element, where macOS records the button AX names there. A press, a release
+  and a drag's start are now looked up through AT-SPI before the batch runs,
+  so the evidence and a recording name the element (a push button "Save").
+
 - **Record says what it records in words (W5-333).** During a recording
   Record's bar said "Session cap-1 · recording", the broker's id; the
   status bar said "Recording session rec-1 started.", or "Recording
