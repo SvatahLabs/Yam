@@ -13,7 +13,11 @@
  *
  * Not probed, and said in design §12.4: a button press with no modifier held,
  * since window managers implement click-to-focus with exactly such grabs on
- * every window and pass the click on.
+ * every window and pass the click on. Nor a grab of the button with any
+ * modifier, of one kind (core or XInput 2), on a window below the root, which
+ * is how mutter does the same: it holds button 1 with any modifier on every
+ * window it frames and gives each press back (W5-410). The other kind is still
+ * tried there, so another program's core Alt+click on such a window is refused.
  */
 import { describe, expect, it } from "vitest";
 import { x11Bench, x11Here } from "./bench.js";
@@ -24,6 +28,7 @@ const display = here.display ?? ":99";
 const SHIFT = 1;
 const CONTROL = 4;
 const ALT = 8;
+const ANY_MODIFIER = 0x80000000; // XIAnyModifier
 
 describe.skipIf(!here.ready)(`passive grabs${here.ready ? "" : ` — skipped: ${here.why ?? ""}`}`, () => {
   it("refuses a key another program has claimed with a passive grab, core or XInput 2, and the program receives nothing", async () => {
@@ -98,6 +103,45 @@ describe.skipIf(!here.ready)(`passive grabs${here.ready ? "" : ` — skipped: ${
       await bench.settle();
       expect(plain[0]).toMatchObject({ status: "succeeded" });
       expect((await bench.received(mine)).filter((one) => one.kind === "button-press")).toHaveLength(1);
+    } finally {
+      holder.end();
+      await bench.dispose();
+    }
+  }, 60_000);
+
+  it("sends a modified click through a window manager's click-to-focus grab, which holds the button with any modifier and gives the press back, and still refuses one held with any modifier on the root (W5-410)", async () => {
+    const bench = await x11Bench({ display });
+    const holder = await DndClient.start(display);
+    try {
+      const mine = await bench.open("in", { x: 100, y: 100, width: 400, height: 300 });
+      const scope = { pids: [bench.apps.in.pid] };
+      const guard = { view: scope, pointer: scope, keyboard: scope, excluded: {} };
+      await bench.focus(mine);
+      // mutter's grab, on every window it frames: button 1, any modifier, synchronous, each press replayed. Under
+      // mutter itself the window manager already holds it, and that grab is the one under test.
+      const taken = await holder.ask({ op: "grabButton", id: mine.id, button: 1, mods: ANY_MODIFIER, xi2: true, replay: true });
+      const ours = !taken.status;
+      await holder.ask({ op: "grabButton", button: 3, mods: ANY_MODIFIER, xi2: true });
+      const at = { x: mine.box.x + 200, y: mine.box.y + 150 };
+      for (const modifiers of [["Shift_L"], ["Control_L"]]) {
+        await bench.clear();
+        await holder.ask({ op: "clear" });
+        const outcomes = await bench.driver.run({ events: [{ type: "click", at, button: "left", count: 1, modifiers }], guard });
+        await bench.settle();
+        expect(outcomes[0], modifiers[0]).toMatchObject({ status: "succeeded" });
+        expect((await holder.log()).filter((one) => one.kind === "replayed"), modifiers[0]).toHaveLength(ours ? 1 : 0);
+        // Under mutter the press reaches the window once the window manager has given it back, which can come after
+        // the bench's settle (1 run in 5 on GNOME 46, idle).
+        await expect.poll(async () => (await bench.received(mine)).filter((one) => one.kind === "button-press").length, { timeout: 2_000 }).toBe(1);
+        expect(await bench.pressed()).toEqual({ keys: [], buttons: [] });
+      }
+      await bench.clear();
+      await holder.ask({ op: "clear" });
+      const right = await bench.driver.run({ events: [{ type: "click", at, button: "right", count: 1, modifiers: ["Control_L"] }], guard });
+      await bench.settle();
+      expect(right[0]).toMatchObject({ status: "refused", code: "HELD_BY_ANOTHER_PROGRAM" });
+      expect((await holder.log()).filter((one) => one.kind === "grabbed")).toEqual([]);
+      expect((await bench.received(mine)).filter((one) => one.kind !== "motion")).toEqual([]);
     } finally {
       holder.end();
       await bench.dispose();

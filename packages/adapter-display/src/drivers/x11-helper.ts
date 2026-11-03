@@ -1449,24 +1449,25 @@ BAD_ACCESS = 10
 NOT_LOCKS = 1 | 4 | 8 | 32 | 64 | 128  # Shift, Control, Mod1, Mod3, Mod4, Mod5: every modifier but Caps Lock and Num Lock
 MOD_NAMES = [(4, "Ctrl"), (8, "Alt"), (1, "Shift"), (64, "Super"), (32, "Mod3"), (128, "Mod5")]
 
-def tried(windows, mods, key=None, button=None):
+def tried(windows, mods, key=None, button=None, kinds=("core", "xi2")):
     """Whether another client holds a passive grab of this press on one of these windows: it, with exactly these
-    modifiers or with any. Tried by taking the same grab, core then XInput 2."""
+    modifiers or with any. Tried by taking the same grab, core then XInput 2 (or only the kinds named)."""
     for w in windows:
-        ERRORS.clear()
-        if key is not None:
-            x11.XGrabKey(dpy, key, mods, w, 0, 1, 1)
-        else:
-            x11.XGrabButton(dpy, button, mods, w, 0, (1 << 2) | (1 << 3), 1, 1, 0, 0)
-        x11.XSync(dpy, 0)
-        if BAD_ACCESS in ERRORS:
-            return True
-        if not ERRORS:
+        if "core" in kinds:
+            ERRORS.clear()
             if key is not None:
-                x11.XUngrabKey(dpy, key, mods, w)
+                x11.XGrabKey(dpy, key, mods, w, 0, 1, 1)
             else:
-                x11.XUngrabButton(dpy, button, mods, w)
-        if xi is not None:
+                x11.XGrabButton(dpy, button, mods, w, 0, (1 << 2) | (1 << 3), 1, 1, 0, 0)
+            x11.XSync(dpy, 0)
+            if BAD_ACCESS in ERRORS:
+                return True
+            if not ERRORS:
+                if key is not None:
+                    x11.XUngrabKey(dpy, key, mods, w)
+                else:
+                    x11.XUngrabButton(dpy, button, mods, w)
+        if xi is not None and "xi2" in kinds:
             raw = (ctypes.c_ubyte * 4)()
             for bit in ((2, 3) if key is not None else (4, 5)):
                 raw[bit >> 3] |= 1 << (bit & 7)
@@ -1543,15 +1544,21 @@ def check_claimed_button(x, y, button, codes, carrying):
     """Refuses before anything is sent when another program has claimed this button with the modifiers that will be
     held — those already down and these keys' — on a window from the root to the one under the point (W3A-37). A
     press with no modifier held is not tried: window managers give every window a passive grab of the plain buttons to
-    raise and focus it on a click, and pass the click on."""
+    raise and focus it on a click, and pass the click on. Nor is a grab of this button with any modifier, of one kind
+    (core or XInput 2), on a window below the root, which is how mutter does the same: it holds button 1 with any
+    modifier, in XInput 2, on every window it frames, focused or not, and gives each press back (W5-410). Such a grab is
+    told from a binding by trying every modifier but the locks at once, which no one binds. The other kind is still
+    tried there; of the same kind, no other client can hold a binding on that window, and the window manager's own is
+    not seen."""
     state = pointer_now()[2] & 0xff
     for kc in codes:
         state |= mod_bit(kc)
     if not state & NOT_LOCKS:
         return
-    path = [root] + (under(x, y) or [])
-    if tried(path, state, button=button):
-        raise Refused("HELD_BY_ANOTHER_PROGRAM", "Another program has claimed %s for itself there, so it would take that %s and the application would not. Nothing was sent." % (combination(state, button=button), carrying))
+    for w in [root] + (under(x, y) or []):
+        kinds = [k for k in ("core", "xi2") if w == root or not tried([w], NOT_LOCKS, button=button, kinds=(k,))]
+        if kinds and tried([w], state, button=button, kinds=kinds):
+            raise Refused("HELD_BY_ANOTHER_PROGRAM", "Another program has claimed %s for itself there, so it would take that %s and the application would not. Nothing was sent." % (combination(state, button=button), carrying))
 
 # ── keys ───────────────────────────────────────────────────────────────────
 
