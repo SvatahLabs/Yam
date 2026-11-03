@@ -1183,7 +1183,7 @@ Guest yam-w5l-p3b (a clone of yam-w5l-ready2): GNOME 46 on Xorg under mutter, 25
   - W4-146, W4-147 and `--adapter ax` (the owner's choice).
   - W5-401..404 belong to c46/c50.
 
-## p1d — the final Linux legs at b06b6a03 and 2539094c, the X11 suite, L37-1 to L37-3, L18-6 to L18-8 and W5-184 under load (partial: the GNOME list is left)
+## p1d — the final Linux legs at b06b6a03, 2539094c and 27426b2b, the X11 suite, L37-1 to L37-3, L18-6 to L18-8 and W5-184 under load (partial: the GNOME list is left)
 
 **p1d, 2026-11-03, in colima's `yam` profile (8 CPUs, 8 GiB, `--activate=false`, `--context colima-yam` only).** WT was `b06b6a03` when the run started (the code of `d342a131`). c53 and c54 were merged during the run (`2539094c`), so the X11 suite and both legs were run again there. The mark, the doctor and W5-184 depend on files c53 and c54 did not change (overlay.ts, surface-doctor.ts, access.ts, the stop path, mcp), so those results carry. Each container ran with `--init`, from a clean clone. The Mac's load was 3 to 23 (other sessions); each step's VM load is beside it. Evidence: R/p1d/ (rig in R/p1d/rig).
 
@@ -1211,6 +1211,7 @@ Guest yam-w5l-p3b (a clone of yam-w5l-ready2): GNOME 46 on Xorg under mutter, 25
 - **The Linux leg passes in both images at both heads: every step 0, the test step too, git status clean** (`xvfb-run --auto-servernum pnpm test:workspace`, W5-63).
   - At `b06b6a03`: vitest 8,532 passed, 0 failed, 279 skipped (38 summaries); Playwright 288. Peak VM load 27.5 (x11 image) and 25.8 (full image).
   - At `2539094c`: vitest 8,551 passed, 0 failed, 279 skipped (38 summaries); Playwright 288. Peak VM load 33.3 (x11 image) and 29.7 (full image); the Mac 3.5 to 47.
+  - At `27426b2b` (the code of `4019b3fe`: c55 merged; c55 changed no driver, main-process or mcp file, so the X11 suite was not run again): vitest 8,567 passed, 0 failed, 279 skipped; Playwright 288. Peak VM load 26.4 and 26.8; the Mac 4 to 22. WT has since moved to `c392053b` (c58, surface-control's input queue), and its Linux pass is the verify's.
 - **Seen on the screen, and not findings of this part** (R/p1d/out/sheet-*.png, the frames in out/mark5):
   - At `b06b6a03`, Session said "Nothing connected yet" while the chip said an agent was acting (W5-531, fixed since by c53's `762c0c26`).
   - `yam access os` says "unknown" for a library it knows is missing, and sends the person to a second command for the library's name.
