@@ -338,3 +338,38 @@ describe("the top bar is one row (W5-253)", () => {
   });
 });
 
+describe("an empty inspector says what it is, and its sentence starts on its heading's line (W5-254)", () => {
+  for (const [state, heading] of [["session-empty", "Nothing selected"], ["session-record", "Nothing to decide yet"]] as const) {
+    it(`${state}: "${heading}", not "Inspector", with its sentence under it`, async () => {
+      const faults = await everywhere(
+        (page) =>
+          page.evaluate(
+            (want) => {
+              const at = (e: Element | null): { left: number; top: number; bottom: number } | undefined => {
+            if (e === null) return undefined;
+            const r = document.createRange();
+            r.selectNodeContents(e);
+            const one = [...r.getClientRects()].find((b) => b.width > 0);
+            return one === undefined ? undefined : { left: Math.round(one.left), top: Math.round(one.top), bottom: Math.round(one.bottom) };
+          };
+              const found: string[] = [];
+              const title = document.querySelector("#inspector-empty-heading");
+              if ((title?.textContent ?? "").trim() !== want) found.push(`its heading is "${(title?.textContent ?? "").trim()}"`);
+              const head = at(title);
+              const said = at(document.querySelector("#inspector-empty > .sv-empty"));
+              if (head === undefined || said === undefined) return [...found, "no heading or no sentence"];
+              if (Math.abs(said.left - head.left) > 1) found.push(`the sentence starts at ${String(said.left)}, the heading at ${String(head.left)}`);
+              if (said.top - head.bottom > 16) found.push(`the sentence is ${String(said.top - head.bottom)} px under its heading`);
+              return found;
+            },
+            heading,
+          ),
+        undefined,
+        "light",
+        state,
+      );
+      expect(faults).toEqual([]);
+    });
+  }
+});
+

@@ -359,7 +359,12 @@ export function RecordInspector(props: RecordProps): React.JSX.Element {
 
   if (decision === undefined) {
     return (
-      <EmptyInspector id="inspector-empty" title="Inspector">
+      /*
+       * What is true of the inspector, not its name (AX-09, W5-254): the
+       * section is inside `<aside aria-label="Inspector">`, and it said
+       * "Inspector" again.
+       */
+      <EmptyInspector id="inspector-empty" title={props.state.capturing ? "Nothing to decide" : "Nothing to decide yet"}>
         {props.state.capturing
           ? "Each element you use is bound as you use it, from what the page says about " +
             "it — a test id, a role and name, the text. The sentences are on the left."

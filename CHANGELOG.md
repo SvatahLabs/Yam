@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An empty inspector says what is true, under its heading (W5-254).** The
+  record view's and Data's empty inspectors were headed "Inspector", inside
+  the region already named Inspector. They now say "Nothing to decide yet"
+  and "Nothing selected", as Session's does, and every empty inspector's
+  sentence starts on its heading's line, 8 px under it, not 2 px right of it
+  and 48 px under it.
 - **The top bar stays one row in a narrow window (W5-253).** At 1280 x 800
   at 200 %, 640 px across, it wrapped, with "No agents" alone on a second
   row. The palette's button now draws the design's magnifier, and in a

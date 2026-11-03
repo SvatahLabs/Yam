@@ -523,7 +523,8 @@ export function DataInspector(props: ScreenProps<DataState>): React.JSX.Element 
   const notEdited = props.actions.find((one) => one.id === "data.save")?.unavailable?.(props.state);
   if (chosen === undefined) {
     return (
-      <EmptyInspector id="inspector-empty" title="Inspector">
+      // "Nothing selected", as Session's says, not "Inspector" again (AX-09, W5-254).
+      <EmptyInspector id="inspector-empty" title="Nothing selected">
         Choose a key to see what it is and where it is read from.
       </EmptyInspector>
     );

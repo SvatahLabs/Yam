@@ -654,6 +654,16 @@
   font-weight: 600;
 }
 
+/*
+ * An empty inspector's sentence, under its heading and on its line (W5-254):
+ * the empty state's own 24 px and 20 px, and a paragraph's margin, put "Nothing
+ * selected"'s sentence 2 px right of it and 48 px under it.
+ */
+.sv-inspector-section > .sv-empty {
+  margin: 0;
+  padding: 0 18px 8px;
+}
+
 .sv-kv {
   display: grid;
   grid-template-columns: minmax(84px, 32%) minmax(0, 1fr);
