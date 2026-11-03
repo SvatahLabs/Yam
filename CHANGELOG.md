@@ -640,6 +640,7 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **W5-311: on Session, "No picture", its Details and the tree read as one block.** With no picture, "No picture: …" stood 39 px under its pane's heading and the tree 48 px under Details, a line being 18 px, and the tree's words started 4 px left of Details' (413 against 417 at 1100 x 732): Details read as a section of its own, between two gaps. "No picture" is now 15 px under the heading, the tree 7 px under Details, and the tree's words start on the pane's line with the heading's, "No picture"'s and Details'.
 - **W5-310: the dock's answers start on the request's own line.** Over Session, "Allow until it disconnects" stood 16 px in from "Claude Code asks you" above it (227 against 211 at 1100 x 732, 201 against 185 at 1280 x 800 at 200 % and at 740 x 680), and so did the bar More answers opens: the panel's answers kept the inspector's 16 px inset inside the panel's own padding. They now start where the request's words do, as the small window's already did.
 - **What a switch covers reads as a sentence at 80×24 and 120×40 (W5-292).**
   In "What Yam may control", each switch's description was wrapped in the

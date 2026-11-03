@@ -1707,12 +1707,24 @@ body {
 /*
  * A tree line is its words and its reference, in two columns of their own. It
  * borrowed the code line's four (number, gutter, text, note), so its words sat
- * in the 44 px number column and were always cut (CA-X02).
+ * in the 44 px number column and were always cut (CA-X02). Its words start on
+ * the pane's 20 px line, with its heading's and "No picture"'s (W5-311).
  */
 .sv-code-line.sv-tree-line {
   grid-template-columns: max-content auto;
   gap: 16px;
-  padding-left: 16px;
+  padding-left: 20px;
+}
+
+/*
+ * "No picture", its Details and the tree under it are one block (W5-311): an
+ * empty state's 24 px and a paragraph's margin each side put it 39 px under
+ * the pane's heading and the tree 48 px under Details, so Details read as a
+ * section of its own. It keeps the pane's room above and little below.
+ */
+#surfaces-preview-unavailable {
+  margin: 0;
+  padding: 14px 20px 4px;
 }
 
 /* A button in a narrow column says all of itself on two lines rather than running past the edge. */

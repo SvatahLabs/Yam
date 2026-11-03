@@ -680,3 +680,58 @@ describe("the dock's answers start on the request's own line (W5-310)", () => {
     expect(faults).toEqual([]);
   }, 240_000);
 });
+
+describe("Session's \"No picture\", its Details and the tree are one block (W5-311)", () => {
+  /*
+   * With no picture, "No picture: …" and its Details stood 39 px under the
+   * pane's heading and 41 px above the tree they are about (a line is 18 px):
+   * an empty state's 24 px padding and a paragraph's margin each side. The
+   * tree's words started 4 px left of Details' and the heading's. Details read
+   * as a section of its own, the tree as another.
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1100x732", width: 1100, height: 732 }, { name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }];
+  it.each(["session-one", "session-preview-off"])("%s: under the heading by its usual room, the tree less than a line under Details, and on Details' line", async (state) => {
+    const faults: string[] = [];
+    let measured = 0;
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          const found = await page.evaluate(() => {
+            const p = document.querySelector("#surfaces-preview-unavailable");
+            const tree = document.querySelector("#surfaces-tree");
+            const head = p?.previousElementSibling;
+            if (p === null || p === undefined || tree === null || head === null || head === undefined) return undefined;
+            const rects = (e: Element | null) => {
+              if (e === null) return [];
+              const r = document.createRange();
+              r.selectNodeContents(e);
+              return [...r.getClientRects()].filter((one) => one.width > 0);
+            };
+            const said = rects(p);
+            const details = rects(document.querySelector("#surfaces-preview-details .sv-btn-label"));
+            const branch = rects(tree.querySelector(".sv-code-text"));
+            if (said.length === 0 || details.length === 0 || branch.length === 0) return undefined;
+            return {
+              above: Math.round(Math.min(...said.map((one) => one.top)) - head.getBoundingClientRect().bottom),
+              between: Math.round(Math.min(...branch.map((one) => one.top)) - Math.max(...details.map((one) => one.bottom))),
+              line: Math.round(said[0]!.height),
+              details: Math.round(details[0]!.left),
+              tree: Math.round(branch[0]!.left),
+            };
+          });
+          if (found === undefined) continue;
+          measured += 1;
+          if (found.above > 20) faults.push(`${system} ${size.name}: "No picture" is ${String(found.above)} px under the pane's heading`);
+          if (found.between >= found.line) faults.push(`${system} ${size.name}: the tree is ${String(found.between)} px under Details, a line is ${String(found.line)}`);
+          if (Math.abs(found.tree - found.details) > 1) faults.push(`${system} ${size.name}: the tree's words start at ${String(found.tree)}, Details' at ${String(found.details)}`);
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(measured, "No picture is drawn somewhere").toBeGreaterThan(0);
+    expect(faults).toEqual([]);
+  }, 240_000);
+});
