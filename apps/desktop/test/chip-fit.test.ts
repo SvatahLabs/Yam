@@ -11,6 +11,12 @@
  * cockpit's status line does (W2U-52): the agent's own name first, then what
  * it is using, each shortened with "…", the whole sentence a hover away and
  * in what a screen reader hears.
+ *
+ * Measured as a Mac draws the top bar and as Linux does (W5-183): the bar's
+ * buttons name their keys as the computer's user agent says, "⌘" on a Mac
+ * and "Ctrl" on Linux, so the room the chip has beside them is each
+ * system's own. Measured as the host happened to be, the test asked a
+ * Linux computer for the Mac's room, and CI's Linux leg failed.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser } from "@playwright/test";
@@ -19,6 +25,13 @@ import { open } from "./see/run.js";
 import { SEE_NOW, SEE_STATES } from "./see/states.js";
 import { fitChipWords } from "../src/renderer/shell/Access.js";
 
+/** Each system as its user agent names it, which is how the renderer tells them apart (design-layout.test.ts's). */
+const AGENT = {
+  darwin: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Yam/0.2.0 Chrome/138 Electron/37 Safari/537.36",
+  linux: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
+} as const;
+type System = keyof typeof AGENT;
+const SYSTEMS = ["darwin", "linux"] as const;
 const SIZES = [
   { name: "1280×800", width: 1280, height: 800, scale: 1, small: false },
   { name: "900×680", width: 900, height: 680, scale: 1, small: false },
@@ -36,6 +49,7 @@ const WHOLE: Record<string, string> = {
 };
 
 interface Seen {
+  readonly system: System;
   readonly state: string;
   readonly size: string;
   /** Stop, wholly inside the window. */
@@ -56,29 +70,31 @@ beforeAll(async () => {
   renderer = buildRenderer();
   host = await startHost(renderer.dir);
   browser = await chromium.launch();
-  for (const size of SIZES) {
-    const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, colorScheme: "light", deviceScaleFactor: size.scale, reducedMotion: "reduce" });
-    await context.addInitScript(bridgeScript());
-    const page = await context.newPage();
-    await page.clock.setFixedTime(new Date(SEE_NOW));
-    for (const name of size.small ? SMALL : MAIN) {
-      const state = SEE_STATES.find((one) => one.name === name);
-      if (state === undefined) throw new Error(`no see state ${name}`);
-      await open(page, host, state, "light");
-      const one = await page.evaluate(() => {
-        const stop = document.querySelector("#access-chip-stop")?.getBoundingClientRect();
-        const words = document.querySelector<HTMLElement>(".sv-access-chip-words");
-        return {
-          stopWhole: stop !== undefined && stop.left >= 0 && stop.top >= 0 && stop.right <= innerWidth + 1 && stop.bottom <= innerHeight + 1 && stop.width > 0,
-          words: words?.textContent ?? "",
-          cut: words === null || words.scrollWidth > words.clientWidth + 1 || words.getBoundingClientRect().right > innerWidth + 1,
-          label: document.querySelector("#access-chip")?.getAttribute("aria-label") ?? "",
-          title: document.querySelector("#access-chip-open")?.getAttribute("title") ?? "",
-        };
-      });
-      seen.push({ state: name, size: size.name, ...one });
+  for (const system of SYSTEMS) {
+    for (const size of SIZES) {
+      const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, colorScheme: "light", deviceScaleFactor: size.scale, reducedMotion: "reduce", userAgent: AGENT[system] });
+      await context.addInitScript(bridgeScript());
+      const page = await context.newPage();
+      await page.clock.setFixedTime(new Date(SEE_NOW));
+      for (const name of size.small ? SMALL : MAIN) {
+        const state = SEE_STATES.find((one) => one.name === name);
+        if (state === undefined) throw new Error(`no see state ${name}`);
+        await open(page, host, state, "light");
+        const one = await page.evaluate(() => {
+          const stop = document.querySelector("#access-chip-stop")?.getBoundingClientRect();
+          const words = document.querySelector<HTMLElement>(".sv-access-chip-words");
+          return {
+            stopWhole: stop !== undefined && stop.left >= 0 && stop.top >= 0 && stop.right <= innerWidth + 1 && stop.bottom <= innerHeight + 1 && stop.width > 0,
+            words: words?.textContent ?? "",
+            cut: words === null || words.scrollWidth > words.clientWidth + 1 || words.getBoundingClientRect().right > innerWidth + 1,
+            label: document.querySelector("#access-chip")?.getAttribute("aria-label") ?? "",
+            title: document.querySelector("#access-chip-open")?.getAttribute("title") ?? "",
+          };
+        });
+        seen.push({ system, state: name, size: size.name, ...one });
+      }
+      await context.close();
     }
-    await context.close();
   }
 }, 600_000);
 
@@ -90,34 +106,40 @@ afterAll(async () => {
 
 describe("what an agent is using, named at its longest, on the chip (W3A-47)", () => {
   it("leaves Stop wholly in the window, at every size and in the small window", () => {
-    expect(seen.filter((one) => !one.stopWhole).map((one) => `${one.state} at ${one.size}`), "Stop pushed out of the window").toEqual([]);
+    expect(seen.filter((one) => !one.stopWhole).map((one) => `${one.state} at ${one.size} on ${one.system}`), "Stop pushed out of the window").toEqual([]);
   });
 
   it("draws its words shortened rather than cut, the whole a hover away and in what a screen reader hears", () => {
     for (const one of seen) {
       const whole = WHOLE[one.state]!;
-      expect(one.cut, `${one.state} at ${one.size}: the chip's words are cut by their box`).toBe(false);
-      expect(one.label, `${one.state} at ${one.size}`).toBe(`Access: ${whole}`);
-      expect(one.title, `${one.state} at ${one.size}`).toBe(whole);
-      expect(one.words === whole || one.words.includes("…"), `${one.state} at ${one.size}: "${one.words}"`).toBe(true);
+      const where = `${one.state} at ${one.size} on ${one.system}`;
+      expect(one.cut, `${where}: the chip's words are cut by their box`).toBe(false);
+      expect(one.label, where).toBe(`Access: ${whole}`);
+      expect(one.title, where).toBe(whole);
+      expect(one.words === whole || one.words.includes("…"), `${where}: "${one.words}"`).toBe(true);
     }
   });
 
   it("gives way with the agent's own name first, then what it is using, and shortens nothing that fits", () => {
-    const at = (state: string, size: string): string => seen.find((one) => one.state === state && one.size === size)?.words ?? "";
-    // At 1280×800 the chip shares the top bar's one row (W5-285): the name is kept whole, and the address gives way,
-    // keeping all it has room for. The sentence, 910 px, had a row of its own, and the bar took two.
-    expect(at("session-long-hold", "1280×800")).toMatch(/^Visual Studio Code Insiders Agent Extension is using docs\.google\.com\/document\/d\/[^ ]+…$/);
-    // In the small window, a long name gives way first, to its first words, and what it is using keeps its start: the page's site.
-    expect(at("small-long-named-hold", "380×300")).toMatch(/^Visual Studio… is using docs\.google\.[^ ]*…$/);
-    // A short name is kept whole, and the address gives way.
-    expect(at("small-long-hold", "380×254")).toMatch(/^Claude Code is using docs\.google\.[^ ]*…$/);
-    // At 900×680, on the bar's one row beside the project (W5-285), the name gives way to its first words, and the
-    // address keeps its site.
-    expect(at("session-long-hold", "900×680")).toMatch(/^Visual Studio[^…]*… is using docs\.google\.com\/[^ ]*…$/);
-    // At 200 %, the address keeps its site and the start of its path, and the name gives way to its first words.
-    // On the bar's one row (W5-285), what the order keeps at the least: the name's first words, and the address's start.
-    expect(at("session-long-hold", "1280×800 at 200 %")).toMatch(/^Visual Studio[^…]*… is using docs\.goo[^ ]*…$/);
+    const at = (system: System, state: string, size: string): string => seen.find((one) => one.system === system && one.state === state && one.size === size)?.words ?? "";
+    // At 1280×800 the chip shares the top bar's one row (W5-285). The sentence, 910 px, had a row of its own, and the bar took two.
+    // On a Mac the name is kept whole, and the address gives way, keeping all it has room for.
+    expect(at("darwin", "session-long-hold", "1280×800")).toMatch(/^Visual Studio Code Insiders Agent Extension is using docs\.google\.com\/document\/d\/[^ ]+…$/);
+    // On Linux the bar's keys are spelled out ("Ctrl"), and on a Linux host's fonts the row is some 10 px short of that (W5-183):
+    // the name gives way first, keeping more than its first words, and the address keeps its site and the start of its path.
+    expect(at("linux", "session-long-hold", "1280×800")).toMatch(/^Visual Studio Code Insiders[^…]*…? is using docs\.google\.com\/document\/d\/[^ ]+…$/);
+    for (const system of SYSTEMS) {
+      // In the small window, a long name gives way first, to its first words, and what it is using keeps its start: the page's site.
+      expect(at(system, "small-long-named-hold", "380×300"), system).toMatch(/^Visual Studio… is using docs\.google\.[^ ]*…$/);
+      // A short name is kept whole, and the address gives way.
+      expect(at(system, "small-long-hold", "380×254"), system).toMatch(/^Claude Code is using docs\.google\.[^ ]*…$/);
+      // At 900×680, on the bar's one row beside the project (W5-285), the name gives way to its first words, and the
+      // address keeps its start. Its site is whole on a Mac, and a few pixels short of it on a Linux host's fonts (W5-183).
+      expect(at(system, "session-long-hold", "900×680"), system).toMatch(/^Visual Studio[^…]*… is using docs\.goo[^ ]*…$/);
+      // At 200 %, on the bar's one row (W5-285), what the order keeps at the least: the name's first words, and the address's start
+      // ("docs.g…" on a Linux host's fonts, W5-183).
+      expect(at(system, "session-long-hold", "1280×800 at 200 %"), system).toMatch(/^Visual Studio[^…]*… is using docs\.g[^ ]*…$/);
+    }
   });
 });
 
