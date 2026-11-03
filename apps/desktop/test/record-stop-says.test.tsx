@@ -1,0 +1,65 @@
+// @vitest-environment jsdom
+/**
+ * The one Stop recording says what it did to the session the screen shows
+ * (W5-374).
+ *
+ * Since W5-342 `capture.stop` takes a capture's route, and says the flow is
+ * being written, only when it is told the session is a capture. The window
+ * told it nothing: it passed the screen's parameters, and a capture seen in
+ * Record (`yam record` at a terminal) arrives as `capture.started`, which the
+ * model folds into the state, not the parameters. So Stop was offered — its
+ * `availableWhen` reads the state — and answered "No recording session is
+ * open." over the capture the screen showed, which kept running; given the
+ * capture's id without `capturing`, it said "Stopped the recording session.",
+ * a binding session's words.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { access, mountShell } from "./shell-harness.js";
+
+afterEach(cleanup);
+
+const stopButton = (root: HTMLElement): HTMLButtonElement | null => root.querySelector<HTMLButtonElement>("#action-capture-stop");
+
+/**
+ * Record, as the window reaches it: Flows' Bind targets. `bound: false` is a
+ * service that answered without a session (record.start says "Recording session
+ * ? started."), so Record shows none, and a capture begun at a terminal is the
+ * session it shows next: the service holds one recording at a time.
+ */
+async function recordShowing(bound = true): Promise<Awaited<ReturnType<typeof mountShell>>> {
+  const shell = await mountShell(access());
+  if (!bound) (shell.fake as unknown as { postRecord: () => Promise<unknown> }).postRecord = async () => ({});
+  fireEvent.click(shell.container.querySelector("#rail-flows")!);
+  await waitFor(() => expect(shell.container.querySelector<HTMLButtonElement>("#action-record-start")?.disabled).toBe(false));
+  fireEvent.click(shell.container.querySelector("#action-record-start")!);
+  await waitFor(() => expect(shell.container.querySelector("#session-back-to-do")).not.toBeNull());
+  return shell;
+}
+
+describe("Record's Stop recording, over a capture begun at a terminal (W5-374)", () => {
+  it("stops the capture the screen shows, and says its flow is being written", async () => {
+    const shell = await recordShowing(false);
+    expect(stopButton(shell.container)?.disabled ?? true, "nothing to stop yet").toBe(true);
+    // `yam record` at a terminal starts a capture, and Record shows it.
+    shell.fire({ kind: "capture.started", sessionId: "cap-1" });
+    await waitFor(() => expect(shell.container.querySelector("#session-recording")).not.toBeNull());
+    expect(stopButton(shell.container)?.disabled).toBe(false);
+
+    fireEvent.click(stopButton(shell.container)!);
+    await waitFor(() => expect(shell.container.textContent ?? "").toContain("Stopping; the flow and its bindings are being written."));
+    expect(shell.container.textContent ?? "").not.toContain("No recording session is open.");
+    expect(shell.container.textContent ?? "").not.toContain("Stopped the recording session.");
+    const stops = shell.fake.calls.filter((one) => one.method === "postCaptureByIdStop" || one.method === "postRecordByIdStop");
+    expect(stops.map((one) => [one.method, one.args[0]])).toEqual([["postCaptureByIdStop", "cap-1"]]);
+  });
+
+  it("says a binding session stopped, and answers its grounding, when Bind targets' session is what the screen shows", async () => {
+    const shell = await recordShowing();
+    await waitFor(() => expect(stopButton(shell.container)?.disabled).toBe(false));
+    fireEvent.click(stopButton(shell.container)!);
+    await waitFor(() => expect(shell.container.textContent ?? "").toContain("Stopped the recording session."));
+    const stops = shell.fake.calls.filter((one) => one.method === "postCaptureByIdStop" || one.method === "postRecordByIdStop");
+    expect(stops.map((one) => [one.method, one.args[0]])).toEqual([["postRecordByIdStop", "rec-1"]]);
+  });
+});

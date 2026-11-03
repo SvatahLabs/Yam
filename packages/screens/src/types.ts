@@ -326,6 +326,19 @@ export interface Action {
    * beyond its screen not having loaded.
    */
   unavailable?(state: ScreenStateBase): string | undefined;
+  /**
+   * What this action takes from what its screen shows (W5-374), which
+   * `argsFor` lays over what it is given.
+   *
+   * A renderer passes an action the screen's parameters, which are what the
+   * screen was loaded with; an event can change what it shows after that. A
+   * capture begun at a terminal reaches Record as `capture.started`, folded
+   * into the state, and Stop recording — offered because `availableWhen` reads
+   * that state — was run with neither the capture's id nor that it was a
+   * capture, so it answered "No recording session is open.". Declared on the
+   * action, so the app and the cockpit read one rule and neither invents it.
+   */
+  shown?(state: ScreenStateBase): ActionArgs;
   run(service: ScreenService, args: ActionArgs): Promise<ActionOutcome>;
 }
 

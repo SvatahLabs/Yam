@@ -57,6 +57,7 @@ import {
 import {
   applyHealEvent,
   applyRecordEvent,
+  argsFor,
   SCREEN_IDS,
   type AccessState,
   type AgentsState,
@@ -558,7 +559,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
         id === "heal.run" && (params as Record<string, unknown>)["runId"] === undefined && extra["runId"] === undefined
           ? (state as { runId?: unknown }).runId
           : undefined;
-      const given: Record<string, unknown> = { ...(params as Record<string, unknown>), ...(typeof shown === "string" ? { runId: shown } : {}), ...extra };
+      // And what the screen shows, over its parameters (W5-374): Record's Stop recording stops the capture an event showed.
+      const given: Record<string, unknown> = argsFor(action, state, { ...(params as Record<string, unknown>), ...(typeof shown === "string" ? { runId: shown } : {}), ...extra });
       const has = (name: string): boolean =>
         given[name] !== undefined && String(given[name]).trim() !== "";
       const missing = (action.needs ?? []).find(
