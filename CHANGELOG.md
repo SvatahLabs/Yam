@@ -640,6 +640,7 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **W5-310: the dock's answers start on the request's own line.** Over Session, "Allow until it disconnects" stood 16 px in from "Claude Code asks you" above it (227 against 211 at 1100 x 732, 201 against 185 at 1280 x 800 at 200 % and at 740 x 680), and so did the bar More answers opens: the panel's answers kept the inspector's 16 px inset inside the panel's own padding. They now start where the request's words do, as the small window's already did.
 - **What a switch covers reads as a sentence at 80×24 and 120×40 (W5-292).**
   In "What Yam may control", each switch's description was wrapped in the
   column left beside its name and its pill: at 80×24 a word or two to a row,

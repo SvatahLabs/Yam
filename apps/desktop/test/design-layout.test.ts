@@ -636,3 +636,47 @@ describe("a ghost button that starts a line puts its words on the line's edge (W
     expect(faults).toEqual([]);
   }, 240_000);
 });
+
+describe("the dock's answers start on the request's own line (W5-310)", () => {
+  /*
+   * In the request panel over Session the answers bar kept the inspector's
+   * 16 px inset inside the panel's own 18 px, so "Allow until it disconnects"
+   * stood 16 px in from "Claude Code asks…" above it (227 vs 211 at 1100) and
+   * read as a step in. The small window's bar was on its line already.
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1100x732", width: 1100, height: 732 }, { name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }];
+  it.each(["session-request", "session-batch"])("%s: each answers bar's first button starts where the panel's words do, with More answers open too", async (state) => {
+    const faults: string[] = [];
+    let measured = 0;
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          await page.click("#request-panel-more");
+          await settle(page);
+          const found = await page.evaluate(() => {
+            const panel = document.querySelector<HTMLElement>("#request-panel");
+            if (panel === null) return undefined;
+            const style = getComputedStyle(panel);
+            const edge = panel.getBoundingClientRect().left + (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.borderLeftWidth) || 0);
+            const range = document.createRange();
+            range.selectNodeContents(panel.querySelector(".sv-request-top") ?? panel);
+            const words = [...range.getClientRects()].find((one) => one.width > 0);
+            const bars = [...panel.querySelectorAll(".sv-access-decide")].map((bar) => bar.querySelector(".sv-btn")?.getBoundingClientRect().left);
+            return { edge: Math.round(edge), words: words === undefined ? undefined : Math.round(words.left), bars: bars.map((one) => (one === undefined ? undefined : Math.round(one))) };
+          });
+          if (found === undefined) continue;
+          measured += 1;
+          if (found.bars.length < 2) faults.push(`${system} ${size.name}: ${String(found.bars.length)} answers bar(s) with More answers open`);
+          if (found.words !== undefined && Math.abs(found.words - found.edge) > 1) faults.push(`${system} ${size.name}: who asks starts at ${String(found.words)}, the panel's edge is ${String(found.edge)}`);
+          for (const [at, left] of found.bars.entries()) if (left === undefined || Math.abs(left - found.edge) > 1) faults.push(`${system} ${size.name}: answers bar ${String(at + 1)} starts at ${String(left)}, the request's words at ${String(found.edge)}`);
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(measured, "the panel is in sight somewhere").toBeGreaterThan(0);
+    expect(faults).toEqual([]);
+  }, 240_000);
+});
