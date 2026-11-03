@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A request on the desktop says "on the desktop" (W5-580).** A GNOME
+  desktop request read "move and click your pointer in the desktop, the
+  program gjs-console" in Access, the cockpit and the watch. A place a person
+  is on (the desktop, the top bar, the menu bar, the dock, the panel, the
+  taskbar) is now said with "on"; every other place keeps "in".
+
 - **An act you allowed that did not run is said, once (W5-524).** When an
   act a person allowed ran out of its call's time because their hands stayed
   on the keyboard or mouse, the broker said so (`display.person`'s `notRun`)
