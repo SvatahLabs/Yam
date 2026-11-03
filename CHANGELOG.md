@@ -680,6 +680,46 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **W5-340: in a narrow window, a toolbar's actions under its title start on the title's line.** At 960 px and less a toolbar's actions go under its title, and they kept their place at the bar's right: on Session at 1280 x 800 at 200 % "Disconnect" began 66 px right of "Session" (232 against 166), at 740 x 680 166 px right, and Access, Runs, Flows, Heal review and Bindings did the same; where the row was full it began 4 px in, and Runs' "behavior: all", a ghost, 13 px in. The first action's edge, or a ghost's words, now start where the title's words do; beside the title the actions are still at the bar's right.
 - **W5-311: on Session, "No picture", its Details and the tree read as one block.** With no picture, "No picture: …" stood 39 px under its pane's heading and the tree 48 px under Details, a line being 18 px, and the tree's words started 4 px left of Details' (413 against 417 at 1100 x 732): Details read as a section of its own, between two gaps. "No picture" is now 15 px under the heading, the tree 7 px under Details, and the tree's words start on the pane's line with the heading's, "No picture"'s and Details'.
 - **W5-310: the dock's answers start on the request's own line.** Over Session, "Allow until it disconnects" stood 16 px in from "Claude Code asks you" above it (227 against 211 at 1100 x 732, 201 against 185 at 1280 x 800 at 200 % and at 740 x 680), and so did the bar More answers opens: the panel's answers kept the inspector's 16 px inset inside the panel's own padding. They now start where the request's words do, as the small window's already did.
+
+- **In `yam surface doctor`, a step that wraps has one arrow (W5-361).** A
+  step longer than a row had an arrow on each of its rows, so it read as
+  two steps: "→ Driven here against an X11 server with the XTEST and X
+  Resource extensions, as Xvfb 21" and then "→ serves them.". The arrow is
+  now on a step's first row only, and its next rows start under its first
+  word.
+
+- **Without libxtst6, Access says to install a library, not to sign in again (W5-360).**
+  On Linux, with an X server that has XTEST but without its client library,
+  Access's "Mouse, keys" row (and `yam access os`) said "This desktop does
+  not let a program move the pointer or type, so Yam cannot. Sign in to a
+  standard desktop session, which does.", which changes nothing. It now
+  says "A library Yam needs to move the pointer and type is not installed.
+  Install it from your system's packages: `yam surface doctor` names it.",
+  as the App windows row does for libXRes.
+
+- **`yam surface doctor` says what to install on the screen's own row (W5-182).**
+  Without libxtst6, "Screen, pointer, keys" said the "Mouse, keys" row's
+  sentence again, word for word, and its arrow was the range Yam is driven
+  against ("Driven here against an X11 server with the XTEST and X Resource
+  extensions…"), which nobody can act on; without python3 it said "Not
+  checked: there is no python3 to ask :0 with.". Where a row below already
+  says what is missing, the screen's row now names it and gives its step:
+  `Not ready: "Mouse, keys" below says what is missing.` then
+  `→ Install libXtst (Debian and Ubuntu: libxtst6).` In `--json`,
+  display/reachable keeps its keys; its `detail` and `fix` are those words.
+
+- **On Linux, the mark's border reaches each edge of its monitor from its first show (W5-181).**
+  The mark is a row or a column larger than the monitor it covers, so the
+  pixel that takes input is off every monitor. Chromium fits a window it
+  creates into its display, and makes one of the display's own size a pixel
+  smaller each way, so the mark was cut wherever its display was no larger
+  than its monitor. On one monitor, 1280×800, it was 1279×799 at every show,
+  and the two right columns and two bottom rows had no border. On the right
+  of two monitors side by side on one output it was 1920×1080 at 1920,-1,
+  not 1920×1081, and that monitor's bottom row had no border until the mark
+  had moved away and back. The new window is now given the bounds asked
+  for before it shows.
+
 - **What a switch covers reads as a sentence at 80×24 and 120×40 (W5-292).**
   In "What Yam may control", each switch's description was wrapped in the
   column left beside its name and its pill: at 80×24 a word or two to a row,

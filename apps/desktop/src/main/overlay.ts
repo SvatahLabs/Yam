@@ -227,6 +227,34 @@ export function markShower(window: MarkWindow): (words: string, shown: () => voi
   };
 }
 
+/** What placing the mark needs of its window: Electron's BrowserWindow, or a stand-in in a test. */
+export type MarkPlacing = {
+  getBounds(): MarkBounds;
+  setBounds(bounds: MarkBounds): void;
+};
+
+/**
+ * Gives the mark's new window the bounds it was asked for (W5-181). Chromium
+ * fits a window it creates into the work area of its display, and on X11
+ * makes one of a display's own size a pixel smaller each way, so that no
+ * window manager takes it for full screen; it fits no later setBounds. On X11
+ * the mark is a row or a column larger than the monitor it covers
+ * (markBounds), so over a display no larger than that monitor it was cut:
+ * - in two monitors side by side on one output (3840×1080), the mark asked
+ *   for 1920×1081 at 1920,-1 was 1920×1080, with or without a window
+ *   manager, and the monitor's bottom row had no border until the mark moved
+ *   to the other monitor and back, with setBounds;
+ * - on one monitor to an output, 1280×800, it was 1279×799 at -1,-1 at every
+ *   show, since nothing moved it: the two right columns and the two bottom
+ *   rows had no border (wave 4's verification).
+ * Set again only where it differs: on X11 each resize undoes the
+ * click-through (W5-66).
+ */
+export function placeNewMark(window: MarkPlacing, asked: MarkBounds): void {
+  const now = window.getBounds();
+  if (now.x !== asked.x || now.y !== asked.y || now.width !== asked.width || now.height !== asked.height) window.setBounds(asked);
+}
+
 /** What keeping the mark click-through needs of its window: its own events, as Electron's BrowserWindow gives them. */
 export type MarkWindowEvents = {
   on(event: "move" | "resize" | "show", listener: () => void): unknown;

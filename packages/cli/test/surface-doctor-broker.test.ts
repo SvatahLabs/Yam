@@ -90,9 +90,14 @@ describe("the doctor's lines break between words (W5-72)", () => {
       const words = here.flatMap((one) => [...one.detail.split(/\s+/), ...(one.fix ?? "").split(/\s+/)]).filter((one) => one !== "");
       const whole = lines.flatMap((line) => line.split(/\s+/));
       for (const word of words) expect(whole, `${String(columns)}: "${word}"`).toContain(word);
-      // A continued sentence starts under the first word of its sentence, not at the edge.
-      const continued = lines.filter((line) => /^\s/.test(line) && !/→/.test(line));
-      for (const line of continued) expect(line.search(/\S/)).toBeGreaterThan(20);
+      // A continued sentence starts under the first word of its sentence, not at the edge: a detail's past its words, a step's after its arrow (W5-361).
+      let inStep = false;
+      for (const line of lines) {
+        if (/^\S/.test(line)) inStep = false;
+        else if (line.startsWith("      → ")) inStep = true;
+        else if (inStep) expect(line.search(/\S/), line).toBe("      → ".length);
+        else expect(line.search(/\S/), line).toBeGreaterThan(20);
+      }
     }
   });
 

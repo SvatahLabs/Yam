@@ -48,6 +48,14 @@ const CASES: Record<string, () => Promise<SurfaceCheck[]>> = {
       { name: "x-resource", ok: false, detail: "The X Resource client library (libXRes.so.1) is not installed, so Yam cannot tell which app owns a window: every window is refused and hidden.", fix: "Install libXRes (Debian and Ubuntu: libxres1)." },
       HELPER,
     ]),
+  // XTEST on the server, libXtst.so.6 not installed (W5-64): what was there to do is install a library (W5-360).
+  "an X server with XTEST, without its client library": async () =>
+    display([
+      SCREEN,
+      { name: "xtest", ok: false, detail: "The XTEST client library (libXtst.so.6) is not installed, so Yam cannot move the pointer or type here.", fix: "Install libXtst (Debian and Ubuntu: libxtst6)." },
+      { name: "x-resource", ok: true, detail: "the X Resource extension and libXRes" },
+      HELPER,
+    ]),
   "an X server without the X Resource extension": async () =>
     display([
       SCREEN,
@@ -77,6 +85,8 @@ describe("a Linux row that is not ready says what to do (W3A-70)", () => {
     expect(await fixOf("no python3", "Screen helper")).toMatch(/^Install Python 3/);
     expect(await fixOf("an X server without XTEST, and no libXRes", "Mouse, keys")).toMatch(/move the pointer or type/);
     expect(await fixOf("an X server without XTEST, and no libXRes", "App windows")).toMatch(/Install it from your system's packages: `yam surface doctor` names it/);
+    // Without the library, signing in to another session changes nothing: it says to install it (W5-360).
+    expect(await fixOf("an X server with XTEST, without its client library", "Mouse, keys")).toMatch(/^A library Yam needs to move the pointer and type is not installed\. Install it from your system's packages: `yam surface doctor` names it\.$/);
     expect(await fixOf("an X server without the X Resource extension", "App windows")).toMatch(/cannot say which app owns a window/);
     // The probe's line was what the adapter is driven against, not anything to do.
     expect(await fixOf("no accessibility bus", "Accessibility")).toMatch(/^Yam could not reach this desktop's accessibility features/);
