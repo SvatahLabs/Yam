@@ -9,8 +9,8 @@
 │                             │┃ cursor         open                        ┃│ Screen Recording not allowed, for Yam   │
 │                             │┃                https://docs.example.com    ┃│                  Turn on Screen         │
 │                             │┃                for 1 hour more             ┃│                  Recording for Yam in   │
-│                             │┃               not paired — this is the     ┃│                  System Settings.       │
-│                             │┃               name it gives itself         ┃│ c Check this computer's permissions     │
+│                             │┃                not paired — this is the    ┃│                  System Settings.       │
+│                             │┃                name it gives itself        ┃│ c Check this computer's permissions     │
 │                             │┃ SESSIONS YOU SHARED                        ┃│   again                                 │
 │                             │┃ a session     shared with cursor           ┃│                                         │
 │                             │┃               not paired — this is the     ┃│                                         │

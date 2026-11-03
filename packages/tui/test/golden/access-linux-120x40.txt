@@ -9,8 +9,8 @@
 │                             │┃ cursor         open                        ┃│ The screen    allowed                   │
 │                             │┃                https://docs.example.com    ┃│ Mouse, keys   allowed                   │
 │                             │┃                for 1 hour more             ┃│ App windows   allowed                   │
-│                             │┃               not paired — this is the     ┃│ Screen helper allowed                   │
-│                             │┃               name it gives itself         ┃│                                         │
+│                             │┃                not paired — this is the    ┃│ Screen helper allowed                   │
+│                             │┃                name it gives itself        ┃│                                         │
 │                             │┃ SESSIONS YOU SHARED                        ┃│                                         │
 │                             │┃ a session     shared with cursor           ┃│                                         │
 │                             │┃               not paired — this is the     ┃│                                         │

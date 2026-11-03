@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A note in Access starts where the words above it do (W5-350).** "not
+  paired — this is the name it gives itself" sat a column left of the
+  permission it is under ("move and click your pointer", "until it
+  disconnects"), and a known program's "never Allow: …" and "Anything not
+  listed asks you first." a column left of "Ask". Each note now starts in the
+  column of the row's own words, after the name.
+
 - **Agents keeps every agent's state in one column (W5-323).** At 120×40
   Agents is 27 columns inside: "p2b-agent-screens   stopped" fit on one row
   and "p2b-agent-screens-2" put "stopped" on the row under it, so the two

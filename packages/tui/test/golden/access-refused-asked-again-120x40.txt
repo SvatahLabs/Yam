@@ -13,8 +13,8 @@
 │                             │┃ cursor 9       see everything on the     ▓ ┃│               press shortcuts your      │
 │                             │┃                screen named :99          ▓ ┃│               computer keeps for        │
 │                             │┃                until it disconnects      ▓ ┃│               itself                    │
-│                             │┃               not paired — this is the   ▓ ┃│ it would      press super in xterm      │
-│                             │┃               name it gives itself       ▓ ┃│               press keys your computer  │
+│                             │┃                not paired — this is the  ▓ ┃│ it would      press super in xterm      │
+│                             │┃                name it gives itself      ▓ ┃│               press keys your computer  │
 │                             │┃ WHAT YAM MAY CONTROL · NOTHING OFF       ▓ ┃│               keeps for itself          │
 │                             │┃ The screen     Ask                       ▓ ┃│ why           high risk: It presses     │
 │                             │┃   See the windows on your screen.        ▓ ┃│               shortcuts your computer   │

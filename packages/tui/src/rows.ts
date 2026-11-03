@@ -1475,8 +1475,9 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
   /*
    * The names' columns (W5-290): who asks or was given a permission; the
    * switches' and the known programs' names, one column under both headings;
-   * and who did what in Recent. A note under a row keeps its place one column
-   * in from the name's column, where it was at 14.
+   * and who did what in Recent. A note under a row starts in the column of
+   * the row's own words, after the name's column (W5-350): a column narrower,
+   * as it was at 14, it sat a column left of them.
    */
   const askers = nameColumn([...state.requests.map((one) => one.name), ...state.grants.map((one) => one.name)]);
   const controlled = nameColumn([...state.switches.map((one) => one.name), ...state.known.map((one) => one.who)]);
@@ -1559,7 +1560,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
             cells: [named(one.name, askers), text(one.said.map(ask).join("; "), { grow: true }), pill({ tone: one.risk === "high" ? "fail" : one.risk === "medium" ? "abort" : "neutral", label: risk(one.risk) }, 11)],
             select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) },
           },
-          ...(one.elsewhere === true ? [{ ...kv("", "on another copy of Yam", undefined, askers - 1), key: `request-elsewhere:${requestKey(one)}`, select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) } }] : []),
+          ...(one.elsewhere === true ? [{ ...kv("", "on another copy of Yam", undefined, askers), key: `request-elsewhere:${requestKey(one)}`, select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) } }] : []),
         ]),
         // Under a waiting request, and only over rows (W5-158): "WHAT AGENTS MAY DO · 0" stood over nothing.
         ...(state.requests.length === 0 || state.grants.length === 0 ? [] : [heading(`what agents may do · ${state.grants.length}`)]),
@@ -1578,9 +1579,9 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
             select: { selected: one.id },
           },
           // Given to an agent nobody paired: said under it, as under a request (W2U-33).
-          ...(one.unpaired === undefined ? [] : [{ ...kv("", one.unpaired, "abort", askers - 1), key: `grant-unpaired:${one.id}`, wrap: true, ...NOTE }]),
+          ...(one.unpaired === undefined ? [] : [{ ...kv("", one.unpaired, "abort", askers), key: `grant-unpaired:${one.id}`, wrap: true, ...NOTE }]),
           // A rule whose exe: names no program stops nothing: said under it, as `yam access grants` says it (W5-78; W5-160).
-          ...(one.stopsNothing === undefined ? [] : [{ ...kv("", one.stopsNothing, "abort", askers - 1), key: `grant-stops-nothing:${one.id}`, wrap: true, ...NOTE }]),
+          ...(one.stopsNothing === undefined ? [] : [{ ...kv("", one.stopsNothing, "abort", askers), key: `grant-stops-nothing:${one.id}`, wrap: true, ...NOTE }]),
         ]),
         ...(state.shares.length === 0
           ? []
@@ -1631,13 +1632,13 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
                   select: { selected: one.names.agent ?? one.names.program ?? one.names.name ?? one.who },
                 },
                 // What the settings say, when Yam reads it otherwise; then why it is never Allow.
-                ...(one.note === undefined ? [] : [{ ...kv("", one.note, "abort", controlled - 1), key: `known-note:${one.who}`, wrap: true, under: SENTENCE, ...NOTE }]),
+                ...(one.note === undefined ? [] : [{ ...kv("", one.note, "abort", controlled), key: `known-note:${one.who}`, wrap: true, under: SENTENCE, ...NOTE }]),
                 ...(one.noAllow === undefined
                   ? []
-                  : [{ ...kv("", one.names.program !== undefined ? "never Allow: it runs any code it is handed; pair the agent" : "never Allow: it is only the name it gives itself", "abort", controlled - 1), key: `known-name:${one.who}`, wrap: true, under: SENTENCE, ...NOTE }]),
+                  : [{ ...kv("", one.names.program !== undefined ? "never Allow: it runs any code it is handed; pair the agent" : "never Allow: it is only the name it gives itself", "abort", controlled), key: `known-name:${one.who}`, wrap: true, under: SENTENCE, ...NOTE }]),
               ]),
-              { ...kv("", state.unlisted, undefined, controlled - 1), key: "known-unlisted", wrap: true, under: SENTENCE },
-              ...(state.knownNote === undefined ? [] : [{ ...kv("", state.knownNote, "abort", controlled - 1), key: "known-note", wrap: true, under: SENTENCE }]),
+              { ...kv("", state.unlisted, undefined, controlled), key: "known-unlisted", wrap: true, under: SENTENCE },
+              ...(state.knownNote === undefined ? [] : [{ ...kv("", state.knownNote, "abort", controlled), key: "known-note", wrap: true, under: SENTENCE }]),
             ]),
       ]),
     },

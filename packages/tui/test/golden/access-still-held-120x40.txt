@@ -8,22 +8,22 @@
 │                             │┃▌Claude Code    see everything on the     ▓ ┃│ THIS COMPUTER'S PERMISSIONS             │
 │                             │┃▌               screen named :99          ▓ ┃│ Accessibility not known                 │
 │                             │┃▌               until it disconnects      ▓ ┃│               Yam could not reach this  │
-│                             │┃               not paired — this is the   ▓ ┃│               desktop's accessibility   │
-│                             │┃               name it gives itself       ▓ ┃│               features. Run Yam inside  │
+│                             │┃                not paired — this is the  ▓ ┃│               desktop's accessibility   │
+│                             │┃                name it gives itself      ▓ ┃│               features. Run Yam inside  │
 │                             │┃ Claude Code    see the windows of gedit  ▓ ┃│               your desktop session,     │
 │                             │┃                until it disconnects      ▓ ┃│               and if it already is,     │
-│                             │┃               not paired — this is the   ▓ ┃│               yam surface doctor says   │
-│                             │┃               name it gives itself       ▓ ┃│               what is missing.          │
+│                             │┃                not paired — this is the  ▓ ┃│               yam surface doctor says   │
+│                             │┃                name it gives itself      ▓ ┃│               what is missing.          │
 │                             │┃ Claude Code    move and click your       ▓ ┃│ The screen    allowed                   │
 │                             │┃                pointer in gedit          ▓ ┃│ Mouse, keys   allowed                   │
 │                             │┃                until it disconnects      ▓ ┃│ App windows   allowed                   │
-│                             │┃               not paired — this is the   ▓ ┃│ Screen helper allowed                   │
-│                             │┃               name it gives itself       ░ ┃│ c Check this computer's permissions     │
+│                             │┃                not paired — this is the  ▓ ┃│ Screen helper allowed                   │
+│                             │┃                name it gives itself      ░ ┃│ c Check this computer's permissions     │
 │                             │┃ Claude Code    type and press keys in    ░ ┃│   again                                 │
 │                             │┃                gedit                     ░ ┃│                                         │
 │                             │┃                until it disconnects      ░ ┃│                                         │
-│                             │┃               not paired — this is the   ░ ┃│                                         │
-│                             │┃               name it gives itself       ░ ┃│                                         │
+│                             │┃                not paired — this is the  ░ ┃│                                         │
+│                             │┃                name it gives itself      ░ ┃│                                         │
 │                             │┃ WHAT YAM MAY CONTROL · NOTHING OFF       ░ ┃│                                         │
 │                             │┃ The screen     Ask                       ░ ┃│                                         │
 │                             │┃   See the windows on your screen.        ░ ┃│                                         │

@@ -5,7 +5,7 @@
 │ Claude Code          connected │┃▌Claude Code    use the app TextEdit                                                             until it disconnects ┃│ who answers   you, in Yam                  │
 │ cursor               connected │┃ Claude Code    start git                                                                        its configuration    ┃│ also shows in Yam's window, a terminal     │
 │                                │┃ cursor         open https://docs.example.com                                                    for 1 hour more      ┃│ THIS COMPUTER'S PERMISSIONS                │
-│                                │┃               not paired — this is the name it gives itself                                                          ┃│ Accessibility    allowed, for Yam          │
+│                                │┃                not paired — this is the name it gives itself                                                         ┃│ Accessibility    allowed, for Yam          │
 │                                │┃ SESSIONS YOU SHARED                                                                                                  ┃│ Screen Recording not allowed, for Yam      │
 │                                │┃ a session     shared with cursor                                                                                     ┃│                  Turn on Screen Recording  │
 │                                │┃               not paired — this is the name it gives itself                                                          ┃│                  for Yam in System         │

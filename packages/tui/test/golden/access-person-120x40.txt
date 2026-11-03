@@ -13,8 +13,8 @@
 │                             │┃ cursor         open                        ┃│               it"                       │
 │                             │┃                https://docs.example.com    ┃│ goes away     in 10 minutes             │
 │                             │┃                for 1 hour more             ┃│                                         │
-│                             │┃               not paired — this is the     ┃│                                         │
-│                             │┃               name it gives itself         ┃│                                         │
+│                             │┃                not paired — this is the    ┃│                                         │
+│                             │┃                name it gives itself        ┃│                                         │
 │                             │┃ SESSIONS YOU SHARED                        ┃│                                         │
 │                             │┃ a session     shared with cursor           ┃│                                         │
 │                             │┃               not paired — this is the     ┃│                                         │

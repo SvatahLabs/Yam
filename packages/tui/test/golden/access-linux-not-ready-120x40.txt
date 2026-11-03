@@ -9,8 +9,8 @@
 │                             │┃ cursor         open                        ┃│               Yam could not reach this  │
 │                             │┃                https://docs.example.com    ┃│               desktop's accessibility   │
 │                             │┃                for 1 hour more             ┃│               features. Run Yam inside  │
-│                             │┃               not paired — this is the     ┃│               your desktop session,     │
-│                             │┃               name it gives itself         ┃│               and if it already is,     │
+│                             │┃                not paired — this is the    ┃│               your desktop session,     │
+│                             │┃                name it gives itself        ┃│               and if it already is,     │
 │                             │┃ SESSIONS YOU SHARED                        ┃│               yam surface doctor says   │
 │                             │┃ a session     shared with cursor           ┃│               what is missing.          │
 │                             │┃               not paired — this is the     ┃│ The screen    not known                 │

@@ -8,11 +8,11 @@
 │                              │┃▌Claude Code    see everything on the       ░ ┃
 │                              │┃▌               screen named :99            ░ ┃
 │                              │┃▌               until it disconnects        ░ ┃
-│                              │┃               not paired — this is the     ░ ┃
-│                              │┃               name it gives itself         ░ ┃
+│                              │┃                not paired — this is the    ░ ┃
+│                              │┃                name it gives itself        ░ ┃
 │                              │┃ Claude Code    see the windows of gedit    ░ ┃
 │                              │┃                until it disconnects        ░ ┃
-│                              │┃               not paired — this is the     ░ ┃
+│                              │┃                not paired — this is the    ░ ┃
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │

@@ -5,27 +5,27 @@
 │ cursor 9                    │┃▌a configured agent  move and click your  ▓ ┃│ who answers   you, in Yam               │
 │   gone                      │┃▌                    pointer in gedit     ▓ ┃│ also shows in Yam's window, yam access  │
 │ a configured agent          │┃▌                    C confirms it        ▓ ┃│               watch                     │
-│   connected                 │┃                    not paired — this is  ▓ ┃│ THIS COMPUTER'S PERMISSIONS             │
-│                             │┃                    the name it gives     ▓ ┃│ Accessibility not known                 │
-│                             │┃                    itself                ▓ ┃│               Yam could not reach this  │
+│   connected                 │┃                     not paired — this is ▓ ┃│ THIS COMPUTER'S PERMISSIONS             │
+│                             │┃                     the name it gives    ▓ ┃│ Accessibility not known                 │
+│                             │┃                     itself               ▓ ┃│               Yam could not reach this  │
 │                             │┃ a configured agent  type and press keys  ▓ ┃│               desktop's accessibility   │
 │                             │┃                     in gedit             ▓ ┃│               features. Run Yam inside  │
 │                             │┃                     C confirms it        ▓ ┃│               your desktop session,     │
-│                             │┃                    not paired — this is  ▓ ┃│               and if it already is,     │
-│                             │┃                    the name it gives     ▓ ┃│               yam surface doctor says   │
-│                             │┃                    itself                ▓ ┃│               what is missing.          │
+│                             │┃                     not paired — this is ▓ ┃│               and if it already is,     │
+│                             │┃                     the name it gives    ▓ ┃│               yam surface doctor says   │
+│                             │┃                     itself               ▓ ┃│               what is missing.          │
 │                             │┃ cursor 9            see everything on    ▓ ┃│ The screen    allowed                   │
 │                             │┃                     the screen named :99 ▓ ┃│ Mouse, keys   allowed                   │
 │                             │┃                     until it disconnects ▓ ┃│ App windows   allowed                   │
-│                             │┃                    not paired — this is  ░ ┃│ Screen helper allowed                   │
-│                             │┃                    the name it gives     ░ ┃│ c Check this computer's permissions     │
-│                             │┃                    itself                ░ ┃│   again                                 │
+│                             │┃                     not paired — this is ░ ┃│ Screen helper allowed                   │
+│                             │┃                     the name it gives    ░ ┃│ c Check this computer's permissions     │
+│                             │┃                     itself               ░ ┃│   again                                 │
 │                             │┃ a configured agent  see everything on    ░ ┃│                                         │
 │                             │┃                     the screen named :99 ░ ┃│                                         │
 │                             │┃                     until it disconnects ░ ┃│                                         │
-│                             │┃                    not paired — this is  ░ ┃│                                         │
-│                             │┃                    the name it gives     ░ ┃│                                         │
-│                             │┃                    itself                ░ ┃│                                         │
+│                             │┃                     not paired — this is ░ ┃│                                         │
+│                             │┃                     the name it gives    ░ ┃│                                         │
+│                             │┃                     itself               ░ ┃│                                         │
 │                             │┃ WHAT YAM MAY CONTROL · NOTHING OFF       ░ ┃│                                         │
 │                             │┃ The screen          Ask                  ░ ┃│                                         │
 │                             │┃   See the windows on your screen.        ░ ┃│                                         │

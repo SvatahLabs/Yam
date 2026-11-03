@@ -9,8 +9,8 @@
 │                              │┃ cursor         open                        ▓ ┃
 │                              │┃                https://docs.example.com    ▓ ┃
 │                              │┃                for 1 hour more             ▓ ┃
-│                              │┃               not paired — this is the     ▓ ┃
-│                              │┃               name it gives itself         ▓ ┃
+│                              │┃                not paired — this is the    ▓ ┃
+│                              │┃                name it gives itself        ▓ ┃
 │                              │┃ SESSIONS YOU SHARED                        ░ ┃
 │                              │┃ a session     shared with cursor           ░ ┃
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
