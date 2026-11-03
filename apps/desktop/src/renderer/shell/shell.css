@@ -1585,6 +1585,20 @@ body {
 }
 
 /*
+ * While more of Session's discovery list is below its foot, a shade along the
+ * foot says so (W5-218), as the small window's request does. At 1100×732 the
+ * list is 398 px in a 283 px box, its last row half under the status bar, and
+ * a Mac draws no scroll bar until it is scrolled. The shade is fixed to the
+ * box; a cover the colour of the window's ground (`.sv-app`'s) scrolls with
+ * the list and hides it once the end, and its 20 px of padding, is in sight.
+ */
+#surfaces-discovery.sv-scroll {
+  background:
+    linear-gradient(transparent, var(--bg0) 60%) center bottom / 100% 20px no-repeat local,
+    linear-gradient(transparent, color-mix(in srgb, var(--fg) 9%, transparent)) center bottom / 100% 10px no-repeat scroll;
+}
+
+/*
  * A column of tables is one page that scrolls, and each table in it is whole
  * (W3A-07). A table's box scrolls sideways when its columns do not fit
  * (CA-X02), and a box that scrolls one way scrolls the other: a flex column

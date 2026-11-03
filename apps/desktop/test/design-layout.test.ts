@@ -186,3 +186,23 @@ describe("Session's title comes first, as the artboard draws it (W5-217)", () =>
     expect(faults).toEqual([]);
   });
 });
+
+describe("Session's discovery list says it scrolls (W5-218)", () => {
+  it("while more of it is below its foot, the foot is shaded, as the small window's request is", async () => {
+    const faults = await everywhere((page) =>
+      page.evaluate(() => {
+        const list = document.querySelector<HTMLElement>("#surfaces-discovery");
+        if (list === null) return ["no list"];
+        const style = getComputedStyle(list);
+        const scrolls = style.overflowY === "auto" && list.scrollHeight > list.clientHeight + 1;
+        if (!scrolls) return [];
+        const layers = style.backgroundImage.split(/,\s*(?=linear-gradient)/).filter((one) => one.startsWith("linear-gradient")).length;
+        const attachments = style.backgroundAttachment.split(",").map((one) => one.trim());
+        if (layers < 2 || !attachments.includes("local") || !attachments.includes("scroll"))
+          return [`the list scrolls (${String(list.scrollHeight)} in ${String(list.clientHeight)}) and its foot has no shade (${style.backgroundImage.slice(0, 40)}; ${style.backgroundAttachment})`];
+        return [];
+      }),
+    );
+    expect(faults).toEqual([]);
+  });
+});

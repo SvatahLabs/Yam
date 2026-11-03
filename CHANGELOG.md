@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Session's discovery list says it scrolls (W5-218).** At 1100×732,
+  "What you can connect to here" ran under the status bar with its last row
+  cut and no sign there was more. Now, while more of it is below, its foot
+  has the shade the small window's request has.
 - **Session's title comes first (W5-217).** The line that says what the
   mode does ("Connect, look and act; …") was drawn above "Session", and in
   the record view so were "Back to Do" and the alerts. Now they come under
