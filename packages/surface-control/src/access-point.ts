@@ -1697,7 +1697,16 @@ async function admitDisplay(
   // An executable whose path is Yam's shape is Yam's: its fingerprint is kept, so a copy of it is Yam too (W3A-10).
   for (const app of plan.applications) if (app.executable !== undefined && looksLikeYamApp(app.executable)) yam.learn(app.executable);
   const except = (await ctx.launchedForSessions?.()) ?? [];
-  const apps = judgeApplications(plan, yam, except, ctx.platform);
+  /*
+   * The terminal a person's cockpit or watch runs in is one the guard refuses
+   * whatever they answer (W3B-34), so it is refused here, before they are
+   * asked (W5-86): on GNOME's Xorg desktop the person was asked to let an
+   * agent type into the terminal running the watch, and allowing it did nothing.
+   */
+  const hosts = new Set((await ctx.viewHosts?.()) ?? []);
+  const apps = judgeApplications(plan, yam, except, ctx.platform).map((app, at) =>
+    app.excluded === undefined && hosts.has(plan.applications[at]!.pid) ? { ...app, excluded: "view" as const } : app,
+  );
   const secrets = Array.isArray(args["secrets"]) ? (args["secrets"] as unknown[]).filter((one): one is string => typeof one === "string" && one !== "") : [];
   const checks = batchChecks(plan, apps);
   /*

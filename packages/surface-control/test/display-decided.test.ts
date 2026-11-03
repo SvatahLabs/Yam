@@ -1453,9 +1453,13 @@ describe("what an agent reads of its own request", () => {
   /*
    * The terminal a person's view runs in is masked whatever a grant names
    * (§10.2), so an agent that may see terminals by name is not told that one
-   * of them is that terminal.
+   * of them is that terminal (W3B-34). And no answer lets an agent reach it:
+   * the guard refuses it whatever the person says, so it is refused before
+   * the person is asked (W5-86). On GNOME's Xorg desktop (p3, w510d) the
+   * person was asked to let an agent type into the terminal running the
+   * watch, allowed it, and the guard refused it after.
    */
-  it("names not the terminal a person's view runs in, though a grant lets the agent see terminals (W3B-34)", async () => {
+  it("refuses the terminal a person's view runs in before asking, and tells the agent why without naming it (W3B-34; W5-86)", async () => {
     clock += 5 * 60_000;
     await revokeAll();
     const done = await watching();
@@ -1468,16 +1472,15 @@ describe("what an agent reads of its own request", () => {
       const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
       expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
       reset();
+      const pendingBefore = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests.length;
       const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] })) as Answer;
       expect(answer.status).toBe("refused");
       expect(reached("input")).toEqual([]);
-      const id = answer.error?.details?.accessRequest?.id;
-      const theirs = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests.find((one) => one.id === id);
-      expect(theirs?.preview).toContain("click in xterm");
-      const mine = ((await accessBroker(agent, "GET", "/access")).body as { requests: Asked[] }).requests.find((one) => one.id === id);
-      expect(mine?.status).toBe("pending");
-      expect(mine?.preview).toEqual(["click in a window not shared with you"]);
-      expect(JSON.stringify(mine)).not.toMatch(/xterm|terminal|runs commands/i);
+      expect(answer.error?.details?.accessRequest, JSON.stringify(answer)).toBeUndefined();
+      expect(((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests.length).toBe(pendingBefore);
+      expect(JSON.stringify(answer.error)).toContain("where a person answers Yam's requests");
+      expect(JSON.stringify(answer.error)).toContain("do-not-retry");
+      expect(JSON.stringify(answer)).not.toMatch(/xterm|terminal|runs commands/i);
     } finally {
       right = TERMINAL;
       done();
