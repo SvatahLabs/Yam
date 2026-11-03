@@ -24,10 +24,11 @@ const ASKER = { who: "Claude Code", paired: true, others: ["Claude Code"] };
 const said = (request: typeof DESKTOP): string => watchLines(request, ASKER, { columns: 200 }).join(" ").replace(/\s+/g, " ");
 
 describe("the watch says a request by the words a person knows the place by (W5-481)", () => {
-  it("says the desktop, with the program it grants beside it", () => {
+  it("says the desktop, and not the program that draws it (W5-422)", () => {
     const line = said(DESKTOP);
-    expect(line).toContain("move and click your pointer on the desktop, the program gjs-console");
-    expect(line).toContain("type and press keys on the desktop, the program gjs-console");
+    // The desktop alone (W5-422): GNOME's desktop-icons process, gjs-console, means nothing to a person.
+    expect(line).toContain("move and click your pointer on the desktop; type and press keys on the desktop");
+    expect(line).not.toContain("gjs-console");
   });
 
   it("says the program where an ask carries no words of its own", () => {

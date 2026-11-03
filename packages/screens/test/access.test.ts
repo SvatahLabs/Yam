@@ -1956,7 +1956,8 @@ describe("a request's asks by the words a person knows the place by (W5-481)", (
     state = applyAccessEvent(state, { kind: "access.requested", request: { ...desk, asks: [{ permission: "input.pointer", scope: ["gjs-console"], said: "the desktop" }, { permission: "input.keyboard", scope: ["gjs-console"] }] } });
     const row = state.requests.find((one) => one.id === "ar_desk")!;
     expect(row.said).toEqual([
-      { verb: "move and click your pointer on the desktop, the program", scope: "gjs-console" },
+      // The desktop alone (W5-422): "the program gjs-console", GNOME's desktop-icons process, means nothing to a person.
+      { verb: "move and click your pointer on the desktop", scope: "" },
       { verb: "type and press keys in", scope: "gjs-console" },
     ]);
   });
@@ -1967,8 +1968,9 @@ describe("a request's asks by the words a person knows the place by (W5-481)", (
     const desk = { id: "ar_on", principal: "p_cursor", preview: ["type on the desktop"], risk: "high", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z" };
     state = applyAccessEvent(state, { kind: "access.requested", request: { ...desk, asks: [{ permission: "input.keyboard", scope: ["gjs-console"], said: "the desktop" }, { permission: "input.pointer", scope: ["gnome-shell"], said: "the top bar" }, { permission: "input.pointer", scope: ["Notes"], said: "a notification" }] } });
     expect(state.requests.find((one) => one.id === "ar_on")!.said.map((one) => one.verb)).toEqual([
-      "type and press keys on the desktop, the program",
-      "move and click your pointer on the top bar, the program",
+      // A place a person is on is the place alone (W5-422); a notification keeps whose it is.
+      "type and press keys on the desktop",
+      "move and click your pointer on the top bar",
       "move and click your pointer in a notification, the program",
     ]);
   });

@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A request on GNOME's desktop says "on the desktop", and no program
+  name (W5-422).** A click on the desktop asked to "move and click your
+  pointer on the desktop, the program gjs-console": the program is GNOME's
+  desktop-icons process, which a person never sees. A place a person is on
+  (the desktop, the top bar, a dock or panel) is now said alone in the app,
+  the cockpit and `yam access watch`; `--json` still gives the program
+  granted, and a notification still says whose it is.
+
 - **With the request box open below the panes, the cockpit's keys act on
   it or say why not (W5-421).** A request an agent raises opens the request
   box over whatever screen is showing, and the box takes the keys. A click
