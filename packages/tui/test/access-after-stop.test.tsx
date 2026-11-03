@@ -256,3 +256,27 @@ describe("panel 2 says its zero state under its notices, except after a stop (W5
     expect(panel2(frame).split(ZERO).length - 1, panel2(frame)).toBe(1);
   });
 });
+
+/*
+ * W5-270 (p2b, the macOS guest, run3 tui0): read as words, the cockpit's
+ * Flows said "● Checking access… · ^x stop" in its header while every agent
+ * was stopped, and Access said "Agents stopped · R resumes". The typescript
+ * (tui-flows-stopped.typescript) has three frames: the first, drawn before
+ * the first read of Access answered, says "Checking access…" (W3A-45: nothing
+ * is known yet, and Stop is kept); the second and third say "● Agents stopped
+ * · R on Access resumes". The words were the first frame's. Every screen's
+ * header says the stop once Access is read, and this keeps it so.
+ */
+describe("every screen's header says the stop (W5-270)", () => {
+  for (const screen of ["flows", "session"] as const) {
+    for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }]) {
+      it(`on ${screen}, at ${String(size.columns)}x${String(size.rows)}`, async () => {
+        const one = await cockpit(screen, { ...QUIET, stop: CHORD }, size);
+        const header = one.frame().split("\n")[0] ?? "";
+        expect(header, one.frame()).toContain("Agents stopped");
+        expect(header).not.toContain("Checking access");
+        expect(header).not.toContain("^x stop");
+      });
+    }
+  }
+});
