@@ -646,6 +646,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   redacted", "1 secret", "3 secrets, 3 unset" and "30 elements", as the Data
   artboard does; a project with no secret says nothing about secrets, and the
   cockpit no longer says "0 unset".
+- **A notice in the cockpit is never drawn as the chosen row (W5-260).**
+  Where Access's "What agents may do" had no permission, the cursor rested
+  on the notice above where they would be (a key that may still be held
+  down, a person's pause, "Not detectable here: …") and drew it as chosen,
+  with ▌ on each of its rows. A notice is now drawn in its own tone only;
+  the mark stays on each row of a chosen permission or request that takes
+  more than one row, as the artboards' chosen row is a bar down the whole
+  item.
 
 - **A stop says who made it, how, and what to do (W5-205, W5-200).** Every
   view said "Every agent is stopped by …" followed by a name: "by the stop
