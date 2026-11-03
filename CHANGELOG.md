@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A click, a scroll or a press "where the pointer is" stays on the monitor
+  a session holds (W5-510).** A session opened for one monitor (`--display 2`)
+  refused a point off that monitor, but a pointer act with no point acted
+  wherever the one pointer was, on the main monitor too, and nobody was told.
+  Now, when the pointer is off the session's monitor, the act is refused
+  before anyone is asked and before anything is sent: "This session holds the
+  display 2 alone, and the pointer is at (100, 100), which is not on it. Point
+  into a screenshot of this session, or move the pointer onto it first." With
+  the pointer on the monitor, or after a point in the same batch, it runs as
+  before.
+
 - **`yam record` says a page that does not open in a sentence, not a stack
   trace (W5-405).** When the application did not answer in time, `yam record
   --flow … --gateway fake` (and `yam record` alone) printed Playwright's

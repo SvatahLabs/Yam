@@ -161,6 +161,33 @@ function offHeld(holds: string, point: DisplayPoint): Refused {
   });
 }
 
+/**
+ * A pointer event that names no point acts where the display's one pointer
+ * is (W5-510): in a session that holds one monitor, refused when that is off
+ * it, before anyone is asked and before anything is sent, saying where it is.
+ * A point earlier in the batch puts the pointer where `place` held it, on the
+ * monitor, so only the pointer act before any point is asked about.
+ */
+export async function pointerOffHeld(events: readonly InputEvent[], ctx: Pick<ResolveContext, "monitors" | "holds">, pointer: (() => Promise<DisplayPoint>) | undefined): Promise<Refusal | undefined> {
+  if (ctx.holds === undefined) return undefined;
+  for (const [index, event] of events.entries()) {
+    if (!POINTER_EVENTS.has(event.type)) continue;
+    if (event.type === "drag" || ("at" in event && event.at !== undefined)) return undefined;
+    const at = await pointer?.().catch(() => undefined);
+    const monitor = ctx.monitors.find((one) => one.id === ctx.holds);
+    if (at !== undefined && monitor !== undefined && onMonitor(monitor, at)) return undefined;
+    const where = at === undefined ? "Yam cannot tell where the pointer is" : `the pointer is at (${String(at.x)}, ${String(at.y)}), which is not on it`;
+    return {
+      index,
+      code: "INVALID_ARGUMENT",
+      message: `This session holds the display ${ctx.holds} alone, and ${where}. Point into a screenshot of this session, or move the pointer onto it first. Nothing was sent.`,
+      next: { kind: "screenshot" },
+      details: { kind: "monitor", display: ctx.holds },
+    };
+  }
+  return undefined;
+}
+
 function place(point: WirePoint, ctx: ResolveContext): { at: DisplayPoint; expect?: Expectation } {
   if ("space" in point) {
     const monitor = monitorCalled(ctx.monitors, point.display);
@@ -382,6 +409,12 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
     const { index, code, message, next, details } = resolved.refused;
     return { ...(ctx.frame === undefined ? {} : { frame: ctx.frame.frame.id }), applications: [], events: [], refused: { index, code, message, ...(next === undefined ? {} : { next }), ...(details === undefined ? {} : { details }) } };
   }
+  // A pointer act where the pointer is, off the one monitor the session holds: refused before anyone is asked (W5-510).
+  const off = await pointerOffHeld(events, ctx, ctx.pointer);
+  if (off !== undefined) {
+    const { index, code, message, next, details } = off;
+    return { ...(ctx.frame === undefined ? {} : { frame: ctx.frame.frame.id }), applications: [], events: [], refused: { index, code, message, ...(next === undefined ? {} : { next }), ...(details === undefined ? {} : { details }) } };
+  }
   /*
    * A point into an old frame, refused as stale before anything is asked
    * (W5-492): the helper compares what the frame recorded at a point with
@@ -579,6 +612,9 @@ export async function runInput(
   const through = await lookThrough(events, ctx, driver);
   const resolved = resolveBatch(events, through === undefined ? ctx : { ...ctx, through });
   if ("refused" in resolved) return { outcomes: refusedOutcomes(events, resolved.refused), verified: false };
+  // And again at the send, where the pointer is now (W5-510).
+  const off = await pointerOffHeld(events, ctx, async () => await driver.pointer());
+  if (off !== undefined) return { outcomes: refusedOutcomes(events, off), verified: false };
   const looked = await lookUnder(driver, resolved.batch.events);
   // A button the batch's `down` leaves down stays down for the next call, bounded (CA-K11; design §12.1).
   const batch = { ...resolved.batch, ...(ctx.holdMs === undefined ? {} : { hold: { idleMs: ctx.holdMs } }), ...(ctx.person === true ? { person: true } : {}) };

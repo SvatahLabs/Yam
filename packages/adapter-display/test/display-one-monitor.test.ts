@@ -122,3 +122,64 @@ describe("a connect by a monitor's id opens that monitor alone (W5-300)", () => 
     await surface.close();
   });
 });
+
+/*
+ * A pointer act with no point (W5-510): a click, a scroll or a press "where
+ * the pointer is" acted wherever the one pointer was, on another monitor too.
+ * The display's one pointer is shared, so where it is decides: off the
+ * monitor the session holds, refused before anyone is asked and before
+ * anything is sent, saying where the pointer is; on it, as before.
+ */
+describe("a pointer act with no point stays on the monitor a session holds (W5-510)", () => {
+  const noPoint = [[{ type: "click" as const }], [{ type: "scroll" as const, direction: "down" as const, amount: 1 }], [{ type: "down" as const }, { type: "up" as const }]];
+
+  it("refuses it when the pointer is on another monitor, in the plan and at the send, saying where the pointer is", async () => {
+    const { screen, surface } = twoMonitors();
+    await surface.openDisplay({ id: "primary", monitor: "2", stateDir: stateDir() });
+    screen.pointer = { x: 100, y: 100 };
+    for (const events of noPoint) {
+      const plan = await surface.resolveInput({ events });
+      expect(plan.refused, JSON.stringify(events)).toMatchObject({ index: 0, code: "INVALID_ARGUMENT", next: { kind: "screenshot" }, details: { kind: "monitor", display: "2" } });
+      expect(plan.refused?.message).toMatch(/This session holds the display 2 alone, and the pointer is at \(100, 100\), which is not on it/);
+      expect(plan.applications).toEqual([]);
+      const ran = await surface.input({ events }, { guard: editors });
+      expect(ran.outcomes[0], JSON.stringify(events)).toMatchObject({ status: "refused", code: "INVALID_ARGUMENT" });
+      expect(ran.outcomes[0]?.reason).toMatch(/holds the display 2 alone, and the pointer is at \(100, 100\)/);
+      expect(ran.outcomes[0]?.reason).toContain("Nothing was sent");
+    }
+    expect(screen.log.filter((one) => one.kind !== "motion")).toEqual([]);
+    await surface.close();
+  });
+
+  it("runs it when the pointer is on the monitor, or a point before it in the batch put it there", async () => {
+    const { screen, surface } = twoMonitors();
+    const state = stateDir();
+    await surface.openDisplay({ id: "primary", monitor: "2", stateDir: state });
+    screen.pointer = { x: 1380, y: 100 };
+    const plan = await surface.resolveInput({ events: [{ type: "click" }] });
+    expect(plan.refused).toBeUndefined();
+    const ran = await surface.input({ events: [{ type: "click" }] }, { guard: editors });
+    expect(ran.outcomes[0]?.status, JSON.stringify(ran.outcomes)).toBe("succeeded");
+    expect(screen.log.filter((one) => one.kind === "button-press").map((one) => [one.x, one.y])).toEqual([[1380, 100]]);
+    // The pointer off it, and the batch's own move onto it first: the click is where the move left it.
+    screen.log.length = 0;
+    screen.pointer = { x: 100, y: 100 };
+    const frame = await surface.screenshotFrame(join(state, "one.png"), {}, { guard: editors });
+    const moved = [{ type: "move" as const, at: { x: 200, y: 200 } }, { type: "click" as const }];
+    expect((await surface.resolveInput({ frame: frame.id, events: moved })).refused).toBeUndefined();
+    const second = await surface.input({ frame: frame.id, events: moved }, { guard: editors });
+    expect(second.outcomes.map((one) => one.status), JSON.stringify(second.outcomes)).toEqual(["succeeded", "succeeded"]);
+    expect(screen.log.filter((one) => one.kind === "button-press").map((one) => [one.x, one.y])).toEqual([[1480, 200]]);
+    await surface.close();
+  });
+
+  it("leaves a whole-display session's pointer acts as they were, on any monitor", async () => {
+    const { screen, surface } = twoMonitors();
+    await surface.openDisplay({ id: "primary", stateDir: stateDir() });
+    screen.pointer = { x: 1380, y: 100 };
+    expect((await surface.resolveInput({ events: [{ type: "click" }] })).refused).toBeUndefined();
+    const ran = await surface.input({ events: [{ type: "click" }] }, { guard: editors });
+    expect(ran.outcomes[0]?.status, JSON.stringify(ran.outcomes)).toBe("succeeded");
+    await surface.close();
+  });
+});
