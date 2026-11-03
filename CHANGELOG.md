@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The HTTP API's resume says it takes `at`, the stop it lifts (W5-335).**
+  A resume names the stop it lifts by when it was made, and the broker
+  refuses one that names none while a timed stop is in force, but the
+  contract's resume input listed `agent` alone and the OpenAPI document
+  described its body as any object, so the generated clients and the HTTP
+  reference left `at` out. Both now list `agent` and `at`, and the
+  reference says a stop made later stays.
 - **A refusal because another program holds the input says so on the
   envelope too (W5-411).** A click or key another program has grabbed or
   claimed there was refused `HELD_BY_ANOTHER_PROGRAM` on its outcome while

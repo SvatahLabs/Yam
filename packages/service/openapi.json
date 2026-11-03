@@ -2982,7 +2982,7 @@
     },
     "/access/resume": {
       "post": {
-        "summary": "Let agents act again after a stop (person)",
+        "summary": "Let agents act again after a stop; `at` names the stop it lifts, and one made later stays (person)",
         "security": [
           {
             "bearerAuth": []
@@ -2992,7 +2992,18 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "agent": {
+                    "type": "string",
+                    "description": "The agent to let act again; left out, every agent"
+                  },
+                  "at": {
+                    "type": "string",
+                    "description": "When the stop this resume lifts was made, as Yam's stop says it; a stop made later stays"
+                  }
+                },
+                "additionalProperties": false
               }
             }
           }

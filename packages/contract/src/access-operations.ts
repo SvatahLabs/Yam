@@ -304,7 +304,16 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     mutation: true,
     cli: { command: "access resume", flags: [AGENT] },
     service: { method: "POST", path: "/access/resume" },
-    inputSchema: z.object({ agent: z.string().optional() }),
+    inputSchema: z.object({
+      agent: z.string().optional(),
+      /*
+       * The stop it lifts, by when it was made (W5-390, W5-392; W5-335): a
+       * stop made later stays, answered 409. The command line, the watch and
+       * the cockpit read it from each broker's disk; the service names its
+       * own as the resume reaches it, and keeps one its caller names.
+       */
+      at: z.string().optional().describe("When the stop this resume lifts was made, as Yam's stop says it; a stop made later stays"),
+    }),
     outputSchema: ok,
   },
   {

@@ -456,7 +456,7 @@ public class GeneratedClient {
     return call("post", "/access/requests/" + segment(id) + "/deny", body, "application/json");
   }
 
-  /** {@code POST /access/resume} — Let agents act again after a stop (person) */
+  /** {@code POST /access/resume} — Let agents act again after a stop; `at` names the stop it lifts, and one made later stays (person) */
   public String postAccessResume(String body) {
     return call("post", "/access/resume", body, "application/json");
   }
