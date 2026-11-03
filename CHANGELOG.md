@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Without libxtst6, Access says to install a library, not to sign in again (W5-360).**
+  On Linux, with an X server that has XTEST but without its client library,
+  Access's "Mouse, keys" row (and `yam access os`) said "This desktop does
+  not let a program move the pointer or type, so Yam cannot. Sign in to a
+  standard desktop session, which does.", which changes nothing. It now
+  says "A library Yam needs to move the pointer and type is not installed.
+  Install it from your system's packages: `yam surface doctor` names it.",
+  as the App windows row does for libXRes.
+
 - **`yam surface doctor` says what to install on the screen's own row (W5-182).**
   Without libxtst6, "Screen, pointer, keys" said the "Mouse, keys" row's
   sentence again, word for word, and its arrow was the range Yam is driven

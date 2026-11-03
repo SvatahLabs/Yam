@@ -403,9 +403,12 @@ const LINUX_FIXES: Readonly<Record<string, (check: SurfaceCheck, checks: readonl
     check.fix === undefined && failed(checks, "display/python")
       ? SCREEN_HELPER
       : "Yam cannot reach this computer's screen. Run Yam inside your desktop session, not over a remote connection.",
+  // A library not installed, as App windows says it (W5-360): told to sign in to another session, which changes nothing.
   "display/xtest": (check, checks) =>
     check.fix !== undefined
-      ? "This desktop does not let a program move the pointer or type, so Yam cannot. Sign in to a standard desktop session, which does."
+      ? /^Install\b/.test(check.fix)
+        ? "A library Yam needs to move the pointer and type is not installed. Install it from your system's packages: `yam surface doctor` names it."
+        : "This desktop does not let a program move the pointer or type, so Yam cannot. Sign in to a standard desktop session, which does."
       : failed(checks, "display/python")
         ? SCREEN_HELPER
         : THE_SCREEN,
