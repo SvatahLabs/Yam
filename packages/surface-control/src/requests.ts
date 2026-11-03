@@ -373,8 +373,21 @@ export class AccessRequests {
       };
     }
     if (waiting.length >= PENDING_PER_CONFIGURATION) {
+      /*
+       * Whose they are, as the person reads them (W5-232). A server started
+       * inside another agent's tree is that agent (W1B-28), so the requests
+       * this one is counted with can be ones the person reads under the other's
+       * name: p3's second client was told "This agent already has 3 requests
+       * waiting" while it had asked none, and the person's watch showed three
+       * from generic-computer-client.
+       */
+      const others = [...new Set(waiting.map((one) => this.kept.get(one.id)?.asker.label))].filter((label): label is string => label !== undefined && label !== asker.label);
+      const whose =
+        others.length === 0
+          ? `This agent already has ${String(waiting.length)} requests waiting for the person; Yam asks no more until they are answered.`
+          : `This agent was started inside ${others.join(" and ")}, so Yam counts it as that agent, which already has ${String(waiting.length)} requests waiting for the person; Yam asks no more for either until they are answered.`;
       return {
-        refused: `This agent already has ${String(waiting.length)} requests waiting for the person; Yam asks no more until they are answered. Nothing was done.`,
+        refused: `${whose} Nothing was done.`,
         why: "quota",
         waiting: waiting[0]!,
       };

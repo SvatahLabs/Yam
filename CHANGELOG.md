@@ -640,6 +640,19 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **What the cap per agent counts is what the person is shown, and its
+  words say whose (W5-232).** A second MCP client that the program running
+  another agent started was refused "This agent already has 3 requests
+  waiting for the person" while it had asked nothing: Yam counts such a
+  client as the agent it was started inside (W1B-28), and the three were
+  the other's, shown to the person under the other's name. It is now told
+  so: "This agent was started inside generic-computer-client (MCP) · …, so
+  Yam counts it as that agent, which already has 3 requests waiting for the
+  person; …". And `yam access status` counted every request its broker had
+  kept, answered ones too ("2 grants, 5 requests."); it now counts what is
+  waiting, as the watch, the app and the cap do, and says whose: "3 requests
+  are waiting for you." for the person, "3 of this agent's requests are
+  waiting for the person." for an agent.
 - **Record's bar says what a capture begun at a terminal is doing
   (W5-331).** With Record open and empty, a `yam record` started at a
   terminal showed in Record's mode row ("recording · 2") while the bar

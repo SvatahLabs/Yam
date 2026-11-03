@@ -441,12 +441,29 @@ export function accessSentence(name: string, status: number, body: unknown): str
       return `Refused ${(answer["request"] as { id: string }).id}.`;
     case "status": {
       const you = answer["you"] as { kind: string; label: string };
-      const requests = (answer["requests"] ?? []) as unknown[];
+      /*
+       * What waits for a person, as the watch, the app and the cap count it
+       * (W5-232): the list holds every request the broker kept, answered ones
+       * too, and "M requests" counted them all. And whose: an agent's status
+       * lists its own, and a program running two agents read its empty list as
+       * the person's (W4-101).
+       */
+      const waiting = ((answer["requests"] ?? []) as Array<{ status?: unknown }>).filter((one) => one.status === undefined || one.status === "pending").length;
+      const are = waiting === 1 ? "request is" : "requests are";
+      const whose = you.kind === "agent" ? "this agent's" : "your";
+      const waits =
+        you.kind === "person"
+          ? waiting === 0
+            ? "Nothing is waiting for you."
+            : `${String(waiting)} ${are} waiting for you.`
+          : waiting === 0
+            ? `None of ${whose} requests is waiting for the person.`
+            : `${String(waiting)} of ${whose} ${waiting === 1 ? "requests is" : "requests are"} waiting for the person.`;
       return [
         drawn(you.kind === "unattributed" ? `You are ${you.label}: Yam cannot tell which agent or person this is.` : `You are ${you.label} (${you.kind}).`),
         answer["stopped"] === true ? "Agents are stopped." : "Agents are not stopped.",
         answer["watched"] === true ? "A person is watching." : "Nobody is watching: an agent that needs a person is refused at once.",
-        `${String(((answer["grants"] ?? []) as unknown[]).length)} grants, ${String(requests.length)} requests.`,
+        `${String(((answer["grants"] ?? []) as unknown[]).length)} grants. ${waits}`,
         ...personLines((answer["presence"] ?? []) as PresenceRow[]),
         ...((answer["brokers"] ?? []) as Array<{ pid: number; stateDir: string; canonical: boolean; thisOne?: boolean }>).map(
           (one) =>
