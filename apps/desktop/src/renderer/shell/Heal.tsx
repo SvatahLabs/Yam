@@ -105,13 +105,25 @@ export function HealScreen(props: HealProps): React.JSX.Element {
                 : `Press Heal run ${runId} to propose a repair for the controls it could not find. Nothing is written until you apply a proposal.`
             }
             columns={[
-              { key: "element", header: "element", monospace: true, cell: (row) => row.elementId },
-              { key: "method", header: "method", cell: (row) => row.method },
+              /*
+               * How it was found and how sure, under the binding it repairs
+               * (W5-605): as columns of their own, "relocalize" and "0.94" took
+               * the width, and at 200 % the table ran past the window and cut
+               * State ("appl").
+               */
               {
-                key: "confidence",
-                header: "confidence",
-                align: "right",
-                cell: (row) => (row.confidence === undefined ? "—" : row.confidence),
+                key: "element",
+                header: "element",
+                cell: (row) => (
+                  <span className="sv-flow-row">
+                    <span className="sv-flow-name sv-mono">{row.elementId}</span>
+                    <span className="sv-flow-meta">
+                      {[row.phrase, HEAL_METHOD_WORDS[row.method] ?? row.method, row.confidence === undefined ? undefined : `${String(Math.round(row.confidence * 100))} % sure`]
+                        .filter((one) => one !== undefined && one !== "")
+                        .join(" · ")}
+                    </span>
+                  </span>
+                ),
               },
               {
                 key: "verified",
@@ -149,6 +161,12 @@ export function HealScreen(props: HealProps): React.JSX.Element {
     </>
   );
 }
+
+/** How the healer found a control again, in words (W5-605): its own were "relocalize" and "reground". */
+const HEAL_METHOD_WORDS: Readonly<Record<string, string>> = {
+  relocalize: "found again on the page",
+  reground: "found again from its sentence",
+};
 
 /** The right inspector: the diff, and the scores behind it. */
 export function HealInspector(props: HealProps): React.JSX.Element {

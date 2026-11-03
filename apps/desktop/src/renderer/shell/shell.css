@@ -584,6 +584,12 @@ body {
   overflow-wrap: break-word;
 }
 
+/* One part of a subtitle, kept on one line while it fits (W5-603). */
+.sv-toolbar-sub-part {
+  display: inline-block;
+  max-width: 100%;
+}
+
 
 /*
  * The list and the work beside it keep a floor (W2U-66): squeezed below it,

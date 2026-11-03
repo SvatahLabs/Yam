@@ -127,7 +127,7 @@ describe("an unavailable control is never drawn ahead of an available one (AX-05
    * A bar with one of each, so the rule is exercised rather than satisfied by a
    * screen that happens to have no mixture.
    */
-  const barWith = (states: readonly boolean[]) => {
+  const barWith = (states: readonly boolean[], primary?: string) => {
     const actions = states.map((can, at) => ({
       id: `demo.${String(at)}`,
       label: `Action ${String(at)}`,
@@ -143,19 +143,30 @@ describe("an unavailable control is never drawn ahead of an available one (AX-05
         state={state as never}
         actions={actions as never}
         onAction={() => undefined}
+        {...(primary === undefined ? {} : { primary })}
       />,
     );
   };
 
-  it("puts what works first, whatever order the registry had them in", () => {
+  /*
+   * And a secondary action that cannot be pressed is not drawn at all (W5-601):
+   * greyed beside Stop recording, "Check the page or app" said nothing of why.
+   * The palette lists it with its reason. The screen's primary stays, last.
+   */
+  it("puts what works first, whatever order the registry had them in, and leaves out a secondary that does not", () => {
     const { container } = barWith([false, true, false, true]);
     const drawn = [...container.querySelectorAll<HTMLElement>("[data-toolbar-action]")];
-    const dead = drawn.map((one) => one.hasAttribute("disabled"));
-    expect(dead, "a disabled button came before an enabled one").toEqual([
-      false,
-      false,
-      true,
-      true,
+    expect(drawn.map((one) => one.getAttribute("data-toolbar-action")), "drawn").toEqual(["demo.1", "demo.3"]);
+    expect(drawn.map((one) => one.hasAttribute("disabled")), "a disabled button in the bar").toEqual([false, false]);
+  });
+
+  it("keeps the screen's primary after what works, while it cannot be pressed", () => {
+    const { container } = barWith([false, true, false, true], "demo.0");
+    const drawn = [...container.querySelectorAll<HTMLElement>("[data-toolbar-action]")];
+    expect(drawn.map((one) => [one.getAttribute("data-toolbar-action"), one.hasAttribute("disabled")])).toEqual([
+      ["demo.1", false],
+      ["demo.3", false],
+      ["demo.0", true],
     ]);
   });
 

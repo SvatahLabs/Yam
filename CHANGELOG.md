@@ -671,6 +671,36 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   bars along its edges (the top bar, the menu bar, the Dock, a panel, the
   taskbar) are now places an act is on; an application is still one it is in.
 
+- **Heal review's proposals fit the window at 200 % (W5-605).** With four
+  proposals the table ran past a 640 px window and cut its State column
+  ("appl"). How a control was found again and how sure Yam is now read under
+  the binding ("Card number · found again on the page · 94 % sure") instead
+  of as "relocalize" and "0.94" in columns of their own.
+
+- **A bar's subtitle breaks between its parts, never inside one (W5-603).**
+  Access at 1100x732 read "0 agents connected · 0 requests waiting · 0" over
+  "permissions given". Each part between the " · " is now kept on one line
+  while it fits.
+
+- **A bar draws only what can be pressed, and the screen's primary (W5-601).**
+  Over a capture with nothing connected, Do's bar drew Stop recording and,
+  greyed beside it, "Check the page or app" and "Refresh and select again",
+  with nothing that said why they could not be pressed. A secondary action
+  that cannot be pressed is now left out of the bar while it cannot; the
+  command palette lists it, greyed, with its reason ("Nothing is connected
+  yet."). The screen's primary action stays, after what can be pressed, where
+  the screen says beside it why it waits (Do's Record with no project open).
+
+- **Heal review says what the healer found (W5-600).** Every heal ended "0
+  bindings repaired, 0 still failing." under the proposals it had just
+  listed: the counts are in `heal.finished`'s report, and the screen read
+  them off the event itself. It now reads the report, counts a re-grounded
+  binding as repaired, and says it as a person would: "Yam found a repair for
+  3 bindings and none for 2. Nothing is written until you apply a proposal.",
+  "Yam repaired 2 bindings and saved them." once applied, and "Nothing to
+  repair: no step of this run failed to find its control." A re-run reads
+  "passed" or "failed", not "re-ran green" or "did not verify".
+
 - **The cockpit's palette leads with the screen's own actions (W5-404).** On
   Access, ^K led with Session's surface rows, each beside its command line;
   the screen in view's own actions now come first, as in the app's palette.
