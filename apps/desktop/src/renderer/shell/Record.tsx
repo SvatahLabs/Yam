@@ -125,7 +125,12 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
         state={state}
         actions={props.actions}
         onAction={props.onAction}
-        primary={state.capturing ? "capture.stop" : "record.accept"}
+        /*
+          Stop recording is the primary until a grounding waits for an answer
+          (W5-342): with Accept and Reject disabled, it is the one thing to
+          press, and a primary is never shed into the palette.
+        */
+        primary={state.capturing || state.decision === undefined ? "capture.stop" : "record.accept"}
         danger={state.capturing ? undefined : "record.reject"}
       >
         {/*

@@ -249,13 +249,12 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly KeyBinding[]>> = {
     { key: "p", action: "record.repick", label: "Re-pick in the session", modes: ["record"] },
     { key: "x", action: "record.reject", label: "Reject the grounding", modes: ["record"] },
     /*
-     * `Q`, not `q`. The cockpit quits on `q` and always has, so the model's
-     * `record.stop` binding was a key the terminal could never deliver — an
-     * action reachable in the app and not here, which is the defect TV-02 is
-     * about. Shifted, it works.
+     * One key, one Stop recording (W5-342). `Q` stopped `record.stop` and `s`
+     * stopped `capture.stop`, and the two ended the same session; the model has
+     * one now, which takes the route the session is for. (`Q` was there because
+     * the cockpit quits on `q`, which no screen may take.)
      */
-    { key: "Q", action: "record.stop", label: "Stop the session", modes: ["record"] },
-    { key: "s", action: "capture.stop", label: "Stop recording and write the flow", modes: ["record"] },
+    { key: "s", action: "capture.stop", label: "Stop recording", modes: ["record"] },
   ],
   flows: [
     { key: "r", action: "run.flow", label: "Run the selected flow" },

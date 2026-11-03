@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record's bar has one Stop recording (W5-342).** With Bind targets'
+  session running, the bar drew "Stop recording S" and "Stop recording" side
+  by side (`capture.stop` and `record.stop`), and both ended the same
+  session; the one with S called the capture's route, which left a grounding
+  that was waiting unanswered. There is one now, with S: it answers a waiting
+  grounding before it stops a binding session, writes the flow when it stops
+  a capture, and is the bar's primary until a grounding waits, so a narrow
+  window keeps it. Q, which stopped the other, is gone from the app and the
+  cockpit; S and the cockpit's `s` stop either kind.
+
 - **A note in Access starts where the words above it do (W5-350).** "not
   paired — this is the name it gives itself" sat a column left of the
   permission it is under ("move and click your pointer", "until it
