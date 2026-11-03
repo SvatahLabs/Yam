@@ -368,7 +368,7 @@ describe("the cockpit's Recent shows what just happened, whole (W5-240)", () => 
   it.each([[120, 40], [200, 50]] as const)("draws the newest line first and the whole of it, at %ix%i", async (columns, rows) => {
     const shown = pane(await frameOf("access", columns, rows, asPerson({ ...QUIET, recent: [...(PERSON.status["recent"] as unknown[]), tried] })));
     expect(shown[0], shown.join("\n")).toContain("Claude Code");
-    expect(shown.join(" ").replace(/\s+/g, " "), shown.join("\n")).toContain("tried 3 times to use the window where you answer Yam's requests, and was refused each time");
+    expect(shown.join(" ").replace(/\s+/g, " "), shown.join("\n")).toContain("tried 3 times to use the program where you answer Yam's requests, and was refused each time");
   });
 });
 
