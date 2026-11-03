@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Every empty inspector says what is true (W5-281).** Bindings, Flows,
+  Heal, Run, Runs, Agents and API headed theirs "Inspector", inside the
+  region already named Inspector, so a screen reader said it twice. Each
+  now says "Nothing selected", as Session's and Data's do, with how to
+  choose something; where there is nothing to choose yet, it says what
+  will show there instead of "Choose a run…" over an empty list.
 - **During a stop, Access's "What agents may do" says the stop (W5-274).**
   With no permission given and every agent stopped, it said under the
   stop's sentence "No agent may do anything beyond what Yam allows by

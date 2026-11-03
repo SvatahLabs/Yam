@@ -121,8 +121,11 @@ export function RunsInspector(props: RunsProps): React.JSX.Element {
   const inspector = props.state.inspector;
   if (inspector === undefined) {
     return (
-      <EmptyInspector id="inspector-empty" title="Inspector">
-        Choose a run to see what it did and what it wrote.
+      // What is true here, not the region's name again (AX-09; W5-254, W5-281).
+      <EmptyInspector id="inspector-empty" title="Nothing selected">
+        {props.state.rows.length === 0
+          ? "A run shows here with what it did and what it wrote, once there is one."
+          : "Choose a run to see what it did and what it wrote."}
       </EmptyInspector>
     );
   }

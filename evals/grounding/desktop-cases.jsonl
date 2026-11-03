@@ -61,7 +61,7 @@
 {"id":"d-061","window":"Yam","phrase":"the Compile to proposal heading","expect":"present","element":"inspector-compile-heading","role":"heading","name":"Compile to proposal","screen":"explorer"}
 {"id":"d-062","window":"Yam","phrase":"the Where it may write heading","expect":"present","element":"inspector-confinement-heading","role":"heading","name":"Where it may write","screen":"rail-import"}
 {"id":"d-063","window":"Yam","phrase":"the Diagnostics heading","expect":"present","element":"inspector-diagnostics-heading","role":"heading","name":"Diagnostics","screen":"rail-settings"}
-{"id":"d-064","window":"Yam","phrase":"the Inspector heading","expect":"present","element":"inspector-empty-heading","role":"heading","name":"Inspector","screen":"flows"}
+{"id":"d-064","window":"Yam","phrase":"the Nothing selected heading","expect":"present","element":"inspector-empty-heading","role":"heading","name":"Nothing selected","screen":"flows"}
 {"id":"d-065","window":"Yam","phrase":"the Not imported heading","expect":"present","element":"inspector-not-imported-heading","role":"heading","name":"Not imported","screen":"rail-import"}
 {"id":"d-066","window":"Yam","phrase":"the Refused heading","expect":"present","element":"inspector-refused-heading","role":"heading","name":"Refused","screen":"rail-agents"}
 {"id":"d-067","window":"Yam","phrase":"the active count heading","expect":"present","element":"inspector-request-heading","role":"heading","name":"active count","screen":"rail-api"}

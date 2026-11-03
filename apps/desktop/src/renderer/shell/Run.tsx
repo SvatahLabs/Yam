@@ -12,7 +12,7 @@
  */
 import { Button, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
 import { plural, type Action, type RunState, type ScreenParams } from "@svatah/yam-screens";
-import { Breakable, Toolbar } from "./parts.js";
+import { Breakable, EmptyInspector, Toolbar } from "./parts.js";
 
 export interface RunProps {
   readonly state: RunState;
@@ -199,9 +199,10 @@ export function RunInspector(props: RunProps): React.JSX.Element {
   const inspector = props.state.inspector;
   if (inspector === undefined) {
     return (
-      <InspectorSection id="inspector-empty" title="Inspector">
-        <p className="sv-empty">Choose a step to see its evidence.</p>
-      </InspectorSection>
+      // What is true here, not the region's name again (AX-09; W5-254, W5-281).
+      <EmptyInspector id="inspector-empty" title="Nothing selected">
+        Choose a step to see its evidence.
+      </EmptyInspector>
     );
   }
 

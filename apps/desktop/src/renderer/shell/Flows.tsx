@@ -42,7 +42,7 @@ export interface FlowsProps {
   readonly onTab: (tab: "editor" | "plan" | "history") => void;
 }
 
-import { Breakable, Toolbar } from "./parts.js";
+import { Breakable, EmptyInspector, Toolbar } from "./parts.js";
 
 export function FlowsScreen(props: FlowsProps): React.JSX.Element {
   const { state } = props;
@@ -431,9 +431,12 @@ export function FlowsInspector({
   const inspector = state.inspector;
   if (inspector === undefined) {
     return (
-      <InspectorSection id="inspector-empty" title="Inspector">
-        <p className="sv-empty">Choose a step to see its binding, its tier and its last run.</p>
-      </InspectorSection>
+      // What is true here, not the region's name again (AX-09; W5-254, W5-281).
+      <EmptyInspector id="inspector-empty" title="Nothing selected">
+        {state.files.length === 0
+          ? "A step shows here with its binding, its tier and its last run, once there is a flow."
+          : "Choose a step to see its binding, its tier and its last run."}
+      </EmptyInspector>
     );
   }
 

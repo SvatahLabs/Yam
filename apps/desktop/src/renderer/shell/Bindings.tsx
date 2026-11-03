@@ -84,8 +84,11 @@ export function BindingsInspector(props: BindingsProps): React.JSX.Element {
   const inspector = props.state.inspector;
   if (inspector === undefined) {
     return (
-      <EmptyInspector id="inspector-empty" title="Inspector">
-        Choose an element to see the order its candidates are tried in.
+      // What is true here, not the region's name again (AX-09; W5-254, W5-281).
+      <EmptyInspector id="inspector-empty" title="Nothing selected">
+        {props.state.rows.length === 0
+          ? "An element shows here with the order its candidates are tried in, once one is bound."
+          : "Choose an element to see the order its candidates are tried in."}
       </EmptyInspector>
     );
   }
