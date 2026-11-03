@@ -45,12 +45,29 @@ describe("applications on macOS (CA-D02)", () => {
     for (const one of MACOS_NEVER_NAMES) expect(MACOS_SENSITIVE_NAMES).not.toContain(one);
   });
 
+  /*
+   * W5-571 (the owner, 2026-11-03: "B and C"): every banner and alert on macOS
+   * is a window of Notification Center's process. It is an operating system
+   * shell, beside the Dock and Spotlight: `*` does not cover it, and a grant
+   * that names it, by a person's name, its bundle or its process, does.
+   */
+  it("puts Notification Center in the sensitive set as an operating system shell, by its bundle and its process (W5-571)", () => {
+    const banner = macApplication({ executable: "/System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter", name: "NotificationCenter", bundle: "com.apple.notificationcenterui" });
+    expect(banner.name).toBe("Notification Center");
+    expect(banner.category).toBe("operating system shell");
+    expect(banner.never).toBeUndefined();
+    expect(MACOS_SENSITIVE_NAMES).toEqual(expect.arrayContaining(["com.apple.notificationcenterui", "notificationcenter"]));
+    for (const entry of ["Notification Center", "NotificationCenter", "com.apple.notificationcenterui"]) expect(macNamesFor(entry).some((one) => banner.names.includes(one)), entry).toBe(true);
+    // A system alert (UserNotificationCenter's) stays a hard exclusion, never this.
+    expect(macApplication({ name: "UserNotificationCenter" }).never).toBe(true);
+  });
+
   it("covers every macOS example of the sensitive categories, and keeps every name lower case", () => {
     const covered = (example: string): boolean => macNamesFor(example).length > 1 || MACOS_SENSITIVE_NAMES.includes(example.toLowerCase());
     const macos = [
       "Terminal", "iTerm2", "Warp", "Ghostty", "kitty", "Alacritty", "WezTerm", "Visual Studio Code", "Cursor", "JetBrains IDEs", "Xcode", "Zed",
       "Script Editor", "Automator", "Shortcuts", "Finder", "Safari", "Chrome", "Google Chrome", "Edge", "Microsoft Edge", "Brave Browser", "Firefox", "Arc",
-      "1Password", "Bitwarden", "KeePassXC", "Dashlane", "LastPass", "Keychain Access", "Passwords", "System Settings", "Spotlight", "Alfred", "Raycast", "Dock",
+      "1Password", "Bitwarden", "KeePassXC", "Dashlane", "LastPass", "Keychain Access", "Passwords", "System Settings", "Spotlight", "Alfred", "Raycast", "Dock", "Notification Center",
     ];
     const examples = SENSITIVE_APPLICATIONS.flatMap((one) => one.examples as readonly string[]);
     for (const example of macos) {

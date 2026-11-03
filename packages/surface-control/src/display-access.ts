@@ -43,6 +43,7 @@ import {
   linuxNamesFor,
   macApplication,
   macNamesFor,
+  placeOf,
   sameExecutable,
   windowsApplication,
   windowsNamesFor,
@@ -291,6 +292,55 @@ export const A_NOTIFICATION = "a notification";
 /** macOS's Notification Center, by its executable's path as the OS reports it: the system's own copy, on the sealed system volume — never by a name, which any program may have. */
 const MACOS_NOTIFICATION_CENTER = "/System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter";
 
+/** A person's name for it, as the contract's table has it (W5-571). */
+export const NOTIFICATION_CENTER = "Notification Center";
+
+/** Whether a program is the one that draws macOS's notifications, by its executable's path alone (W5-571): the path is the sealed system volume's, and no other platform has it. */
+export function isNotificationCenter(app: { readonly executable?: string }): boolean {
+  return app.executable === MACOS_NOTIFICATION_CENTER;
+}
+
+/** How long an act a notification is in the way of waits before it is planned again (W5-571): macOS takes a banner away after about 5 s. */
+export const NOTIFICATION_LOOK_MS = 500;
+
+/**
+ * What an agent is told when a notification stays over the point its act
+ * aims at past the call's time (W5-571, the owner's words, 2026-11-03): an
+ * alert stays until it is answered.
+ */
+export const NOTIFICATION_OVER_THE_POINT = "A notification is over that point, and a click there would land on it. Nothing was sent. Wait for it to go, or ask the person to close it.";
+/** And when the keyboard is in one (W5-571): "that point" names no point for a key, so the keyboard's own words, the rest the owner's. */
+export const NOTIFICATION_HAS_THE_KEYBOARD = "A notification has the keyboard, and a key pressed now would land in it. Nothing was sent. Wait for it to go, or ask the person to close it.";
+
+/** What the agent may say to the person, as it is (W5-571). */
+export const NOTIFICATION_TELL_PERSON = "A notification on the screen is in the way of what I was doing. Could you close it?";
+
+/** An event of a batch a notification is in the way of (W5-571): the permission it would use there, and the notification's program, by index. */
+export interface NotificationInTheWay {
+  readonly index: number;
+  readonly permission: "input.pointer" | "input.keyboard";
+  readonly application: number;
+}
+
+/**
+ * The events of a batch a notification is in the way of, as planned (W5-571;
+ * the owner, 2026-11-03: "B and C"): a pointer event whose point a window of
+ * Notification Center's is over now, by the platform's hit test (`over`), and
+ * a key event, or a pointer event's modifiers, whose keyboard is in one. The
+ * decision point waits on them unless a grant names Notification Center for
+ * that permission.
+ */
+export function notificationsInTheWay(plan: InputPlan): NotificationInTheWay[] {
+  const notification = (at: number | null | undefined): at is number => typeof at === "number" && plan.applications[at] !== undefined && isNotificationCenter(plan.applications[at]!);
+  const found: NotificationInTheWay[] = [];
+  for (const event of plan.events) {
+    if (notification(event.over?.application)) found.push({ index: event.index, permission: "input.pointer", application: event.over!.application });
+    else if (notification(event.pointer)) found.push({ index: event.index, permission: "input.pointer", application: event.pointer });
+    if (notification(event.keyboard)) found.push({ index: event.index, permission: "input.keyboard", application: event.keyboard });
+  }
+  return found;
+}
+
 /** What an application is by identity, beyond the name lists (W3B-112): its category of the sensitive set, if any. */
 export type ClassifyByIdentity = (owner: { readonly executable?: string }, platform: NodeJS.Platform) => SensitiveCategory | undefined;
 
@@ -320,7 +370,8 @@ export function judgeApplications(
     // The desktop, by its window's type (W5-412) — never for one excluded or in the sensitive set, whose own name says what it is.
     const desktop = app.desktop === true && excluded === undefined && category === undefined;
     // A notification, by the process that draws it (W5-565), likewise for the words alone.
-    const notification = platform === "darwin" && app.executable === MACOS_NOTIFICATION_CENTER && excluded === undefined && category === undefined;
+    // In the sensitive set since W5-571, as an operating system shell: still said as a person sees it.
+    const notification = platform === "darwin" && isNotificationCenter(app) && excluded === undefined;
     return {
       name: known.name,
       names: known.names,
@@ -455,6 +506,9 @@ const RISK: Readonly<Record<string, string>> = {
   "operating system shell": "starts programs and searches your computer",
 };
 
+/** What a notification allows, said first in a request that names Notification Center (W5-571): what it shows is the sender's, and a click or a reply answers them. */
+const NOTIFICATION_RISK = "shows what your apps tell you, a message or a sign-in code, and a click or a reply there answers it";
+
 /**
  * What a request for a batch shows a person (design §7.1): every application
  * it would touch, what it would do there, and every character it would type,
@@ -503,10 +557,22 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
   const touched = [...new Set(plan.events.flatMap((one) => [one.pointer, one.keyboard]).filter((one): one is number => typeof one === "number"))];
   for (const index of touched) {
     const app = apps[index]!;
-    if (app.sensitive !== undefined) lines.push(said(`${app.name} ${RISK[app.sensitive] ?? "is one Yam asks about by name"}.`));
+    if (app.sensitive !== undefined) lines.push(said(`${app.name} ${app.said === A_NOTIFICATION ? NOTIFICATION_RISK : (RISK[app.sensitive] ?? "is one Yam asks about by name")}.`));
   }
   // In a person's words: the desktop, not the program that draws it (W5-412).
   const where = (index: number | null | undefined): string => (typeof index === "number" ? (apps[index]!.said ?? apps[index]!.name) : "a window Yam cannot name");
+  /*
+   * And a notification by what it is over there, by the platform's hit test
+   * (W5-565): "a notification over G1Oracle", as a person sees it. In the
+   * lines alone: an ask grants all of Notification Center, and a refusal
+   * names no application the agent may not see (§7.3).
+   */
+  const wherePointer = (event: InputPlan["events"][number]): string => {
+    const words = where(event.pointer);
+    const beneath = event.over?.beneath;
+    const onNotification = typeof event.pointer === "number" && event.over?.application === event.pointer && apps[event.pointer]!.said === A_NOTIFICATION;
+    return onNotification && typeof beneath === "number" && beneath !== event.pointer ? `${words} over ${where(beneath)}` : words;
+  };
   for (const [at, event] of plan.events.entries()) {
     /*
      * What a release drops, and onto what: a terminal types it (W5-10), and
@@ -520,12 +586,12 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
       const terminal = onto !== undefined && judgedTerminal(onto);
       const pressed = event.type === "drag" ? plan.events[at - 1] : plan.events.slice(0, at).findLast((one) => one.type === "down");
       const inside = pressed !== undefined && typeof event.pointer === "number" && pressed.pointer === event.pointer;
-      const verb = event.type === "drag" ? "drag in" : "let go of the mouse button in";
+      const verb = event.type === "drag" ? "drag" : "let go of the mouse button";
       // A drag said once: its start's line is its end's, said with why.
       const last = lines.at(-1);
-      if (inside && event.type === "drag" && last?.length === 1 && last[0]!.text === `${verb} ${where(event.pointer)}`) lines.pop();
-      if (inside) lines.push(said(`${verb} ${where(event.pointer)}${terminal ? ", which can type what is dragged there, so it needs the keyboard" : ""}`));
-      else lines.push(said(`drop onto ${where(event.pointer)}${terminal ? ", which types what is dropped there, so it needs the keyboard" : ""}`));
+      if (inside && event.type === "drag" && last?.length === 1 && last[0]!.text === `${verb} ${placeOf(wherePointer(event))}`) lines.pop();
+      if (inside) lines.push(said(`${verb} ${placeOf(wherePointer(event))}${terminal ? ", which can type what is dragged there, so it needs the keyboard" : ""}`));
+      else lines.push(said(`drop onto ${wherePointer(event)}${terminal ? ", which types what is dropped there, so it needs the keyboard" : ""}`));
       continue;
     }
     switch (event.type) {
@@ -535,24 +601,24 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
       case "key":
       case "keyDown":
       case "hold":
-        lines.push([{ text: "press " }, { text: event.keys ?? "", typed: true }, { text: ` in ${where(event.keyboard)}` }]);
+        lines.push([{ text: "press " }, { text: event.keys ?? "", typed: true }, { text: ` ${placeOf(where(event.keyboard))}` }]);
         break;
       case "keyUp":
-        lines.push([{ text: "let go of " }, { text: event.keys ?? "", typed: true }, { text: ` in ${where(event.keyboard)}` }]);
+        lines.push([{ text: "let go of " }, { text: event.keys ?? "", typed: true }, { text: ` ${placeOf(where(event.keyboard))}` }]);
         break;
       case "move":
-        lines.push(said(`move the pointer over ${where(event.pointer)}`));
+        lines.push(said(wherePointer(event) === where(event.pointer) ? `move the pointer over ${where(event.pointer)}` : `move the pointer onto ${wherePointer(event)}`));
         break;
       case "scroll":
-        lines.push(said(`scroll in ${where(event.pointer)}`));
+        lines.push(said(`scroll ${placeOf(wherePointer(event))}`));
         break;
       case "drag":
-        lines.push(said(`drag in ${where(event.pointer)}`));
+        lines.push(said(`drag ${placeOf(wherePointer(event))}`));
         break;
       case "wait":
         break;
       default:
-        lines.push(said(`${event.type === "down" ? "press the mouse button" : event.type === "up" ? "let go of the mouse button" : "click"} in ${where(event.pointer)}`));
+        lines.push(said(`${event.type === "down" ? "press the mouse button" : event.type === "up" ? "let go of the mouse button" : "click"} ${placeOf(wherePointer(event))}`));
     }
     for (const need of event.needs) {
       lines.push(said(need === "input.system" ? "press keys your computer keeps for itself" : need === "clipboard.read" ? "paste what you last copied" : "change what is on your clipboard"));

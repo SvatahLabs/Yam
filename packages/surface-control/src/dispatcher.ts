@@ -4,6 +4,7 @@ import type { ReadKind, CheckSubject, Ref, ActArgs } from "@svatah/yam-schema";
 import { SurfaceError, UnsupportedError } from "@svatah/yam-surface";
 import { ACTION_FORMS, REDACTED_VALUE } from "@svatah/yam-schema";
 import { makeRequestId, successEnvelope, failedEnvelope, refusedEnvelope } from "./envelope.js";
+import { notificationsInTheWay, NOTIFICATION_HAS_THE_KEYBOARD, NOTIFICATION_LOOK_MS, NOTIFICATION_OVER_THE_POINT, NOTIFICATION_TELL_PERSON, type NotificationInTheWay } from "./display-access.js";
 import { targetIdFor, type SessionOwner, type SessionStore } from "./sessions.js";
 import type { ErrorCode } from "@svatah/yam-contract";
 import {
@@ -103,6 +104,8 @@ export interface DispatchContext {
   };
   /** How a wait for a person's hands is slept (W5-419): until `until`; a stop ends it at once whatever this does. A test hands in its own. */
   waitOutHands?: (until: number, signal: AbortSignal | undefined) => Promise<void>;
+  /** How an act a notification is in the way of sleeps between its looks (W5-571): for the time given; a stop ends it at once whatever this does. A test hands in its own. */
+  waitOutNotification?: (ms: number) => Promise<void>;
 }
 
 /** An allowed act waiting for a person's hands, or another program's input, to be off the keyboard and mouse for the grace (W5-419). */
@@ -1375,6 +1378,10 @@ const CALL_DEADLINE_MS = 30_000;
 
 /** What an agent stopped while its allowed act waited is told (W5-419; design §8): nothing was sent, and the stop's own next. */
 const STOPPED_WHILE_WAITING = "Agents were stopped by a person while this waited for their hands to be off the keyboard and mouse. Nothing was sent.";
+/** What an agent stopped while its act waited for a notification to go is told (W5-571). */
+const STOPPED_WHILE_A_NOTIFICATION = "Agents were stopped by a person while this waited for a notification to go. Nothing was sent.";
+/** A session that ended while its act waited for a notification to go (W5-571). */
+const ENDED_WHILE_A_NOTIFICATION = "The session ended while this waited for a notification to go. Nothing was sent.";
 /** A session that ended while its allowed act waited (W5-419). */
 const ENDED_WHILE_WAITING = "The session ended while this waited for the person's hands to be off the keyboard and mouse. Nothing was sent.";
 /** What an agent is told when the person's hand outlasts the call's deadline (W5-419): what it waited for, and that nothing was sent. */
@@ -1417,8 +1424,26 @@ async function waitOutHands(ctx: DispatchContext, until: number): Promise<"waite
   }
 }
 
+/**
+ * A batch refused at its first event with nothing of it sent, for anything
+ * but a hand (W5-419's) or a stop: what a notification come over its point
+ * since it was planned — Yam's own request banner among them — is refused for
+ * where it is sent (W5-571).
+ */
+function refusedBeforeAnything(outcomes: InputRun["outcomes"]): boolean {
+  const [first, ...rest] = outcomes;
+  if (first === undefined || first.index !== 0 || first.status !== "refused") return false;
+  if (first.code === "CONTROL_BUSY" || first.code === "ACCESS_STOPPED") return false;
+  return rest.every((one) => one.status === "not-run");
+}
+
+/** Sleep for `ms`, or until the signal aborts, whichever is first: "stopped" when it aborted (W5-571). */
+async function waitOutNotification(ctx: DispatchContext, ms: number): Promise<"waited" | "stopped"> {
+  return await waitOutHands({ ...ctx, waitOutHands: async () => await (ctx.waitOutNotification ?? (async (wait: number) => await new Promise<void>((done) => setTimeout(done, wait))))(ms) }, Date.now() + ms);
+}
+
 /** The batch's outcomes with its first event's refusal replaced, the rest not run: nothing of it was sent. */
-function nothingSent(events: readonly InputEvent[], first: { code: string; reason: string; next: { kind: "wait-for-release" | "do-not-retry" }; details?: Record<string, unknown> }): InputRun {
+function nothingSent(events: readonly InputEvent[], first: { code: string; reason: string; next: { kind: "wait-for-release" | "do-not-retry" | "tell-person"; sentence?: string }; details?: Record<string, unknown> }): InputRun {
   return {
     outcomes: events.map((event, index) => (index === 0 ? { index, type: event.type, status: "refused" as const, ...first } : { index, type: event.type, status: "not-run" as const })),
     verified: false,
@@ -1438,6 +1463,8 @@ export async function dispatchInput(
     guard?: DisplayGuardSet;
     /** Set by the decision point alone, for the person's own batch on the app (§8; W3B-84 F5). */
     person?: boolean;
+    /** Set by the decision point alone (W5-571): what the caller may not do in a notification, by no grant that names Notification Center, so a batch a notification is in the way of waits for it. */
+    notifications?: { readonly wait: ReadonlyArray<"input.pointer" | "input.keyboard"> };
   },
 ): Promise<Record<string, unknown>> {
   const requestId = makeRequestId();
@@ -1499,6 +1526,51 @@ export async function dispatchInput(
           return failedEnvelope(requestId, input.session, "SESSION_CLOSED", ENDED_WHILE_WAITING);
         }
         run = await send();
+      }
+    }
+    /*
+     * A notification come over a point since the batch was planned (W5-571;
+     * the owner, 2026-11-03: "B and C"): Yam's own banner announces a request
+     * as the person is asked, and is still up as the act they allowed is
+     * sent. The helper's hit test refused the batch at its first event, and
+     * nothing was sent into it. Where the caller may not reach a notification
+     * by a grant that names Notification Center, the act waits for it to go,
+     * looking again every NOTIFICATION_LOOK_MS — the plan made again from the
+     * start, the platform's hit test at each point — and is sent once it has
+     * gone, to the same checks, the helper's included, so a notification come
+     * again is refused again and waited for again. The call's time bounds it,
+     * a stop ends it at once, and so does the session's end; one still there
+     * then is refused in the owner's words, nothing sent.
+     */
+    const wait = input.notifications?.wait ?? [];
+    if (wait.length > 0 && typeof entry.surface.resolveInput === "function") {
+      const deadline = start + (ctx.coordination?.leaseLeftMs(ctx.sessions.targetKeyOf(input.session)) ?? input.deadlineMs ?? CALL_DEADLINE_MS);
+      const replan = async (): Promise<NotificationInTheWay | undefined> => {
+        const plan = await entry.surface.resolveInput!({ ...(input.frame === undefined ? {} : { frame: input.frame }), events: input.events });
+        return plan.refused === undefined ? notificationsInTheWay(plan).find((one) => wait.includes(one.permission)) : undefined;
+      };
+      for (let waited = 0, inTheWay = refusedBeforeAnything(run.outcomes) ? await replan() : undefined; inTheWay !== undefined; waited += NOTIFICATION_LOOK_MS) {
+        if (waited + NOTIFICATION_LOOK_MS > deadline - start || Date.now() + NOTIFICATION_LOOK_MS > deadline) {
+          run = nothingSent(input.events, {
+            code: "CONTROL_BUSY",
+            reason: inTheWay.permission === "input.keyboard" ? NOTIFICATION_HAS_THE_KEYBOARD : NOTIFICATION_OVER_THE_POINT,
+            next: { kind: "tell-person", sentence: NOTIFICATION_TELL_PERSON },
+            details: { kind: "notification" },
+          });
+          break;
+        }
+        if ((await waitOutNotification(ctx, NOTIFICATION_LOOK_MS)) === "stopped") {
+          run = nothingSent(input.events, { code: "ACCESS_STOPPED", reason: STOPPED_WHILE_A_NOTIFICATION, next: { kind: "do-not-retry" } });
+          break;
+        }
+        if (ctx.sessions.get(input.session) === undefined) {
+          mutation.end("failed");
+          return failedEnvelope(requestId, input.session, "SESSION_CLOSED", ENDED_WHILE_A_NOTIFICATION);
+        }
+        inTheWay = await replan();
+        if (inTheWay !== undefined) continue;
+        run = await send();
+        inTheWay = refusedBeforeAnything(run.outcomes) ? await replan() : undefined;
       }
     }
     const { hits, ...result } = run;

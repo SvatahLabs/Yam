@@ -640,6 +640,37 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **On macOS a notification is out of `*`'s reach, and an act a notification
+  is in the way of waits for it to go (W5-571; the owner, 2026-11-03: "B and
+  C").** Every banner and alert is a window of Notification Center's process,
+  which was in neither the sensitive set nor the exclusions: an agent granted
+  `*` saw each banner unmasked, and a click or a key aimed under one went into
+  it, unasked. Notification Center is now an operating system shell, beside
+  the Dock and Spotlight: `*` masks a banner (the banner alone, not the display
+  under its window) and sends nothing into it, and only a grant that names
+  "Notification Center" reaches it; a request that names it says its risk
+  first. An act whose point a notification is over, or whose keyboard is in
+  one, waits for it to go, planned again every 500 ms within the call's time,
+  then runs through every check; Yam's own request banner, come over the point
+  as the person is asked, is waited out where the allowed act is sent. One
+  still there is refused: "A notification is over that point, and a click
+  there would land on it. Nothing was sent. Wait for it to go, or ask the
+  person to close it."
+
+- **A request says what a notification is over (W5-565).** On macOS a
+  request's lines said "click in a notification" where a banner is over
+  G1Oracle; they now say "click in a notification over G1Oracle", by the
+  platform's hit test at that point, as a person sees it there. Its asks still
+  say "a notification", since a grant covers every one, and a refusal says
+  nothing of what is under it.
+
+- **The broker tells an agent "on the desktop", as the views say it
+  (W5-580).** The views said "click on the desktop" since c55, but the
+  broker's own sentence to an agent still said "type and press keys in the
+  desktop", and a request's lines "click in the top bar". The desktop and the
+  bars along its edges (the top bar, the menu bar, the Dock, a panel, the
+  taskbar) are now places an act is on; an application is still one it is in.
+
 - **The cockpit's palette leads with the screen's own actions (W5-404).** On
   Access, ^K led with Session's surface rows, each beside its command line;
   the screen in view's own actions now come first, as in the app's palette.

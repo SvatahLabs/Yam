@@ -18,7 +18,7 @@ import { join } from "node:path";
 import type { Principal } from "@svatah/yam-contract";
 import type { InputPlan } from "@svatah/yam-surface";
 import { mkdtempSync, rmSync } from "node:fs";
-import { accessRequestSchema } from "@svatah/yam-contract";
+import { accessRequestSchema, applicationSentence } from "@svatah/yam-contract";
 import { AccessRequests, YamIdentity, applicationCheck, batchAsks, batchChecks, batchPreview, decide, judgeApplications } from "../src/index.js";
 
 const agent: Principal = { id: "agent-1", kind: "agent", label: "an agent", transport: "stdio" };
@@ -56,8 +56,28 @@ describe("the desktop, in a person's words (W5-412)", () => {
     const keyboard = applicationCheck("input.keyboard", apps[0]!, ":0");
     const decided = decide(agent, keyboard, { grants: [], personViewLive: false });
     const said = JSON.stringify(decided);
-    expect(said).toContain("type and press keys in the desktop");
+    // On the desktop, as the views say it (W5-580): a person is on the desktop, not in it.
+    expect(said).toContain("type and press keys on the desktop");
+    expect(said).not.toContain("in the desktop");
     expect(said).not.toContain("in gjs-console");
+    expect(preview).toContain("click on the desktop");
+    expect(preview.join("\n")).not.toContain("in the desktop");
+    const pointer = JSON.stringify(decide(agent, applicationCheck("input.pointer", apps[0]!, ":0"), { grants: [], personViewLive: false }));
+    expect(pointer).toContain("move and click your pointer on the desktop");
+  });
+
+  it("keeps in for an application, and says on for the bars along the desktop's edges, as the views do (W5-580)", () => {
+    expect(applicationSentence("input.pointer", "gedit")).toBe("Move and click your pointer in gedit.");
+    expect(applicationSentence("input.keyboard", "Dock")).toBe("Type and press keys on Dock.");
+    expect(applicationSentence("input.pointer", "the top bar")).toBe("Move and click your pointer on the top bar.");
+    // A drag and a release on the desktop, said once and "on" it, as its press is.
+    const apps = judgeApplications(plan(DESKTOP), yam, [], "linux");
+    const lines = (events: InputPlan["events"]) => batchPreview({ display: ":0", applications: [DESKTOP], events }, apps, []);
+    expect(lines([{ index: 0, type: "drag", pointer: 0, needs: [] }, { index: 0, type: "drag", pointer: 0, drop: true, needs: [] }])).toEqual(["drag on the desktop"]);
+    expect(lines([{ index: 0, type: "down", pointer: 0, needs: [] }, { index: 1, type: "up", pointer: 0, drop: true, needs: [] }])).toEqual([
+      "press the mouse button on the desktop",
+      "let go of the mouse button on the desktop",
+    ]);
   });
 
   /*

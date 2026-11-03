@@ -564,6 +564,8 @@ export class DisplaySurface implements AgentSurface {
         const now = await driver.windows();
         return driver.shapesFromCapture === true && frame.record !== undefined ? asFramed(now, frame.record.windows, monitors) : now;
       },
+      // What is over each point now, where the list cannot say where an overlay paints: a notification's banner on macOS (W5-571).
+      ...(driver.shapesFromCapture === true ? { overlays: true } : {}),
       // A button held from the last call: a release over another window than where it went down drops there (W5-10), and over the same one once the pointer moved (W5-111).
       ...(driver.held() === undefined ? {} : { pressedAt: driver.held()!.origin, ...(this.heldMoved ? { pressedMoved: true } : {}) }),
     });
