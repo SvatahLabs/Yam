@@ -646,6 +646,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   person could see to click. On Linux and Windows the dot is now Yam's green
   inside a white ring, which reaches 3:1 against a dark panel, a light one
   and a grey one. The macOS icon is unchanged (W5-53).
+- **On Linux and Windows the app names the keys those keyboards have.** It
+  drew macOS's glyphs everywhere: "Search or run a command ⌘K", "⌘K
+  commands", "2 more in ⌘K", "⌘⇧A moves here." and Run's "⌘↵", though
+  there is no ⌘ key there and Ctrl is the key that does it. There it now
+  says Ctrl+K, Ctrl+Shift+A, Ctrl+Enter and Ctrl+S. macOS is unchanged
+  (W3B-44).
 - **On Linux, a window that waits for the keyring names GNOME's first
   prompt too.** After an automatic login, with no keyring yet, GNOME asks
   the person to choose a password for a new keyring, not to unlock one, and

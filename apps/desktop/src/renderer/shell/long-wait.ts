@@ -13,13 +13,15 @@
  * waiting for still arrives whenever the prompt is answered.
  */
 import { useEffect, useState } from "react";
+import { platformOf } from "./keys.js";
 
 /** How long a first load may take before the window says why it waits: well past a slow service's start, well before a person gives up. */
 export const LONG_WAIT_MS = 8_000;
 
 /** What the window says once a load has taken longer than `LONG_WAIT_MS`: a few words for the chip, and the whole of it. */
 export function longWaitWords(userAgent: string): { readonly short: string; readonly sentence: string } {
-  if (/Macintosh|Mac OS X|darwin/i.test(userAgent))
+  const platform = platformOf(userAgent);
+  if (platform === "darwin")
     return {
       short: "Waiting for the keychain…",
       sentence:
@@ -30,7 +32,7 @@ export function longWaitWords(userAgent: string): { readonly short: string; read
    * with no keyring yet — the first start after an automatic login, as in the Linux guest — it asks the person to
    * choose a password for a new keyring, with Continue.
    */
-  if (/Linux|X11/i.test(userAgent))
+  if (platform === "linux")
     return {
       short: "Waiting for the keyring…",
       sentence:

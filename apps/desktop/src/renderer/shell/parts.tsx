@@ -13,7 +13,7 @@
 import { Fragment, useState } from "react";
 import { Button, Chip, InspectorSection, ShedBar } from "@svatah/yam-ui";
 import type { Action, ScreenStateBase } from "@svatah/yam-screens";
-import { acceleratorFor } from "./keys.js";
+import { acceleratorFor, namedKey, type KeyPlatform } from "./keys.js";
 
 /** `run.stop` → `action-run-stop`: the id a desktop adapter binds to. */
 export const actionId = (id: string): string => `action-${id.replace(/[^a-zA-Z0-9]+/g, "-")}`;
@@ -102,10 +102,11 @@ export interface ToolbarProps {
  * palette, in words (W5-153): "⌘K +3" beside "Stop every agent" said nothing
  * a person could read as that.
  */
-export const shedWords = (shed: number): string => `${String(shed)} more in ⌘K`;
+export const shedWords = (shed: number, platform?: KeyPlatform): string => `${String(shed)} more in ${namedKey("palette", platform)}`;
 
 /** The same, on its hover, said whole. */
-export const shedTitle = (shed: number): string => `${String(shed)} more of this screen's actions ${shed === 1 ? "is" : "are"} in the command palette: press ⌘K`;
+export const shedTitle = (shed: number, platform?: KeyPlatform): string =>
+  `${String(shed)} more of this screen's actions ${shed === 1 ? "is" : "are"} in the command palette: press ${namedKey("palette", platform)}`;
 
 export function Toolbar(props: ToolbarProps): React.JSX.Element {
   const [shed, setShed] = useState(0);

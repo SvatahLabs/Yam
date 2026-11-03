@@ -53,6 +53,7 @@ import {
 import { Breakable, EmptyInspector, Toolbar, rowId } from "./parts.js";
 import type { ScreenProps } from "./Secondary.js";
 import { longWaitHere, useLongWait } from "./long-wait.js";
+import { namedKey } from "./keys.js";
 
 /** How long a new request ignores clicks (design §16.2, T5). */
 export const CLICK_GUARD_MS = 750;
@@ -702,7 +703,7 @@ export function RequestPanel(props: {
   const guard = (
     <p className="sv-request-guard">
       Nothing is allowed unless you answer. It goes away <When at={request.expiresAt} />
-      {props.small === true ? "." : ". ⌘⇧A moves here."}
+      {props.small === true ? "." : `. ${namedKey("request")} moves here.`}
     </p>
   );
   return (

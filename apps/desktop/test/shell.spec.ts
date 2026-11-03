@@ -1674,7 +1674,7 @@ test("a toolbar that runs out of room sheds into the palette, and says so (P10-F
     expect(one.titleWidth, `${one.width}px: the title is under its floor`)
       .toBeGreaterThanOrEqual(one.titleFloor - 1);
     expect(one.shedText, `${one.width}px: the hint does not count what went`).toBe(
-      `${one.hidden.length} more in ⌘K`,
+      `${one.hidden.length} more in ${process.platform === "darwin" ? "⌘K" : "Ctrl+K"}`,
     );
     /*
      * Secondary before primary — *among buttons in the same state* (P-W2-F6).

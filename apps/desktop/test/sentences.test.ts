@@ -143,8 +143,8 @@ describe("the status line (W2U-16)", () => {
   });
 });
 
-/** A key a person presses, not a control: "press Enter", "press ⌘K". */
-const KEY = /^(Enter|Return|Esc|Escape|Tab|Space|Delete|Backspace|[⌘⌥⇧^↑↓←→])/;
+/** A key a person presses, not a control: "press Enter", "press ⌘K", "press Ctrl+K" off macOS (W3B-44). */
+const KEY = /^(Enter|Return|Esc|Escape|Tab|Space|Delete|Backspace|Ctrl\+|Alt\+|Shift\+|[⌘⌥⇧^↑↓←→])/;
 /** The places a sentence can send a person: a screen, or one of Session's ways of working. */
 const PLACE = new RegExp(`\\b(on|in) (${[...RAIL.map((one) => one.label), "Run", "Heal review", "Do", "Record", "Say"].join("|")})\\b`);
 /** Whether `said` begins with the control `name`, as a whole word. */

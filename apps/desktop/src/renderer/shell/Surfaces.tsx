@@ -736,7 +736,7 @@ function HttpForm(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
           id="action-surface-request"
           label="Send the request"
           variant="primary"
-          accelerator="⌘↵"
+          accelerator={acceleratorFor("surface.request")!}
           onPress={send}
         />
       </div>
@@ -1015,7 +1015,7 @@ export function SurfacesInspector(props: ScreenProps<DrawnSurfaceLoad>): React.J
                 id="action-surface-act"
                 label={offer === undefined ? "Perform the action" : offer.label}
                 variant="primary"
-                accelerator="⌘↵"
+                accelerator={acceleratorFor("surface.act")!}
                 disabled={offer === undefined}
                 onPress={() =>
                   props.onAction("surface.act", {
