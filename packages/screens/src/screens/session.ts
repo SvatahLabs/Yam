@@ -249,6 +249,25 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
  */
 export const BIND_SENTENCE = "Yam runs the flow and binds each step to the control it means, asking you first where it is unsure.";
 
+/**
+ * Whether Bind targets' session is what Record shows: open, and neither a
+ * capture nor ended. A capture that has ended is not Bind targets' session
+ * (W5-331): it wrote its flow, or stopped. Nor once Bind targets' session has
+ * finished (W5-336).
+ */
+function binding(mode: SessionMode, record: RecordView): boolean {
+  return mode === "record" && record.sessionId !== undefined && !record.capturing && record.captured === undefined && record.failure === undefined && record.ended !== true;
+}
+
+/**
+ * What the chosen mode does, as the mode row says it (W5-470): under Bind
+ * targets, what its session does. The row said "Yam writes down what you do",
+ * a capture's sentence, over a session that runs a written flow.
+ */
+export function modeExplain(state: { readonly mode: SessionMode; readonly record: RecordView }): string {
+  return binding(state.mode, state.record) ? BIND_SENTENCE : SESSION_MODE_WORDS[state.mode].explain;
+}
+
 function statusFor(mode: SessionMode, surface: SurfaceView, record: RecordView, said: string): string {
   if (mode === "do") return said;
   /*
@@ -257,9 +276,7 @@ function statusFor(mode: SessionMode, surface: SurfaceView, record: RecordView, 
    */
   if (!record.projectOpen && !record.capturing) return NEEDS_PROJECT[mode];
   const recording = mode === "record" && record.sessionId !== undefined;
-  // A capture that has ended is not Bind targets' session (W5-331): it wrote its flow, or stopped.
-  // Nor once Bind targets' session has finished (W5-336).
-  if (recording && !record.capturing && record.captured === undefined && record.failure === undefined && record.ended !== true) return BIND_SENTENCE;
+  if (binding(mode, record)) return BIND_SENTENCE;
   return surface.session === undefined && surface.sessions.length === 0 && !recording
     ? "Nothing is connected yet. Choose what to connect, in Do."
     : SESSION_MODE_WORDS[mode].explain;

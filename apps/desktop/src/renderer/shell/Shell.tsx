@@ -30,7 +30,10 @@ import {
   actionById,
   actionsForScreen,
   applyEvent,
+  endsAnswer,
   screenById,
+  type Answer,
+  type ServiceEventLike,
   type Action,
   type ScreenId,
   type ScreenParams,
@@ -58,6 +61,7 @@ import {
   applyHealEvent,
   applySessionEvent,
   argsFor,
+  stateFor,
   SCREEN_IDS,
   type AccessState,
   type AgentsState,
@@ -212,6 +216,28 @@ function useRecentsThatFit(count: number): { readonly shown: number; readonly ba
   return { shown, bar };
 }
 
+/**
+ * An event folded into the screen in view (T10.1). Which fold applies is the
+ * *state's* screen and not the event's kind: an event for a screen nobody is
+ * looking at is dropped, and a screen that is showing folds every event it
+ * understands. The model decides what each means — a renderer that had built
+ * a decision itself would be a renderer that could disagree with `yam ui`
+ * about what the recorder chose.
+ */
+function foldShown(before: ScreenStateBase, event: ServiceEventLike): ScreenStateBase {
+  if (before.screen === "run") return applyEvent(before as RunState, event);
+  /*
+   * A capture's sentences arrive while Session is showing them, and the half
+   * they belong to is `record` (REQ-ADE-14). Folding into the whole state
+   * would put a sentence where the snapshot lives. And the bar is said again
+   * from it (W5-331): "ready to record" stood over "recording · 2".
+   */
+  if (before.screen === "session") return applySessionEvent(before as SessionState, event);
+  if (before.screen === "heal") return applyHealEvent(before as HealState, event);
+  // Access is not folded here: the screen is the window's Access state, which `followAccess` folds (W2U-42).
+  return before;
+}
+
 export function Shell(props: ShellProps): React.JSX.Element {
   // Surfaces opens by default (SF-02, SF-16, T14): the app's first screen is
   // "connect to something", not a project's flows.
@@ -252,6 +278,9 @@ export function Shell(props: ShellProps): React.JSX.Element {
       : shown;
   }, [chosen, held, showing]);
   const [state, setState] = useState<ScreenStateBase | undefined>(undefined);
+  /** The state as last drawn, for the subscription, which is set up once: what an event is folded from to judge the answer (W5-470). */
+  const stateRef = useRef(state);
+  stateRef.current = state;
   /* A first load that waits past the bound says why (W4-133): a keychain or keyring prompt may hold every request. */
   const waitedLong = useLongWait(state === undefined);
   const [tab, setTab] = useState<"editor" | "plan" | "history">("editor");
@@ -267,6 +296,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
     { action: string; field: string; label: string; placeholder?: string } | undefined
   >(undefined);
   const [message, setMessage] = useState<string | undefined>(undefined);
+  /** Who said `message`, and whether it worked: what decides which event ends it (W5-470, W5-401). */
+  const answerRef = useRef<Answer | undefined>(undefined);
   /** What went wrong, in words, with its action and the raw text for Details (CA-X05, EX-05). */
   const [failure, setFailure] = useState<FailureWords | undefined>(undefined);
   /**
@@ -276,6 +307,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
    */
   const say = useCallback((text: string, worked: boolean, from: { readonly code?: string; readonly source?: string } = {}): void => {
     const words = worked ? undefined : failureWords({ message: text, ...from });
+    answerRef.current = { ok: worked, ...(from.source === undefined ? {} : { from: from.source }) };
     setFailure(words);
     setMessage(words?.sentence ?? text);
   }, []);
@@ -413,31 +445,18 @@ export function Shell(props: ShellProps): React.JSX.Element {
 
   useEffect(() => {
     return props.client.subscribe((event) => {
-      /*
-       * One subscription, four screens (T10.1). Which fold applies is the
-       * *state's* screen and not the event's kind: an event for a screen nobody
-       * is looking at is dropped, and a screen that is showing folds every event
-       * it understands. The model decides what each means — a renderer that had
-       * built a decision itself would be a renderer that could disagree with
-       * `yam ui` about what the recorder chose.
-       */
-      setState((before) => {
-        if (before === undefined) return before;
-        if (before.screen === "run") return applyEvent(before as RunState, event);
-        /*
-         * A capture's sentences arrive while Session is showing them, and the
-         * half they belong to is `record` (REQ-ADE-14). Folding into the whole
-         * state would put a sentence where the snapshot lives.
-         */
-        if (before.screen === "session") {
-          const session = before as SessionState;
-          // And the bar said again from it (W5-331): "ready to record" stood over "recording · 2".
-          return applySessionEvent(session, event);
-        }
-        if (before.screen === "heal") return applyHealEvent(before as HealState, event);
-        // Access is not folded here: the screen is the window's Access state, which `followAccess` folds (W2U-42).
-        return before;
-      });
+      // One subscription, four screens (T10.1): `foldShown`.
+      const shownBefore = stateRef.current;
+      const shownAfter = shownBefore === undefined ? undefined : foldShown(shownBefore, event);
+      // Kept for the next event before the window draws this one.
+      stateRef.current = shownAfter;
+      // The last answer ends when the event changes what it was said over (W5-470, W5-401).
+      if (answerRef.current !== undefined && endsAnswer(answerRef.current, event, shownBefore, shownAfter)) {
+        answerRef.current = undefined;
+        setFailure(undefined);
+        setMessage(undefined);
+      }
+      setState((before) => (before === undefined ? before : foldShown(before, event)));
       // The window's Access: folded in, and read again when the event changes more than it says (W2-51).
       followAccess(event);
       /*
@@ -561,7 +580,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
           ? (state as { runId?: unknown }).runId
           : undefined;
       // And what the screen shows, over its parameters (W5-374): Record's Stop recording stops the capture an event showed.
-      const given: Record<string, unknown> = argsFor(action, state, { ...(params as Record<string, unknown>), ...(typeof shown === "string" ? { runId: shown } : {}), ...extra });
+      // An Access action pressed elsewhere — the chip, the palette — reads what Access holds: the stop it shows (W5-450).
+      const given: Record<string, unknown> = argsFor(action, state, { ...(params as Record<string, unknown>), ...(typeof shown === "string" ? { runId: shown } : {}), ...extra }, access);
       const has = (name: string): boolean =>
         given[name] !== undefined && String(given[name]).trim() !== "";
       const missing = (action.needs ?? []).find(
@@ -797,7 +817,9 @@ export function Shell(props: ShellProps): React.JSX.Element {
   const paletteRows = useMemo<PaletteRow[]>(
     () =>
       ACTIONS.map((action: Action) => {
-        const available = state === undefined ? action.group === "Go to" : action.availableWhen(state);
+        // An Access action over another screen is judged by what Access holds (W5-450): "Nothing is stopped." greyed the resume under "Agents stopped".
+        const over = state === undefined ? undefined : stateFor(action, state, access);
+        const available = over === undefined ? action.group === "Go to" : action.availableWhen(over);
         return {
           id: action.id,
           label: action.label,
@@ -814,7 +836,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
            * Session's own actions on Session. The rows were greyed and said
            * nothing.
            */
-          ...(available ? {} : { detail: (state === undefined ? undefined : action.unavailable?.(state)) ?? "Not available now." }),
+          ...(available ? {} : { detail: (over === undefined ? undefined : action.unavailable?.(over)) ?? "Not available now." }),
         };
       }),
     [state],
@@ -1213,13 +1235,23 @@ export function Shell(props: ShellProps): React.JSX.Element {
         are the same, only regrouped and reached from here.
       */}
       <nav className="sv-rail" id="rail" aria-label="Sections">
-        {SECTIONS.map((section) => (
+        {SECTIONS.map((section) => {
+          /*
+           * A section whose one screen is the one it opens, named as it is, is
+           * its heading alone (W5-482): the nav said "Session" twice, the
+           * section's heading and its one item. The heading is then the item
+           * too, with its id, and the group keeps the section's, so a flow or
+           * a conformance case that opens either still finds it.
+           */
+          const lone = section.rail.length === 1 && section.rail[0] === defaultScreenOf(section.id) && screenById(section.rail[0]).title === section.label;
+          return (
           <div
             key={section.id}
             className={section.id === "settings" ? "sv-rail-group sv-rail-bottom" : "sv-rail-group"}
+            {...(lone ? { id: `section-${section.id}` } : {})}
           >
             <button
-              id={`section-${section.id}`}
+              id={lone ? `rail-${section.rail[0]!}` : `section-${section.id}`}
               type="button"
               className={
                 sectionOf(showing) === section.id
@@ -1264,7 +1296,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
                 <span className="sv-rail-waiting" id="rail-request-waiting" title="A request is waiting for you" />
               ) : null}
             </button>
-            {section.rail.map((one) => (
+            {(lone ? [] : section.rail).map((one) => (
               <RailItem
                 key={one}
                 id={`rail-${one}`}
@@ -1290,7 +1322,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
               />
             ))}
           </div>
-        ))}
+          );
+        })}
       </nav>
 
       {/* ── workspace ─────────────────────────────────────────────────────── */}

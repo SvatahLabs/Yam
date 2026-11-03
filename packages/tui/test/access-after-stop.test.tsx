@@ -342,3 +342,23 @@ describe("the cockpit's Session while every agent is stopped (W5-332)", () => {
     expect(row(), one.frame()).not.toContain("agents stopped");
   });
 });
+
+/*
+ * Every press of "Let agents act again" names the stop it shows (W5-450): the
+ * palette, opened over another screen, ran the resume over that screen's
+ * state, which holds nothing of Access's, so it sent no `at` and the service
+ * named the stop on disk as the resume reached it — one the person could have
+ * made after pressing (W5-430).
+ */
+describe("the cockpit's resume from the palette names the stop (W5-450)", () => {
+  it("sends the stop's time over Flows, as R on Access does", async () => {
+    const one = await cockpit("flows", { ...QUIET, stop: CHORD, stopped: true });
+    await settle(600);
+    await one.press("\u000b");
+    await one.press("let agents act again");
+    await one.press("\r");
+    await settle(300);
+    const sent = one.service.calls.filter((call) => call.method === "postAccessResume").map((call) => call.args[0]);
+    expect(sent).toEqual([{ at: CHORD.at }]);
+  });
+});

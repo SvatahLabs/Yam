@@ -16,7 +16,7 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │
-│ just now        cursor         tried to use the window where you answer    ▓ │
+│ just now        cursor         tried to use the program where you answer   ▓ │
 │                                Yam's requests, and was refused             ▓ │
 │                 cursor: not paired — this is the name it gives itself      ░ │
 └──────────────────────────────────────────────────────────────────────────────┘

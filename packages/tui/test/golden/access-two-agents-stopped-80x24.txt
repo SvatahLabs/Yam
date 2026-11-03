@@ -17,7 +17,7 @@
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │
 │ just now        You                  stopped every agent in Yam              │
-│ 2 minutes ago   p2b-agent-screens-2  tried to use the window where you       │
+│ 2 minutes ago   p2b-agent-screens-2  tried to use the program where you      │
 │                                      answer Yam's requests, and was refused  │
 └──────────────────────────────────────────────────────────────────────────────┘
  Pane 3, You, has no room at this width · press 3 to open it below

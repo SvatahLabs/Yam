@@ -37,6 +37,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `agentTestView` | function | `export function agentTestView(value: unknown): AgentTestView \| undefined` | `surface.test-agent`'s value → what the panel says was verified. |
 | `AgentTestView` | interface | `export interface AgentTestView` | What a connection test came to, for the agent panel (T16, SF-07). |
 | `ago` | function | `export function ago(at: string \| undefined, now: number): string \| undefined` | `"run 22 min ago"`, from an ISO timestamp and the moment now. |
+| `Answer` | interface | `export interface Answer` | What answered: the action, and whether it worked. |
 | `ApiRequestResponse` | interface | `export interface ApiRequestResponse` |  |
 | `ApiRequestRow` | interface | `export interface ApiRequestRow` |  |
 | `apiResponseView` | function | `export function apiResponseView(value: unknown): ApiResponseView \| undefined` | A response object → what the screen shows of it. |
@@ -48,7 +49,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `applyHealEvent` | function | `export function applyHealEvent(state: HealState, event: ServiceEventLike): HealState` | Fold one event into the Heal screen's state (LLD §13.5's stream). |
 | `applyRecordEvent` | function | `export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceEventLike): T` | Fold one event into the Record screen's state (LLD §13.5's stream). |
 | `applySessionEvent` | function | `export function applySessionEvent(state: SessionState, event: ServiceEventLike): SessionState` | An event on Session, folded (W5-331): the record half by `applyRecordEvent`, and the bar's subtitle and status said again from it, so the bar says what the mode row does. |
-| `argsFor` | function | `export function argsFor(action: Action, state: ScreenStateBase, given: ActionArgs): ActionArgs` | What an action is run with: what it is given, and over it what its screen shows (`Action.shown`, W5-374). |
+| `argsFor` | function | `export function argsFor(action: Action, state: ScreenStateBase, given: ActionArgs, own?: ScreenStateBase): ActionArgs` | What an action is run with: what it is given, and over it what its screen shows (`Action.shown`, W5-374). |
 | `AuditResponse` | interface | `export interface AuditResponse` | One `audit.jsonl` line (LLD §3.4, REQ-AUTO-6). |
 | `AuditRow` | interface | `export interface AuditRow` |  |
 | `AUTHORING_SCREENS` | variable | `AUTHORING_SCREENS = [` |  |
@@ -76,6 +77,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `disconnectLabel` | function | `export function disconnectLabel(surface: { readonly sessions: readonly SurfaceSessionRow[]; readonly selected?: string }): string` | What Disconnect is called on Session's bar (W5-332): with one session open and none chosen it ends that one, and the inspector says "Nothing selected", so it says which: "Disconnect the screen". |
 | `dotted` | variable | `dotted = (...parts: ReadonlyArray<string \| undefined>): string =>` | `["a", "b"]` → `"a · b"`, dropping the empties. |
 | `drawnFindings` | function | `export function drawnFindings(text: string, rules: readonly WordsRule[] = WORDS_RULES): WordsFinding[]` | Every rule a sentence the model wrote breaks as it is drawn (W2U-17). |
+| `endsAnswer` | function | `export function endsAnswer(answer: Answer, event: { readonly kind: string }, before?: ScreenStateBase, after?: ScreenStateBase): boolean` | Whether `event`, which folded the screen in view from `before` to `after`, ends `answer`. |
 | `envelopeError` | function | `export function envelopeError(value: unknown): string \| undefined` | The `error.message` of a failed/refused envelope, when it carries one. |
 | `EVERY_SCREEN_IS_MODELLED` | variable | `EVERY_SCREEN_IS_MODELLED: boolean = SCREEN_IDS.every((id) =>` | Every screen id has exactly one screen. |
 | `everythingSentence` | function | `export function everythingSentence(request: AccessRequestRow): string \| undefined` | What a request would allow, said plainly when it is everything (design §3.4, §17 T1; W1B-15): a shell, a terminal or an interpreter runs anything the person can, and the escape from an agent's tree is one line of the system's own tools. |
@@ -117,6 +119,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `letGoWords` | function | `export function letGoWords(keys: readonly string[], buttons: readonly string[]): string` | What to do about it: let go of "it", or of "each" where more than one thing is down (W3B-104: "each" was said of Shift alone). |
 | `loadRecord` | function | `export async function loadRecord(` | Load the **record** mode's half of a Session (TV-M04). |
 | `loadSurface` | function | `export async function loadSurface(` | Load the **do** mode's half of a Session (TV-M04). |
+| `modeExplain` | function | `export function modeExplain(state: { readonly mode: SessionMode; readonly record: RecordView }): string` | What the chosen mode does, as the mode row says it (W5-470): under Bind targets, what its session does. |
 | `modeFrom` | function | `export function modeFrom(value: unknown): SessionMode` | `--mode`, validated against the model's own list; `do` when unsaid. |
 | `namesBreak` | function | `export function namesBreak(word: string, head: string): string` | Where a word too wide for its line breaks (W5-173): of `head`, the most of `word` one line holds, as much as ends where two of its names part — all of it when the next character starts a name ("/", "\\" or "@"), else up to its last "/" or "\\", or to its last "@"; and all of it when no such place leaves more than a separator on the line, a name wider than the line being broken at the line's edge. |
 | `NEEDS_PROJECT` | variable | `NEEDS_PROJECT ` | What needs a project on Session, said before a person starts it (W2U-91). |
@@ -212,6 +215,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `SHOWN_SESSION_MODES` | variable | `SHOWN_SESSION_MODES: readonly SessionMode[] = ["do"]` |  |
 | `Sources` | class | `export class Sources` | Collects the endpoints a load touched and the first thing that went wrong. |
 | `stamp` | function | `export function stamp(at: string \| undefined, startedAt: string \| undefined): string` | `2026-09-05T09:13:42.896Z` and the run's start → `08.451`, the mockup's stamp. |
+| `stateFor` | function | `export function stateFor(action: Action, state: ScreenStateBase, own?: ScreenStateBase): ScreenStateBase` | The state an action is judged and run over (W5-450): the screen's, or — pressed over another screen — its own screen's, where the view holds it. |
 | `StatusTone` | typealias | `export type StatusTone = "pass" \| "fail" \| "skip" \| "healed" \| "abort" \| "info" \| "neutral";` | A status word with the colour token beside it (LLD §13.7: never colour alone). |
 | `StepInspector` | interface | `export interface StepInspector` | What the inspector shows about the selected step. |
 | `StepResultResponse` | interface | `export interface StepResultResponse` |  |
@@ -250,8 +254,8 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `UNNAMED_HOLDER` | variable | `UNNAMED_HOLDER = "a program macOS did not name: Yam cannot tell whether it is Yam"` | Whom a permission is given to, where macOS named no program (W5-76): the doctor says Yam cannot tell whether it is Yam, and so does every view. |
 | `unpairedMark` | function | `export function unpairedMark(name: string, pairedNames: readonly string[]): string` | The mark beside an unpaired asker's name, for a view that has the names of the agents the person paired (W2U-32): `NOT_PAIRED_NAME` when its name is, or reads as, one of theirs, `NOT_PAIRED` otherwise. |
 | `untilWords` | function | `export function untilWords(at: string \| undefined, now: number): string \| undefined` | How long a permission for a while still lasts: "for 2 hours more", "for a moment more", or "ended 4 minutes ago" once it has. |
-| `viewRefusedSentence` | variable | `viewRefusedSentence = (name: string, count = 1): string => `${name} ${viewRefusedWords(count)}.`` |  |
-| `viewRefusedWords` | function | `export function viewRefusedWords(count = 1): string` | An agent refused the window where the person answers Yam (W5-203): the terminal a cockpit or `yam access watch` runs in, refused before anyone is asked (W5-86, W5-204). |
+| `viewRefusedSentence` | variable | `viewRefusedSentence = (name: string, count = 1): string => `${name} ${viewRefusedWords(count, "window")}.`` | The watch's sentence (`yam access watch`). |
+| `viewRefusedWords` | function | `export function viewRefusedWords(count = 1, place: "program" \| "window" = "program"): string` | An agent refused the window where the person answers Yam (W5-203): the terminal a cockpit or `yam access watch` runs in, refused before anyone is asked (W5-86, W5-204). |
 | `visibleScope` | function | `export function visibleScope(scope: string): string` | A scope with every character a person could not see drawn as its mark: for a view that draws text, a terminal's (W2U-35). |
 | `whileStopped` | function | `export function whileStopped(` | What an answer does while its agent is stopped, in words (design §8; W1B-06; W2U-12): nothing yet. |
 | `whyOf` | function | `export function whyOf(permission: string): string` | Why a permission matters, in the second person. |

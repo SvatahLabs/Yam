@@ -686,6 +686,49 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   that nothing was sent. While it waits, the person's views are told which
   request's act waits and until when. A batch nobody was asked about is still
   refused at once while a person uses the computer.
+
+- **The nav says "Session" once (W5-482).** Session is a section whose one
+  screen is itself, and the nav drew its heading and, under it, an item of the
+  same name. Its heading is now the only one; it opens Session and is marked
+  current there, and keeps the ids flows and conformance cases open it by.
+- **Access's Recent says an agent was refused the program where you answer
+  Yam's requests, not "the window" (W5-481).** No agent may use any window of
+  that program, since nothing the platform keeps tells which window a person
+  answers in, and the agent is now told so; the app's and the cockpit's Recent
+  said one window where every one was refused.
+- **An action's answer leaves the status bar once the service tells of a
+  change to it (W5-470, W5-401).** Only the next action ended an answer, so
+  "Binding the targets in the project's flows." stood through a capture begun
+  after Bind targets' session had ended, "Agents were stopped again after you
+  chose to resume…" stood in red after agents were let act again, and "Denied.
+  The agent was told no." stood through a stop. In the app and in the cockpit,
+  an event that changes what the screen in view says of itself now ends the
+  answer, and so do a stop and a resume, except an answer that worked heard
+  back as its own action's change. Record's mode row under Bind targets now
+  says what Bind targets does, not "Yam writes down what you do".
+- **A click in the cockpit's Access chooses the row under it, and r takes back
+  the permission the cursor is on (W5-480).** A click took the row's number on
+  screen as the number of a line, so a click on "Waiting for you · 3" put the
+  cursor on the setting "Windows" far below, the pane scrolled the requests out
+  of view, and r answered "Choose a permission to take back first." over a row
+  drawn as chosen, because it took the one Enter had chosen. A click now
+  chooses the line drawn where it lands, and r takes back the permission the
+  cursor marks; on any other row it says to move to one under "What agents may
+  do" first.
+- **Every "Let agents act again" names the stop it shows (W5-450).** The top
+  bar's chip, pressed over another screen, sent no stop, so the service named
+  the one on disk as the resume reached it, which could be a stop made after
+  the press; and Access's own button sent none after one agent was resumed
+  while others stayed stopped. The palette, over any screen but Access,
+  greyed the action as "Nothing is stopped." under "Agents stopped". Now an
+  Access action pressed anywhere is judged and sent by what Access holds, and
+  Access keeps the time of the stop that remains after one agent is resumed,
+  in the app and in `yam ui`.
+- **Record's sentences read as a list of sentences (W5-471).** The sentences
+  a capture writes were drawn one word to a line, in the log's monospace face,
+  and cut off by Decisions below them ("Click / the / Search / box…"). Each
+  is now a numbered line of words in the text's face, and the list scrolls in
+  its own space under its heading, ending above Decisions.
 - **A point into an old screenshot is refused before a person is asked
   (W5-492).** When another window had opened over a point after the
   screenshot, the batch still asked a person to allow it, naming the window

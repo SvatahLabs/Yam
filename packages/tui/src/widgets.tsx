@@ -158,7 +158,7 @@ function folded(line: Line, width: number): readonly Line[] {
 export interface FrameDrawn {
   readonly width: number;
   /** `of`: the key of the line a note's row is under (W5-273), read as part of that line. */
-  readonly rows: ReadonlyArray<{ readonly key: string; readonly ask?: Line["ask"]; readonly of?: string }>;
+  readonly rows: ReadonlyArray<{ readonly key: string; readonly ask?: Line["ask"]; readonly of?: string; readonly line: number }>;
   /** The rows on screen now are `rows.slice(from, to)`. */
   readonly from: number;
   readonly to: number;
@@ -328,6 +328,8 @@ export function Frame(props: FrameProps): React.JSX.Element {
       key: row.key,
       ...(row.ask === undefined ? {} : { ask: row.ask }),
       ...(owner[line] === line ? {} : { of: content.lines[owner[line]!]!.key }),
+      // The pane's line it is read with, among all its lines (W5-480): what a click on this row chooses.
+      line: props.content.lines.indexOf(content.lines[owner[line]!]!),
     })),
     from: total === 0 ? 0 : start,
     to: total === 0 ? 0 : Math.min(total, start + listRows),

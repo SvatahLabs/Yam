@@ -1905,9 +1905,10 @@ const ACCESS_ACTIONS: readonly Action[] = [
        * renderer sends late could reach the service after a stop-keys press
        * made after it, and the service — which names the stop on disk as a
        * resume reaches it (W5-392) — named and lifted that newer one. The
-       * service keeps a stop the caller names. Access after one agent was
-       * resumed holds no time, and another screen's state none of Access's:
-       * then the service names it, as before.
+       * service keeps a stop the caller names. Access keeps the time of
+       * the stop that remains after one agent is resumed, and a press over
+       * another screen reads Access's state where the view holds it (W5-450);
+       * with none, the service names it, as before.
        */
       shown(state): ActionArgs {
         if ((state as { screen?: unknown }).screen !== "access") return {};
@@ -2156,14 +2157,27 @@ export function actionById(id: string): Action | undefined {
 }
 
 /**
+ * The state an action is judged and run over (W5-450): the screen's, or —
+ * pressed over another screen — its own screen's, where the view holds it.
+ * The app's shell and the cockpit hold Access's whatever is in view, for the
+ * top bar's chip; the chip and the palette run "Let agents act again" over Do
+ * or Flows, whose state has none of Access's, so the palette greyed it
+ * "Nothing is stopped." under "Agents stopped", and the chip's resume named no
+ * stop, leaving the service to name the disk's as the resume reached it.
+ */
+export function stateFor(action: Action, state: ScreenStateBase, own?: ScreenStateBase): ScreenStateBase {
+  return state.screen !== action.screen && own !== undefined && own.screen === action.screen ? own : state;
+}
+
+/**
  * What an action is run with: what it is given, and over it what its screen
  * shows (`Action.shown`, W5-374). The app's shell and the cockpit both call
  * this, so an action pressed over a screen acts on what that screen draws.
  * What is shown wins: it is what the person pressed the button over, and the
  * parameters are only what the screen was opened with.
  */
-export function argsFor(action: Action, state: ScreenStateBase, given: ActionArgs): ActionArgs {
-  const shown = action.shown?.(state);
+export function argsFor(action: Action, state: ScreenStateBase, given: ActionArgs, own?: ScreenStateBase): ActionArgs {
+  const shown = action.shown?.(stateFor(action, state, own));
   return shown === undefined ? given : { ...given, ...shown };
 }
 

@@ -27,6 +27,7 @@ import {
   accessLoaded,
   actionById,
   argsFor,
+  stateFor,
   chipOf,
   everythingSentence,
   failureLine,
@@ -127,9 +128,12 @@ const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "
 const refusalLine = (outcome: { readonly message: string; readonly code?: string }, source: string): string =>
   failureLine({ message: outcome.message, source, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
 
+/** What r says on a row that is not a permission (W5-480): what it takes back, and where that is. */
+export const TAKE_BACK_WHICH = "The cursor is not on a permission. Move to one under “What agents may do” with j or k, then press r to take it back.";
+
 /** The palette's rows: the registry, scored and ordered for what was typed. */
-const paletteRows = (ui: UiState): PaletteRow[] =>
-  rowsFor(ACTIONS, { query: ui.paletteQuery, state: ui.state, recents: ui.recents });
+const paletteRows = (ui: UiState, access?: AccessState): PaletteRow[] =>
+  rowsFor(ACTIONS, { query: ui.paletteQuery, state: ui.state, recents: ui.recents, ...(access === undefined ? {} : { access }) });
 
 /** One row of the request overlay, and which of the request's asks it draws part of. */
 interface OverlayRow {
@@ -610,10 +614,19 @@ export function App(props: AppProps): React.JSX.Element {
           const hit = hitTest(boxes.current, event, 1);
           if (hit === undefined) return before;
           if (event.kind === "down") {
-            return {
-              ...focusPane(before, hit.id as Pane),
-              cursor: { ...before.cursor, [hit.id]: hit.row },
-            };
+            /*
+             * The line drawn under the pointer (W5-480), not the line whose
+             * index is the row's: the pane scrolls, a line wraps onto rows
+             * and a heading or a note takes one. A click at the middle of
+             * Access's "Waiting for you · 3", on a request, put the cursor
+             * on "Windows" further down, the pane scrolled the requests out
+             * of view to show it, and r then said "Choose a permission to
+             * take back first." Below the last row it chooses nothing.
+             */
+            const drawn = drawnIn.current.get(hit.id);
+            const line = drawn === undefined ? hit.row : drawn.rows[drawn.from + hit.row]?.line;
+            const focused = focusPane(before, hit.id as Pane);
+            return line === undefined || line < 0 || (drawn !== undefined && drawn.from + hit.row >= drawn.to) ? focused : { ...focused, cursor: { ...before.cursor, [hit.id]: line } };
           }
           if (event.kind === "wheel-up" || event.kind === "wheel-down") {
             const by = event.kind === "wheel-up" ? -3 : 3;
@@ -640,7 +653,7 @@ export function App(props: AppProps): React.JSX.Element {
    */
   const recording = useRef<{ readonly selected: string; readonly recording: number } | undefined>(undefined);
   const reload = useCallback(
-    async (screen: ScreenId, asked: ScreenParams, message?: string, messageTone?: StatusTone): Promise<void> => {
+    async (screen: ScreenId, asked: ScreenParams, message?: string, messageTone?: StatusTone, answeredBy?: string): Promise<void> => {
       const held = recording.current;
       const params = held !== undefined && screen === "session" && asked["recording"] === undefined ? { ...asked, selected: held.selected, recording: held.recording } : asked;
       setBusy(true);
@@ -649,7 +662,7 @@ export function App(props: AppProps): React.JSX.Element {
         setUi((before) =>
           before === undefined
             ? before
-            : { ...before, screen, params, state, paletteOpen: false, paletteQuery: "", ...(message === undefined ? {} : { message, messageTone: messageTone ?? "neutral" }) },
+            : { ...before, screen, params, state, paletteOpen: false, paletteQuery: "", ...(message === undefined ? {} : { message, messageTone: messageTone ?? "neutral", answeredBy }) },
         );
       } finally {
         setBusy(false);
@@ -766,6 +779,17 @@ export function App(props: AppProps): React.JSX.Element {
        */
       const marked = ui.screen === "access" && actionId === "access.confirm" && answers["configuration"] === undefined ? selectionAt(ui, ui.focus)?.selected : undefined;
       /*
+       * r takes back the permission the cursor marks in the list (W5-480), as
+       * C confirms the row it marks: it took the one Enter had chosen, and
+       * with the cursor on a setting said "Choose a permission to take back
+       * first." over the setting drawn as chosen. On a row that is not a
+       * permission it says what r takes back, and where.
+       */
+      const takingBack = ui.screen === "access" && actionId === "access.revoke" && ui.focus === "main" && answers["grant"] === undefined;
+      const markedGrant = takingBack ? selectionAt(ui, ui.focus)?.selected : undefined;
+      // None marked: the action is told none, over what Enter chose, and refuses; the cockpit says where r looks.
+      const noGrant = takingBack && !(ui.state as AccessState).grants.some((one) => one.id === markedGrant);
+      /*
        * Heal heals the run the screen shows when none is named (W5-161), as the
        * app's Heal screen does: Runs, Heal and Run draw the first run as
        * chosen until Enter picks another, and Flows its newest, and `h` said
@@ -773,12 +797,19 @@ export function App(props: AppProps): React.JSX.Element {
        */
       const shown = actionId === "heal.run" && base["runId"] === undefined ? (ui.state as { runId?: unknown }).runId : undefined;
       // And what the screen shows, over its parameters (W5-374): `s` in Record stops the capture an event showed.
-      const given: Record<string, unknown> = argsFor(action, ui.state, {
-        ...base,
-        ...(typeof shown === "string" ? { runId: shown } : {}),
-        ...(typeof marked === "string" && marked !== "" ? { selected: marked } : {}),
-        ...answers,
-      });
+      // An Access action pressed elsewhere — the palette — reads what Access holds: the stop it shows (W5-450).
+      const given: Record<string, unknown> = argsFor(
+        action,
+        ui.state,
+        {
+          ...base,
+          ...(typeof shown === "string" ? { runId: shown } : {}),
+          ...(typeof marked === "string" && marked !== "" ? { selected: marked } : {}),
+          ...(noGrant ? { selected: "" } : typeof markedGrant === "string" && markedGrant !== "" ? { selected: markedGrant } : {}),
+          ...answers,
+        },
+        access,
+      );
       /*
        * What a person allows is what they read (design §7.1; W2U-47), on every
        * path that allows. W2-42 held the `a` key alone, and only under 120
@@ -814,7 +845,9 @@ export function App(props: AppProps): React.JSX.Element {
        * (W3A-87): with nothing waiting, `a` asked how long to allow it, and
        * only the answer was told nothing was waiting.
        */
-      if (!action.availableWhen(ui.state)) {
+      // An Access action over another screen, by what Access holds (W5-450), as the palette offered it.
+      const judged = stateFor(action, ui.state, access);
+      if (!action.availableWhen(judged)) {
         setUi((before) =>
           before === undefined
             ? before
@@ -822,7 +855,7 @@ export function App(props: AppProps): React.JSX.Element {
                 ...before,
                 paletteOpen: false,
                 // Why, where the action says (W2U-74): `r` on what a configuration allows says where it is changed, as the app's row does.
-                message: action.unavailable?.(ui.state) ?? `${action.label} is not available here.`,
+                message: action.unavailable?.(judged) ?? `${action.label} is not available here.`,
                 messageTone: "skip" as StatusTone,
               },
         );
@@ -867,8 +900,9 @@ export function App(props: AppProps): React.JSX.Element {
         await reload(
           outcome.goTo ?? ui.screen,
           { ...ui.params, ...outcome.params },
-          outcome.ok ? outcome.message : refusalLine(outcome, actionId),
-          outcome.ok ? "pass" : "abort",
+          outcome.ok ? outcome.message : noGrant ? TAKE_BACK_WHICH : refusalLine(outcome, actionId),
+          outcome.ok ? "pass" : noGrant ? "skip" : "abort",
+          actionId,
         );
       } catch (cause) {
         setUi((before) =>
@@ -899,7 +933,7 @@ export function App(props: AppProps): React.JSX.Element {
         return;
       }
       const outcome = await action.run(props.service, args).catch((cause: unknown) => ({ ok: false, message: cause instanceof Error ? cause.message : String(cause) }));
-      setUi((before) => (before === undefined ? before : { ...before, message: outcome.ok ? outcome.message : refusalLine(outcome, actionId), messageTone: outcome.ok ? "pass" : "abort" }));
+      setUi((before) => (before === undefined ? before : { ...before, message: outcome.ok ? outcome.message : refusalLine(outcome, actionId), messageTone: outcome.ok ? "pass" : "abort", answeredBy: actionId }));
       await loadAccess();
     },
     [loadAccess, props.service, unreadAllow],
@@ -1056,15 +1090,15 @@ export function App(props: AppProps): React.JSX.Element {
       }
       /* The selection moves (TV-08): `Enter` used to run the first row, always. */
       if (key.downArrow || (key.ctrl && input === "n")) {
-        setUi({ ...ui, paletteAt: moveSelection(ui.paletteAt, 1, paletteRows(ui).length) });
+        setUi({ ...ui, paletteAt: moveSelection(ui.paletteAt, 1, paletteRows(ui, access).length) });
         return;
       }
       if (key.upArrow || (key.ctrl && input === "p")) {
-        setUi({ ...ui, paletteAt: moveSelection(ui.paletteAt, -1, paletteRows(ui).length) });
+        setUi({ ...ui, paletteAt: moveSelection(ui.paletteAt, -1, paletteRows(ui, access).length) });
         return;
       }
       if (key.return) {
-        const chosen = paletteRows(ui)[ui.paletteAt];
+        const chosen = paletteRows(ui, access)[ui.paletteAt];
         if (chosen !== undefined) void run(chosen.id);
         return;
       }
@@ -1700,7 +1734,7 @@ export function App(props: AppProps): React.JSX.Element {
             <Text {...ink(CHROME.accent)}>›</Text> {ui.paletteQuery}
             <Text inverse> </Text>
           </Text>
-          {paletteRows(ui)
+          {paletteRows(ui, access)
             .slice(Math.max(0, ui.paletteAt - 6), Math.max(0, ui.paletteAt - 6) + 8)
             .map((row, at) => {
               const chosen = Math.max(0, ui.paletteAt - 6) + at === ui.paletteAt;

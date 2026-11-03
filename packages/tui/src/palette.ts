@@ -9,7 +9,7 @@
  * This is the arithmetic — scoring, ordering, and what a row says about itself —
  * with no Ink in it, so it is checked without a terminal.
  */
-import type { Action, ScreenStateBase } from "@svatah/yam-screens";
+import { stateFor, type Action, type ScreenStateBase } from "@svatah/yam-screens";
 import { unmarked } from "./layout.js";
 
 export interface PaletteRow {
@@ -61,6 +61,8 @@ export function score(query: string, text: string): { score: number; hits: numbe
 export interface PaletteOptions {
   readonly query: string;
   readonly state?: ScreenStateBase;
+  /** Access's state, which the cockpit holds whatever is in view: an Access action is judged by it over another screen (W5-450). */
+  readonly access?: ScreenStateBase;
   /** Action ids, most recently run first. */
   readonly recents?: readonly string[];
 }
@@ -95,7 +97,8 @@ export function rowsFor(actions: readonly Action[], options: PaletteOptions): Pa
     if (best === undefined) continue;
     void bestAt;
 
-    const available = options.state === undefined ? action.group === "Go to" : action.availableWhen(options.state);
+    const over = options.state === undefined ? undefined : stateFor(action, options.state, options.access);
+    const available = over === undefined ? action.group === "Go to" : action.availableWhen(over);
     const recent = recents.indexOf(action.id);
     rows.push({
       id: action.id,
@@ -106,7 +109,7 @@ export function rowsFor(actions: readonly Action[], options: PaletteOptions): Pa
       available,
       // The action's own reason where it gives one (W5-162): "Nothing is stopped.", not a guess about the screen.
       // Where it gives none, that it cannot run now (W5-213), and a command it marks as its words: a terminal has no code style.
-      ...(available ? {} : { why: unmarked((options.state === undefined ? undefined : action.unavailable?.(options.state)) ?? "Not available now.") }),
+      ...(available ? {} : { why: unmarked((over === undefined ? undefined : action.unavailable?.(over)) ?? "Not available now.") }),
       score:
         best.score +
         (recent >= 0 ? 40 - recent * 4 : 0) +

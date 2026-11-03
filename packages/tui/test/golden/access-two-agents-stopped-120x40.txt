@@ -34,7 +34,7 @@
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │
 │ just now        You                  stopped every agent in Yam                                                      │
-│ 2 minutes ago   p2b-agent-screens-2  tried to use the window where you answer Yam's requests, and was refused        │
+│ 2 minutes ago   p2b-agent-screens-2  tried to use the program where you answer Yam's requests, and was refused       │
 │                                                                                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  G allow an agent to do something  q quit

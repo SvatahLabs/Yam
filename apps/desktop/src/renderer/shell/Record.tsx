@@ -240,11 +240,16 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
                     you enter becomes a sentence here. Press Stop recording when you are done.
                   </p>
                 ) : (
-                  <ol className="sv-audit">
+                  /*
+                   * Sentences, as a person reads them (W5-471): numbered, in
+                   * the text's face, in a list that scrolls in its own space.
+                   * Each was a `sv-mono` span in the audit's grid, whose first
+                   * column is 62 px: one word to a line, in the log's face,
+                   * and cut off by Decisions below.
+                   */
+                  <ol className="sv-sentences" aria-label="Sentences written">
                     {state.sentences.map((sentence, at) => (
-                      <li key={at}>
-                        <span className="sv-mono">{sentence}</span>
-                      </li>
+                      <li key={at}>{sentence}</li>
                     ))}
                   </ol>
                 )}

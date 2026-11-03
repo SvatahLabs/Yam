@@ -19,7 +19,7 @@
  */
 import { useRef, useState } from "react";
 import { Alert, Button, Field, InspectorSection, KeyValues, Pill, Table, useGhostLineStarts } from "@svatah/yam-ui";
-import { NEEDS_PROJECT, SHOWN_SESSION_MODES, SESSION_MODE_WORDS, type SessionMode, type SessionState } from "@svatah/yam-screens";
+import { NEEDS_PROJECT, SHOWN_SESSION_MODES, SESSION_MODE_WORDS, modeExplain, type SessionMode, type SessionState } from "@svatah/yam-screens";
 import { RecordInspector, RecordScreen, type DrawnRecordLoad } from "./Record.js";
 import { SurfacesInspector, SurfacesScreen, type DrawnSurfaceLoad } from "./Surfaces.js";
 import type { ScreenProps } from "./Secondary.js";
@@ -51,6 +51,8 @@ const recordOf = (state: SessionState): DrawnRecordLoad =>
 export function ModeStrip(props: {
   readonly mode: SessionMode;
   readonly onMode: (mode: SessionMode) => void;
+  /** What the mode does now, where the model says more than the mode's own words: Bind targets' session (W5-470). */
+  readonly explain?: string;
   /**
    * What is live right now, drawn on the tab it belongs to (P-W2-F7).
    *
@@ -153,7 +155,7 @@ export function ModeStrip(props: {
       ) : null}
       {/* What the chosen mode does, said where it is chosen (CA-X03; the glossary keeps the names). */}
       <p className="sv-modes-explain" id="session-mode-explain">
-        {SESSION_MODE_WORDS[props.mode].explain}
+        {props.explain ?? SESSION_MODE_WORDS[props.mode].explain}
       </p>
     </div>
   );
@@ -176,6 +178,7 @@ export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Eleme
     <ModeStrip
       mode={state.mode}
       onMode={(mode) => props.onParams({ ...props.params, mode })}
+      explain={modeExplain(state)}
       capturing={record.capturing === true}
       sentences={record.sentences?.length ?? 0}
       // A session open anywhere, chosen or not (W2U-89): the form for another one leaves it open.
