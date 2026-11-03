@@ -6,7 +6,9 @@
  * the helper hides the mark for the length of each screenshot, and without
  * one the app shows none and the driver says why. Here, on Xvfb with
  * xcompmgr started by this file, a stand-in for the mark — a click-through,
- * override-redirect window titled as the app titles it, from a process whose
+ * override-redirect window of depth 32, as Electron makes the app's
+ * transparent one (mutter shadows an opaque window, and the mark has no
+ * shadow), titled as the app titles it, from a process whose
  * executable is named `Yam` (a copy of the system's python3, so `/proc/<pid>/exe`
  * names it as the packaged app's would be) — over an in-scope application's
  * window: absent from the frame's pixels, which show the application under
@@ -72,12 +74,17 @@ class Attrs(ctypes.Structure):
                 ("bit_gravity", c_int), ("win_gravity", c_int), ("backing_store", c_int), ("backing_planes", c_ulong),
                 ("backing_pixel", c_ulong), ("save_under", c_int), ("event_mask", ctypes.c_long), ("do_not_propagate_mask", ctypes.c_long),
                 ("override_redirect", c_int), ("colormap", c_ulong), ("cursor", c_ulong)]
+class Visual(ctypes.Structure):
+    _fields_ = [("visual", c_void_p), ("visualid", c_ulong), ("screen", c_int), ("depth", c_int), ("klass", c_int),
+                ("red_mask", c_ulong), ("green_mask", c_ulong), ("blue_mask", c_ulong), ("colormap_size", c_int), ("bits_per_rgb", c_int)]
 class Image(ctypes.Structure):
     _fields_ = [("width", c_int), ("height", c_int), ("xoffset", c_int), ("format", c_int), ("data", c_void_p)]
 x.XOpenDisplay.restype = c_void_p
 x.XDefaultRootWindow.restype, x.XDefaultRootWindow.argtypes = c_ulong, [c_void_p]
 x.XCreateWindow.restype = c_ulong
 x.XCreateWindow.argtypes = [c_void_p, c_ulong, c_int, c_int, c_uint, c_uint, c_uint, c_int, c_uint, c_void_p, c_ulong, ctypes.POINTER(Attrs)]
+x.XMatchVisualInfo.argtypes = [c_void_p, c_int, c_int, c_int, ctypes.POINTER(Visual)]
+x.XCreateColormap.restype, x.XCreateColormap.argtypes = c_ulong, [c_void_p, c_ulong, c_void_p, c_int]
 x.XStoreName.argtypes = [c_void_p, c_ulong, ctypes.c_char_p]
 x.XMapRaised.argtypes = [c_void_p, c_ulong]
 x.XSync.argtypes = [c_void_p, c_int]
@@ -88,8 +95,16 @@ xext.XShapeCombineRectangles.argtypes = [c_void_p, c_ulong, c_int, c_int, c_int,
 box, colour = json.loads(sys.argv[1]), int(sys.argv[2])
 d = x.XOpenDisplay(None)
 root = x.XDefaultRootWindow(d)
-attrs = Attrs(background_pixel=colour, override_redirect=1)
-w = x.XCreateWindow(d, root, box[0], box[1], box[2], box[3], 0, 0, 1, None, (1 << 1) | (1 << 9), ctypes.byref(attrs))  # CWBackPixel, CWOverrideRedirect
+# Of depth 32, as Electron makes the app's transparent mark: a compositor that shadows opaque windows (mutter) shadows
+# none of these, and a shadow the stand-in has and the mark has not is no part of the mark. Plain depth on a server
+# with no 32-bit visual.
+argb = Visual()
+if x.XMatchVisualInfo(d, 0, 32, 4, ctypes.byref(argb)):  # TrueColor
+    attrs = Attrs(background_pixel=0xFF000000 | colour, border_pixel=0, override_redirect=1, colormap=x.XCreateColormap(d, root, argb.visual, 0))
+    w = x.XCreateWindow(d, root, box[0], box[1], box[2], box[3], 0, 32, 1, argb.visual, (1 << 1) | (1 << 3) | (1 << 9) | (1 << 13), ctypes.byref(attrs))  # CWBackPixel, CWBorderPixel, CWOverrideRedirect, CWColormap
+else:
+    attrs = Attrs(background_pixel=colour, override_redirect=1)
+    w = x.XCreateWindow(d, root, box[0], box[1], box[2], box[3], 0, 0, 1, None, (1 << 1) | (1 << 9), ctypes.byref(attrs))  # CWBackPixel, CWOverrideRedirect
 x.XStoreName(d, w, b"Yam mark")
 xext.XShapeCombineRectangles(d, w, 2, 0, 0, None, 0, 0, 0)  # ShapeInput, set to nothing: click-through
 x.XMapRaised(d, w)
