@@ -311,6 +311,13 @@ describe("the request queue (design §7.1, §7.4)", () => {
       expect(requests.consume(third.pointer)).toBe(true);
       requests.release([third.pointer]);
       expect(requests.revokeGrant(third.pointer.id)).toBeUndefined();
+      // Nor is the rest of it, bound to that call alone (W5-670).
+      expect(requests.grants()).toEqual([]);
+      // And an agent that leaves takes its unspent Allow once with it.
+      now.at += 1_000;
+      answerFor();
+      requests.forgetAgent(AGENT.agent);
+      expect(requests.grants()).toEqual([]);
     } finally {
       done();
     }

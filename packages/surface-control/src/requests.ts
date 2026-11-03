@@ -590,11 +590,15 @@ export class AccessRequests {
   release(spent: readonly Grant[]): void {
     if (spent.length === 0) return;
     const ids = new Set(spent.map((one) => one.id));
+    const answers = new Set(spent.map(answerOf).filter((one): one is string => one !== undefined));
     this.spentOnce = this.spentOnce.filter((one) => !ids.has(one.id));
-    for (const one of spent) {
-      const answer = answerOf(one);
-      if (answer !== undefined && !this.spentOnce.some((left) => answerOf(left) === answer)) this.takenBack.delete(answer);
-    }
+    /*
+     * And the rest of each answer, bound to this call alone (W5-670): the
+     * typing beside a click stayed listed after the click ran, and after
+     * the agent left, as something it might still do once.
+     */
+    this.approvals = this.approvals.filter((one) => !answers.has(answerOf(one) ?? ""));
+    for (const answer of answers) if (!this.spentOnce.some((left) => answerOf(left) === answer)) this.takenBack.delete(answer);
   }
 
   /**
@@ -612,9 +616,9 @@ export class AccessRequests {
     return this.approvals.find((one) => one.id === id) ?? this.spentOnce.find((one) => one.id === id);
   }
 
-  /** An agent is gone: what it was allowed until it disconnected goes with it. */
+  /** An agent is gone: what it was allowed until it disconnected goes with it, and what it was allowed once and did not use (W5-670). */
   forgetAgent(agent: string): void {
-    this.approvals = this.approvals.filter((one) => !(one.principal === agent && one.lifetime.kind === "disconnect"));
+    this.approvals = this.approvals.filter((one) => !(one.principal === agent && (one.lifetime.kind === "disconnect" || one.lifetime.kind === "once")));
   }
 
   /** A grant a person made directly that lives in memory (`yam access grant --until disconnect`). */

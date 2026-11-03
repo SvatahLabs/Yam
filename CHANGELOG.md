@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Access no longer lists what was left of an Allow once after its act
+  ran (W5-670).** A click's Allow once also allowed typing in that
+  application, once, for that click. The click used only the pointing, and
+  the typing stayed in Access as a permission the agent had, after the click
+  ran and after the agent disconnected, until agents were stopped or Yam
+  restarted. Nothing could use it. Now all of an Allow once goes when its
+  act ends, and what an agent was allowed once and did not use goes when it
+  disconnects.
+
 - **Taking back an Allow once while its act waits means it is not sent
   (W5-420).** An act a person allowed once can wait after their answer: for
   their hands to leave the keyboard and mouse, for a notification to go, or

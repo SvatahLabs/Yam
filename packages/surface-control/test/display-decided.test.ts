@@ -1830,6 +1830,25 @@ describe("what an agent reads of its own request", () => {
       await takenBackRefused(held, request);
     });
 
+    /*
+     * And once the act has ended, nothing of its Allow once is listed
+     * (W5-670): the typing beside the click stayed in Access as a row the
+     * agent might use once, after the click ran and after the agent left,
+     * though it was bound to that click alone.
+     */
+    it("lists nothing of an Allow once after its act has run (W5-670)", async () => {
+      const { held, request } = await askedClick();
+      const before = new Set(((await accessBroker(me(), "GET", "/access/grants")).body as Listed).grants.map((one) => one.id));
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      personUntil = 0;
+      handWaits[0]!.done();
+      expect((await held).status).toBe("succeeded");
+      const after = ((await accessBroker(me(), "GET", "/access/grants")).body as Listed).grants.filter((one) => !before.has(one.id));
+      expect(after, JSON.stringify(after)).toEqual([]);
+    });
+
     it("sends nothing of a queued act when the person takes back its Allow once while it waits its turn, and the other act runs (W5-420, W5-610)", async () => {
       if (stream === undefined) await listen();
       clock += 5 * 60_000;
