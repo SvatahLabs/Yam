@@ -20,7 +20,9 @@
  * - xinput and xdotool, which the oracle reads and lets go with;
  * - xclip or xsel, the other program in the clipboard's cases, and xcompmgr,
  *   the compositor the mark's case runs under: without them those cases
- *   were skipped and the run passed (W4-81);
+ *   were skipped and the run passed (W4-81). A desktop whose window manager
+ *   composites (mutter owns `_NET_WM_CM_S0`) needs no xcompmgr: the mark's
+ *   case uses that compositor (W5-80);
  * - with `--wm openbox`, a window manager that says so
  *   (`_NET_SUPPORTING_WM_CHECK`); with `--wm none`, that there is none.
  *
@@ -59,6 +61,15 @@ const summary = option("summary");
 
 const missing = [];
 const run = (command, argv, env = {}) => spawnSync(command, argv, { encoding: "utf8", env: { ...process.env, ...env } });
+/** Whether a compositor already owns the display's _NET_WM_CM_S0, as mutter does on a GNOME desktop (W5-80). */
+const composited = (on) => run("python3", ["-I", "-c", [
+  "import ctypes, ctypes.util, os",
+  "x = ctypes.cdll.LoadLibrary(ctypes.util.find_library('X11'))",
+  "x.XOpenDisplay.restype = ctypes.c_void_p; x.XInternAtom.restype = ctypes.c_ulong; x.XGetSelectionOwner.restype = ctypes.c_ulong",
+  "x.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]; x.XGetSelectionOwner.argtypes = [ctypes.c_void_p, ctypes.c_ulong]",
+  "d = x.XOpenDisplay(os.environ['DISPLAY'].encode())",
+  "print('yes' if d and x.XGetSelectionOwner(d, x.XInternAtom(d, b'_NET_WM_CM_S0', 0)) else 'no')",
+].join("\n")], { DISPLAY: on }).stdout.trim() === "yes";
 const have = (command) => run("sh", ["-c", `command -v ${command}`]).stdout.trim() !== "";
 
 if (process.platform !== "linux") missing.push(`Linux: the X11 driver is Linux's, and this host is ${process.platform}`);
@@ -74,7 +85,7 @@ if (missing.length === 0) {
   if (!["/usr/bin/python3", "/usr/local/bin/python3", "/bin/python3"].some((one) => existsSync(one))) missing.push("python3 in /usr/bin, /usr/local/bin or /bin");
   for (const tool of ["xinput", "xdotool", "xmodmap"]) if (!have(tool)) missing.push(`${tool} (the oracle reads what is down, and lets go, with it)`);
   if (!have("xclip") && !have("xsel")) missing.push("xclip or xsel (the other program that copies and pastes in the clipboard's cases)");
-  if (!have("xcompmgr")) missing.push("xcompmgr (the compositor the mark's case runs under)");
+  if (!have("xcompmgr") && !composited(display)) missing.push("xcompmgr (the compositor the mark's case runs under), or a compositing window manager running");
   if (wm !== undefined) {
     const check = run("xprop", ["-root", "_NET_SUPPORTING_WM_CHECK"], { DISPLAY: display });
     const running = /window id/.test(check.stdout);

@@ -16,7 +16,9 @@
  *
  * It needs xcompmgr in the image (Debian and Ubuntu: xcompmgr), and starts
  * and stops it on the suite's display, so it runs alone there, as every file
- * of this suite does.
+ * of this suite does. On a desktop whose window manager composites (mutter
+ * owns `_NET_WM_CM_S0`), it uses that compositor and starts none; the half
+ * without a compositor cannot be shown there, and the case says so (W5-80).
  */
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { copyFileSync, chmodSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
@@ -35,8 +37,24 @@ import { x11Bench, x11Here, xEnv } from "./bench.js";
 const here = x11Here();
 const display = here.display ?? ":99";
 const compositor = spawnSync("sh", ["-c", "command -v xcompmgr"], { encoding: "utf8" }).stdout.trim();
-const ready = here.ready && compositor !== "";
-const why = !here.ready ? (here.why ?? "") : "xcompmgr is not installed (Debian and Ubuntu: xcompmgr), so no compositor can run here";
+/** Whether a compositor already owns the display's `_NET_WM_CM_S0`: a desktop's window manager, such as mutter (W5-80). */
+function composited(on: string): boolean {
+  const python = findPython();
+  if (python === undefined) return false;
+  const asked = spawnSync(python, ["-I", "-c", COMPOSITED], { encoding: "utf8", env: { ...process.env, DISPLAY: on }, timeout: 10_000 });
+  return asked.stdout.trim() === "yes";
+}
+const COMPOSITED = [
+  "import ctypes, ctypes.util, os",
+  "x = ctypes.cdll.LoadLibrary(ctypes.util.find_library('X11'))",
+  "x.XOpenDisplay.restype = ctypes.c_void_p; x.XInternAtom.restype = ctypes.c_ulong; x.XGetSelectionOwner.restype = ctypes.c_ulong",
+  "x.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]; x.XGetSelectionOwner.argtypes = [ctypes.c_void_p, ctypes.c_ulong]",
+  "d = x.XOpenDisplay(os.environ['DISPLAY'].encode())",
+  "print('yes' if d and x.XGetSelectionOwner(d, x.XInternAtom(d, b'_NET_WM_CM_S0', 0)) else 'no')",
+].join("\n");
+const desktop = here.ready && composited(display);
+const ready = here.ready && (compositor !== "" || desktop);
+const why = !here.ready ? (here.why ?? "") : "xcompmgr is not installed (Debian and Ubuntu: xcompmgr) and no compositor runs on the display, so no compositor can run here";
 
 const rgb = (hex: number): [number, number, number] => [(hex >> 16) & 0xff, (hex >> 8) & 0xff, hex & 0xff];
 const IN = 0x2e8b57;
@@ -128,7 +146,7 @@ describe.skipIf(!ready)(`Yam's mark is absent from screenshots on X11 (CA-D05)${
       const ids = async (): Promise<string[]> => (await bench.x11.windows()).map((one) => one.id);
 
       // ── A compositor: the mark's window is left out of the table and hidden from the frame ──
-      xcompmgr = spawn(compositor, ["-n"], { env: xEnv(display), stdio: "ignore" });
+      if (!desktop) xcompmgr = spawn(compositor, ["-n"], { env: xEnv(display), stdio: "ignore" });
       let how = await bench.x11.markHow();
       for (let waited = 0; !how.shown && waited < 3000; waited += 100) {
         await sleep(100);
@@ -168,6 +186,8 @@ describe.skipIf(!ready)(`Yam's mark is absent from screenshots on X11 (CA-D05)${
       marks.pop();
 
       // ── No compositor: the driver says the mark is unavailable, and the stand-in is listed and masked ──
+      // A desktop's own compositor is its window manager's, and is not stopped here: that half is shown on Xvfb (W5-80).
+      if (xcompmgr === undefined) return;
       xcompmgr.kill();
       await new Promise((done) => xcompmgr!.once("exit", done));
       xcompmgr = undefined;
