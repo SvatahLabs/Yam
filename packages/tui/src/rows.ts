@@ -1419,7 +1419,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
          * pause was said under the header's "Agents stopped".
          */
         ...(state.stop.global
-          ? wrapped(stoppedSentence(state.stop, "press R", true), 36).map((one, at) => ({ key: `stopped-${at}`, inert: true as const, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "abort" as const } : {}) })] }))
+          ? wrapped(stoppedSentence(state.stop, { resume: "press R", brief: true, platform: process.platform }), 36).map((one, at) => ({ key: `stopped-${at}`, inert: true as const, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "abort" as const } : {}) })] }))
           : []),
         // What a screen helper may have left down, because nothing could let go of it (design §8; CA-K05): first, in the fail tone, a notice the cursor passes over (W3B-106).
         ...(state.stillHeld ?? []).flatMap((held) =>

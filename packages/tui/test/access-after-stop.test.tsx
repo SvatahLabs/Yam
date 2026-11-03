@@ -121,10 +121,11 @@ describe("the cockpit's Access says one thing after a stop (W5-84)", () => {
     expect(frame.split("\n")[0]).toContain("Agents stopped");
     expect(frame).not.toContain("Paused: someone is using");
     expect(frame).not.toContain("wait until 3 seconds");
-    expect(frame).toContain("Every agent is stopped by the stop");
-    expect(frame).toContain("(Ctrl+Alt+Shift+Escape)");
-    expect(frame).toContain("To let");
-    expect(frame).toContain("them act again, press R.");
+    // Who stopped them and how, in this system's names for the keys, and how to resume (W5-205).
+    expect(frame).toContain("You stopped every agent");
+    expect(frame).toContain(process.platform === "darwin" ? "Control-Option-Shift-Escape" : "Ctrl+Alt+Shift+Esc)");
+    if (process.platform !== "darwin") expect(frame).not.toContain("Escape)");
+    expect(frame).toContain("press R.");
   });
 
   it("shows on the row that asked how the request ended: withdrawn by the stop, not waiting", async () => {

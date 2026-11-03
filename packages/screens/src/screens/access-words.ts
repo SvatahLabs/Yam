@@ -314,36 +314,122 @@ export function whileStopped(
 }
 
 /**
- * Who or what made a stop, as a sentence names it (W5-83): the stop file's
- * `by`, which every trigger writes. The person's own views write "You (…)",
- * read as "you, in …"; a chord a screen helper holds writes "The stop keys
- * (…)", read with a small "the"; a command, a signal or the service as
- * written.
+ * The stop keys as each system's views name them (W5-152, W5-205): what the
+ * app's Access says beside its chord, and what every view says of a stop the
+ * keys made — whatever spelling the program that wrote the stop used (the
+ * X11 screen helper writes "Ctrl+Alt+Shift+Escape").
  */
-export function stopperName(by: string): string {
-  const yours = /^You \((.+)\)$/.exec(by.trim());
-  if (yours !== null) return yours[1] === "terminal" ? "you, in a terminal" : `you, in ${yours[1]!}`;
-  return /^The /.test(by) ? `t${by.slice(1)}` : by;
+export function stopKeysShown(platform: string | undefined): string {
+  return platform === "darwin" ? "Control-Option-Shift-Escape" : "Ctrl+Alt+Shift+Esc";
 }
 
 /**
- * Every agent stopped, as the person's views say it (design §8; W5-83): the
- * cockpit's Access and `yam access watch`, in the app's banner's words — that
- * every agent is stopped, what stopped them, what the stop did, and how to let
- * them act again (`resume`, each view's own: "press R"). The watch said only
- * "Nothing is waiting for you." after the stop chord, while the cockpit said
- * "Agents stopped · R resumes".
+ * What made a stop, as the stop file's `by` records it (W5-200): each way a
+ * person stops agents writes its own, so that every view can say which. The
+ * app's chord, its tray and its small window all wrote "You (Yam)".
  */
-export function stoppedSentence(stop: { readonly by?: string }, resume?: string, brief = false): string {
-  const by = stop.by === undefined || stop.by.trim() === "" ? "" : ` by ${stopperName(stop.by)}`;
-  // A pane's notice says it in two short sentences, where every row counts (the cockpit's Access, W5-84).
-  if (brief) return `Every agent is stopped${by}.${resume === undefined ? "" : ` To let them act again, ${resume}.`}`;
-  return `Every agent is stopped${by}. What they were doing was cancelled, permissions for a while were taken back, and lasting ones are paused until you let agents act again${resume === undefined ? "" : `: ${resume}`}.`;
+export const STOPPED_BY = {
+  tray: "You (Yam's tray)",
+  smallWindow: "You (Yam's small window)",
+  app: "You (Yam)",
+  cockpit: "You (the cockpit)",
+  watch: "You (yam access watch)",
+  terminal: "You (terminal)",
+  command: "yam stop",
+  service: "the service",
+} as const;
+
+/** The stop keys' `by`, with their names as the program that saw them shows them: "The stop keys (Ctrl+Alt+Shift+Esc)". */
+export const stopKeysBy = (names: string): string => `The stop keys (${names})`;
+
+/** How a view says a stop. */
+export interface StopWordsOptions {
+  /** How this view lets agents act again: "press R", "choose Resume". */
+  readonly resume?: string;
+  /** A pane's notice: who stopped them and how to resume, where every row counts (the cockpit's Access, W5-84). */
+  readonly brief?: boolean;
+  /** The system the view runs on, for the stop keys' names and the tray's. */
+  readonly platform?: string;
+  /** The stop keys' names as this view shows them elsewhere (the app's Access, from its chord), over the platform's. */
+  readonly keys?: string;
 }
 
-/** A stop of every agent lifted, by a person (W5-83): said once, as the stop was. */
-export function resumedSentence(by?: string): string {
-  return by === undefined || by.trim() === "" ? "Agents may act again." : `Agents may act again: the stop was lifted by ${stopperName(by)}.`;
+/** Where a person did something, by the place their `by` names (W5-205): "in Yam", "from a terminal". */
+function placeOf(by: string, platform: string | undefined): string | undefined {
+  switch (by) {
+    case STOPPED_BY.tray:
+      return `from Yam's icon in the ${platform === "darwin" ? "menu bar" : "tray"}`;
+    case STOPPED_BY.smallWindow:
+      return "in Yam's small window";
+    case STOPPED_BY.app:
+      return "in Yam";
+    case STOPPED_BY.cockpit:
+      return "in the cockpit";
+    case STOPPED_BY.watch:
+      return "in yam access watch";
+    case STOPPED_BY.terminal:
+      return "from a terminal";
+  }
+  const yours = /^You \((.+)\)$/.exec(by);
+  return yours === null ? undefined : `in ${yours[1]!}`;
+}
+
+/**
+ * Who stopped `whom` — "every agent", or an agent by its name — and how, as
+ * the sentence that opens a stop's words (W5-205). A person did it ("You
+ * stopped every agent with the stop keys (Ctrl+Alt+Shift+Esc).", "… from
+ * Yam's icon in the tray.") or something else did ("Every agent was stopped
+ * by the command yam stop."). c22's words put whatever the stop recorded
+ * after "by": "Every agent is stopped by yam stop", "… by the stop keys
+ * (Ctrl+Alt+Shift+Escape)", "… by you, in Yam" for the chord, the tray and
+ * the small window alike.
+ */
+function stopLead(by: string | undefined, whom: string, options: StopWordsOptions): string {
+  const who = (by ?? "").trim();
+  const Whom = `${whom.charAt(0).toUpperCase()}${whom.slice(1)}`;
+  if (who === "") return `${Whom} is stopped.`;
+  if (/^the stop keys\b/i.test(who)) return `You stopped ${whom} with the stop keys (${options.keys ?? stopKeysShown(options.platform)}).`;
+  const place = placeOf(who, options.platform);
+  if (place !== undefined) return `You stopped ${whom} ${place}.`;
+  if (who === STOPPED_BY.command) return `${Whom} was stopped by the command yam stop.`;
+  if (who === STOPPED_BY.service) return `${Whom} was stopped by a program, through Yam's service.`;
+  return `${Whom} was stopped by ${agentName(who).name}.`;
+}
+
+/**
+ * Every agent stopped, as the person's views say it (design §8; W5-83,
+ * W5-205): who stopped them and how, what the stop did, and how to let them
+ * act again (`resume`, each view's own: "press R", "choose Resume") — or,
+ * `brief`, who and how to resume alone. The watch, the cockpit's Access, the
+ * app's Access and its small window all say it in these words.
+ */
+export function stoppedSentence(stop: { readonly by?: string }, options: StopWordsOptions = {}): string {
+  const lead = stopLead(stop.by, "every agent", options);
+  const resume = options.resume === undefined ? "" : ` To let them act again, ${options.resume}.`;
+  if (options.brief === true) return `${lead}${resume}`;
+  const what = `What they were doing was cancelled, permissions for a while were taken back, and lasting ones are paused${options.resume === undefined ? " until you let agents act again" : ""}.`;
+  return `${lead} ${what}${resume}`;
+}
+
+/**
+ * One agent stopped, by its name (design §8; W5-201): said as a stop of every
+ * agent is, of it. The watch said a stop of every agent and nothing of a stop
+ * of one.
+ */
+export function agentStoppedSentence(name: string, stop: { readonly by?: string }, options: StopWordsOptions = {}): string {
+  const lead = stopLead(stop.by, name, options);
+  const resume = options.resume === undefined ? "" : ` To let it act again, ${options.resume}.`;
+  if (options.brief === true) return `${lead}${resume}`;
+  const what = `What it was doing was cancelled, its permissions for a while were taken back, and lasting ones are paused${options.resume === undefined ? " until you let it act again" : ""}.`;
+  return `${lead} ${what}${resume}`;
+}
+
+/** A stop lifted, by a person (W5-83, W5-205): said once, as the stop was, with where they lifted it. */
+export function resumedSentence(by?: string, platform?: string): string {
+  const who = (by ?? "").trim();
+  if (who === "") return "Agents may act again.";
+  const place = placeOf(who, platform);
+  return place === undefined ? `Agents may act again: the stop was lifted by ${agentName(who).name}.` : `Agents may act again: you lifted the stop ${place}.`;
 }
 
 /** How long a permission lasts, in words, when it is not until a time ("until it disconnects", "once", "always"). */

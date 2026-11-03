@@ -955,11 +955,11 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
     if (stop?.global !== true || stoppedOn.has(url)) return;
     const by = typeof stop.by === "string" && stop.by !== "" ? stop.by : undefined;
     stoppedOn.set(url, by);
-    if (stoppedOn.size === 1) for (const line of fitLine(stoppedSentence(by === undefined ? {} : { by }, "press R"), watchColumns())) human.out(line);
+    if (stoppedOn.size === 1) for (const line of fitLine(stoppedSentence(by === undefined ? {} : { by }, { resume: "press R", platform: process.platform }), watchColumns())) human.out(line);
   };
   const sayResumed = (url: string, by: string | undefined): void => {
     if (!stoppedOn.delete(url) || stoppedOn.size > 0) return;
-    human.out(resumedSentence(by));
+    for (const line of fitLine(resumedSentence(by, process.platform), watchColumns())) human.out(line);
   };
   /*
    * Who may type into a terminal, on every copy this watches (design §10.2,
@@ -1039,12 +1039,17 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
       return;
     }
     if (before !== undefined) {
+      /*
+       * Not that agents were stopped, or may act again (W5-205): the line
+       * right above says so, and "Changed since it was shown: agents were
+       * stopped." under the stop's sentence said it twice. The request's own
+       * line under it says what an answer does now.
+       */
       const changed = [
         ...(before.asks === now.asks ? [] : ["what it asks"]),
-        ...(before.stopped === now.stopped ? [] : [now.stopped === undefined ? "agents may act again" : "agents were stopped"]),
         ...(before.typing === now.typing ? [] : [now.typing ? "an agent may type into this terminal now" : "no agent may type into this terminal now"]),
       ];
-      for (const line of fitLine(`Changed since it was shown: ${changed.join("; ")}.`, columns)) human.out(line);
+      if (changed.length > 0) for (const line of fitLine(`Changed since it was shown: ${changed.join("; ")}.`, columns)) human.out(line);
     }
     for (const line of watchLines(first.request, first, { ...width, waiting: waiting.size })) human.out(line);
     if (now.stopped !== undefined) for (const line of fitLine(`    ${now.stopped}`, columns)) human.out(line);
@@ -1135,7 +1140,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
             // Said once, whether this or the copies' word of it comes first (W5-83).
             const said = stoppedOn.size > 0;
             stoppedOn.clear();
-            human.out(said ? resumedSentence(hello.principal.label) : "Agents may act again.");
+            for (const line of fitLine(said ? resumedSentence(hello.principal.label, process.platform) : "Agents may act again.", watchColumns())) human.out(line);
           })
           .catch(failed);
         continue;
