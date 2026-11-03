@@ -631,6 +631,30 @@ After all three commits:
 
 apps/desktop's typecheck, ESLint on the changed files and `docs:check` are clean. The CHANGELOG (Fixed) has an entry for each. Neither design §16.2 nor a reference names the tray icon, and §16.2 already names both request keys, so no doc changed.
 
+## p3 — the real X11 desktop: GNOME on Xorg under mutter (partial)
+
+**p3, 2026-11-02 21:13 to 22:00, under Lume 0.6.1, in a run copy of yam-w5l-ready2 (yam-w5l-p3a, 8 GiB, headless). WT went from `f59dfe6e` to `233a97a9`. The guest's load was 0.02 to 2.3 and the Mac's 3 to 9.** A person's hand is Lume's own VNC server: Xorg reads it as hardware, from "Apple Inc. Virtual USB Digitizer" (id 7) and "Apple Inc. Virtual USB Keyboard" (id 6). Records are in R/p3/out and the screenshots in R/p3/shots.
+
+- **The X11 suite on the desktop** (`display-conformance.mjs --wm mutter --display :0`).
+  - Before: it refused for want of xcompmgr while mutter composites (W5-80). With that fixed, the X11 driver had 163 passed, 73 failed and 11 skipped; over MCP 1 passed and 10 failed.
+  - Most of the failures had two causes. mutter 44+ draws its frames in a separate client, mutter-x11-frames, so every framed window looked like that program's (W5-81). And a GTK window is depth 32, so the mask hid its whole body (W3A-93).
+  - After both fixes, in one run: 184 passed, 28 failed and 35 skipped; over MCP 10 passed and 1 failed. What is left is W5-82. W5-61 shows here too: embedded-mask fails with "0 pixels of the window inside are in the frame".
+- **W3A-93, measured** (R/p3/out/w393). Each GNOME window was raised in turn and the CLI took a screenshot. Before the fix every body was masked whole. After it: gedit, evince, eog, GNOME Terminal, Text Editor, System Monitor, Files, Calculator and Settings are 0.0 to 0.3 % masked, which is 288 to 580 px of round corners. xterm is 0 %.
+- **The mark under mutter** (R/p3/out/mark; layouts one, side, upleft, and upleft with RandR's primary flag).
+  - The mark is viewable 49 to 108 ms after the first event reaches the window beneath, by monotonic clocks, so PA-19's 250 ms holds.
+  - The agent's frame has 0 orange pixels in every layout.
+  - Its input region is one pixel on no monitor.
+  - The monitor not being driven has 0 mark pixels.
+  - Another client's click under the mark's border reaches the window beneath (side and upleft). At x=2 in one and upleftflag it reached nothing: the Ubuntu dock is there.
+  - W5-62: the names are right in both layouts ("p1upleft … display=primary", "p1primary"). An unknown name is refused with "There is no display called p1elsewhere here."
+  - W5-61 was not seen in the mark: Electron reports one display, 2560x1600.
+- **A person's hand, through VNC, against an agent** (R/p3/out/hand, shots/hand-*.png).
+  - During a batch of 50 moves the X server got 0 agent events (XTEST) from the hand's first event until 3 s after its last. The agent went on 3096 ms after the last.
+  - The stop chord (Control+Alt+Shift+Escape) from the virtual keyboard stopped a pending call with ACCESS_STOPPED 284 ms after the chord. The next call was refused too, `access status` says stopped, and nothing is left down.
+  - Findings W5-83, W5-84, W5-85.
+- **W5-10 (d) with a person's terminal** (R/p3/out/w510d). An agent asked to press keys in the GNOME Terminal that shows `yam access watch`. Once the person allowed it, both its "o" and its Return were refused with "That window belongs to an application no agent may use." Nothing reached the terminal, so an agent cannot answer for the person there (W5-86).
+- Not run (budget): W3A-90's measurement (3,500 windows); W4-61's layout; W4-114 and W5-111 with gedit; W4-43's paste; W3B-63's X11 half; the cockpit's r and the watch's t, o and n; `clipboard.read`; the app's Access screen; c9 111-4; c16 L16-1; L18-2..4 and L18-8's `monitors`; and the screen cases of c10, c12, c13 and c14.
+
 ## Findings
 
 | Id | Sev | Where | Finding | Found by | State |
@@ -701,6 +725,13 @@ apps/desktop's typecheck, ESLint on the changed files and `docs:check` are clean
 | W5-190 | low | K7, LLD §13.7; Secondary.tsx `ApiScreen` | API's Save request showed ⌘S (Ctrl+S off macOS) beside its name, and nothing bound the key: on API it did nothing. The shell's keys are ⌘K, ⌘↵ and ⌘⇧A, and Flows binds ⌘S for its own editor only | c20 (a code read while checking W3B-44's handlers; api-save-key.test.tsx failed 3 of 3 at the old code) | fixed 2aaab1b0: ApiScreen binds ⌘S / Ctrl+S the way Flows does. It saves what is in the form, with the same `api.save` the button runs, and works from inside a field too. The live half → L20-3 to L20-5 |
 | W5-191 | low (UX) | LLD §13.7; Shell.tsx's status bar ("? keys"); packages/ui controls.tsx ("The keys sheet (`?`) is where they are announced"); artboards App-Session and UX-1 to UX-4 | The status bar says "? keys" on every screen, but nothing in the app binds "?", and the app has no keys sheet. At 1100 wide on Linux and Windows the hint also pushes the status bar's keys onto a second line, because "Ctrl+K commands" is wider than "⌘K commands" | c20 (a code read; R/c20/evidence/w3b-44-statusbar-1100-mac-vs-linux.png, from the see pass with a Linux user agent) | open, a design call: either draw a keys sheet on "?" (keysFor and acceleratorFor in the system's names, as the cockpit's ? shows), or drop the hint until there is one. Dropping it would also keep the status bar on one line at 1100 |
 | W5-192 | low | shell/keys.ts `SCREEN_KEYS` | The app's key map declares ⌘B (Compile and lint, on Flows) and ⇧R (Resume from the failing step, on Run), and no handler binds either. The shell's letter keys take one character, and its modifier keys are only ⌘K, ⌘↵ and ⌘⇧A. Nothing draws these two, so nobody is told about a dead key, but the map says the app has them | c20 (a code read) | open: bind them, or take them out of the map |
+| W5-80 | low | the X11 suite's prerequisites (display-conformance.mjs, overlay.test.ts) | On a desktop whose window manager composites (mutter owns `_NET_WM_CM_S0`), the suite refused for want of xcompmgr, and the overlay test would have started a second compositor | p3, GNOME on Xorg | fixed `255f0841` |
+| W5-81 | high | LLD §9 (a window's application); x11-helper `by_wm` | mutter 44+ draws frames in mutter-x11-frames, a child of gnome-shell, so every framed window (xterm, any non-CSD app) was that program's: out of scope, unrevealed and unclickable. 73 driver failures on the desktop | p3, the suite on :0 | fixed `d6770b6c` |
+| W5-82 | medium | the X11 suite on a real desktop | After W5-80, W5-81 and W3A-93, 28 tests still fail under mutter: faults 12 (11 time out waiting for "Shift and button 1 down": the oracle reads `xinput query-state` over every device, and the desktop has more of them), drop 24 skipped, plus one each in clipboard-window, borders-children-shapes, stop-chord, overlay, physical, guard and typing, 9 in conformance-x11 (embedded-mask is W5-61), x11-computer 1 and MCP 1 | p3, R/p3/out/suite-after | open: for a c-part, case by case |
+| W5-83 | medium | CC-16, the person is told; `yam access watch` | After the stop chord stops every agent, `yam access watch` says only "Nothing is waiting for you." (twice). It never says the agents were stopped or how to resume them, but the cockpit does ("Agents stopped · R resumes") | p3, shots/hand-3-stop-chord.png, out/hand/watch.out | open |
+| W5-84 | low (UX) | the cockpit's Access | After the stop, panel 2 still says "Paused: someone is using this computer… wait until 3 seconds", which contradicts the header's "Agents stopped". Recent keeps the request's row as "waiting" beside "had its request withdrawn by the stop". While paused, panel 2 is scrolled so that it starts mid-sentence ("computer. Agents' clicks…") | p3, shots/hand-1-held-key.png, hand-3-stop-chord.png | open |
+| W5-85 | low (UX) | `yam access watch` | The watch prints "Nothing is waiting for you." six times in a row, and the same request block four times (again after every pause or resume) | p3, shots/hand-1-held-key.png, hand-3-stop-chord.png | open |
+| W5-86 | low (UX) | W5-10 (d); the request's wording | Yam asks the person to let an agent "type and press keys in GNOME Terminal" for the terminal that shows the watch itself, and offers o and t. After the person allows it, the call is refused: "That window belongs to an application no agent may use." The guard holds, but the person was asked a question whose answer does nothing | p3, out/w510d | open |
 
 ## NOT RUN
 
