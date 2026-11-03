@@ -1865,11 +1865,12 @@ describe("an agent's tries at the window where you answer Yam, in Recent (W5-203
 
   it("says who tried and that it was refused, and how many times, and not on what", async () => {
     const once = await load({ status: { ...FIXTURE.status, recent: [tried(S1, 1, S1)] }, agents: FIXTURE.agents });
-    expect(once.recent.at(-1)).toMatchObject({ agent: "Claude Code", summary: "tried to use the window where you answer Yam's requests, and was refused", outcome: "" });
+    expect(once.recent.at(-1)).toMatchObject({ agent: "Claude Code", summary: "tried to use the program where you answer Yam's requests, and was refused", outcome: "" });
     const three = await load({ status: { ...FIXTURE.status, recent: [tried("2026-09-09T18:40:20.000Z", 3, S1)] }, agents: FIXTURE.agents });
-    expect(three.recent.at(-1)).toMatchObject({ summary: "tried 3 times to use the window where you answer Yam's requests, and was refused each time" });
+    expect(three.recent.at(-1)).toMatchObject({ summary: "tried 3 times to use the program where you answer Yam's requests, and was refused each time" });
     expect(JSON.stringify([once.recent, three.recent])).not.toMatch(/Terminal|input/);
     // The watch says it as a sentence, in the same words.
+    // The watch keeps "the window" until packages/cli moves it (W5-481); the views name the program.
     expect(viewRefusedSentence("Claude Code")).toBe("Claude Code tried to use the window where you answer Yam's requests, and was refused.");
     expect(viewRefusedSentence("Claude Code", 3)).toBe("Claude Code tried 3 times to use the window where you answer Yam's requests, and was refused each time.");
     for (const line of [viewRefusedSentence("Claude Code"), viewRefusedSentence("Claude Code", 3)]) expect(wordsFindings(line)).toEqual([]);
@@ -1886,7 +1887,7 @@ describe("an agent's tries at the window where you answer Yam, in Recent (W5-203
     live("2026-09-09T18:40:10.000Z", 2, S1);
     live("2026-09-09T18:40:20.000Z", 3, S1);
     // One line for the stretch, last, with its count: not a line a try.
-    expect(state.recent.map((one) => one.summary)).toEqual(["was allowed what it asked", "tried 3 times to use the window where you answer Yam's requests, and was refused each time"]);
+    expect(state.recent.map((one) => one.summary)).toEqual(["was allowed what it asked", "tried 3 times to use the program where you answer Yam's requests, and was refused each time"]);
     live(S2, 1, S2);
     live(S2, 1, S2, "p_cursor");
     expect(state.recent).toHaveLength(4);

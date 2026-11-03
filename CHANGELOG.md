@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Access's Recent says an agent was refused the program where you answer
+  Yam's requests, not "the window" (W5-481).** No agent may use any window of
+  that program, since nothing the platform keeps tells which window a person
+  answers in, and the agent is now told so; the app's and the cockpit's Recent
+  said one window where every one was refused.
 - **An action's answer leaves the status bar once the service tells of a
   change to it (W5-470, W5-401).** Only the next action ended an answer, so
   "Binding the targets in the project's flows." stood through a capture begun

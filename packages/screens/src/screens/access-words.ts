@@ -462,12 +462,22 @@ export function agentResumedSentence(name: string, by?: string, platform?: strin
  * said once, with how many there were; the application is the record's, not
  * the line's. Recent's line (after the agent's name), and the watch's sentence.
  */
-export function viewRefusedWords(count = 1): string {
-  return count > 1
-    ? `tried ${String(count)} times to use the window where you answer Yam's requests, and was refused each time`
-    : "tried to use the window where you answer Yam's requests, and was refused";
+export function viewRefusedWords(count = 1, place: "program" | "window" = "program"): string {
+  /*
+   * The program, not the window (W5-481): no agent may use any window of the
+   * program the person answers in, since nothing the platform keeps tells
+   * which window that is (W5-491), and the agent is told so. "The window
+   * where you answer" said one window where every one was refused.
+   */
+  const where = `the ${place} where you answer Yam's requests`;
+  return count > 1 ? `tried ${String(count)} times to use ${where}, and was refused each time` : `tried to use ${where}, and was refused`;
 }
-export const viewRefusedSentence = (name: string, count = 1): string => `${name} ${viewRefusedWords(count)}.`;
+/**
+ * The watch's sentence (`yam access watch`). It still says "the window": the
+ * watch and its test are packages/cli's, which moves it to the program's words
+ * with `place` left out (W5-481).
+ */
+export const viewRefusedSentence = (name: string, count = 1): string => `${name} ${viewRefusedWords(count, "window")}.`;
 
 /** How long a permission lasts, in words, when it is not until a time ("until it disconnects", "once", "always"). */
 export function lifetimeWords(kind: string): string {
