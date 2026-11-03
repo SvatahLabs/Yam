@@ -657,9 +657,12 @@
 /*
  * An empty inspector's sentence, under its heading and on its line (W5-254):
  * the empty state's own 24 px and 20 px, and a paragraph's margin, put "Nothing
- * selected"'s sentence 2 px right of it and 48 px under it.
+ * selected"'s sentence 2 px right of it and 48 px under it. A zero state that
+ * ends in its action does too (W5-343): Requests' "Nothing is waiting for you."
+ * stood 24 px under its heading.
  */
-.sv-inspector-section > .sv-empty {
+.sv-inspector-section > .sv-empty,
+.sv-inspector-section > .sv-empty-state {
   margin: 0;
   padding: 0 18px 8px;
 }
@@ -1337,9 +1340,17 @@
  * The zero state a table becomes when it has no rows (`AX-10`).
  *
  * Not a table any more, so it needs the padding the caption used to give it.
+ * Its sentence is where a row's words would be, 14 px in and a row's room
+ * under the heading (W5-343): with an empty state's own 24 px and 20 px, and
+ * a paragraph's margin, "Nothing is waiting for you." stood 16 px right of
+ * "Waiting for you" and 49 px under it, in a box that looked empty.
  */
 .sv-table-empty {
-  padding: 10px 12px;
+  padding: 10px 14px;
+}
+.sv-table-empty > .sv-empty {
+  margin: 0;
+  padding: 0;
 }
 
 /* ── Access (computer-control CA-U03, the `Access*` artboards) ───────────── */

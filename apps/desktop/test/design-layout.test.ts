@@ -825,3 +825,58 @@ describe("in the inspector, why Allow waits starts on its card's line (W5-341)",
     expect(faults).toEqual([]);
   }, 240_000);
 });
+
+describe("an empty section says so under its heading, on its line (W5-343)", () => {
+  /*
+   * An empty table's sentence had a table's 12 px and an empty state's 20 px
+   * and 24 px, and a paragraph's margin: on Access, "Nothing is waiting for
+   * you." stood 16 px right of "Waiting for you" (229 vs 213 at 1100) and
+   * 58 px under it, and each empty section was a tall box with a sentence
+   * floating in it. In the inspector, "Nothing is waiting for you. A request
+   * appears here…" stood 40 px under "Requests".
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1100x732", width: 1100, height: 732 }, { name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }];
+  it.each(["access-quiet", "access-not-a-person", "access-linux"])("%s: each empty section's sentence starts on its heading's line, a row's room under it", async (state) => {
+    const faults: string[] = [];
+    let measured = 0;
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          const found = await page.evaluate(() => {
+            const first = (e: Element | null) => {
+              if (e === null) return undefined;
+              const r = document.createRange();
+              r.selectNodeContents(e);
+              return [...r.getClientRects()].find((one) => one.width > 0);
+            };
+            const out: { where: string; words: number; line: number; under: number }[] = [];
+            for (const empty of document.querySelectorAll(".sv-section .sv-table-empty")) {
+              const section = empty.closest(".sv-section")!;
+              const words = first(empty.querySelector("p") ?? empty);
+              const title = first(section.querySelector(".sv-section-title"));
+              const head = section.querySelector(".sv-section-head")?.getBoundingClientRect();
+              if (words === undefined || title === undefined || head === undefined) continue;
+              out.push({ where: (section.querySelector(".sv-section-title")?.textContent ?? "").trim(), words: Math.round(words.left), line: Math.round(title.left), under: Math.round(words.top - head.bottom) });
+            }
+            const empty = first(document.querySelector("#inspector-request-empty p, #inspector-request-empty"));
+            const heading = document.querySelector("#inspector-request-heading");
+            const headingWords = first(heading);
+            if (empty !== undefined && heading !== null && headingWords !== undefined) out.push({ where: "the inspector's Requests", words: Math.round(empty.left), line: Math.round(headingWords.left), under: Math.round(empty.top - heading.getBoundingClientRect().bottom) });
+            return out;
+          });
+          for (const one of found) {
+            measured += 1;
+            if (Math.abs(one.words - one.line) > 3) faults.push(`${system} ${size.name}: ${one.where}: the sentence starts at ${String(one.words)}, the heading's words at ${String(one.line)}`);
+            if (one.under > 16) faults.push(`${system} ${size.name}: ${one.where}: the sentence is ${String(one.under)} px under the heading`);
+          }
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(measured, "an empty section is drawn somewhere").toBeGreaterThan(0);
+    expect(faults).toEqual([]);
+  }, 240_000);
+});
