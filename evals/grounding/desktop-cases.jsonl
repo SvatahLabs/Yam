@@ -17,7 +17,6 @@
 {"id":"d-017","window":"Yam","phrase":"the Reject button","expect":"present","element":"action-record-reject","role":"button","name":"Reject","screen":"record"}
 {"id":"d-018","window":"Yam","phrase":"the Re-pick button","expect":"present","element":"action-record-repick","role":"button","name":"Re-pick","screen":"record"}
 {"id":"d-019","window":"Yam","phrase":"the Record button","expect":"present","element":"action-record-start","role":"button","name":"Record","screen":"flows"}
-{"id":"d-020","window":"Yam","phrase":"the Stop recording button","expect":"present","element":"action-record-stop","role":"button","name":"Stop recording","screen":"record"}
 {"id":"d-021","window":"Yam","phrase":"the Run again button","expect":"present","element":"action-run-again","role":"button","name":"Run again","screen":"run"}
 {"id":"d-022","window":"Yam","phrase":"the Run button","expect":"present","element":"action-run-flow","role":"button","name":"Run","screen":"flows"}
 {"id":"d-023","window":"Yam","phrase":"the Resume from step button","expect":"present","element":"action-run-resume","role":"button","name":"Resume from step","screen":"run"}

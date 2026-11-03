@@ -640,6 +640,31 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Connect an agent's switch starts on its cards' line (W5-371).** In
+  Session's inspector, "It may ask to use this computer" sat flush with the
+  inspector's edge, its knob at 815 where the cards above and under it start
+  at 833 (1100 wide; 150 against 168 at 740). A switch between cards now
+  takes their 18 px.
+
+- **Session's top reads as a column (W5-370).** In Record, "Back to Do"
+  and "Yam writes down what you do, as steps you can run again." shared a
+  line, the sentence starting at 276 where the title's words start at 170
+  (740 wide; 302 against 196 at 1100), and "Flows to record" sat 9 px under
+  it; in Do, "Open sessions" sat 2 px under "Connect, look and act; …". What
+  the mode does now has its own line under Back to Do, on the title's line,
+  and the list under the mode row starts 16 px down, the room a section has
+  above it.
+
+- **Record's bar has one Stop recording (W5-342).** With Bind targets'
+  session running, the bar drew "Stop recording S" and "Stop recording" side
+  by side (`capture.stop` and `record.stop`), and both ended the same
+  session; the one with S called the capture's route, which left a grounding
+  that was waiting unanswered. There is one now, with S: it answers a waiting
+  grounding before it stops a binding session, writes the flow when it stops
+  a capture, and is the bar's primary until a grounding waits, so a narrow
+  window keeps it. Q, which stopped the other, is gone from the app and the
+  cockpit; S and the cockpit's `s` stop either kind.
+
 - **A note in Access starts where the words above it do (W5-350).** "not
   paired — this is the name it gives itself" sat a column left of the
   permission it is under ("move and click your pointer", "until it

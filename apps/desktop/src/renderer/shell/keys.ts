@@ -49,8 +49,7 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly AppKey[]>> = {
     { key: "A", action: "record.accept", label: "Accept the grounding" },
     { key: "P", action: "record.repick", label: "Re-pick in the session" },
     { key: "X", action: "record.reject", label: "Reject the grounding" },
-    { key: "Q", action: "record.stop", label: "Stop the session" },
-    { key: "S", action: "capture.stop", label: "Stop recording and write the flow" },
+    { key: "S", action: "capture.stop", label: "Stop recording" },
   ],
   flows: [
     { key: "⌘↵", action: "run.flow", label: "Run the selected flow" },

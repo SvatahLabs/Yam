@@ -210,12 +210,6 @@
       "screen": "session"
     },
     {
-      "id": "record.stop",
-      "label": "Stop recording",
-      "group": "Actions",
-      "screen": "session"
-    },
-    {
       "id": "run.stop",
       "label": "Stop",
       "group": "Actions",

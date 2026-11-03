@@ -1136,6 +1136,21 @@ const ACTIONS_ONLY: readonly Action[] = [
       return ok(RECORDING, { goTo: "session", params: { selected: session, mode: "do", recording: started.from } });
     },
   },
+  /**
+   * Record's one Stop recording (W5-342), for either kind of session it runs.
+   *
+   * There were two, `capture.stop` (with S) and `record.stop`, both offered
+   * whenever Record had a session, both called "Stop recording", side by side
+   * on the bar: a person had two buttons with one name and no way to choose.
+   * They ended the same session — the service keeps captures and binding
+   * sessions in one `recording` map — and the one with the key called the
+   * capture's route on a binding session, which aborted it without answering
+   * the grounding it was waiting on. So this is the one, and it takes the
+   * route the session is for: a capture's writes the flow on the way out; a
+   * binding session's answers its pending grounding ("the session was
+   * stopped") first. The id is the one S, the cockpit's `s` and the screens
+   * already knew.
+   */
   {
     id: "capture.stop",
     label: "Stop recording",
@@ -1146,9 +1161,13 @@ const ACTIONS_ONLY: readonly Action[] = [
     availableWhen: both(inMode("record"), hasIn("record", "sessionId")),
     async run(service, args): Promise<ActionOutcome> {
       if (typeof args.sessionId !== "string") return refused("No recording session is open.");
-      // The flow is written on the way out, so this is how a capture finishes.
-      const value = await service.postCaptureByIdStop(args.sessionId);
-      return ok("Stopping; the flow and its bindings are being written.", { value });
+      if (args["capturing"] === true) {
+        // The flow is written on the way out, so this is how a capture finishes.
+        const value = await service.postCaptureByIdStop(args.sessionId);
+        return ok("Stopping; the flow and its bindings are being written.", { value });
+      }
+      const value = await service.postRecordByIdStop(args.sessionId);
+      return ok("Stopped the recording session.", { value });
     },
   },
   {
@@ -1217,19 +1236,6 @@ const ACTIONS_ONLY: readonly Action[] = [
         ...(typeof args["why"] === "string" ? { why: args["why"] } : {}),
       });
       return ok("Rejected the grounding.", { value });
-    },
-  },
-  {
-    id: "record.stop",
-    label: "Stop recording",
-    group: "Actions",
-    screen: "session",
-    modes: ["record"],
-    availableWhen: both(inMode("record"), hasIn("record", "sessionId")),
-    async run(service, args): Promise<ActionOutcome> {
-      if (typeof args.sessionId !== "string") return refused("No recording session is open.");
-      const value = await service.postRecordByIdStop(args.sessionId);
-      return ok("Stopped the recording session.", { value });
     },
   },
   {
