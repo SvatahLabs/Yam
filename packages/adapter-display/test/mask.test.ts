@@ -149,6 +149,18 @@ describe("masking's other cases (design §11.4)", () => {
     expect(countColour(masked.image, MASK_COLOUR.slice(0, 3) as unknown as RGB)).toBe(2500);
   });
 
+  it("reveals the parts a window that may blend says it draws opaque, and masks the rest of it (W3A-93)", () => {
+    // GTK under a compositor: a depth-32 window, its shadow translucent, its body named by _NET_WM_OPAQUE_REGION.
+    const body = { x: 20, y: 20, width: 30, height: 30 };
+    const gtk: Painted = { window: window("0xg", IN_SCOPE, { x: 10, y: 10, width: 50, height: 50 }, { opaque: false, opaqueParts: [body] }), colour: RED };
+    const masked = shoot([editor, gtk]);
+    expect(countColour(masked.image, RED), "its body, revealed").toBe(30 * 30);
+    expect(countColour(masked.image, MASK_COLOUR.slice(0, 3) as unknown as RGB), "the rest of it, masked").toBe(2500 - 900);
+    // Another application's window that says the same is not shown at all.
+    const theirs: Painted = { window: window("0xt", OTHER, { x: 10, y: 10, width: 50, height: 50 }, { opaque: false, opaqueParts: [body] }), colour: RED };
+    expect(countColour(shoot([editor, theirs]).image, RED)).toBe(0);
+  });
+
   it("keeps another application's override-redirect menu over an in-scope window opaque", () => {
     const menu: Painted = { window: window("0xm", OTHER, { x: 100, y: 100, width: 80, height: 120 }, { overrideRedirect: true }), colour: RED };
     expect(countColour(shoot([editor, menu]).image, RED)).toBe(0);

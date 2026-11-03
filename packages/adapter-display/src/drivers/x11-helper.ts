@@ -557,6 +557,7 @@ def atom(name):
 A_WM_STATE = atom("WM_STATE")
 A_TRANSIENT = atom("WM_TRANSIENT_FOR")
 A_OPACITY = atom("_NET_WM_WINDOW_OPACITY")
+A_OPAQUE_REGION = atom("_NET_WM_OPAQUE_REGION")
 A_NET_NAME = atom("_NET_WM_NAME")
 A_UTF8 = atom("UTF8_STRING")
 A_WM_NAME = atom("WM_NAME")
@@ -718,6 +719,35 @@ def opaque(window, attrs, asked=None):
         return False
     value = (asked or ONE_BY_ONE).prop(window, A_OPACITY)
     return not (value and value[0] < 0xFFFFFFFF)
+
+def opaque_parts(top, attrs, client, cattrs, box, asked=None):
+    """Where a window that may blend is drawn opaque, in root coordinates and clipped to its box; None when it says
+    nothing (W3A-93). Under a compositor GTK's windows are depth 32, for their shadows and round corners, and say where
+    their body is opaque by _NET_WM_OPAQUE_REGION (EWMH); in a frame, the application's own window counts as well when
+    it is not depth 32 and asks for no opacity. A window with _NET_WM_WINDOW_OPACITY below full says nothing here. On
+    X11 any client may read every pixel of the screen, so believing what a window says of itself shows the agent
+    nothing another program could not already read."""
+    ask = asked or ONE_BY_ONE
+    windows = [(top, attrs, attrs.x + attrs.border_width, attrs.y + attrs.border_width)]
+    if client != top:
+        inner = outer(client, cattrs, ask)
+        windows.append((client, cattrs, inner["x"] + cattrs.border_width, inner["y"] + cattrs.border_width))
+    parts = []
+    for window, wattrs, ox, oy in windows:
+        level = ask.prop(window, A_OPACITY)
+        if level and level[0] < 0xFFFFFFFF:
+            return None
+        if window == client and client != top and wattrs.depth != 32:
+            parts.append({"x": ox, "y": oy, "width": wattrs.width, "height": wattrs.height})
+            continue
+        region = ask.prop(window, A_OPAQUE_REGION)
+        if isinstance(region, list):
+            for i in range(0, len(region) - 3, 4):
+                x, y, w, h = [v - 0x100000000 if v >= 0x80000000 else v for v in region[i:i + 4]]
+                if w > 0 and h > 0:
+                    parts.append({"x": ox + x, "y": oy + y, "width": w, "height": h})
+    kept = [part for part in (clip(one, box) for one in parts) if part is not None]
+    return kept or None
 
 def title(window, asked=None):
     ask = asked or ONE_BY_ONE
@@ -934,6 +964,10 @@ def row_of(top, attrs, wm, owners, with_titles=False, asked=None, walked=None, c
         embedded = embedded_of(foreign, box, owners, ask)
         if embedded:
             row["embedded"] = embedded
+        if not row["opaque"] and shape is not False:
+            parts = opaque_parts(top, attrs, client, cattrs, box, ask)
+            if parts:
+                row["opaqueParts"] = parts
     return row
 
 def table_one_by_one(with_titles=False):

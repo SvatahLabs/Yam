@@ -96,8 +96,18 @@ export interface WindowInfo {
   readonly embedded?: readonly EmbeddedWindow[];
   /** A window that bypasses the window manager: menus, tooltips, notifications. */
   readonly overrideRedirect: boolean;
-  /** `false` for a window that blends with what is under it; its region is never revealed. */
+  /** `false` for a window that blends with what is under it; its region is never revealed, but for `opaqueParts`. */
   readonly opaque: boolean;
+  /**
+   * Of a window that may blend (`opaque: false`), the parts it is drawn
+   * opaque, in display units (W3A-93): on X11, what `_NET_WM_OPAQUE_REGION`
+   * says — GTK's windows are depth 32 under a compositor, for their shadows
+   * and round corners, and name their body so — and, in a frame, the
+   * application's own window when it is not depth 32. There, the window is
+   * revealed as an opaque one would be; the rest of it stays masked. Absent:
+   * none.
+   */
+  readonly opaqueParts?: readonly Box[];
   /** Visible on the screen (mapped and viewable). */
   readonly visible: boolean;
   readonly title?: string;

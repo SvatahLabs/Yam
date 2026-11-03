@@ -6,7 +6,8 @@
  * claiming the pixels of its frame — of its shape's parts, when it is shaped —
  * so a pixel belongs to the topmost window over it; then only the pixels whose
  * window is revealable — attributed, not excluded, covered by `screen.view`,
- * opaque — keep what the display showed. A translucent or unattributable
+ * opaque — keep what the display showed; of a window that may blend, the
+ * parts it says it draws opaque (`opaqueParts`, W3A-93). A translucent or unattributable
  * window above an in-scope one keeps its region opaque; an override-redirect
  * menu of another application, a notification and the root are opaque because
  * nothing reveals them, not because a rule remembered them.
@@ -83,11 +84,23 @@ export function maskImage(image: RawImage, origin: { readonly x: number; readonl
     for (let y = y0; y < y1; y += 1) top.fill(owner, y * width + x0, y * width + x1);
   };
   const shown = windows.map((window) => revealable(window, guard) === undefined);
+  // A window that may blend but names the parts it draws opaque: those parts are revealed as an opaque window's would
+  // be, painted as `windows.length + index`; the rest of it stays masked (W3A-93).
+  const OPAQUE_PART = windows.length;
+  const partly = windows.map((window, index) => shown[index] !== true && window.opaqueParts !== undefined && revealable({ ...window, opaque: true }, guard) === undefined);
   windows.forEach((window, index) => {
     if (!window.visible) return;
     const box = window.frameBounds ?? window.bounds;
     const parts = (window.shape ?? [box]).map((part) => meet(part, box)).filter((part): part is Box => part !== undefined);
     for (const part of parts) paint(part, index);
+    if (partly[index] === true) {
+      for (const opaque of window.opaqueParts ?? []) {
+        for (const part of parts) {
+          const inside = meet(opaque, part);
+          if (inside !== undefined) paint(inside, OPAQUE_PART + index);
+        }
+      }
+    }
     const inner = window.embedded ?? [];
     const may = inner.map((one) => shown[index] === true && revealable({ id: one.id, ...(one.owner === undefined ? {} : { owner: one.owner }), bounds: one.box, overrideRedirect: false, opaque: one.opaque, visible: true }, guard) === undefined);
     for (const reveal of [true, false]) {
@@ -106,7 +119,7 @@ export function maskImage(image: RawImage, origin: { readonly x: number; readonl
   for (let p = 0; p < width * height; p += 1) {
     const owner = top[p]!;
     const o = p * 4;
-    if (owner >= 0 && shown[owner] === true) {
+    if (owner >= 0 && (owner >= OPAQUE_PART ? partly[owner - OPAQUE_PART] === true : shown[owner] === true)) {
       out[o] = image.data[o]!;
       out[o + 1] = image.data[o + 1]!;
       out[o + 2] = image.data[o + 2]!;
