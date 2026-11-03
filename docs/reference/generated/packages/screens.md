@@ -154,6 +154,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `refAt` | function | `export function refAt(` | The control under a point of the picture: the smallest box that contains it. |
 | `refusalText` | function | `export function refusalText(cause: unknown): string` | What a refused call said, in the words of whoever refused it (W2U-57): the message in the body the service or the broker sent — the app's client keeps the body as text — and the error's own words when there is none. |
 | `relative` | function | `export function relative(at: string \| undefined, now: number): string \| undefined` | A time, relative to now: "in 6 minutes", "4 minutes ago", "just now". |
+| `resumedSentence` | function | `export function resumedSentence(by?: string): string` | A stop of every agent lifted, by a person (W5-83): said once, as the stop was. |
 | `risksApart` | function | `export function risksApart(lines: readonly string[]): { readonly risks: readonly string[]; readonly would: readonly string[] }` | A batch's lines, its risks apart (W3B-54): the broker says each sensitive application's risk first, among the lines of what the batch would do, and every view drew it as the first "It would" line — the agent's content, in its type — and then said the risk again in other words. |
 | `RunInspector` | interface | `export interface RunInspector` |  |
 | `runScreen` | variable | `runScreen: Screen<RunState> ` |  |
@@ -207,6 +208,8 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `StepInspector` | interface | `export interface StepInspector` | What the inspector shows about the selected step. |
 | `StepResultResponse` | interface | `export interface StepResultResponse` |  |
 | `stillHeldSentence` | function | `export function stillHeldSentence(keys: readonly string[], buttons: readonly string[]): string` | The whole sentence Access, the cockpit and `yam access watch` say of what may still be held down (design §8). |
+| `stoppedSentence` | function | `export function stoppedSentence(stop: { readonly by?: string }, resume?: string, brief = false): string` | Every agent stopped, as the person's views say it (design §8; W5-83): the cockpit's Access and `yam access watch`, in the app's banner's words — that every agent is stopped, what stopped them, what the stop did, and how to let them act again (`resume`, each view's own: "press R"). |
+| `stopperName` | function | `export function stopperName(by: string): string` | Who or what made a stop, as a sentence names it (W5-83): the stop file's `by`, which every trigger writes. |
 | `StreamCallbacks` | interface | `export interface StreamCallbacks` | What a subscriber is told about the stream itself, as against the events on it (W2U-59). |
 | `SummaryResponse` | interface | `export interface SummaryResponse` |  |
 | `SurfaceActionField` | interface | `export interface SurfaceActionField` | One field of an action's form, as the catalogue describes it. |
