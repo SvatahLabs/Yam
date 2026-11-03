@@ -2,8 +2,8 @@
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────────┐
 │ 1 Settings                     │┃ 2 Settings                                                                                                           ┃│ 3 Where this comes from                    │
-│ Project                        │┃ ▌PROJECT                                                                                                             ┃│ yam.config.yaml in fixtures                │
-│ Run                            │┃ name          yam-fixtures                                                                                           ┃│ yam ui --screen settings --json lists wha… │
+│ Project                        │┃ PROJECT                                                                                                              ┃│ yam.config.yaml in fixtures                │
+│ Run                            │┃ ▌name          yam-fixtures                                                                                          ┃│ yam ui --screen settings --json lists wha… │
 │ Service                        │┃ folder        fixtures                                                                                               ┃│                                            │
 │                                │┃ environment   test                                                                                                   ┃│                                            │
 │                                │┃ flows         flows                                                                                                  ┃│                                            │

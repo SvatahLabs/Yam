@@ -2316,7 +2316,8 @@ describe("every permission on Access and how long it lasts, whole at every size 
       await one.press("j");
     }
     seen.push(focused(one.frame()));
-    const rows = seen.find((frame) => frame.some((row) => row.includes("a session")))!;
+    // The cursor's mark read as the gutter it is: with the heading over it no stop of its own (W5-293), the cursor is on the row when it first shows.
+    const rows = seen.find((frame) => frame.some((row) => row.includes("a session")))!.map((row) => row.replace(/▌/g, " "));
     const start = rows.findIndex((row) => row.includes("a session"));
     const block = [rows[start]!, ...rows.slice(start + 1).filter((_, at, rest) => rest.slice(0, at + 1).every((row) => /^ {2,}\S/.test(row) && !/not paired/.test(row)))];
     expect(block.join(" ").replace(/[▐░▓]/g, " ").replace(/\s+/g, " "), plain(one.frame())).toContain("shared with cursor");
@@ -2532,6 +2533,40 @@ describe("a note under a permission is read with it, never chosen (W5-273)", () 
       const read = rule.map((pane) => pane.replace(/[│┃▌▓░]/g, " ").replace(/\s+/g, " ")).join(" ");
       expect(read).toContain("This denial names no program, so it stops nothing");
       expect(read, panes.join("\n----\n")).toContain("Change its path in the policy file, or take it back.");
+    });
+  }
+});
+
+/*
+ * W5-293 (c31 at the head, p2b+1's cockpit-stopped): a heading — "WHAT YAM
+ * MAY CONTROL · NOTHING OFF", "KNOWN PROGRAMS · 2" — was a row of the list.
+ * With every agent stopped the cursor began on it, `j` stopped on it, and it
+ * was drawn chosen, ▌ beside it, as W5-273's notes were; Enter on it opened
+ * nothing and no key did anything to it. A heading names the rows under it:
+ * the cursor passes over it, and it is drawn with them.
+ */
+describe("a heading is never chosen: the cursor passes over it (W5-293)", () => {
+  const CONTROLS = (JSON.parse(readFileSync(join(SCREENS, "access-linux-3b.json"), "utf8")) as { controls: { status: { controls: { switches: unknown[]; known: unknown[] } } } }).controls.status.controls;
+  const HEADING = /WHAT YAM MAY CONTROL|KNOWN PROGRAMS/;
+  for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }]) {
+    it(`starts on the first switch, j goes from row to row over each heading, and none is drawn chosen, at ${String(size.columns)}x${String(size.rows)}`, async () => {
+      const status = { ...QUIET, grants: [], shares: [], stop: { global: true, agents: [], by: "You (Yam)" }, controls: CONTROLS };
+      const view = await cockpit("access", status, size);
+      await view.press("2");
+      const panes: string[] = [];
+      for (let step = 0; step < CONTROLS.switches.length + 3; step += 1) {
+        panes.push(paneOf(view.frame(), "2 What agents may do").join("\n"));
+        await view.press("j");
+      }
+      const chosen = (pane: string): string[] => pane.split("\n").filter((row) => row.includes("▌"));
+      expect(panes.flatMap(chosen).filter((row) => HEADING.test(row)), panes.join("\n----\n")).toEqual([]);
+      // The cursor begins on the first switch, under its heading, which is on screen with it.
+      expect(chosen(panes[0]!).join("\n"), panes[0]).toContain("The screen");
+      expect(panes[0], "the heading over the first switch is not drawn with it").toMatch(/WHAT YAM MAY CONTROL/);
+      // One j for each switch, none for the heading of the known programs: the last switch's next is the first program.
+      const first = panes.findIndex((pane) => chosen(pane).some((row) => row.includes("a generic age")));
+      expect(first, panes.join("\n----\n")).toBe(CONTROLS.switches.length);
+      expect(panes[first], "the known programs' heading is not drawn over the first of them").toMatch(/KNOWN PROGRAMS/);
     });
   }
 });

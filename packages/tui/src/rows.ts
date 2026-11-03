@@ -115,6 +115,15 @@ export interface Line {
    * the cursor stopped on, drawn as chosen.
    */
   readonly note?: true;
+  /**
+   * A heading over the rows under it (W5-293): "WHAT YAM MAY CONTROL",
+   * "KNOWN PROGRAMS", Settings' "PROJECT". Always `inert` too: the cursor
+   * passes over it and it is never marked ▌, and it is drawn with the row under
+   * it, as a notice is. It was a row of the list: the cursor began on it, `j`
+   * stopped on it, and Enter on it opened nothing. A zero state said under a
+   * pane's notices goes over a heading, never between it and its rows.
+   */
+  readonly heading?: true;
 }
 
 /** The line the cursor is on: `at`, or the next line after it that is not a notice, or the last one before it that is not (W3B-106). */
@@ -171,10 +180,10 @@ const kv = (key: string, value: string, tone?: StatusTone): Line => ({
   cells: [dim(key, { width: 13 }), { text: value, grow: true, ...(tone === undefined ? {} : { tone }) }],
 });
 
-/** A heading inside a pane: the artboards' small upper-case section labels. */
 /** What makes a line a note under the one before it (W5-273): see `Line.note`. */
 const NOTE = { inert: true, note: true } as const;
-const heading = (one: string): Line => ({ key: `heading:${one}`, cells: [dim(one.toUpperCase())] });
+/** A heading inside a pane: the artboards' small upper-case section labels, never a row to choose (W5-293). */
+const heading = (one: string): Line => ({ key: `heading:${one}`, inert: true, heading: true, cells: [dim(one.toUpperCase())] });
 
 /** Access's panel 2 with no permission given: what its pane says when it holds nothing else. */
 const NO_GRANTS = "No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.";
@@ -188,7 +197,8 @@ const NO_GRANTS = "No agent may do anything beyond what Yam allows by itself. Ru
 function underNotices(zero: boolean, lines: readonly Line[]): Line[] {
   if (!zero || lines.length === 0) return [...lines];
   const said: Line = { key: "no-grants", inert: true, cells: [dim(NO_GRANTS, { grow: true })], wrap: true };
-  const at = lines.findIndex((one) => one.inert !== true && one.key !== "unreached");
+  // Over the first row and its heading (W5-293), not between them.
+  const at = lines.findIndex((one) => (one.inert !== true || one.heading === true) && one.key !== "unreached");
   return at < 0 ? [...lines, said] : [...lines.slice(0, at), said, ...lines.slice(at)];
 }
 

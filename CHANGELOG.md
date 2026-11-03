@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A heading in the cockpit is never chosen (W5-293).** A heading over a
+  list — "WHAT YAM MAY CONTROL · NOTHING OFF", "KNOWN PROGRAMS", Settings'
+  "PROJECT" — was a row of it: with every agent stopped, Access's panel 2
+  opened with the cursor on its heading, drawn chosen with ▌ beside it, and
+  `j` stopped on each heading though no key did anything there. The cursor
+  now passes over a heading, as it does over a note (W5-273): panel 2 opens
+  on the first switch, Settings on the project's name, and each heading is
+  kept on screen over the row under it.
 - **`yam run --flow` names a flow of the project, or is refused (W5-179).** A
   `--flow` is the flow's path in the project, such as `flows/login.flow`. One
   that named no flow (`--flow login.flow`) ran nothing, said "0 passed, 0
