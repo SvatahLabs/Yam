@@ -207,7 +207,9 @@ export function SurfacesScreen(
     "surface.preview",
   ]);
   // Record and Stop recording are one control that changes: the one that cannot be pressed now is not drawn.
-  const recording = (state as { recording?: number }).recording !== undefined;
+  /* A capture the service has open is recording too, however it started (W5-563): its Stop is this one. */
+  const capture = (state as { record?: { capturing?: boolean; ended?: boolean } }).record;
+  const recording = (state as { recording?: number }).recording !== undefined || (capture?.capturing === true && capture.ended !== true);
   const notNow = recording ? "surface.record-start" : "surface.record-stop";
   const toolbarActions = props.actions.filter((one) => !PLACED_BY_THE_SCREEN.has(one.id) && one.id !== notNow);
   const doConnect = (): void =>

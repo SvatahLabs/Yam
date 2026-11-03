@@ -35,7 +35,10 @@ import {
   isProject,
   modeFrom,
   screenById,
+  sessionListReadAgain,
   visibleScope,
+  withSessionsReadAgain,
+  type SessionState,
   type AccessRequestRow,
   type AccessState,
   type ScreenId,
@@ -554,6 +557,17 @@ export function App(props: AppProps): React.JSX.Element {
           return;
         }
         setUi((before) => (before === undefined ? before : applyToScreen(before, event)));
+        /*
+         * Session's list of sessions, read again after the broker's session
+         * events (W5-531): it was read once per load. The record half is
+         * folded as it stands when the read answers.
+         */
+        const onSession = showing.current;
+        if (onSession?.screen === "session" && sessionListReadAgain(event)) {
+          void withSessionsReadAgain(props.service, onSession.params)
+            .then((fold) => setUi((before) => (before === undefined || before.screen !== "session" ? before : { ...before, state: fold(before.state as SessionState) })))
+            .catch(() => undefined);
+        }
         // And an agent's input on the screen and what a helper may still hold (CA-K05): the chip and Access draw both.
         if (event.kind.startsWith("access.") || event.kind.startsWith("agent.") || event.kind === "control.changed" || event.kind === "input.dispatched" || event.kind === "display.held" || event.kind === "display.person") {
           accessEvents.current += 1;

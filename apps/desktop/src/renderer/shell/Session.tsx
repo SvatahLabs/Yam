@@ -43,6 +43,8 @@ const surfaceOf = (state: SessionState): DrawnSurfaceLoad =>
     ...(state.recording === undefined ? {} : { recording: state.recording }),
     // Record's `availableWhen` reads it; the toolbar is handed this half only.
     projectOpen: state.project,
+    // And a capture the service has open, which Do's Stop recording ends (W5-563).
+    record: state.record,
   }) as unknown as DrawnSurfaceLoad;
 const recordOf = (state: SessionState): DrawnRecordLoad =>
   envelope(state, state.record, "session") as DrawnRecordLoad;

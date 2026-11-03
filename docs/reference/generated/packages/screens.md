@@ -208,6 +208,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `SESSION_MODE_WORDS` | variable | `SESSION_MODE_WORDS: Readonly<Record<SessionMode, { readonly label: string; readonly explain: string }>> ` | The three ways of working, each with the line that says what it does (CA-X03; the glossary keeps the names and explains them). |
 | `SESSION_MODES` | variable | `SESSION_MODES = ["do", "record", "say"] as const` | Session's three modes (REQ-ADE-14, Draft 2.27). |
 | `sessionKindWord` | function | `export function sessionKindWord(kind: string, adapter: string): string` | What a session is, by its surface's kind and adapter: "Page", "App", "API", "Program", "Phone". |
+| `sessionListReadAgain` | function | `export function sessionListReadAgain(event: ServiceEventLike): boolean` | Whether Session reads its list of sessions again after this event (W5-531). |
 | `SessionMode` | typealias | `export type SessionMode = (typeof SESSION_MODES)[number];` |  |
 | `sessionName` | function | `export function sessionName(row: { readonly kind: string; readonly adapter: string; readonly label?: string }, at: number): string` | A session named by what it is: "Page · shop.example.com/pay". |
 | `sessionScreen` | variable | `sessionScreen: Screen<SessionState> ` |  |
@@ -262,6 +263,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `visibleScope` | function | `export function visibleScope(scope: string): string` | A scope with every character a person could not see drawn as its mark: for a view that draws text, a terminal's (W2U-35). |
 | `whileStopped` | function | `export function whileStopped(` | What an answer does while its agent is stopped, in words (design §8; W1B-06; W2U-12): nothing yet. |
 | `whyOf` | function | `export function whyOf(permission: string): string` | Why a permission matters, in the second person. |
+| `withSessionsReadAgain` | function | `export async function withSessionsReadAgain(service: ScreenService, params: ScreenParams = {}): Promise<(state: SessionState) => SessionState>` | Session's surface half read again, as a fold into the state Session holds when it answers (W5-531): the record half, its sentences and its Stop, as they stand, and the bar said again from the new list. |
 | `WORDS_RULES` | variable | `WORDS_RULES: readonly WordsRule[] = [` |  |
 | `WordsFinding` | interface | `export interface WordsFinding` | One finding: which rule, the words that matched, and the string they were in. |
 | `wordsFindings` | function | `export function wordsFindings(text: string, where: { code?: boolean; yours?: boolean } = {}, rules: readonly WordsRule[] = WORDS_RULES): WordsFinding[]` | Every rule a string breaks. |

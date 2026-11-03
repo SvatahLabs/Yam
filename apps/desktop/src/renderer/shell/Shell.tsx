@@ -30,6 +30,8 @@ import {
   actionById,
   actionsForScreen,
   applyEvent,
+  sessionListReadAgain,
+  withSessionsReadAgain,
   endsAnswer,
   screenById,
   type Answer,
@@ -329,6 +331,15 @@ export function Shell(props: ShellProps): React.JSX.Element {
   const [evidence, setEvidence] = useState<string | undefined>(undefined);
   const latest = useRef(0);
   /*
+   * The events heard since the newest load set out (W5-530): its answer is
+   * the state from before them, and they are folded into it before it is
+   * drawn. The window folded an event into the screen it held, so one heard
+   * while a screen loaded went into the screen being left, and the load then
+   * drew the state from before it: a recording that started, a step that
+   * ended or the healer's summary was gone until the next load.
+   */
+  const heard = useRef<{ readonly token: number; readonly events: ServiceEventLike[] } | undefined>(undefined);
+  /*
    * Access, on every screen (PA-09, PA-10; CA-U03): the chip in the top bar and
    * the request panel over whatever is showing are drawn from this, loaded
    * beside the screen rather than as it, and folded with the broker's access
@@ -367,13 +378,26 @@ export function Shell(props: ShellProps): React.JSX.Element {
       const token = ++latest.current;
       // Access is the window's state, read again here, and drawn by the effect below (W2U-42).
       if (which === "access") {
+        heard.current = undefined;
         await loadAccess();
         return;
       }
-      const loaded = await screenById(which).load(props.client, next);
+      heard.current = { token, events: [] };
+      let loaded: ScreenStateBase;
+      try {
+        loaded = await screenById(which).load(props.client, next);
+      } catch (error) {
+        // A load that threw keeps nothing either.
+        if (heard.current?.token === token) heard.current = undefined;
+        throw error;
+      }
       // A screen the user has already left must not overwrite the one they are
       // on: two loads in flight is the ordinary case when someone clicks twice.
-      if (token === latest.current) setState(loaded);
+      if (token !== latest.current) return;
+      const during = heard.current?.token === token ? heard.current.events : [];
+      heard.current = undefined;
+      // Each fold is the model's, and a load reads none of what these events carry twice (W5-530).
+      setState(during.reduce<ScreenStateBase>((folded, event) => foldShown(folded, event), loaded));
     },
     [loadAccess, props.client],
   );
@@ -450,6 +474,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
       const shownAfter = shownBefore === undefined ? undefined : foldShown(shownBefore, event);
       // Kept for the next event before the window draws this one.
       stateRef.current = shownAfter;
+      // And for the load that is out, whose answer is from before it (W5-530).
+      heard.current?.events.push(event);
       // The last answer ends when the event changes what it was said over (W5-470, W5-401).
       if (answerRef.current !== undefined && endsAnswer(answerRef.current, event, shownBefore, shownAfter)) {
         answerRef.current = undefined;
@@ -459,6 +485,17 @@ export function Shell(props: ShellProps): React.JSX.Element {
       setState((before) => (before === undefined ? before : foldShown(before, event)));
       // The window's Access: folded in, and read again when the event changes more than it says (W2-51).
       followAccess(event);
+      /*
+       * Session's list of sessions, read again after the broker's session
+       * events (W5-531): it was read once per load, and Session said "No
+       * session is open yet." while the cockpit listed two. The record half
+       * is folded as it stands when the read answers.
+       */
+      if (showingRef.current === "session" && sessionListReadAgain(event)) {
+        void withSessionsReadAgain(props.client, paramsRef.current)
+          .then((fold) => setState((before) => (before?.screen === "session" ? fold(before as SessionState) : before)))
+          .catch(() => undefined);
+      }
       /*
        * When the run ends, load the screen again from the files it wrote.
        *

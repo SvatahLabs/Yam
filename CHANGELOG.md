@@ -640,6 +640,36 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Session's list of sessions follows the agents (W5-531).** Session read
+  its list (`GET /sessions`) once per load, and no session event read it
+  again, so it said "No session is open yet." while the cockpit listed two
+  sessions an agent had opened. The app's Session and the cockpit's now read
+  the list again when the broker says an agent connected or left, or who
+  holds control changed, and keep the recording they were drawing.
+
+- **A recording the service has open is on Session with its Stop, and Bind
+  targets says which one is open (W5-563).** A capture started over the API
+  showed on Session as "recording · 0", then "recording · 1", with no Stop
+  offered anywhere: Stop recording was Record mode's alone, and Record was
+  reached only through Bind targets, which then said in red "A recording
+  session is already open. Stop it before starting another." with nothing on
+  screen that showed or stopped it. Session now reads the open recording from
+  the service when it loads, in the app and the cockpit; Do's Stop recording
+  (S) ends a capture that is running however it started, and Record's does
+  too; and Bind targets refused for it says "Yam is already recording what
+  you do (session cap-9), and it records one thing at a time. Stop recording
+  on Record ends it; then press Bind targets again." and opens Record on that
+  session, with its Stop.
+
+- **What happens while a screen loads is on the screen after it (W5-530).**
+  The app folded each of the service's events into the screen it held, so an
+  event heard while the next screen loaded went into the one being left, and
+  the load then drew the state from before it: a recording that started while
+  Session loaded, a step that ended while Run loaded or the healer's summary
+  heard while Heal loaded was gone until the next load. The window now keeps
+  the events heard since a load set out and folds them into its answer before
+  it draws it, on every screen that follows events.
+
 - **The views are told when an act you allowed did not run (W5-524, the
   broker's half).** An allowed act that waited for the person's hands past
   its call's time was refused to the agent alone (CONTROL_BUSY, with the
