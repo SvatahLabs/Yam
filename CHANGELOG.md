@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **With the request box open below the panes, the cockpit's keys act on
+  it or say why not (W5-421).** A request an agent raises opens the request
+  box over whatever screen is showing, and the box takes the keys. A click
+  on a row behind it still moved the highlight there, and r and d then did
+  nothing and said nothing. Now a click behind the box moves nothing; a key
+  the box does not take says "The request box is open: answer it with o, t
+  or n, or press esc to put it away first."; and on Access, d, "deny the
+  request", denies the request the box shows.
+
 - **The cockpit says in words what is hidden at a narrow width (W5-427).**
   The line under the panes said "Pane 3, Request from …, has no room at this
   width · press 3 to open it below". It now says what is hidden and the one

@@ -172,3 +172,40 @@ describe("Access's waiting requests stay in view, and r takes back what the curs
     }, 30_000);
   }
 });
+
+/*
+ * W5-421 (p1d+1 on GNOME, a fresh cockpit at 111x33): a request raised by an
+ * agent opens the request box below the panes (PA-11), and the box holds the
+ * keyboard. A click on a permission behind it still moved pane 2's
+ * highlight, and r and d did nothing and said nothing: r on the clicked
+ * permission left all four as they were. Now a click behind the box moves
+ * nothing, any key the box does not take says why and what does, and d,
+ * Access's "deny the request", denies the request the box shows.
+ */
+describe("the request box open below the panes: the keys act on it, or say why not (W5-421)", () => {
+  const decided = (service: FakeService): unknown[][] => service.calls.filter((one) => /^postAccessRequests/.test(one.method)).map((one) => [one.method, ...one.args]);
+  it("at 111x33", async () => {
+    const one = await cockpit({ columns: 111, rows: 33 });
+    one.service.emit({ kind: "access.requested", request: asked("ar_four", "xterm") });
+    await settle(200);
+    const before = one.frame();
+    expect(before).toContain("o once");
+    // The marked rows, without the scrollbar, which a message row moves.
+    const marked = (frame: string): string => frame.split("\n").filter((row) => row.includes("▌")).join("\n").replace(/[▓░]/g, " ");
+    // A click on a row behind the box, one it does not show: nothing behind it moves, and it says why.
+    const other = ["in GNOME Terminal", "in gedit", "in Firefox"].find((text) => before.includes(text) && !marked(before).includes(text));
+    expect(other, "another request's row is drawn behind the box").toBeDefined();
+    await clickOn(before, other!);
+    expect(marked(one.frame())).toBe(marked(before));
+    expect(one.frame()).toContain("The request box is open");
+    // r says why it does nothing, and takes nothing back.
+    await one.press("r");
+    expect(one.frame()).toContain("The request box is open: answer it with o, t or n, or press esc to put it away first.");
+    expect(revoked(one.service)).toEqual([]);
+    // d denies the request the box shows, as n does.
+    await settle(800);
+    await one.press("d");
+    await settle(200);
+    expect(decided(one.service)).toEqual([["postAccessRequestsByIdDeny", "ar_four", { always: false }]]);
+  }, 30_000);
+});
