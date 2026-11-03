@@ -1766,9 +1766,10 @@ function settings(state: SettingsState): PaneModel {
     inspector: {
       title: "Where this comes from",
       empty: "—",
+      // Each a sentence, wrapped, never cut (W5-320): "… --json lists …" at 120x40, "lists wha…" at 200x50.
       lines: [
-        { key: "file", cells: [text(`yam.config.yaml${folder === undefined || folder === "" ? "" : ` in ${folder}`}`, { grow: true })] },
-        { key: "json", cells: [dim("yam ui --screen settings --json lists what the service read", { grow: true })] },
+        { key: "file", wrap: true, cells: [text(`yam.config.yaml${folder === undefined || folder === "" ? "" : ` in ${folder}`}`, { grow: true })] },
+        { key: "json", wrap: true, cells: [dim("yam ui --screen settings --json lists what the service read", { grow: true })] },
       ],
     },
     audit: {

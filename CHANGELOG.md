@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Settings says where its values come from whole (W5-320).** Its third
+  pane cut what `--json` lists to one row, "yam ui --screen settings --json
+  lists …" at 120×40 and "… lists wha…" at 200×50. Both of its lines now
+  wrap: "yam ui --screen settings --json lists / what the service read".
+
 - **The chosen row stays in its columns (W5-322).** The cursor's ▌ took a
   column of the chosen row, so its name and value sat a column right of the
   rows above and below it ("▌The screen           Off" over "The pointer

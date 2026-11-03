@@ -577,6 +577,45 @@ describe("the cockpit renders the model and adds nothing (LLD §13.7)", () => {
  * one with room for four panes, one without.
  */
 /*
+ * W5-320: Settings' inspector cut what it says of `--json` to one row, "yam ui
+ * --screen settings --json lists …" at 120x40 and "… lists wha…" at 200x50,
+ * as W5-291's lines on Access were. It wraps, and is read whole at every size.
+ */
+describe("Settings says where its values come from whole, never cut with … (W5-320)", () => {
+  const SAID = "yam ui --screen settings --json lists what the service read";
+  /** Pane 3's rows, beside the others or opened below: between its side borders, under its title. */
+  const paneThree = (frame: string): string[] => {
+    const lines = frame.split("\n");
+    const top = lines.findIndex((line) => line.includes("3 Where this comes from"));
+    if (top < 0) return [];
+    const title = lines[top]!;
+    const left = Math.max(title.lastIndexOf("│", title.indexOf("3 Where")), title.lastIndexOf("┃", title.indexOf("3 Where")));
+    const right = Math.min(...["│", "┃"].map((side) => title.indexOf(side, left + 1)).filter((at) => at > left));
+    const rows: string[] = [];
+    for (let row = top + 1; row < lines.length && /[│┃]/.test(lines[row]![left] ?? ""); row += 1) rows.push(lines[row]!.slice(left + 1, right));
+    return rows;
+  };
+  for (const size of [
+    { columns: 120, rows: 40 },
+    { columns: 200, rows: 50 },
+    { columns: 80, rows: 24 },
+  ]) {
+    it(`at ${String(size.columns)}x${String(size.rows)}`, async () => {
+      const { lastFrame, stdin } = track(await cockpit("settings", {}, size));
+      if (size.columns < INSPECTOR_MIN_COLUMNS) {
+        stdin.write("3");
+        await settle();
+      }
+      const rows = paneThree(lastFrame() ?? "");
+      expect(rows.length, lastFrame()).toBeGreaterThan(0);
+      expect(rows.filter((row) => row.includes("…")), rows.join("\n")).toEqual([]);
+      expect(rows.join(" ").replace(/[▌▓░]/g, " ").replace(/\s+/g, " "), rows.join("\n")).toContain(SAID);
+      expect(rows.join(" ").replace(/\s+/g, " "), rows.join("\n")).toContain("yam.config.yaml in fixtures");
+    });
+  }
+});
+
+/*
  * W5-321: at 80x24 the line under the panes said "3 You has no room at this
  * width": the pane's number, then its title, then the verb, so a pane called
  * You read as a person ("You has"). The pane is named as a pane, its title
