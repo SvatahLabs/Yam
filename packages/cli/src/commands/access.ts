@@ -144,6 +144,8 @@ const REFUSED_WORDS: Readonly<Record<string, string>> = {
   OUT_OF_SCOPE: "it would have reached an application the agent may not use",
   BUTTON_HELD: "its mouse button was still held down, so Yam let go of it",
   NOT_HELD: "that mouse button was not down, so there was nothing to let go of",
+  // Another program's grab or claim there (design §12.4; W5-411): no grant lets it through.
+  HELD_BY_ANOTHER_PROGRAM: "another program holds that input there, so it would not reach the application",
   OUTCOME_UNKNOWN: "it was cut short, and whether it took effect is not known",
 };
 const refusedWords = (code: string | undefined): string => REFUSED_WORDS[code ?? ""] ?? "Yam refused it";

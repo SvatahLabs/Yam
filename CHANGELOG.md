@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A refusal because another program holds the input says so on the
+  envelope too (W5-411).** A click or key another program has grabbed or
+  claimed there was refused `HELD_BY_ANOTHER_PROGRAM` on its outcome while
+  the envelope said `PERMISSION_REQUIRED`: the agent was sent to ask for
+  access no person could give, and `yam access log` said "Refused: it was
+  not allowed." `HELD_BY_ANOTHER_PROGRAM` is now a code of the contract, as
+  W4-50 made `NOT_HELD`, `BUTTON_HELD` and `OUT_OF_SCOPE`; the envelope
+  carries it, and the log says "another program holds that input there, so
+  it would not reach the application".
 - **Access's "Let agents act again" names the stop Access shows
   (W5-430).** The service names the stop on disk as a resume reaches it;
   a resume a busy renderer sent late could reach it after a stop-keys
