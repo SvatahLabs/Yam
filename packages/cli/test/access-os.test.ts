@@ -22,7 +22,7 @@ import { discoverBroker } from "@svatah/yam-surface-control";
 import { connectToBroker } from "../src/commands/surface-control.js";
 import { accessOsRows, type AccessOsRow, type SurfaceCheck } from "../src/commands/surface-doctor.js";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
-import { comparedRows } from "./fixtures/steady-rows.js";
+import { steadyComparison } from "./fixtures/steady-rows.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "..", "dist", "bin.js");
@@ -84,11 +84,14 @@ function doctorRows(): AccessOsRow[] {
 describe("yam access os is the doctor's answer (PA-12, CA-U06)", () => {
   it.runIf(posix)("names the same permissions, states and holders as yam surface doctor", () => {
     // Typing is live (it is denied while a password field holds Secure Event Input), so the doctor reads before the broker and after it, and a row's state is compared only where those two reads agree (W5-32).
-    const before = doctorRows();
-    const broker = (JSON.parse(asPerson("os", "--json").out) as { rows: AccessOsRow[] }).rows;
-    const expected = doctorRows();
-    expect(expected.length, "the doctor had no permission row on this platform").toBeGreaterThan(0);
-    const compared = comparedRows(before, broker, expected);
+    // A hold inside the broker's read alone looks like a disagreement once, not every time: the three reads are taken again, at most three times (W5-166).
+    const compared = steadyComparison(() => {
+      const before = doctorRows();
+      const broker = (JSON.parse(asPerson("os", "--json").out) as { rows: AccessOsRow[] }).rows;
+      const after = doctorRows();
+      expect(after.length, "the doctor had no permission row on this platform").toBeGreaterThan(0);
+      return { before, broker, after };
+    });
     expect(compared.broker).toEqual(compared.doctor);
   }, 120_000);
 
