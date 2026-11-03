@@ -206,3 +206,65 @@ describe("Session's discovery list says it scrolls (W5-218)", () => {
     expect(faults).toEqual([]);
   });
 });
+
+describe("the palette's greyed row reads as unavailable, and its reason can be read (W5-219)", () => {
+  for (const theme of ["light", "dark"]) {
+    it(`in ${theme}: the reason is 4.5:1 or more, not louder than its name, and the name is greyer than an available one`, async () => {
+      const faults = await everywhere(
+        (page) =>
+          page.evaluate(() => {
+            const rgb = (colour: string): number[] => (colour.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+            const lum = (colour: string): number => {
+              const [r, g, b] = rgb(colour).map((one) => {
+                const c = one / 255;
+                return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+              });
+              return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+            };
+            const ratio = (a: string, b: string): number => {
+              const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+              return (x! + 0.05) / (y! + 0.05);
+            };
+            const row = document.querySelector<HTMLElement>('button.sv-palette-row[aria-label="Save data"]');
+            const palette = document.querySelector<HTMLElement>(".sv-palette");
+            if (row === null || palette === null) return ["no Save data row"];
+            const own = getComputedStyle(row).backgroundColor;
+            const ground = own === "rgba(0, 0, 0, 0)" || own === "transparent" ? getComputedStyle(palette).backgroundColor : own;
+            const label = row.querySelector<HTMLElement>(".sv-palette-label")!;
+            const detail = row.querySelector<HTMLElement>(".sv-palette-detail");
+            if (detail === null) return ["the greyed row has no reason"];
+            const name = ratio(getComputedStyle(label).color, ground);
+            const why = ratio(getComputedStyle(detail).color, ground);
+            const found: string[] = [];
+            if (why < 4.5) found.push(`the reason is ${why.toFixed(2)}:1`);
+            if (why > name + 0.05) found.push(`the reason (${why.toFixed(2)}:1) is darker than the name it qualifies (${name.toFixed(2)}:1)`);
+            if (!row.matches(":disabled")) found.push("the row is not disabled");
+            // An available row's name, for what "greyer" is measured against.
+            const available = document.createElement("button");
+            available.className = "sv-palette-row";
+            available.innerHTML = '<span class="sv-palette-label">Probe</span>';
+            row.parentElement!.append(available);
+            const open = ratio(getComputedStyle(available.querySelector(".sv-palette-label")!).color, ground);
+            available.remove();
+            if (name >= open - 0.5) found.push(`the greyed name (${name.toFixed(2)}:1) is as dark as an available one (${open.toFixed(2)}:1)`);
+            // The reason is its own line under the name, so the two do not read as one sentence.
+            const nameBox = label.firstChild === null ? undefined : (() => {
+              const range = document.createRange();
+              range.selectNodeContents(label.firstChild);
+              return range.getBoundingClientRect();
+            })();
+            if (nameBox !== undefined && detail.getBoundingClientRect().top < nameBox.bottom - 1) found.push("the reason runs on from the name on its line");
+            return found;
+          }),
+        async (page) => {
+          await goTo(page, "data");
+          await page.keyboard.press("Meta+k");
+          await page.locator(".sv-palette-input").fill("save data");
+          await settle(page);
+        },
+        theme,
+      );
+      expect(faults).toEqual([]);
+    });
+  }
+});

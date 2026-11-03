@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The palette's greyed row reads as one (W5-219).** The reason was
+  darker than the greyed name it explains, and ran on from it on one line:
+  "Save data Nothing here is edited yet: …". Now the name and its reason are
+  the same grey, both readable at 4.5:1 or more, and the reason is on its own
+  line under the name.
 - **Session's discovery list says it scrolls (W5-218).** At 1100×732,
   "What you can connect to here" ran under the status bar with its last row
   cut and no sign there was more. Now, while more of it is below, its foot
