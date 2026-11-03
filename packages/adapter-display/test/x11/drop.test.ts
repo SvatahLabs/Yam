@@ -267,14 +267,28 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
       await judged("cancelled", { escape: true });
     }, 60_000);
 
-    it("its release refused (no window under it): back to the origin, Escape, then the release there (CC-05)", async () => {
+    it("its release refused (no window under it): back to the origin, Escape, then the release there (CC-05)", async (ctx) => {
       await sleep(500);
       await clearSeen();
       raw.clear();
       const driver = new X11Driver({ display, stateDir: newState() });
       try {
+        const release = { x: 1200, y: 760 };
+        // A desktop may lay a window of its own over the whole screen (GNOME's desktop icons): no point is then free
+        // of windows, and the release, on a window the guard allows, is not refused. Said, not judged.
+        await driver.start();
+        const under = (await driver.windowsWithTitles()).filter(
+          (one) => one.visible && [one.frameBounds ?? one.bounds].some((box) => release.x >= box.x && release.x < box.x + box.width && release.y >= box.y && release.y < box.y + box.height),
+        );
+        if (under.length > 0) {
+          const named = under.map((one) => `${one.title ?? one.id} (${one.owner?.executable ?? "?"})`).join(", ");
+          const why = `skipped: no point on this display is free of windows; under (${String(release.x)},${String(release.y)}): ${named}`;
+          note(`drop refused release\t${why}`);
+          console.warn(`its release refused (no window under it) — ${why}`);
+          ctx.skip();
+        }
         const events = heldDrag(300);
-        events[events.length - 1] = { type: "up", button: "left", at: { x: 1200, y: 760 } };
+        events[events.length - 1] = { type: "up", button: "left", at: release };
         const outcomes = await driver.run({ events, guard: GUARD });
         note(`drop refused release\toutcomes ${JSON.stringify(outcomes.filter((one) => one.status !== "succeeded"))}`);
         expect(outcomes[outcomes.length - 1]).toMatchObject({ type: "up", status: "refused", code: "OUT_OF_SCOPE" });
