@@ -2,8 +2,8 @@
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 2 connected       │┃ 2 What agents may do · 0                     ┃
-│ Claude Code     connected    │┃ No agent may do anything beyond what Yam     ┃
-│ cursor          connected    │┃ allows by itself. Run yam access grant to    ┃
+│ Claude Code        connected │┃ No agent may do anything beyond what Yam     ┃
+│ cursor             connected │┃ allows by itself. Run yam access grant to    ┃
 │                              │┃ allow one.                                   ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃

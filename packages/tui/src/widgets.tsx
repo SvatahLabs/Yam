@@ -12,7 +12,7 @@
  * shows is still the view's business and the cells still go through `budget()`.
  */
 import { Box as InkBox, Text } from "ink";
-import { budget, columnsOf, sliceColumns, wrap, wrapArguments } from "./layout.js";
+import { budget, columnsOf, cutInMiddle, sliceColumns, wrap, wrapArguments } from "./layout.js";
 import type { Box } from "./regions.js";
 import { cursorLine, type Cell, type Line, type PaneContent } from "./rows.js";
 import type { RailEntry } from "./rail.js";
@@ -45,7 +45,8 @@ function cells(line: readonly Cell[], width: number): React.JSX.Element[] {
   return line.map((cell, at) => {
     const size = sizes[at] ?? 0;
     if (size === 0) return <Text key={at} />;
-    const body = fit(cell.text, size);
+    // A name keeps both its ends (W5-290); anything else is cut at its end.
+    const body = fit(cell.cut === "middle" ? cutInMiddle(cell.text, size) : cell.text, size);
     const separator = drawn;
     drawn = true;
     return (
@@ -78,6 +79,8 @@ export function rowsOf(line: Line, width: number): readonly Line[] {
   const sizes = budget(line.cells, width);
   const grows = line.cells.map((cell) => cell.grow === true).lastIndexOf(true);
   const at = grows < 0 ? line.cells.length - 1 : grows;
+  // A name is cut in its middle, never broken onto rows (W5-290).
+  if (line.cells[at]!.cut === "middle") return [line];
   // A command breaks only between its arguments (W2U-15); a sentence between its words.
   const parts = (line.wrap === "arguments" ? wrapArguments : wrap)(line.cells[at]!.text, Math.max(1, sizes[at] ?? 1));
   if (parts.length <= 1) return [line];
@@ -100,15 +103,19 @@ export function rowsOf(line: Line, width: number): readonly Line[] {
  * A row of a table that is never cut (W3B-96): one row where every cell fits
  * whole, and otherwise its growing cell wrapped, with each cell after it
  * wrapped on rows of its own under it, in the growing cell's column — so a
- * permission and how long it lasts are both read whole at every width.
+ * permission and how long it lasts are both read whole at every width. A name
+ * cut in its middle (W5-290) is as whole as it gets in its column, and does
+ * not fold the row; where the growing cell is the first, as an agent's name
+ * is in Agents, what goes under it is two columns in, so "connected" under
+ * "p2b-agent-screens-2" is not read as another agent's name.
  */
 function folded(line: Line, width: number): readonly Line[] {
   const { fold: _fold, ...plain } = line;
   const sizes = budget(line.cells, width);
   const grows = line.cells.map((cell) => cell.grow === true).lastIndexOf(true);
   const at = grows < 0 ? line.cells.length - 1 : grows;
-  if (line.cells.every((cell, index) => columnsOf(cell.text) <= (sizes[index] ?? 0))) return [plain];
-  const before = line.cells.slice(0, at).map((cell) => ({ ...cell, text: "" }));
+  if (line.cells.every((cell, index) => (cell.cut === "middle" && index !== at) || columnsOf(cell.text) <= (sizes[index] ?? 0))) return [plain];
+  const before = at === 0 ? [{ text: "", width: 1 }] : line.cells.slice(0, at).map((cell) => ({ ...cell, text: "" }));
   const head = rowsOf({ ...plain, cells: line.cells.slice(0, at + 1), wrap: true }, width);
   const under = line.cells
     .slice(at + 1)

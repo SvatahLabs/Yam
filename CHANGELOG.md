@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit tells two agents apart by name (W5-290).** Access cut every
+  agent's name to 14 columns at its end, so p2b-agent-screens and
+  p2b-agent-screens-2 both read "p2b-agent-scre…" in Agents, in panel 2 and
+  in Recent. Each column of names is now as wide as its widest name, from 14
+  to 20 columns, with two spaces after it; a name wider than that is cut in
+  its middle, keeping its start and its end ("an-agent-t…started-2"). In
+  Agents, the status column is as wide as the widest status, and where a
+  name does not fit beside it the status goes on the row under the name, two
+  columns in.
 - **A heading in the cockpit is never chosen (W5-293).** A heading over a
   list — "WHAT YAM MAY CONTROL · NOTHING OFF", "KNOWN PROGRAMS", Settings'
   "PROJECT" — was a row of it: with every agent stopped, Access's panel 2

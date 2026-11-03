@@ -2,8 +2,8 @@
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 2 connected      │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │
-│ Claude Code    controlling  │┃ Paused: someone is using this computer.    ┃│ who answers   you, in Yam               │
-│ cursor         connected    │┃ Agents' clicks and keys wait until 3       ┃│ also shows in Yam's window              │
+│ Claude Code     controlling │┃ Paused: someone is using this computer.    ┃│ who answers   you, in Yam               │
+│ cursor          connected   │┃ Agents' clicks and keys wait until 3       ┃│ also shows in Yam's window              │
 │                             │┃ seconds after the keyboard and mouse are   ┃│ THIS COMPUTER'S PERMISSIONS             │
 │                             │┃ left alone.                                ┃│ Accessibility    allowed, for Yam       │
 │                             │┃ No agent may do anything beyond what Yam   ┃│ Automation       allowed, for Yam       │

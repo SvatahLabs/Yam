@@ -2,7 +2,7 @@
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 1 connected      │┃ 2 Waiting for you · 1                      ┃│ 3 Request from cursor 9                 │
-│ cursor 9       connected    │┃ ▌cursor 9       see the wind… high risk  ▓ ┃│ who           cursor 9                  │
+│ cursor 9          connected │┃ ▌cursor 9       see the wind… high risk  ▓ ┃│ who           cursor 9                  │
 │                             │┃ WHAT AGENTS MAY DO · 1                   ▓ ┃│               not paired — this is the  │
 │                             │┃ cursor 9       see everything on the     ▓ ┃│               name it gives itself      │
 │                             │┃                screen named :99          ▓ ┃│ wants to      see the windows of xterm  │

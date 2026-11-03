@@ -2,8 +2,8 @@
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 2 connected      │┃ 2 What agents may do · 3                   ┃│ 3 You                                   │
-│ Claude Code    connected    │┃ ▌Claude Code    use the app TextEdit       ┃│ who answers   you, in Yam               │
-│ cursor         connected    │┃ ▌               until it disconnects       ┃│ also shows in Yam's window, a terminal  │
+│ Claude Code       connected │┃ ▌Claude Code    use the app TextEdit       ┃│ who answers   you, in Yam               │
+│ cursor            connected │┃ ▌               until it disconnects       ┃│ also shows in Yam's window, a terminal  │
 │                             │┃ Claude Code    start git                   ┃│ THIS COMPUTER'S PERMISSIONS             │
 │                             │┃                its configuration           ┃│ Accessibility    allowed, for Yam       │
 │                             │┃ cursor         open                        ┃│ Screen Recording not allowed, for Yam   │

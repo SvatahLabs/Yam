@@ -60,6 +60,13 @@ export interface Cell {
   /** A fixed width in characters; `grow` when it should take the rest. */
   readonly width?: number;
   readonly grow?: boolean;
+  /**
+   * Where a text too wide for its column is cut (W5-290): `"middle"` keeps its
+   * start and its end, for a name, whose end often tells it from another —
+   * p2b-agent-screens and p2b-agent-screens-2 were both "p2b-agent-scre…".
+   * Such a cell is never broken onto rows. Otherwise it is cut at its end.
+   */
+  readonly cut?: "middle";
 }
 
 export interface Line {
@@ -174,11 +181,22 @@ const pill = (one: { tone: StatusTone; label: string }, width = 10): Cell => ({
   width,
 });
 
-/** A key–value line, which is what every inspector is made of. */
-const kv = (key: string, value: string, tone?: StatusTone): Line => ({
+/** A key–value line, which is what every inspector is made of: its key in a column of `width`, 13 unless a list's names are wider (W5-290). */
+const kv = (key: string, value: string, tone?: StatusTone, width = 13): Line => ({
   key,
-  cells: [dim(key, { width: 13 }), { text: value, grow: true, ...(tone === undefined ? {} : { tone }) }],
+  cells: [dim(key, { width }), { text: value, grow: true, ...(tone === undefined ? {} : { tone }) }],
 });
+
+/**
+ * A column of names as wide as its widest name and the space after it, from
+ * 14 to 20 columns (W5-290), each name cut in its middle where it is wider
+ * still. At 14, cut at its end, p2b-agent-screens and p2b-agent-screens-2
+ * both read "p2b-agent-scre…": two agents a person could not tell apart. And
+ * a name as wide as its column ran into what follows it, "a configured agent
+ * move and click your pointer", read as one phrase.
+ */
+const nameColumn = (names: readonly string[]): number => Math.min(20, Math.max(14, ...names.map((one) => columnsOf(one) + 1)));
+const named = (one: string, width: number): Cell => text(one, { width, cut: "middle" });
 
 /** What makes a line a note under the one before it (W5-273): see `Line.note`. */
 const NOTE = { inert: true, note: true } as const;
@@ -1428,6 +1446,17 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
     // Held until its configuration is confirmed (D10) and none can be named just now (the agents unread): not "its configuration", which a permission it uses without asking says (found re-checking W3B-51).
     one.suspended ? "paused" : one.confirm !== undefined ? "C confirms it" : one.origin === "launch" && one.effect === "ask" ? "once you confirm it" : one.takeBack !== undefined ? "its configuration" : one.untilAt !== undefined ? (untilWords(one.untilAt, now) ?? "for a while") : one.lifetime;
   const lastsWidth = Math.max(0, ...state.grants.map((one) => columnsOf(lasts(one))));
+  /*
+   * The names' columns (W5-290): who asks or was given a permission; the
+   * switches' and the known programs' names, one column under both headings;
+   * and who did what in Recent. A note under a row keeps its place one column
+   * in from the name's column, where it was at 14.
+   */
+  const askers = nameColumn([...state.requests.map((one) => one.name), ...state.grants.map((one) => one.name)]);
+  const controlled = nameColumn([...state.switches.map((one) => one.name), ...state.known.map((one) => one.who)]);
+  const actors = nameColumn(state.recent.map((one) => one.agent));
+  /* Agents' status as wide as the widest of them, and under a name that does not fit beside it (W5-290). */
+  const statusWidth = Math.max(4, ...state.agents.map((one) => columnsOf(one.pill.label)));
   /* In a person's words, as the app says them (CA-X04): names, asks as sentences, times relative to now. */
   return {
     tree: {
@@ -1441,7 +1470,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
       empty: state.agentsNote ?? "No agent is connected. Choose Connect an agent in Yam to set one up, or run yam access agents.",
       lines: state.agents.map((one) => ({
         key: `agent:${one.id}`,
-        cells: [text(one.folder === undefined ? one.name : `${one.name} in ${one.folder}`, { grow: true }), pill(one.pill, 12)],
+        fold: true,
+        cells: [text(one.folder === undefined ? one.name : `${one.name} in ${one.folder}`, { grow: true, cut: "middle" }), pill(one.pill, statusWidth)],
       })),
     },
     main: {
@@ -1493,10 +1523,10 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
         ...state.requests.flatMap((one) => [
           {
             key: `request:${requestKey(one)}`,
-            cells: [text(one.name, { width: 14 }), text(one.said.map(ask).join("; "), { grow: true }), pill({ tone: one.risk === "high" ? "fail" : one.risk === "medium" ? "abort" : "neutral", label: risk(one.risk) }, 11)],
+            cells: [named(one.name, askers), text(one.said.map(ask).join("; "), { grow: true }), pill({ tone: one.risk === "high" ? "fail" : one.risk === "medium" ? "abort" : "neutral", label: risk(one.risk) }, 11)],
             select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) },
           },
-          ...(one.elsewhere === true ? [{ ...kv("", "on another copy of Yam"), key: `request-elsewhere:${requestKey(one)}`, select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) } }] : []),
+          ...(one.elsewhere === true ? [{ ...kv("", "on another copy of Yam", undefined, askers - 1), key: `request-elsewhere:${requestKey(one)}`, select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) } }] : []),
         ]),
         // Under a waiting request, and only over rows (W5-158): "WHAT AGENTS MAY DO · 0" stood over nothing.
         ...(state.requests.length === 0 || state.grants.length === 0 ? [] : [heading(`what agents may do · ${state.grants.length}`)]),
@@ -1506,7 +1536,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
             // Whole, never cut (W3B-96): on one row where it fits, how long it lasts under the permission where it does not.
             fold: true,
             cells: [
-              text(one.name, { width: 14 }),
+              named(one.name, askers),
               // Held until its configuration is confirmed (D10): what it would allow, beside "C confirms it" — not a refusal, whether or not the configuration can be named just now.
               text(`${one.effect === "allow" || one.confirm !== undefined || (one.origin === "launch" && one.effect === "ask") ? "" : "not "}${ask(one.said)}`, { grow: true }),
               // What a configuration allows says so, as the app's row does (PA-06; W2U-74); `r` on it says where it is changed.
@@ -1515,9 +1545,9 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
             select: { selected: one.id },
           },
           // Given to an agent nobody paired: said under it, as under a request (W2U-33).
-          ...(one.unpaired === undefined ? [] : [{ ...kv("", one.unpaired, "abort"), key: `grant-unpaired:${one.id}`, wrap: true, ...NOTE }]),
+          ...(one.unpaired === undefined ? [] : [{ ...kv("", one.unpaired, "abort", askers - 1), key: `grant-unpaired:${one.id}`, wrap: true, ...NOTE }]),
           // A rule whose exe: names no program stops nothing: said under it, as `yam access grants` says it (W5-78; W5-160).
-          ...(one.stopsNothing === undefined ? [] : [{ ...kv("", one.stopsNothing, "abort"), key: `grant-stops-nothing:${one.id}`, wrap: true, ...NOTE }]),
+          ...(one.stopsNothing === undefined ? [] : [{ ...kv("", one.stopsNothing, "abort", askers - 1), key: `grant-stops-nothing:${one.id}`, wrap: true, ...NOTE }]),
         ]),
         ...(state.shares.length === 0
           ? []
@@ -1543,7 +1573,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
               ...state.switches.map((one) => ({
                 key: `switch:${one.capability}`,
                 cells: [
-                  text(one.name, { width: 14 }),
+                  named(one.name, controlled),
                   pill({ tone: one.state === "off" ? "fail" : one.state === "allowed" ? "pass" : "neutral", label: one.label }, 9),
                   dim(one.covers, { grow: true }),
                 ],
@@ -1560,18 +1590,18 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
               ...state.known.flatMap((one) => [
                 {
                   key: `known:${one.id ?? one.names.agent ?? one.names.program ?? one.names.name ?? one.who}`,
-                  cells: [text(one.who, { width: 14 }), pill({ tone: one.effect === "deny" ? "fail" : one.effect === "allow" ? "pass" : "neutral", label: one.label }, 9), dim(`known by ${one.by}`, { grow: true })],
+                  cells: [named(one.who, controlled), pill({ tone: one.effect === "deny" ? "fail" : one.effect === "allow" ? "pass" : "neutral", label: one.label }, 9), dim(`known by ${one.by}`, { grow: true })],
                   wrap: true,
                   select: { selected: one.names.agent ?? one.names.program ?? one.names.name ?? one.who },
                 },
                 // What the settings say, when Yam reads it otherwise; then why it is never Allow.
-                ...(one.note === undefined ? [] : [{ ...kv("", one.note, "abort"), key: `known-note:${one.who}`, wrap: true, ...NOTE }]),
+                ...(one.note === undefined ? [] : [{ ...kv("", one.note, "abort", controlled - 1), key: `known-note:${one.who}`, wrap: true, ...NOTE }]),
                 ...(one.noAllow === undefined
                   ? []
-                  : [{ ...kv("", one.names.program !== undefined ? "never Allow: it runs any code it is handed; pair the agent" : "never Allow: it is only the name it gives itself", "abort"), key: `known-name:${one.who}`, wrap: true, ...NOTE }]),
+                  : [{ ...kv("", one.names.program !== undefined ? "never Allow: it runs any code it is handed; pair the agent" : "never Allow: it is only the name it gives itself", "abort", controlled - 1), key: `known-name:${one.who}`, wrap: true, ...NOTE }]),
               ]),
-              { ...kv("", state.unlisted), key: "known-unlisted", wrap: true },
-              ...(state.knownNote === undefined ? [] : [{ ...kv("", state.knownNote, "abort"), key: "known-note", wrap: true }]),
+              { ...kv("", state.unlisted, undefined, controlled - 1), key: "known-unlisted", wrap: true },
+              ...(state.knownNote === undefined ? [] : [{ ...kv("", state.knownNote, "abort", controlled - 1), key: "known-note", wrap: true }]),
             ]),
       ]),
     },
@@ -1665,7 +1695,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
       lines: [...state.recent].reverse().flatMap((one, at) => [
         {
           key: `recent-${at}`,
-          cells: [dim(relative(one.at, now) ?? "", { width: 15 }), text(one.agent, { width: 14 }), text(one.summary, { grow: true }), ...(one.outcome === "" ? [] : [dim(one.outcome, { width: 22 })])],
+          cells: [dim(relative(one.at, now) ?? "", { width: 15 }), named(one.agent, actors), text(one.summary, { grow: true }), ...(one.outcome === "" ? [] : [dim(one.outcome, { width: 22 })])],
           wrap: true,
         },
         // The agent the line is about, when nobody paired it (W2U-33).

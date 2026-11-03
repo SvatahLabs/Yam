@@ -2572,6 +2572,94 @@ describe("a heading is never chosen: the cursor passes over it (W5-293)", () => 
 });
 
 /*
+ * W5-290 (p2b+1's cockpit-stopped, c31 at the head): an agent's name was cut
+ * to 14 columns at its end, so p2b-agent-screens and p2b-agent-screens-2 both
+ * read "p2b-agent-scre…" in Agents, and "p2b-agent-scr…" in Recent: two
+ * agents a person could not tell apart. Each name column is as wide as its
+ * widest name, from 14 to 20 columns; a name wider than that is cut in its
+ * middle, its start and its end kept; and Agents' status goes under a name
+ * that does not fit beside it.
+ */
+describe("two agents whose names begin alike are told apart (W5-290)", () => {
+  const CONTROLS = (JSON.parse(readFileSync(join(SCREENS, "access-linux-3b.json"), "utf8")) as { controls: { status: { controls: Record<string, unknown> } } }).controls.status.controls;
+  const AT = "2026-09-09T18:40:00.000Z";
+  const agent = (id: string, name: string): Record<string, unknown> => ({ id, label: `${name} (MCP)`, connected: true, transport: "stdio", verified: false, paired: true, holder: `${name} (MCP)`, since: AT });
+  const grant = (id: string, principal: string, permission: string): Record<string, unknown> => ({ id, principal, permission, scope: ["app:TextEdit"], effect: "allow", lifetime: { kind: "disconnect" }, attendance: "attended", origin: "approval", createdBy: "You (Yam)", createdAt: AT });
+  const tried = (agentId: string, name: string, since: string): Record<string, unknown> => ({ at: since, kind: "access", who: `${name} (MCP)`, detail: { event: "access.view-refused", agent: agentId, operation: "input", application: "Yam", since, count: 1 } });
+  const named = (one: string, two: string): FakeResponses["access"] => ({
+    status: {
+      ...QUIET,
+      shares: [],
+      grants: [grant("g_1", "p_1", "screen.view"), grant("g_2", "p_2", "input.pointer")],
+      controls: {
+        ...CONTROLS,
+        known: [
+          { id: "k_1", identity: { kind: "name", name: one }, label: one, effect: "ask", setBy: "You (terminal)", setAt: AT },
+          { id: "k_2", identity: { kind: "name", name: two }, label: two, effect: "deny", setBy: "You (terminal)", setAt: AT },
+        ],
+      },
+      recent: [tried("p_1", one, "2026-09-09T18:41:00.000Z"), tried("p_2", two, "2026-09-09T18:42:00.000Z")],
+    },
+    agents: { agents: [agent("p_1", one), agent("p_2", two)] },
+    os: PERSON.os,
+  });
+  /** Every row panel 2 shows on the way down it, the cursor's mark taken out. */
+  const panel2 = async (view: { frame: () => string; press: (bytes: string) => Promise<void> }): Promise<string[]> => {
+    await view.press("2");
+    const seen: string[] = [];
+    for (let step = 0; step < 16; step += 1) {
+      seen.push(...paneOf(view.frame(), "2 What agents may do").map((row) => row.replace(/▌/g, " ")));
+      await view.press("j");
+    }
+    return seen;
+  };
+  const ONE = /p2b-agent-screens(?![-\w])/;
+  const TWO = /p2b-agent-screens-2/;
+  for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }, { columns: 200, rows: 50 }]) {
+    it(`names p2b-agent-screens and p2b-agent-screens-2 whole in Agents, panel 2, the known programs and Recent, at ${String(size.columns)}x${String(size.rows)}`, async () => {
+      const view = await cockpit("access", undefined, size, named("p2b-agent-screens", "p2b-agent-screens-2"));
+      const frame = plain(view.frame());
+      expect(frame, frame).not.toMatch(/p2b-agent-scr\S*…/);
+      const agents = paneOf(frame, "1 Agents");
+      expect(agents.some((row) => ONE.test(row)) && agents.some((row) => TWO.test(row)), agents.join("\n")).toBe(true);
+      const rows = await panel2(view);
+      // Recent read on through, as a person reads its three rows at 80x24.
+      await view.press("4");
+      const recent: string[] = [];
+      for (let step = 0; step < 4; step += 1) {
+        recent.push(...paneOf(view.frame(), "4 Recent"));
+        await view.press("j");
+      }
+      expect(recent.some((row) => ONE.test(row)) && recent.some((row) => TWO.test(row)), recent.join("\n")).toBe(true);
+      expect(recent.filter((row) => row.includes("…")), recent.join("\n")).toEqual([]);
+      expect(rows.filter((row) => row.includes("…")), rows.join("\n")).toEqual([]);
+      // Each name on a permission's row, and on a known program's.
+      expect(rows.filter((row) => ONE.test(row)).length, rows.join("\n")).toBeGreaterThanOrEqual(2);
+      expect(rows.filter((row) => TWO.test(row)).length, rows.join("\n")).toBeGreaterThanOrEqual(2);
+    });
+  }
+
+  it("cuts a name wider than 20 columns in its middle, so two such names stay apart, at 80x24", async () => {
+    const one = "an-agent-the-nightly-build-started-1";
+    const two = "an-agent-the-nightly-build-started-2";
+    const view = await cockpit("access", undefined, { columns: 80, rows: 24 }, named(one, two));
+    const rows = (await panel2(view)).filter((row) => /^\s*an-agent/.test(row));
+    // Recent is three rows at 80x24: read on through it.
+    await view.press("4");
+    const recent: string[] = [];
+    for (let step = 0; step < 4; step += 1) {
+      recent.push(...paneOf(view.frame(), "4 Recent").filter((row) => row.includes("…")));
+      await view.press("j");
+    }
+    for (const [where, cut] of [["panel 2", rows], ["Recent", recent]] as const) {
+      const names = [...new Set(cut.map((row) => /an-agent\S*…\S+/.exec(row)?.[0]))];
+      expect(names.filter((name) => name !== undefined).sort().map((name) => name!.at(-1)), `${where}\n${cut.join("\n")}`).toEqual(["1", "2"]);
+      for (const name of names) expect(name, `${where}\n${cut.join("\n")}`).toMatch(/^an-agent.*….*started-[12]$/);
+    }
+  });
+});
+
+/*
  * W5-173 (p2b, the macOS guest, run1 w578b): the cockpit broke a rule's path
  * inside its names, "exe:/applications/textedi" over "t.app/contents/macos/text"
  * over "edit", and the sentence under it the same way. A path that must wrap

@@ -2,7 +2,7 @@
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 1 connected      │┃ 2 What agents may do · 4                   ┃│ 3 You                                   │
-│ Claude Code    connected    │┃ Shift may still be held down: an agent's ▓ ┃│ who answers   you, in Yam               │
+│ Claude Code       connected │┃ Shift may still be held down: an agent's ▓ ┃│ who answers   you, in Yam               │
 │                             │┃ screen helper could not let go. Press    ▓ ┃│ also shows in Yam's window, yam access… │
 │                             │┃ and let go of it.                        ▓ ┃│ THIS COMPUTER'S PERMISSIONS             │
 │                             │┃ ▌Claude Code    see everything on the    ▓ ┃│ Accessibility not known                 │

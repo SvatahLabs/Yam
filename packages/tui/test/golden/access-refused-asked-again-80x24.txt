@@ -2,7 +2,7 @@
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 1 connected       │┃ 2 Waiting for you · 1                        ┃
-│ cursor 9        connected    │┃ ▌cursor 9       see the window… high risk  ▓ ┃
+│ cursor 9           connected │┃ ▌cursor 9       see the window… high risk  ▓ ┃
 │                              │┃ WHAT AGENTS MAY DO · 1                     ▓ ┃
 │                              │┃ cursor 9       see everything on the       ▓ ┃
 │                              │┃                screen named :99            ░ ┃

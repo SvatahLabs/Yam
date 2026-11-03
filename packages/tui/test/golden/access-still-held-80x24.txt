@@ -2,7 +2,7 @@
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 1 connected       │┃ 2 What agents may do · 4                     ┃
-│ Claude Code     connected    │┃ Shift may still be held down: an agent's   ▓ ┃
+│ Claude Code        connected │┃ Shift may still be held down: an agent's   ▓ ┃
 │                              │┃ screen helper could not let go. Press and  ▓ ┃
 │                              │┃ let go of it.                              ░ ┃
 │                              │┃ ▌Claude Code    see everything on the      ░ ┃
