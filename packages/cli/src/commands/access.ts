@@ -58,6 +58,7 @@ import {
   readStop,
   terminalInertSentence,
   VIEW_HEARTBEAT_MS,
+  VIEW_REFUSED_HOLD_MS,
   type BrokerAddress,
 } from "@svatah/yam-surface-control";
 import { writeFileSync } from "node:fs";
@@ -1264,6 +1265,23 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
   const pausedFor = new Set<string>();
   /** The stretches of an agent's tries at the window where you answer Yam already said, by copy, agent and when they began (W5-203). */
   const viewTried = new Set<string>();
+  /*
+   * A stretch still open, by copy and agent: when it began, by whose name,
+   * how many tries so far, and the time that closes it. Its count is said
+   * once, as it closes (W5-271) — a minute after its last try, as the broker
+   * counts a stretch, or as the agent's next stretch begins, so the count is
+   * said before the next stretch is — and only past one try: the first try
+   * was said already.
+   */
+  const stretchMs = Number(process.env["YAM_WATCH_STRETCH_MS"]) > 0 ? Number(process.env["YAM_WATCH_STRETCH_MS"]) : VIEW_REFUSED_HOLD_MS;
+  const openStretches = new Map<string, { readonly since: string; readonly name: string; count: number; closes?: ReturnType<typeof setTimeout> }>();
+  const closeStretch = (key: string): void => {
+    const open = openStretches.get(key);
+    if (open === undefined) return;
+    openStretches.delete(key);
+    clearTimeout(open.closes);
+    if (open.count > 1) fitted(io.out, viewRefusedSentence(open.name, open.count));
+  };
   const listen = async (broker: BrokerAddress, response: Response | undefined): Promise<void> => {
     if (response === undefined || !response.ok || response.body === null) return;
     const decoder = new TextDecoder();
@@ -1313,6 +1331,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
           stop?: { global?: boolean; by?: string; agents?: string[] };
           since?: string;
           label?: string;
+          count?: number;
         };
         if (json) io.out(JSON.stringify({ broker: broker.url, ...event }));
         /*
@@ -1360,10 +1379,21 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
          */
         if (!json && event.kind === "access.view-refused" && typeof event.agent === "string") {
           const stretch = `${broker.url}\u0000${event.agent}\u0000${event.since ?? ""}`;
+          const whose = `${broker.url}\u0000${event.agent}`;
+          if (openStretches.get(whose)?.since !== (event.since ?? "")) closeStretch(whose);
           if (!viewTried.has(stretch)) {
             viewTried.add(stretch);
             const listed = (await agentsOn(broker)).get(event.agent);
-            fitted(io.out, viewRefusedSentence(agentName(listed?.label ?? event.label ?? "An agent").name));
+            const name = agentName(listed?.label ?? event.label ?? "An agent").name;
+            fitted(io.out, viewRefusedSentence(name));
+            openStretches.set(whose, { since: event.since ?? "", name, count: 0 });
+          }
+          const open = openStretches.get(whose);
+          if (open !== undefined) {
+            open.count = typeof event.count === "number" ? Math.max(open.count, event.count) : open.count + 1;
+            clearTimeout(open.closes);
+            open.closes = setTimeout(() => closeStretch(whose), stretchMs);
+            open.closes.unref();
           }
         }
         if (!json && event.kind === "display.held") {

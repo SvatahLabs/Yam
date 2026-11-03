@@ -10,6 +10,12 @@
  * says a stretch once, by the agent's name, in the words Recent uses: an agent
  * retrying in a loop is one line, not a line a try.
  *
+ * And how many tries it was, once the stretch closes (W5-271): Recent says
+ * "tried 3 times", and the watch said the first try only. A stretch closes a
+ * minute after its last try, as the broker counts them (here a second and a
+ * half, through YAM_WATCH_STRETCH_MS), or when the same agent's next stretch
+ * begins; a stretch of one try is said once already.
+ *
  * A copy of the test's own streams the broker's events; nothing reaches a
  * screen, and this file's broker has its own state and registries.
  */
@@ -66,7 +72,7 @@ afterAll(() => {
 });
 
 async function watching(): Promise<{ output: () => string; seen: (text: string) => Promise<void> }> {
-  const child = spawn("python3", ["-I", RUN_IN_PTY, process.execPath, CLI, "access", "watch", "--registry", registry], { env: { ...process.env, COLUMNS: "100" }, stdio: "pipe" });
+  const child = spawn("python3", ["-I", RUN_IN_PTY, process.execPath, CLI, "access", "watch", "--registry", registry], { env: { ...process.env, COLUMNS: "100", YAM_WATCH_STRETCH_MS: "1500" }, stdio: "pipe" });
   views.push(child);
   let out = "";
   child.stdout.on("data", (chunk) => (out += String(chunk)));
@@ -113,29 +119,43 @@ async function copyTelling(events: ReadonlyArray<Record<string, unknown>>): Prom
 
 const count = (text: string, of: string): number => text.split(of).length - 1;
 
-describe("yam access watch says an agent tried the window where you answer Yam, once a stretch (W5-203)", () => {
-  it.runIf(process.platform !== "win32")("says who tried and that it was refused, once for a stretch of tries, again for a later stretch, and by the name an agent gave when no copy lists it", async () => {
+describe("yam access watch says an agent tried the window where you answer Yam, once a stretch (W5-203), and its count when the stretch closes (W5-271)", () => {
+  it.runIf(process.platform !== "win32")("says who tried and that it was refused, once for a stretch of tries, again for a later stretch, by the name an agent gave when no copy lists it, and how many tries a stretch was once it closes", async () => {
     const first = new Date(Date.now() - 30_000).toISOString();
-    const later = new Date().toISOString();
+    const later = new Date(Date.now() - 10_000).toISOString();
+    const aiders = new Date().toISOString();
     const tried = (agent: string, since: string, count: number, label = "cursor (MCP)") => ({ kind: "access.view-refused", agent, operation: "input", application: "GNOME Terminal", since, count, label });
     const copy = await copyTelling([
       tried("p_cursor", first, 1),
       tried("p_cursor", first, 2),
-      tried("p_cursor", first, 3),
-      tried("p_aider", later, 1, "aider (MCP)"),
+      // cursor's next stretch begins: the first one is over, and its count is said before the next.
       tried("p_cursor", later, 1),
+      tried("p_aider", aiders, 1, "aider (MCP)"),
+      tried("p_aider", aiders, 2, "aider (MCP)"),
+      // aider's stretch closes with no try after it: its count is said when its time is up.
+      tried("p_aider", aiders, 3, "aider (MCP)"),
     ]);
     const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-copy-one", stateDir: join(root, "copy-one"), startedAt: new Date().toISOString() }, registry);
     try {
       const view = await watching();
-      await view.seen("aider tried");
-      await new Promise((done) => setTimeout(done, 2_000));
-      const said = view.output();
       const cursor = "cursor tried to use the window where you answer Yam's requests, and was refused.";
-      // Once for the first stretch's three tries, and once for the later one.
+      const cursorTwice = "cursor tried 2 times to use the window where you answer Yam's requests, and was refused each time.";
+      const aider = "aider tried to use the window where you answer Yam's requests, and was refused.";
+      const aiderThrice = "aider tried 3 times to use the window where you answer Yam's requests, and was refused each time.";
+      await view.seen(aiderThrice);
+      await new Promise((done) => setTimeout(done, 2_500));
+      const said = view.output();
+      // Once for each of cursor's stretches, and once for aider's.
       expect(count(said, cursor), said).toBe(2);
-      expect(count(said, "aider tried to use the window where you answer Yam's requests, and was refused."), said).toBe(1);
-      expect(said).not.toMatch(/times|each time/);
+      expect(count(said, aider), said).toBe(1);
+      // Each count once, after the stretch's first line; cursor's before its next stretch.
+      expect(count(said, cursorTwice), said).toBe(1);
+      expect(count(said, aiderThrice), said).toBe(1);
+      expect(said.indexOf(cursor)).toBeLessThan(said.indexOf(cursorTwice));
+      expect(said.indexOf(cursorTwice)).toBeLessThan(said.lastIndexOf(cursor));
+      expect(said.indexOf(aider)).toBeLessThan(said.indexOf(aiderThrice));
+      // A stretch of one try was said already: no "1 times".
+      expect(said).not.toMatch(/1 times/);
     } finally {
       unregister();
       await copy.close();

@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access watch` says how many times an agent tried the window where
+  you answer Yam, once the stretch is over (W5-271).** The watch said a
+  stretch of refused tries once, by its first try, and never how many there
+  were, while Recent said "tried 3 times … and was refused each time". The
+  watch now says the count once, when the stretch closes: a minute after the
+  agent's last try, as Yam counts a stretch, or as the same agent's next
+  stretch begins, so the count comes before the next stretch's line. A
+  stretch of one try is not said twice.
+
 - **The cockpit says no agent may do anything, under its notices
   (W5-261).** Where Access's "What agents may do" held a notice — a person
   using the computer, a key that may still be held, "Not detectable here"
