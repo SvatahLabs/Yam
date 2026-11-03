@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Two sessions on one screen take turns, whatever each called it
+  (W5-178).** On a Mac, agent A connected as `--display primary` and agent B
+  as `--display 1` (the same screen's CGDirectDisplayID) were held as two
+  targets, so B's click landed in the middle of A's batch of 24 moves. A
+  session is now held under the display the adapter names (W5-174): B on
+  `1` is refused `CONTROL_BUSY` ("Wait for it to finish, then try again.") while A's
+  batch runs, as B on `primary` was, and runs after it. A Mac's second
+  monitor shares the one pointer and is held with the primary; two X
+  displays, `:0` and `:99`, are still held apart.
 - **A connect to a screen that is not there is refused before anyone is
   asked (W5-176).** `yam surface connect --display 999999` asked the person
   to let an agent "see everything on the screen named 999999", and only a

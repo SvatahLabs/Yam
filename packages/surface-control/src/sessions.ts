@@ -209,6 +209,8 @@ export function targetIdFor(input: { adapter?: string; app?: string; attach?: st
   /*
    * The whole screen (computer-control design §10.1): one hold covers a display
    * however many sessions name it. `primary` when a display session names none.
+   * The display is the one the adapter answered for the call's name (W5-174),
+   * so a Mac's `--display 1` and `--display primary` are one hold (W5-178).
    */
   if (input.display !== undefined || input.adapter === "display") return `display:${(input.display ?? "primary").trim().toLowerCase()}`;
   if (input.app !== undefined && input.adapter !== "process") return `app:${input.app.trim().toLowerCase()}`;

@@ -469,7 +469,7 @@ The broker's in-memory event store (`packages/surface-control/src/events.ts`) st
 
 ### 10.1 Session and snapshot
 
-`SurfaceKind` gains `display` (not *screen*, which already names the screen model's screens). `connect {display: "primary" | "<display id>"}` opens a session on the `display` adapter; `targetIdFor` keys it `display:<id>`, and holds and leases are keyed by that target (§3.5), so one hold covers the display however many sessions name it. Keying by target also tightens `app:` and `attach:` sessions, which today hold per session; that is listed in §18.
+`SurfaceKind` gains `display` (not *screen*, which already names the screen model's screens). `connect {display: "primary" | "<display id>"}` opens a session on the `display` adapter; `targetIdFor` keys it `display:<id>`, and holds and leases are keyed by that target (§3.5), so one hold covers the display however many sessions name it. The id is the one the display adapter answers for the name (§4, W5-174), not the call's spelling: a Mac's `primary` and `1` are one target, and so are its second monitor and the primary, which share the one pointer; two X displays (`:0`, `:99`) are two (W5-178). Keying by target also tightens `app:` and `attach:` sessions, which today hold per session; that is listed in §18.
 
 ```
 display "Primary display" [ref=s0]

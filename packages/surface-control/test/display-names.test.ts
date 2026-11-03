@@ -12,7 +12,8 @@
  * adapter knows which id is the primary, so the broker asks it
  * (`nameDisplay`), and a grant, a check and a session target agree on one
  * screen. A second screen's id is not the primary, and an unknown one is no
- * screen at all (W5-176).
+ * screen at all (W5-176). And one screen is one hold (W5-178): two sessions
+ * on it under its two names take their turns, where two X displays do not.
  *
  * The display here is a fake surface with a Mac's names: the main display is
  * "primary" and 1, a second display is 2, and nothing else is listed. One
@@ -24,7 +25,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { holdView } from "./fixtures/hold-view.js";
 import type { Grant } from "@svatah/yam-contract";
-import type { AgentSurface, DisplayGuardSet, DisplayNamed } from "@svatah/yam-surface";
+import type { AgentSurface, DisplayGuardSet, DisplayNamed, InputPlan } from "@svatah/yam-surface";
 import {
   accessBroker,
   callBroker,
@@ -43,6 +44,10 @@ import { writePolicy } from "../src/policy.js";
 const opened: string[] = [];
 const asked: string[] = [];
 const shots: DisplayGuardSet[] = [];
+/** Each input batch the display ran, with the display it ran on, in the order it finished; and how long one takes. */
+const finished: string[] = [];
+let slowInput = 0;
+const EDITOR = { pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "gedit", ancestors: ["200@t200", "1@t1"] };
 
 /** A Mac's display adapter, as `nameDisplay` answers (adapter-display surface.ts): the main display by "primary" and by 1. */
 const MAC_NAMES = ["primary", "1"];
@@ -53,7 +58,8 @@ async function macNamed(name: string): Promise<DisplayNamed> {
   return { none: `There is no display called ${name} here.` };
 }
 
-function displaySurface(): AgentSurface {
+/** A display surface; every name its display goes by, as its adapter would list them. */
+function displaySurface(namesOf: (display: string) => readonly string[] = (display) => (display === "primary" ? MAC_NAMES : [display])): AgentSurface {
   let display = "primary";
   return {
     kind: "display",
@@ -64,7 +70,7 @@ function displaySurface(): AgentSurface {
       opened.push(options.id);
     },
     displayName: () => display,
-    displayNames: () => (display === "primary" ? MAC_NAMES : [display]),
+    displayNames: () => namesOf(display),
     close: async () => undefined,
     snapshot: async () => ({ ref: "s0", nodes: [], text: "", tokensEstimate: 0, hash: "h" }),
     displaySnapshot: async () => ({ ref: "s0", nodes: [], text: "display", tokensEstimate: 1, hash: "h" }),
@@ -76,6 +82,27 @@ function displaySurface(): AgentSurface {
     screenshotFrame: async (_path: string, _request: unknown, options: { guard?: DisplayGuardSet }) => {
       if (options.guard !== undefined) shots.push(options.guard);
       return { id: "f_1", display, origin: { x: 0, y: 0 }, scale: 1, width: 1280, height: 800, takenAt: new Date().toISOString(), masked: [] };
+    },
+    // Every point on the editor, on one monitor.
+    resolveInput: async (request: { events: Array<{ type: string; at?: { x: number; y: number } }> }): Promise<InputPlan> => {
+      const monitor = { x: 0, y: 0, width: 1280, height: 800 };
+      const events = request.events.map((event, index) => ({ index, type: event.type, pointer: 0, needs: [], ...(event.at === undefined ? {} : { at: event.at, monitor }) }));
+      return { frame: "f_1", display, applications: [EDITOR], events, monitors: [monitor] } as unknown as InputPlan;
+    },
+    input: async (request: { events: unknown }, options: { signal?: AbortSignal }) => {
+      // As long as A's batch of moves took in the guest: long enough for another call to land inside it.
+      if (slowInput > 0) {
+        await new Promise<void>((done) => {
+          const timer = setTimeout(done, slowInput);
+          options.signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            done();
+          });
+        });
+      }
+      finished.push(`${display} ${JSON.stringify(request.events)}`);
+      const events = request.events as Array<{ type: string }>;
+      return { outcomes: events.map((one, index) => ({ index, type: one.type, status: "succeeded" as const, application: "gedit" })), verified: false as const };
     },
   } as unknown as AgentSurface;
 }
@@ -104,6 +131,7 @@ const TREE = [
   proc(30, 10, { group: 30, foreground: 30 }),
   proc(90, 1, { executable: "/usr/bin/an-agent-host", session: 90, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
   proc(100, 90, { session: 90, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+  proc(200, 1, { executable: "/usr/bin/gedit", session: 200, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
 ];
 const byPid = new Map(TREE.map((one) => [one.pid, one]));
 const table: ProcessTable = { verifies: true, read: async (pid) => byPid.get(pid), ownsConnection: async (pid) => byPid.has(pid) };
@@ -167,6 +195,7 @@ const fresh = async (): Promise<void> => {
   opened.length = 0;
   asked.length = 0;
   shots.length = 0;
+  finished.length = 0;
 };
 const connect = async (display: string): Promise<Answer> => (await callBroker(agent(), "connect", { display })) as Answer;
 const targetOf = async (session: string | undefined): Promise<string | undefined> => {
@@ -313,5 +342,144 @@ describe("a connect to a screen the display adapter does not list is refused bef
     } finally {
       done();
     }
+  });
+});
+
+/** Another agent, told apart from the first by its client: its calls are not the first one's turn (CA-K06). */
+const another = (url: string) => ({ url, token, instance: `another-${(n += 1)}`, hello: { kind: "agent" as const, transport: "stdio" as const, client: { name: "another agent" }, pid: 100 } });
+const click = (x: number) => [{ type: "click", at: { x, y: 10 } }];
+const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+describe("one screen is one hold, under any of its names (W5-178; design §10.1, PA-15)", () => {
+  /*
+   * p2b+3, macOS guest, runs 6 and 7: A connected as `primary` and B as `1`.
+   * B's click landed at 1,917 ms and 1,932 ms, inside A's 0.8–4.4 s batch of
+   * 24 moves; with both connected as `primary`, B waited until A's last move.
+   */
+  it("B on --display 1 waits for A's batch on --display primary, as B on primary does, and then runs", async () => {
+    await fresh();
+    for (const permission of ["screen.view", "input.pointer"]) await grant({ permission, scope: ["*"] });
+    const done = await watching();
+    try {
+      for (const name of ["1", "primary"]) {
+        finished.length = 0;
+        const a = agent();
+        const b = another(broker.url);
+        const mine = (await callBroker(a, "connect", { display: "primary" })) as Answer;
+        const theirs = (await callBroker(b, "connect", { display: name })) as Answer;
+        expect(theirs.status, `${name}: ${JSON.stringify(theirs)}`).toBe("succeeded");
+        // One screen, one target: the hold and the lease are kept under it (sessions.ts targetIdFor).
+        expect(await targetOf(mine.sessionId)).toBe("display:primary");
+        expect(await targetOf(theirs.sessionId)).toBe("display:primary");
+        slowInput = 400;
+        const first = callBroker(a, "input", { session: mine.sessionId, events: click(1) }) as Promise<Answer>;
+        await pause(100);
+        const inside = (await callBroker(b, "input", { session: theirs.sessionId, events: click(2) })) as Answer;
+        expect(inside.status, `${name}: ${JSON.stringify(inside)}`).toBe("refused");
+        expect(inside.error?.code).toBe("CONTROL_BUSY");
+        expect((await first).status).toBe("succeeded");
+        slowInput = 0;
+        const after = (await callBroker(b, "input", { session: theirs.sessionId, events: click(3) })) as Answer;
+        expect(after.status, `${name}: ${JSON.stringify(after)}`).toBe("succeeded");
+        // Nothing of B's landed inside A's batch.
+        expect(finished).toEqual([`primary ${JSON.stringify(click(1))}`, `primary ${JSON.stringify(click(3))}`]);
+        for (const one of [mine, theirs]) await callBroker(one === mine ? a : b, "close", { session: one.sessionId });
+      }
+    } finally {
+      slowInput = 0;
+      done();
+    }
+  });
+
+  it("a Mac's second monitor shares the one pointer, so its session is held with the primary's too", async () => {
+    await fresh();
+    await grant({ permission: "input.pointer", scope: ["*"] });
+    await grant({ scope: ["*"] });
+    const done = await watching();
+    try {
+      const a = agent();
+      const b = another(broker.url);
+      const mine = (await callBroker(a, "connect", { display: "primary" })) as Answer;
+      const theirs = (await callBroker(b, "connect", { display: "2" })) as Answer;
+      expect(theirs.status, JSON.stringify(theirs)).toBe("succeeded");
+      expect(await targetOf(theirs.sessionId)).toBe("display:primary");
+      slowInput = 400;
+      const first = callBroker(a, "input", { session: mine.sessionId, events: click(1) }) as Promise<Answer>;
+      await pause(100);
+      const inside = (await callBroker(b, "input", { session: theirs.sessionId, events: click(2) })) as Answer;
+      expect(inside.error?.code, JSON.stringify(inside)).toBe("CONTROL_BUSY");
+      expect((await first).status).toBe("succeeded");
+      for (const one of [mine, theirs]) await callBroker(one === mine ? a : b, "close", { session: one.sessionId });
+    } finally {
+      slowInput = 0;
+      done();
+    }
+  });
+
+  describe("on X11, where two X displays are two screens with a pointer each", () => {
+    let x11: RunningBroker;
+    let x11State: string;
+    const X_NAMES = [":0", "primary"];
+    const xNamed = async (name: string): Promise<DisplayNamed> => {
+      if (["primary", ":0", ":0.0", "unix:0"].includes(name)) return { display: ":0", names: X_NAMES, session: ":0" };
+      if (name === ":99" || name === ":99.0") return { display: ":99", names: [":99"], session: ":99" };
+      return { none: `There is no display called ${name} here.` };
+    };
+    beforeAll(async () => {
+      x11State = mkdtempSync(join(tmpdir(), "yam-display-names-x11-"));
+      x11 = await startBroker({
+        token,
+        stateDir: x11State,
+        processTable: table,
+        now: () => clock,
+        askWaitMs: 300,
+        platform: "linux",
+        registeredAdapters: ["display"],
+        nameDisplay: xNamed,
+        factory: createAdapterFactory(async () => displaySurface((display) => (display === ":0" ? X_NAMES : [display])), () => ["display"]),
+      });
+    });
+    afterAll(async () => {
+      await x11.close();
+      rmSync(x11State, { recursive: true, force: true });
+    });
+
+    it("sessions on :0.0 and primary are held as one, and a session on :99 is not held by either", async () => {
+      finished.length = 0;
+      const person = { url: x11.url, token, instance: "person-x11", hello: { kind: "person" as const, channel: "terminal" as const, transport: "cli" as const, pid: 30 } };
+      for (const permission of ["screen.view", "input.pointer"]) {
+        const answer = await accessBroker(person, "POST", "/access/grants", { until: "1h", agent: "*", permission, scope: ["*"] });
+        expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+      }
+      const stop = new AbortController();
+      const view = await openAccessEvents(person, stop.signal, "watch");
+      holdView(view);
+      try {
+        const a = { ...agent(), url: x11.url };
+        const b = another(x11.url);
+        const c = { ...another(x11.url), hello: { ...another(x11.url).hello, client: { name: "a third agent" } } };
+        const mine = (await callBroker(a, "connect", { display: "primary" })) as Answer;
+        const same = (await callBroker(b, "connect", { display: ":0.0" })) as Answer;
+        const other = (await callBroker(c, "connect", { display: ":99" })) as Answer;
+        for (const one of [mine, same, other]) expect(one.status, JSON.stringify(one)).toBe("succeeded");
+        const listed = (await callBroker(person, "sessions", {})) as { result?: { sessions: Array<{ sessionId: string; targetId?: string }> } };
+        const target = (id?: string) => listed.result?.sessions.find((one) => one.sessionId === id)?.targetId;
+        expect([target(mine.sessionId), target(same.sessionId), target(other.sessionId)]).toEqual(["display::0", "display::0", "display::99"]);
+        slowInput = 400;
+        const first = callBroker(a, "input", { session: mine.sessionId, events: click(1) }) as Promise<Answer>;
+        await pause(100);
+        const inside = (await callBroker(b, "input", { session: same.sessionId, events: click(2) })) as Answer;
+        expect(inside.error?.code, JSON.stringify(inside)).toBe("CONTROL_BUSY");
+        // Another X display is another screen: its input runs while :0's batch does.
+        slowInput = 0;
+        const apart = (await callBroker(c, "input", { session: other.sessionId, events: click(3) })) as Answer;
+        expect(apart.status, JSON.stringify(apart)).toBe("succeeded");
+        expect((await first).status).toBe("succeeded");
+        expect(finished).toEqual([`:99 ${JSON.stringify(click(3))}`, `:0 ${JSON.stringify(click(1))}`]);
+      } finally {
+        slowInput = 0;
+        stop.abort();
+      }
+    });
   });
 });
