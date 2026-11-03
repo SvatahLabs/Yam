@@ -29,7 +29,9 @@ import {
   type SaidAsk,
   adapterWords,
   ago,
+  dotted,
   failureLine,
+  plural,
   type AgentsState,
   type ApiState,
   type BindingsState,
@@ -568,7 +570,8 @@ function bindings(state: BindingsState): PaneModel {
             dim(row.file ?? "", { width: 40 }),
           ],
         })),
-      footer: dim(`${state.rows.length} element(s) · ${state.unverified} unverified`),
+      // In words, as the app's subtitle says it (W5-214).
+      footer: dim(dotted(plural(state.rows.length, "element"), `${state.unverified} unverified`)),
     },
   };
 }
@@ -1004,7 +1007,13 @@ function data(state: DataState): PaneModel {
         ],
         select: { selected: one.path },
       })),
-      footer: dim(`${state.secrets} secret(s), ${state.unset} unset`),
+      /*
+       * In words, as Data's subtitle says it (W5-214): "1 secret", "3 secrets,
+       * 1 unset". None unset is not said, and no secret is no line at all.
+       */
+      ...(state.secrets === 0
+        ? {}
+        : { footer: dim(state.unset === 0 ? plural(state.secrets, "secret") : `${plural(state.secrets, "secret")}, ${state.unset} unset`) }),
     },
     inspector: {
       title: chosen?.path ?? "Value",

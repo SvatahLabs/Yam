@@ -1,4 +1,4 @@
- yam Data  yam-fixtures 8 values · 3 secret(s), redacted · 3 unset  live  80×24
+ yam Data  yam-fixtures   8 values · 3 secrets, redacted · 3 unset  live  80×24
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Keys · 8                   │┃ 2 data.yaml                                  ┃
@@ -12,7 +12,7 @@
 │   reportPath                 │┃ reportPath               re… string          ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
-│                              │┃ 3 secret(s), 3 unset                         ┃
+│                              │┃ 3 secrets, 3 unset                           ┃
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Secrets                                                                    │

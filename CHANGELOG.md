@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Data and Bindings count in words (W5-214).** Data's subtitle said "3
+  secret(s), redacted", the cockpit's Data said "3 secret(s), 3 unset" and its
+  Bindings "30 element(s) · 0 unverified". Now they say "3 secrets,
+  redacted", "1 secret", "3 secrets, 3 unset" and "30 elements", as the Data
+  artboard does; a project with no secret says nothing about secrets, and the
+  cockpit no longer says "0 unset".
+
 - **A stop says who made it, how, and what to do (W5-205, W5-200).** Every
   view said "Every agent is stopped by …" followed by a name: "by the stop
   keys (Ctrl+Alt+Shift+Escape)" on a Mac, "by yam stop", "by You (Yam)"
