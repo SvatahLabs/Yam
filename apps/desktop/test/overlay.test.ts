@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { stopKeysShown, wordsFindings } from "@svatah/yam-screens";
-import { CLICK_THROUGH_AGAIN_MS, compositorRuns, keepClickThrough, markBounds, markChord, markDisplayFor, markShower, monitorInDips, OVERLAY_TITLE, overlayAgent, overlayHow, overlayMonitor, overlayMonitors, overlayPage, overlayPoint, overlayWords, type CompositorAsk, type MarkWindow, type MarkWindowEvents } from "../src/main/overlay.js";
+import { CLICK_THROUGH_AGAIN_MS, compositorRuns, keepClickThrough, markBounds, markChord, markDisplayFor, markShower, monitorInDips, OVERLAY_TITLE, placeNewMark, overlayAgent, overlayHow, overlayMonitor, overlayMonitors, overlayPage, overlayPoint, overlayWords, type CompositorAsk, type MarkWindow, type MarkWindowEvents } from "../src/main/overlay.js";
 
 const main = readFileSync(join(import.meta.dirname, "..", "src", "main", "index.ts"), "utf8");
 const shower = readFileSync(join(import.meta.dirname, "..", "src", "main", "overlay.ts"), "utf8");
@@ -191,6 +191,69 @@ describe("the mark on the screen (CA-D05)", () => {
     // Displays on all three sides of the corner leave no pixel beside it off them: the one above and left, never the display's own.
     const boxed = markBounds(primary, "linux", [primary, ...arrangements["up-left and above"]!, ...arrangements["left"]!]);
     expect({ x: boxed.x, y: boxed.y }).toEqual({ x: -1, y: -1 });
+  });
+
+  /*
+   * In two monitors side by side on one X11 output (3840×1080), the mark asked
+   * for 1920×1081 at 1920,-1 over the right one was 1920×1080 on its first
+   * show, with and without a window manager, so that monitor's bottom row had
+   * no border; after it hid, the next show was 1920×1081 (p1c's mark4, L18-7;
+   * W5-181). On one monitor to an output, 1280×800, it was 1279×799 at -1,-1
+   * at every show, so the display's two right columns and two bottom rows had
+   * no border (wave 4's ov48 run, "Electron caps the window"). Chromium fits a
+   * window it creates into its display's work area, and on X11 makes a window
+   * of a display's own size a pixel smaller each way, so that no window
+   * manager takes it for full screen; a later setBounds is not fitted. The
+   * stand-in is created as Chromium creates one: fitted, a pixel smaller where
+   * that made it the display's size, then moved to where it was asked.
+   */
+  it("shows the mark first with the bounds asked, though its new window was fitted into the display (W5-181)", async () => {
+    type Box = { x: number; y: number; width: number; height: number };
+    const created = (asked: Box, display: Box): Box => {
+      const width = Math.min(asked.width, display.width);
+      const height = Math.min(asked.height, display.height);
+      const whole = width === display.width && height === display.height;
+      return { x: asked.x, y: asked.y, width: whole ? width - 1 : width, height: whole ? height - 1 : height };
+    };
+    const output = { x: 0, y: 0, width: 3840, height: 1080 };
+    const right = { x: 1920, y: 0, width: 1920, height: 1080 };
+    const tick = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+    // As p1c and wave 4 saw them: 1920×1080 at 1920,-1, and 1279×799 at -1,-1.
+    expect(created(markBounds(right, "linux", [output], [{ x: 0, y: 0, width: 1920, height: 1080 }, right]), output)).toEqual({ x: 1920, y: -1, width: 1920, height: 1080 });
+    expect(created(markBounds({ x: 0, y: 0, width: 1280, height: 800 }, "linux"), { x: 0, y: 0, width: 1280, height: 800 })).toEqual({ x: -1, y: -1, width: 1279, height: 799 });
+    for (const [name, display, monitor, monitors] of [
+      ["the side layout's right monitor", output, right, [{ x: 0, y: 0, width: 1920, height: 1080 }, right]],
+      ["one monitor, one output", { x: 0, y: 0, width: 1280, height: 800 }, { x: 0, y: 0, width: 1280, height: 800 }, []],
+    ] as const) {
+      const asked = markBounds(monitor, "linux", [display], monitors);
+      expect(asked.height > display.height || asked.width > display.width, `${name}: the mark fits its display, so this case checks nothing`).toBe(true);
+      let bounds = created(asked, display);
+      const calls: string[] = [];
+      const window = {
+        isDestroyed: () => false,
+        isVisible: () => calls.includes("show"),
+        loadURL: () => Promise.resolve(),
+        showInactive: () => calls.push(`show at ${JSON.stringify(bounds)}`, "show"),
+        setIgnoreMouseEvents: (ignore: boolean) => calls.push(`click-through ${String(ignore)}`),
+        getBounds: () => bounds,
+        setBounds: (to: Box) => {
+          calls.push("setBounds");
+          bounds = { ...to };
+        },
+      };
+      placeNewMark(window, asked);
+      markShower(window)(overlayWords("Claude"), () => undefined);
+      await tick();
+      expect(calls[calls.indexOf("show") - 1], name).toBe(`show at ${JSON.stringify(asked)}`);
+      // W4-48's order holds: click-through once shown.
+      expect(calls[calls.indexOf("show") + 1]).toBe("click-through true");
+      // A window already where it was asked is not resized: on X11 a resize undoes the click-through (W5-66).
+      calls.length = 0;
+      placeNewMark(window, asked);
+      expect(calls).toEqual([]);
+    }
+    const creating = main.slice(main.indexOf("overlay = new BrowserWindow({"), main.indexOf("overlayShow ??= markShower(overlay)"));
+    expect(creating).toContain("placeNewMark(overlay, placed);");
   });
 
   /*

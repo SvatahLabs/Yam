@@ -640,6 +640,18 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **On Linux, the mark's border reaches each edge of its monitor from its first show (W5-181).**
+  The mark is a row or a column larger than the monitor it covers, so the
+  pixel that takes input is off every monitor. Chromium fits a window it
+  creates into its display, and makes one of the display's own size a pixel
+  smaller each way, so the mark was cut wherever its display was no larger
+  than its monitor. On one monitor, 1280×800, it was 1279×799 at every show,
+  and the two right columns and two bottom rows had no border. On the right
+  of two monitors side by side on one output it was 1920×1080 at 1920,-1,
+  not 1920×1081, and that monitor's bottom row had no border until the mark
+  had moved away and back. The new window is now given the bounds asked
+  for before it shows.
+
 - **What a switch covers reads as a sentence at 80×24 and 120×40 (W5-292).**
   In "What Yam may control", each switch's description was wrapped in the
   column left beside its name and its pill: at 80×24 a word or two to a row,

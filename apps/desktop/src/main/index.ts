@@ -38,7 +38,7 @@ import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
 import { linkInArguments, oneCopy, requestOfLink } from "./links.js";
 import { trayIcon } from "./tray-icon.js";
-import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShower, monitorInDips, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, overlayHow, overlayMonitor, overlayMonitors, overlayPoint, overlayWords, type MarkBounds, type OverlayHow } from "./overlay.js";
+import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShower, monitorInDips, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, placeNewMark, overlayHow, overlayMonitor, overlayMonitors, overlayPoint, overlayWords, type MarkBounds, type OverlayHow } from "./overlay.js";
 import {
   STOP_CHORD,
   callService,
@@ -455,6 +455,8 @@ function drawMark(agent: string, point: { x: number; y: number } | undefined, mo
       show: false,
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, javascript: false },
     });
+    // Chromium fitted the new window into its display: on X11 the mark is a row or a column larger (W5-181).
+    placeNewMark(overlay, placed);
     overlay.setContentProtection(true);
     overlay.setIgnoreMouseEvents(true);
     // And again after each move, resize and show, which undo it on X11 (W5-66).
