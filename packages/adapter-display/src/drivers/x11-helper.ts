@@ -849,6 +849,42 @@ def clip(box, to):
         return None
     return {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}
 
+def minus(parts, cuts):
+    """What of the rectangles in parts none of the rectangles in cuts covers, as rectangles."""
+    for cut in cuts:
+        kept = []
+        for part in parts:
+            met = clip(part, cut)
+            if met is None:
+                kept.append(part)
+                continue
+            px1, py1, mx1, my1 = part["x"] + part["width"], part["y"] + part["height"], met["x"] + met["width"], met["y"] + met["height"]
+            if met["y"] > part["y"]:
+                kept.append({"x": part["x"], "y": part["y"], "width": part["width"], "height": met["y"] - part["y"]})
+            if my1 < py1:
+                kept.append({"x": part["x"], "y": my1, "width": part["width"], "height": py1 - my1})
+            if met["x"] > part["x"]:
+                kept.append({"x": part["x"], "y": met["y"], "width": met["x"] - part["x"], "height": met["height"]})
+            if mx1 < px1:
+                kept.append({"x": mx1, "y": met["y"], "width": px1 - mx1, "height": met["height"]})
+        parts = kept
+    return parts
+
+def framed_shape(shape, box, client, cattrs, ask):
+    """A framed window's shape on the screen: the frame's, less the holes in the application's own window (W5-416). A
+    window manager that composites does not shape its frame to the window inside it (mutter leaves it a rectangle) and
+    draws that window clipped by its own bounding shape, so what shows through a hole there is what is under the frame,
+    not the frame's: claimed by the frame, it was revealed as the in-scope application's. False when the application's
+    shape cannot be read, as for a frame's."""
+    x, y = ask.absolute(client)
+    own = ask.bounding_shape(client, x, y)
+    if own is None or shape is False:
+        return shape
+    if own is False:
+        return False
+    holes = minus([outer(client, cattrs, ask)], own)
+    return minus(shape if shape is not None else [box], holes) if holes else shape
+
 def bounding_shape(window, ox, oy):
     """A shaped window's bounding rectangles on the screen ((ox, oy) is its inside corner there): None when it is a
     plain rectangle, False when it is shaped, or may be, and they cannot be read."""
@@ -952,6 +988,8 @@ def row_of(top, attrs, wm, owners, with_titles=False, asked=None, walked=None, c
             row["title"] = t
     if visible:
         shape = ask.bounding_shape(top, attrs.x + attrs.border_width, attrs.y + attrs.border_width)
+        if client != top:
+            shape = framed_shape(shape, box, client, cattrs, ask)
         if shape is False:
             row["opaque"] = False  # shaped, and its shape cannot be read: never revealed
         elif shape is not None:
@@ -1093,7 +1131,8 @@ def table(with_titles=False, one_by_one=False):
         if with_titles:
             asks += [(client, A_NET_NAME, A_UTF8), (client, A_WM_NAME, AnyPropertyType)]
     asked.ask_props(asks)
-    asked.ask_shapes([(top, attrs.x + attrs.border_width, attrs.y + attrs.border_width) for top, attrs, _c, _f, _ca in clients if attrs.map_state == 2])
+    asked.ask_shapes([(top, attrs.x + attrs.border_width, attrs.y + attrs.border_width) for top, attrs, _c, _f, _ca in clients if attrs.map_state == 2]
+                     + [(client, *asked.absolute(client)) for top, attrs, client, _f, _ca in clients if attrs.map_state == 2 and client != top])
     asked.ask_input_shapes([(top, attrs.x + attrs.border_width, attrs.y + attrs.border_width) for top, attrs, _c, _f, _ca in clients if attrs.map_state == 2])
     rows = []
     for top, attrs, client, foreign, cattrs in clients:
