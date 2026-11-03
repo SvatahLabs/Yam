@@ -186,7 +186,27 @@ const TREE = [
   proc(200, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
 ];
 const byPid = new Map(TREE.map((one) => [one.pid, one]));
-const table: ProcessTable = { verifies: true, read: async (pid) => byPid.get(pid), ownsConnection: async (pid) => byPid.has(pid) };
+/*
+ * Who listens on a port, which the decision point asks before it reads the stop
+ * for an attach (§5.2, `exclusionOf`): the seam that holds a call at the
+ * decision point while a stop is written (W5-184). Armed, the next question
+ * waits until the test lets it go.
+ */
+let atTheDecision: { reached: () => void; release: Promise<void> } | undefined;
+const table: ProcessTable = {
+  verifies: true,
+  read: async (pid) => byPid.get(pid),
+  ownsConnection: async (pid) => byPid.has(pid),
+  listenerOf: async () => {
+    const held = atTheDecision;
+    atTheDecision = undefined;
+    if (held !== undefined) {
+      held.reached();
+      await held.release;
+    }
+    return undefined;
+  },
+};
 
 let state: string;
 let token: string;
@@ -509,6 +529,30 @@ describe("what a stop does in the broker (design §8)", () => {
       expect((await op(one, "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
       chmodSync(stopPath(state), 0o600);
     }
+    expect((await resume()).status).toBe(200);
+  });
+
+  /*
+   * The contract's sentence (stop.ts; W5-184): a call the decision point reads
+   * after the stop file is written is refused, whatever the broker's event
+   * loop does meanwhile. The call is held where the decision point waits — on
+   * who listens on the port it attaches to — and the stop is written there, as
+   * `yam stop` writes it, without a word to the broker. Shown failing by having
+   * the decision point decide on the stop it read before it waited: the call
+   * then came back succeeded, its session open, as if no stop had been made.
+   */
+  it("refuses a call it reads after the stop is written, though the call was waiting at the decision point when it was written (W5-184)", async () => {
+    const one = await ready(agent(100, "decided-after"));
+    let reached = (): void => undefined;
+    const atDecision = new Promise<void>((done) => (reached = done));
+    let release = (): void => undefined;
+    atTheDecision = { reached, release: new Promise<void>((done) => (release = done)) };
+    const call = op(one, "connect", { attach: "http://127.0.0.1:9555" });
+    await atDecision;
+    expect(existsSync(stopPath(state)), "a stop left over").toBe(false);
+    writeStop(state, { by: "yam stop" });
+    release();
+    expect((await call).error?.code).toBe("ACCESS_STOPPED");
     expect((await resume()).status).toBe(200);
   });
 

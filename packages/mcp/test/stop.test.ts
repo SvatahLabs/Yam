@@ -14,7 +14,7 @@
  * the stop survives the broker being replaced; and only a person resumes.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -110,6 +110,32 @@ const openTerminal = async (address: BrokerAddress): Promise<Answer> => {
   return (await callBroker(address, "connect", { app: "bash", adapter: "process" })) as Answer;
 };
 
+/**
+ * Until the broker's process is stopped, as `ps` reads its state (W5-184):
+ * the hold has taken. `kill` returns once the signal is sent, so a call sent
+ * on its heels is not yet shown to be queued behind it.
+ */
+async function held(pid: number): Promise<void> {
+  const until = Date.now() + 5_000;
+  while (!spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim().startsWith("T")) {
+    if (Date.now() > until) throw new Error(`the broker (pid ${String(pid)}) was never held: ps never read it stopped`);
+    await new Promise((done) => setTimeout(done, 5));
+  }
+}
+
+/**
+ * What the broker's audit kept of a call (design §9), for a failure to say
+ * when the call was decided against when the stop was written (W5-184): the
+ * entry is written as the call is answered, and its `totalMs` is how long it
+ * ran after it was admitted.
+ */
+function audited(requestId: string | undefined): string {
+  const dir = join(state, "audit");
+  if (requestId === undefined || !existsSync(dir)) return "(no audit entry)";
+  const lines = readdirSync(dir).flatMap((name) => readFileSync(join(dir, name), "utf8").split("\n").filter((line) => line.includes(requestId)));
+  return lines.length === 0 ? "(no audit entry)" : lines.join("\n");
+}
+
 /** `yam access …` in a terminal of its own, as a person types it. */
 function asPerson(args: readonly string[], terminal = true): Promise<{ out: string; code: number | null }> {
   return new Promise((done) => {
@@ -133,10 +159,22 @@ describe.skipIf(!posix)("stop, with the broker's event loop held (PA-08)", () =>
       expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
       await callBroker(address, "close", { session: opened.result!.sessionId });
 
-      // The broker is held; the agent's next call is queued behind it.
+      /*
+       * The broker is held; the agent's next call is queued behind it: held
+       * first, as `ps` reads it, and only then is the one `connect` sent, its
+       * configuration confirmed by the call above (W5-184). The round sent the
+       * call on the heels of `kill`, behind a confirmation that asked the
+       * broker first; under load on Linux, 6 runs of 6 had a round whose call
+       * came back succeeded, its time at the broker (280 ms) the whole hold:
+       * the broker had decided it before the hold took, and before the key.
+       * The stop's contract held, and the round asked it about a call made
+       * before the stop. Now the broker can read the call only once it runs
+       * again, after the stop is on disk.
+       */
       const broker = discoverBroker(state)!;
       process.kill(broker.pid, "SIGSTOP");
-      const queued = openTerminal(address);
+      await held(broker.pid);
+      const queued = callBroker(address, "connect", { app: "bash", adapter: "process" }) as Promise<Answer>;
       await new Promise((done) => setTimeout(done, 50));
 
       // The person presses ^x in their view. Nothing is stopped before it.
@@ -150,8 +188,11 @@ describe.skipIf(!posix)("stop, with the broker's event loop held (PA-08)", () =>
 
       // The hold lifts; what was queued, and anything after, is refused.
       await new Promise((done) => setTimeout(done, 200));
+      const stop = readFileSync(stopPath(state), "utf8").trim();
       process.kill(broker.pid, "SIGCONT");
-      expect((await queued).error?.code).toBe("ACCESS_STOPPED");
+      const answer = await queued;
+      // A call admitted after the stop is on disk is the defect this asks about: said with when the broker decided it, and when the stop was written.
+      expect(answer.error?.code, `round ${String(round + 1)}: the queued call was let through after the stop.\nIts answer: ${JSON.stringify(answer)}\nThe stop: ${stop}\nThe audit: ${audited((answer as { requestId?: string }).requestId)}`).toBe("ACCESS_STOPPED");
       expect((await openTerminal(address)).error?.code).toBe("ACCESS_STOPPED");
       // The watch says the stop in its own sentence (W5-83, W5-220): who stopped every agent, and where.
       await seen("You stopped every agent in yam access watch.", from);
