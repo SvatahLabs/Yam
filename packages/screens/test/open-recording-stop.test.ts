@@ -109,3 +109,14 @@ describe("Session in Do says that Yam is recording, where, and how far (W5-550)"
     expect(session.status).toBe("Recording on 127.0.0.1:4173. No step written down yet.");
   });
 });
+
+/* W5-564: a capture's id is not a session Disconnect can close; Stop recording ends it. */
+describe("Disconnect only with something to disconnect (W5-564)", () => {
+  it("is unavailable in Do and Record while a capture records and nothing is connected", async () => {
+    for (const mode of ["do", "record"] as const) {
+      const session = (await screenById("session").load(fakeService(withOpen({ sessionId: "cap-9", kind: "capture" })), { mode })) as SessionState;
+      expect(session.surface.sessions).toHaveLength(0);
+      expect(actionById("surface.disconnect")!.availableWhen(session), mode).toBe(false);
+    }
+  });
+});

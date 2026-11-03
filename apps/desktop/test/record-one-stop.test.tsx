@@ -52,8 +52,9 @@ describe("Record's bar, with Bind targets' session running (W5-342)", () => {
     expect(onAction).toHaveBeenCalledWith("capture.stop");
   });
 
-  it("offers Disconnect for the recording's own session, and none when nothing is connected", async () => {
-    expect(named(await drawn({ mode: "record", sessionId: "rec-1" }), "Disconnect").filter((one) => !one.disabled)).toHaveLength(1);
+  /* The recording's own session is the service's browser, which its Stop ends: no Disconnect for it (W5-564). */
+  it("offers no Disconnect for the recording's own session, nor when nothing is connected", async () => {
+    expect(named(await drawn({ mode: "record", sessionId: "rec-1" }), "Disconnect")).toHaveLength(0);
     cleanup();
     expect(named(await drawn({ mode: "record" }), "Disconnect").filter((one) => !one.disabled)).toHaveLength(0);
     cleanup();

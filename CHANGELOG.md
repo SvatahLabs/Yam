@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Disconnect is offered only with something to disconnect, and the rail's
+  Session reads as a thing to press (W5-564).** Record and Do drew
+  "Disconnect" beside Stop recording with nothing connected: a recording's own
+  session is the service's browser, not one the broker lists, so Disconnect
+  had nothing it could close, and Stop recording is what ends it. Disconnect
+  is now available only for a chosen session or the one the broker has open,
+  and Session's bar leaves it out when no session is open. And since W5-482
+  the rail's Session was drawn in its section heading's small grey type, over
+  Flows and Runs; it is now drawn as the rail item it is, like its neighbours.
+
 - **Session says that Yam is recording what you do, on which page, and how
   far (W5-550).** While a capture recorded with nothing connected, Do's status
   line said "Nothing is connected yet. Choose a page, … and press Connect."

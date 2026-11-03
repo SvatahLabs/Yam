@@ -458,8 +458,13 @@ const ACTIONS_ONLY: readonly Action[] = [
      */
     availableWhen: (state) =>
       loaded(state) &&
+      /*
+       * Not a recording's own id (W5-564): a capture's session is the
+       * service's, not one of the broker's, and Disconnect offered beside Stop
+       * recording with nothing connected had nothing it could close. Stop
+       * recording ends a recording; a session the broker lists is counted below.
+       */
       (half(state, "surface")["selected"] !== undefined ||
-        half(state, "record")["sessionId"] !== undefined ||
         /*
          * Exactly one, not "at least one".
          *

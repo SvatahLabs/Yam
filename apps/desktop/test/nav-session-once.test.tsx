@@ -30,3 +30,21 @@ describe("the nav says Session once (W5-482)", () => {
     expect(nav.querySelector("#rail-runs")).not.toBeNull();
   });
 });
+
+/*
+ * W5-564: since W5-482 the rail's Session was its section's heading, drawn in
+ * the heading's small grey type, and read as a label over Flows and Runs, not
+ * as a thing to press like them.
+ */
+describe("the rail's Session reads as a thing to press, as its neighbours do (W5-564)", () => {
+  it("is drawn as a rail item, marked current where it shows, and not as a heading", async () => {
+    const shell = await mountShell(access());
+    const session = shell.container.querySelector("#rail-session")!;
+    const flows = shell.container.querySelector("#rail-flows")!;
+    expect(session.className).not.toContain("sv-rail-heading");
+    expect(session.className.split(" ")[0]).toBe(flows.className.split(" ")[0]);
+    expect(session.querySelector(".sv-rail-label")?.textContent).toBe("Session");
+    fireEvent.click(session);
+    await waitFor(() => expect(session.className).toContain("sv-rail-active"));
+  });
+});

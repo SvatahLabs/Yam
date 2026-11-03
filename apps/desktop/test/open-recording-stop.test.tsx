@@ -79,3 +79,25 @@ describe("an open recording, in the app (W5-563)", () => {
     await waitFor(() => expect(shell.fake.calls.filter((one) => one.method === "postCaptureByIdStop").map((one) => one.args[0])).toEqual(["cap-9"]));
   });
 });
+
+/* W5-564: Record and Do offered Disconnect beside Stop recording with nothing connected. */
+describe("Disconnect only with something to disconnect (W5-564)", () => {
+  it("is not offered in Do or in Record while a capture records and nothing is connected", async () => {
+    const shell = await mountShell(access());
+    captureOpen(shell);
+    await toSession(shell);
+    await waitFor(() => expect(shell.container.querySelector("#action-surface-record-stop")).not.toBeNull());
+    expect(shell.container.querySelector("#action-surface-disconnect")).toBeNull();
+    // Record, reached as a person reaches it over a capture: Bind targets refused for it opens Record on it (W5-563).
+    Object.assign(shell.fake, {
+      postRecord: async () => {
+        throw Object.assign(new Error(`/record answered 409`), { status: 409, body: JSON.stringify({ error: "already-recording", message: "A recording session is already open." }) });
+      },
+    });
+    fireEvent.click(shell.container.querySelector("#rail-flows")!);
+    await waitFor(() => expect(title(shell)).toBe("Flows"));
+    fireEvent.click(await waitFor(() => shell.container.querySelector<HTMLButtonElement>("#action-record-start")!));
+    await waitFor(() => expect(shell.container.querySelector("#action-capture-stop")).not.toBeNull());
+    expect(shell.container.querySelector("#action-surface-disconnect")).toBeNull();
+  });
+});
