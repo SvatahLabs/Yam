@@ -647,6 +647,43 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   typo in a CI job's flow name was a green build. It is now refused with exit
   code 64 before anything is written: "There is no flow login.flow in this
   project, so nothing would run.", followed by the project's flows.
+- **`yam surface doctor` says each check in words, its detail at one indent
+  (W5-295).** It named each check by its id: "-/platform", "ax/screen-recording",
+  "display/capture-confirmed", and an id wider than its column pushed that
+  check's detail right of the others'. Each check is now said in words —
+  "This computer", "Screen Recording", "Screen capture asked", "Web pages
+  (Playwright)" — and every detail starts at the same column; words wider than
+  the column go on a row of their own. The ids are unchanged, and are still
+  in `--json`, which is what scripts read: no script parses the text.
+
+- **A note under a permission is read with it, and never drawn as chosen
+  (W5-273).** In the cockpit's Access, the lines under a permission — "not
+  paired — this is the name it gives itself", "This denial names no program,
+  so it stops nothing: …", and the like under a share, a known program and a
+  Recent line — were rows of the list: `j` stopped on each, and each was drawn
+  chosen, ▌ beside it, as if it were a permission to take back. The cursor
+  now goes from permission to permission; the note under the chosen one is
+  kept on screen with it, without ▌, and a note taller than the pane is read
+  a row at a time with `j` before the cursor leaves its permission.
+
+- **`yam access watch` says a request's id only where a person types it
+  (W5-294).** At 80 columns the request read "… type and press keys in
+  G1Oracle (risk high, id ar_1e62a0762a3fad2d4c48346c)" and then "it would:
+  · click in G1Oracle": a raw id in the sentence, and a bullet before the
+  first thing it would do. The sentence now ends "(risk high)", kept on one
+  row, "it would: click in G1Oracle" has no bullet, and the id is said once,
+  under the keys, in the command that allows the request from another
+  terminal: "To allow it from another terminal: yam access approve ar_…",
+  the command whole on one row. While an agent may type, the sentence that
+  says to approve from elsewhere names the same command.
+
+- **The cockpit's empty Data says what a person can do there (W5-296).**
+  It said "data.yaml is empty · add a value to it and press ^s to save",
+  and Save cannot run on Data (W5-194): ^s only said why not. It now says
+  "data.yaml is empty · add a value to the file itself, in your editor:
+  nothing is edited here". No zero state in the cockpit names a key whose
+  action cannot run where the sentence is said.
+
 - **The last "element(s)" are counted in words (W5-262).** The macOS and
   Windows adapters said a waited-for element "cannot be told apart from the 1
   element(s) like it in the window now"; recording said the best candidate

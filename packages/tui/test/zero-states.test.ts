@@ -26,6 +26,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   SCREEN_IDS,
+  actionById,
   fakeService,
   screenById,
   type FakeResponses,
@@ -124,4 +125,35 @@ describe("a cockpit zero state names only keys the screen has (CX-01)", () => {
       expect(named, `"${one.text}" would have passed on ${one.screen}`).not.toEqual([]);
     }
   });
+});
+
+/*
+ * And never a key that can only refuse where the sentence is said (W5-296;
+ * CX-01): Data's "add a value to it and press ^s to save" named ^s, which is
+ * bound on Data, and Save is unavailable wherever Data has loaded (W5-194),
+ * so ^s only ever answered why not. A key is named where its action runs.
+ */
+describe("a cockpit zero state names no key whose action cannot run there (W5-296)", () => {
+  for (const screen of SCREEN_IDS) {
+    it(`${screen}`, async () => {
+      const loaded = async (fixtures: FakeResponses): Promise<ScreenStateBase> =>
+        (await screenById(screen).load(fakeService(fixtures), PARAMS[screen] ?? {})) as ScreenStateBase;
+      // Both the fixtures' state and an empty project's: a zero state is said where its pane holds nothing.
+      const states = [await loaded(FIXTURES), await loaded({ ...FIXTURES, data: { values: {}, secrets: [] } } as FakeResponses)];
+      const wrong: string[] = [];
+      for (const state of states) {
+        const bound = new Map(keysFor(screen).map((one) => [one.key, one.action]));
+        for (const [where, pane] of Object.entries(paneModel(state))) {
+          const empty = (pane as { empty?: string }).empty ?? "";
+          for (const key of keysNamed(empty)) {
+            const action = bound.get(key);
+            if (action === undefined) continue;
+            const one = actionById(action);
+            if (one !== undefined && !one.availableWhen(state)) wrong.push(`${screen}/${where}: "${empty}" names ${key}, and ${action} cannot run here: ${one.unavailable?.(state) ?? "unavailable"}`);
+          }
+        }
+      }
+      expect([...new Set(wrong)], [...new Set(wrong)].join("\n")).toEqual([]);
+    });
+  }
 });

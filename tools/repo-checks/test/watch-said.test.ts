@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { requestIn } from "../../../scripts/lib/watch-said.mjs";
-import { watchLines } from "../../../packages/cli/src/commands/access.js";
+import { approveLine, watchLines } from "../../../packages/cli/src/commands/access.js";
 
 const REQUEST = {
   id: "ar_87731c3493a7ec6911a6c9f6",
@@ -21,10 +21,10 @@ const REQUEST = {
 const ASKER = { who: "a generic agent", paired: false, mark: "not paired — this is the name it gives itself" };
 
 describe("the X11 scenarios' reading of the watch", () => {
-  it("finds the request's id where the watch says it, at every width, and with others waiting (W5-155)", () => {
+  it("finds the request's id where the watch says it, at every width, and with others waiting (W5-155, W5-294)", () => {
     for (const columns of [undefined, 172, 80, 40]) {
       for (const waiting of [1, 2]) {
-        const said = `Watching for requests. Agents that need you will wait while this is open.\r\n${watchLines(REQUEST, ASKER, { columns, waiting }).join("\r\n")}\r\n  [o] allow once  [t] allow until it disconnects  [n] no\r\n`;
+        const said = `Watching for requests. Agents that need you will wait while this is open.\r\n${watchLines(REQUEST, ASKER, { columns, waiting }).join("\r\n")}\r\n  [o] allow once  [t] allow until it disconnects  [n] no\r\n${approveLine(REQUEST.id, columns).join("\r\n")}\r\n`;
         expect(requestIn(said), `${String(columns)} columns, ${String(waiting)} waiting:\n${said}`).toBe(REQUEST.id);
       }
     }
@@ -32,6 +32,6 @@ describe("the X11 scenarios' reading of the watch", () => {
 
   it("finds nothing until the id is there whole", () => {
     expect(requestIn("Watching for requests.\r\n")).toBeUndefined();
-    expect(requestIn("a generic agent wants to: see everything on your screen  (risk high, id ar_87731c34")).toBeUndefined();
+    expect(requestIn("    To allow it from another terminal: yam access approve ar_87731c34")).toBeUndefined();
   });
 });

@@ -2495,6 +2495,48 @@ describe("a rule that stops nothing is said under it (W5-160)", () => {
 });
 
 /*
+ * W5-273 (p2b+1, the macOS guest): the lines under a permission — "not
+ * paired — this is the name it gives itself", "This denial names no program,
+ * so it stops nothing: …" — were rows of the list: `j` stopped on each, and
+ * each was drawn chosen, ▌ beside it, as if it were a permission to take back.
+ * A note is read with the permission it is under, and never chosen.
+ */
+describe("a note under a permission is read with it, never chosen (W5-273)", () => {
+  const PATH = "exe:/applications/textedit.app/contents/macos/textedit";
+  const dead = { id: "g_dead", principal: "p_cursor", permission: "input.pointer", scope: [PATH], effect: "deny", lifetime: { kind: "persistent" }, origin: "person", attendance: "unattended", createdAt: new Date().toISOString() };
+  const others = ["window.list", "screen.view", "input.keyboard"].map((permission, at) => ({ ...dead, id: `g_${String(at)}`, permission, scope: ["app:TextEdit"], effect: "allow" }));
+  const sentence = "This denial names no program, so it stops nothing: there is no program at /applications/textedit.app/contents/macos/textedit. There is one at /System/Applications/TextEdit.app/Contents/MacOS/TextEdit.";
+  const NOTE = /not paired|names no program|stops nothing|no program at|There is one|System\/|policy file|take it back/;
+  for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }]) {
+    it(`j goes from permission to permission, and no note is drawn chosen, at ${String(size.columns)}x${String(size.rows)}`, async () => {
+      const status = { ...QUIET, grants: [...others, dead] };
+      const view = await cockpit("access", status, size, {
+        status,
+        agents: PERSON.agents,
+        os: PERSON.os,
+        grants: { grants: [...others, dead], stopsNothing: [{ grant: "g_dead", permission: "input.pointer", effect: "deny", entry: PATH, sentence }] },
+      });
+      await view.press("2");
+      const panes: string[] = [];
+      for (let step = 0; step < 14; step += 1) {
+        panes.push(paneOf(view.frame(), "2 What agents may do").join("\n"));
+        await view.press("j");
+      }
+      const chosen = panes.flatMap((pane) => pane.split("\n").filter((row) => row.includes("▌")));
+      expect(chosen.filter((row) => NOTE.test(row)), panes.join("\n----\n")).toEqual([]);
+      // The rule chosen, the last permission: its note is read with it, to its end, with j.
+      const first = panes.findIndex((pane) => pane.split("\n").some((row) => row.includes("▌") && row.includes("not move and click")));
+      // One j for each permission before it, none for the notes under them.
+      expect(first, panes.join("\n----\n")).toBe(others.length);
+      const rule = panes.slice(first);
+      const read = rule.map((pane) => pane.replace(/[│┃▌▓░]/g, " ").replace(/\s+/g, " ")).join(" ");
+      expect(read).toContain("This denial names no program, so it stops nothing");
+      expect(read, panes.join("\n----\n")).toContain("Change its path in the policy file, or take it back.");
+    });
+  }
+});
+
+/*
  * W5-173 (p2b, the macOS guest, run1 w578b): the cockpit broke a rule's path
  * inside its names, "exe:/applications/textedi" over "t.app/contents/macos/text"
  * over "edit", and the sentence under it the same way. A path that must wrap
@@ -2524,8 +2566,8 @@ describe("a rule's path wraps at a /, never inside a name (W5-173)", () => {
         const pane = paneOf(view.frame(), "2 What agents may do");
         return { pane: pane.join("\n"), rows: pane.map((one) => one.replace(/[▌▓░]/g, " ").trim()) };
       };
-      // To the rule: a permission given to an agent nobody paired has a line under it the cursor stops on too.
-      for (let step = 0; step < others.length * 2; step += 1) await view.press("j");
+      // To the rule: one j for each permission before it, none for the line under each that says its agent is not paired (W5-273).
+      for (let step = 0; step < others.length; step += 1) await view.press("j");
       const rule = rowsNow();
       expect(rule.rows.some((one) => one.startsWith("cursor") && one.includes("not move and click")), rule.pane).toBe(true);
       expect(rule.rows.join(" "), rule.pane).toContain("exe:/applications/");
@@ -2535,13 +2577,16 @@ describe("a rule's path wraps at a /, never inside a name (W5-173)", () => {
       const note = rowsNow();
       expect(note.rows.join(" ").replace(/\s+/g, " "), note.pane).toContain("This denial names no program, so it stops nothing");
       let end = note;
-      for (let step = 0; step < 4 && !end.rows.join(" ").includes("take it back."); step += 1) {
+      // Every row read on the way, the note read with its rule a row at a time where it is taller than the pane.
+      const seen = [...rule.rows, ...note.rows];
+      for (let step = 0; step < 8 && !end.rows.join(" ").includes("take it back."); step += 1) {
         await view.press("j");
         end = rowsNow();
+        seen.push(...end.rows);
       }
       expect(end.rows.join(" ").replace(/\s+/g, " "), end.pane).toContain("Change its path in the policy file, or take it back.");
       // Every name of both paths whole on a row: the rows break after a "/".
-      for (const name of NAMES) expect([...rule.rows, ...note.rows].some((one) => one.includes(name)), `${name}\n${rule.pane}\n${note.pane}`).toBe(true);
+      for (const name of NAMES) expect(seen.some((one) => one.includes(name)), `${name}\n${rule.pane}\n${note.pane}\n${end.pane}`).toBe(true);
     });
   }
 });

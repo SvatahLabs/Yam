@@ -164,27 +164,33 @@ async function ask(address: BrokerAddress): Promise<string> {
 
 /**
  * What the watch showed for this request the last time it did, as lines: from
- * the first of its sentence, which leads with who asks and ends with "id
- * <id>)" (W5-155), to the end of what it wrote. A terminal's width can break
- * the sentence between words (W5-154): its continued lines are indented.
+ * the first of its sentence, which leads with who asks (W5-155), to the end of
+ * what it wrote. The id is said once, in the command under its keys, "yam
+ * access approve <id>" (W5-294); every line of the block but the sentence's
+ * first is indented, and a terminal's width can break the sentence between
+ * words (W5-154).
  */
 function shownFrom(output: string, id: string): string[] {
   const lines = output.split(/\r?\n/);
   let end = lines.length - 1;
-  while (end >= 0 && !lines[end]!.includes(`id ${id})`)) end -= 1;
+  while (end >= 0 && !lines[end]!.includes(`approve ${id}`)) end -= 1;
   if (end < 0) return [];
   let start = end;
-  while (start > 0 && /^ {4}\S/.test(lines[start]!)) start -= 1;
+  while (start > 0 && /^\s/.test(lines[start]!)) start -= 1;
   return lines.slice(start);
 }
+
+/** Where the watch last began to show this request: its sentence, before the keys and the command that says its id (W5-294). */
+const shownAt = (output: string, id: string): number => output.lastIndexOf("wants to:", output.lastIndexOf(id));
 
 /** Lines as a person reads them: their breaks and indents as one space. */
 const asRead = (lines: readonly string[]): string => lines.join(" ").replace(/\s+/g, " ").trim();
 
-/** The request's sentence, as one line: who asks, what, its risk and its id. */
+/** The request's sentence, as one line: who asks, what, and its risk. */
 function sentenceOf(output: string, id: string): string {
   const lines = shownFrom(output, id);
-  const end = lines.findIndex((line) => line.includes(`id ${id})`));
+  let end = lines.findIndex((line) => line.includes("(risk"));
+  if (/^\s+\(1\sof\s\d+\swaiting\)$/.test(lines[end + 1] ?? "")) end += 1;
   return asRead(lines.slice(0, end + 1));
 }
 
@@ -277,7 +283,7 @@ describe("yam access watch and once (W2U-11)", () => {
     const asked = await ask(agent("asks ahead"));
     const view = await watching();
     await view.seen(asked);
-    await view.seen("[t] allow until it disconnects", view.output().lastIndexOf(asked));
+    await view.seen("[t] allow until it disconnects", shownAt(view.output(), asked));
     expect(offeredWith(view.output(), asked)).not.toContain("[o]");
     await new Promise((done) => setTimeout(done, 1_000));
     const before = view.output().length;
@@ -343,7 +349,7 @@ describe("yam access watch and always (W2-30)", () => {
 
     // The next on screen is the client that gave the paired agent's name.
     await view.seen(impostor, before);
-    await view.seen("[t] allow until it disconnects", view.output().lastIndexOf(impostor));
+    await view.seen("[t] allow until it disconnects", shownAt(view.output(), impostor));
     expect(offeredWith(view.output(), impostor)).not.toContain("[A]");
     await new Promise((done) => setTimeout(done, 1_000));
     const pressed = view.output().length;

@@ -89,7 +89,7 @@ async function watching(columns: number): Promise<{ output: () => string; raw: (
 }
 
 /** A copy of Yam that streams `events`, one every 600 ms after its snapshot. */
-async function copyTelling(events: ReadonlyArray<Record<string, unknown>>): Promise<{ port: number; close: () => Promise<void> }> {
+async function copyTelling(events: ReadonlyArray<Record<string, unknown>>, requests: ReadonlyArray<Record<string, unknown>> = []): Promise<{ port: number; close: () => Promise<void> }> {
   const copy = createServer((request, response) => {
     const send = (body: unknown): void => {
       response.writeHead(200, { "content-type": "application/json" });
@@ -98,7 +98,7 @@ async function copyTelling(events: ReadonlyArray<Record<string, unknown>>): Prom
     if (request.method === "POST" && request.url === "/hello") return send({ connection: "copy", principal: { kind: "person", channel: "terminal", label: "You (terminal)" } });
     if (request.url?.startsWith("/access/events") === true) {
       response.writeHead(200, { "content-type": "text/event-stream" });
-      response.write(`data: ${JSON.stringify({ kind: "access.snapshot", requests: [], presence: [] })}\n\n`);
+      response.write(`data: ${JSON.stringify({ kind: "access.snapshot", requests, presence: [] })}\n\n`);
       events.forEach((event, at) => setTimeout(() => response.write(`data: ${JSON.stringify({ ...event, at: new Date().toISOString() })}\n\n`), 600 * (at + 1)));
       return undefined;
     }
@@ -145,4 +145,48 @@ describe("yam access watch fits its pause lines to the terminal (W5-202)", () =>
       }
     }, 120_000);
   }
+});
+
+/*
+ * The request as p2b+1's watch-pending-80.png drew it (W5-294): "(risk high,
+ * id ar_1e62a0762a3fad2d4c48346c)", a raw id put to a person who answers
+ * with a key, and "it would: · click in G1Oracle", a bullet with nothing
+ * before it.
+ */
+describe("yam access watch says a request's id only in the command a person types (W5-294)", () => {
+  it.runIf(process.platform !== "win32")("at 80 columns", async () => {
+    const id = "ar_1e62a0762a3fad2d4c48346c";
+    const request = {
+      id,
+      principal: "p_p2b",
+      batch: "sha256:5f1c",
+      asks: [
+        { permission: "input.pointer", scope: ["G1Oracle"] },
+        { permission: "input.keyboard", scope: ["G1Oracle"] },
+      ],
+      preview: ["click in G1Oracle"],
+      risk: "high",
+      status: "pending",
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    };
+    const copy = await copyTelling([], [request]);
+    const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-copy-request-80", stateDir: join(root, "copy-request-80"), startedAt: new Date().toISOString() }, registry);
+    try {
+      const view = await watching(80);
+      await view.seen("yam access approve");
+      await new Promise((done) => setTimeout(done, 300));
+      const lines = view.raw().split("\n").map((one) => one.replace(ESCAPES, ""));
+      const said = view.output();
+      expect(said, view.raw()).toContain("(risk high)");
+      expect(said, view.raw()).not.toMatch(/, id ar_/);
+      expect(said.split(id), view.raw()).toHaveLength(2);
+      expect(said, view.raw()).toContain(`To allow it from another terminal: yam access approve ${id}`);
+      expect(said, view.raw()).toContain("it would: click in G1Oracle");
+      expect(lines.filter((one) => one.includes("·")), view.raw()).toEqual([]);
+      expect(lines.filter((one) => [...one].length > 80), view.raw()).toEqual([]);
+    } finally {
+      unregister();
+      await copy.close();
+    }
+  }, 120_000);
 });

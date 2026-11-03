@@ -129,7 +129,8 @@ function folded(line: Line, width: number): readonly Line[] {
  */
 export interface FrameDrawn {
   readonly width: number;
-  readonly rows: ReadonlyArray<{ readonly key: string; readonly ask?: Line["ask"] }>;
+  /** `of`: the key of the line a note's row is under (W5-273), read as part of that line. */
+  readonly rows: ReadonlyArray<{ readonly key: string; readonly ask?: Line["ask"]; readonly of?: string }>;
   /** The rows on screen now are `rows.slice(from, to)`. */
   readonly from: number;
   readonly to: number;
@@ -207,12 +208,15 @@ export function Frame(props: FrameProps): React.JSX.Element {
   const visual = narrow.length > listRows ? laidOut(inner - 2) : narrow;
   const total = visual.length;
   const cursorRow = visual.findIndex((one) => one.line === cursor);
+  /* The line each line is read with: its own, or for a note the line it is under (W5-273). */
+  const owner: number[] = [];
+  content.lines.forEach((line, at) => owner.push(line.note === true && at > 0 ? owner[at - 1]! : at));
   /*
    * The cursor's line whole, where it fits (found fixing W3A-88): centred on
    * its first row, a sentence wrapped onto more rows than half the window was
    * drawn with its end below the frame, and `j` went on to the next line.
    */
-  const cursorEnd = visual.findLastIndex((one) => one.line === cursor);
+  const cursorEnd = visual.findLastIndex((one) => owner[one.line] === cursor);
   const centred = window(cursorRow < 0 ? cursor : cursorRow, total, listRows);
   /*
    * And a line taller than the list read a row at a time, from its top: `j`
@@ -234,7 +238,8 @@ export function Frame(props: FrameProps): React.JSX.Element {
    * the frame.
    */
   let notice = cursorRow;
-  while (notice > 0 && content.lines[visual[notice - 1]!.line]?.inert === true) notice -= 1;
+  // A notice of the list's own, not a note under the line before (W5-273).
+  while (notice > 0 && content.lines[visual[notice - 1]!.line]?.inert === true && content.lines[visual[notice - 1]!.line]?.note !== true) notice -= 1;
   const start = cursorRow >= 0 && notice < cursorRow && placed > notice && cursorEnd - notice < listRows ? notice : placed;
   const shown = visual.slice(start, start + listRows);
   const bar = scrollbar(start, listRows, total, listRows);
@@ -243,7 +248,11 @@ export function Frame(props: FrameProps): React.JSX.Element {
   /* What is on screen is what is drawn below. */
   props.onDrawn?.({
     width: visual === narrow ? inner - 1 : inner - 2,
-    rows: visual.map(({ row }) => (row.ask === undefined ? { key: row.key } : { key: row.key, ask: row.ask })),
+    rows: visual.map(({ row, line }) => ({
+      key: row.key,
+      ...(row.ask === undefined ? {} : { ask: row.ask }),
+      ...(owner[line] === line ? {} : { of: content.lines[owner[line]!]!.key }),
+    })),
     from: total === 0 ? 0 : start,
     to: total === 0 ? 0 : Math.min(total, start + listRows),
   });

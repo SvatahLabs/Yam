@@ -194,9 +194,10 @@ export function moveCursor(ui: UiState, by: number, rows: number, inert: (line: 
  * `drawn` is what the pane's frame last put on screen, and `line` the keys of
  * the cursor's line's rows.
  */
-export function readInLine(ui: UiState, by: 1 | -1, drawn: { readonly rows: ReadonlyArray<{ readonly key: string }>; readonly from: number; readonly to: number } | undefined, line: string | undefined): UiState | undefined {
+export function readInLine(ui: UiState, by: 1 | -1, drawn: { readonly rows: ReadonlyArray<{ readonly key: string; readonly of?: string }>; readonly from: number; readonly to: number } | undefined, line: string | undefined): UiState | undefined {
   if (drawn === undefined || line === undefined) return undefined;
-  const mine = drawn.rows.flatMap((row, at) => (row.key === line || row.key.startsWith(`${line}~`) ? [at] : []));
+  // Its rows, and the rows of the notes under it (W5-273).
+  const mine = drawn.rows.flatMap((row, at) => (row.key === line || row.key.startsWith(`${line}~`) || row.of === line ? [at] : []));
   const first = mine[0];
   const last = mine.at(-1);
   if (first === undefined || last === undefined || last - first + 1 <= drawn.to - drawn.from) return undefined;
