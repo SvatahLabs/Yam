@@ -1298,9 +1298,35 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
     document.getElementById("inspector-request-answers")?.scrollIntoView({ block: "end" });
     document.getElementById("inspector-request-body")?.focus({ preventScroll: true });
   }, [reading, chosenKey]);
+  /*
+   * A stop and its way out in sight (W5-280). In the macOS guest Access was
+   * scrolled down to read a request when every agent was stopped, and the
+   * stop's sentence and "Let agents act again" stayed above the view (the
+   * button at y −19). When a stop comes into force while Access shows, or
+   * Access opens on one, the sentence and the bar above it are brought into
+   * sight — not when Access was opened for a request, which is brought into
+   * sight instead (W4-63). Nearest, so what is already in sight stays put; the
+   * pinned top bar's height is the page's scroll padding.
+   */
+  const stopped = state.stop.global;
+  const stopShown = useRef<boolean | undefined>(undefined);
+  useLayoutEffect(() => {
+    const before = stopShown.current;
+    stopShown.current = stopped;
+    if (!stopped || before === true) return;
+    if (before === undefined && props.params.selected !== undefined) return;
+    // Where the element can be scrolled to: a renderer that lays nothing out (jsdom) has no `scrollIntoView`.
+    for (const id of ["access-stopped", "toolbar-title"]) document.getElementById(id)?.scrollIntoView?.({ block: "nearest" });
+  }, [stopped, props.params.selected]);
   return (
     <>
-      <Toolbar state={state} actions={toolbar} onAction={props.onAction} />
+      {/*
+        While every agent is stopped, letting them act again is what the bar
+        is for (W5-280): it was put behind ⌘K at 1100×732 and at 200 %, and
+        "Allow an agent to do something", whose answer waits for the stop to
+        end, kept its place.
+      */}
+      <Toolbar state={state} actions={toolbar} onAction={props.onAction} {...(stopped ? { primary: "access.resume" } : {})} />
       <div className="sv-access-sections">
         {state.you.reason === undefined ? null : (
           <div className="sv-access-warn" id="access-you" role="note">
@@ -1471,10 +1497,18 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             rows={[...state.grants]}
             rowKey={(row) => row.id}
             // A view that decides nothing has no Allow to choose: it is greyed, and a narrow bar puts it away (W2U-18).
+            /*
+             * During a stop it says the stop, and only that (W5-274; W5-84's
+             * rule, which the cockpit keeps since W5-261): the zero state under
+             * the stop's sentence said a second thing, and offered a permission
+             * whose answer waits for the stop to end.
+             */
             empty={
-              state.you.decides
-                ? "No agent may do anything beyond what Yam allows by itself. Choose Allow an agent to do something to give one a permission."
-                : "No agent may do anything beyond what Yam allows by itself."
+              stopped
+                ? "Every agent is stopped, so none may do anything until you let them act again."
+                : state.you.decides
+                  ? "No agent may do anything beyond what Yam allows by itself. Choose Allow an agent to do something to give one a permission."
+                  : "No agent may do anything beyond what Yam allows by itself."
             }
             columns={[
               /*
@@ -1842,7 +1876,8 @@ export function AccessInspector(
           <p className="sv-empty">Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.</p>
         ) : (
           <ul className="sv-access-recent" id="access-recent">
-            {state.recent.slice(-12).map((one, at) => (
+            {/* The newest first, as the cockpit lists it (W5-284): the status gives them oldest first. */}
+            {state.recent.slice(-12).reverse().map((one, at) => (
               <li key={`${one.at}-${at}`}>
                 <span className="sv-muted">
                   <When at={one.at} />

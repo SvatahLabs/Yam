@@ -152,9 +152,11 @@ export function AgentsInspector(props: ScreenProps<AgentsState>): React.JSX.Elem
   return (
     <>
       {chosen === undefined ? (
-        <EmptyInspector id="inspector-empty" title="Inspector">
-          Choose a tool to see the story behind it and the inputs its schema
-          derives from.
+        // What is true here, not the region's name again (AX-09; W5-254, W5-281).
+        <EmptyInspector id="inspector-empty" title="Nothing selected">
+          {props.state.tools.length === 0
+            ? "A tool shows here with the story behind it and the inputs its schema derives from, once there is one."
+            : "Choose a tool to see the story behind it and the inputs its schema derives from."}
         </EmptyInspector>
       ) : (
         <InspectorSection id="inspector-tool" title={chosen.name}>
@@ -421,7 +423,8 @@ export function ApiInspector(props: ScreenProps<ApiState>): React.JSX.Element {
   const request = props.state.request;
   if (request === undefined) {
     return (
-      <EmptyInspector id="inspector-empty" title="Inspector">
+      // What is true here, not the region's name again (AX-09; W5-254, W5-281).
+      <EmptyInspector id="inspector-empty" title="Nothing selected">
         {props.state.requests.length === 0
           ? "A named request shows here, with where it lives and what it sends, once there is one."
           : "Choose a named request to see where it lives and what it sends."}

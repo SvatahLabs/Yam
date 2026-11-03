@@ -690,6 +690,34 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   from Yam's icon in the menu bar", "You stopped every agent with the stop
   keys (Control-Option-Shift-Escape)", "Every agent was stopped by the
   command yam stop", with the names of the system Yam runs on.
+- **W5-284: the app's Recent lists the newest first.** It drew the last twelve decisions oldest first, so the one just made was at the foot of the list and, in a short inspector, below its fold; the cockpit lists the newest first. The app now does too.
+
+- **W5-282: a ghost button in a column of text puts its words on the column's line.** "Copy id" under "this request's id" or "this session's id", and "Copy the path" in Import, stood 9 px in from the value above them; "Details" under "No picture…" and "Open a project" under the sentence that asks for one stood 13 px in; Runs' "Details" stood 20 px out of the card it explains. Each now starts its words where the text it belongs to does, and Runs' "Details" is in its card.
+
+- **W5-283: while Bind targets runs, the record view's status line says what binding does.** It said "Yam writes down what you do, as steps you can run again." — the capture's sentence — while Yam was running the flow and binding its steps. It now says "Yam runs the flow and binds each step to the control it means, asking you first where it is unsure."; a capture still says the capture's sentence.
+
+- **Every empty inspector says what is true (W5-281).** Bindings, Flows,
+  Heal, Run, Runs, Agents and API headed theirs "Inspector", inside the
+  region already named Inspector, so a screen reader said it twice. Each
+  now says "Nothing selected", as Session's and Data's do, with how to
+  choose something; where there is nothing to choose yet, it says what
+  will show there instead of "Choose a run…" over an empty list.
+- **During a stop, Access's "What agents may do" says the stop (W5-274).**
+  With no permission given and every agent stopped, it said under the
+  stop's sentence "No agent may do anything beyond what Yam allows by
+  itself. Choose Allow an agent to do something to give one a permission.",
+  offering a permission whose answer waits for the stop to end. It now says
+  "Every agent is stopped, so none may do anything until you let them act
+  again.", as the cockpit says only the stop there.
+- **Access shows a stop and its way out in sight (W5-280).** When every
+  agent was stopped while Access was scrolled down to read a request, the
+  stop's sentence and "Let agents act again" stayed above the view. And at
+  1100 x 732 and at 1280 x 800 at 200 %, the bar put "Let agents act again"
+  behind ⌘K and kept "Allow an agent to do something", whose answer waits
+  for the stop to end. Access now brings the stop's sentence and its bar
+  into sight when a stop comes into force or when it opens on one, and
+  while agents are stopped "Let agents act again" is the bar's main button,
+  never put away.
 - **The cockpit's Recent shows what just happened, whole (W5-240).** Its
   pane is three or four rows, and it listed the oldest line first: at
   120x40 a person saw last month's record cut and an old share, while the

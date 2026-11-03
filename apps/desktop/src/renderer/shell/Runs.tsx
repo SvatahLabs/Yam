@@ -121,8 +121,11 @@ export function RunsInspector(props: RunsProps): React.JSX.Element {
   const inspector = props.state.inspector;
   if (inspector === undefined) {
     return (
-      <EmptyInspector id="inspector-empty" title="Inspector">
-        Choose a run to see what it did and what it wrote.
+      // What is true here, not the region's name again (AX-09; W5-254, W5-281).
+      <EmptyInspector id="inspector-empty" title="Nothing selected">
+        {props.state.rows.length === 0
+          ? "A run shows here with what it did and what it wrote, once there is one."
+          : "Choose a run to see what it did and what it wrote."}
       </EmptyInspector>
     );
   }
@@ -184,8 +187,11 @@ export function RunsInspector(props: RunsProps): React.JSX.Element {
             ]}
           />
           {/* What went wrong in words; what the runner said, word for word, behind Details (EX-04, W2U-57). */}
-          <p className="sv-card" id="inspector-failure-why">{inspector.failure.sentence}</p>
-          {inspector.failure.details === "" ? null : <DetailsButton id="inspector-failure-details" details={inspector.failure.details} />}
+          {/* Details in the card it explains, its words on the sentence's line (W5-282): beside it, they stood 20 px out of it. */}
+          <p className="sv-card" id="inspector-failure-why">
+            {inspector.failure.sentence}
+            {inspector.failure.details === "" ? null : <DetailsButton id="inspector-failure-details" details={inspector.failure.details} />}
+          </p>
         </InspectorSection>
       )}
 

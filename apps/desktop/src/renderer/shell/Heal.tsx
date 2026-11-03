@@ -154,9 +154,12 @@ export function HealInspector(props: HealProps): React.JSX.Element {
   const proposal = props.state.proposal;
   if (proposal === undefined) {
     return (
-      <EmptyInspector id="inspector-empty" title="Inspector">
-        A proposal shows the candidates as they are and as the healer would write
-        them. Nothing is written to the store until you apply one.
+      // What is true here, not the region's name again (AX-09; W5-254, W5-281).
+      <EmptyInspector id="inspector-empty" title="Nothing selected">
+        {props.state.proposals.length === 0
+          ? "A proposal shows the candidates as they are and as the healer would write them."
+          : "Choose a proposal to see the candidates as they are and as the healer would write them."}{" "}
+        Nothing is written to the store until you apply one.
       </EmptyInspector>
     );
   }

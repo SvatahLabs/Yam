@@ -1504,7 +1504,8 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  /* Beside the value, Copy's words stand 13 px after it, as with 4 px before; under it, they start on its line (W5-282). */
+  gap: 4px 13px;
   max-width: 100%;
   min-width: 0;
   vertical-align: middle;
@@ -1519,6 +1520,22 @@
   height: 26px;
   padding: 0 8px;
   font-size: 12.5px;
+  margin-inline-start: -9px;
+}
+
+/*
+ * A ghost button is drawn as its words: its box and border are transparent.
+ * One that closes a paragraph — Details under "No picture…", Open a project
+ * under the sentence that asks for one — goes on a line of its own, its words
+ * where the paragraph's are (W5-282). Set where its box starts, the words
+ * stood 13 px in from the text they belong to, and read as a step in.
+ */
+p.sv-empty > .sv-btn-ghost,
+p.sv-card > .sv-btn-ghost {
+  display: flex;
+  width: fit-content;
+  margin-top: 4px;
+  margin-inline-start: -13px;
 }
 
 /* A row of actions that sheds what does not fit into the palette. */

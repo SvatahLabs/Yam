@@ -14,7 +14,7 @@
 schemaVersion: "1.0.0"
 id: "app.inspector-empty-heading"
 phrases:
-  - "the Inspector heading"
+  - "the Nothing selected heading"
 entries:
   - candidates:
       - by: "automationId"
@@ -28,7 +28,7 @@ entries:
       tag: "AXHeading"
       attrs:
         automationId: "inspector-empty-heading"
-      text: "Inspector"
+      text: "Nothing selected"
       neighbours:
         before: []
         after: []

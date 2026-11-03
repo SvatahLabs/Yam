@@ -51,6 +51,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `AuditRow` | interface | `export interface AuditRow` |  |
 | `AUTHORING_SCREENS` | variable | `AUTHORING_SCREENS = [` |  |
 | `base64` | function | `export function base64(bytes: Uint8Array): string` | Bytes as base64, without `Buffer` or `btoa`: the model runs in a renderer and in Node. |
+| `BIND_SENTENCE` | variable | `BIND_SENTENCE = "Yam runs the flow and binds each step to the control it means, asking you first where it is unsure."` | What Bind targets' session does, in the status bar (W5-283): it runs the flow and binds each step, so "Yam writes down what you do" — the capture's sentence — said what it does not. |
 | `BindingCandidate` | interface | `export interface BindingCandidate` |  |
 | `BindingFileResponse` | interface | `export interface BindingFileResponse` | `GET /bindings/:id`, parsed: the YAML `yam bindings show` prints. |
 | `BindingInspector` | interface | `export interface BindingInspector` | What the inspector shows about the selected binding (the `Bindings` artboard). |
