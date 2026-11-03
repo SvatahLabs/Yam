@@ -1312,6 +1312,25 @@ body {
     overflow: visible;
   }
   /*
+   * Wrapped under the title, the actions start on its line (W5-340). Their
+   * margin kept them at the bar's right, so on Session at 200 % "Disconnect"
+   * began 66 px right of "Session", a row hung from nothing. Beside the title
+   * they are still at the right: the heading grows into the room. The bar's
+   * 2 px for focus rings is given back, so a button's edge is the title's.
+   */
+  .sv-toolbar .sv-shed-bar {
+    margin-left: -2px;
+  }
+  /*
+   * A ghost first in the row is drawn as its words (W5-287), so its words are
+   * what start on the title's line: Runs' "behavior: all" stood 13 px in. The
+   * row is drawn out by the ghost's 13 px, not the ghost by a translate, so the
+   * bar's clip keeps the whole of its box and its focus ring.
+   */
+  .sv-toolbar .sv-shed-bar:has(> .sv-btn-ghost:first-child:not([hidden])) {
+    margin-left: -15px;
+  }
+  /*
    * The list over the work, each as tall as what it holds, and the work area
    * scrolls (W2U-13). Sharing one box the window's height, each was left a
    * sliver: at 900×680 Record's session pane — what is being recorded, and

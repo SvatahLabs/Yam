@@ -735,3 +735,51 @@ describe("Session's \"No picture\", its Details and the tree are one block (W5-3
     expect(faults).toEqual([]);
   }, 240_000);
 });
+
+describe("a toolbar's actions, wrapped under its title, start on the title's line (W5-340)", () => {
+  /*
+   * Where a window is narrow (960 px and less) a toolbar's actions go under
+   * its title. They kept their place at the bar's right, by their margin, so
+   * on Session at 1280 x 800 at 200 % "Disconnect" started 66 px right of
+   * "Session" (232 vs 166), on Runs 73, on Bindings 36 at 740: a row hung
+   * from nothing. Where the row was full, it still started 4 px in.
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }];
+  const states = ["session-one", "session-record", "access-stopped", "runs", "flows", "heal", "bindings"] as const;
+  it.each(states)("%s: under the title, the first action's edge (a ghost's words) is where the title's words start", async (state) => {
+    const faults: string[] = [];
+    let measured = 0;
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          const found = await page.evaluate(() =>
+            [...document.querySelectorAll(".sv-toolbar")].flatMap((bar) => {
+              const title = bar.querySelector(".sv-toolbar-title");
+              const heading = bar.querySelector(".sv-toolbar-heading")?.getBoundingClientRect();
+              const first = [...(bar.querySelector(".sv-shed-bar")?.children ?? [])].find((one) => one.getBoundingClientRect().width > 0);
+              if (title === null || heading === undefined || first === undefined) return [];
+              const box = first.getBoundingClientRect();
+              if (box.top < heading.bottom - 1) return [];
+              const range = document.createRange();
+              range.selectNodeContents(title);
+              const words = [...range.getClientRects()].find((one) => one.width > 0);
+              const label = first.classList.contains("sv-btn-ghost") ? first.querySelector(".sv-btn-label")?.getBoundingClientRect() : undefined;
+              if (words === undefined) return [];
+              return [{ title: (title.textContent ?? "").trim(), words: Math.round(words.left), first: Math.round((label ?? box).left), what: (first.textContent ?? "").trim().slice(0, 20) }];
+            }),
+          );
+          for (const one of found) {
+            measured += 1;
+            if (Math.abs(one.first - one.words) > 1) faults.push(`${system} ${size.name}: "${one.what}" starts at ${String(one.first)}, under "${one.title}", whose words start at ${String(one.words)}`);
+          }
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(measured, "the actions are under the title somewhere").toBeGreaterThan(0);
+    expect(faults).toEqual([]);
+  }, 240_000);
+});
