@@ -17,7 +17,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Principal } from "@svatah/yam-contract";
 import type { InputPlan } from "@svatah/yam-surface";
-import { YamIdentity, applicationCheck, batchChecks, batchPreview, decide, judgeApplications } from "../src/index.js";
+import { mkdtempSync, rmSync } from "node:fs";
+import { accessRequestSchema } from "@svatah/yam-contract";
+import { AccessRequests, YamIdentity, applicationCheck, batchAsks, batchChecks, batchPreview, decide, judgeApplications } from "../src/index.js";
 
 const agent: Principal = { id: "agent-1", kind: "agent", label: "an agent", transport: "stdio" };
 const yam = new YamIdentity(join(tmpdir(), "yam-display-desktop-none"), () => []);
@@ -56,5 +58,40 @@ describe("the desktop, in a person's words (W5-412)", () => {
     const said = JSON.stringify(decided);
     expect(said).toContain("type and press keys in the desktop");
     expect(said).not.toContain("in gjs-console");
+  });
+
+  /*
+   * W5-481's contract half: Access's list of asks drew each ask's scope, the
+   * program (`gjs-console`), where the request's lines say "the desktop",
+   * since a request carried the program and not the words a person knows it
+   * by. Each ask now carries them, `said`, beside the scope it keeps for the
+   * record and for what a grant covers.
+   */
+  it("gives each ask on the desktop the words a person knows it by, and keeps the program as its scope (W5-481)", () => {
+    const thePlan = plan(DESKTOP);
+    const apps = judgeApplications(thePlan, yam, [], "linux");
+    const asks = batchAsks(batchChecks(thePlan, apps));
+    expect(asks.filter((one) => one.said === "the desktop").map((one) => one.permission).sort()).toEqual(["input.keyboard", "input.pointer", "screen.view"]);
+    for (const one of asks) expect(one.scope).toEqual(["gjs-console"]);
+    // Another window of the same program in the batch: the one ask covers both, so it is said by the program's name, as it is granted.
+    const both = plan(DESKTOP, MAPS);
+    const merged = batchAsks(batchChecks(both, judgeApplications(both, yam, [], "linux")));
+    expect(merged.map((one) => one.scope[0])).toEqual(["gjs-console", "gjs-console", "gjs-console"]);
+    expect(merged.some((one) => one.said !== undefined)).toBe(false);
+    // The request keeps them: the record, as the views load it.
+    const dir = mkdtempSync(join(tmpdir(), "yam-desktop-asks-"));
+    try {
+      const requests = new AccessRequests({ stateDir: dir, now: () => 1_000_000 });
+      const made = requests.ask({ agent: "p_agent", configuration: "cfg_one", label: "an agent" }, { asks, preview: batchPreview(thePlan, apps, []), bundled: true });
+      expect("request" in made, JSON.stringify(made)).toBe(true);
+      const request = (made as { request: Parameters<typeof accessRequestSchema.parse>[0] & { asks: Array<{ scope: string[]; said?: string }> } }).request;
+      expect(request.asks.find((one) => one.said === "the desktop")?.scope).toEqual(["gjs-console"]);
+      expect(accessRequestSchema.parse(request).asks.some((one) => one.said === "the desktop")).toBe(true);
+      // Reloaded from disk, as a restarted broker reads it.
+      const again = new AccessRequests({ stateDir: dir, now: () => 1_000_000 });
+      expect(again.list({ status: "pending" })[0]?.asks.some((one) => one.said === "the desktop")).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

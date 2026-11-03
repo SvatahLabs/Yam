@@ -25,13 +25,13 @@
  *   application publishes no tree, it says so in words.
  */
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { afterEach, describe, expect, it } from "vitest";
 import type { WindowStatus } from "../../src/driver.js";
-import { NO_ATSPI, atspiElementAt, findPython, firstGVariantString, gvariantReferences, type X11Driver } from "../../src/drivers/x11.js";
+import { ATSPI_PROBE_CHILDREN, NO_ATSPI, atspiElementAt, findPython, firstGVariantString, gvariantReferences, type X11Driver } from "../../src/drivers/x11.js";
 import { createDisplaySurface } from "../../src/index.js";
 import type { GuardSet } from "../../src/scope.js";
 import { x11Bench, x11Here, xEnv } from "./bench.js";
@@ -356,6 +356,64 @@ describe("reading AT-SPI's answers (CA-D06)", () => {
         actionable: { role: "push button", name: "Send report" },
       });
       expect(await atspiElementAt({ x: 100, y: 200 }, window, [fake])).toEqual({ element: { role: "static", name: "Monthly figures" } });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /*
+   * W5-493: GNOME's page tab list answers GetAccessibleAtPoint with null over
+   * its own tabs, so the walk ended at "page tab list" and a click on a tab
+   * named the list. A container that answers null is asked for its children
+   * and each one's extents, and the walk goes on into the one the point is in;
+   * the probe is bounded, in children and in depth, so a large tree cannot
+   * stall a point.
+   */
+  it("walks past a container that answers null into the child the point is in, and bounds the probe (W5-493)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yam-atspi-"));
+    try {
+      const fake = join(dir, "gdbus");
+      const log = join(dir, "probes.log");
+      const many = Array.from({ length: 300 }, (_, at) => `(':1.8', objectpath '/m${String(at)}')`).join(", ");
+      writeFileSync(fake, [
+        "#!/bin/sh",
+        `echo "$*" >> '${log}'`,
+        'case "$*" in',
+        "  *org.a11y.Bus.GetAddress*) echo \"('unix:path=/nonexistent',)\" ;;",
+        "  *GetConnectionUnixProcessID*) echo '(uint32 4242,)' ;;",
+        "  *--dest\\ org.a11y.atspi.Registry*GetChildren*) echo \"([(':1.8', objectpath '/org/a11y/atspi/accessible/root')],)\" ;;",
+        // The window holds the page tab list at (100, 80), and at (100, 200) a list of 300 that answers null too, none of them there.
+        "  *--object-path\\ /w1\\ *GetAccessibleAtPoint\\ 100\\ 80*) echo \"((':1.8', objectpath '/tl'),)\" ;;",
+        "  *--object-path\\ /w1\\ *GetAccessibleAtPoint\\ 100\\ 200*) echo \"((':1.8', objectpath '/big'),)\" ;;",
+        "  *--object-path\\ /tl\\ *GetChildren*) echo \"([(':1.8', objectpath '/t1'), (':1.8', objectpath '/t2'), (':1.8', objectpath '/t3')],)\" ;;",
+        `  *--object-path\\ /big\\ *GetChildren*) echo "([${many}],)" ;;`,
+        "  *--object-path\\ /t1\\ *GetExtents*) echo '((0, 60, 80, 30),)' ;;",
+        "  *--object-path\\ /t2\\ *GetExtents*) echo '((80, 60, 80, 30),)' ;;",
+        "  *--object-path\\ /t3\\ *GetExtents*) echo '((160, 60, 80, 30),)' ;;",
+        "  *GetExtents*) echo '((500, 500, 10, 10),)' ;;",
+        "  *--object-path\\ /w1\\ *GetChildren*|*--object-path\\ /t2\\ *GetChildren*|*--object-path\\ /m*GetChildren*) echo '([],)' ;;",
+        "  *GetChildren*) echo \"([(':1.8', objectpath '/w1')],)\" ;;",
+        "  *GetAccessibleAtPoint*) echo \"((':1.8', objectpath '/org/a11y/atspi/null'),)\" ;;",
+        "  *--object-path\\ /tl\\ *GetRoleName*) echo \"('page tab list',)\" ;;",
+        "  *--object-path\\ /big\\ *GetRoleName*) echo \"('list',)\" ;;",
+        "  *GetRoleName*) echo \"('page tab',)\" ;;",
+        "  *--object-path\\ /t2\\ *Name) echo \"(<'Inbox'>,)\" ;;",
+        "  *Name) echo \"(<'Tabs'>,)\" ;;",
+        "  *Description) echo \"(<''>,)\" ;;",
+        "  *) exit 1 ;;",
+        "esac",
+        "",
+      ].join("\n"));
+      chmodSync(fake, 0o755);
+      const window = { id: "0x1", bounds: { x: 0, y: 0, width: 400, height: 300 }, overrideRedirect: false, opaque: true, visible: true, owner: { pid: 4242 } };
+      // The tab the point is in, not the list: a tab is what a click acts on.
+      expect(await atspiElementAt({ x: 100, y: 80 }, window, [fake])).toEqual({ element: { role: "page tab", name: "Inbox" }, actionable: { role: "page tab", name: "Inbox" } });
+      // A container of 300 children, none at the point: the probe stops at its bound, and the walk ends at the container.
+      writeFileSync(log, "");
+      expect(await atspiElementAt({ x: 100, y: 200 }, window, [fake])).toEqual({ element: { role: "list", name: "Tabs" } });
+      const probes = readFileSync(log, "utf8").split("\n").filter((line) => line.includes("GetExtents")).length;
+      expect(probes).toBeGreaterThan(0);
+      expect(probes).toBeLessThanOrEqual(ATSPI_PROBE_CHILDREN);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

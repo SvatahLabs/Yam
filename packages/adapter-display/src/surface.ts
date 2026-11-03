@@ -499,15 +499,23 @@ export class DisplaySurface implements AgentSurface {
     const windows = driver instanceof X11Driver || driver instanceof MacDriver || driver instanceof WindowsDriver ? await driver.windowsWithTitles() : await driver.windows();
     let ref = 0;
     const next = (): string => `s${String(ref++)}`;
-    const lines = [`display "Primary display" [ref=${next()}]`];
-    for (const monitor of monitors) {
+    /*
+     * A session that holds one monitor lists it alone, and the windows that
+     * show on it — one across two monitors shows on both — with their boxes
+     * in display space, as its points are (W5-511; §10.1).
+     */
+    const own = this.ownMonitors(monitors);
+    const held = this.monitor === undefined ? undefined : own[0]?.bounds;
+    const shows = (b: WindowInfo["bounds"]): boolean => held === undefined || (b.x < held.x + held.width && b.x + b.width > held.x && b.y < held.y + held.height && b.y + b.height > held.y);
+    const lines = [`display "${this.monitor === undefined ? "Primary display" : `Display ${this.monitor}`}" [ref=${next()}]`];
+    for (const monitor of own) {
       const { x, y, width, height } = monitor.bounds;
       // What a screenshot or a display point names it by (W5-62): its id, and the first one's own name beside "primary".
       const called = `display=${monitor.id}${monitor.alias === undefined ? "" : ` (or ${monitor.alias})`}`;
       lines.push(`  monitor "${monitor.name}" ${String(width)}x${String(height)} origin ${String(x)},${String(y)} ${called} [ref=${next()}]`);
     }
     for (const window of [...windows].reverse()) {
-      if (!window.visible) continue;
+      if (!window.visible || !shows(window.bounds)) continue;
       if (revealable(window, guard) === undefined) {
         const b = window.bounds;
         const title = (window.title ?? "").replace(/[\p{Cc}\p{Cf}"]/gu, "").slice(0, 200);

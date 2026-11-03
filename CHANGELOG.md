@@ -640,6 +640,63 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A request on GNOME's desktop carries the words a person knows it by
+  (W5-481, the request's half).** A request's asks carried only their scope,
+  the program (`gjs-console`), so Access's list of asks could name nothing
+  else, while the request's own lines said "the desktop". Each ask now
+  carries `said` ("the desktop") beside its scope, in the request the views
+  load and in the record a restarted broker reads; the scope stays the
+  program's, as it is granted and recorded. One ask that covers the desktop
+  and another window of the same program is said by the program's name. The
+  views draw it in a later change.
+
+- **A click on a GNOME page's tab names the tab, not the tab list
+  (W5-493).** On X11, the element a press acted on is asked of AT-SPI, which
+  walks down by "what is at this point". GNOME's page tab list answers that
+  with nothing over its own tabs, so the walk stopped there and the evidence
+  named "page tab list". A container that answers nothing is now asked for
+  its children and where each one is, and the walk goes on into the one the
+  point is in, so the click names the tab ("page tab", "Inbox"). The probe is
+  bounded (24 children a container, 4 containers deep, and the lookup's own
+  time limit), so a large tree cannot hold up a click.
+
+- **The MCP display tools say what a one-monitor session holds, which
+  coordinates a point is in, and what an allowed act's wait answers
+  (W5-512).** `surface_connect`'s `display` said only "primary, or a display
+  id such as :99", and `surface_input` only that points are a screenshot's
+  pixels, so an agent met a one-monitor session's refusals, display-space
+  points and the wait for a person's hands as surprises. `surface_connect`
+  now says a second monitor's own id opens a session for that monitor alone;
+  `surface_input` says points are a screenshot's pixels or display space
+  naming the monitor, that a one-monitor session refuses a point off it (or a
+  pointer act with no point while the pointer is off it) INVALID_ARGUMENT
+  before anything is sent, and that an act a person allowed with a key or a
+  click waits until their hands have been off for 3 seconds, then runs, or is
+  refused CONTROL_BUSY (wait-for-release, naming the request), ACCESS_STOPPED
+  or SESSION_CLOSED with nothing sent; `surface_screenshot` and
+  `surface_snapshot` say a one-monitor session's are that monitor's.
+
+- **A one-monitor session's snapshot lists that monitor's windows alone
+  (W5-511).** A session opened for one monitor (`--display 2`) listed every
+  monitor and every window of the whole display in its snapshot, the other
+  monitor's too, though it may neither see nor point at them. It now lists
+  the monitor it holds and the windows that show on it (a window across two
+  monitors shows on both), their boxes in display space as its points are;
+  a window only on another monitor is not listed, not even as "not shared".
+  A connect with no display, or by the whole display's name, lists
+  everything as before.
+
+- **A click, a scroll or a press "where the pointer is" stays on the monitor
+  a session holds (W5-510).** A session opened for one monitor (`--display 2`)
+  refused a point off that monitor, but a pointer act with no point acted
+  wherever the one pointer was, on the main monitor too, and nobody was told.
+  Now, when the pointer is off the session's monitor, the act is refused
+  before anyone is asked and before anything is sent: "This session holds the
+  display 2 alone, and the pointer is at (100, 100), which is not on it. Point
+  into a screenshot of this session, or move the pointer onto it first." With
+  the pointer on the monitor, or after a point in the same batch, it runs as
+  before.
+
 - **`yam record` says a page that does not open in a sentence, not a stack
   trace (W5-405).** When the application did not answer in time, `yam record
   --flow … --gateway fake` (and `yam record` alone) printed Playwright's

@@ -398,12 +398,25 @@ export const batchDrops = (plan: InputPlan): boolean => plan.events.some((one) =
  */
 export function batchChecks(plan: InputPlan, apps: readonly JudgedApplication[], displayNames?: readonly string[]): Check[] {
   const checks: Check[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   const add = (check: Check): void => {
     const key = `${check.permission}\u0000${check.target}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    checks.push(check);
+    const at = seen.get(key);
+    if (at === undefined) {
+      seen.set(key, checks.length);
+      checks.push(check);
+      return;
+    }
+    /*
+     * One check for two windows of one program that a person calls
+     * differently — the desktop and another of gjs-console's — is said by the
+     * program's name, as it is granted (W5-481).
+     */
+    const kept = checks[at]!;
+    if (kept.application?.said !== undefined && kept.application.said !== check.application?.said) {
+      const { names, executable, sensitive } = kept.application;
+      checks[at] = { ...kept, application: { names, ...(executable === undefined ? {} : { executable }), ...(sensitive === undefined ? {} : { sensitive }) } };
+    }
   };
   const drops = batchDrops(plan);
   for (const event of plan.events) {
@@ -560,15 +573,24 @@ export const bundleKey = (permission: Permission, check: Check): string =>
  * was asked again to "see the windows of gedit", and one who turned typing
  * *Off* was asked to allow typing into it.
  */
-export function batchAsks(waiting: readonly Check[], settled?: BundleSettled): Array<{ permission: Permission; scope: string[] }> {
-  const asks: Array<{ permission: Permission; scope: string[] }> = [];
-  const add = (permission: Permission, scope: string): void => {
-    if (!asks.some((one) => one.permission === permission && one.scope[0] === scope)) asks.push({ permission, scope: [scope] });
+export function batchAsks(waiting: readonly Check[], settled?: BundleSettled): Array<{ permission: Permission; scope: string[]; said?: string }> {
+  const asks: Array<{ permission: Permission; scope: string[]; said?: string }> = [];
+  /*
+   * Each with what a person calls its place (W5-481; W5-412): "the desktop"
+   * beside `gjs-console`, which stays its scope. One ask that covers windows
+   * a person calls differently — the desktop and another window of the same
+   * program — is said by its scope alone, as it is granted.
+   */
+  const add = (permission: Permission, scope: string, said: string | undefined): void => {
+    const known = asks.find((one) => one.permission === permission && one.scope[0] === scope);
+    if (known === undefined) asks.push({ permission, scope: [scope], ...(said === undefined ? {} : { said }) });
+    else if (known.said !== said) delete known.said;
   };
   for (const check of waiting) {
+    const said = check.application?.said;
     if ((USE_APPLICATION as readonly Permission[]).includes(check.permission)) {
-      for (const permission of USE_APPLICATION) if (permission === check.permission || settled?.(permission, check) !== true) add(permission, check.target);
-    } else add(check.permission, check.target);
+      for (const permission of USE_APPLICATION) if (permission === check.permission || settled?.(permission, check) !== true) add(permission, check.target, said);
+    } else add(check.permission, check.target, said);
   }
   return asks;
 }

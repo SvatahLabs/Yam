@@ -122,3 +122,105 @@ describe("a connect by a monitor's id opens that monitor alone (W5-300)", () => 
     await surface.close();
   });
 });
+
+/*
+ * A pointer act with no point (W5-510): a click, a scroll or a press "where
+ * the pointer is" acted wherever the one pointer was, on another monitor too.
+ * The display's one pointer is shared, so where it is decides: off the
+ * monitor the session holds, refused before anyone is asked and before
+ * anything is sent, saying where the pointer is; on it, as before.
+ */
+describe("a pointer act with no point stays on the monitor a session holds (W5-510)", () => {
+  const noPoint = [[{ type: "click" as const }], [{ type: "scroll" as const, direction: "down" as const, amount: 1 }], [{ type: "down" as const }, { type: "up" as const }]];
+
+  it("refuses it when the pointer is on another monitor, in the plan and at the send, saying where the pointer is", async () => {
+    const { screen, surface } = twoMonitors();
+    await surface.openDisplay({ id: "primary", monitor: "2", stateDir: stateDir() });
+    screen.pointer = { x: 100, y: 100 };
+    for (const events of noPoint) {
+      const plan = await surface.resolveInput({ events });
+      expect(plan.refused, JSON.stringify(events)).toMatchObject({ index: 0, code: "INVALID_ARGUMENT", next: { kind: "screenshot" }, details: { kind: "monitor", display: "2" } });
+      expect(plan.refused?.message).toMatch(/This session holds the display 2 alone, and the pointer is at \(100, 100\), which is not on it/);
+      expect(plan.applications).toEqual([]);
+      const ran = await surface.input({ events }, { guard: editors });
+      expect(ran.outcomes[0], JSON.stringify(events)).toMatchObject({ status: "refused", code: "INVALID_ARGUMENT" });
+      expect(ran.outcomes[0]?.reason).toMatch(/holds the display 2 alone, and the pointer is at \(100, 100\)/);
+      expect(ran.outcomes[0]?.reason).toContain("Nothing was sent");
+    }
+    expect(screen.log.filter((one) => one.kind !== "motion")).toEqual([]);
+    await surface.close();
+  });
+
+  it("runs it when the pointer is on the monitor, or a point before it in the batch put it there", async () => {
+    const { screen, surface } = twoMonitors();
+    const state = stateDir();
+    await surface.openDisplay({ id: "primary", monitor: "2", stateDir: state });
+    screen.pointer = { x: 1380, y: 100 };
+    const plan = await surface.resolveInput({ events: [{ type: "click" }] });
+    expect(plan.refused).toBeUndefined();
+    const ran = await surface.input({ events: [{ type: "click" }] }, { guard: editors });
+    expect(ran.outcomes[0]?.status, JSON.stringify(ran.outcomes)).toBe("succeeded");
+    expect(screen.log.filter((one) => one.kind === "button-press").map((one) => [one.x, one.y])).toEqual([[1380, 100]]);
+    // The pointer off it, and the batch's own move onto it first: the click is where the move left it.
+    screen.log.length = 0;
+    screen.pointer = { x: 100, y: 100 };
+    const frame = await surface.screenshotFrame(join(state, "one.png"), {}, { guard: editors });
+    const moved = [{ type: "move" as const, at: { x: 200, y: 200 } }, { type: "click" as const }];
+    expect((await surface.resolveInput({ frame: frame.id, events: moved })).refused).toBeUndefined();
+    const second = await surface.input({ frame: frame.id, events: moved }, { guard: editors });
+    expect(second.outcomes.map((one) => one.status), JSON.stringify(second.outcomes)).toEqual(["succeeded", "succeeded"]);
+    expect(screen.log.filter((one) => one.kind === "button-press").map((one) => [one.x, one.y])).toEqual([[1480, 200]]);
+    await surface.close();
+  });
+
+  it("leaves a whole-display session's pointer acts as they were, on any monitor", async () => {
+    const { screen, surface } = twoMonitors();
+    await surface.openDisplay({ id: "primary", stateDir: stateDir() });
+    screen.pointer = { x: 1380, y: 100 };
+    expect((await surface.resolveInput({ events: [{ type: "click" }] })).refused).toBeUndefined();
+    const ran = await surface.input({ events: [{ type: "click" }] }, { guard: editors });
+    expect(ran.outcomes[0]?.status, JSON.stringify(ran.outcomes)).toBe("succeeded");
+    await surface.close();
+  });
+});
+
+/*
+ * The snapshot's windows (W5-511): a one-monitor session listed every window
+ * of the whole display, the other monitor's too, though it may neither see
+ * nor point at them. It lists the monitor it holds and the windows that show
+ * on it — a window across two monitors shows on both — with their boxes in
+ * display space (origin the primary's top-left), as its points are.
+ */
+describe("a one-monitor session's snapshot lists that monitor's windows alone (W5-511)", () => {
+  function threeWindows() {
+    const made = twoMonitors();
+    // Across the two monitors' edge: it shows on both.
+    made.screen.open({ owner: { pid: 30, start: "t30", executable: "/usr/bin/gedit", name: "gedit" }, bounds: { x: 1000, y: 500, width: 600, height: 200 }, colour: [10, 10, 200], title: "Across — gedit" });
+    // Another program on the primary alone: not shared, and not on monitor 2 either.
+    made.screen.open({ owner: { pid: 40, start: "t40", executable: "/usr/bin/xterm", name: "xterm" }, bounds: { x: 100, y: 100, width: 300, height: 200 }, colour: [90, 90, 90], title: "Secret — xterm" });
+    return made;
+  }
+
+  it("lists the monitor it holds and the windows on it, a window across both included", async () => {
+    const { surface } = threeWindows();
+    await surface.openDisplay({ id: "primary", monitor: "2", stateDir: stateDir() });
+    const { text } = await surface.displaySnapshot(editors);
+    expect(text).toContain('window "Right — gedit" app=gedit box=1280,0,1280,800');
+    expect(text).toContain('window "Across — gedit" app=gedit box=1000,500,600,200');
+    expect(text).not.toContain("Left — gedit");
+    expect(text).not.toContain("not shared");
+    expect(text).toMatch(/monitor "2" 1280x800 origin 1280,0 display=2 /);
+    expect(text).not.toMatch(/display=primary/);
+    await surface.close();
+  });
+
+  it("keeps a whole-display session's list as it was: every monitor and every window", async () => {
+    const { surface } = threeWindows();
+    await surface.openDisplay({ id: "primary", stateDir: stateDir() });
+    const { text } = await surface.displaySnapshot(editors);
+    for (const title of ["Left — gedit", "Right — gedit", "Across — gedit"]) expect(text).toContain(title);
+    expect(text).toContain("window (not shared)");
+    expect(text).toMatch(/display=primary \(or 1\)/);
+    await surface.close();
+  });
+});
