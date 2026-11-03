@@ -93,6 +93,17 @@ const VERIFY_KINDS: ReadonlyArray<{ kind: string; label: string; needsValue: boo
  */
 const AUTOMATIC = "auto";
 
+/**
+ * Why a kind cannot be connected to here, in a person's words (W5-89): the
+ * reason of the first way to reach it that is not ready. "A page — not here"
+ * stood with the kind's own sentence beside it, and its reason only inside the
+ * closed "Not ready on this computer" disclosure, worded for an adapter.
+ */
+function kindWhyNot(kind: (typeof CONNECT_KINDS)[number], adapters: readonly SurfaceAdapterRow[]): string {
+  const row = adapters.find((one) => kind.adapters.includes(one.adapter) && !one.available);
+  return row === undefined ? "Not ready on this computer." : notReadyWords(row);
+}
+
 export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
   const { state } = props;
 
@@ -248,7 +259,7 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
                 aria-checked={kind === one.id}
                 className={kind === one.id ? "sv-kind active" : "sv-kind"}
                 disabled={!kindReady(one)}
-                title={kindReady(one) ? one.explain : "Not ready on this computer"}
+                title={kindReady(one) ? one.explain : kindWhyNot(one, allAdapters)}
                 onClick={() => {
                   setKind(one.id);
                   setAdapter(AUTOMATIC);
@@ -259,7 +270,7 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
             ))}
           </div>
           <p className="sv-hint" id="connect-kind-explain">
-            {kindWords.explain}
+            {kindReady(kindWords) ? kindWords.explain : kindWhyNot(kindWords, allAdapters)}
           </p>
           <FieldRow id="connect-row" label="Connect" actionsEnd>
             <Field
@@ -488,7 +499,7 @@ function Discovery(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
               <li key={one.id} id={`surfaces-ready-${one.id}`}>
                 <span className="sv-kind-name">{one.label}</span>
                 <Pill tone={can ? "pass" : "neutral"} label={can ? "ready" : "not here"} />
-                <span className="sv-muted">{one.explain}</span>
+                <span className="sv-muted">{can ? one.explain : kindWhyNot(one, all)}</span>
               </li>
             );
           })}

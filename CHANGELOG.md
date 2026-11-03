@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A kind Session cannot connect to says why (W5-89).** Session drew
+  "A page — not here" with the kind's own sentence beside it, and greyed
+  "A page" with the tooltip "Not ready on this computer". The reason was only
+  in the closed "Not ready on this computer" list further down. Now the
+  kind's line, its tooltip and the line under the kinds say what it needs,
+  such as "Needs the browser Yam drives, which is not installed."
+
 - **"?" opens the keys sheet the status bar promised.** The status bar said
   "? keys" on every screen, and nothing opened. Now "?", or a click on
   "? keys", opens a list of the keys of the screen in front and the
