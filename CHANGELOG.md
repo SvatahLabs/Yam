@@ -677,6 +677,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   now passes over a heading, as it does over a note (W5-273): panel 2 opens
   on the first switch, Settings on the project's name, and each heading is
   kept on screen over the row under it.
+- **W5-287: a ghost button that starts a line puts its words where the line begins.** "Back to Do" stood 13 px in from the session's name above it, and "More answers", where it wrapped under "Allow once", 13 px in from that button's edge: each read as a step in. A ghost is drawn as its words, so its words now line up with what is drawn above it (a bordered button's edge, a line's first letter); after another button on its line it keeps the bar's gap. One rule in `packages/ui` (`useGhostLineStarts`, `.sv-btn-ghost[data-starts-line]`), used by the request's answers and Session's mode row.
+
+- **W5-285: the top bar stays one row, stopped or not.** At 1280 x 800 at 200 %, "Agents stopped" and its button went to a second row and the bar took 83 of the window's 400 px; with no project open, three recent projects took a second row at 1100 x 732 and at 740 x 680. The chip now fits its words to what the rest of the row leaves (it fitted them to the whole bar, so they never had to share it); a narrow window's palette button is its magnifier alone and the bar's items stand 8 px apart; and the bar keeps the recent projects that fit, newest first. What gives way, in order: the palette's words and keys and the crumb's section, the recent projects, the chip's words, and only then a second row. The project's name stays whole. At 1280 x 800 and at 900 x 680 the chip's longest sentence, on the row beside the project, is drawn short (whole a hover away and to a screen reader), as it already was at 200 %.
+
+- **W5-286: the way out of a stop has one name, "Let agents act again".** On the stopped Access the banner said "To let them act again, choose Resume.", the top bar's chip said "Resume", and the bar's button and the palette said "Let agents act again". The chip's button, in the main window and the small one, now says "Let agents act again", and the banner ends "… lasting ones are paused until you let agents act again.", beside the button that says those words. The small window's note says who stopped the agents, under the chip's button.
+
 - **`yam run --flow` names a flow of the project, or is refused (W5-179).** A
   `--flow` is the flow's path in the project, such as `flows/login.flow`. One
   that named no flow (`--flow login.flow`) ran nothing, said "0 passed, 0

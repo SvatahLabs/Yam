@@ -26,7 +26,7 @@
  * there is more than one, with why that matters.
  */
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, ConfirmDialog, EmptyState, InspectorSection, KeyValues, Pill, Section, Shortened, Table, withCommands, type Column } from "@svatah/yam-ui";
+import { Button, ConfirmDialog, EmptyState, InspectorSection, KeyValues, Pill, Section, Shortened, Table, useGhostLineStarts, withCommands, type Column } from "@svatah/yam-ui";
 import {
   chipOf,
   everythingSentence,
@@ -377,9 +377,12 @@ function Decisions(props: {
    * panel's fold. The geometry pass holds every control marked so to it.
    */
   const inView = props.inView === true ? { data: { "in-view": "true" } } : {};
+  // More answers, where it wraps under Allow once, puts its words on that button's edge (W5-287).
+  const answers = useRef<HTMLDivElement | null>(null);
+  useGhostLineStarts(answers);
   return (
     <>
-      <div className="sv-request-acts sv-access-decide" id={`${props.prefix}-answers`}>
+      <div className="sv-request-acts sv-access-decide" id={`${props.prefix}-answers`} ref={answers}>
         <Button
           id={`${props.prefix}-allow-disconnect`}
           label="Allow until it disconnects"
@@ -877,6 +880,26 @@ function widthIn(font: string): ((text: string) => number) | undefined {
   };
 }
 
+/** How much of the chip's words, where the model gives no fewer, the top bar's row must have room for before the chip takes a row of its own (W5-285). */
+const LEAST_CHIP_WORDS = 12;
+
+/**
+ * What the rest of the top bar takes of the chip's row (W5-285): each other
+ * item drawn there, and the gap after it.
+ */
+function besideChip(bar: Element, chip: Element): number {
+  const gap = Number.parseFloat(getComputedStyle(bar).columnGap) || 0;
+  let taken = 0;
+  for (const one of bar.children) {
+    if (one === chip) continue;
+    const style = getComputedStyle(one);
+    if (style.display === "none" || style.position === "absolute") continue;
+    const box = one.getBoundingClientRect();
+    if (box.width > 0) taken += box.width + gap;
+  }
+  return taken;
+}
+
 /**
  * The chip's words as drawn: fitted to the room its bar or window gives it,
  * again whenever that room changes (W3A-47). A page with a long address,
@@ -892,9 +915,10 @@ function useFitted(chip: ReturnType<typeof chipOf>, chipRef: React.RefObject<HTM
     const parent = element?.parentElement;
     if (element === null || words === null || parent === null || parent === undefined) return undefined;
     const px = (value: string): number => Number.parseFloat(value) || 0;
+    const bar = parent.classList.contains("sv-topbar");
     const fit = (): void => {
       const around = getComputedStyle(parent);
-      const room = parent.clientWidth - px(around.paddingLeft) - px(around.paddingRight);
+      const whole = parent.clientWidth - px(around.paddingLeft) - px(around.paddingRight);
       /*
        * What else the chip draws keeps its width — its padding and border,
        * the gaps, the dot, Stop or Resume — and the words have the rest. Added
@@ -905,9 +929,23 @@ function useFitted(chip: ReturnType<typeof chipOf>, chipRef: React.RefObject<HTM
       const parts = [...element.children];
       let others = px(own.paddingLeft) + px(own.paddingRight) + px(own.borderLeftWidth) + px(own.borderRightWidth) + px(own.columnGap) * Math.max(0, parts.length - 1);
       for (const part of parts) others += part.getBoundingClientRect().width - (part.contains(words) ? words.getBoundingClientRect().width : 0);
-      const width = room > 0 ? widthIn(getComputedStyle(words).font) : undefined;
+      const width = whole > 0 ? widthIn(getComputedStyle(words).font) : undefined;
+      if (width === undefined) {
+        setShown(chip.words);
+        return;
+      }
+      /*
+       * In the top bar, the room the rest of its row leaves (W5-285): the bar's
+       * whole width was the room, so the words were never fitted to share a
+       * row, and the chip went to a second one at 200 %. Fitted to what is
+       * left, the chip keeps the row unless even its fewest words, whole, do
+       * not fit there; then it takes a row of its own, as before.
+       */
       // A pixel or two to spare: a canvas and a page round a run of text apart.
-      setShown(width === undefined ? chip.words : fitChipWords(chip, (text) => width(text) <= room - others - 2));
+      const within = (room: number) => (text: string): boolean => width(text) <= room - others - 2;
+      const row = bar ? whole - besideChip(parent, element) : whole;
+      const fewest = chip.shorter?.at(-1) ?? chip.words.slice(0, LEAST_CHIP_WORDS);
+      setShown(fitChipWords(chip, within(within(row)(fewest) ? row : whole)));
     };
     fit();
     /*
@@ -923,9 +961,20 @@ function useFitted(chip: ReturnType<typeof chipOf>, chipRef: React.RefObject<HTM
     fonts?.addEventListener("loadingdone", fit);
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(fit);
     observer?.observe(parent);
+    // In the top bar, again when what shares its row changes: the crumb names another screen, a project opens (W5-285).
+    const watched = (): void => {
+      for (const one of parent.children) if (one !== element) observer?.observe(one);
+    };
+    const added = bar && typeof MutationObserver !== "undefined" ? new MutationObserver(() => {
+      watched();
+      fit();
+    }) : undefined;
+    if (bar) watched();
+    added?.observe(parent, { childList: true });
     return () => {
       live = false;
       observer?.disconnect();
+      added?.disconnect();
       fonts?.removeEventListener("loadingdone", fit);
     };
   }, [chip.words, chip.agent, chip.target, chipRef, wordsRef]);
@@ -994,13 +1043,17 @@ export function AccessChip(props: {
           {shown}
         </span>
       </button>
-      {/* Stop, or Resume, in sight on every screen at every size (W2U-13): at 200 % zoom it was past the window's edge. */}
+      {/*
+        Stop, or the way out of a stop, in sight on every screen at every size (W2U-13): at 200 % zoom it was past the
+        window's edge. The way out is called what the bar's button and the palette call it, "Let agents act again"
+        (W5-286): it said "Resume", a second name for one act on one screen.
+      */}
       {chip.kind === "stopped" ? (
         <Button
           id="access-chip-resume"
-          label="Resume"
+          label="Let agents act again"
           disabled={!resumable}
-          {...(resumable ? {} : { title: props.state?.you.reason ?? "Only a person resumes." })}
+          {...(resumable ? {} : { title: props.state?.you.reason ?? "Only a person lets agents act again." })}
           data={{ "in-view": "true" }}
           onPress={pressed("access.resume")}
         />
@@ -1335,8 +1388,12 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
         )}
         {state.stop.global ? (
           <div className="sv-access-warn" id="access-stopped" role="status">
-            {/* Who stopped them and how, in the words every view uses (W5-205): it was "by You (Yam)" for the chord, the tray and the small window alike. */}
-            {stoppedSentence(state.stop, { resume: "choose Resume", platform: platformHere(), ...(state.stop.chord === undefined ? {} : { keys: state.stop.chord.keys }) })}
+            {/*
+              Who stopped them and how, in the words every view uses (W5-205): it was "by You (Yam)" for the chord, the tray and the small window alike.
+              And how they act again in the act's own words, "… paused until you let agents act again.", beside the bar's button that says them
+              (W5-286): "To let them act again, choose Resume." named the act a second way, and the chip a third.
+            */}
+            {stoppedSentence(state.stop, { platform: platformHere(), ...(state.stop.chord === undefined ? {} : { keys: state.stop.chord.keys }) })}
           </div>
         ) : null}
         {/* What a screen helper may have left down, because nothing could let go of it (design §8; CA-K05). */}

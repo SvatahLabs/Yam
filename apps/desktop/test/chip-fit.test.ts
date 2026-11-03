@@ -105,16 +105,19 @@ describe("what an agent is using, named at its longest, on the chip (W3A-47)", (
 
   it("gives way with the agent's own name first, then what it is using, and shortens nothing that fits", () => {
     const at = (state: string, size: string): string => seen.find((one) => one.state === state && one.size === size)?.words ?? "";
-    // Room for the whole sentence: nothing is shortened.
-    expect(at("session-long-hold", "1280×800")).toBe(WHOLE["session-long-hold"]);
+    // At 1280×800 the chip shares the top bar's one row (W5-285): the name is kept whole, and the address gives way,
+    // keeping all it has room for. The sentence, 910 px, had a row of its own, and the bar took two.
+    expect(at("session-long-hold", "1280×800")).toMatch(/^Visual Studio Code Insiders Agent Extension is using docs\.google\.com\/document\/d\/[^ ]+…$/);
     // In the small window, a long name gives way first, to its first words, and what it is using keeps its start: the page's site.
     expect(at("small-long-named-hold", "380×300")).toMatch(/^Visual Studio… is using docs\.google\.[^ ]*…$/);
     // A short name is kept whole, and the address gives way.
     expect(at("small-long-hold", "380×254")).toMatch(/^Claude Code is using docs\.google\.[^ ]*…$/);
-    // At 900×680 the name is kept whole, and the address gives way, keeping all it has room for.
-    expect(at("session-long-hold", "900×680")).toMatch(/^Visual Studio Code Insiders Agent Extension is using docs\.google\.com\/document\/d\/[^ ]+…$/);
+    // At 900×680, on the bar's one row beside the project (W5-285), the name gives way to its first words, and the
+    // address keeps its site.
+    expect(at("session-long-hold", "900×680")).toMatch(/^Visual Studio[^…]*… is using docs\.google\.com\/[^ ]*…$/);
     // At 200 %, the address keeps its site and the start of its path, and the name gives way to its first words.
-    expect(at("session-long-hold", "1280×800 at 200 %")).toMatch(/^Visual Studio[^…]*… is using docs\.google\.com\/document\/d\/1aBcDeFgHiJk[^ ]*…$/);
+    // On the bar's one row (W5-285), what the order keeps at the least: the name's first words, and the address's start.
+    expect(at("session-long-hold", "1280×800 at 200 %")).toMatch(/^Visual Studio[^…]*… is using docs\.goo[^ ]*…$/);
   });
 });
 

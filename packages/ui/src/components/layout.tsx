@@ -314,3 +314,40 @@ export function Section(props: SectionProps): React.JSX.Element {
     </section>
   );
 }
+
+/**
+ * Marks each ghost button in a bar that starts a line, so it puts its words
+ * on the line's edge (W5-287).
+ *
+ * A ghost is drawn as its words; its box, 13 px past them each side, is not
+ * seen. What a person lines up is what is drawn: a bordered button's edge, a
+ * line's first letter. So a ghost that starts a line — first in its bar, or
+ * wrapped under the buttons before it — is drawn 13 px out (`ui.css`,
+ * `.sv-btn-ghost[data-starts-line]`), its words where the line begins; after
+ * another button on its line it keeps the bar's gap. Which line a ghost is on
+ * is known only once the bar is laid out, so it is read then, and again each
+ * time the bar changes size. Being drawn out moves nothing else.
+ */
+export function useGhostLineStarts(bar: { readonly current: HTMLElement | null }): void {
+  useLayoutEffect(() => {
+    const at = bar.current;
+    if (at === null) return undefined;
+    const mark = (): void => {
+      let before: DOMRect | undefined;
+      for (const one of at.children) {
+        const box = one.getBoundingClientRect();
+        if (box.width === 0 && box.height === 0) continue;
+        if (one.classList.contains("sv-btn-ghost")) {
+          const starts = before === undefined || before.bottom <= box.top + 1;
+          if (starts !== one.hasAttribute("data-starts-line")) one.toggleAttribute("data-starts-line", starts);
+        }
+        before = box;
+      }
+    };
+    mark();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(mark);
+    observer.observe(at);
+    return () => observer.disconnect();
+  });
+}

@@ -105,11 +105,13 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
       )}
       {/*
         Every agent stopped, said under the chip as Access says it, briefly (W5-205): the chip said only "Agents
-        stopped", and nothing here said who stopped them or how to let them act again.
+        stopped", and nothing here said who stopped them or how to let them act again. How is the chip's button just
+        above, which says the act in its own words, "Let agents act again" (W5-286): "To let them act again, choose
+        Resume." named it a second way, and naming it again here would say "act again" twice in two lines.
       */}
       {state?.stop.global !== true || waiting ? null : (
         <p className="sv-small-note sv-small-warn" id="small-window-stopped" role="status">
-          {stoppedSentence(state.stop, { resume: "choose Resume", brief: true, platform: platformHere(), ...(state.stop.chord === undefined ? {} : { keys: state.stop.chord.keys }) })}
+          {stoppedSentence(state.stop, { brief: true,platform: platformHere(), ...(state.stop.chord === undefined ? {} : { keys: state.stop.chord.keys }) })}
         </p>
       )}
       {paused === undefined || waiting ? null : (

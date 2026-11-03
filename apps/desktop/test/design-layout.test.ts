@@ -533,3 +533,106 @@ describe("a ghost button in a column of text puts its words on the column's line
     expect(faults).toEqual([]);
   }, 240_000);
 });
+
+describe("the top bar stays one row, stopped or not (W5-285)", () => {
+  /*
+   * At 1280 x 800 at 200 % while every agent was stopped, the bar wrapped to
+   * two rows, "Agents stopped · Resume" alone on the second, and took 82 of
+   * the window's 400 px; on Access it wrapped too with an agent at work, and
+   * on the first run, with recent projects in it, at every size. The
+   * project's name, which may be drawn short, kept its whole width while the
+   * chip went to a row of its own.
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1100x732", width: 1100, height: 732 }, { name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }];
+  const states = ["access-stopped", "session-stopped", "access-controls", "access-one-request", "session-controlling", "session-first-run"] as const;
+  it.each(states)("%s: one row, nothing past its edge or over its neighbour, the chip's button whole", async (state) => {
+    const faults: string[] = [];
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          const found = await page.evaluate(() => {
+            const bar = document.querySelector(".sv-topbar");
+            if (bar === null) return ["no top bar"];
+            const edge = bar.getBoundingClientRect();
+            const items = [...bar.children].map((one) => ({ id: one.id || one.className.split(" ")[0] || one.tagName, r: one.getBoundingClientRect(), e: one as HTMLElement })).filter((one) => one.r.width > 0);
+            const out: string[] = [];
+            const middles = items.map((one) => Math.round(one.r.top + one.r.height / 2));
+            const spread = Math.max(...middles) - Math.min(...middles);
+            if (spread > 4) out.push(`it wrapped: its items' middles are ${String(spread)} px apart, ${String(Math.round(edge.height))} px tall`);
+            for (const one of items) if (one.r.right > edge.right + 0.5) out.push(`${one.id} runs ${String(Math.round(one.r.right - edge.right))} px past the bar's edge`);
+            for (let at = 1; at < items.length; at += 1) {
+              const [a, b] = [items[at - 1]!, items[at]!];
+              if (Math.abs(a.r.top - b.r.top) < 4 && b.r.left < a.r.right - 0.5) out.push(`${b.id} is drawn over ${a.id}`);
+            }
+            for (const one of bar.querySelectorAll<HTMLElement>("button")) {
+              const r = one.getBoundingClientRect();
+              if (r.width > 0 && one.scrollWidth > one.clientWidth + 1 && one.id !== "open-project" && !one.id.startsWith("project-recent-")) out.push(`#${one.id}'s words are cut`);
+            }
+            return out;
+          });
+          for (const fault of found) faults.push(`${system} ${size.name}: ${fault}`);
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(faults).toEqual([]);
+  }, 240_000);
+});
+
+describe("a ghost button that starts a line puts its words on the line's edge (W5-287)", () => {
+  /*
+   * A ghost is drawn as its words; its box, 13 px past them each side, is not
+   * seen. What a person lines up is what is drawn: a bordered button's edge, a
+   * line's first letter. Back to Do, starting the line under the session's
+   * name, stood 13 px in from it, and More answers, where it wrapped under
+   * Allow once, 13 px in from that button's edge: each read as a step in.
+   * After another button on its line, a ghost keeps the bar's gap.
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1100x732", width: 1100, height: 732 }, { name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }, { name: "1440x900", width: 1440, height: 900 }];
+  const cases = [
+    { state: "session-record", ghost: "#session-back-to-do" },
+    { state: "access-one-request", ghost: "#inspector-request-more" },
+    { state: "session-request", ghost: "#request-panel-more" },
+  ] as const;
+  it.each(cases)("$state: $ghost's words start the line where its bar's edge is, and after a button it keeps the gap", async ({ state, ghost }) => {
+    const faults: string[] = [];
+    let measured = 0;
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          const found = await page.evaluate((selector) => {
+            const one = document.querySelector<HTMLElement>(selector);
+            const bar = one?.parentElement;
+            const words = one?.querySelector(".sv-btn-label");
+            if (one === null || one === undefined || bar === null || bar === undefined || words === null || words === undefined) return undefined;
+            const box = one.getBoundingClientRect();
+            if (box.width === 0) return undefined;
+            const style = getComputedStyle(bar);
+            const edge = bar.getBoundingClientRect().left + (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.borderLeftWidth) || 0);
+            let before: DOMRect | undefined;
+            for (let at = one.previousElementSibling; at !== null && before === undefined; at = at.previousElementSibling) {
+              const r = at.getBoundingClientRect();
+              if (r.width > 0) before = r;
+            }
+            const starts = before === undefined || before.bottom <= box.top + 1;
+            const gap = Number.parseFloat(style.columnGap) || 0;
+            return { starts, words: Math.round(words.getBoundingClientRect().left), edge: Math.round(edge), after: before === undefined ? 0 : Math.round(box.left - before.right), gap: Math.round(gap) };
+          }, ghost);
+          if (found === undefined) continue;
+          measured += 1;
+          if (found.starts && Math.abs(found.words - found.edge) > 1) faults.push(`${system} ${size.name}: it starts its line, and its words are at ${String(found.words)}, its bar's edge at ${String(found.edge)}`);
+          if (!found.starts && Math.abs(found.after - found.gap) > 1) faults.push(`${system} ${size.name}: after a button, it stands ${String(found.after)} px from it, the bar's gap ${String(found.gap)}`);
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(measured, "the ghost is in sight somewhere").toBeGreaterThan(0);
+    expect(faults).toEqual([]);
+  }, 240_000);
+});
