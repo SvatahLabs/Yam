@@ -188,7 +188,7 @@ export { foldName } from "./screens/names.js";
 export type { FakeResponses, FakeService, FakeCall } from "./fake.js";
 
 export { Sources, dotted, plural } from "./load.js";
-export { ago } from "./format.js";
+export { ago, namesBreak } from "./format.js";
 export { HIDDEN, addressLabel, hideAddressSecrets, secretKey } from "./address.js";
 export { ADAPTER_WORDS, CONNECT_KINDS, adapterWords, connectArgs, notReadyWords, sessionKindWord, sessionName, type ConnectKind, type ConnectKindWords } from "./connect.js";
 export { PERMISSION_IDS, WORDS_RULES, drawnFindings, wordsFindings, type PermissionId, type WordsFinding, type WordsRule } from "./words.js";

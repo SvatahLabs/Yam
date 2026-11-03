@@ -283,8 +283,34 @@ describe("text that does not fit is wrapped, never cut (W2-14)", () => {
 
   it("breaks at a space where there is one, and inside a word only when the word is wider than the line", () => {
     expect(wrap("use Terminal and Safari", 12)).toEqual(["use Terminal", "and Safari"]);
-    expect(wrap("open https://good.example@evil.example/collect", 20)).toEqual(["open", "https://good.example", "@evil.example/collec", "t"]);
+    // An address breaks before its "@" and after a "/" (W5-173): "collec" over "t" read as two names.
+    expect(wrap("open https://good.example@evil.example/collect", 20)).toEqual(["open", "https://good.example", "@evil.example/", "collect"]);
     expect(wrap("", 10)).toEqual([""]);
+  });
+
+  /*
+   * W5-173 (p2b, the macOS guest): a rule's path in the cockpit broke inside
+   * its names, "exe:/applications/textedi" over "t.app/contents/macos/text"
+   * over "edit". A word wider than its row now breaks after the last "/" (or
+   * "\\") that fits, and inside a name only when the name is wider than the row.
+   */
+  it("breaks a path after a /, never inside a name that fits a row", () => {
+    expect(wrap("not move and click your pointer in exe:/applications/textedit.app/contents/macos/textedit", 25)).toEqual([
+      "not move and click your",
+      "pointer in",
+      "exe:/applications/",
+      "textedit.app/contents/",
+      "macos/textedit",
+    ]);
+    expect(wrap("there is no program at /applications/textedit.app/contents/macos/textedit.", 26)).toEqual([
+      "there is no program at",
+      // A name that ends at the row's edge, before a "/", is whole: the next row starts at the "/".
+      "/applications/textedit.app",
+      "/contents/macos/textedit.",
+    ]);
+    expect(wrap("exe:C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", 30)).toEqual(["exe:C:\\Windows\\System32\\", "WindowsPowerShell\\v1.0\\", "powershell.exe"]);
+    // A name wider than the row has nowhere else to break.
+    expect(wrap("/opt/a-name-wider-than-its-row", 12)).toEqual(["/opt/", "a-name-wider", "-than-its-ro", "w"]);
   });
 });
 

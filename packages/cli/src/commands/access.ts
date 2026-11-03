@@ -32,6 +32,7 @@ import {
   UNNAMED_HOLDER,
   agentName,
   hasHidden,
+  namesBreak,
   presenceWords,
   resumedSentence,
   risksApart,
@@ -785,6 +786,16 @@ function wrapWords(text: string, first: number, rest: number): string[] {
       // A break in a run of spaces takes the run: the line ends at its last word, the next starts at its first.
       lines.push(line.trimEnd());
       line = word;
+    }
+    /*
+     * A word wider than its line, a path or an address, breaks where its names
+     * part (W5-173): left whole, the terminal broke it at its edge, inside a
+     * name, as the cockpit's pane did ("exe:/applications/textedi").
+     */
+    while (line.length > (lines.length === 0 ? first : rest) && !line.includes(" ")) {
+      const head = namesBreak(line, line.slice(0, lines.length === 0 ? first : rest));
+      lines.push(head);
+      line = line.slice(head.length);
     }
   }
   if (line !== undefined) lines.push(line);

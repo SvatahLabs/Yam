@@ -41,3 +41,20 @@ export function ago(at: string | undefined, now: number): string | undefined {
   if (hours < 48) return `run ${hours} h ago`;
   return `run ${Math.round(hours / 24)} d ago`;
 }
+
+/**
+ * Where a word too wide for its line breaks (W5-173): of `head`, the most of
+ * `word` one line holds, as much as ends where two of its names part — all of
+ * it when the next character starts a name ("/", "\\" or "@"), else up to its
+ * last "/" or "\\", or to its last "@"; and all of it when no such place leaves
+ * more than a separator on the line, a name wider than the line being broken
+ * at the line's edge. The cockpit cut a rule's path at its pane's edge,
+ * "exe:/applications/textedi" over "t.app/contents/macos/text" over "edit",
+ * and the watch left it to the terminal, which did the same.
+ */
+export function namesBreak(word: string, head: string): string {
+  if (/^[/\\@]/.test(word.slice(head.length))) return head;
+  const after = Math.max(head.lastIndexOf("/"), head.lastIndexOf("\\")) + 1;
+  const at = Math.max(after, head.lastIndexOf("@"));
+  return at > 1 ? head.slice(0, at) : head;
+}

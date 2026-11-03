@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit and the watch break a path between its names (W5-173).**
+  The cockpit cut a long path at its pane's edge, so a rule read
+  "exe:/applications/textedi" over "t.app/contents/macos/text" over
+  "edit", and `yam access watch` left a path wider than the terminal for
+  the terminal to cut the same way. A path or an address now breaks after
+  a "/" or "\\", or before an "@", and inside a name only when the name is
+  wider than the line: "exe:/applications/" over "textedit.app/contents/"
+  over "macos/textedit".
 - **Recent says a stop the way the stop is said (W5-220).** Access →
   Recent, in the app and the cockpit, said "You stopped every agent"
   whichever of the tray, the small window, Access, the cockpit or a

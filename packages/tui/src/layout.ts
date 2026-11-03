@@ -24,6 +24,7 @@
  * `packages/tui/test/layout.test.ts` can check every width without a terminal.
  */
 import stringWidth from "string-width";
+import { namesBreak } from "@svatah/yam-screens";
 import { FOOTER_KEYS, FOOTER_ROUNDS, footerKeysAt } from "./keys.js";
 
 /**
@@ -305,6 +306,11 @@ export const unmarked = (text: string): string => text.replace(/`([^`\n]+)`/g, "
  * the word is wider than the line: a path or an address is one word, and it is
  * shown whole across lines rather than shortened. The spaces a line is broken
  * at are the only characters that are not drawn.
+ *
+ * A word wider than the line breaks where its names part (W5-173): after the
+ * last "/" or "\\" that fits, or before an "@", and at the line's edge only
+ * where a name is itself wider than the line. Cut at the edge, a rule's path
+ * read "exe:/applications/textedi" over "t.app/contents/macos/text" over "edit".
  */
 export function wrap(text: string, width: number): string[] {
   const room = Math.max(1, Math.floor(width));
@@ -321,7 +327,7 @@ export function wrap(text: string, width: number): string[] {
       let rest = word;
       while (columnsOf(rest) > room) {
         // At least one character a row: a wide one in a row narrower than it is a row of its own.
-        const head = sliceColumns(rest, Math.max(room, columnsOf(firstOf(rest))));
+        const head = namesBreak(rest, sliceColumns(rest, Math.max(room, columnsOf(firstOf(rest)))));
         if (head.length === rest.length) break;
         lines.push(head);
         rest = rest.slice(head.length);
