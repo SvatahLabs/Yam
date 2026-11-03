@@ -484,7 +484,7 @@ export async function ground(
         candidates,
         message:
           `The best candidate (${candidates[0]!.by}) resolved to ` +
-          `${found.length} element(s) rather than to the one it was made from. ` +
+          `${found.length === 0 ? "no element" : found.length === 1 ? "another element" : `${found.length} elements`} rather than to the one it was made from. ` +
           "The page changed while it was being described.",
       },
     };

@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The last "element(s)" are counted in words (W5-262).** The macOS and
+  Windows adapters said a waited-for element "cannot be told apart from the 1
+  element(s) like it in the window now"; recording said the best candidate
+  "resolved to 2 element(s) rather than to the one it was made from"; and
+  `pnpm self:relocalize` said the recorded candidate "now resolves to 0
+  element(s)". They now say "the 1 element like it", "2 elements", "another
+  element" or "no element", and "no element", "1 element" or "2 elements".
+
 - **The mark on the screen says the stop keys in the words Access says
   them (W5-272).** On a Mac the mark said "⌃⌥⇧ Esc stops it.", in the
   menus' glyphs, which read as "^⌥⇧⊘" at its size (W5-152), while the app's

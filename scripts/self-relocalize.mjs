@@ -111,7 +111,7 @@ process.stderr.write(`at variant 1 the same control is named ${JSON.stringify(li
 const byName = entry.candidates.find((one) => one.by === "role");
 const stillResolves = byName === undefined ? [] : await surface.locate(byName);
 process.stderr.write(
-  `the recorded role+name candidate now resolves to ${stillResolves.length} element(s)\n`,
+  `the recorded role+name candidate now resolves to ${stillResolves.length === 0 ? "no element" : stillResolves.length === 1 ? "1 element" : `${stillResolves.length} elements`}\n`,
 );
 
 const result = await relocalize(surface, entry.fingerprint, {

@@ -1275,7 +1275,7 @@ function findWaitedElement(
   if (before.length === after.length && inPlace.length === 1) return inPlace[0];
   throw new LocateError(
     `${ref} (${was.role}${name === "" ? "" : ` "${name}"`}) cannot be told apart from the ` +
-      `${after.length} element(s) like it in the window now (${before.length} when the reference ` +
+      `${after.length} ${after.length === 1 ? "element" : "elements"} like it in the window now (${before.length} when the reference ` +
       "was issued). Give it an automation id or a name, or wait on something that has one.",
     { adapter: "uia" },
   );
