@@ -536,3 +536,21 @@ describe("the window's Access follows a confirmation (W3B-43)", () => {
     expect(loads, "no read set out after the confirmation").toHaveLength(2);
   });
 });
+
+/* W5-524: the broker says an allowed act did not run (`notRun`), and Access said nothing of it. */
+describe("Access says an allowed act that did not run, once, where Allowed was (W5-524)", () => {
+  it("draws the broker's words in place of Allowed, and once", async () => {
+    const one = await mountShell(access());
+    fireEvent.click(one.container.querySelector("#rail-access")!);
+    await waitFor(() => expect(one.container.querySelector("#access-requests-section")).not.toBeNull());
+    const now = Date.now();
+    const row = { kind: "display.person", session: "s_display", detectable: true, lastAt: new Date(now).toISOString() };
+    one.fire({ ...row, pausedUntil: new Date(now + 3_000).toISOString(), allowed: { request: "ar_1", by: "Claude Code (MCP)", agent: "p_claude" }, at: new Date(now).toISOString() });
+    await waitFor(() => expect(one.container.querySelector("#access-allowed-waits")).not.toBeNull());
+    one.fire({ ...row, notRun: { request: "ar_1", by: "Claude Code (MCP)", agent: "p_claude", why: "hands-past-deadline", said: "The act you allowed did not run: your hands were on the keyboard or mouse until its time ran out. Nothing was sent; the agent may ask again." }, at: new Date().toISOString() });
+    await waitFor(() => expect(one.container.querySelector("#access-not-run")?.textContent).toBe("The act you allowed did not run: your hands were on the keyboard or mouse until its time ran out. Nothing was sent; the agent may ask again."));
+    expect(one.container.querySelector("#access-allowed-waits")).toBeNull();
+    expect((one.container.textContent ?? "").split("The act you allowed did not run:").length - 1, "said once").toBe(1);
+    expect(one.container.querySelector("#access-chip")?.textContent ?? "").toContain("did not run");
+  });
+});

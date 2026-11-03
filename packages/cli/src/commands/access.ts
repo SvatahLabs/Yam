@@ -1515,6 +1515,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
           reason?: string;
           pausedUntil?: string;
           allowed?: { request?: string; by?: string; agent?: string };
+          notRun?: { request?: string; said?: string };
           presence?: PresenceRow[];
           stop?: { global?: boolean; by?: string; agents?: string[] };
           since?: string;
@@ -1612,6 +1613,16 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
               const listed = event.allowed?.agent === undefined ? undefined : (await agentsOn(broker)).get(event.allowed.agent);
               const label = listed?.label ?? event.allowed?.by ?? "";
               if (stoppedOn.size === 0) fitted(io.out, allowedWaitsSentence(label === "" ? undefined : agentName(label).name, event.by === "another-program" ? "another-program" : undefined));
+            }
+          } else if (event.notRun?.said !== undefined && event.notRun.said !== "") {
+            /*
+             * An act the person allowed that did not run (W5-524): the broker's words, once a request,
+             * where Allowed was. Not a resume: the hands it waited for were still on.
+             */
+            const request = `${broker.url}\u0000${event.notRun.request ?? ""}\u0000not-run`;
+            if (!allowedSaid.has(request)) {
+              allowedSaid.add(request);
+              if (stoppedOn.size === 0) fitted(io.out, event.notRun.said);
             }
           } else if (pausedFor.delete(key)) {
             if (stillPaused() === 0 && stoppedOn.size === 0) fitted(io.out, PERSON_RESUMED);

@@ -168,6 +168,35 @@ describe("yam access watch says an act the person allowed waits for their hands 
   }, 120_000);
 });
 
+/* W5-524: the broker says an allowed act did not run (`notRun`), and the watch said "Agents may use the screen again" as if it had. */
+describe("yam access watch says an allowed act that did not run, once (W5-524)", () => {
+  it.runIf(process.platform !== "win32")("prints the broker's words once, after Allowed", async () => {
+    const now = Date.now();
+    const allowed = { request: "ar_1", by: "Claude Code (MCP)", agent: "p_claude", paired: true };
+    const row = { kind: "display.person", session: "s_1", detectable: true, lastAt: new Date(now).toISOString() };
+    const notRun = { request: "ar_1", by: "Claude Code (MCP)", agent: "p_claude", why: "hands-past-deadline", said: "The act you allowed did not run: your hands were on the keyboard or mouse until its time ran out. Nothing was sent; the agent may ask again." };
+    const copy = await copyWithPerson([
+      { ...row, pausedUntil: new Date(now + 600_000).toISOString() },
+      { ...row, pausedUntil: new Date(now + 600_000).toISOString(), allowed },
+      { ...row, notRun },
+      { ...row, notRun },
+      row,
+    ]);
+    const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-copy-not-run", stateDir: join(root, "copy-not-run"), startedAt: new Date().toISOString() }, registry);
+    try {
+      const view = await watching();
+      await view.seen("Agents may use the screen again");
+      const said = view.output();
+      expect(said.replace(/\s+/g, " ").split("The act you allowed did not run:").length - 1, said).toBe(1);
+      const lines = said.split("\n");
+      expect(lines.findIndex((one) => one.startsWith("The act you allowed did not run")), said).toBeGreaterThan(lines.findIndex((one) => one.startsWith("Allowed. Claude Code goes ahead")));
+    } finally {
+      unregister();
+      await copy.close();
+    }
+  }, 120_000);
+});
+
 /*
  * W5-483 (c46): the broker sends one `display.person` for each screen
  * session, so a person typing with two sessions open was "Paused: …" twice,

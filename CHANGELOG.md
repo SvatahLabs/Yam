@@ -640,6 +640,18 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An act you allowed that did not run is said, once (W5-524).** When an
+  act a person allowed ran out of its call's time because their hands stayed
+  on the keyboard or mouse, the broker said so (`display.person`'s `notRun`)
+  and no view drew it: "Allowed. … goes ahead once your hands …" went away,
+  and the person could not tell that nothing ran. The app's Access, the
+  cockpit's Access and `yam access watch` now say the broker's words once,
+  where "Allowed…" was ("The act you allowed did not run: your hands were on
+  the keyboard or mouse until its time ran out. Nothing was sent; the agent
+  may ask again."), for 30 seconds or until a new act is allowed, and the
+  chip says "The act you allowed did not run" ("Did not run" where room is
+  short).
+
 - **Disconnect is offered only with something to disconnect, and the rail's
   Session reads as a thing to press (W5-564).** Record and Do drew
   "Disconnect" beside Stop recording with nothing connected: a recording's own
