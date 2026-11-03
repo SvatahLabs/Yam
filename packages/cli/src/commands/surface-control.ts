@@ -153,8 +153,8 @@ export async function surfaceControlCommand(args: ParsedArgs, io: CommandIo): Pr
     if (failure === "SESSION_NOT_FOUND" || failure === "SESSION_CLOSED") {
       const who = await brokerState(broker);
       io.err(
-        `the broker that answered is ${broker.url}, pid ${String(who.pid ?? "unknown")}, ` +
-          `started by ${who.startedBy ?? "an unnamed build of Yam"}.`,
+        `That answer came from Yam's background service at ${broker.url}, pid ${String(who.pid ?? "unknown")}, ` +
+          `started by ${who.startedBy ?? "an unnamed build of Yam"}; it keeps your sessions open between commands.`,
       );
     }
     return exitFor(result);
@@ -273,7 +273,7 @@ export async function connectToBroker(io: CommandIo, options: { readonly registr
   const deadline = Date.now() + 60_000;
   let announcedWait = false;
   /** What the loop was waiting for, so the deadline's message says which. */
-  let waitingFor = "a broker to start";
+  let waitingFor = "Yam's background service to start";
 
   while (Date.now() < deadline) {
     const found = discoverBroker();
@@ -283,7 +283,7 @@ export async function connectToBroker(io: CommandIo, options: { readonly registr
       if (state === "serving") return found;
 
       if (state === "busy") {
-        waitingFor = `the broker at ${found.url} to answer; its process is alive and busy`;
+        waitingFor = `Yam's background service at ${found.url} to answer; it is running, and busy`;
         /*
          * Alive, and working for somebody else. Waiting is the whole fix: the
          * previous behaviour was to conclude it was gone and start a rival.
@@ -328,7 +328,7 @@ export async function connectToBroker(io: CommandIo, options: { readonly registr
            * different build", and the next line closes its sessions.
            */
           io.err(
-            `the surface broker on this machine was started by ${verdict.startedBy ?? "an unnamed build of Yam"} ` +
+            `Yam's background service on this computer, which keeps your sessions open between commands, was started by ${verdict.startedBy ?? "an unnamed build of Yam"} ` +
               `and speaks contract ${verdict.contract ?? "(none)"}; this is ${STARTED_BY} ` +
               `and speaks ${catalogueFingerprint()}. Stopping it and starting one that matches: ` +
               "sessions opened on it are closed. Update whichever of the two is older, or quit it " +
@@ -362,9 +362,9 @@ export async function connectToBroker(io: CommandIo, options: { readonly registr
        * rather than starting a rival — this is the branch that used to be a
        * second `spawn`.
        */
-      waitingFor = "the broker another command on this machine is starting";
+      waitingFor = "Yam's background service, which another command on this computer is starting";
       if (!announcedWait) {
-        io.err("another command on this machine is starting the surface broker; waiting for it.");
+        io.err("Another command on this computer is starting Yam's background service; waiting for it.");
         announcedWait = true;
       }
       await new Promise((done) => setTimeout(done, 100));
@@ -401,7 +401,7 @@ async function startBrokerProcess(
   deadline: number,
   registry?: string,
 ): Promise<BrokerDescriptor> {
-  io.err("starting the surface broker; it holds your sessions between commands.");
+  io.err("Starting Yam's background service; it keeps your sessions open between commands.");
   const child = spawn(process.execPath, [yamBin(), "surface", "broker", ...(registry === undefined ? [] : ["--registry", registry])], {
     detached: true,
     stdio: "ignore",
@@ -429,13 +429,13 @@ async function startBrokerProcess(
     if (child.exitCode !== null) {
       lock.release();
       throw new Error(
-        `The surface broker exited with ${child.exitCode} instead of starting. Run ` +
+        `Yam's background service, which keeps your sessions open between commands, stopped with exit code ${child.exitCode} instead of starting. Run ` +
           "`yam surface broker` in another terminal to see what it says.",
       );
     }
   }
   throw new Error(
-    "The surface broker did not start within 60 s. Run `yam surface broker` in another " +
+    "Yam's background service, which keeps your sessions open between commands, did not start within 60 s. Run `yam surface broker` in another " +
       "terminal to see what it says.",
   );
 }
@@ -459,13 +459,13 @@ async function runBroker(io: CommandIo, registry?: string): Promise<ExitCode> {
   if (!spawnedUnderLock) {
     lock = acquireStartLock();
     if (lock === undefined) {
-      io.err("another command is starting the surface broker on this machine.");
+      io.err("Another command on this computer is already starting Yam's background service, so this one stops.");
       return EXIT.ok;
     }
   }
   const existing = discoverBroker();
   if (existing !== undefined && (await brokerState(existing)).state !== "gone") {
-    io.err(`a broker is already running at ${existing.url}`);
+    io.err(`Yam's background service is already running at ${existing.url}; it keeps your sessions open between commands.`);
     lock?.release();
     return EXIT.ok;
   }
@@ -554,7 +554,7 @@ async function runBroker(io: CommandIo, registry?: string): Promise<ExitCode> {
    * a mismatched build for ever.
    */
   lock?.release();
-  io.err(`surface broker listening ${broker.url}`);
+  io.err(`Yam's background service is listening at ${broker.url}; it keeps your sessions open between commands.`);
 
   const stop = (): void => {
     void broker.close().then(() => {

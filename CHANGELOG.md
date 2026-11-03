@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The terminal calls the broker Yam's background service, and says what
+  it does (W5-568).** A command that started it said "starting the surface
+  broker; it holds your sessions between commands.", and its other lines
+  spoke of "the surface broker" and "the broker", which a person has no
+  name for. Each line now says, for example, "Starting Yam's background
+  service; it keeps your sessions open between commands.", and a line that
+  sends the person to run it by hand names `yam surface broker` once.
+  docs/setup.md quotes the new line.
+
 - **At 1280x800 zoomed to 200 %, what you just allowed is one row, and a
   connect that failed is brought into sight (W5-640).** Four approvals made
   on Session were drawn as a panel pinned under the top bar for a minute,
