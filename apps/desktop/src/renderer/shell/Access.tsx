@@ -1497,10 +1497,18 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             rows={[...state.grants]}
             rowKey={(row) => row.id}
             // A view that decides nothing has no Allow to choose: it is greyed, and a narrow bar puts it away (W2U-18).
+            /*
+             * During a stop it says the stop, and only that (W5-274; W5-84's
+             * rule, which the cockpit keeps since W5-261): the zero state under
+             * the stop's sentence said a second thing, and offered a permission
+             * whose answer waits for the stop to end.
+             */
             empty={
-              state.you.decides
-                ? "No agent may do anything beyond what Yam allows by itself. Choose Allow an agent to do something to give one a permission."
-                : "No agent may do anything beyond what Yam allows by itself."
+              stopped
+                ? "Every agent is stopped, so none may do anything until you let them act again."
+                : state.you.decides
+                  ? "No agent may do anything beyond what Yam allows by itself. Choose Allow an agent to do something to give one a permission."
+                  : "No agent may do anything beyond what Yam allows by itself."
             }
             columns={[
               /*

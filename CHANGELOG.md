@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **During a stop, Access's "What agents may do" says the stop (W5-274).**
+  With no permission given and every agent stopped, it said under the
+  stop's sentence "No agent may do anything beyond what Yam allows by
+  itself. Choose Allow an agent to do something to give one a permission.",
+  offering a permission whose answer waits for the stop to end. It now says
+  "Every agent is stopped, so none may do anything until you let them act
+  again.", as the cockpit says only the stop there.
 - **Access shows a stop and its way out in sight (W5-280).** When every
   agent was stopped while Access was scrolled down to read a request, the
   stop's sentence and "Let agents act again" stayed above the view. And at
