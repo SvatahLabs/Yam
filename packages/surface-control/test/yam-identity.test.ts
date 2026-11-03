@@ -23,9 +23,9 @@ import { YamIdentity, judgeApplications } from "../src/index.js";
 const root = mkdtempSync(join(tmpdir(), "yam-identity-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-// Yam's executable as the packaged Linux test build names it, and a copy of it elsewhere under another name.
-const installed = join(root, "Yam Test-linux-arm64", "Yam Test");
-mkdirSync(join(root, "Yam Test-linux-arm64"));
+// Yam's executable as the packaged Linux test build names it (`yam-test`, W5-51), and a copy of it elsewhere under another name.
+const installed = join(root, "yam-test-linux-arm64", "yam-test");
+mkdirSync(join(root, "yam-test-linux-arm64"));
 writeFileSync(installed, Buffer.alloc(3 * 1024 * 1024, 7));
 const copy = join(root, "elsewhere-notes");
 copyFileSync(installed, copy);

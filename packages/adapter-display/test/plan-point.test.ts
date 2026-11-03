@@ -88,5 +88,8 @@ describe("a batch's plan places its pointer events on the display (W4-69)", () =
     const there = await surface.resolveInput({ frame: other.id, events: [{ type: "move", at: { x: 10, y: 10 } }] });
     expect(there.refused).toBeUndefined();
     expect(there.events.map((one) => [one.at, one.monitor])).toEqual([[{ x: 970, y: 10 }, right.bounds]]);
+    // And every monitor the driver knows, by its bounds, so the app's mark keeps its corner off all of them (W5-67).
+    expect(plan.monitors).toEqual([left.bounds, right.bounds]);
+    expect(there.monitors).toEqual([left.bounds, right.bounds]);
   });
 });

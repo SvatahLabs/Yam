@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { wordsFindings } from "@svatah/yam-screens";
-import { CLICK_THROUGH_AGAIN_MS, compositorRuns, keepClickThrough, markBounds, markChord, markDisplayFor, markShower, monitorInDips, OVERLAY_TITLE, overlayAgent, overlayHow, overlayMonitor, overlayPage, overlayPoint, overlayWords, type CompositorAsk, type MarkWindow, type MarkWindowEvents } from "../src/main/overlay.js";
+import { CLICK_THROUGH_AGAIN_MS, compositorRuns, keepClickThrough, markBounds, markChord, markDisplayFor, markShower, monitorInDips, OVERLAY_TITLE, overlayAgent, overlayHow, overlayMonitor, overlayMonitors, overlayPage, overlayPoint, overlayWords, type CompositorAsk, type MarkWindow, type MarkWindowEvents } from "../src/main/overlay.js";
 
 const main = readFileSync(join(import.meta.dirname, "..", "src", "main", "index.ts"), "utf8");
 const shower = readFileSync(join(import.meta.dirname, "..", "src", "main", "overlay.ts"), "utf8");
@@ -137,7 +137,7 @@ describe("the mark on the screen (CA-D05)", () => {
       expect(covers(display, pixel), `the pixel at ${String(pixel.x)},${String(pixel.y)} is on the display`).toBe(false);
       for (const platform of ["darwin", "win32"] as const) expect(markBounds(display, platform)).toEqual(display);
     }
-    expect(main).toContain("markBounds(markOn, process.platform, screen.getAllDisplays().map((one) => one.bounds))");
+    expect(main).toContain("markBounds(markOn, process.platform, screen.getAllDisplays().map((one) => one.bounds), markAround)");
   });
 
   /*
@@ -400,6 +400,64 @@ describe("the mark on the screen (CA-D05)", () => {
     expect(overlayMonitor({ kind: "input.starting", monitor: { x: Number.NaN, y: 0, width: 1920, height: 1080 } })).toBeUndefined();
     expect(overlayMonitor({ kind: "input.starting", monitor: null })).toBeUndefined();
     expect(overlayMonitor({ kind: "access.changed", monitor: { x: 0, y: 0, width: 1920, height: 1080 } })).toBeUndefined();
+  });
+
+  /*
+   * W4-114's corner was chosen against Electron's displays, which on X11 are
+   * outputs. With two RandR 1.5 monitors on one output, one up and to the
+   * left of the other (p1upleft at 0,0, p1primary at 1920,1080, on one
+   * 3840×2160 output), every pixel round p1primary's corner is on that one
+   * output, so the mark took W4-114's fallback, 1919,1079: its input pixel,
+   * and a pixel of its border, on p1upleft's bottom-right corner, where a
+   * click reached the mark (p1, mark-upleft-*.jsonl; W5-67). The broker's
+   * events carry the driver's monitors, and the corner is chosen so the input
+   * pixel and the border are on none of them.
+   */
+  it("keeps the mark's input pixel and its border off every monitor of the driver's, not only off Electron's displays (W5-67)", () => {
+    type Box = { x: number; y: number; width: number; height: number };
+    const on = (box: Box, x: number, y: number): boolean => x >= box.x && y >= box.y && x < box.x + box.width && y < box.y + box.height;
+    const meets = (a: Box, b: Box): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    const output = { x: 0, y: 0, width: 3840, height: 2160 };
+    const upleft = { x: 0, y: 0, width: 1920, height: 1080 };
+    const primary = { x: 1920, y: 1080, width: 1920, height: 1080 };
+    const starting = { kind: "input.starting", by: "Claude Code", point: { x: 2500, y: 1500 }, monitor: primary, monitors: [upleft, primary], at: "2026-11-01T12:00:00.000Z" };
+    expect(overlayMonitors(starting)).toEqual([upleft, primary]);
+    const drawn = markDisplayFor(overlayPoint(starting), [output], undefined, overlayMonitor(starting));
+    expect(drawn).toEqual(primary);
+    const mark = markBounds(drawn!, "linux", [output], overlayMonitors(starting));
+    expect(mark.x + mark.width === primary.x + primary.width && mark.y + mark.height === primary.y + primary.height && mark.x <= primary.x && mark.y <= primary.y, JSON.stringify(mark)).toBe(true);
+    expect(on(upleft, mark.x, mark.y), `the input pixel at ${String(mark.x)},${String(mark.y)} is on p1upleft`).toBe(false);
+    expect(meets(mark, upleft), `the mark ${JSON.stringify(mark)} draws on p1upleft`).toBe(false);
+    expect(mark).toEqual({ x: 1920, y: 1079, width: 1920, height: 1081 });
+    // Driving p1upleft: its corner is off the output, as it was.
+    expect(markBounds(upleft, "linux", [output], [upleft, primary])).toEqual({ x: -1, y: -1, width: 1921, height: 1081 });
+    // Side by side on one output (p1's other layout), the driver's monitors choose as Electron's output did.
+    const left = { x: 0, y: 0, width: 1920, height: 1080 };
+    const right = { x: 1920, y: 0, width: 1920, height: 1080 };
+    const wide = { x: 0, y: 0, width: 3840, height: 1080 };
+    expect(markBounds(right, "linux", [wide], [left, right])).toEqual(markBounds(right, "linux", [wide]));
+    expect(markBounds(left, "linux", [wide], [left, right])).toEqual(markBounds(left, "linux", [wide]));
+    // Of two corners off the driver's monitors, the one off Electron's displays too.
+    expect(markBounds(left, "linux", [left, { x: -1920, y: 0, width: 1920, height: 1080 }], [left])).toEqual({ x: 0, y: -1, width: 1920, height: 1081 });
+    // No list (an older broker): W4-114's corner against Electron's displays, as before.
+    expect(markBounds(primary, "linux", [output])).toEqual({ x: 1919, y: 1079, width: 1921, height: 1081 });
+    expect(markBounds(primary, "linux", [output], [])).toEqual({ x: 1919, y: 1079, width: 1921, height: 1081 });
+    // Elsewhere the mark is the display.
+    expect(markBounds(primary, "darwin", [output], [upleft, primary])).toEqual(primary);
+    // The main process places it so, from each event's monitors.
+    expect(main).toContain("overlayMonitors(event)");
+  });
+
+  it("reads the driver's monitors from an input event, and leaves out what is not one (W5-67)", () => {
+    const left = { x: -1920, y: 0, width: 1920, height: 1080 };
+    const right = { x: 0, y: 0, width: 1920, height: 1080 };
+    expect(overlayMonitors({ kind: "input.dispatched", monitors: [left, right] })).toEqual([left, right]);
+    expect(overlayMonitors({ kind: "input.starting", monitors: [left, { x: 0, y: 0, width: 0, height: 1080 }, { x: "0", y: 0, width: 1920, height: 1080 }, null, right] })).toEqual([left, right]);
+    expect(overlayMonitors({ kind: "input.starting", monitors: [] })).toBeUndefined();
+    expect(overlayMonitors({ kind: "input.starting", monitors: [{ x: Number.NaN, y: 0, width: 1920, height: 1080 }] })).toBeUndefined();
+    expect(overlayMonitors({ kind: "input.starting", monitors: left })).toBeUndefined();
+    expect(overlayMonitors({ kind: "input.starting" })).toBeUndefined();
+    expect(overlayMonitors({ kind: "access.changed", monitors: [left, right] })).toBeUndefined();
   });
 
   /*

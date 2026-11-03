@@ -646,6 +646,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   the window said only "If a window asks for your password to unlock it,
   answer it." It now names both, with each one's button: Unlock, or
   Continue (W5-52).
+- **The Linux test build starts on Ubuntu 24.04.** Packaged as "Yam
+  Test-linux-arm64/Yam Test", it stopped before it opened a window, even
+  with its sandbox helper set up: Chromium starts the helper by a path it
+  splits at spaces. On Linux the test build's folder and program are now
+  `yam-test` (`out-test/yam-test-linux-<arch>/yam-test`), and its Debian
+  package runs that. It still says "Yam Test" on screen and in Access, and
+  keeps its data apart under that name. The person's build, "Yam", and the
+  test build on macOS and Windows are unchanged (W5-51).
 - **The app's command palette says why a command is greyed out.** It
   greyed the commands that cannot run and said nothing. Each greyed row now
   gives the command's own reason, such as "Nothing is stopped." under "Let
@@ -885,6 +893,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   them. It now covers the half the agent is driving, with its banner in the
   middle of that half, and no edge of it is drawn on the other, nor on a
   monitor beside it (W5-60, W5-167).
+
+- **On Linux, the mark no longer takes a click on the corner of another
+  monitor on the same output.** With two monitors on one output, one up and
+  to the left of the other, the mark over the lower one put the pixel that
+  takes its clicks, and a pixel of its border, on the upper one's
+  bottom-right corner, where a click reached the mark instead of the window
+  beneath. The broker now tells the app every monitor the agent's screen
+  has, and that pixel and the border are on none of them (W5-67).
 
 - **On Linux, the mark lets clicks through after it moves to another
   monitor.** When the agent moved from one monitor to another, the mark

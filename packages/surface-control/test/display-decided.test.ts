@@ -118,7 +118,8 @@ function displaySurface(): AgentSurface {
         if (event.type === "key") return { index, type: event.type, keyboard, needs: event.keys === "super" ? (["input.system"] as const) : [], keys: event.keys! };
         return { index, type: event.type, keyboard, needs: [], text: event.text ?? "" };
       });
-      return { frame: "f_1", display, applications, events };
+      // And every monitor the driver knows, so the mark's corner is on none of them (W5-67).
+      return { frame: "f_1", display, applications, events, monitors: [{ x: 0, y: 0, width: 640, height: 800 }, { x: 640, y: 0, width: 640, height: 800 }] };
     },
     input: async (request: { events: unknown }, options: { guard?: DisplayGuardSet; signal?: AbortSignal; person?: boolean }) => {
       note("input", { events: request.events, ...(options.guard === undefined ? {} : { guard: options.guard }), ...(options.person === true ? { person: true } : {}) });
@@ -378,7 +379,7 @@ describe("what a display call needs, and nothing reaches the display without it 
     const response = await openAccessEvents(me(), stop.signal, "watch");
     expect(response.status).toBe(200);
     const kinds: string[] = [];
-    const events: Array<{ kind: string; agent?: string; paired?: boolean; point?: unknown; monitor?: unknown }> = [];
+    const events: Array<{ kind: string; agent?: string; paired?: boolean; point?: unknown; monitor?: unknown; monitors?: unknown }> = [];
     const reader = response.body!.getReader();
     const decoder = new TextDecoder();
     let buffered = "";
@@ -415,6 +416,13 @@ describe("what a display call needs, and nothing reaches the display without it 
       for (const event of events.filter((one) => one.kind.startsWith("input."))) expect(event.point, event.kind).toEqual({ x: 100, y: 100 });
       // With the bounds of the monitor that point is on, as the driver knows it, which the mark covers (W5-60).
       for (const event of events.filter((one) => one.kind.startsWith("input."))) expect(event.monitor, event.kind).toEqual({ x: 0, y: 0, width: 640, height: 800 });
+      // And every monitor the driver knows, which the mark's corner keeps its input pixel and its border off (W5-67).
+      for (const event of events.filter((one) => one.kind.startsWith("input."))) {
+        expect(event.monitors, event.kind).toEqual([
+          { x: 0, y: 0, width: 640, height: 800 },
+          { x: 640, y: 0, width: 640, height: 800 },
+        ]);
+      }
       await revokeAll();
       kinds.length = 0;
       const refused = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;

@@ -4,6 +4,7 @@
  *
  *   node scripts/package-app.mjs            # apps/desktop/out,      "Yam"
  *   node scripts/package-app.mjs --test     # apps/desktop/out-test, "Yam Test"
+ *                                           #   (on Linux out-test/yam-test-linux-<arch>/yam-test, W5-51)
  *   node scripts/package-app.mjs --make     # installers instead of a directory
  *
  * Electron Forge takes its configuration from a file and not from the command

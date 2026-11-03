@@ -117,9 +117,27 @@ export function overlayPoint(event: { readonly kind: string; readonly [key: stri
  */
 export function overlayMonitor(event: { readonly kind: string; readonly [key: string]: unknown }): MarkBounds | undefined {
   if (event.kind !== "input.starting" && event.kind !== "input.dispatched") return undefined;
-  const monitor = event["monitor"] as { x?: unknown; y?: unknown; width?: unknown; height?: unknown } | undefined;
-  if (monitor === null || typeof monitor !== "object") return undefined;
-  const { x, y, width, height } = monitor;
+  return boundsOf(event["monitor"]);
+}
+
+/**
+ * Every monitor the driver knows, by its bounds in the window system's units
+ * (W5-67): the mark's corner is chosen so its input pixel and its border are
+ * on none of them, and on X11 two of them can share one of Electron's
+ * displays. What is not a monitor is left out; undefined where none is left.
+ */
+export function overlayMonitors(event: { readonly kind: string; readonly [key: string]: unknown }): MarkBounds[] | undefined {
+  if (event.kind !== "input.starting" && event.kind !== "input.dispatched") return undefined;
+  const monitors = event["monitors"];
+  if (!Array.isArray(monitors)) return undefined;
+  const kept = monitors.flatMap((one: unknown) => boundsOf(one) ?? []);
+  return kept.length === 0 ? undefined : kept;
+}
+
+/** Four finite numbers with a width and a height, or undefined. */
+function boundsOf(value: unknown): MarkBounds | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  const { x, y, width, height } = value as { x?: unknown; y?: unknown; width?: unknown; height?: unknown };
   const finite = (one: unknown): one is number => typeof one === "number" && Number.isFinite(one);
   return finite(x) && finite(y) && finite(width) && finite(height) && width > 0 && height > 0 ? { x, y, width, height } : undefined;
 }
@@ -267,16 +285,30 @@ export type MarkBounds = { readonly x: number; readonly y: number; readonly widt
  * (W5-167): with a monitor beside the drawn one — the other half of an output
  * that holds two, or another output — a column to the left was drawn down
  * that monitor's edge.
+ *
+ * Judged against the driver's monitors where the broker sent them (W5-67),
+ * since on X11 Electron's displays are outputs and one output can hold two
+ * monitors: with one up and to the left of the other on a single output,
+ * every pixel round the drawn one's corner was on that output, and the mark
+ * took the pixel on the other monitor's corner. The input pixel is then off
+ * every monitor, and so is the extra row or column where a corner allows;
+ * of those, the corner off Electron's displays as well.
  */
-export function markBounds(display: MarkBounds, platform: NodeJS.Platform, displays: readonly MarkBounds[] = [display]): MarkBounds {
+export function markBounds(display: MarkBounds, platform: NodeJS.Platform, displays: readonly MarkBounds[] = [display], monitors: readonly MarkBounds[] = []): MarkBounds {
   if (platform !== "linux") return display;
-  const onOne = (x: number, y: number): boolean => displays.some((one) => x >= one.x && y >= one.y && x < one.x + one.width && y < one.y + one.height);
-  // Whether any display has a pixel in the columns x0..x1 and the rows y0..y1.
-  const meets = (x0: number, y0: number, x1: number, y1: number): boolean => displays.some((one) => one.x <= x1 && x0 < one.x + one.width && one.y <= y1 && y0 < one.y + one.height);
-  const clear = ([dx, dy]: readonly [number, number]): boolean =>
-    (dx === 0 || !meets(display.x - 1, display.y - dy, display.x - 1, display.y + display.height - 1)) && (dy === 0 || !meets(display.x - dx, display.y - 1, display.x + display.width - 1, display.y - 1));
-  const off = ([[1, 1], [0, 1], [1, 0]] as const).filter(([dx, dy]) => !onOne(display.x - dx, display.y - dy));
-  const [left, up] = off.find(clear) ?? off[0] ?? [1, 1];
+  const driver = monitors.length > 0 ? monitors : displays;
+  const onOne = (boxes: readonly MarkBounds[], x: number, y: number): boolean => boxes.some((one) => x >= one.x && y >= one.y && x < one.x + one.width && y < one.y + one.height);
+  // Whether any box has a pixel in the columns x0..x1 and the rows y0..y1.
+  const meets = (boxes: readonly MarkBounds[], x0: number, y0: number, x1: number, y1: number): boolean =>
+    boxes.some((one) => one.x <= x1 && x0 < one.x + one.width && one.y <= y1 && y0 < one.y + one.height);
+  // Whether the extra column or row a corner adds has a pixel on one of the boxes.
+  const edgeOn = (boxes: readonly MarkBounds[], [dx, dy]: readonly [number, number]): boolean =>
+    (dx !== 0 && meets(boxes, display.x - 1, display.y - dy, display.x - 1, display.y + display.height - 1)) || (dy !== 0 && meets(boxes, display.x - dx, display.y - 1, display.x + display.width - 1, display.y - 1));
+  const off = ([[1, 1], [0, 1], [1, 0]] as const).filter(([dx, dy]) => !onOne(driver, display.x - dx, display.y - dy));
+  // In this order of weight: the border on a monitor, the input pixel on one of Electron's displays, the border on one. The first corner wins a tie.
+  const cost = (corner: readonly [number, number]): number =>
+    (edgeOn(driver, corner) ? 4 : 0) + (onOne(displays, display.x - corner[0], display.y - corner[1]) ? 2 : 0) + (edgeOn(displays, corner) ? 1 : 0);
+  const [left, up] = off.reduce<readonly [number, number] | undefined>((best, one) => (best === undefined || cost(one) < cost(best) ? one : best), undefined) ?? [1, 1];
   return { x: display.x - left, y: display.y - up, width: display.width + left, height: display.height + up };
 }
 

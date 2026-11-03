@@ -143,6 +143,13 @@ export interface InputPlan {
   readonly frame?: string;
   /** The display the session drives, as the window system names it (X11: `:99`). */
   readonly display: string;
+  /**
+   * Every monitor the driver knows, by its bounds in the same units as each
+   * event's `monitor`. The broker passes them on with the batch's points, and
+   * the app's mark keeps its input pixel and its border off all of them
+   * (W5-67): on X11 two can share one output, which Electron counts as one.
+   */
+  readonly monitors?: ReadonlyArray<{ readonly x: number; readonly y: number; readonly width: number; readonly height: number }>;
   readonly applications: readonly PlannedApplication[];
   readonly events: ReadonlyArray<{
     readonly index: number;
