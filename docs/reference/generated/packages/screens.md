@@ -37,6 +37,9 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `agentTestView` | function | `export function agentTestView(value: unknown): AgentTestView \| undefined` | `surface.test-agent`'s value → what the panel says was verified. |
 | `AgentTestView` | interface | `export interface AgentTestView` | What a connection test came to, for the agent panel (T16, SF-07). |
 | `ago` | function | `export function ago(at: string \| undefined, now: number): string \| undefined` | `"run 22 min ago"`, from an ISO timestamp and the moment now. |
+| `ALLOWED_WAITS` | variable | `ALLOWED_WAITS = "Allowed. It runs once your hands have been off the keyboard and mouse for 3 seconds."` | An act the person has just allowed, waiting out their hand (W5-419; CC-16; the owner, 2026-11-03: "Wait, then run"): the key or click that allowed it is their hand, so it runs once their hands have been off the keyboard and mouse for the grace. |
+| `allowedSentence` | function | `export function allowedSentence(state: AccessState \| undefined, now: number = Date.now()): string \| undefined` | What Access says while an act the person has just allowed waits out their hand (W5-419; W5-520), in place of the pause's sentence: that it is allowed and runs once their hands have been off for 3 seconds — by the agent's name when one agent waits and the view can name it. |
+| `allowedWaitsSentence` | function | `export function allowedWaitsSentence(name?: string, by?: "another-program"): string` | The same by the agent's name, "Allowed. |
 | `Answer` | interface | `export interface Answer` | What answered: the action, and whether it worked. |
 | `ApiRequestResponse` | interface | `export interface ApiRequestResponse` |  |
 | `ApiRequestRow` | interface | `export interface ApiRequestRow` |  |

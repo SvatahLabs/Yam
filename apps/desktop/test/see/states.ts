@@ -881,6 +881,8 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "access-macos-secure-input", kind: "error", screen: "access", responses: project({ access: wave4("macSecureInput") }), shows: ["#access-os-section"], reach: toOs },
   { name: "session-macos-paused", kind: "one", screen: "session", responses: project({ access: wave4("macPaused") }), shows: ['#access-chip[data-chip="paused"]'] },
   { name: "access-macos-paused", kind: "one", screen: "access", responses: project({ access: wave4("macPaused") }), shows: ["#access-person-paused"], reach: async (page) => goTo(page, "access") },
+  /* The person has just allowed Claude Code's request with a key: its act waits for their hands to be off (W5-419; W5-520), which nothing said. */
+  { name: "access-macos-allowed-waits", kind: "one", screen: "access", responses: project({ access: wave4("macAllowedWaits") }), shows: ["#access-allowed-waits"], reach: async (page) => goTo(page, "access") },
   { name: "session-macos-held", kind: "error", screen: "session", responses: project({ access: wave4("macStillHeld") }), shows: ['#access-chip[data-chip="held"]'] },
   { name: "access-macos-held", kind: "error", screen: "access", responses: project({ access: wave4("macStillHeld") }), shows: ['[id^="access-held-"]'], reach: async (page) => goTo(page, "access") },
   { name: "session-asks-wave-4", kind: "request", screen: "session", responses: project({ access: wave4("asksWave4") }), shows: ["#request-panel-would"] },

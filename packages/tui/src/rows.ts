@@ -24,6 +24,7 @@ import {
   UNNAMED_HOLDER,
   visibleScope,
   pausedUntil,
+  allowedSentence,
   pausedSentence,
   stoppedSentence,
   type SaidAsk,
@@ -1554,9 +1555,12 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
          * this computer, said as the chip says it; and a screen where that
          * cannot be told apart is "not detectable here", with why.
          */
-        ...(pausedUntil(state) === undefined
-          ? []
-          : [{ key: "person-paused", inert: true as const, cells: [text(pausedSentence(state) ?? "", { grow: true, tone: "abort" as const })], wrap: true as const }]),
+        // An act the person has just allowed waits out their hand (W5-419; W5-520): said in place of the pause, by the agent.
+        ...(allowedSentence(state) !== undefined
+          ? [{ key: "allowed-waits", inert: true as const, cells: [text(allowedSentence(state) ?? "", { grow: true, tone: "abort" as const })], wrap: true as const }]
+          : pausedUntil(state) === undefined
+            ? []
+            : [{ key: "person-paused", inert: true as const, cells: [text(pausedSentence(state) ?? "", { grow: true, tone: "abort" as const })], wrap: true as const }]),
         ...(state.presence ?? [])
           .filter((one) => !one.detectable)
           .flatMap((one) =>

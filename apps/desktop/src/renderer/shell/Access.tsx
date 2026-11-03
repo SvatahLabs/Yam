@@ -39,6 +39,7 @@ import {
   visibleScope,
   whileStopped,
   pausedUntil,
+  allowedSentence,
   pausedSentence,
   stoppedSentence,
   type AccessRequestRow,
@@ -1411,7 +1412,15 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
          * A person's hand wins (CC-16; CA-D04): while it does, said as the chip says it; and on a screen where it
          * cannot be told apart — Xvfb, a guest without Input Monitoring — "not detectable here", with why.
          */}
-        {pausedUntil(state) === undefined ? null : (
+        {/*
+         * An act the person has just allowed waits out their hand (W5-419; W5-520): said in place of the pause, by
+         * the agent, until the broker says the wait is over — the person had allowed it and saw nothing happen.
+         */}
+        {allowedSentence(state) !== undefined ? (
+          <div className="sv-access-warn" id="access-allowed-waits" role="status">
+            {allowedSentence(state)}
+          </div>
+        ) : pausedUntil(state) === undefined ? null : (
           <div className="sv-access-warn" id="access-person-paused" role="status">
             {pausedSentence(state)}
           </div>

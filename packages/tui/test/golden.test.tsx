@@ -285,6 +285,8 @@ const WAVE_4: ReadonlyArray<[string, ScreenId, FakeResponses, ServiceEventLike?]
   ["access-macos-secure-input", "access", wave4("macSecureInput")],
   ["chip-paused", "session", wave4("macPaused")],
   ["access-macos-paused", "access", wave4("macPaused")],
+  // The person has just allowed a request with a key: its act waits for their hands (W5-419; W5-520).
+  ["access-macos-allowed-waits", "access", wave4("macAllowedWaits")],
   ["chip-held", "session", wave4("macStillHeld")],
   ["access-macos-held", "access", wave4("macStillHeld")],
   ["request-asks-wave-4", "session", wave4("asksWave4"), askedOf("asksWave4")],

@@ -571,6 +571,20 @@ export const PROGRAM_PAUSED = "Paused: another program is sending keys or clicks
 export const PROGRAM_PAUSED_SENTENCE = `${PROGRAM_PAUSED}. Agents' clicks and keys wait until 3 seconds after it stops.`;
 export const PERSON_WINS = "Your keyboard and mouse win: an agent's clicks and keys wait while you use them.";
 export const PERSON_RESUMED = "Agents may use the screen again: nobody has used the keyboard or mouse for 3 seconds.";
+/**
+ * An act the person has just allowed, waiting out their hand (W5-419; CC-16;
+ * the owner, 2026-11-03: "Wait, then run"): the key or click that allowed it
+ * is their hand, so it runs once their hands have been off the keyboard and
+ * mouse for the grace. Nothing said so, and a person who had allowed an act
+ * saw nothing happen (W5-520). By the agent's name where a view knows it.
+ */
+export const ALLOWED_WAITS = "Allowed. It runs once your hands have been off the keyboard and mouse for 3 seconds.";
+/** The same by the agent's name, "Allowed. Claude Code goes ahead once …"; another program's input as another program's. */
+export function allowedWaitsSentence(name?: string, by?: "another-program"): string {
+  const who = name === undefined || name === "" ? undefined : name;
+  if (by === "another-program") return `Allowed. ${who === undefined ? "It runs" : `${who} goes ahead`} once another program has sent no keys or clicks for 3 seconds.`;
+  return who === undefined ? ALLOWED_WAITS : `Allowed. ${who} goes ahead once your hands have been off the keyboard and mouse for 3 seconds.`;
+}
 
 /**
  * A screen session's row on whether a person's input can be told apart (CA-D04): said with why where it cannot.

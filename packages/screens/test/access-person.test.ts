@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PERSON_PAUSED, PERSON_PAUSED_SENTENCE, PROGRAM_PAUSED, PROGRAM_PAUSED_SENTENCE, applyAccessEvent, chipOf, fakeService, pausedSentence, pausedUntil, presenceWords, screenById, type AccessState, type FakeResponses } from "../src/index.js";
+import { ALLOWED_WAITS, PERSON_PAUSED, PERSON_PAUSED_SENTENCE, allowedSentence, PROGRAM_PAUSED, PROGRAM_PAUSED_SENTENCE, applyAccessEvent, chipOf, fakeService, pausedSentence, pausedUntil, presenceWords, screenById, type AccessState, type FakeResponses } from "../src/index.js";
 
 const FIXTURE = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "access-person.json"), "utf8")) as {
   status: Record<string, unknown>;
@@ -109,5 +109,32 @@ describe("a person's hand wins, on the chip and on Access (CC-16; CA-D04)", () =
     const quiet = await load({ status: { ...FIXTURE.status, holds: [], requests: [] }, agents: FIXTURE.agents, os: FIXTURE.os });
     const first = applyAccessEvent(quiet, { kind: "access.snapshot", requests: [], presence: [{ session: "s_display", detectable: true, pausedUntil: iso(AT + 2_000) }] });
     expect(chipOf(first, AT)).toMatchObject({ kind: "paused", words: PERSON_PAUSED });
+  });
+});
+
+describe("an act the person has just allowed waits out their hands, and Access says so (W5-419; W5-520)", () => {
+  const allowed = { request: "r_1", by: "Claude Code (MCP)", agent: "a_claude", paired: true };
+  it("says it is allowed and runs once their hands are off, by the agent's name, in place of the pause; and nothing once the wait is over", async () => {
+    const quiet = await load({ status: { ...FIXTURE.status, holds: [], requests: [] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    // The key that allowed it starts a pause, then the broker says the act waits for it.
+    const paused = applyAccessEvent(quiet, { kind: "display.person", session: "s_display", detectable: true, lastAt: iso(AT), pausedUntil: iso(AT + 3_000) });
+    expect(allowedSentence(paused, AT + 500)).toBeUndefined();
+    const waits = applyAccessEvent(paused, { kind: "display.person", session: "s_display", detectable: true, lastAt: iso(AT), pausedUntil: iso(AT + 3_000), allowed });
+    const name = waits.agents.find((one) => one.id === "a_claude")?.name ?? "Claude Code";
+    expect(allowedSentence(waits, AT + 500)).toBe(`Allowed. ${name} goes ahead once your hands have been off the keyboard and mouse for 3 seconds.`);
+    // The wait is over: the broker's row without it, or the pause's end gone by.
+    const over = applyAccessEvent(waits, { kind: "display.person", session: "s_display", detectable: true, lastAt: iso(AT) });
+    expect(allowedSentence(over, AT + 500)).toBeUndefined();
+    expect(allowedSentence(waits, AT + 3_100)).toBeUndefined();
+    // A stop ends the wait at once, with nothing sent.
+    expect(allowedSentence({ ...waits, stop: { ...waits.stop, global: true } }, AT + 500)).toBeUndefined();
+  });
+
+  it("says c48's words for an agent it cannot name, and reads the wait from a view's first event", async () => {
+    const quiet = await load({ status: { ...FIXTURE.status, holds: [], requests: [] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    const first = applyAccessEvent(quiet, { kind: "access.snapshot", requests: [], presence: [{ session: "s_display", detectable: true, pausedUntil: iso(AT + 2_000), allowed: { request: "r_2", by: "" } }] });
+    expect(allowedSentence(first, AT)).toBe(ALLOWED_WAITS);
+    expect(ALLOWED_WAITS).toBe("Allowed. It runs once your hands have been off the keyboard and mouse for 3 seconds.");
+    expect(pausedSentence(first, AT)).toBe(PERSON_PAUSED_SENTENCE);
   });
 });

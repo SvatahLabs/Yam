@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Access, the cockpit and the watch say an act you allowed waits for your
+  hands (W5-520).** Since W5-419 an act a person allows with a key or a
+  click waits until their hands have been off the keyboard and mouse for 3
+  seconds, then runs; but every view said only "Paused: someone is using
+  this computer", so the person saw nothing happen after allowing it. The
+  app's Access and the cockpit's now say, in place of the pause, "Allowed.
+  Claude Code goes ahead once your hands have been off the keyboard and
+  mouse for 3 seconds." (by the agent's name; "Allowed. It runs once …"
+  where they cannot name it), and nothing more once the wait is over.
+  `yam access watch` says it once a request.
+
 - **`yam record` says a page that does not open in a sentence, not a stack
   trace (W5-405).** When the application did not answer in time, `yam record
   --flow … --gateway fake` (and `yam record` alone) printed Playwright's
