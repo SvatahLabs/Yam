@@ -373,3 +373,38 @@ describe("an empty inspector says what it is, and its sentence starts on its hea
   }
 });
 
+describe("Session's discovery list keeps its heading in sight, and says it scrolls (W5-255)", () => {
+  it("scrolled, its heading stays at the list's top on the window's ground; while more is below, its foot is darker by a tenth or more", async () => {
+    const faults = await everywhere(
+      (page) =>
+        page.evaluate(() => {
+          const list = document.querySelector<HTMLElement>("#surfaces-discovery");
+          const head = document.querySelector<HTMLElement>("#surfaces-discovery > .sv-panel-head");
+          if (list === null || head === null) return ["no list or no heading"];
+          const found: string[] = [];
+          if (list.scrollHeight > list.clientHeight + 1 && list.scrollTop > 0) {
+            const gap = Math.round(head.getBoundingClientRect().top - list.getBoundingClientRect().top);
+            if (Math.abs(gap) > 1) found.push(`scrolled by ${String(list.scrollTop)}, the heading is ${String(gap)} px from the list's top`);
+            const ground = getComputedStyle(head).backgroundColor;
+            if (ground === "rgba(0, 0, 0, 0)" || ground === "transparent") found.push("the heading has no ground of its own: the rows show through it");
+          }
+          // The shade's strength: the alpha its second layer ends at, as the browser resolves the ink mixed into nothing.
+          const image = getComputedStyle(list).backgroundImage;
+          const shade = image.slice(image.indexOf("linear-gradient", image.indexOf("linear-gradient") + 1));
+          const alphas = [...shade.matchAll(/(?:\/ ?|rgba\([^)]*, )([\d.]+)\)/g)].map((one) => Number(one[1]));
+          const share = alphas.length === 0 ? undefined : Math.round(Math.max(...alphas) * 100);
+          if (list.scrollHeight > list.clientHeight + 1 && (share === undefined || share < 14)) found.push(`the foot's shade is ${String(share)} % ink`);
+          return found;
+        }),
+      async (page) => {
+        await page.evaluate(() => {
+          const list = document.querySelector<HTMLElement>("#surfaces-discovery");
+          if (list !== null) list.scrollTop = 60;
+        });
+        await settle(page);
+      },
+    );
+    expect(faults).toEqual([]);
+  });
+});
+

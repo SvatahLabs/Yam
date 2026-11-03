@@ -1610,9 +1610,24 @@ body {
  * the list and hides it once the end, and its 20 px of padding, is in sight.
  */
 #surfaces-discovery.sv-scroll {
+  /*
+   * 16 % ink over 14 px (W5-255): at 9 % over 10 px the shade was there to be
+   * measured and hard to see.
+   */
   background:
     linear-gradient(transparent, var(--bg0) 60%) center bottom / 100% 20px no-repeat local,
-    linear-gradient(transparent, color-mix(in srgb, var(--fg) 9%, transparent)) center bottom / 100% 10px no-repeat scroll;
+    linear-gradient(transparent, color-mix(in srgb, var(--fg) 16%, transparent)) center bottom / 100% 14px no-repeat scroll;
+}
+
+/*
+ * The list's heading stays at its top while the list scrolls under it
+ * (W5-255): it scrolled away with the rows, and with it the Discover button
+ * and what the list is. Its own ground covers the rows passing under it.
+ */
+#surfaces-discovery > .sv-panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 
 /*

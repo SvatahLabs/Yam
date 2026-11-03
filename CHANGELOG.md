@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Session's discovery list keeps its heading in sight (W5-255).** Scrolled,
+  "What you can connect to here" and its Discover button went up with the
+  rows. The heading now stays at the list's top on its own ground, and the
+  shade that says more is below is 16 % ink over 14 px, where 9 % over 10 px
+  was hard to see.
 - **An empty inspector says what is true, under its heading (W5-254).** The
   record view's and Data's empty inspectors were headed "Inspector", inside
   the region already named Inspector. They now say "Nothing to decide yet"
