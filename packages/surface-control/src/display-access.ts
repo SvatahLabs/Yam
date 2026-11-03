@@ -268,7 +268,8 @@ export interface JudgedApplication {
   /**
    * What a person calls it where its name is not one they know (W5-412):
    * "the desktop", for a program whose window the batch touches is the
-   * desktop itself — GNOME's desktop icons are `gjs-console`. The words
+   * desktop itself — GNOME's desktop icons are `gjs-console` — and, on macOS,
+   * "a notification" for Notification Center's process (W5-565). The words
    * alone: its window's client writes that type, so the target, the names
    * and the executable a grant covers stay the process's (§10.2).
    */
@@ -277,6 +278,18 @@ export interface JudgedApplication {
 
 /** What a person calls the desktop (W5-412). */
 export const THE_DESKTOP = "the desktop";
+
+/**
+ * What a person calls a window of macOS's Notification Center (W5-565): its
+ * banners and alerts are that process's windows, over whatever application is
+ * under them, and its name, `NotificationCenter`, is not what a person sees
+ * there. Who posted one is in what it shows, which Yam masks (§11.4), so it is
+ * not said.
+ */
+export const A_NOTIFICATION = "a notification";
+
+/** macOS's Notification Center, by its executable's path as the OS reports it: the system's own copy, on the sealed system volume — never by a name, which any program may have. */
+const MACOS_NOTIFICATION_CENTER = "/System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter";
 
 /** What an application is by identity, beyond the name lists (W3B-112): its category of the sensitive set, if any. */
 export type ClassifyByIdentity = (owner: { readonly executable?: string }, platform: NodeJS.Platform) => SensitiveCategory | undefined;
@@ -306,13 +319,15 @@ export function judgeApplications(
     const category = known.category ?? (app.executable === undefined ? undefined : classify({ executable: app.executable }, platform));
     // The desktop, by its window's type (W5-412) — never for one excluded or in the sensitive set, whose own name says what it is.
     const desktop = app.desktop === true && excluded === undefined && category === undefined;
+    // A notification, by the process that draws it (W5-565), likewise for the words alone.
+    const notification = platform === "darwin" && app.executable === MACOS_NOTIFICATION_CENTER && excluded === undefined && category === undefined;
     return {
       name: known.name,
       names: known.names,
       ...(app.executable === undefined ? {} : { executable: app.executable }),
       ...(category === undefined ? {} : { sensitive: category }),
       ...(excluded === undefined ? {} : { excluded }),
-      ...(desktop ? { said: THE_DESKTOP } : {}),
+      ...(desktop ? { said: THE_DESKTOP } : notification ? { said: A_NOTIFICATION } : {}),
     };
   });
 }

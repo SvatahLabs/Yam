@@ -640,6 +640,18 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A request about a macOS notification says "a notification" (W5-565).**
+  A banner is a window of Notification Center's process, drawn over whatever
+  application is under it, so an agent's moves across an application under
+  one were asked about as "move the pointer over NotificationCenter", and the
+  person was asked to let it "move and click your pointer in
+  NotificationCenter". The request's lines, each ask's `said` and a refusal
+  now say "a notification", for the system's own Notification Center (by its
+  executable's path, never by a name). Words only: the scope stays
+  `NotificationCenter`, as it is granted, and nothing else changes in what
+  is asked or allowed. Who posted a notification is not said: it is in what
+  the notification shows, which Yam masks.
+
 - **The views are told when an act you allowed did not run (W5-524, the
   broker's half).** An allowed act that waited for the person's hands past
   its call's time was refused to the agent alone (CONTROL_BUSY, with the
