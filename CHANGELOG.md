@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The command palette dims the whole window.** In a small or zoomed
+  window, where the top bar stays pinned, the bar stayed bright above the
+  palette's dimmed backdrop, its buttons looking as if they could be
+  pressed. A question Yam asks, and the keys sheet, still come above it.
 - **Data no longer offers a Save that saves nothing.** "Save data" was Data's
   main button and always answered "Nothing to save.", because nothing on
   Data edits a value. It is gone from the bar; the command palette lists it

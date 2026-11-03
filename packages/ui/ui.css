@@ -710,13 +710,23 @@
 
 /* ── palette ──────────────────────────────────────────────────────────────── */
 
+/*
+ * Over the whole window, top bar included (W5-195). With no z-index the scrim
+ * went under whatever the page lifts: below 820 wide or 600 high the top bar
+ * is pinned with z-index 3 and the request dock with 2, and the bar stayed
+ * bright, its buttons looking pressable, above a dimmed window. Under what
+ * must stay above it: a question a person is answering (`.sv-picker`, 30) and
+ * the keys sheet (40/41), which ⌘K swaps for the palette.
+ */
 .sv-palette-overlay {
   position: fixed;
   inset: 0;
   background: var(--scrim);
+  z-index: 20;
 }
 
 .sv-palette {
+  z-index: 21;
   position: fixed;
   left: 50%;
   top: 120px;
