@@ -432,6 +432,14 @@ export function resumedSentence(by?: string, platform?: string): string {
   return place === undefined ? `Agents may act again: the stop was lifted by ${agentName(who).name}.` : `Agents may act again: you lifted the stop ${place}.`;
 }
 
+/** One agent's stop lifted (W5-201): said once, by its name, as its stop was. */
+export function agentResumedSentence(name: string, by?: string, platform?: string): string {
+  const who = (by ?? "").trim();
+  if (who === "") return `${name} may act again.`;
+  const place = placeOf(who, platform);
+  return place === undefined ? `${name} may act again: ${agentName(who).name} lifted its stop.` : `${name} may act again: you lifted its stop ${place}.`;
+}
+
 /** How long a permission lasts, in words, when it is not until a time ("until it disconnects", "once", "always"). */
 export function lifetimeWords(kind: string): string {
   switch (kind) {

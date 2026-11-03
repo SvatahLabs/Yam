@@ -39,6 +39,8 @@ import {
   stillHeldSentence,
   stoppedSentence,
   STOPPED_BY,
+  agentStoppedSentence,
+  agentResumedSentence,
   unpairedMark,
   visibleScope,
   whileStopped,
@@ -963,6 +965,38 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
     for (const line of fitLine(resumedSentence(by, process.platform), watchColumns())) human.out(line);
   };
   /*
+   * One agent stopped, by its name, and free to act again (design §8;
+   * W5-201): once each, however many copies tell it. The watch said a stop
+   * of every agent and nothing of a stop of one. A stop names an agent by
+   * its connection and its configuration, so it is said by the name the
+   * copy lists either under; an agent no copy lists is "An agent".
+   */
+  const agentsStopped = new Map<string, { readonly ids: Set<string>; readonly names: string[] }>();
+  const sayAgentsStopped = async (broker: BrokerAddress, stop: { readonly global?: unknown; readonly agents?: unknown; readonly by?: unknown } | undefined, by?: string): Promise<void> => {
+    if (stop === undefined || stop.global === true) return;
+    const now = Array.isArray(stop.agents) ? stop.agents.filter((one): one is string => typeof one === "string") : [];
+    const known = agentsStopped.get(broker.url);
+    const fresh = now.filter((one) => known?.ids.has(one) !== true);
+    const gone = known === undefined ? false : [...known.ids].some((one) => !now.includes(one));
+    if (fresh.length === 0 && !gone) return;
+    if (gone && known !== undefined && now.length === 0) {
+      agentsStopped.delete(broker.url);
+      for (const name of known.names) for (const line of fitLine(agentResumedSentence(name, by, process.platform), watchColumns())) human.out(line);
+      return;
+    }
+    if (fresh.length === 0) return;
+    const listed = await agentsOn(broker);
+    const name = (id: string): string | undefined => {
+      const one = listed.get(id) ?? [...listed.values()].find((each) => each.configuration === id);
+      return one === undefined ? undefined : agentName(one.label).name;
+    };
+    const names = [...new Set(fresh.map(name).filter((one): one is string => one !== undefined))].filter((one) => known?.names.includes(one) !== true);
+    agentsStopped.set(broker.url, { ids: new Set(now), names: [...(known?.names ?? []), ...names] });
+    const said = names.length === 0 && known === undefined ? ["An agent"] : names;
+    const whose = typeof stop.by === "string" && stop.by !== "" ? { by: stop.by } : {};
+    for (const one of said) for (const line of fitLine(agentStoppedSentence(one, whose, { resume: "press R", platform: process.platform }), watchColumns())) human.out(line);
+  };
+  /*
    * Who may type into a terminal, on every copy this watches (design §10.2,
    * §16.3; W3B-56). While anyone may, an agent may type into this terminal,
    * and the keys that allow — and `R` — do nothing here: an agent granted
@@ -1141,6 +1175,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
             // Said once, whether this or the copies' word of it comes first (W5-83).
             const said = stoppedOn.size > 0;
             stoppedOn.clear();
+            agentsStopped.clear();
             for (const line of fitLine(said ? resumedSentence(hello.principal.label, process.platform) : "Agents may act again.", watchColumns())) human.out(line);
           })
           .catch(failed);
@@ -1259,7 +1294,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
           reason?: string;
           pausedUntil?: string;
           presence?: PresenceRow[];
-          stop?: { global?: boolean; by?: string };
+          stop?: { global?: boolean; by?: string; agents?: string[] };
         };
         if (json) io.out(JSON.stringify({ broker: broker.url, ...event }));
         /*
@@ -1296,6 +1331,8 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
         // Every agent stopped, and free to act again: once each, however many copies tell it (W5-83).
         if (!json && event.kind === "access.stopped") sayStopped(broker.url, event.stop);
         if (!json && event.kind === "access.resumed" && event.stop?.global !== true) sayResumed(broker.url, event.by);
+        // One agent's stop, and its end (W5-201).
+        if (!json && (event.kind === "access.stopped" || event.kind === "access.resumed")) await sayAgentsStopped(broker, event.stop, event.by);
         if (!json && event.kind === "display.held") {
           io.out(stillHeldSentence(event.keys ?? [], event.buttons ?? []));
         }

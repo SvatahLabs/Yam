@@ -9,7 +9,7 @@
  * do, in the platform's names for the stop keys.
  */
 import { describe, expect, it } from "vitest";
-import { agentStoppedSentence, resumedSentence, STOPPED_BY, stopKeysBy, stopKeysShown, stoppedSentence } from "../src/index.js";
+import { agentResumedSentence, agentStoppedSentence, resumedSentence, STOPPED_BY, stopKeysBy, stopKeysShown, stoppedSentence } from "../src/index.js";
 
 const WHAT = "What they were doing was cancelled, permissions for a while were taken back, and lasting ones are paused.";
 
@@ -67,5 +67,13 @@ describe("a stop of one agent, by its name (W5-201)", () => {
     expect(agentStoppedSentence("Claude Code", { by }, { resume: "press R" })).toBe(
       `${lead} What it was doing was cancelled, its permissions for a while were taken back, and lasting ones are paused. To let it act again, press R.`,
     );
+  });
+});
+
+describe("one agent free to act again, by its name (W5-201)", () => {
+  it("says who lifted its stop, and where", () => {
+    expect(agentResumedSentence("Claude Code", "You (terminal)")).toBe("Claude Code may act again: you lifted its stop from a terminal.");
+    expect(agentResumedSentence("Claude Code", STOPPED_BY.app)).toBe("Claude Code may act again: you lifted its stop in Yam.");
+    expect(agentResumedSentence("Claude Code")).toBe("Claude Code may act again.");
   });
 });

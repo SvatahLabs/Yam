@@ -142,6 +142,7 @@ export {
   resumedSentence,
   stoppedSentence,
   agentStoppedSentence,
+  agentResumedSentence,
   STOPPED_BY,
   stopKeysBy,
   stopKeysShown,

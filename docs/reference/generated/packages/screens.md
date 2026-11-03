@@ -31,6 +31,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `addressLabel` | function | `export function addressLabel(address: string): string` | An address as a label: the host and the path. |
 | `AGENT_SERVER` | variable | `AGENT_SERVER = { command: "npx", args: ["-y", "@svatah/yam-mcp"] } as const` | The server command an agent is told to use (SF-07, PK-05). |
 | `agentName` | function | `export function agentName(label: string, others: readonly string[] = []): { readonly name: string; readonly folder?: string }` | An agent's label as a person reads it (EX-04). |
+| `agentResumedSentence` | function | `export function agentResumedSentence(name: string, by?: string, platform?: string): string` | One agent's stop lifted (W5-201): said once, by its name, as its stop was. |
 | `AgentsState` | interface | `export interface AgentsState extends ScreenStateBase` |  |
 | `agentStoppedSentence` | function | `export function agentStoppedSentence(name: string, stop: { readonly by?: string }, options: StopWordsOptions = {}): string` | One agent stopped, by its name (design §8; W5-201): said as a stop of every agent is, of it. |
 | `agentTestView` | function | `export function agentTestView(value: unknown): AgentTestView \| undefined` | `surface.test-agent`'s value → what the panel says was verified. |
