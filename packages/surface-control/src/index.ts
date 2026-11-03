@@ -298,7 +298,23 @@ export {
 export { decide, scopeCovers, normalizeScope, launchGrants, launchPolicyRefusal, capPolicy, knownGrants, switchedOff, KNOWN_DENIED, KNOWN_ALLOWED, exeNamesNoProgram, rulesStoppingNothing, programPlaces, type Check, type Decision, type DecisionContext, type ProgramPlaces, type RuleStoppingNothing } from "./decide.js";
 /** What a person keeps ahead of time on Access (D12): the known programs. */
 export { knownFor, codeSigner, realPathOf, type KnownSubject, type SignerOf } from "./known-programs.js";
-export { EXCLUDED_WINDOW, YamIdentity, applicationCheck, batchAsks, batchChecks, batchPreview, displayTarget, guardFor, judgeApplications, type GuardContext, type JudgedApplication } from "./display-access.js";
+export {
+  EXCLUDED_WINDOW,
+  NOTIFICATION_HAS_THE_KEYBOARD,
+  NOTIFICATION_OVER_THE_POINT,
+  YamIdentity,
+  applicationCheck,
+  batchAsks,
+  batchChecks,
+  batchPreview,
+  displayTarget,
+  guardFor,
+  judgeApplications,
+  notificationsInTheWay,
+  type GuardContext,
+  type JudgedApplication,
+  type NotificationInTheWay,
+} from "./display-access.js";
 export { admit, reachesTheDisplay, isDisplaySession, displayIdOf, checksFor, decideFor, excludedSession, isYamProcess, refusedEnvironment, grantsFor, controlsFor, ownerOf, sessionUse, visibleTo, Shares, decideAsking, decideCheck, previewOf, stoppedRefusal, STOPPED_MESSAGE, auditPrincipal, RAISING_ACCESS, raisesAccess, inertRefusal, terminalInertRefusal, terminalInertSentence, type AccessPointContext, type Admission, type BatchAudit, type Controls, type ViewRefused } from "./access-point.js";
 /** Asking (PA-07, CA-F06). */
 export {

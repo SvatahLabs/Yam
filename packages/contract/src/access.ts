@@ -288,7 +288,7 @@ export const SENSITIVE_APPLICATIONS = [
   { category: "system settings", examples: ["System Settings", "Settings", "Control Panel"] },
   {
     category: "operating system shell",
-    examples: ["Spotlight", "Alfred", "Raycast", "Dock", "Start menu", "taskbar", "Windows Search", "Run", "GNOME Shell", "KRunner"],
+    examples: ["Spotlight", "Alfred", "Raycast", "Dock", "Notification Center", "Start menu", "taskbar", "Windows Search", "Run", "GNOME Shell", "KRunner"],
   },
 ] as const;
 
@@ -611,6 +611,13 @@ export const MACOS_APPLICATIONS: readonly MacApplication[] = [
   { name: "Alfred", bundles: ["com.runningwithcrayons.alfred"], executables: ["alfred"], category: "operating system shell" },
   { name: "Raycast", bundles: ["com.raycast.macos"], executables: ["raycast"], category: "operating system shell" },
   { name: "Dock", bundles: ["com.apple.dock"], executables: ["dock"], category: "operating system shell" },
+  /*
+   * Notification Center draws every banner and alert (W5-571; the owner,
+   * 2026-11-03: "B and C"): what one shows (a message, a code) and what a
+   * click or a reply there does is the sender's, so `*` neither shows nor
+   * reaches it, and only a grant that names it does.
+   */
+  { name: "Notification Center", bundles: ["com.apple.notificationcenterui"], executables: ["notificationcenter"], category: "operating system shell" },
   // Never driven (§10.2): what asks for a password, authenticates, or stands at the login.
   { name: "an authentication prompt", bundles: ["com.apple.securityagent"], executables: ["securityagent"], never: true },
   { name: "a password prompt", bundles: [], executables: ["coreautha"], never: true },

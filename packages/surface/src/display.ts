@@ -187,6 +187,17 @@ export interface InputPlan {
      * selection too, so a drop there needs what typing there needs (W5-10).
      */
     readonly drop?: true;
+    /**
+     * For a pointer event: a window of another program above the applications
+     * is at its point now, as the platform's own hit test finds it (W5-571,
+     * W5-565) — on macOS one above layer 0, such as a notification's banner in
+     * Notification Center's window over the whole display. `application` is
+     * its program and `beneath` the application under it there, by index into
+     * `applications` (`null` when none Yam can name). Asked only of a driver
+     * whose window list has no shapes (macOS); for the decision point's words
+     * and its wait for a notification to go, never a reason to send anything.
+     */
+    readonly over?: { readonly application: number; readonly beneath: number | null };
     /** What it needs beyond pointing and typing. */
     readonly needs: ReadonlyArray<"input.system" | "clipboard.read" | "clipboard.write">;
     /** What it types: `type`'s text, `key`'s keys. */

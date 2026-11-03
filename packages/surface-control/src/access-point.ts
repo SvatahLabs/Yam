@@ -42,8 +42,15 @@ import {
   guardFor,
   judgeApplications,
   judgeNamedApplication,
+  notificationsInTheWay,
+  NOTIFICATION_HAS_THE_KEYBOARD,
+  NOTIFICATION_LOOK_MS,
+  NOTIFICATION_OVER_THE_POINT,
+  NOTIFICATION_TELL_PERSON,
+  NOTIFICATION_CENTER,
   type BundleSettled,
   type JudgedApplication,
+  type NotificationInTheWay,
 } from "./display-access.js";
 import { CONFIRMED_ONLY, UNCONFIRMED, decide, displayWords, heldUntilConfirmed, knownGrants, normalizeScope, primaryDisplay, YAM_NAMES, type Check, type Decision } from "./decide.js";
 import { CAPABILITY_PERMISSIONS, type Capability, type KnownProgram, type SwitchState } from "@svatah/yam-contract";
@@ -90,6 +97,8 @@ export interface AccessPointContext {
   readonly signerOf?: SignerOf;
   /** Whose applications the guard names; this computer's by default. */
   readonly platform?: NodeJS.Platform;
+  /** How an act a notification is in the way of sleeps between its looks (W5-571): for the time given, by a timer. A test hands in its own. */
+  readonly waitOutNotification?: (ms: number) => Promise<void>;
   /**
    * What a display name names, as the display adapter answers before a
    * session opens (W5-174, W5-176): the screen by every name it goes by, or
@@ -639,6 +648,10 @@ const refusedAsViewHost = (refused: Record<string, unknown>): boolean => {
 };
 
 /** A refusal by a stop, as a batch's entry holds it: no permission was decided, the stop decided it (W3B-38). */
+/** A call's own time when it names none (coordination's default lease): what a wait for a notification to go may take (W5-571). */
+const CALL_DEADLINE_MS = 30_000;
+const sleepFor = async (ms: number): Promise<void> => await new Promise<void>((done) => setTimeout(done, ms));
+
 const STOPPED_DECISION: Readonly<Record<string, unknown>> = { effect: "deny", source: "stop", code: "ACCESS_STOPPED", kind: "stopped" };
 
 const sessionOf = (args: Record<string, unknown>): string | undefined =>
@@ -1322,7 +1335,7 @@ export function batchShapeWhy(
 function batchRefusal(
   session: string | undefined,
   events: readonly unknown[],
-  code: "PERMISSION_REQUIRED" | "ACCESS_STOPPED" | "INVALID_ARGUMENT" | "STALE_REFERENCE" | "UNSUPPORTED_OPERATION",
+  code: "PERMISSION_REQUIRED" | "ACCESS_STOPPED" | "INVALID_ARGUMENT" | "STALE_REFERENCE" | "UNSUPPORTED_OPERATION" | "CONTROL_BUSY",
   message: string,
   extra: { next?: ErrorNext | { kind: "screenshot" }; details?: Record<string, unknown>; retryable?: boolean; index?: number } = {},
 ): Record<string, unknown> {
@@ -1750,8 +1763,9 @@ async function admitDisplay(
   if (entry.surface.resolveInput === undefined) {
     return { refused: batchRefusal(session, events, "UNSUPPORTED_OPERATION", "This session cannot take input on the screen. Nothing was sent.") };
   }
-  const plan = await entry.surface.resolveInput(parsed.data);
-  if (plan.refused !== undefined) {
+  const resolve = entry.surface.resolveInput.bind(entry.surface);
+  const refusedPlan = (plan: InputPlan): Admission | undefined => {
+    if (plan.refused === undefined) return undefined;
     const { index, code, message, next, details } = plan.refused;
     const known = ["INVALID_ARGUMENT", "STALE_REFERENCE"] as const;
     const as = (known as readonly string[]).includes(code) ? (code as (typeof known)[number]) : "INVALID_ARGUMENT";
@@ -1759,10 +1773,11 @@ async function admitDisplay(
       refused: batchRefusal(session, events, as, message, { index, ...(next === undefined ? {} : { next }), ...(details === undefined ? {} : { details }), retryable: as === "STALE_REFERENCE" }),
       ...(plan.frame === undefined ? {} : { audit: { frame: plan.frame } }),
     };
-  }
+  };
+  let plan = await resolve(parsed.data);
+  const refusedFirst = refusedPlan(plan);
+  if (refusedFirst !== undefined) return refusedFirst;
   const yam = ctx.yam ?? new YamIdentity(ctx.stateDir);
-  // An executable whose path is Yam's shape is Yam's: its fingerprint is kept, so a copy of it is Yam too (W3A-10).
-  for (const app of plan.applications) if (app.executable !== undefined && looksLikeYamApp(app.executable)) yam.learn(app.executable);
   const except = (await ctx.launchedForSessions?.()) ?? [];
   /*
    * The terminal a person's cockpit or watch runs in is one the guard refuses
@@ -1771,9 +1786,56 @@ async function admitDisplay(
    * agent type into the terminal running the watch, and allowing it did nothing.
    */
   const hosts = new Set((await ctx.viewHosts?.()) ?? []);
-  const apps = judgeApplications(plan, yam, except, ctx.platform).map((app, at) =>
-    app.excluded === undefined && hosts.has(plan.applications[at]!.pid) ? { ...app, excluded: "view" as const } : app,
-  );
+  const judge = (plan: InputPlan): JudgedApplication[] => {
+    // An executable whose path is Yam's shape is Yam's: its fingerprint is kept, so a copy of it is Yam too (W3A-10).
+    for (const app of plan.applications) if (app.executable !== undefined && looksLikeYamApp(app.executable)) yam.learn(app.executable);
+    return judgeApplications(plan, yam, except, ctx.platform).map((app, at) => (app.excluded === undefined && hosts.has(plan.applications[at]!.pid) ? { ...app, excluded: "view" as const } : app));
+  };
+  let apps = judge(plan);
+  /*
+   * A notification in the way (W5-571; the owner, 2026-11-03: "B and C"): a
+   * point a banner is over now, or a keyboard in one, which no grant names
+   * Notification Center for. Nothing is asked about it and nothing is sent
+   * into it: the act waits for it to go — macOS takes a banner away after
+   * about 5 s — looking again every NOTIFICATION_LOOK_MS, each time planned
+   * again from the start, so every check below is the new plan's. Within
+   * the call's time, and never past a stop; one still there then (an alert
+   * stays until it is answered) is refused, nothing sent. The person's own
+   * batch on the app is theirs, and does not wait.
+   */
+  if (connection.principal.kind !== "person") {
+    const budget = typeof args["deadlineMs"] === "number" && args["deadlineMs"] > 0 ? args["deadlineMs"] : CALL_DEADLINE_MS;
+    const agentNow = ctx.principals.agentOf(connection);
+    for (let waited = 0; ; waited += NOTIFICATION_LOOK_MS) {
+      const inTheWay: NotificationInTheWay[] = [];
+      for (const one of notificationsInTheWay(plan)) {
+        const granted = (await decideCheck(ctx, connection, applicationCheck(one.permission, apps[one.application]!, plan.display, names), true)).effect === "allow";
+        if (!granted) inTheWay.push(one);
+      }
+      if (inTheWay.length === 0) break;
+      const stop = ctx.stop?.();
+      if (agentNow !== undefined && stop !== undefined && (isStopped(stop, agentNow.id, agentNow.configuration) || (agentNow.paired !== undefined && stop.agents.includes(agentNow.paired)))) {
+        return { refused: stoppedRefusal(session), audit: { ...(plan.frame === undefined ? {} : { frame: plan.frame }), decisions: [STOPPED_DECISION] } };
+      }
+      if (waited + NOTIFICATION_LOOK_MS > budget) {
+        const first = inTheWay[0]!;
+        return {
+          refused: batchRefusal(session, events, "CONTROL_BUSY", first.permission === "input.keyboard" ? NOTIFICATION_HAS_THE_KEYBOARD : NOTIFICATION_OVER_THE_POINT, {
+            index: first.index,
+            next: { kind: "tell-person", sentence: NOTIFICATION_TELL_PERSON },
+            details: { kind: "notification" },
+            retryable: true,
+          }),
+          ...(plan.frame === undefined ? {} : { audit: { frame: plan.frame } }),
+        };
+      }
+      await (ctx.waitOutNotification ?? sleepFor)(NOTIFICATION_LOOK_MS);
+      plan = await resolve(parsed.data);
+      const refusedAgain = refusedPlan(plan);
+      if (refusedAgain !== undefined) return refusedAgain;
+      apps = judge(plan);
+    }
+  }
   const secrets = Array.isArray(args["secrets"]) ? (args["secrets"] as unknown[]).filter((one): one is string => typeof one === "string" && one !== "") : [];
   const checks = batchChecks(plan, apps, names);
   /*
@@ -1823,7 +1885,19 @@ async function admitDisplay(
    * Only the broker says so: a caller's `person` was taken out above.
    */
   const person = connection.principal.kind === "person" && connection.principal.channel === "app";
-  const admitted = { ...args, ...(plan.frame === undefined ? {} : { frame: plan.frame }), guard, ...(person ? { person: true } : {}) };
+  /*
+   * What the caller may not do in a notification, by no grant that names
+   * Notification Center (W5-571): a banner come over a point since this plan
+   * — Yam's own, as the person is asked — is waited out where it is sent.
+   */
+  const wait: Array<"input.pointer" | "input.keyboard"> = [];
+  if (connection.principal.kind !== "person" && (ctx.platform ?? process.platform) === "darwin") {
+    const banner = judgeNamedApplication(NOTIFICATION_CENTER, "darwin");
+    for (const permission of ["input.pointer", "input.keyboard"] as const) {
+      if ((await decideCheck(ctx, connection, applicationCheck(permission, banner, plan.display, names), true)).effect !== "allow") wait.push(permission);
+    }
+  }
+  const admitted = { ...args, ...(plan.frame === undefined ? {} : { frame: plan.frame }), guard, ...(person ? { person: true } : {}), ...(wait.length === 0 ? {} : { notifications: { wait } }) };
   // Where its pointer events land on the display, for the mark on the display being driven (PA-19; W4-69).
   const points: PlacedPoint[] = plan.events.flatMap((one) => (one.at === undefined ? [] : [{ index: one.index, at: { x: one.at.x, y: one.at.y }, ...(one.monitor === undefined ? {} : { monitor: one.monitor }) }]));
   const placed = points.length === 0 ? {} : { points, ...(plan.monitors === undefined || plan.monitors.length === 0 ? {} : { monitors: plan.monitors.map(({ x, y, width, height }) => ({ x, y, width, height })) }) };
@@ -1839,7 +1913,7 @@ export async function admit(
 ): Promise<Admission> {
   const principal: Principal = connection.principal;
   // What only the broker hands the dispatcher — the guard set, how a display opens — never comes from a caller.
-  const { guard: _guard, displayOpen: _displayOpen, person: _person, ...clean } = args;
+  const { guard: _guard, displayOpen: _displayOpen, person: _person, notifications: _notifications, ...clean } = args;
   args = clean;
   const session = sessionOf(args);
 

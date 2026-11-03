@@ -11,7 +11,15 @@
  * known by the executable's path as the OS reports it (the system's own copy,
  * on the sealed system volume) — never by a name alone. For the words only:
  * what a grant covers and what the guard checks stay the process's (design
- * §10.2), and the ask's scope stays `NotificationCenter`.
+ * §10.2).
+ *
+ * Since W5-571 (the owner, 2026-11-03: "B and C") Notification Center is in
+ * the sensitive set as an operating system shell, with a row of its own: the
+ * ask's scope and the check's target are that row's name, "Notification
+ * Center", which a grant names it by; a request says its risk first, as for
+ * the other shells; and a refusal does not name it, as it names no
+ * application of the sensitive set (§7.3) — C's own refusal says "a
+ * notification" instead (display-notification-wait.test.ts).
  */
 import { describe, expect, it } from "vitest";
 import { tmpdir } from "node:os";
@@ -44,8 +52,9 @@ describe("a notification, in a person's words (W5-565)", () => {
   it("names Notification Center's process a notification on macOS, by its executable, and keeps what a grant covers the process's", () => {
     const [oracle, banner] = judgeApplications(sweep(NOTIFICATIONS), yam, [], "darwin");
     expect(banner?.said).toBe("a notification");
-    expect(banner?.name).toBe("NotificationCenter");
-    expect(banner?.names).toEqual(expect.arrayContaining(["notificationcenter", "com.apple.notificationcenterui"]));
+    expect(banner?.name).toBe("Notification Center");
+    expect(banner?.sensitive).toBe("operating system shell");
+    expect(banner?.names).toEqual(expect.arrayContaining(["notificationcenter", "com.apple.notificationcenterui", "notification center"]));
     expect(banner?.executable).toBe(NOTIFICATIONS.executable);
     expect(oracle?.said).toBeUndefined();
     // A name alone is not Notification Center, nor is the same path on another platform.
@@ -53,23 +62,28 @@ describe("a notification, in a person's words (W5-565)", () => {
     expect(judgeApplications(sweep(NOTIFICATIONS), yam, [], "linux")[1]?.said).toBeUndefined();
   });
 
-  it("says a notification in the request's lines and in a refusal, and keeps the check's target the process's", () => {
+  it("says a notification in the request's lines, its risk first, and names it in no refusal (W5-571)", () => {
     const plan = sweep(NOTIFICATIONS);
     const apps = judgeApplications(plan, yam, [], "darwin");
     const preview = batchPreview(plan, apps, []);
-    expect(preview).toEqual(["move the pointer over G1Oracle", "move the pointer over a notification", "move the pointer over G1Oracle"]);
+    expect(preview).toEqual([
+      "Notification Center shows what your apps tell you, a message or a sign-in code, and a click or a reply there answers it.",
+      "move the pointer over G1Oracle",
+      "move the pointer over a notification",
+      "move the pointer over G1Oracle",
+    ]);
     const checks = batchChecks(plan, apps);
-    expect(checks.map((one) => one.target)).toEqual(["G1Oracle", "NotificationCenter"]);
+    expect(checks.map((one) => one.target)).toEqual(["G1Oracle", "Notification Center"]);
     const pointer = applicationCheck("input.pointer", apps[1]!, "primary");
     const said = JSON.stringify(decide(agent, pointer, { grants: [], personViewLive: false }));
-    expect(said).toContain("in a notification");
-    expect(said).not.toContain("in NotificationCenter");
+    expect(said).not.toContain("NotificationCenter");
+    expect(said).not.toContain("Notification Center");
   });
 
   it("gives each ask on a notification the words a person knows it by, beside the program it grants (W5-481)", () => {
     const plan = sweep(NOTIFICATIONS);
     const asks = batchAsks(batchChecks(plan, judgeApplications(plan, yam, [], "darwin")));
-    const onBanner = asks.filter((one) => one.scope[0] === "NotificationCenter");
+    const onBanner = asks.filter((one) => one.scope[0] === "Notification Center");
     expect(onBanner.map((one) => one.permission).sort()).toEqual(["input.keyboard", "input.pointer", "screen.view"]);
     for (const one of onBanner) expect(one.said).toBe("a notification");
     expect(asks.filter((one) => one.scope[0] === "G1Oracle").some((one) => one.said !== undefined)).toBe(false);

@@ -291,6 +291,55 @@ export const A_NOTIFICATION = "a notification";
 /** macOS's Notification Center, by its executable's path as the OS reports it: the system's own copy, on the sealed system volume — never by a name, which any program may have. */
 const MACOS_NOTIFICATION_CENTER = "/System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter";
 
+/** A person's name for it, as the contract's table has it (W5-571). */
+export const NOTIFICATION_CENTER = "Notification Center";
+
+/** Whether a program is the one that draws macOS's notifications, by its executable's path alone (W5-571): the path is the sealed system volume's, and no other platform has it. */
+export function isNotificationCenter(app: { readonly executable?: string }): boolean {
+  return app.executable === MACOS_NOTIFICATION_CENTER;
+}
+
+/** How long an act a notification is in the way of waits before it is planned again (W5-571): macOS takes a banner away after about 5 s. */
+export const NOTIFICATION_LOOK_MS = 500;
+
+/**
+ * What an agent is told when a notification stays over the point its act
+ * aims at past the call's time (W5-571, the owner's words, 2026-11-03): an
+ * alert stays until it is answered.
+ */
+export const NOTIFICATION_OVER_THE_POINT = "A notification is over that point, and a click there would land on it. Nothing was sent. Wait for it to go, or ask the person to close it.";
+/** And when the keyboard is in one (W5-571): "that point" names no point for a key, so the keyboard's own words, the rest the owner's. */
+export const NOTIFICATION_HAS_THE_KEYBOARD = "A notification has the keyboard, and a key pressed now would land in it. Nothing was sent. Wait for it to go, or ask the person to close it.";
+
+/** What the agent may say to the person, as it is (W5-571). */
+export const NOTIFICATION_TELL_PERSON = "A notification on the screen is in the way of what I was doing. Could you close it?";
+
+/** An event of a batch a notification is in the way of (W5-571): the permission it would use there, and the notification's program, by index. */
+export interface NotificationInTheWay {
+  readonly index: number;
+  readonly permission: "input.pointer" | "input.keyboard";
+  readonly application: number;
+}
+
+/**
+ * The events of a batch a notification is in the way of, as planned (W5-571;
+ * the owner, 2026-11-03: "B and C"): a pointer event whose point a window of
+ * Notification Center's is over now, by the platform's hit test (`over`), and
+ * a key event, or a pointer event's modifiers, whose keyboard is in one. The
+ * decision point waits on them unless a grant names Notification Center for
+ * that permission.
+ */
+export function notificationsInTheWay(plan: InputPlan): NotificationInTheWay[] {
+  const notification = (at: number | null | undefined): at is number => typeof at === "number" && plan.applications[at] !== undefined && isNotificationCenter(plan.applications[at]!);
+  const found: NotificationInTheWay[] = [];
+  for (const event of plan.events) {
+    if (notification(event.over?.application)) found.push({ index: event.index, permission: "input.pointer", application: event.over!.application });
+    else if (notification(event.pointer)) found.push({ index: event.index, permission: "input.pointer", application: event.pointer });
+    if (notification(event.keyboard)) found.push({ index: event.index, permission: "input.keyboard", application: event.keyboard });
+  }
+  return found;
+}
+
 /** What an application is by identity, beyond the name lists (W3B-112): its category of the sensitive set, if any. */
 export type ClassifyByIdentity = (owner: { readonly executable?: string }, platform: NodeJS.Platform) => SensitiveCategory | undefined;
 
@@ -320,7 +369,8 @@ export function judgeApplications(
     // The desktop, by its window's type (W5-412) — never for one excluded or in the sensitive set, whose own name says what it is.
     const desktop = app.desktop === true && excluded === undefined && category === undefined;
     // A notification, by the process that draws it (W5-565), likewise for the words alone.
-    const notification = platform === "darwin" && app.executable === MACOS_NOTIFICATION_CENTER && excluded === undefined && category === undefined;
+    // In the sensitive set since W5-571, as an operating system shell: still said as a person sees it.
+    const notification = platform === "darwin" && isNotificationCenter(app) && excluded === undefined;
     return {
       name: known.name,
       names: known.names,
@@ -455,6 +505,9 @@ const RISK: Readonly<Record<string, string>> = {
   "operating system shell": "starts programs and searches your computer",
 };
 
+/** What a notification allows, said first in a request that names Notification Center (W5-571): what it shows is the sender's, and a click or a reply answers them. */
+const NOTIFICATION_RISK = "shows what your apps tell you, a message or a sign-in code, and a click or a reply there answers it";
+
 /**
  * What a request for a batch shows a person (design §7.1): every application
  * it would touch, what it would do there, and every character it would type,
@@ -503,7 +556,7 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
   const touched = [...new Set(plan.events.flatMap((one) => [one.pointer, one.keyboard]).filter((one): one is number => typeof one === "number"))];
   for (const index of touched) {
     const app = apps[index]!;
-    if (app.sensitive !== undefined) lines.push(said(`${app.name} ${RISK[app.sensitive] ?? "is one Yam asks about by name"}.`));
+    if (app.sensitive !== undefined) lines.push(said(`${app.name} ${app.said === A_NOTIFICATION ? NOTIFICATION_RISK : (RISK[app.sensitive] ?? "is one Yam asks about by name")}.`));
   }
   // In a person's words: the desktop, not the program that draws it (W5-412).
   const where = (index: number | null | undefined): string => (typeof index === "number" ? (apps[index]!.said ?? apps[index]!.name) : "a window Yam cannot name");

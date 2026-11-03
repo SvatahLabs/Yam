@@ -226,6 +226,12 @@ export interface BrokerOptions {
    */
   readonly waitOutHands?: (until: number, signal: AbortSignal | undefined) => Promise<void>;
   /**
+   * How an act a notification is in the way of sleeps between its looks
+   * (W5-571): for the time given, by a timer. A test hands in its own, to
+   * take the banner away or keep it; a stop ends a wait where it is sent at once.
+   */
+  readonly waitOutNotification?: (ms: number) => Promise<void>;
+  /**
    * Take `SIGUSR2` as a stop of every agent (design §8). Only a broker that is
    * its own process: a test that starts one in its own process does not want
    * a signal handler installed there. A broker on a worker thread never hears
@@ -387,7 +393,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   const promotion = createPromotionStore();
   const redaction: RedactionPolicy = createRedactionPolicy();
   const screenshots = createScreenshotStore(join(options.stateDir ?? brokerStateDir(), "screenshots"));
-  const context: DispatchContext = { sessions, references, coordination, events, redaction, promotion, screenshots, ...(options.waitOutHands === undefined ? {} : { waitOutHands: options.waitOutHands }) };
+  const context: DispatchContext = { sessions, references, coordination, events, redaction, promotion, screenshots, ...(options.waitOutHands === undefined ? {} : { waitOutHands: options.waitOutHands }), ...(options.waitOutNotification === undefined ? {} : { waitOutNotification: options.waitOutNotification }) };
   const table = options.processTable ?? processTableFor();
   /*
    * Asking (PA-07): the request queue, and the person views that are told of
@@ -664,6 +670,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     viewHosts,
     ...(options.signerOf === undefined ? {} : { signerOf: options.signerOf }),
     ...(options.platform === undefined ? {} : { platform: options.platform }),
+    ...(options.waitOutNotification === undefined ? {} : { waitOutNotification: options.waitOutNotification }),
     ...(options.nameDisplay === undefined ? {} : { nameDisplay: async (name: string) => await options.nameDisplay!(name, { stateDir: options.stateDir ?? brokerStateDir() }) }),
     stateDir: options.stateDir ?? brokerStateDir(),
     sessions,

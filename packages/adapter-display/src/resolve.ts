@@ -392,6 +392,13 @@ export interface PlanContext extends Omit<ResolveContext, "guard"> {
   readonly pressedAt?: DisplayPoint;
   /** The pointer moved, in an earlier call, while that button was held: its release drops, even over the window pressed (W5-111). */
   readonly pressedMoved?: boolean;
+  /**
+   * Ask the platform's hit test, at each pointer event's point, for a window
+   * of another program above the applications there now (W5-571): a driver
+   * whose window list has no shapes (macOS), where Notification Center's
+   * window over the whole display says nothing of where a banner is.
+   */
+  readonly overlays?: boolean;
 }
 
 const samePoint = (a: DisplayPoint | undefined, b: DisplayPoint | undefined): boolean => a !== undefined && b !== undefined && a.x === b.x && a.y === b.y;
@@ -527,6 +534,30 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
           at: ctx.pressedAt,
           moved: ctx.pressedMoved === true || (await ctx.pointer?.().then((now) => !samePoint(now, ctx.pressedAt), () => false)) === true,
         };
+  /*
+   * What is over each point now, by the platform's hit test (W5-571): a
+   * window of another program above the applications — on macOS a
+   * notification's banner, come since the screenshot or in it — and the
+   * application under it there (W5-565), from the window table now as the
+   * frame reads it, its windows above the applications left out. Asked once
+   * a point.
+   */
+  const overlayTable = ctx.overlays === true ? await ctx.table?.().catch(() => undefined) : undefined;
+  const looked = new Map<string, InputPlan["events"][number]["over"] | null>();
+  const overAt = async (point: DisplayPoint | undefined): Promise<InputPlan["events"][number]["over"]> => {
+    if (ctx.overlays !== true || point === undefined || ctx.under === undefined) return undefined;
+    const key = pointKey(point);
+    if (looked.has(key)) return looked.get(key) ?? undefined;
+    const now = await ctx.under(point).catch(() => undefined);
+    let found: InputPlan["events"][number]["over"];
+    if (now?.owner !== undefined && now.overrideRedirect) {
+      const above = applicationOf(now);
+      const below = windowAt((overlayTable ?? ctx.frame?.windows ?? []).filter((one) => !one.overrideRedirect && one.owner !== undefined && applicationOf(one) !== above), point);
+      found = { application: indexOf(now)!, beneath: below === undefined ? null : indexOf(below) };
+    }
+    looked.set(key, found ?? null);
+    return found;
+  };
   let keyboard: number | null = indexOf(ctx.focused);
   const held: string[] = [];
   const planned: Array<InputPlan["events"][number]> = [];
@@ -545,8 +576,9 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
         const pointer = indexOf(window);
         const modifiers = "modifiers" in driven && driven.modifiers.length > 0;
         const drop = driven.type === "up" && pressed !== undefined && (pressed.key !== windowKey(window) || pressed.moved || (there !== undefined && pressed.at !== undefined && !samePoint(there, pressed.at)));
+        const over = await overAt(there);
         // Where it lands on the display, for the mark on the display being driven (PA-19; W4-69).
-        planned.push({ ...base, pointer, ...(modifiers ? { keyboard } : {}), ...(driven.at === undefined ? {} : { at: driven.at }), ...(drop ? { drop: true as const } : {}) });
+        planned.push({ ...base, pointer, ...(modifiers ? { keyboard } : {}), ...(driven.at === undefined ? {} : { at: driven.at }), ...(drop ? { drop: true as const } : {}), ...(over === undefined ? {} : { over }) });
         // A click gives the window it lands on the keyboard, with a window manager; without one the keyboard follows the pointer.
         if (driven.type !== "move" && driven.type !== "scroll") keyboard = pointer;
         if (driven.type === "down") pressed = { key: windowKey(window), at: there, moved: false };
@@ -567,7 +599,10 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
          * whether it drops: onto another window (W5-10), or anywhere it ends but where it began (W5-111).
          */
         const drops = windowKey(start) !== windowKey(end) || !samePoint(driven.from, driven.to);
-        planned.push({ ...base, pointer: to, at: driven.to, ...(drops ? { drop: true as const } : {}) });
+        const overFrom = await overAt(driven.from);
+        const overTo = await overAt(driven.to);
+        if (overFrom !== undefined) planned[planned.length - 1] = { ...planned[planned.length - 1]!, over: overFrom };
+        planned.push({ ...base, pointer: to, at: driven.to, ...(drops ? { drop: true as const } : {}), ...(overTo === undefined ? {} : { over: overTo }) });
         keyboard = to;
         cursor = driven.to;
         if (pressed !== undefined) pressed.moved = true;

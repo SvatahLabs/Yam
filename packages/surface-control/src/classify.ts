@@ -157,6 +157,7 @@ const BUNDLE_CATEGORIES: ReadonlyArray<readonly [string, SensitiveCategory]> = [
   ["com.runningwithcrayons.alfred*", "operating system shell"],
   ["com.raycast.macos", "operating system shell"],
   ["com.apple.dock", "operating system shell"],
+  ["com.apple.notificationcenterui", "operating system shell"],
 ];
 
 /** What a bundle identifier says, by the list. */

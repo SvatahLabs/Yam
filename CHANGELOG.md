@@ -640,6 +640,23 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **On macOS a notification is out of `*`'s reach, and an act a notification
+  is in the way of waits for it to go (W5-571; the owner, 2026-11-03: "B and
+  C").** Every banner and alert is a window of Notification Center's process,
+  which was in neither the sensitive set nor the exclusions: an agent granted
+  `*` saw each banner unmasked, and a click or a key aimed under one went into
+  it, unasked. Notification Center is now an operating system shell, beside
+  the Dock and Spotlight: `*` masks a banner (the banner alone, not the display
+  under its window) and sends nothing into it, and only a grant that names
+  "Notification Center" reaches it; a request that names it says its risk
+  first. An act whose point a notification is over, or whose keyboard is in
+  one, waits for it to go, planned again every 500 ms within the call's time,
+  then runs through every check; Yam's own request banner, come over the point
+  as the person is asked, is waited out where the allowed act is sent. One
+  still there is refused: "A notification is over that point, and a click
+  there would land on it. Nothing was sent. Wait for it to go, or ask the
+  person to close it."
+
 - **The cockpit's palette leads with the screen's own actions (W5-404).** On
   Access, ^K led with Session's surface rows, each beside its command line;
   the screen in view's own actions now come first, as in the app's palette.
