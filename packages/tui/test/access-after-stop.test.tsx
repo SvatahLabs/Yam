@@ -1,0 +1,148 @@
+/**
+ * The cockpit's Access after a stop, and while a person's hand pauses agents
+ * (design §8, CC-16; W5-84). On GNOME's Xorg desktop (p3,
+ * shots/hand-1-held-key.png and hand-3-stop-chord.png) it contradicted
+ * itself after the stop chord:
+ * - panel 2 still said "Paused: someone is using this computer… wait until
+ *   3 seconds after…" under the header's "Agents stopped";
+ * - Recent kept "asked to see … waiting" beside "had its request withdrawn
+ *   by the stop" (W5-75 withdraws what stopped agents asked);
+ * - while paused, panel 2 began mid-sentence: "computer. Agents' clicks…".
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { render } from "ink";
+import { fakeService, type FakeResponses, type FakeService } from "@svatah/yam-screens";
+import { App } from "../src/app.js";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SCREENS = join(HERE, "..", "..", "screens", "test", "fixtures");
+const FIXTURES = JSON.parse(readFileSync(join(SCREENS, "fixtures-project.json"), "utf8")) as FakeResponses;
+const PERSON = JSON.parse(readFileSync(join(SCREENS, "access-person.json"), "utf8")) as { status: Record<string, unknown>; agents: unknown; os: unknown };
+const CONNECTION = { url: "http://127.0.0.1:55702", project: "yam-fixtures" };
+
+class FakeStdout extends EventEmitter {
+  readonly frames: string[] = [];
+  constructor(
+    readonly columns = 120,
+    readonly rows = 40,
+  ) {
+    super();
+  }
+  write = (frame: string): void => {
+    this.frames.push(frame);
+  };
+  lastFrame = (): string => this.frames[this.frames.length - 1] ?? "";
+}
+class FakeStdin extends EventEmitter {
+  isTTY = true;
+  private data: string | null = null;
+  setEncoding(): void {}
+  setRawMode(): void {}
+  resume(): void {}
+  pause(): void {}
+  ref(): void {}
+  unref(): void {}
+  read = (): string | null => {
+    const { data } = this;
+    this.data = null;
+    return data;
+  };
+  write = (data: string): void => {
+    this.data = data;
+    this.emit("readable");
+    this.emit("data", data);
+  };
+}
+
+const settle = (ms = 60): Promise<void> => new Promise((done) => setTimeout(done, ms));
+let mounted: Array<() => void> = [];
+afterEach(() => {
+  for (const one of mounted) one();
+  mounted = [];
+});
+
+/** The cockpit on a screen, over a service whose access answers are `status` — or `access`, every answer given — in a terminal of this size. */
+async function cockpit(
+  screen: "session" | "flows" | "access",
+  status: Record<string, unknown> | undefined,
+  size: { columns: number; rows: number } = { columns: 120, rows: 40 },
+  access?: FakeResponses["access"],
+): Promise<{ service: FakeService; frame: () => string; press: (bytes: string) => Promise<void> }> {
+  const service = fakeService({ ...FIXTURES, ...(access !== undefined ? { access } : status === undefined ? {} : { access: { status, agents: PERSON.agents, os: PERSON.os } }) });
+  const stdout = new FakeStdout(size.columns, size.rows);
+  const stdin = new FakeStdin();
+  const instance = render(<App service={service} connection={CONNECTION} screen={screen} params={{}} />, {
+    stdout: stdout as unknown as NodeJS.WriteStream,
+    stdin: stdin as unknown as NodeJS.ReadStream,
+    debug: true,
+    exitOnCtrlC: false,
+    patchConsole: false,
+  });
+  mounted.push(instance.unmount);
+  await settle(120);
+  return {
+    service,
+    frame: stdout.lastFrame,
+    press: async (bytes) => {
+      stdin.write(bytes);
+      await settle();
+    },
+  };
+}
+
+const QUIET = { ...PERSON.status, requests: [], holds: [] };
+const NOW = Date.now();
+const PAUSED = [{ session: "s_1", detectable: true, lastAt: new Date(NOW).toISOString(), pausedUntil: new Date(NOW + 600_000).toISOString() }];
+const CHORD = { global: true, agents: [], by: "The stop keys (Ctrl+Alt+Shift+Escape)", at: new Date(NOW).toISOString() };
+const ASKED = {
+  id: "ar_term",
+  principal: "p_cursor",
+  batch: "sha256:5f1c",
+  asks: [{ permission: "input.keyboard", scope: ["GNOME Terminal"] }],
+  preview: ["press shift in GNOME Terminal"],
+  risk: "high",
+  status: "pending",
+  expiresAt: new Date(NOW + 600_000).toISOString(),
+};
+/** The audit's line of a request asked, and of how it ended. */
+const asked = (at: string) => ({ at, kind: "access", who: "cursor", detail: { event: "access.requested", request: "ar_term", agent: "p_cursor", status: "pending", asks: ASKED.asks } });
+const ended = (at: string, status: string, by?: string) => ({ at, kind: "access", who: "cursor", detail: { event: "access.decided", request: "ar_term", agent: "p_cursor", status, asks: ASKED.asks, ...(by === undefined ? {} : { by }) } });
+/** The rows of a frame that hold `text`. */
+const rowsWith = (frame: string, text: string): string[] => frame.split("\n").filter((one) => one.includes(text));
+
+describe("the cockpit's Access says one thing after a stop (W5-84)", () => {
+  it("says the stop in panel 2, by what and how to resume, and no person's pause under it", async () => {
+    const one = await cockpit("access", { ...QUIET, stop: CHORD, presence: PAUSED }, { columns: 100, rows: 30 });
+    const frame = one.frame();
+    expect(frame.split("\n")[0]).toContain("Agents stopped");
+    expect(frame).not.toContain("Paused: someone is using");
+    expect(frame).not.toContain("wait until 3 seconds");
+    expect(frame).toContain("Every agent is stopped by the stop");
+    expect(frame).toContain("(Ctrl+Alt+Shift+Escape)");
+    expect(frame).toContain("To let");
+    expect(frame).toContain("them act again, press R.");
+  });
+
+  it("shows on the row that asked how the request ended: withdrawn by the stop, not waiting", async () => {
+    const one = await cockpit("access", { ...QUIET, stop: CHORD, recent: [asked("2026-11-02T21:40:00.000Z"), ended("2026-11-02T21:40:05.000Z", "cancelled", "the stop")] }, { columns: 120, rows: 40 });
+    const row = rowsWith(one.frame(), "asked to");
+    expect(row.length, one.frame()).toBe(1);
+    expect(row[0]).not.toContain("waiting");
+    expect(row[0]).toContain("withdrawn");
+  });
+
+  it("starts panel 2's notice at its first word while a person's hand pauses agents and a request waits", async () => {
+    const one = await cockpit("access", { ...QUIET, presence: PAUSED, requests: [ASKED] }, { columns: 100, rows: 30 });
+    one.service.emit({ kind: "access.requested", request: { ...ASKED, id: "ar_term2" } });
+    await new Promise((done) => setTimeout(done, 150));
+    const frame = one.frame().split("\n");
+    // Panel 2's first row, under its title: the header's chip says "Paused: someone is using this computer" too.
+    const title = frame.findIndex((row) => row.includes("2 Waiting for you"));
+    expect(title, frame.join("\n")).toBeGreaterThan(0);
+    expect(frame[title + 1], frame.join("\n")).toContain("Paused: someone is using this");
+  });
+});

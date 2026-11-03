@@ -334,8 +334,10 @@ export function stopperName(by: string): string {
  * "Nothing is waiting for you." after the stop chord, while the cockpit said
  * "Agents stopped · R resumes".
  */
-export function stoppedSentence(stop: { readonly by?: string }, resume?: string): string {
+export function stoppedSentence(stop: { readonly by?: string }, resume?: string, brief = false): string {
   const by = stop.by === undefined || stop.by.trim() === "" ? "" : ` by ${stopperName(stop.by)}`;
+  // A pane's notice says it in two short sentences, where every row counts (the cockpit's Access, W5-84).
+  if (brief) return `Every agent is stopped${by}.${resume === undefined ? "" : ` To let them act again, ${resume}.`}`;
   return `Every agent is stopped${by}. What they were doing was cancelled, permissions for a while were taken back, and lasting ones are paused until you let agents act again${resume === undefined ? "" : `: ${resume}`}.`;
 }
 

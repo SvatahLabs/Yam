@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { actionsForScreen, applyAccessEvent, chipOf, everythingSentence, fakeService, screenById, stillHeldSentence, wordsFindings, type AccessState, type FakeResponses } from "../src/index.js";
+import { actionsForScreen, applyAccessEvent, chipOf, everythingSentence, fakeService, pausedSentence, pausedUntil, screenById, stillHeldSentence, wordsFindings, type AccessState, type FakeResponses } from "../src/index.js";
 
 const FIXTURE = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "access-person.json"), "utf8"),
@@ -1797,4 +1797,50 @@ describe("a stop withdraws what the stopped agents asked (W5-75, design §8)", (
       expect(chipOf(state).kind).toBe("stopped");
     });
   }
+});
+
+/*
+ * After a stop, Access says one thing (W5-84; p3 on GNOME's Xorg desktop):
+ * a person's pause is not said under "Agents stopped", and Recent's row that
+ * asked a request says how it ended, as it ends and as it is read back.
+ */
+describe("Access after a stop says one thing (W5-84)", () => {
+  const ASKED = { id: "ar_term", principal: "p_cursor", asks: [{ permission: "input.keyboard", scope: ["GNOME Terminal"] }], preview: ["press shift in GNOME Terminal"], risk: "high", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z" };
+  const asked = { at: "2026-09-09T18:40:00.000Z", kind: "access", who: "cursor", detail: { event: "access.requested", request: "ar_term", agent: "p_cursor", status: "pending", asks: ASKED.asks } };
+
+  it("says no pause for a person while every agent is stopped, and the pause again once they may act", async () => {
+    const now = Date.now();
+    let state = await load({ status: { ...FIXTURE.status, presence: [{ session: "s_1", detectable: true, lastAt: new Date(now).toISOString(), pausedUntil: new Date(now + 600_000).toISOString() }] }, agents: FIXTURE.agents });
+    expect(pausedUntil(state, now)).toBeGreaterThan(now);
+    state = applyAccessEvent(state, { kind: "access.stopped", stop: { global: true, agents: [], by: "The stop keys (Ctrl+Alt+Shift+Escape)" }, revoked: [] });
+    expect(pausedUntil(state, now)).toBeUndefined();
+    expect(pausedSentence(state, now)).toBeUndefined();
+    expect(chipOf(state, now).words).toBe("Agents stopped");
+    state = applyAccessEvent(state, { kind: "access.resumed", stop: { global: false, agents: [] } });
+    expect(pausedSentence(state, now)).toMatch(/^Paused: someone is using this computer/);
+  });
+
+  it("says on the row that asked how the request ended, as it ends", async () => {
+    let state = await load({ status: { ...FIXTURE.status, requests: [ASKED], recent: [asked] }, agents: FIXTURE.agents });
+    expect(state.recent.find((one) => one.summary.startsWith("asked to"))?.outcome).toBe("waiting");
+    state = applyAccessEvent(state, { kind: "access.decided", at: "2026-09-09T18:41:00.000Z", request: { ...ASKED, status: "cancelled" }, by: "the stop" });
+    expect(state.recent.map((one) => [one.summary, one.outcome])).toEqual([
+      ["asked to type and press keys in GNOME Terminal", "withdrawn by the stop"],
+      ["had its request withdrawn", "by the stop"],
+    ]);
+  });
+
+  it("reads back how each request ended, and waiting only for one still asked", async () => {
+    const ended = (id: string, status: string, by?: string) => ({ at: "2026-09-09T18:41:00.000Z", kind: "access", who: "cursor", detail: { event: "access.decided", request: id, agent: "p_cursor", status, asks: ASKED.asks, ...(by === undefined ? {} : { by }) } });
+    const ask = (id: string) => ({ ...asked, detail: { ...asked.detail, request: id } });
+    const state = await load({
+      status: {
+        ...FIXTURE.status,
+        requests: [{ ...ASKED, id: "ar_open" }],
+        recent: [ask("ar_ok"), ended("ar_ok", "approved", "You (Yam)"), ask("ar_no"), ended("ar_no", "denied", "You (terminal)"), ask("ar_late"), ended("ar_late", "expired"), ask("ar_gone"), ask("ar_open")],
+      },
+      agents: FIXTURE.agents,
+    });
+    expect(state.recent.filter((one) => one.summary.startsWith("asked to")).map((one) => one.outcome)).toEqual(["allowed", "refused", "not answered", "no longer waiting", "waiting"]);
+  });
 });

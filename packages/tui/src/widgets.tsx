@@ -218,7 +218,7 @@ export function Frame(props: FrameProps): React.JSX.Element {
    * And a line taller than the list read a row at a time, from its top: `j`
    * reads on through it before the cursor leaves it, `k` back.
    */
-  const start =
+  const placed =
     cursorRow < 0
       ? centred
       : cursorEnd - cursorRow >= listRows
@@ -226,6 +226,16 @@ export function Frame(props: FrameProps): React.JSX.Element {
         : cursorEnd >= centred + listRows
           ? cursorEnd - listRows + 1
           : centred;
+  /*
+   * A notice the cursor passes over, right above the cursor's line, is drawn
+   * from its first row wherever it fits with that line (W5-84): centred on
+   * the request under it, Access's panel 2 began mid-sentence — "computer.
+   * Agents' clicks and keys…", its "Paused: someone is using this" above
+   * the frame.
+   */
+  let notice = cursorRow;
+  while (notice > 0 && content.lines[visual[notice - 1]!.line]?.inert === true) notice -= 1;
+  const start = cursorRow >= 0 && notice < cursorRow && placed > notice && cursorEnd - notice < listRows ? notice : placed;
   const shown = visual.slice(start, start + listRows);
   const bar = scrollbar(start, listRows, total, listRows);
   const gutter = total > listRows;

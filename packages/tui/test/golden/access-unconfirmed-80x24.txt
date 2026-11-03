@@ -16,7 +16,7 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │
-│ 1 minute ago    cursor 9       asked to see everyth… waiting               ▓ │
+│ 1 minute ago    cursor 9       asked to see everyth… allowed               ▓ │
 │                 cursor 9: not paired — this is the name it gives itself    ░ │
 │ 1 minute ago    cursor 9       was allowed what it … by you                ░ │
 └──────────────────────────────────────────────────────────────────────────────┘

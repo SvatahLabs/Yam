@@ -25,6 +25,7 @@ import {
   visibleScope,
   pausedUntil,
   pausedSentence,
+  stoppedSentence,
   type SaidAsk,
   adapterWords,
   ago,
@@ -1412,6 +1413,14 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
       title: state.requests.length === 0 ? `What agents may do · ${state.grants.length}` : `Waiting for you · ${state.requests.length}`,
       empty: "No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.",
       lines: [
+        /*
+         * Every agent stopped (design §8; W5-84): what stopped them and how to
+         * resume, in the words the watch and the app use, where a person's
+         * pause was said under the header's "Agents stopped".
+         */
+        ...(state.stop.global
+          ? wrapped(stoppedSentence(state.stop, "press R", true), 36).map((one, at) => ({ key: `stopped-${at}`, inert: true as const, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "abort" as const } : {}) })] }))
+          : []),
         // What a screen helper may have left down, because nothing could let go of it (design §8; CA-K05): first, in the fail tone, a notice the cursor passes over (W3B-106).
         ...(state.stillHeld ?? []).flatMap((held) =>
           wrapped(held.words, 36).map((one, at) => ({ key: `held-${held.session}-${at}`, inert: true as const, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "fail" as const } : {}) })] })),
