@@ -640,6 +640,43 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **What a switch covers reads as a sentence at 80×24 and 120×40 (W5-292).**
+  In "What Yam may control", each switch's description was wrapped in the
+  column left beside its name and its pill: at 80×24 a word or two to a row,
+  "Type, press / keys, and press / the shortcuts / your computer / keeps for /
+  itself." Where that column is narrower than 24, the description now goes on
+  the rows under its name, two columns in, at the pane's width ("Type, press
+  keys, and press the shortcuts your computer keeps for itself." in two rows).
+  A known program's "known by …" and its notes go under its name the same way.
+  At 200×50, where the column is wide, they stay beside the name.
+
+- **What Access says is whole, never cut with "…" (W5-291).** A request in
+  panel 2 cut what it asks for to one row ("see the wind… high risk"), Recent
+  cut what came of an entry to 22 columns ("press and let go of it" lost its
+  end at 80 columns), and the inspector cut where a request also shows to one
+  row. A request now reads whole: what it asks wraps across the pane and its
+  risk goes on the row under it when the row is full. A Recent entry keeps
+  one row when it fits, and otherwise puts what came of it on the row under
+  the summary, at the pane's width. "also shows in" wraps in the inspector.
+  Recent keeps its place on the screen at 80×24 while its entries fold.
+
+- **The cockpit tells two agents apart by name (W5-290).** Access cut every
+  agent's name to 14 columns at its end, so p2b-agent-screens and
+  p2b-agent-screens-2 both read "p2b-agent-scre…" in Agents, in panel 2 and
+  in Recent. Each column of names is now as wide as its widest name, from 14
+  to 20 columns, with two spaces after it; a name wider than that is cut in
+  its middle, keeping its start and its end ("an-agent-t…started-2"). In
+  Agents, the status column is as wide as the widest status, and where a
+  name does not fit beside it the status goes on the row under the name, two
+  columns in.
+- **A heading in the cockpit is never chosen (W5-293).** A heading over a
+  list — "WHAT YAM MAY CONTROL · NOTHING OFF", "KNOWN PROGRAMS", Settings'
+  "PROJECT" — was a row of it: with every agent stopped, Access's panel 2
+  opened with the cursor on its heading, drawn chosen with ▌ beside it, and
+  `j` stopped on each heading though no key did anything there. The cursor
+  now passes over a heading, as it does over a note (W5-273): panel 2 opens
+  on the first switch, Settings on the project's name, and each heading is
+  kept on screen over the row under it.
 - **`yam run --flow` names a flow of the project, or is refused (W5-179).** A
   `--flow` is the flow's path in the project, such as `flows/login.flow`. One
   that named no flow (`--flow login.flow`) ran nothing, said "0 passed, 0

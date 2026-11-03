@@ -2,8 +2,8 @@
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Settings                   │┃ 2 Settings                                   ┃
-│ Project                      │┃ ▌PROJECT                                   ▓ ┃
-│ Run                          │┃ name          yam-fixtures                 ▓ ┃
+│ Project                      │┃ PROJECT                                    ▓ ┃
+│ Run                          │┃ ▌name          yam-fixtures                ▓ ┃
 │ Service                      │┃ folder        fixtures                     ▓ ┃
 │                              │┃ environment   test                         ▓ ┃
 │                              │┃ flows         flows                        ▓ ┃

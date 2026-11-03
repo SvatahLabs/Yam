@@ -60,6 +60,24 @@ export function sliceColumns(text: string, width: number): string {
 }
 
 /**
+ * `text` in `width` columns with its middle left out (W5-290): its start and
+ * its end either side of "…", in whole characters. For a name, whose end is
+ * often what tells it from another: cut at its end, p2b-agent-screens and
+ * p2b-agent-screens-2 were both "p2b-agent-scre…"; now "p2b-age…creens" and
+ * "p2b-age…eens-2". The start gets the odd column.
+ */
+export function cutInMiddle(text: string, width: number): string {
+  if (columnsOf(text) <= width) return text;
+  if (width <= 1) return width === 1 ? "…" : "";
+  const head = sliceColumns(text, Math.ceil((width - 1) / 2));
+  const room = width - 1 - columnsOf(head);
+  const characters = [...GRAPHEMES.segment(text)].map((one) => one.segment);
+  let tail = "";
+  for (let at = characters.length - 1; at >= 0 && columnsOf(characters[at]! + tail) <= room; at -= 1) tail = characters[at]! + tail;
+  return `${head}…${tail}`;
+}
+
+/**
  * The width at which the inspector still has room to be read (Draft 2.12 §13.7).
  *
  * Below it the three columns would each be under forty characters, which is

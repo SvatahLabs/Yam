@@ -12,7 +12,7 @@
  * shows is still the view's business and the cells still go through `budget()`.
  */
 import { Box as InkBox, Text } from "ink";
-import { budget, columnsOf, sliceColumns, wrap, wrapArguments } from "./layout.js";
+import { budget, columnsOf, cutInMiddle, sliceColumns, wrap, wrapArguments } from "./layout.js";
 import type { Box } from "./regions.js";
 import { cursorLine, type Cell, type Line, type PaneContent } from "./rows.js";
 import type { RailEntry } from "./rail.js";
@@ -45,7 +45,8 @@ function cells(line: readonly Cell[], width: number): React.JSX.Element[] {
   return line.map((cell, at) => {
     const size = sizes[at] ?? 0;
     if (size === 0) return <Text key={at} />;
-    const body = fit(cell.text, size);
+    // A name keeps both its ends (W5-290); anything else is cut at its end.
+    const body = fit(cell.cut === "middle" ? cutInMiddle(cell.text, size) : cell.text, size);
     const separator = drawn;
     drawn = true;
     return (
@@ -78,6 +79,9 @@ export function rowsOf(line: Line, width: number): readonly Line[] {
   const sizes = budget(line.cells, width);
   const grows = line.cells.map((cell) => cell.grow === true).lastIndexOf(true);
   const at = grows < 0 ? line.cells.length - 1 : grows;
+  if (line.under !== undefined && at > 0 && (sizes[at] ?? 0) < line.under) return underneath(line, at, width);
+  // A name is cut in its middle, never broken onto rows (W5-290).
+  if (line.cells[at]!.cut === "middle") return [line];
   // A command breaks only between its arguments (W2U-15); a sentence between its words.
   const parts = (line.wrap === "arguments" ? wrapArguments : wrap)(line.cells[at]!.text, Math.max(1, sizes[at] ?? 1));
   if (parts.length <= 1) return [line];
@@ -97,18 +101,40 @@ export function rowsOf(line: Line, width: number): readonly Line[] {
 }
 
 /**
+ * A sentence too narrow to read beside its name, put under it (W5-292): the
+ * name and the cells before the sentence on a row of their own, then the
+ * sentence wrapped at the pane's width, two columns in, as what folds under a
+ * name in Agents is (W5-290). A note with nothing before its sentence goes
+ * there too, so it stays with the sentence above it. Every table of these lays
+ * out the same way at a width, since the column the sentence had is the same
+ * on every row of it.
+ */
+function underneath(line: Line, at: number, width: number): readonly Line[] {
+  const { under: _under, ...plain } = line;
+  const head: Line = { ...plain, cells: line.cells.map((cell, index) => (index === at ? { ...cell, text: "" } : cell)), wrap: false };
+  const { width: _width, ...sentence } = line.cells[at]!;
+  const rows = rowsOf({ key: `${line.key}~under`, cells: [{ text: "", width: 1 }, { ...sentence, grow: true }], wrap: true, ...(line.ask === undefined ? {} : { ask: line.ask }) }, width);
+  // A note under a name has nothing before its sentence: it goes under the name, with no blank row of its own.
+  return line.cells.slice(0, at).every((cell) => cell.text === "") ? rows.map((row, index) => (index === 0 && line.select !== undefined ? { ...row, select: line.select } : row)) : [head, ...rows];
+}
+
+/**
  * A row of a table that is never cut (W3B-96): one row where every cell fits
  * whole, and otherwise its growing cell wrapped, with each cell after it
  * wrapped on rows of its own under it, in the growing cell's column — so a
- * permission and how long it lasts are both read whole at every width.
+ * permission and how long it lasts are both read whole at every width. A name
+ * cut in its middle (W5-290) is as whole as it gets in its column, and does
+ * not fold the row; where the growing cell is the first, as an agent's name
+ * is in Agents, what goes under it is two columns in, so "connected" under
+ * "p2b-agent-screens-2" is not read as another agent's name.
  */
 function folded(line: Line, width: number): readonly Line[] {
   const { fold: _fold, ...plain } = line;
   const sizes = budget(line.cells, width);
   const grows = line.cells.map((cell) => cell.grow === true).lastIndexOf(true);
   const at = grows < 0 ? line.cells.length - 1 : grows;
-  if (line.cells.every((cell, index) => columnsOf(cell.text) <= (sizes[index] ?? 0))) return [plain];
-  const before = line.cells.slice(0, at).map((cell) => ({ ...cell, text: "" }));
+  if (line.cells.every((cell, index) => (cell.cut === "middle" && index !== at) || columnsOf(cell.text) <= (sizes[index] ?? 0))) return [plain];
+  const before = at === 0 ? [{ text: "", width: 1 }] : line.cells.slice(0, at).map((cell) => ({ ...cell, text: "" }));
   const head = rowsOf({ ...plain, cells: line.cells.slice(0, at + 1), wrap: true }, width);
   const under = line.cells
     .slice(at + 1)

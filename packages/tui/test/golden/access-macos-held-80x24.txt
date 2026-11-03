@@ -2,8 +2,8 @@
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 2 connected       │┃ 2 What agents may do · 0                     ┃
-│ Claude Code     controlling  │┃ Shift and the left mouse button may still    ┃
-│ cursor          connected    │┃ be held down: an agent's screen helper       ┃
+│ Claude Code      controlling │┃ Shift and the left mouse button may still    ┃
+│ cursor           connected   │┃ be held down: an agent's screen helper       ┃
 │                              │┃ could not let go. Press and let go of each.  ┃
 │                              │┃ No agent may do anything beyond what Yam     ┃
 │                              │┃ allows by itself. Run yam access grant to    ┃
@@ -16,9 +16,9 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │
-│ just now        Yam            could not let go of   press and let go of e…▓ │
-│                                Shift and the left                          ▓ │
-│                                mouse button for an                         ░ │
+│ just now        Yam            could not let go of Shift and the left mouse  │
+│                                button for an agent                           │
+│                                press and let go of each                      │
 └──────────────────────────────────────────────────────────────────────────────┘
  3 You has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

@@ -1,0 +1,40 @@
+ yam Access   ● Agents stopped · R resumes  2 agents connected · 0 requests waiting · 0 permissions given  live  120×40
+‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
+│ 1 Agents · stopped          │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │
+│ p2b-agent-screens   stopped │┃ You stopped every agent in Yam. To let   ▓ ┃│ who answers   you, in Yam               │
+│ p2b-agent-screens-2         │┃ them act again, press R.                 ▓ ┃│ also shows in Yam's window, a terminal  │
+│   stopped                   │┃ WHAT YAM MAY CONTROL · 1 OFF             ▓ ┃│ THIS COMPUTER'S PERMISSIONS             │
+│                             │┃ ▌The screen           Off                ▓ ┃│ Accessibility    allowed, for Yam       │
+│                             │┃ ▌  See the windows on your screen.       ▓ ┃│ Screen Recording not allowed, for Yam   │
+│                             │┃ The pointer          Allowed             ▓ ┃│                  Turn on Screen         │
+│                             │┃   Move and click your pointer.           ▓ ┃│                  Recording for Yam in   │
+│                             │┃ The keyboard         Ask                 ▓ ┃│                  System Settings.       │
+│                             │┃   Type, press keys, and press the        ▓ ┃│ c Check this computer's permissions     │
+│                             │┃   shortcuts your computer keeps for      ▓ ┃│   again                                 │
+│                             │┃   itself.                                ▓ ┃│                                         │
+│                             │┃ The clipboard        Ask                 ▓ ┃│                                         │
+│                             │┃   Read what you copied, and copy over    ▓ ┃│                                         │
+│                             │┃   it.                                    ▓ ┃│                                         │
+│                             │┃ Windows              Ask                 ▓ ┃│                                         │
+│                             │┃   Move, resize, minimise and close       ▓ ┃│                                         │
+│                             │┃   windows.                               ▓ ┃│                                         │
+│                             │┃ Programs             Ask                 ▓ ┃│                                         │
+│                             │┃   Start programs as you.                 ▓ ┃│                                         │
+│                             │┃ Apps                 Ask                 ▓ ┃│                                         │
+│                             │┃   Use applications that are already      ▓ ┃│                                         │
+│                             │┃   open, and join a browser that is       ░ ┃│                                         │
+│                             │┃   already running.                       ░ ┃│                                         │
+│                             │┃ KNOWN PROGRAMS · 4                       ░ ┃│                                         │
+│                             │┃ p2b-agent-screens    Ask                 ░ ┃│                                         │
+│                             │┃   known by only the name it gives itself ░ ┃│                                         │
+│                             │┃   never Allow: it is only the name it    ░ ┃│                                         │
+│                             │┃   gives itself                           ░ ┃│                                         │
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                                                             │
+│ just now        You                  stopped every agent in Yam                                                      │
+│ 2 minutes ago   p2b-agent-screens-2  tried to use the window where you answer Yam's requests, and was refused        │
+│                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  G allow an agent to do something  q quit

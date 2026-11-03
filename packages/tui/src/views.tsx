@@ -231,7 +231,8 @@ const SHORT_ROWS = 14;
  */
 export function rowsWanted(content: PaneContent, width: number, screen: ScreenId): number {
   const footer = content.footer === undefined ? 0 : 1;
-  if (content.lines.length > 0) return 3 + Math.max(1, ...content.lines.filter((line) => line.fold === true).map((line) => rowsOf(line, Math.max(1, width - 4)).length)) + footer;
+  // Not a line read a row at a time (W5-291): Recent's lines fold, and Recent would leave the screen for its tallest.
+  if (content.lines.length > 0) return 3 + Math.max(1, ...content.lines.filter((line) => line.fold === true && line.readByRow !== true).map((line) => rowsOf(line, Math.max(1, width - 4)).length)) + footer;
   return 3 + wrap(content.empty, Math.max(1, width - 4)).length + offersOf(content, screen).length + footer;
 }
 

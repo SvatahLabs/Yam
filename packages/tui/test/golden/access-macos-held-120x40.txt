@@ -2,8 +2,8 @@
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 2 connected      │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │
-│ Claude Code    controlling  │┃ Shift and the left mouse button may still  ┃│ who answers   you, in Yam               │
-│ cursor         connected    │┃ be held down: an agent's screen helper     ┃│ also shows in Yam's window              │
+│ Claude Code     controlling │┃ Shift and the left mouse button may still  ┃│ who answers   you, in Yam               │
+│ cursor          connected   │┃ be held down: an agent's screen helper     ┃│ also shows in Yam's window              │
 │                             │┃ could not let go. Press and let go of      ┃│ THIS COMPUTER'S PERMISSIONS             │
 │                             │┃ each.                                      ┃│ Accessibility    allowed, for Yam       │
 │                             │┃ No agent may do anything beyond what Yam   ┃│ Automation       allowed, for Yam       │
@@ -33,8 +33,8 @@
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │
-│ just now        Yam            could not let go of Shift and the left mouse button for an     press and let go of e… │
-│                                agent                                                                                 │
+│ just now        Yam            could not let go of Shift and the left mouse button for an agent                      │
+│                                press and let go of each                                                              │
 │                                                                                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  G allow an agent to do something  q quit

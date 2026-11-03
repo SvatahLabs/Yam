@@ -2316,7 +2316,8 @@ describe("every permission on Access and how long it lasts, whole at every size 
       await one.press("j");
     }
     seen.push(focused(one.frame()));
-    const rows = seen.find((frame) => frame.some((row) => row.includes("a session")))!;
+    // The cursor's mark read as the gutter it is: with the heading over it no stop of its own (W5-293), the cursor is on the row when it first shows.
+    const rows = seen.find((frame) => frame.some((row) => row.includes("a session")))!.map((row) => row.replace(/▌/g, " "));
     const start = rows.findIndex((row) => row.includes("a session"));
     const block = [rows[start]!, ...rows.slice(start + 1).filter((_, at, rest) => rest.slice(0, at + 1).every((row) => /^ {2,}\S/.test(row) && !/not paired/.test(row)))];
     expect(block.join(" ").replace(/[▐░▓]/g, " ").replace(/\s+/g, " "), plain(one.frame())).toContain("shared with cursor");
@@ -2537,6 +2538,187 @@ describe("a note under a permission is read with it, never chosen (W5-273)", () 
 });
 
 /*
+ * W5-293 (c31 at the head, p2b+1's cockpit-stopped): a heading — "WHAT YAM
+ * MAY CONTROL · NOTHING OFF", "KNOWN PROGRAMS · 2" — was a row of the list.
+ * With every agent stopped the cursor began on it, `j` stopped on it, and it
+ * was drawn chosen, ▌ beside it, as W5-273's notes were; Enter on it opened
+ * nothing and no key did anything to it. A heading names the rows under it:
+ * the cursor passes over it, and it is drawn with them.
+ */
+describe("a heading is never chosen: the cursor passes over it (W5-293)", () => {
+  const CONTROLS = (JSON.parse(readFileSync(join(SCREENS, "access-linux-3b.json"), "utf8")) as { controls: { status: { controls: { switches: unknown[]; known: unknown[] } } } }).controls.status.controls;
+  const HEADING = /WHAT YAM MAY CONTROL|KNOWN PROGRAMS/;
+  for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }]) {
+    it(`starts on the first switch, j goes from row to row over each heading, and none is drawn chosen, at ${String(size.columns)}x${String(size.rows)}`, async () => {
+      const status = { ...QUIET, grants: [], shares: [], stop: { global: true, agents: [], by: "You (Yam)" }, controls: CONTROLS };
+      const view = await cockpit("access", status, size);
+      await view.press("2");
+      const panes: string[] = [];
+      for (let step = 0; step < CONTROLS.switches.length + 3; step += 1) {
+        panes.push(paneOf(view.frame(), "2 What agents may do").join("\n"));
+        await view.press("j");
+      }
+      const chosen = (pane: string): string[] => pane.split("\n").filter((row) => row.includes("▌"));
+      expect(panes.flatMap(chosen).filter((row) => HEADING.test(row)), panes.join("\n----\n")).toEqual([]);
+      // The cursor begins on the first switch, under its heading, which is on screen with it.
+      expect(chosen(panes[0]!).join("\n"), panes[0]).toContain("The screen");
+      expect(panes[0], "the heading over the first switch is not drawn with it").toMatch(/WHAT YAM MAY CONTROL/);
+      // One j for each switch, none for the heading of the known programs: the last switch's next is the first program.
+      const first = panes.findIndex((pane) => chosen(pane).some((row) => row.includes("a generic age")));
+      expect(first, panes.join("\n----\n")).toBe(CONTROLS.switches.length);
+      expect(panes[first], "the known programs' heading is not drawn over the first of them").toMatch(/KNOWN PROGRAMS/);
+    });
+  }
+});
+
+/*
+ * W5-290 (p2b+1's cockpit-stopped, c31 at the head): an agent's name was cut
+ * to 14 columns at its end, so p2b-agent-screens and p2b-agent-screens-2 both
+ * read "p2b-agent-scre…" in Agents, and "p2b-agent-scr…" in Recent: two
+ * agents a person could not tell apart. Each name column is as wide as its
+ * widest name, from 14 to 20 columns; a name wider than that is cut in its
+ * middle, its start and its end kept; and Agents' status goes under a name
+ * that does not fit beside it.
+ */
+describe("two agents whose names begin alike are told apart (W5-290)", () => {
+  const CONTROLS = (JSON.parse(readFileSync(join(SCREENS, "access-linux-3b.json"), "utf8")) as { controls: { status: { controls: Record<string, unknown> } } }).controls.status.controls;
+  const AT = "2026-09-09T18:40:00.000Z";
+  const agent = (id: string, name: string): Record<string, unknown> => ({ id, label: `${name} (MCP)`, connected: true, transport: "stdio", verified: false, paired: true, holder: `${name} (MCP)`, since: AT });
+  const grant = (id: string, principal: string, permission: string): Record<string, unknown> => ({ id, principal, permission, scope: ["app:TextEdit"], effect: "allow", lifetime: { kind: "disconnect" }, attendance: "attended", origin: "approval", createdBy: "You (Yam)", createdAt: AT });
+  const tried = (agentId: string, name: string, since: string): Record<string, unknown> => ({ at: since, kind: "access", who: `${name} (MCP)`, detail: { event: "access.view-refused", agent: agentId, operation: "input", application: "Yam", since, count: 1 } });
+  const named = (one: string, two: string): FakeResponses["access"] => ({
+    status: {
+      ...QUIET,
+      shares: [],
+      grants: [grant("g_1", "p_1", "screen.view"), grant("g_2", "p_2", "input.pointer")],
+      controls: {
+        ...CONTROLS,
+        known: [
+          { id: "k_1", identity: { kind: "name", name: one }, label: one, effect: "ask", setBy: "You (terminal)", setAt: AT },
+          { id: "k_2", identity: { kind: "name", name: two }, label: two, effect: "deny", setBy: "You (terminal)", setAt: AT },
+        ],
+      },
+      recent: [tried("p_1", one, "2026-09-09T18:41:00.000Z"), tried("p_2", two, "2026-09-09T18:42:00.000Z")],
+    },
+    agents: { agents: [agent("p_1", one), agent("p_2", two)] },
+    os: PERSON.os,
+  });
+  /** Every row panel 2 shows on the way down it, the cursor's mark taken out. */
+  const panel2 = async (view: { frame: () => string; press: (bytes: string) => Promise<void> }): Promise<string[]> => {
+    await view.press("2");
+    const seen: string[] = [];
+    for (let step = 0; step < 16; step += 1) {
+      seen.push(...paneOf(view.frame(), "2 What agents may do").map((row) => row.replace(/▌/g, " ")));
+      await view.press("j");
+    }
+    return seen;
+  };
+  const ONE = /p2b-agent-screens(?![-\w])/;
+  const TWO = /p2b-agent-screens-2/;
+  for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }, { columns: 200, rows: 50 }]) {
+    it(`names p2b-agent-screens and p2b-agent-screens-2 whole in Agents, panel 2, the known programs and Recent, at ${String(size.columns)}x${String(size.rows)}`, async () => {
+      const view = await cockpit("access", undefined, size, named("p2b-agent-screens", "p2b-agent-screens-2"));
+      const frame = plain(view.frame());
+      expect(frame, frame).not.toMatch(/p2b-agent-scr\S*…/);
+      const agents = paneOf(frame, "1 Agents");
+      expect(agents.some((row) => ONE.test(row)) && agents.some((row) => TWO.test(row)), agents.join("\n")).toBe(true);
+      const rows = await panel2(view);
+      // Recent read on through, as a person reads its three rows at 80x24.
+      await view.press("4");
+      const recent: string[] = [];
+      for (let step = 0; step < 4; step += 1) {
+        recent.push(...paneOf(view.frame(), "4 Recent"));
+        await view.press("j");
+      }
+      expect(recent.some((row) => ONE.test(row)) && recent.some((row) => TWO.test(row)), recent.join("\n")).toBe(true);
+      expect(recent.filter((row) => row.includes("…")), recent.join("\n")).toEqual([]);
+      expect(rows.filter((row) => row.includes("…")), rows.join("\n")).toEqual([]);
+      // Each name on a permission's row, and on a known program's.
+      expect(rows.filter((row) => ONE.test(row)).length, rows.join("\n")).toBeGreaterThanOrEqual(2);
+      expect(rows.filter((row) => TWO.test(row)).length, rows.join("\n")).toBeGreaterThanOrEqual(2);
+    });
+  }
+
+  it("cuts a name wider than 20 columns in its middle, so two such names stay apart, at 80x24", async () => {
+    const one = "an-agent-the-nightly-build-started-1";
+    const two = "an-agent-the-nightly-build-started-2";
+    const view = await cockpit("access", undefined, { columns: 80, rows: 24 }, named(one, two));
+    const rows = (await panel2(view)).filter((row) => /^\s*an-agent/.test(row));
+    // Recent is three rows at 80x24: read on through it.
+    await view.press("4");
+    const recent: string[] = [];
+    for (let step = 0; step < 4; step += 1) {
+      recent.push(...paneOf(view.frame(), "4 Recent").filter((row) => row.includes("…")));
+      await view.press("j");
+    }
+    for (const [where, cut] of [["panel 2", rows], ["Recent", recent]] as const) {
+      const names = [...new Set(cut.map((row) => /an-agent\S*…\S+/.exec(row)?.[0]))];
+      expect(names.filter((name) => name !== undefined).sort().map((name) => name!.at(-1)), `${where}\n${cut.join("\n")}`).toEqual(["1", "2"]);
+      for (const name of names) expect(name, `${where}\n${cut.join("\n")}`).toMatch(/^an-agent.*….*started-[12]$/);
+    }
+  });
+});
+
+/*
+ * W5-291 (p2b+1's cockpit-stopped, c31 at the head): three lines a person
+ * reads were cut with "…": the inspector's "also shows in Yam's window, a
+ * terminal…", a waiting request's ask in panel 2 ("move and cli…"), and
+ * Recent's outcome ("press and let go of e…"). Each is whole now: "also shows
+ * in" wraps under its key, and a request's row and a line of Recent fold,
+ * what follows the words going under them where it does not fit beside.
+ */
+describe("what a person reads on Access is whole, never cut with … (W5-291)", () => {
+  const ASKED = {
+    id: "ar_two",
+    principal: "p_cursor",
+    batch: "sha256:5f1c",
+    asks: [
+      { permission: "input.pointer", scope: ["app:TextEdit"] },
+      { permission: "input.keyboard", scope: ["app:TextEdit"] },
+    ],
+    preview: [],
+    risk: "high",
+    reason: { text: "type the notes", by: "agent" },
+    status: "pending",
+    expiresAt: new Date(Date.now() + 600_000).toISOString(),
+  };
+  const HELD = { at: new Date(Date.now() - 60_000).toISOString(), kind: "access", detail: { event: "display.held", session: "s_1", keys: ["Shift_L"], buttons: ["left"] } };
+  const VIEWS = { app: true, cockpit: 2, watch: 3 };
+  /** The rows of a pane on the way down it, the cursor's mark taken out. */
+  const readDown = async (view: { frame: () => string; press: (bytes: string) => Promise<void> }, key: string, title: string, steps: number): Promise<string[]> => {
+    await view.press(key);
+    const seen: string[] = [];
+    for (let step = 0; step < steps; step += 1) {
+      seen.push(...paneOf(view.frame(), title).map((row) => row.replace(/▌/g, " ")));
+      await view.press("j");
+    }
+    return seen;
+  };
+  const read = (rows: readonly string[]): string => rows.join(" ").replace(/[▓░]/g, " ").replace(/\s+/g, " ");
+  for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }, { columns: 200, rows: 50 }]) {
+    it(`a waiting request's asks and Recent's outcome, at ${String(size.columns)}x${String(size.rows)}`, async () => {
+      const view = await cockpit("access", { ...QUIET, views: VIEWS, requests: [ASKED], recent: [HELD] }, size);
+      const asked = paneOf(view.frame(), "2 Waiting for you");
+      const request = asked.slice(0, asked.findIndex((row) => /WHAT AGENTS MAY DO/.test(row)));
+      expect(request.filter((row) => row.includes("…")), asked.join("\n")).toEqual([]);
+      expect(read(request), asked.join("\n")).toMatch(/cursor .*TextEdit.*; .*TextEdit.* high risk/);
+      const recent = await readDown(view, "4", "4 Recent", 4);
+      expect(recent.filter((row) => row.includes("…")), recent.join("\n")).toEqual([]);
+      expect(read(recent), recent.join("\n")).toContain("press and let go of each");
+    });
+
+    it(`the inspector's "also shows in", at ${String(size.columns)}x${String(size.rows)}`, async () => {
+      const view = await cockpit("access", { ...QUIET, views: VIEWS }, size);
+      // At 80 columns the inspector has no room beside the others: 3 opens it below.
+      const you = size.columns < 120 ? await readDown(view, "3", "3 You", 1) : paneOf(view.frame(), "3 You");
+      const shows = you.slice(you.findIndex((row) => row.includes("also shows in")));
+      expect(shows.filter((row) => row.includes("…")), you.join("\n")).toEqual([]);
+      expect(read(shows), you.join("\n")).toContain("also shows in Yam's window, 2 terminals, 3 watching");
+    });
+  }
+});
+
+/*
  * W5-173 (p2b, the macOS guest, run1 w578b): the cockpit broke a rule's path
  * inside its names, "exe:/applications/textedi" over "t.app/contents/macos/text"
  * over "edit", and the sentence under it the same way. A path that must wrap
@@ -2645,4 +2827,34 @@ describe("the stopped chip says where R resumes (W5-159)", () => {
     const flows = await cockpit("flows", STOPPED);
     expect(top(flows.frame())).toContain("Agents stopped · R on Access resumes");
   });
+});
+
+/*
+ * W5-292 (p2b+1's cockpit-stopped, c31 at the head): what each switch covers
+ * was wrapped in the column left beside its name and its pill. At 80x24 that
+ * column was a word or two wide: "Type, press / keys, and press / the
+ * shortcuts / your computer / keeps for / itself." took six rows, and at
+ * 120x40 it was not much wider. Where the column is too narrow to read, the
+ * description goes on the rows under its name, at the pane's width.
+ */
+describe("what a switch covers reads as a sentence, under its name where the column is narrow (W5-292)", () => {
+  const CONTROLS = (JSON.parse(readFileSync(join(SCREENS, "access-linux-3b.json"), "utf8")) as { controls: { status: { controls: { switches: Array<{ name: string; covers: string }>; known: unknown[] } } } }).controls.status.controls;
+  const words = (one: string): string => one.replace(/\s+/g, " ").trim();
+  for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }, { columns: 200, rows: 50 }]) {
+    it(`draws each switch's description whole, never a word or two to a row, at ${String(size.columns)}x${String(size.rows)}`, async () => {
+      const status = { ...QUIET, grants: [], shares: [], stop: { global: true, agents: [], by: "You (Yam)" }, controls: CONTROLS };
+      const view = await cockpit("access", status, size);
+      await view.press("2");
+      for (const one of CONTROLS.switches) {
+        const pane = paneOf(view.frame(), "2 What agents may do");
+        // The chosen switch's rows: each carries the cursor's mark.
+        const rows = pane.filter((row) => row.includes("▌")).map((row) => row.replace(/^.*?▌/, "").replace(/[▓░┃│\s]+$/, ""));
+        expect(rows[0], pane.join("\n")).toContain(one.name);
+        expect(words(rows.join(" ")), pane.join("\n")).toContain(words(one.covers));
+        // No row between the first and the last holds a word or two of it.
+        for (const row of rows.slice(1, -1)) expect(row.trim().length, `${one.name}:\n${rows.join("\n")}`).toBeGreaterThanOrEqual(24);
+        await view.press("j");
+      }
+    });
+  }
 });

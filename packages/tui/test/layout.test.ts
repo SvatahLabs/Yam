@@ -24,6 +24,7 @@ import {
   INSPECTOR_MIN_COLUMNS,
   budget,
   columnsOf,
+  cutInMiddle,
   drawnWidth,
   footerFor,
   layoutFor,
@@ -342,5 +343,31 @@ describe("a wide character takes two columns (W3A-50)", () => {
     expect(sliceColumns("通义灵码", 5)).toBe("通义");
     expect(sliceColumns("🤖🤖 Robot", 3)).toBe("🤖");
     expect(columnsOf("通义灵码 (MCP)")).toBe(14);
+  });
+});
+
+/*
+ * W5-290: a name cut at its end lost what told it from another —
+ * p2b-agent-screens and p2b-agent-screens-2 were both "p2b-agent-scre…". A
+ * name too wide for its column keeps its start and its end.
+ */
+describe("a name too wide for its column is cut in its middle (W5-290)", () => {
+  it("keeps both ends, in the columns given, so two names that begin alike stay apart", () => {
+    expect(cutInMiddle("p2b-agent-screens", 20)).toBe("p2b-agent-screens");
+    const one = cutInMiddle("p2b-agent-screens", 14);
+    const two = cutInMiddle("p2b-agent-screens-2", 14);
+    expect(one).not.toBe(two);
+    expect(one).toBe("p2b-age…creens");
+    expect(two).toBe("p2b-age…eens-2");
+    for (const name of ["an-agent-the-nightly-build-started-1", "通义灵码 (MCP) on the build machine", "🤖🤖 Robot helper"]) {
+      for (let width = 0; width <= 24; width += 1) {
+        const cut = cutInMiddle(name, width);
+        expect(columnsOf(cut), `${name} at ${String(width)}: ${cut}`).toBeLessThanOrEqual(width);
+        if (columnsOf(name) > width && width >= 3) {
+          expect(cut, `${name} at ${String(width)}`).toContain("…");
+          expect(name.startsWith(cut.split("…")[0]!) && name.endsWith(cut.split("…")[1]!), `${name} at ${String(width)}: ${cut}`).toBe(true);
+        }
+      }
+    }
   });
 });
