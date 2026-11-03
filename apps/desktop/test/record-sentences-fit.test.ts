@@ -193,3 +193,41 @@ describe("Record's sentences say when more are below (W5-522)", () => {
     }, 120_000);
   }
 });
+
+/*
+ * W5-641 (c59's frames, bind-409-*): Record over a capture with no step yet
+ * drew a tall blank between "Yam is recording what you do on …" and what to
+ * do, an empty state's padding and a paragraph's margin: it read as something
+ * that had not drawn. What to do comes straight under the head.
+ */
+describe("Record with no step yet says what to do straight under its head (W5-641)", () => {
+  for (const size of SIZES) {
+    it(`at ${size.name}: the text starts within 16 px of the head`, async () => {
+      const base = SEE_STATES.find((one) => one.name === "session-record")!;
+      const state: SeeState = { ...base, name: `w5-641-${size.name.replace(/\W+/g, "-")}` };
+      const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.scale ?? 1, reducedMotion: "reduce" });
+      try {
+        await context.addInitScript(bridgeScript());
+        const page = await context.newPage();
+        await page.clock.setFixedTime(new Date(SEE_NOW));
+        await open(page, host, state, "light");
+        host.emit(state.name, { kind: "record.finished", sessionId: "rec-1", report: { flows: [] } });
+        host.emit(state.name, { kind: "capture.started", sessionId: "cap-1" });
+        await page.locator("#record-sentences .sv-panel-head").waitFor({ timeout: 30_000 });
+        await settle(page);
+        const gap = await page.evaluate(() => {
+          const head = document.querySelector("#record-sentences > .sv-panel-head")!.getBoundingClientRect();
+          const text = Array.from(document.querySelectorAll("#record-sentences > p")).find((one) => (one.textContent ?? "").includes("becomes a step here"));
+          if (text === undefined) return Number.NaN;
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          return Math.round(range.getClientRects()[0]!.top - head.bottom);
+        });
+        expect(gap, "from the head's foot to the text's first line").toBeGreaterThanOrEqual(0);
+        expect(gap, "from the head's foot to the text's first line").toBeLessThanOrEqual(16);
+      } finally {
+        await context.close();
+      }
+    }, 120_000);
+  }
+});

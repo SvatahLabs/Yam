@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record with no steps yet says what to do straight under its head
+  (W5-641).** Over a capture with no step, Record drew a tall blank above
+  "becomes a step here": the empty list's centred padding. The sentence now
+  starts under the panel's head.
+
 - **At 1280 x 800 at 200 % the foot pins only what is said now (W5-621).**
   W5-602 pinned the whole status line to the window's foot, and the line is
   most often the screen's description and the key hints. On Access it covered

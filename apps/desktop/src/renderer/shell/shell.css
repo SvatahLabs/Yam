@@ -2164,3 +2164,13 @@ body {
     order: 1;
   }
 }
+/*
+ * Record over a capture with no step yet (W5-641): what to do comes straight
+ * under "Yam is recording what you do on …", as the first step will. An empty
+ * state's 24 px and a paragraph's margin left a tall blank above it, which
+ * read as something that had not drawn.
+ */
+#record-sentences > .sv-record-nostep {
+  margin: 0;
+  padding: 10px 20px 14px;
+}
