@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The nav says "Session" once (W5-482).** Session is a section whose one
+  screen is itself, and the nav drew its heading and, under it, an item of the
+  same name. Its heading is now the only one; it opens Session and is marked
+  current there, and keeps the ids flows and conformance cases open it by.
 - **Access's Recent says an agent was refused the program where you answer
   Yam's requests, not "the window" (W5-481).** No agent may use any window of
   that program, since nothing the platform keeps tells which window a person

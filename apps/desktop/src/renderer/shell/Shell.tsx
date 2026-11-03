@@ -1235,13 +1235,23 @@ export function Shell(props: ShellProps): React.JSX.Element {
         are the same, only regrouped and reached from here.
       */}
       <nav className="sv-rail" id="rail" aria-label="Sections">
-        {SECTIONS.map((section) => (
+        {SECTIONS.map((section) => {
+          /*
+           * A section whose one screen is the one it opens, named as it is, is
+           * its heading alone (W5-482): the nav said "Session" twice, the
+           * section's heading and its one item. The heading is then the item
+           * too, with its id, and the group keeps the section's, so a flow or
+           * a conformance case that opens either still finds it.
+           */
+          const lone = section.rail.length === 1 && section.rail[0] === defaultScreenOf(section.id) && screenById(section.rail[0]).title === section.label;
+          return (
           <div
             key={section.id}
             className={section.id === "settings" ? "sv-rail-group sv-rail-bottom" : "sv-rail-group"}
+            {...(lone ? { id: `section-${section.id}` } : {})}
           >
             <button
-              id={`section-${section.id}`}
+              id={lone ? `rail-${section.rail[0]!}` : `section-${section.id}`}
               type="button"
               className={
                 sectionOf(showing) === section.id
@@ -1286,7 +1296,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
                 <span className="sv-rail-waiting" id="rail-request-waiting" title="A request is waiting for you" />
               ) : null}
             </button>
-            {section.rail.map((one) => (
+            {(lone ? [] : section.rail).map((one) => (
               <RailItem
                 key={one}
                 id={`rail-${one}`}
@@ -1312,7 +1322,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
               />
             ))}
           </div>
-        ))}
+          );
+        })}
       </nav>
 
       {/* ── workspace ─────────────────────────────────────────────────────── */}
