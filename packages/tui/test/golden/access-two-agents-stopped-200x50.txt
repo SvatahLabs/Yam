@@ -4,7 +4,7 @@
 │ 1 Agents · stopped             │┃ 2 What agents may do · 0                                                                                             ┃│ 3 You                                      │
 │ p2b-agent-screens      stopped │┃ You stopped every agent in Yam. To let them act again, press R.                                                      ┃│ who answers   you, in Yam                  │
 │ p2b-agent-screens-2    stopped │┃ WHAT YAM MAY CONTROL · 1 OFF                                                                                         ┃│ also shows in Yam's window, a terminal     │
-│                                │┃ ▌The screen           Off       See the windows on your screen.                                                      ┃│ THIS COMPUTER'S PERMISSIONS                │
+│                                │┃▌The screen           Off       See the windows on your screen.                                                       ┃│ THIS COMPUTER'S PERMISSIONS                │
 │                                │┃ The pointer          Allowed   Move and click your pointer.                                                          ┃│ Accessibility    allowed, for Yam          │
 │                                │┃ The keyboard         Ask       Type, press keys, and press the shortcuts your computer keeps for itself.             ┃│ Screen Recording not allowed, for Yam      │
 │                                │┃ The clipboard        Ask       Read what you copied, and copy over it.                                               ┃│                  Turn on Screen Recording  │
@@ -13,12 +13,12 @@
 │                                │┃ Apps                 Ask       Use applications that are already open, and join a browser that is already running.   ┃│ c Check this computer's permissions again  │
 │                                │┃ KNOWN PROGRAMS · 4                                                                                                   ┃│                                            │
 │                                │┃ p2b-agent-screens    Ask       known by only the name it gives itself                                                ┃│                                            │
-│                                │┃                     never Allow: it is only the name it gives itself                                                 ┃│                                            │
+│                                │┃                      never Allow: it is only the name it gives itself                                                ┃│                                            │
 │                                │┃ p2b-agent-screens-2  Deny      known by only the name it gives itself                                                ┃│                                            │
-│                                │┃                     never Allow: it is only the name it gives itself                                                 ┃│                                            │
+│                                │┃                      never Allow: it is only the name it gives itself                                                ┃│                                            │
 │                                │┃ p2b-agent-screens    Ask       known by its pairing                                                                  ┃│                                            │
 │                                │┃ p2b-agent-screens-2  Ask       known by its pairing                                                                  ┃│                                            │
-│                                │┃                     Anything not listed asks you first.                                                              ┃│                                            │
+│                                │┃                      Anything not listed asks you first.                                                             ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │

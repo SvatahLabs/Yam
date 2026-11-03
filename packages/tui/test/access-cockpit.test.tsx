@@ -2639,6 +2639,69 @@ describe("two agents whose names begin alike are told apart (W5-290)", () => {
     });
   }
 
+  /*
+   * W5-323: at 120x40 Agents is 27 columns inside. "p2b-agent-screens
+   * stopped" fit on one row and "p2b-agent-screens-2" folded "stopped" under
+   * it, so the two agents' states were not in one column. Where one row of the
+   * tree folds, every row folds; where none needs to, none does.
+   */
+  const stopped = (one: string, two: string): FakeResponses["access"] => {
+    const both = named(one, two)!;
+    return { ...both, status: { ...(both.status as Record<string, unknown>), stop: { global: true, agents: [], by: "You (Yam)", at: AT } } } as FakeResponses["access"];
+  };
+  for (const [state, responses] of [
+    ["stopped", stopped("p2b-agent-screens", "p2b-agent-screens-2")],
+    ["connected", named("short-agent", "p2b-agent-screens-2")],
+  ] as const) {
+    for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }, { columns: 200, rows: 50 }]) {
+      it(`puts both agents' states in one column, ${state}, at ${String(size.columns)}x${String(size.rows)} (W5-323)`, async () => {
+        const view = await cockpit("access", undefined, size, responses);
+        const agents = paneOf(view.frame(), "1 Agents").slice(1);
+        const states = agents.filter((row) => row.includes(state));
+        expect(states.length, agents.join("\n")).toBe(2);
+        expect(new Set(states.map((row) => row.indexOf(state))).size, agents.join("\n")).toBe(1);
+        // Beside its name on both rows, or under it on both.
+        const beside = states.filter((row) => /agent/.test(row));
+        expect([0, 2], agents.join("\n")).toContain(beside.length);
+      });
+    }
+  }
+
+  /*
+   * W5-350: a note under a row sat a column left of the row's own words: "not
+   * paired — this is the name it gives itself" a column left of "move and
+   * click your pointer", and "never Allow: it is only the name it gives
+   * itself" a column left of the known program's "Ask". Its key column was a
+   * column narrower than the names' column. With W5-322's mark in the gutter
+   * it was the one thing in panel 2 out of line.
+   */
+  const unpaired = (): FakeResponses["access"] => {
+    const both = named("p2b-agent-screens", "p2b-agent-screens-2")!;
+    return { ...both, agents: { agents: [{ ...agent("p_1", "p2b-agent-screens"), paired: false }, agent("p_2", "p2b-agent-screens-2")] } } as FakeResponses["access"];
+  };
+  for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }, { columns: 200, rows: 50 }]) {
+    it(`puts a note in the column of the words above it, at ${String(size.columns)}x${String(size.rows)} (W5-350)`, async () => {
+      const view = await cockpit("access", undefined, size, unpaired());
+      const rows = await panel2(view);
+      const NOTES = /^\s+(not paired|never Allow|Anything not listed)/;
+      const found: string[] = [];
+      let checked = 0;
+      rows.forEach((row, at) => {
+        if (!NOTES.test(row)) return;
+        // The row the note is under: the last above it that starts with a name.
+        const above = rows.slice(0, at).findLast((one) => /^[ ▌]p2b-agent/.test(one));
+        // At 80x24 and 120x40 a known program's notes go under its name, two columns in (W5-292).
+        if (above === undefined || /^\s{1,4}\S/.test(row)) return;
+        checked += 1;
+        const words = /^[ ▌]\S+\s+/.exec(above)![0].length;
+        const note = /^\s+/.exec(row)![0].length;
+        if (note !== words) found.push(`${above}\n${row}`);
+      });
+      expect(checked, rows.join("\n")).toBeGreaterThan(0);
+      expect(found, rows.join("\n")).toEqual([]);
+    });
+  }
+
   it("cuts a name wider than 20 columns in its middle, so two such names stay apart, at 80x24", async () => {
     const one = "an-agent-the-nightly-build-started-1";
     const two = "an-agent-the-nightly-build-started-2";
@@ -2733,7 +2796,14 @@ describe("a rule's path wraps at a /, never inside a name (W5-173)", () => {
   const dead = { id: "g_dead", principal: "p_cursor", permission: "input.pointer", scope: [PATH], effect: "deny", lifetime: { kind: "persistent" }, origin: "person", attendance: "unattended", createdAt: new Date().toISOString() };
   const others = ["window.list", "screen.view", "input.keyboard"].map((permission, at) => ({ ...dead, id: `g_${String(at)}`, permission, scope: ["app:TextEdit"], effect: "allow" }));
   const sentence = "This denial names no program, so it stops nothing: there is no program at /applications/textedit.app/contents/macos/textedit. There is one at /System/Applications/TextEdit.app/Contents/MacOS/TextEdit.";
-  const NAMES = ["applications/", "textedit.app/", "contents/", "macos/", "/System/", "Applications/", "TextEdit.app/", "Contents/", "MacOS/"];
+  const NAMES = ["applications", "textedit.app", "contents", "macos", "System", "Applications", "TextEdit.app", "Contents", "MacOS"];
+  /*
+   * A name whole on a row, its "/" beside it or starting the next row: a path
+   * breaks at a "/", before it or after it (the rule's own row breaks
+   * "contents/macos" / "/textedit"). The note's words, a column narrower since
+   * W5-350, broke "TextEdit.app/Contents/MacOS" / "/TextEdit." at 80x24.
+   */
+  const whole = (name: string, row: string): boolean => new RegExp(`(^|[/: ])${name.replace(/\./g, "\\.")}(/|$)`).test(row);
   for (const size of [{ columns: 80, rows: 24 }, { columns: 120, rows: 40 }]) {
     it(`draws each name of the path whole, and says the rule stops nothing when it is chosen, at ${String(size.columns)}x${String(size.rows)}`, async () => {
       const status = { ...QUIET, grants: [...others, dead] };
@@ -2767,8 +2837,8 @@ describe("a rule's path wraps at a /, never inside a name (W5-173)", () => {
         seen.push(...end.rows);
       }
       expect(end.rows.join(" ").replace(/\s+/g, " "), end.pane).toContain("Change its path in the policy file, or take it back.");
-      // Every name of both paths whole on a row: the rows break after a "/".
-      for (const name of NAMES) expect(seen.some((one) => one.includes(name)), `${name}\n${rule.pane}\n${note.pane}\n${end.pane}`).toBe(true);
+      // Every name of both paths whole on a row: the rows break at a "/".
+      for (const name of NAMES) expect(seen.some((one) => whole(name, one)), `${name}\n${rule.pane}\n${note.pane}\n${end.pane}`).toBe(true);
     });
   }
 });

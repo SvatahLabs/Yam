@@ -640,6 +640,40 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A note in Access starts where the words above it do (W5-350).** "not
+  paired — this is the name it gives itself" sat a column left of the
+  permission it is under ("move and click your pointer", "until it
+  disconnects"), and a known program's "never Allow: …" and "Anything not
+  listed asks you first." a column left of "Ask". Each note now starts in the
+  column of the row's own words, after the name.
+
+- **Agents keeps every agent's state in one column (W5-323).** At 120×40
+  Agents is 27 columns inside: "p2b-agent-screens   stopped" fit on one row
+  and "p2b-agent-screens-2" put "stopped" on the row under it, so the two
+  states sat in two columns. Where one agent's state does not fit beside its
+  name, every agent's goes under its name, two columns in; where all fit,
+  all stay beside.
+
+- **Settings says where its values come from whole (W5-320).** Its third
+  pane cut what `--json` lists to one row, "yam ui --screen settings --json
+  lists …" at 120×40 and "… lists wha…" at 200×50. Both of its lines now
+  wrap: "yam ui --screen settings --json lists / what the service read".
+
+- **The chosen row stays in its columns (W5-322).** The cursor's ▌ took a
+  column of the chosen row, so its name and value sat a column right of the
+  rows above and below it ("▌The screen           Off" over "The pointer
+  Allowed"). The mark is now drawn in the gutter every row has, between the
+  pane's border and its text, as the design's bar down the row's left edge
+  is, and the chosen row's text starts where every other row's does.
+
+- **The line under the panes names a pane as a pane (W5-321).** At 80×24 it
+  said "3 You has no room at this width": the pane's number, its title and
+  then the verb, so a pane called You read as a person. It now says "Pane 3,
+  You, has no room at this width · press 3 to open it below", the title set
+  off by commas whatever the pane is called ("Pane 3, user.email, has no room
+  …"). A title too long for the row keeps its place with "has no room here"
+  before the pane is named by its number alone.
+
 - **What a switch covers reads as a sentence at 80×24 and 120×40 (W5-292).**
   In "What Yam may control", each switch's description was wrapped in the
   column left beside its name and its pill: at 80×24 a word or two to a row,

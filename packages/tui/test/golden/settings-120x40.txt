@@ -3,8 +3,8 @@
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Settings                  │┃ 2 Settings                                 ┃│ 3 Where this comes from                 │
 │ Project                     │┃ PROJECT                                    ┃│ yam.config.yaml in fixtures             │
-│ Run                         │┃ ▌name          yam-fixtures                ┃│ yam ui --screen settings --json lists … │
-│ Service                     │┃ folder        fixtures                     ┃│                                         │
+│ Run                         │┃▌name          yam-fixtures                 ┃│ yam ui --screen settings --json lists   │
+│ Service                     │┃ folder        fixtures                     ┃│ what the service read                   │
 │                             │┃ environment   test                         ┃│                                         │
 │                             │┃ flows         flows                        ┃│                                         │
 │                             │┃ bindings      bindings                     ┃│                                         │

@@ -2,7 +2,7 @@
 ‹b Bindings  a Agents and tools  p API  d Data  i Import prototype database  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Elements · 0 unverified    │┃ 2 Bindings                                   ┃
-│ app.bookings-l… verified   ▓ │┃ ▌app.booki… /dashboard testid #0 verified  ▓ ┃
+│ app.bookings-l… verified   ▓ │┃▌app.booki… /dashboard testid #0  verified  ▓ ┃
 │ app.checkout-l… verified   ▓ │┃ app.check… /dashboard testid #0  verified  ▓ ┃
 │ app.logout-link verified   ▓ │┃ app.logou… /schedule… testid #0  verified  ▓ ┃
 │ app.schedule-b… verified   ▓ │┃ app.sched… /dashboard testid #0  verified  ▓ ┃
@@ -20,5 +20,5 @@
 │  v   Verify all bindings                                                     │
 │ 30 elements · 0 unverified                                                   │
 └──────────────────────────────────────────────────────────────────────────────┘
- 3 app.bookings-link has no room at this width · press 3 to open it below
+ Pane 3, app.bookings-link, has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

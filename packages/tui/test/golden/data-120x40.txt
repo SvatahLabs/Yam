@@ -2,7 +2,7 @@
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Keys · 8                  │┃ 2 data.yaml                                ┃│ 3 user.email                            │
-│ ▸ user.email                │┃ ▌user.email               string           ┃│ kind          string                    │
+│ ▸ user.email                │┃▌user.email               … string          ┃│ kind          string                    │
 │   user.password             │┃ user.password            … secret · unset  ┃│ value         connected2atul@gmail.com  │
 │   card.number               │┃ card.number              … secret · unset  ┃│                                         │
 │   card.cvv                  │┃ card.cvv                 … secret · unset  ┃│                                         │

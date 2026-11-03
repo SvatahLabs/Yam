@@ -2,7 +2,7 @@
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Requests · 1               │┃ 2 GET active count                           ┃
-│ GET     ▸ active count       │┃ ▌url           {data.baseUrl}/api/active-co… ┃
+│ GET     ▸ active count       │┃▌url           {data.baseUrl}/api/active-cou… ┃
 │                              │┃ HEADERS                                      ┃
 │                              │┃ accept        application/json               ┃
 │                              │┃                                              ┃
@@ -20,5 +20,5 @@
 │                                                                              │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
- 3 Response has no room at this width · press 3 to open it below
+ Pane 3, Response, has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter send  [ ] screen  q quit

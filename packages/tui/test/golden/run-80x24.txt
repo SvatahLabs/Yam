@@ -2,7 +2,7 @@
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  ›
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ 2 Run comp · aborted                                                         ┃
-┃ ▌✓  1 Click the Book a slot link                      testid #0    51 ms   ▓ ┃
+┃▌✓  1 Click the Book a slot link                       testid #0    51 ms   ▓ ┃
 ┃ ✓  2 Type "Indiranagar" into the location field       testid #0    28 ms   ░ ┃
 ┃ ✓  3 Click the Book now button                        testid #0    27 ms   ░ ┃
 ┃ flow aborted · exit 11                                                       ┃

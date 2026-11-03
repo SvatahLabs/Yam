@@ -421,7 +421,8 @@ export function regionsShowContent(view: View, columns: number, rows: number, fo
  * fits (W3A-87): it said "inspector collapsed at 60 cols · press its number to
  * open it below" — the cockpit's id for the pane, which no pane is titled, a
  * number it did not give, and 67 columns, so at 60 to 66 it was cut. A title
- * that does not fit gives way to the pane's number alone, never cut.
+ * that does not fit gives way to "here" first, and then to the pane's number
+ * alone, never cut.
  */
 export function noRoomNotice(panes: ReadonlyArray<{ readonly number: number; readonly title: string }>, room: number): string {
   const numbered = panes.filter((one) => one.number > 0);
@@ -430,10 +431,23 @@ export function noRoomNotice(panes: ReadonlyArray<{ readonly number: number; rea
   const keys = numbered.map((one) => String(one.number));
   const press = keys.length === 1 ? `press ${keys[0]!} to open it below` : `press ${keys.slice(0, -1).join(", ")} or ${keys.at(-1)!} to open one below`;
   const have = numbered.length === 1 ? "has" : "have";
-  const titled = both(numbered.map((one) => (one.title === "" ? `pane ${String(one.number)}` : `${String(one.number)} ${one.title}`)));
+  /*
+   * Each pane named as a pane, its title set off by commas (W5-321): "3 You
+   * has no room" read the title as a person. The comma that closes a title
+   * also parts it from the next name, so only an untitled one takes a comma
+   * of the list's own, and only where there are three or more.
+   */
+  const names = numbered.map((one) => (one.title === "" ? `pane ${String(one.number)}` : `pane ${String(one.number)}, ${one.title},`));
+  const listed = names.reduce((said, name, at) => {
+    if (at === 0) return name;
+    const parted = names.length > 2 && !names[at - 1]!.endsWith(",") ? `${said},` : said;
+    return `${parted} ${at === names.length - 1 ? "and " : ""}${name}`;
+  }, "");
+  const titled = `${listed.charAt(0).toUpperCase()}${listed.slice(1)}`;
   const plain = numbered.length === 1 ? `Pane ${keys[0]!}` : `Panes ${both(keys)}`;
   const candidates = [
     `${titled} ${have} no room at this width · ${press}`,
+    `${titled} ${have} no room here · ${press}`,
     `${plain} ${have} no room at this width · ${press}`,
     `${plain} ${have} no room here · ${press}`,
     `No room for ${plain.toLowerCase()} · ${press}`,

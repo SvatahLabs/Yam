@@ -81,3 +81,54 @@ describe("the chosen row's mark (W5-260)", () => {
     expect([rows[at], rows[at + 1]].every((row) => row?.includes("▌")), rows.join("\n")).toBe(true);
   });
 });
+
+/*
+ * W5-322: the mark took a column of the chosen row, so its cells sat a
+ * column right of the rows above and below: "▌The screen           Off" over
+ * "The pointer          Allowed". The artboards' `.cur` bar is down the left
+ * edge of the item's box, in the padding every row has, and the text stays
+ * where it is; `▌` is drawn there, in the gutter every row has.
+ */
+describe("the chosen row's cells stay in their columns (W5-322)", () => {
+  // A switch as Access draws one at 80x24: what it covers under its name (W5-292).
+  const switchLine = (key: string, name: string, pill: string, what: string): Line => ({
+    key,
+    wrap: true,
+    under: 24,
+    cells: [
+      { text: name, width: 21 },
+      { text: pill, width: 9 },
+      { text: what, grow: true, dim: true },
+    ],
+  });
+  const three = pane(
+    switchLine("screen", "The screen", "Off", "See the windows on your screen."),
+    switchLine("pointer", "The pointer", "Allowed", "Move and click your pointer."),
+    switchLine("keyboard", "The keyboard", "Ask", "Type and press keys."),
+  );
+  const columnOf = (row: string, text: string): number => [...row].findIndex((_, at) => [...row].slice(at).join("").startsWith(text));
+
+  for (const [at, chosen] of [
+    [0, "The screen"],
+    [1, "The pointer"],
+    [2, "The keyboard"],
+  ] as const) {
+    it(`with ${chosen} chosen, every name, pill and line under it starts where the others do`, () => {
+      const rows = draw(three, 40, 12, at);
+      const names = ["The screen", "The pointer", "The keyboard"].map((name) => columnOf(rows.find((row) => row.includes(name)) ?? "", name));
+      const pills = [
+        ["The screen", "Off"],
+        ["The pointer", "Allowed"],
+        ["The keyboard", "Ask"],
+      ].map(([name, pill]) => columnOf(rows.find((row) => row.includes(name!)) ?? "", pill!));
+      const under = ["See the windows", "Move and click", "Type and press"].map((what) => columnOf(rows.find((row) => row.includes(what)) ?? "", what));
+      expect(new Set(names).size, rows.join("\n")).toBe(1);
+      expect(new Set(pills).size, rows.join("\n")).toBe(1);
+      expect(new Set(under).size, rows.join("\n")).toBe(1);
+      // The mark is in the gutter: the column between the border and the text, the one every row leaves blank.
+      const marked = rows.filter((row) => row.includes("▌"));
+      expect(marked.length, rows.join("\n")).toBe(2);
+      for (const row of marked) expect(columnOf(row, "▌"), rows.join("\n")).toBe(names[0]! - 1);
+    });
+  }
+});

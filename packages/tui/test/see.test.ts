@@ -423,7 +423,7 @@ describe("each cockpit rule bites", () => {
     const under = (line: string): string[] => rules([" yam Settings    60×8", ...box([" 1 Settings", " Project"], 60), line, "^K commands  s refresh the tree  q quit"], 60, 8);
     expect(under(" inspector collapsed at 60 cols · press its number to open …")).toEqual(["cut-text", "pane-id"]);
     expect(under(" tree, inspector collapsed at 80 cols")).toEqual(["pane-id"]);
-    expect(under(" 3 You has no room at this width · press 3 to open it below")).toEqual([]);
+    expect(under(" Pane 3, You, has no room here · press 3 to open it below")).toEqual([]);
     expect(under("◌ working…")).toEqual([]);
   });
 });

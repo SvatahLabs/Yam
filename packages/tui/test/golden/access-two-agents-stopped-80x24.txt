@@ -5,8 +5,8 @@
 │ p2b-agent-screens    stopped │┃ You stopped every agent in Yam. To let     ▓ ┃
 │ p2b-agent-screens-2  stopped │┃ them act again, press R.                   ▓ ┃
 │                              │┃ WHAT YAM MAY CONTROL · 1 OFF               ▓ ┃
-│                              │┃ ▌The screen           Off                  ░ ┃
-│                              │┃ ▌  See the windows on your screen.         ░ ┃
+│                              │┃▌The screen           Off                   ░ ┃
+│                              │┃▌  See the windows on your screen.          ░ ┃
 │                              │┃ The pointer          Allowed               ░ ┃
 │                              │┃   Move and click your pointer.             ░ ┃
 │                              │┃ The keyboard         Ask                   ░ ┃
@@ -20,5 +20,5 @@
 │ 2 minutes ago   p2b-agent-screens-2  tried to use the window where you       │
 │                                      answer Yam's requests, and was refused  │
 └──────────────────────────────────────────────────────────────────────────────┘
- 3 You has no room at this width · press 3 to open it below
+ Pane 3, You, has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

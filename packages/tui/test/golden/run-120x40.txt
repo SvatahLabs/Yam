@@ -2,7 +2,7 @@
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Stories                    │┃ 2 Run comp · aborted                                                                 ┃
-│ I want to book a… failed     │┃ ▌✓  1 Click the Book a slot link                               testid #0    51 ms    ┃
+│ I want to book a… failed     │┃▌✓  1 Click the Book a slot link                                testid #0    51 ms    ┃
 │ cancel a booking  passed     │┃ ✓  2 Type "Indiranagar" into the location field                testid #0    28 ms    ┃
 │                              │┃ ✓  3 Click the Book now button                                 testid #0    27 ms    ┃
 │                              │┃ ✓  4 Remember the text of the booking reference as reference   = BK-10428   3 ms     ┃
@@ -36,5 +36,5 @@
 │ 03.844 locate     checkout.pay-button · role button "Pay" · matched nothing · ok · 1792 ms                         ░ │
 │ yam ui --json streams these same lines to stdout for an agent                                                        │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
- 3 Step 5 · Click the pay button has no room at this width · press 3 to open it below
+ Pane 3, Step 5 · Click the pay button, has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r run the same thing again  h heal this run  q quit
