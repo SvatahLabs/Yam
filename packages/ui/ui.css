@@ -678,6 +678,31 @@
   overflow-wrap: break-word;
 }
 
+/*
+ * A value that is one name, never broken inside it (W5-216): beside its key
+ * while it fits, on the next line whole when it does not, and scrolling only
+ * where it is wider than the grid. The row is a wrapping line across both
+ * columns, with the key as wide as the grid's first column, so a value that
+ * fits starts where every other value does.
+ */
+.sv-kv-row.sv-kv-whole {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.sv-kv-whole > .sv-kv-key {
+  flex: 0 0 max(84px, 32%);
+}
+.sv-kv-whole > .sv-kv-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  overflow-x: auto;
+}
+
 /* ── alert ────────────────────────────────────────────────────────────────── */
 
 /*

@@ -11,7 +11,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser, type Page } from "@playwright/test";
-import { bridgeScript, buildRenderer, startHost, type SeeHost } from "./see/host.js";
+import { bridgeScript, buildRenderer, settle, startHost, type SeeHost } from "./see/host.js";
 import { open } from "./see/run.js";
 import { SEE_NOW, SEE_STATES, goTo, type SeeSize } from "./see/states.js";
 
@@ -108,6 +108,61 @@ describe("a box keeps room around it (W5-215)", () => {
         }
         return found;
       }),
+    );
+    expect(faults).toEqual([]);
+  });
+});
+
+describe("Data's inspector draws a variable's name whole, and a file's name one way (W5-216)", () => {
+  const chooseSecret = async (page: Page, key: string): Promise<void> => {
+    await page.locator("#data-table tr", { hasText: key }).first().click();
+    await settle(page);
+  };
+
+  for (const key of ["user.password", "card.number"]) {
+    it(`${key}'s variable is on one line and inside the inspector, or scrolls there`, async () => {
+      const faults = await everywhere(
+        (page) =>
+          page.evaluate(() => {
+            const value = [...document.querySelectorAll<HTMLElement>("#inspector .sv-kv-value")].find((one) => (one.textContent ?? "").startsWith("${"));
+            const inspector = document.querySelector("#inspector")?.getBoundingClientRect();
+            if (value === undefined || inspector === undefined) return ["no Reads value"];
+            const range = document.createRange();
+            range.selectNodeContents(value);
+            const rects = [...range.getClientRects()].filter((one) => one.width > 0 && one.height > 0);
+            const lines = new Set(rects.map((one) => Math.round(one.top + one.height / 2))).size;
+            const found: string[] = [];
+            if (lines !== 1) found.push(`${value.textContent ?? ""} is drawn on ${String(lines)} lines`);
+            const scroller = value.querySelector<HTMLElement>(".sv-whole") ?? value;
+            const scrolls = getComputedStyle(scroller).overflowX === "auto" && scroller.scrollWidth > scroller.clientWidth;
+            const right = Math.max(...rects.map((one) => one.right));
+            if (!scrolls && right > inspector.right - 8) found.push(`${value.textContent ?? ""} ends at ${String(Math.round(right))}, past the inspector's ${String(Math.round(inspector.right))} less its inset`);
+            return found;
+          }),
+        (page) => goTo(page, "data").then(() => chooseSecret(page, key)),
+      );
+      expect(faults).toEqual([]);
+    });
+  }
+
+  it("data.yaml is drawn in the mono face everywhere in the secret's note", async () => {
+    const faults = await everywhere(
+      (page) =>
+        page.evaluate(() => {
+          const note = document.querySelector("#data-value-note");
+          if (note === null) return ["no note"];
+          const found: string[] = [];
+          const walker = document.createTreeWalker(note, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+            const text = node.textContent ?? "";
+            if (!text.includes("data.yaml")) continue;
+            const face = getComputedStyle(node.parentElement!).fontFamily;
+            // A text node that is the file's name alone is drawn as one; one that only holds it inside a sentence is not.
+            if (text.trim() !== "data.yaml" || !/mono/i.test(face)) found.push(`"${text.trim().slice(0, 60)}" in ${face.split(",")[0] ?? "?"}`);
+          }
+          return found;
+        }),
+      (page) => goTo(page, "data").then(() => chooseSecret(page, "user.password")),
     );
     expect(faults).toEqual([]);
   });

@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Data's inspector draws a variable's name whole (W5-216).** At 1100
+  wide it broke `${YAM_SAMPLE_` over `PASSWORD}`. Now the name stays beside
+  "Reads" where it fits and moves whole under it where it does not. The
+  secret's note draws `data.yaml` in the mono face each time it names it, the
+  last one included.
 - **An alert and a disclosure keep room around them (W5-215).** Data's
   table caption, "Run data", sat on the foot of the alert above it. Session's
   "Connect an agent" and "Not ready on this computer" ran from their column's
