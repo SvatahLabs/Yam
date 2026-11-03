@@ -33,9 +33,11 @@ import {
   agentName,
   hasHidden,
   presenceWords,
+  resumedSentence,
   risksApart,
   said,
   stillHeldSentence,
+  stoppedSentence,
   unpairedMark,
   visibleScope,
   whileStopped,
@@ -940,6 +942,26 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
     return whileStopped({ global: stop.global, agents: stop.agents }, { principals: [entry.request.principal, entry.configuration ?? "", entry.request.agent ?? ""], name: agentName(entry.who).name }, when);
   };
   /*
+   * Every agent stopped, said once (design §8, CC-16; W5-83), in the words the
+   * cockpit's Access uses: that every agent is stopped, what stopped them, and
+   * how to resume; and once when they may act again. After the stop chord the
+   * watch said only "Nothing is waiting for you.", twice, while the cockpit
+   * said "Agents stopped · R resumes". A stop through Yam reaches every copy
+   * and each tells its views, so what is said is whether any copy this
+   * watches is stopped: by the copy, with who stopped it.
+   */
+  const stoppedOn = new Map<string, string | undefined>();
+  const sayStopped = (url: string, stop: { readonly global?: unknown; readonly by?: unknown } | undefined): void => {
+    if (stop?.global !== true || stoppedOn.has(url)) return;
+    const by = typeof stop.by === "string" && stop.by !== "" ? stop.by : undefined;
+    stoppedOn.set(url, by);
+    if (stoppedOn.size === 1) for (const line of fitLine(stoppedSentence(by === undefined ? {} : { by }, "press R"), watchColumns())) human.out(line);
+  };
+  const sayResumed = (url: string, by: string | undefined): void => {
+    if (!stoppedOn.delete(url) || stoppedOn.size > 0) return;
+    human.out(resumedSentence(by));
+  };
+  /*
    * Who may type into a terminal, on every copy this watches (design §10.2,
    * §16.3; W3B-56). While anyone may, an agent may type into this terminal,
    * and the keys that allow — and `R` — do nothing here: an agent granted
@@ -1064,7 +1086,8 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
       if (key === "\u0018") {
         void triggerStop(undefined, hello.principal.label)
           .then((done) => {
-            human.out("Stopped every agent. [R] resumes.");
+            // Said once, whether this or the copies' word of it comes first (W5-83).
+            for (const one of brokers) sayStopped(one.address.url, { global: true, by: hello.principal.label });
             for (const one of done.failed) human.out(`  The stop could not be written into ${one.stateDir}: ${one.reason}`);
           })
           // The view outlives a stop that went wrong, and says so.
@@ -1079,7 +1102,11 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
           .then(async (typists) => {
             if (typists.length > 0) return human.out(terminalInertSentence(typists));
             const done = await resumeEverywhere(undefined);
-            human.out(done.refused ?? "Agents may act again.");
+            if (done.refused !== undefined) return human.out(done.refused);
+            // Said once, whether this or the copies' word of it comes first (W5-83).
+            const said = stoppedOn.size > 0;
+            stoppedOn.clear();
+            human.out(said ? resumedSentence(hello.principal.label) : "Agents may act again.");
           })
           .catch(failed);
         continue;
@@ -1129,6 +1156,8 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
   for (const one of others.filter((broker) => !broker.canonical)) {
     human.out(`  A broker keeps its state in ${one.stateDir}, not the usual place: an agent's configuration may have moved it.`);
   }
+  // A stop already in place as the watch opens is said first (W5-83), read as each broker reads it.
+  for (const one of watched) sayStopped(one.address.url, readStop(one.stateDir));
   if (unwatched.length > 0) {
     // Beside the view, as the app and the cockpit draw it; `--json` keeps standard output for events.
     const say = json ? io.err : io.out;
@@ -1195,6 +1224,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
           reason?: string;
           pausedUntil?: string;
           presence?: PresenceRow[];
+          stop?: { global?: boolean; by?: string };
         };
         if (json) io.out(JSON.stringify({ broker: broker.url, ...event }));
         /*
@@ -1228,6 +1258,9 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
             io.out(usingLine(agentName(event.by ?? "").name, mark, apps));
           }
         }
+        // Every agent stopped, and free to act again: once each, however many copies tell it (W5-83).
+        if (!json && event.kind === "access.stopped") sayStopped(broker.url, event.stop);
+        if (!json && event.kind === "access.resumed" && event.stop?.global !== true) sayResumed(broker.url, event.by);
         if (!json && event.kind === "display.held") {
           io.out(stillHeldSentence(event.keys ?? [], event.buttons ?? []));
         }

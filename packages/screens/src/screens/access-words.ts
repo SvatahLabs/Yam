@@ -313,6 +313,37 @@ export function whileStopped(
   return stop.global ? "Every agent is stopped: this applies when you let agents act again." : `${who.name} is stopped: this applies when you let it act again.`;
 }
 
+/**
+ * Who or what made a stop, as a sentence names it (W5-83): the stop file's
+ * `by`, which every trigger writes. The person's own views write "You (…)",
+ * read as "you, in …"; a chord a screen helper holds writes "The stop keys
+ * (…)", read with a small "the"; a command, a signal or the service as
+ * written.
+ */
+export function stopperName(by: string): string {
+  const yours = /^You \((.+)\)$/.exec(by.trim());
+  if (yours !== null) return yours[1] === "terminal" ? "you, in a terminal" : `you, in ${yours[1]!}`;
+  return /^The /.test(by) ? `t${by.slice(1)}` : by;
+}
+
+/**
+ * Every agent stopped, as the person's views say it (design §8; W5-83): the
+ * cockpit's Access and `yam access watch`, in the app's banner's words — that
+ * every agent is stopped, what stopped them, what the stop did, and how to let
+ * them act again (`resume`, each view's own: "press R"). The watch said only
+ * "Nothing is waiting for you." after the stop chord, while the cockpit said
+ * "Agents stopped · R resumes".
+ */
+export function stoppedSentence(stop: { readonly by?: string }, resume?: string): string {
+  const by = stop.by === undefined || stop.by.trim() === "" ? "" : ` by ${stopperName(stop.by)}`;
+  return `Every agent is stopped${by}. What they were doing was cancelled, permissions for a while were taken back, and lasting ones are paused until you let agents act again${resume === undefined ? "" : `: ${resume}`}.`;
+}
+
+/** A stop of every agent lifted, by a person (W5-83): said once, as the stop was. */
+export function resumedSentence(by?: string): string {
+  return by === undefined || by.trim() === "" ? "Agents may act again." : `Agents may act again: the stop was lifted by ${stopperName(by)}.`;
+}
+
 /** How long a permission lasts, in words, when it is not until a time ("until it disconnects", "once", "always"). */
 export function lifetimeWords(kind: string): string {
   switch (kind) {
