@@ -26,6 +26,7 @@ import {
   SHOWN_SESSION_MODES,
   accessLoaded,
   actionById,
+  argsFor,
   chipOf,
   everythingSentence,
   failureLine,
@@ -746,12 +747,13 @@ export function App(props: AppProps): React.JSX.Element {
        * "No run is selected." over each.
        */
       const shown = actionId === "heal.run" && base["runId"] === undefined ? (ui.state as { runId?: unknown }).runId : undefined;
-      const given: Record<string, unknown> = {
+      // And what the screen shows, over its parameters (W5-374): `s` in Record stops the capture an event showed.
+      const given: Record<string, unknown> = argsFor(action, ui.state, {
         ...base,
         ...(typeof shown === "string" ? { runId: shown } : {}),
         ...(typeof marked === "string" && marked !== "" ? { selected: marked } : {}),
         ...answers,
-      };
+      });
       /*
        * What a person allows is what they read (design §7.1; W2U-47), on every
        * path that allows. W2-42 held the `a` key alone, and only under 120

@@ -1159,6 +1159,15 @@ const ACTIONS_ONLY: readonly Action[] = [
     // No `cli`: at a terminal a capture ends with Enter, which is not a command.
     modes: ["record"],
     availableWhen: both(inMode("record"), hasIn("record", "sessionId")),
+    /*
+     * The session Record shows, and whether it is a capture (W5-374): the
+     * state the button was offered from, which a capture's `capture.started`
+     * sets, and not only the parameters the screen was opened with.
+     */
+    shown(state): ActionArgs {
+      const record = half(state, "record");
+      return typeof record["sessionId"] === "string" ? { sessionId: record["sessionId"], capturing: record["capturing"] === true } : {};
+    },
     async run(service, args): Promise<ActionOutcome> {
       if (typeof args.sessionId !== "string") return refused("No recording session is open.");
       if (args["capturing"] === true) {
@@ -2115,6 +2124,18 @@ export const ACTIONS: readonly Action[] = [...ACTIONS_ONLY, ...ACCESS_ACTIONS, .
 /** One action by id, or `undefined`. The renderers and the SDK both use this. */
 export function actionById(id: string): Action | undefined {
   return ACTIONS.find((one) => one.id === id);
+}
+
+/**
+ * What an action is run with: what it is given, and over it what its screen
+ * shows (`Action.shown`, W5-374). The app's shell and the cockpit both call
+ * this, so an action pressed over a screen acts on what that screen draws.
+ * What is shown wins: it is what the person pressed the button over, and the
+ * parameters are only what the screen was opened with.
+ */
+export function argsFor(action: Action, state: ScreenStateBase, given: ActionArgs): ActionArgs {
+  const shown = action.shown?.(state);
+  return shown === undefined ? given : { ...given, ...shown };
 }
 
 /** The actions a screen offers, in registry order. */

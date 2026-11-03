@@ -640,6 +640,18 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Stop recording stops the capture Record shows, and says so (W5-374).**
+  With Record open and nothing in it, a capture begun at a terminal (`yam
+  record`) showed in Record and Stop recording was offered, in the app and
+  as the cockpit's `s`, but pressing it said "No recording session is
+  open." and the capture kept running; opened on the capture's id, it took
+  the binding session's route and said "Stopped the recording session." The
+  two passed the screen's parameters, and the capture is in what the screen
+  shows. Both now pass that too, by one rule (`argsFor`, from the action's
+  `shown`): Stop ends the capture and says "Stopping; the flow and its
+  bindings are being written."; a Bind targets session still says "Stopped
+  the recording session." and answers its waiting grounding.
+
 - **Connect an agent's switch starts on its cards' line (W5-371).** In
   Session's inspector, "It may ask to use this computer" sat flush with the
   inspector's edge, its knob at 815 where the cards above and under it start
