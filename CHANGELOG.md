@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An alert and a disclosure keep room around them (W5-215).** Data's
+  table caption, "Run data", sat on the foot of the alert above it. Session's
+  "Connect an agent" and "Not ready on this computer" ran from their column's
+  divider to its far edge. Now an alert has a gap below it as well as above,
+  and each disclosure starts on its column's line.
 - **A kind Session cannot connect to says why (W5-89).** Session drew
   "A page — not here" with the kind's own sentence beside it, and greyed
   "A page" with the tooltip "Not ready on this computer". The reason was only

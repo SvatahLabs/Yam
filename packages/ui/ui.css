@@ -680,8 +680,13 @@
 
 /* ── alert ────────────────────────────────────────────────────────────────── */
 
+/*
+ * Room below as well as above (W5-215). With none, what came next touched the
+ * box: Data's table caption, "Run data", sat on the alert's border at every
+ * size. Two alerts in a row keep one gap between them, not two.
+ */
 .sv-alert {
-  margin: 12px 20px 0;
+  margin: 12px 20px;
   padding: 12px 14px;
   border: 1px solid var(--line2);
   border-radius: var(--r2);
@@ -690,6 +695,10 @@
   display: flex;
   gap: 10px;
   align-items: flex-start;
+}
+
+.sv-alert + .sv-alert {
+  margin-top: 0;
 }
 
 .sv-alert.sv-tone-fail {

@@ -1,0 +1,114 @@
+/**
+ * Layout the design draws and the built screens did not, measured in Chromium
+ * at 1100×732, 1280×800 and 1280×800 zoomed to 200 %, on darwin and linux
+ * (W5-215 to W5-219, from c23's frames: R/c23/evidence/frames/).
+ *
+ * Each case asks the page a geometry or computed-style question a person
+ * would answer by looking: is there room between two boxes, is a name drawn
+ * whole, which comes first, does a list say it scrolls, can a grey reason be
+ * read. The frames that show each one, before and after, are in
+ * R/c25/evidence/frames/.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { chromium, type Browser, type Page } from "@playwright/test";
+import { bridgeScript, buildRenderer, startHost, type SeeHost } from "./see/host.js";
+import { open } from "./see/run.js";
+import { SEE_NOW, SEE_STATES, goTo, type SeeSize } from "./see/states.js";
+
+const AGENT = {
+  darwin: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Yam/0.2.0 Chrome/138 Electron/37 Safari/537.36",
+  linux: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
+} as const;
+type System = keyof typeof AGENT;
+const SYSTEMS = ["darwin", "linux"] as const;
+const SIZES: readonly SeeSize[] = [
+  { name: "1100x732", width: 1100, height: 732 },
+  { name: "1280x800", width: 1280, height: 800 },
+  { name: "1280x800-at-200", width: 640, height: 400, scale: 2 },
+];
+
+let renderer: ReturnType<typeof buildRenderer>;
+let host: SeeHost;
+let browser: Browser;
+beforeAll(async () => {
+  renderer = buildRenderer();
+  host = await startHost(renderer.dir);
+  browser = await chromium.launch();
+}, 300_000);
+afterAll(async () => {
+  await browser?.close();
+  await host?.close();
+  renderer?.remove();
+});
+
+async function windowOf(size: SeeSize, system: System, theme = "light"): Promise<{ page: Page; close: () => Promise<void> }> {
+  const state = SEE_STATES.find((one) => one.name === "session-empty")!;
+  const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.scale ?? 1, reducedMotion: "reduce", userAgent: AGENT[system] });
+  await context.addInitScript(bridgeScript());
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date(SEE_NOW));
+  await open(page, host, state, theme);
+  return { page, close: () => context.close() };
+}
+
+/** Each system at each size, with what went wrong at each said where. */
+async function everywhere(check: (page: Page) => Promise<string[]>, before?: (page: Page) => Promise<void>, theme = "light"): Promise<string[]> {
+  const faults: string[] = [];
+  for (const system of SYSTEMS) {
+    for (const size of SIZES) {
+      const { page, close } = await windowOf(size, system, theme);
+      try {
+        if (before !== undefined) await before(page);
+        for (const fault of await check(page)) faults.push(`${system} ${size.name}: ${fault}`);
+      } finally {
+        await close();
+      }
+    }
+  }
+  return faults;
+}
+
+describe("a box keeps room around it (W5-215)", () => {
+  it("Data's alert is 12 px or more above the table it is about", async () => {
+    const faults = await everywhere(
+      (page) =>
+        page.evaluate(() => {
+          const alert = document.querySelector("#data-secret-unset")?.getBoundingClientRect();
+          const caption = document.querySelector("#data-table caption, #data-table")?.getBoundingClientRect();
+          if (alert === undefined || caption === undefined) return ["no alert or no table"];
+          const gap = Math.round(caption.top - alert.bottom);
+          return gap >= 12 ? [] : [`the alert's foot is ${String(gap)} px above "Run data"`];
+        }),
+      (page) => goTo(page, "data"),
+    );
+    expect(faults).toEqual([]);
+  });
+
+  it("a disclosure in a column starts on the column's line, inset from both of its edges", async () => {
+    const faults = await everywhere((page) =>
+      page.evaluate(() => {
+        const found: string[] = [];
+        // Connect an agent, under Nothing selected: the inspector's 18 px line, as its heading is.
+        const agent = document.querySelector("#inspector-agent")?.getBoundingClientRect();
+        const inspector = document.querySelector("#inspector")?.getBoundingClientRect();
+        if (agent === undefined || inspector === undefined) found.push("no Connect an agent");
+        else {
+          const left = Math.round(agent.left - inspector.left);
+          const right = Math.round(inspector.right - agent.right);
+          if (left < 18 || right < 18) found.push(`Connect an agent is ${String(left)} px from the inspector's left and ${String(right)} px from its right`);
+        }
+        // Not ready on this computer, under the ready list: the list's own line.
+        const other = document.querySelector("#surfaces-other-ways")?.getBoundingClientRect();
+        const row = document.querySelector("#surfaces-ready > li")?.getBoundingClientRect();
+        const list = document.querySelector("#surfaces-discovery")?.getBoundingClientRect();
+        if (other !== undefined && row !== undefined && list !== undefined) {
+          if (Math.abs(other.left - row.left) > 1) found.push(`Not ready on this computer starts at ${String(Math.round(other.left))}, the list at ${String(Math.round(row.left))}`);
+          const right = Math.round(list.right - other.right);
+          if (right < 16) found.push(`Not ready on this computer is ${String(right)} px from the list's right`);
+        }
+        return found;
+      }),
+    );
+    expect(faults).toEqual([]);
+  });
+});

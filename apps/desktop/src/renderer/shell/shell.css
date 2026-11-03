@@ -894,6 +894,20 @@ body {
   margin: 10px 18px;
 }
 
+/*
+ * And a disclosure that is a column's own child, not a section's (W5-215):
+ * Session's "Connect an agent" under Nothing selected, and "Not ready on this
+ * computer" under the ready list, ran from the column's divider to its far
+ * edge, with nothing between them and either line. Each starts on its
+ * column's line: the inspector's 18 px, the list's 20 px.
+ */
+.sv-inspector > .sv-disclosure {
+  margin: 10px 18px;
+}
+#surfaces-discovery > .sv-disclosure {
+  margin: 10px 20px;
+}
+
 /* Record's way in, under the sentence that says what it does. */
 .sv-record-start-actions {
   display: flex;
@@ -1120,6 +1134,8 @@ body {
 .sv-surfaces-connect .sv-alert {
   margin-left: 0;
   margin-right: 0;
+  /* The column's gap is below it too: an alert's own foot margin (W5-215) is for a screen's sections. */
+  margin-bottom: 0;
 }
 
 .sv-welcome-log {
