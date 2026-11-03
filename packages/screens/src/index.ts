@@ -75,6 +75,8 @@ export {
   secretField,
   surfaceOutcomeView,
   treeLines,
+  sessionsUnderStop,
+  disconnectLabel,
 } from "./screens/surfaces.js";
 export {
   actionCommands,

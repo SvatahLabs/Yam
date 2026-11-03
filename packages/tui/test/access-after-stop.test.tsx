@@ -71,8 +71,9 @@ async function cockpit(
   status: Record<string, unknown> | undefined,
   size: { columns: number; rows: number } = { columns: 120, rows: 40 },
   access?: FakeResponses["access"],
+  surface?: FakeResponses["surface"],
 ): Promise<{ service: FakeService; frame: () => string; press: (bytes: string) => Promise<void> }> {
-  const service = fakeService({ ...FIXTURES, ...(access !== undefined ? { access } : status === undefined ? {} : { access: { status, agents: PERSON.agents, os: PERSON.os } }) });
+  const service = fakeService({ ...FIXTURES, ...(surface === undefined ? {} : { surface }), ...(access !== undefined ? { access } : status === undefined ? {} : { access: { status, agents: PERSON.agents, os: PERSON.os } }) });
   const stdout = new FakeStdout(size.columns, size.rows);
   const stdin = new FakeStdin();
   const instance = render(<App service={service} connection={CONNECTION} screen={screen} params={{}} />, {
@@ -320,5 +321,24 @@ describe("a short pane keeps a person's pause over one agent's two requests (W5-
     const said = squash(panel.join(""));
     expect(said, one.frame()).toContain(squash("it would press shift in GNOME Terminal"));
     expect(said, one.frame()).toContain(squash("it would type into GNOME Terminal: “y”"));
+  });
+});
+
+/* Session says the stop as the header does (W5-332; TV-01): its open session read "ready" under "Agents stopped". */
+describe("the cockpit's Session while every agent is stopped (W5-332)", () => {
+  const ok = (result: unknown): unknown => ({ schemaVersion: "1.0", requestId: "req_test", status: "succeeded", result });
+  const SURFACE = {
+    targets: ok({ adapters: [{ adapter: "display", registered: true, available: true, platform: ["linux"] }], targets: [] }),
+    sessions: ok({ sessions: [{ sessionId: "s_screen", adapter: "display", kind: "display", label: "The whole screen", status: "ready", mode: "attach" }] }),
+  } as FakeResponses["surface"];
+  it("says agents are stopped in the open session, and ready again after the resume", async () => {
+    const one = await cockpit("session", { ...QUIET, stop: CHORD }, { columns: 120, rows: 40 }, undefined, SURFACE);
+    const row = (): string => rowsWith(one.frame(), "Screen · The whole screen").join("\n");
+    expect(one.frame().split("\n")[0]).toContain("Agents stopped");
+    expect(row(), one.frame()).toContain("agents stopped");
+    one.service.emit({ kind: "access.resumed", stop: { global: false, agents: [] } });
+    await settle(150);
+    expect(row(), one.frame()).toContain("ready");
+    expect(row(), one.frame()).not.toContain("agents stopped");
   });
 });

@@ -46,6 +46,7 @@ import {
   type ConnectKind,
   refAt,
   surfaceOutcomeView,
+  disconnectLabel,
   type ScreenStateBase,
   type SurfaceLoad,
   type SurfaceAdapterRow,
@@ -235,6 +236,8 @@ export function SurfacesScreen(
         state={state}
         actions={toolbarActions}
         onAction={props.onAction}
+        // Which session Disconnect ends, where none is chosen and one is open (W5-332): "Disconnect the screen".
+        labelFor={(one) => (one.id === "surface.disconnect" ? disconnectLabel(state) : undefined)}
         /*
           Record, or Stop recording while it runs, is the one button never shed
           (owner's UAT, 2026-10-18): as the last of five secondaries, Record was

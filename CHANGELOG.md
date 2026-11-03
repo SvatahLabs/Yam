@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Session says when agents are stopped (W5-332).** While every agent
+  was stopped, Session listed an open session, such as "Screen · The whole
+  screen", as "ready" under the top bar's "Agents stopped · Let agents act
+  again". Each open session now says "agents stopped" in the app and in
+  `yam ui`, and "ready" again once agents may act, as the stop and the
+  resume happen. With one session open and none chosen, Session's
+  Disconnect says which it ends ("Disconnect the screen"). In `yam ui`
+  the session's state is no longer cut to "agents st…" beside an empty
+  "in use by" column.
+
 - **One agent's two requests read apart under Waiting for you (W5-65).**
   Two input batches from one agent on one app ask the same ("move and
   click your pointer in xterm; type and press keys in xterm"), so their

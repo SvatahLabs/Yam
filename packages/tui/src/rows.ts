@@ -1274,12 +1274,20 @@ function surfaces(state: SurfaceView, recording?: number): PaneModel {
       /* What this list is, not what the status bar already said (`EX-05`). */
       empty: "no session open · press c to connect something",
       lines: [
+        /*
+         * The state as wide as its widest word, and "in use by" only where a
+         * session is in use (W5-332): under a stop a session says "agents
+         * stopped", and a 10-column pill beside 22 blank columns drew
+         * "Screen · T… agents st…" in a pane with room for both whole.
+         */
         ...state.sessions.map((one) => ({
           key: `session-${one.sessionId}`,
           cells: [
             text(one.selected ? `▸ ${one.name}` : `  ${one.name}`, { grow: true }),
-            pill(one.pill, 10),
-            dim(one.controller === undefined ? "" : `in use by ${one.heldByYou ? "you" : (one.controllerSaid ?? one.controller)}`, { width: 22 }),
+            pill(one.pill, Math.max(10, ...state.sessions.map((each) => columnsOf(each.pill.label)))),
+            ...(state.sessions.some((each) => each.controller !== undefined)
+              ? [dim(one.controller === undefined ? "" : `in use by ${one.heldByYou ? "you" : (one.controllerSaid ?? one.controller)}`, { width: 22 })]
+              : []),
           ],
           select: { selected: one.sessionId, ref: undefined },
         })),

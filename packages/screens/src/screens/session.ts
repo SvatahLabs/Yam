@@ -25,7 +25,7 @@
  * `--screen session --mode say` on the command line.
  */
 import { applyRecordEvent, loadRecord, type RecordView } from "./authoring.js";
-import { loadSurface, type SurfaceView } from "./surfaces.js";
+import { loadSurface, sessionsUnderStop, type SurfaceView } from "./surfaces.js";
 import { Sources, plural } from "../load.js";
 import type {
   Pill,
@@ -243,6 +243,17 @@ function statusFor(mode: SessionMode, surface: SurfaceView, record: RecordView, 
  * surface's own sentence, which an event here does not change.
  */
 export function applySessionEvent(state: SessionState, event: ServiceEventLike): SessionState {
+  /*
+   * And the stop (W5-332): an open session says agents are stopped there while
+   * the top bar says it, and ready again after "Let agents act again". Another
+   * copy of Yam's stop is that copy's (W2U-09).
+   */
+  if (event.kind === "access.stopped" || event.kind === "access.resumed") {
+    if (event["elsewhere"] === true || (typeof event["broker"] === "string" && event["broker"] !== "")) return state;
+    const stop = (event["stop"] ?? {}) as { global?: unknown };
+    const surface = sessionsUnderStop(state.surface, stop.global === true);
+    return surface === state.surface ? state : { ...state, surface };
+  }
   const record = applyRecordEvent(state.record, event);
   if (record === state.record) return state;
   return {
