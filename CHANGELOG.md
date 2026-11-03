@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **"Agents may act again." only once a broker lifted the stop (W5-391).**
+  A resume gives each broker two seconds. When one had not answered, the
+  watch's R, `yam access resume` and the cockpit still said "Agents may act
+  again." with the request on its way, and nothing when it landed or was
+  refused. They now say which brokers lifted the stop and, for one that
+  has not answered, "Your resume is on its way: Yam's broker has not
+  answered within two seconds, so agents stay stopped until it does.",
+  with where to see it land: the watch says it when it does (or why it
+  was refused), the cockpit's Access shows it, and at a terminal `yam
+  access` reads it. `yam access resume --json` adds `waiting`.
+
 - **The app's and the tray's resume leave a newer stop in force too
   (W5-392).** W5-390 held only for a resume that said which stop it lifts.
   The app's "Let agents act again" (Access, its chip, its palette) and the
