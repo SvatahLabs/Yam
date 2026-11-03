@@ -664,6 +664,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   3 times … and was refused each time") and the watch says them once. The
   service's event stream and the SDKs carry the new `access.view-refused`
   event.
+- **On a Mac, an agent can no longer type into the Terminal where you
+  watch Yam (W5-172).** While `yam access watch` or the cockpit ran in
+  Terminal, an agent granted Terminal could click and type into it.
+  Terminal starts each shell under the system's `login`, which runs as
+  root, and Yam could not read past it to find Terminal. Yam now asks the
+  system for the parent of a process it cannot read, and finds Terminal.
+  Where it still cannot follow a view's processes to the end, it treats
+  the view as being in any terminal: while it runs, no terminal app takes
+  an agent's input.
 - **A stop says who made it, how, and what to do (W5-205, W5-200).** Every
   view said "Every agent is stopped by …" followed by a name: "by the stop
   keys (Ctrl+Alt+Shift+Escape)" on a Mac, "by yam stop", "by You (Yam)"

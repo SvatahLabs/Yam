@@ -220,6 +220,28 @@ describe("the terminals that show a person's view (W3B-101)", () => {
     expect(failedSafe()).toBe(1);
   });
 
+  it("fails safe where the chain stops at a process the system will not read: the root login Terminal starts each shell under (W5-172)", async () => {
+    // macOS's libproc refuses another account's process: root's login (640) is not in the table, and Terminal (600) is above it.
+    const rows = [...TREE.filter((one) => one.pid !== 640), proc(900, 650, "/usr/local/bin/node")];
+    const { tmux } = stubTmux({});
+    const { hosts, failedSafe } = hostsOf(rows, tmux);
+    expect(await hosts.hosts([900])).toEqual(expect.arrayContaining([900, 650, ...EVERY_TERMINAL]));
+    expect(failedSafe()).toBe(1);
+    // A tmux client's chain that stops there is no more known.
+    const client = stubTmux({ "/tmp/tmux-501/yam": { pid: 300, panes: [[400, "$1"]], clients: [[700, "$1"]] } });
+    const viaTmux = hostsOf(TREE.filter((one) => one.pid !== 640), client.tmux);
+    expect(await viaTmux.hosts.hosts([500])).toEqual(expect.arrayContaining([500, 700, 650, ...EVERY_TERMINAL]));
+    expect(viaTmux.failedSafe()).toBe(1);
+  });
+
+  it("takes a Windows chain as whole where its parent has gone, as Windows does not reparent", async () => {
+    let failedSafe = 0;
+    const rows = [proc(4100, 4000, "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"), proc(4200, 4100, "C:\\Program Files\\nodejs\\node.exe")];
+    const hosts = new ViewHosts({ table: tableOf(rows), platform: "win32", terminals: () => ((failedSafe += 1), EVERY_TERMINAL), now: () => 0 });
+    expect((await hosts.hosts([4200])).sort((a, b) => a - b)).toEqual([4100, 4200]);
+    expect(failedSafe).toBe(0);
+  });
+
   it("keeps an answer two seconds, as the look at what runs is kept", async () => {
     let clock = 0;
     const { tmux, asked } = stubTmux({ "/tmp/tmux-501/yam": { pid: 300, panes: [[400, "$1"]], clients: [[700, "$1"]] } });
