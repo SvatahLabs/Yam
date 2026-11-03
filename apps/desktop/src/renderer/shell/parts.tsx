@@ -123,8 +123,9 @@ export function Toolbar(props: ToolbarProps): React.JSX.Element {
    *
    * Two rules, and the second is the one that matters on arrival:
    *
-   *   * an unavailable control is drawn after every available one — it still
-   *     exists, because "you will be able to do this" is worth saying;
+   *   * an unavailable control was drawn after every available one, because
+   *     "you will be able to do this" seemed worth saying (it is said in the
+   *     palette instead, with why: below);
    *   * a bar with nothing available draws no buttons at all, because a row of
    *     four dead controls is not information, it is furniture in front of the
    *     door.
@@ -132,11 +133,21 @@ export function Toolbar(props: ToolbarProps): React.JSX.Element {
    * Nothing becomes unreachable either way: every action here is in the command
    * palette by construction, which is where the shedding already sends them.
    */
+  /*
+   * And beside what can be pressed, nothing greyed that nothing explains
+   * (W5-601): over a capture with nothing connected, Do's bar drew Stop
+   * recording and, greyed beside it, "Check the page or app", with nothing
+   * that said why. A secondary action is left out of the bar while it cannot
+   * be pressed; the palette lists it, greyed, with its reason (W5-164). The
+   * screen's primary stays, after what can be pressed: it is what the person
+   * came to do, and the screen says beside it why it waits (W2U-91's "needs a
+   * project").
+   */
   const available = props.actions.filter((one) => one.availableWhen(props.state));
   const drawn =
     available.length === 0
       ? []
-      : [...available, ...props.actions.filter((one) => !one.availableWhen(props.state))];
+      : [...available, ...props.actions.filter((one) => one.id === props.primary && !one.availableWhen(props.state))];
 
   /*
    * Which goes first when the bar runs out of room (P-W2-F6, P10-F3): what you

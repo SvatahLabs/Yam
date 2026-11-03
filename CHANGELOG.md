@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A bar draws only what can be pressed, and the screen's primary (W5-601).**
+  Over a capture with nothing connected, Do's bar drew Stop recording and,
+  greyed beside it, "Check the page or app" and "Refresh and select again",
+  with nothing that said why they could not be pressed. A secondary action
+  that cannot be pressed is now left out of the bar while it cannot; the
+  command palette lists it, greyed, with its reason ("Nothing is connected
+  yet."). The screen's primary action stays, after what can be pressed, where
+  the screen says beside it why it waits (Do's Record with no project open).
+
 - **Heal review says what the healer found (W5-600).** Every heal ended "0
   bindings repaired, 0 still failing." under the proposals it had just
   listed: the counts are in `heal.finished`'s report, and the screen read
