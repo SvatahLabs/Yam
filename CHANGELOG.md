@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An alert's mark is on its sentence's line, and an alert over a table
+  starts on the table's (W5-256).** Where a button made an alert's first
+  line taller, as the record view's "Choose what to connect" did, the "!"
+  sat 6 px above the words beside it. Data's alert box sat 6 px right of
+  the table's caption and cells. The mark now shares the first line's
+  baseline, and an alert over a table keeps the table's 14 px line.
 - **Session's discovery list keeps its heading in sight (W5-255).** Scrolled,
   "What you can connect to here" and its Discover button went up with the
   rows. The heading now stays at the list's top on its own ground, and the

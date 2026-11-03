@@ -729,11 +729,25 @@
   font-size: 13px;
   display: flex;
   gap: 10px;
-  align-items: flex-start;
+  /*
+   * The mark on the sentence's first line (W5-256). Aligned by their tops, a
+   * first line made taller by a button in it, as the record view's "Choose
+   * what to connect" is, left the "!" 6 px above the words beside it.
+   */
+  align-items: baseline;
 }
 
 .sv-alert + .sv-alert {
   margin-top: 0;
+}
+
+/*
+ * An alert over a table starts on the table's line (W5-256): the table's
+ * caption and cells are 14 px in, and Data's alert box sat 6 px right of
+ * them, at the 20 px every other alert keeps.
+ */
+.sv-alert:has(+ .sv-table-wrap) {
+  margin-inline: 14px;
 }
 
 .sv-alert.sv-tone-fail {

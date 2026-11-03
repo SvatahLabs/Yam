@@ -408,3 +408,64 @@ describe("Session's discovery list keeps its heading in sight, and says it scrol
   });
 });
 
+describe("an alert's mark sits on its first line, and Data's box keeps the table's line (W5-256)", () => {
+  /*
+   * The record view's "Nothing is connected" alert put its "!" 7 px above its
+   * sentence at 1100 wide, where "Choose what to connect" shared the first
+   * line and made it taller. That alert is shown less now (W5-251), so the
+   * case puts a ghost button on the first line of Data's alert, as that one
+   * had, and asks the same of it.
+   */
+  it("an alert whose first line holds a button keeps its \"!\" on that line", async () => {
+    const faults = await everywhere(
+      (page) =>
+        page.evaluate(() => {
+          const alert = document.querySelector("#data-secret-unset");
+          const words = alert?.children[1];
+          const button = document.querySelector("#open-project")?.cloneNode(true) as HTMLElement | undefined;
+          if (alert === null || words === undefined || button === undefined) return ["no alert"];
+          button.removeAttribute("id");
+          words.prepend(button, " ");
+          const bottom = (node: Node): number | undefined => {
+            const r = document.createRange();
+            r.selectNodeContents(node);
+            const one = [...r.getClientRects()].find((b) => b.width > 0);
+            return one === undefined ? undefined : Math.round(one.bottom);
+          };
+          const mark = bottom(alert.children[0]!);
+          const text = [...words.childNodes].find((one) => one.nodeType === Node.TEXT_NODE && (one.textContent ?? "").trim() !== "");
+          const said = text === undefined ? undefined : bottom(text);
+          if (mark === undefined || said === undefined) return ["no mark or no sentence"];
+          return Math.abs(mark - said) <= 2 ? [] : [`the mark's line ends at ${String(mark)}, its sentence's first at ${String(said)}`];
+        }),
+      (page) => goTo(page, "data"),
+    );
+    expect(faults).toEqual([]);
+  });
+
+  it("Data: the alert's box starts on the line of the table's words under it", async () => {
+    const faults = await everywhere(
+      (page) =>
+        page.evaluate(() => {
+          const at = (e: Element | null): { left: number; top: number; bottom: number } | undefined => {
+            if (e === null) return undefined;
+            const r = document.createRange();
+            r.selectNodeContents(e);
+            const one = [...r.getClientRects()].find((b) => b.width > 0);
+            return one === undefined ? undefined : { left: Math.round(one.left), top: Math.round(one.top), bottom: Math.round(one.bottom) };
+          };
+          const alert = document.querySelector("#data-secret-unset")?.getBoundingClientRect();
+          const caption = at(document.querySelector("#data-table caption"));
+          const cell = at(document.querySelector("#data-table tbody td"));
+          if (alert === undefined || caption === undefined || cell === undefined) return ["no alert or no table"];
+          const found: string[] = [];
+          if (Math.abs(Math.round(alert.left) - caption.left) > 1) found.push(`the alert's box starts at ${String(Math.round(alert.left))}, "Run data" at ${String(caption.left)}`);
+          if (Math.abs(cell.left - caption.left) > 1) found.push(`the first cell's words start at ${String(cell.left)}, "Run data" at ${String(caption.left)}`);
+          return found;
+        }),
+      (page) => goTo(page, "data"),
+    );
+    expect(faults).toEqual([]);
+  });
+});
+
