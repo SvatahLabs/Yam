@@ -783,3 +783,45 @@ describe("a toolbar's actions, wrapped under its title, start on the title's lin
     expect(faults).toEqual([]);
   }, 240_000);
 });
+
+describe("in the inspector, why Allow waits starts on its card's line (W5-341)", () => {
+  /*
+   * Under a request's answers in Access's inspector, "Read the whole request
+   * before allowing it: 1 more ask below. …" started on the inspector's edge,
+   * 16 px left of the answers, the card and the stopped note above it (150 vs
+   * 166 at 1280 x 800 at 200 % and at 740 x 680): it read as outside the card.
+   */
+  const sizes: readonly SeeSize[] = [{ name: "1100x732", width: 1100, height: 732 }, { name: "1280x800-at-200", width: 640, height: 400, scale: 2 }, { name: "740x680", width: 740, height: 680 }];
+  it.each(["access-stopped", "access-one-request", "access-batch"])("%s: its words start where the answers' first edge and the card's do", async (state) => {
+    const faults: string[] = [];
+    let measured = 0;
+    for (const system of SYSTEMS) {
+      for (const size of sizes) {
+        const { page, close } = await windowOf(size, system, "light", state);
+        try {
+          await settle(page);
+          const found = await page.evaluate(() => {
+            const card = document.querySelector("#inspector-request-body")?.getBoundingClientRect();
+            const answer = document.querySelector("#inspector-request-answers .sv-btn")?.getBoundingClientRect();
+            return ["#inspector-request-unread", "#inspector-request-inert"].flatMap((selector) => {
+              const e = document.querySelector(selector);
+              if (e === null || card === undefined || answer === undefined) return [];
+              const range = document.createRange();
+              range.selectNodeContents(e);
+              const words = [...range.getClientRects()].find((one) => one.width > 0);
+              return words === undefined ? [] : [{ selector, words: Math.round(words.left), card: Math.round(card.left), answer: Math.round(answer.left) }];
+            });
+          });
+          for (const one of found) {
+            measured += 1;
+            if (Math.abs(one.words - one.answer) > 1 || Math.abs(one.words - one.card) > 1) faults.push(`${system} ${size.name}: ${one.selector}'s words start at ${String(one.words)}, the answers at ${String(one.answer)}, the card at ${String(one.card)}`);
+          }
+        } finally {
+          await close();
+        }
+      }
+    }
+    expect(measured, "why Allow waits is drawn somewhere").toBeGreaterThan(0);
+    expect(faults).toEqual([]);
+  }, 240_000);
+});
