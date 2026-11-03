@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's empty Data says what a person can do there (W5-296).**
+  It said "data.yaml is empty · add a value to it and press ^s to save",
+  and Save cannot run on Data (W5-194): ^s only said why not. It now says
+  "data.yaml is empty · add a value to the file itself, in your editor:
+  nothing is edited here". No zero state in the cockpit names a key whose
+  action cannot run where the sentence is said.
+
 - **The last "element(s)" are counted in words (W5-262).** The macOS and
   Windows adapters said a waited-for element "cannot be told apart from the 1
   element(s) like it in the window now"; recording said the best candidate

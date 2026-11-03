@@ -997,7 +997,8 @@ function data(state: DataState): PaneModel {
   return {
     tree: {
       title: `Keys · ${state.rows.length}`,
-      empty: "data.yaml is empty · add a value to it and press ^s to save",
+      // What a person can do here (W5-296): it said "press ^s to save", and Save cannot run on Data (W5-194), so ^s only said why not.
+      empty: "data.yaml is empty · add a value to the file itself, in your editor: nothing is edited here",
       lines: state.rows.map((one) => ({
         key: one.path,
         cells: [text(one.selected ? `▸ ${one.path}` : `  ${one.path}`, { grow: true })],
