@@ -1,5 +1,5 @@
  yam Access      ● Claude Code is using the whole screen · ^x stop  live  80×24
-‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+‹ p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 2 connected       │┃ 2 What agents may do · 0                     ┃
 │ Claude Code      controlling │┃ Not detectable here: a library Yam needs to  ┃
@@ -9,9 +9,9 @@
 │                              │┃ them. Install it from your system's          ┃
 │                              │┃ packages: on Debian and Ubuntu it is         ┃
 │                              │┃ libxi6.                                      ┃
-│                              │┃ No agent may do anything beyond what Yam     ┃
-│                              │┃ allows by itself. Run yam access grant to    ┃
-│                              │┃ allow one.                                   ┃
+│                              │┃ No agent may do more than Yam allows on its  ┃
+│                              │┃ own. When one asks for more, ^o opens its    ┃
+│                              │┃ request here.                                ┃
 │                              │┃                                              ┃
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐

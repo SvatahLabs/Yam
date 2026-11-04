@@ -271,7 +271,13 @@ const NOTE = { inert: true, note: true } as const;
 const heading = (one: string): Line => ({ key: `heading:${one}`, inert: true, heading: true, cells: [dim(one.toUpperCase())] });
 
 /** Access's panel 2 with no permission given: what its pane says when it holds nothing else. */
-const NO_GRANTS = "No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.";
+/*
+ * In a person's words, and the cockpit's own way to allow one (W5-885): "Run
+ * yam access grant to allow one" sent a person at the cockpit to a command,
+ * and "beyond what Yam allows by itself" was the broker's sentence. An agent
+ * asks; its request opens here with ^o.
+ */
+const NO_GRANTS = "No agent may do more than Yam allows on its own. When one asks for more, ^o opens its request here.";
 
 /**
  * Access's panel 2 with its zero state (W5-261) when `zero`: after the notices
@@ -745,7 +751,12 @@ function record(state: RecordView): PaneModel {
   }
   return {
     tree: {
-      title: "Gateway",
+      /*
+       * Named for what it shows (W5-883): who chooses the element each step
+       * means — you, or a model — and the project's flows. "Gateway" was the
+       * cockpit's word.
+       */
+      title: "Who chooses each element",
       /* A gateway for a recording that cannot start is a choice that does nothing (W2U-91). */
       // Not the cockpit's word for it (W5-837): "a gateway is chosen once a project is open".
       empty: noProject ? "nothing to choose until a project is open" : "nothing chosen · press ↑↓ to choose one",
@@ -1398,6 +1409,12 @@ function surfaces(state: SurfaceView, recording?: number, capture?: string): Pan
     },
     inspector: {
       title: state.element === undefined ? "Selected" : (state.element.name ?? state.element.ref),
+      /*
+       * Named by what it holds where it is hidden (W5-881; W5-830's rule): at
+       * 80x24 the line read "“Selected” is hidden at this width" with nothing
+       * selected, and a control's own name there reads as if the control were.
+       */
+      holds: { says: state.element !== undefined ? "The control you chose" : session === undefined ? "The control you choose in a session" : "What this session is and how it connects", are: false },
       empty: session === undefined ? "no session" : "click a control in the tree",
       lines:
         state.element === undefined
@@ -1594,7 +1611,22 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
   /* Agents' status as wide as the widest of them, and under a name that does not fit beside it (W5-290). */
   const statusWidth = Math.max(4, ...state.agents.map((one) => columnsOf(one.pill.label)));
   /* Under every name where one does not fit, so the states stay in one column (W5-323). */
-  const agentName = (one: AccessState["agents"][number]): string => (one.folder === undefined ? one.name : `${one.name} in ${one.folder}`);
+  const nameOf = (one: AccessState["agents"][number]): string => (one.folder === undefined ? one.name : `${one.name} in ${one.folder}`);
+  /*
+   * Two agents of one name and no folder to tell them apart (W5-839): each
+   * says since when it is connected, by this computer's clock, and a number
+   * where even that is the same. The pane drew "Claude Code · controlling"
+   * twice, and r or Enter on either could have been on the other. A clock
+   * time, not "5 min ago": it does not change under the person as they read.
+   */
+  const names = state.agents.map(nameOf);
+  const since = (one: AccessState["agents"][number]): string | undefined => {
+    const at = new Date(one.since ?? one.connections?.find((each) => each.since !== undefined)?.since ?? Number.NaN);
+    return Number.isNaN(at.getTime()) ? undefined : `since ${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+  };
+  const told = state.agents.map((one, at) => (names.filter((name) => name === names[at]).length < 2 || since(one) === undefined ? names[at]! : `${names[at]!}, ${since(one)!}`));
+  const agentNames = told.map((name, at) => (told.filter((one) => one === name).length < 2 ? name : `${name} (${told.slice(0, at + 1).filter((one) => one === name).length})`));
+  const agentName = (one: AccessState["agents"][number]): string => agentNames[state.agents.indexOf(one)] ?? nameOf(one);
   const widestAgent = Math.max(0, ...state.agents.map((one) => columnsOf(agentName(one))));
   /* In a person's words, as the app says them (CA-X04): names, asks as sentences, times relative to now. */
   return {

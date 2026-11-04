@@ -1,5 +1,5 @@
  yam Access  yam-fixtures                               ● Claude Code is using the whole screen · ^x stop  live  120×40
-‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+‹ f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 2 connected      │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │
 │ Claude Code     controlling │┃ Not detectable here: a library Yam needs   ┃│ who answers   you, in Yam               │
@@ -9,9 +9,9 @@
 │                             │┃ them. Install it from your system's        ┃│ Screen Recording not allowed, for Yam   │
 │                             │┃ packages: on Debian and Ubuntu it is       ┃│                  Turn on Screen         │
 │                             │┃ libxi6.                                    ┃│                  Recording for Yam in   │
-│                             │┃ No agent may do anything beyond what Yam   ┃│                  System Settings.       │
-│                             │┃ allows by itself. Run yam access grant to  ┃│ c Check this computer's permissions     │
-│                             │┃ allow one.                                 ┃│   again                                 │
+│                             │┃ No agent may do more than Yam allows on    ┃│                  System Settings.       │
+│                             │┃ its own. When one asks for more, ^o opens  ┃│ c Check this computer's permissions     │
+│                             │┃ its request here.                          ┃│   again                                 │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │

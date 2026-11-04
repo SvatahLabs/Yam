@@ -374,3 +374,31 @@ describe("a cell and a name are cut in the columns a terminal gives them (W3A-50
     expect(shortened("通义灵码", 8)).toBe("通义灵码");
   });
 });
+
+describe("the chip's agent is said whole in fewer words before it is cut (W5-880)", () => {
+  const chip = "● Claude Code goes ahead in TextEdit once your hands are off · ^x stop";
+  const instead = ["● Claude Code in TextEdit: waits for your hands · ^x stop", "● Claude Code: waits for your hands · ^x stop", "● Allowed: waits for your hands · ^x stop"];
+  const line = (width: number): string =>
+    draw(<StatusBar width={width} left={["yam", "Access", "yam-fixtures"]} right={[chip, "live", `${width}×24`]} drop={["live"]} shorten={{ item: chip, parts: ["Claude Code", "TextEdit"], instead }} />, width, 3)[0] ?? "";
+
+  it("at 80 columns: the short form whole, the title whole, the project and live given way", () => {
+    expect(line(80)).toBe(" yam Access    ● Claude Code in TextEdit: waits for your hands · ^x stop  80×24");
+  });
+
+  it("at 66 columns: the shorter form that still names the agent, whole", () => {
+    expect(line(66)).toBe(" yam Access  ● Claude Code: waits for your hands · ^x stop  66×24");
+  });
+
+  it("the long form wherever it fits", () => {
+    expect(line(100)).toContain(`${chip}  live  100×24`);
+  });
+
+  it("a name too long for any form is cut as before (W2U-52)", () => {
+    const agent = "Visual Studio Code Insiders Agent Extension";
+    const long = `● ${agent} goes ahead in Microsoft Excel once your hands are off · ^x stop`;
+    const fewer = [`● ${agent} in Microsoft Excel: waits for your hands · ^x stop`, `● ${agent}: waits for your hands · ^x stop`];
+    const [drawn = ""] = draw(<StatusBar width={80} left={["yam", "Access"]} right={[long, "80×24"]} shorten={{ item: long, parts: [agent, "Microsoft Excel"], instead: fewer }} />, 80, 3);
+    expect(drawn).toContain("· ^x stop  80×24");
+    expect(drawn.length).toBeLessThanOrEqual(80);
+  });
+});

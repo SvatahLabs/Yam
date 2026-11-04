@@ -1,13 +1,13 @@
  yam Access      ● Allowed: goes ahead once your hands are off · ^x stop  80×24
-‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+‹ p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 2 connected       │┃ 2 What agents may do · 0                     ┃
 │ Claude Code      controlling │┃ Allowed. Claude Code goes ahead once your    ┃
 │ cursor           connected   │┃ hands have been off the keyboard and mouse   ┃
 │                              │┃ for 3 seconds.                               ┃
-│                              │┃ No agent may do anything beyond what Yam     ┃
-│                              │┃ allows by itself. Run yam access grant to    ┃
-│                              │┃ allow one.                                   ┃
+│                              │┃ No agent may do more than Yam allows on its  ┃
+│                              │┃ own. When one asks for more, ^o opens its    ┃
+│                              │┃ request here.                                ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃

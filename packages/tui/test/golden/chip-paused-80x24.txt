@@ -20,5 +20,5 @@
 │                                                                              │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
- “Selected” is hidden at this width · press 3 to show it
+ The control you choose in a session is hidden · press 3 to show it
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

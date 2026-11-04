@@ -682,6 +682,54 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   the keyboard and mouse. Nothing of this call was sent; call again once that
   one is answered." It is still refused CONTROL_BUSY, and nothing is sent.
 
+- **The cockpit's zero state for what agents may do says how to allow one
+  here (W5-885).** Panel 2 said "No agent may do anything beyond what Yam
+  allows by itself. Run yam access grant to allow one.", the broker's
+  sentence and a command for a person at the cockpit. It now says "No agent
+  may do more than Yam allows on its own. When one asks for more, ^o opens
+  its request here."
+
+- **The cockpit's terminal frames in its tests start at the status line
+  (W5-884).** Two of the 80x24 frames began "^Dloading…": the rig's, not the
+  cockpit's. The test rig took a frame from its last status line with a
+  whole title, and at 80 columns the title was cut, so it took everything
+  from the pseudo-terminal's echo of "^D" and the cockpit's first frame,
+  which a terminal erases. The rig now finds a frame by its status line
+  whatever its title, without that echo.
+
+- **The cockpit's Record names its first pane for what it shows (W5-883).**
+  It was titled "Gateway", the cockpit's word. It holds who chooses the
+  element each step means, you or a model, and the project's flows, and is
+  now titled "Who chooses each element".
+
+- **The row over the cockpit's request box is the panes' again (W5-882).**
+  With the box open at 111x33 the row between the panes and the box was
+  blank: the line that names a hidden pane is not said while the box holds
+  the keys (W5-843), and its row was kept for nothing. The panes over the
+  box now take it.
+
+- **The cockpit's Session names its hidden pane by what it holds (W5-881).**
+  At 80x24 the line under Session's panes said "“Selected” is hidden at this
+  width · press 3 to show it" with nothing selected. It now says "The
+  control you choose in a session is hidden · press 3 to show it", or "The
+  control you chose", or "What this session is and how it connects", as pane
+  3 holds.
+
+- **The cockpit's tab strip and two agents of one name can be told apart
+  (W5-839).** When the strip had scrolled, its "‹" sat on the first key ("‹p
+  API", "‹f Flows"), and two agents with one name and no folder were two
+  rows reading "Claude Code · controlling". The mark now has a space after
+  it ("‹ p API"), and each of two such agents says since when it is
+  connected, by this computer's clock ("Claude Code, since 14:02").
+
+- **The cockpit's chip names the agent whole at 80 columns (W5-880).** With
+  an act waiting, the status line read "yam Acce… ● Clau… goes ahead in
+  Text… once your hands are off · ^x stop": the agent's name beside Stop,
+  what it will use and the screen's title were cut. Where the long form does
+  not fit, the chip now says its fewer words whole, "● Claude Code in
+  TextEdit: waits for your hands · ^x stop", and the project and "live" give
+  way to it.
+
 - **The bind browser says what a bind asks of you, in the step's words
   (W5-851).** During Bind targets the browser's banner said "Yam is
   recording — click the element for “shiny-thing” (Esc to cancel)": a bind

@@ -1,14 +1,14 @@
  yam Access      ● Claude Code is using the whole screen · ^x stop  live  80×24
-‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+‹ p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 2 connected       │┃ 2 What agents may do · 0                     ┃
 │ Claude Code      controlling │┃ Not detectable here: this screen is a        ┃
 │ cursor           connected   │┃ virtual one, with no keyboard or mouse of    ┃
 │                              │┃ its own. An agent's clicks and keys do not   ┃
 │                              │┃ wait for you on it; Stop still stops them.   ┃
-│                              │┃ No agent may do anything beyond what Yam     ┃
-│                              │┃ allows by itself. Run yam access grant to    ┃
-│                              │┃ allow one.                                   ┃
+│                              │┃ No agent may do more than Yam allows on its  ┃
+│                              │┃ own. When one asks for more, ^o opens its    ┃
+│                              │┃ request here.                                ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃

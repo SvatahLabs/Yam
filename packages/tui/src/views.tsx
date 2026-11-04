@@ -280,7 +280,7 @@ function drawnView(view: View, hidden: readonly string[]): View {
   return { ...view, panes: Object.fromEntries(Object.entries(view.panes).map(([id, content]) => [id, drawnWhere(content, hidden).content])) };
 }
 
-export function regionsLayout(given: View, columns: number, rows: number, focus: string, tailMayLeave = true): RegionsLayout {
+export function regionsLayout(given: View, columns: number, rows: number, focus: string, tailMayLeave = true, keysHeld = false): RegionsLayout {
   /* What left the row, at this width, before anything is drawn. */
   const { collapsed } = solve(given.tree, columns, rows);
   /* Measured as drawn: a note for a pane with no room is a row only where it has none (W5-712). */
@@ -298,7 +298,12 @@ export function regionsLayout(given: View, columns: number, rows: number, focus:
      * footer still says that 1-4 focuses a pane.
      */
     const short = rows - openHeight < SHORT_ROWS;
-    const noticeRows = collapsed.length > 0 && !showsCollapsed && !short ? 1 : 0;
+    /*
+     * Not while the request box holds the keys (W5-843), and its row is given
+     * back to the panes (W5-882): kept empty over the box at 111x33, it was a
+     * row spent on nothing.
+     */
+    const noticeRows = collapsed.length > 0 && !showsCollapsed && !short && !keysHeld ? 1 : 0;
     const bodyRows = Math.max(3, rows - openHeight - noticeRows);
     const laidOut = (lean: boolean): { tree: Region; boxes: ReadonlyMap<string, Box> } => {
       const tree = fitted(view.tree, view, columns, lean);
@@ -410,7 +415,8 @@ function everyShows(view: View, boxes: ReadonlyMap<string, Box>): boolean {
  * layout that would be drawn, at any size, rather than of a number of rows.
  */
 export function regionsShowContent(view: View, columns: number, rows: number, focus: string): boolean {
-  const layout = regionsLayout(view, columns, rows, focus, false);
+  // Asked only behind the request box, which holds the keys (W5-882).
+  const layout = regionsLayout(view, columns, rows, focus, false, true);
   const drawn = drawnView(view, layout.collapsed);
   // The tree's own floor of three rows can take more than there is.
   if (layout.bodyRows + layout.openHeight + layout.noticeRows > rows) return false;
@@ -478,7 +484,7 @@ export function noRoomNotice(panes: ReadonlyArray<{ readonly number: number; rea
  * TV-T00 spike established it will do exactly.
  */
 export function Regions(props: RegionsProps): React.JSX.Element {
-  const { collapsed, showsCollapsed, openHeight, noticeRows, bodyRows, tree, boxes: drawnBoxes } = regionsLayout(props.view, props.columns, props.rows, props.focus);
+  const { collapsed, showsCollapsed, openHeight, noticeRows, bodyRows, tree, boxes: drawnBoxes } = regionsLayout(props.view, props.columns, props.rows, props.focus, true, props.keysHeld === true);
   const placed = place(tree, props.columns, bodyRows);
   props.onBoxes?.(drawnBoxes);
   /** The rows read into the cursor's line, while the cursor is still on the line they were read in. */
@@ -541,17 +547,15 @@ export function Regions(props: RegionsProps): React.JSX.Element {
       {/*
         Not while the request box holds the keys (W5-843): over the box, at
         111x33, it said "“Request from Claude Code” is hidden · press 3",
-        which the box showed, and 3 did nothing there. The row stays, so the
-        panes do not move as the box opens and closes.
+        which the box showed, and 3 did nothing there. Its row is the panes'
+        then (W5-882).
       */}
       {noticeRows === 1 ? (
         <Text {...ink(CHROME.dim)} wrap="truncate-end">
-          {props.keysHeld === true
-            ? " "
-            : ` ${noRoomNotice(
-                collapsed.map((id) => ({ number: props.view.focusOrder.indexOf(id) + 1, title: props.view.panes[id]?.title ?? "", holds: props.view.panes[id]?.holds })),
-                props.columns - 1,
-              )}`}
+          {` ${noRoomNotice(
+            collapsed.map((id) => ({ number: props.view.focusOrder.indexOf(id) + 1, title: props.view.panes[id]?.title ?? "", holds: props.view.panes[id]?.holds })),
+            props.columns - 1,
+          )}`}
         </Text>
       ) : null}
       {showsCollapsed ? (

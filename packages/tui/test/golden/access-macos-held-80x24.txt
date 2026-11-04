@@ -1,13 +1,13 @@
  yam   ● A key and a button may be held down: press and let go · ^x stop  80×24
-‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+‹ p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 2 connected       │┃ 2 What agents may do · 0                     ┃
 │ Claude Code      controlling │┃ Shift and the left mouse button may still    ┃
 │ cursor           connected   │┃ be held down: an agent's screen helper       ┃
 │                              │┃ could not let go. Press and let go of each.  ┃
-│                              │┃ No agent may do anything beyond what Yam     ┃
-│                              │┃ allows by itself. Run yam access grant to    ┃
-│                              │┃ allow one.                                   ┃
+│                              │┃ No agent may do more than Yam allows on its  ┃
+│                              │┃ own. When one asks for more, ^o opens its    ┃
+│                              │┃ request here.                                ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃

@@ -2,7 +2,7 @@
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────────┐
 │ 1 Agents · 0 connected         │┃ 2 What agents may do · 0                                                                                             ┃│ 3 You                                      │
-│ No agent is connected. Choose  │┃ No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.                        ┃│ who answers   not this view                │
+│ No agent is connected. Choose  │┃ No agent may do more than Yam allows on its own. When one asks for more, ^o opens its request here.                  ┃│ who answers   not this view                │
 │ Connect an agent in Yam to set │┃                                                                                                                      ┃│ This view is not a person's, so it shows   │
 │ one up, or run yam access      │┃                                                                                                                      ┃│ only what is about itself and decides      │
 │ agents.                        │┃                                                                                                                      ┃│ nothing. Open Yam, or run yam ui in a      │

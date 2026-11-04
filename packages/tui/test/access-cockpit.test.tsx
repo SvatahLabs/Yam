@@ -209,7 +209,7 @@ describe("the cockpit's access (CA-U05)", () => {
       expect.soft(lines.length, `${columns}: the frame is the terminal`).toBe(24);
       for (const one of lines) expect.soft(one.length, `${columns}: a line wider than the terminal`).toBeLessThanOrEqual(columns);
       // The rail is the second row, and nothing of the status line ran onto it.
-      expect.soft(lines[1] ?? "", `${columns}: the rail's row`).toMatch(/^[ ‹][a-z] /);
+      expect.soft(lines[1] ?? "", `${columns}: the rail's row`).toMatch(/^(?: |‹ )[a-z] /);
       expect.soft(lines[1] ?? "", `${columns}: the status line ran onto the rail's row`).not.toMatch(/\d\s*$/);
     }
   });
@@ -1132,7 +1132,7 @@ function paneOf(frame: string, title: string): string[] {
 describe("Access's zero states and why it cannot decide are read whole (W2-25)", () => {
   const ZERO = {
     "1 Agents": "No agent is connected. Choose Connect an agent in Yam to set one up, or run yam access agents.",
-    "2 What agents may do": "No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.",
+    "2 What agents may do": "No agent may do more than Yam allows on its own. When one asks for more, ^o opens its request here.",
     "4 Recent": "Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.",
   };
   const WHY = "This view is not a person's, so it shows only what is about itself and decides nothing. Open Yam, or run yam ui in a terminal of your own.";

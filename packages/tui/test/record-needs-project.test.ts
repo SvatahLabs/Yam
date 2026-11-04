@@ -77,3 +77,16 @@ describe("the cockpit's Record in words a person on any system knows (W5-837)", 
     });
   }
 });
+
+/*
+ * W5-883 (c77): Record's first pane was titled "Gateway", the cockpit's
+ * word. It holds who chooses the element each step means (you, or a
+ * model) and the project's flows: it is named for that.
+ */
+describe("Record's first pane is named for what it shows (W5-883)", () => {
+  it("who chooses each element, not a gateway", async () => {
+    const tree = (await panes(A_PROJECT, "record"))["tree"]!;
+    expect(tree.title).toBe("Who chooses each element");
+    expect(tree.title).not.toMatch(/gateway/i);
+  });
+});

@@ -66,7 +66,7 @@ export function paused(): Record<string, unknown> {
 }
 
 /** What the cockpit drew last, as text, into a pseudo-terminal of this size, with `keys` pressed one by one after its first frames. */
-export function drawnInPty(responses: unknown, size: { columns: number; rows: number }, options: { screen?: string; keys?: string; captureMs?: number } = {}): string {
+export function drawnInPty(responses: unknown, size: { columns: number; rows: number }, options: { screen?: string; keys?: string; captureMs?: number; broker?: boolean } = {}): string {
   const folder = mkdtempSync(join(tmpdir(), "yam-tui-pty-"));
   try {
     const answers = join(folder, "answers.json");
@@ -74,7 +74,8 @@ export function drawnInPty(responses: unknown, size: { columns: number; rows: nu
     const quote = (one: string): string => `'${one.replace(/'/g, "'\\''")}'`;
     const keys = options.keys ?? "";
     const capture = options.captureMs ?? (keys === "" ? 2_500 : 3_000 + keys.length * 300);
-    const command = [process.execPath, CHILD, answers, options.screen ?? "access", String(capture), keys, "1500"].map(quote).join(" ");
+    // With `broker`, a take-back is answered as a broker answers it (c70's three events; W5-886).
+    const command = [process.execPath, options.broker === true ? join(HERE, "cockpit-broker-in-pty.mjs") : CHILD, answers, options.screen ?? "access", String(capture), keys, "1500"].map(quote).join(" ");
     const inside = `stty cols ${size.columns} rows ${size.rows}; ${command}`;
     // macOS's `script` is BSD's; Linux's is util-linux's, which takes the command with -c and the log file last.
     const args = process.platform === "darwin" ? ["-q", "/dev/null", "/bin/sh", "-c", inside] : ["-q", "-e", "-c", inside, "/dev/null"];
@@ -93,12 +94,23 @@ export function drawnInPty(responses: unknown, size: { columns: number; rows: nu
       // eslint-disable-next-line no-control-regex
       .replace(/\u001b[()][A-Z0-9]/g, "")
       .replace(/\r/g, "");
-    // The last frame: each one starts with the status line, " yam " and the screen's name ("run yam access log" is not one).
-    const starts = [...plain.matchAll(/ yam [A-Z][a-z]+ /g)].map((one) => one.index);
-    return plain.slice(starts.at(-1) ?? 0);
+    return lastFrame(plain);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+}
+
+/**
+ * The last frame in a pseudo-terminal's text (W5-884): each starts with the
+ * status line, " yam " and the screen's name, whole or cut ("Acce…"); "run yam
+ * access log" is not one. Without the "^D" and backspaces the terminal echoes
+ * when script(1)'s input ends: a terminal draws over them.
+ */
+export function lastFrame(plain: string): string {
+  // eslint-disable-next-line no-control-regex
+  const text = plain.replace(/\^D\u0008\u0008/g, "");
+  const starts = [...text.matchAll(/ yam [A-Z][a-z]*(?: |…)/g)].map((one) => one.index);
+  return text.slice(starts.at(-1) ?? 0);
 }
 
 /** A pane's words, between its borders, from its title down: the panes beside it share its rows. The cursor's bar and the scrollbar are not words. */
@@ -118,4 +130,19 @@ export function paneRows(frame: string, title: string): string[] {
   const column = lines[top]!.split(/[│┃]/).findIndex((part) => part.includes(title));
   const bottom = lines.findIndex((line, at) => at > top && /[└┗]/.test(line.split(/[│┃]/)[column] ?? "└"));
   return lines.slice(top, bottom < 0 ? undefined : bottom).map((line) => line.split(/[│┃]/)[column] ?? "");
+}
+
+/*
+ * Two agents of one name and no folder (W5-839; c77): actWaiting's, and a
+ * second Claude Code that connected four minutes after the first.
+ */
+export function twoOfOneName(): Record<string, unknown> {
+  const now = Date.now();
+  const responses = actWaiting() as { access: { agents: { agents: Array<Record<string, unknown>> } } };
+  const at = (minutes: number): string => new Date(now - minutes * 60_000).toISOString();
+  const first = responses.access.agents.agents.map((one) => (String(one["id"]).endsWith("_claude") ? { ...one, since: at(5) } : one));
+  const second = first
+    .filter((one) => String(one["id"]).endsWith("_claude"))
+    .map((one) => ({ ...one, id: `${String(one["id"])}2`, agent: "a_claude2", configuration: "cfg_claude2", since: at(1) }));
+  return { ...responses, access: { ...responses.access, agents: { ...responses.access.agents, agents: [...first, ...second] } } };
 }

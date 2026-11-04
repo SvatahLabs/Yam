@@ -1,10 +1,10 @@
  yam Access  yam-fixtures                   0 agents connected · 0 requests waiting · 0 permissions given  live  120×40
-‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+‹ f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 0 connected      │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │
-│ No agent is connected.      │┃ No agent may do anything beyond what Yam   ┃│ who answers   not this view             │
-│ Choose Connect an agent in  │┃ allows by itself. Run yam access grant to  ┃│ This view is not a person's, so it      │
-│ Yam to set one up, or run   │┃ allow one.                                 ┃│ shows only what is about itself and     │
+│ No agent is connected.      │┃ No agent may do more than Yam allows on    ┃│ who answers   not this view             │
+│ Choose Connect an agent in  │┃ its own. When one asks for more, ^o opens  ┃│ This view is not a person's, so it      │
+│ Yam to set one up, or run   │┃ its request here.                          ┃│ shows only what is about itself and     │
 │ yam access agents.          │┃                                            ┃│ decides nothing. Open Yam, or run yam   │
 │                             │┃                                            ┃│ ui in a terminal of your own.           │
 │                             │┃                                            ┃│ also shows in nowhere else              │

@@ -1,5 +1,5 @@
  yam Access  yam-fixtures             ● Agents stopped · R resumes  live  80×24
-‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+‹ p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · stopped           │┃ 2 What agents may do · 0                     ┃
 │ p2b-agent-screens    stopped │┃ You stopped every agent in Yam. To let     ▓ ┃

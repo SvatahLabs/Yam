@@ -1,5 +1,5 @@
  yam Access  yam-fixtures           ● 2 agents connected · ^x stop  live  80×24
-‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+‹ p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 2 connected       │┃ 2 What agents may do · 3                     ┃
 │ Claude Code        connected │┃▌Claude Code    use the app TextEdit        ▓ ┃
