@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A key typed into the cockpit no longer flashes "Paused while you use the
+  keyboard or mouse" (W5-842).** On GNOME the broker hears a key before the
+  terminal hands it to the cockpit, so the first key's pause was drawn for
+  about 0.1 s before the cockpit knew the key was its own. A pause heard
+  while the cockpit runs is drawn a quarter of a second later, and not at all
+  when it was the cockpit's own key; one already in force when the cockpit
+  opens is drawn at once.
+
 - **Session's zero state is one line at 80 columns (W5-832).** "no session
   open · press c to connect something" left "something" alone on the next
   line of a pane 45 columns wide inside. It now says "no session open · press

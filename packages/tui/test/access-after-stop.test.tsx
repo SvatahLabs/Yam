@@ -534,3 +534,35 @@ describe("pane 2 keeps its name when the act it showed is taken back (W5-831)", 
     });
   }
 });
+
+/*
+ * W5-842: in GNOME, the person's first own key in a focused cockpit made the
+ * status line read "Paused while you use the keyboard or mouse" for about
+ * 0.1 s. The broker hears the key before the terminal hands it to the
+ * cockpit, so its pause came first and was drawn before W5-425 could tell it
+ * was the cockpit's own key. A pause newly heard waits a moment before it is
+ * drawn; a key of the cockpit's own in that moment makes it nothing.
+ */
+describe("a pause the cockpit hears before its own key (W5-842)", () => {
+  const PERSON_WORDS = "Paused while you use the keyboard or mouse";
+  const pauseNow = (service: FakeService): void => {
+    const now = Date.now();
+    (service as FakeService & { emit: (event: Record<string, unknown>) => void }).emit({ kind: "display.person", session: "s_1", detectable: true, lastAt: new Date(now).toISOString(), pausedUntil: new Date(now + 3_000).toISOString() });
+  };
+  it("is never drawn when the key it was arrives just after it", async () => {
+    const one = await cockpit("access", { ...QUIET, presence: [{ session: "s_1", detectable: true }] }, { columns: 111, rows: 33 });
+    expect(one.frame(), one.frame()).not.toContain(PERSON_WORDS);
+    pauseNow(one.service);
+    await settle(40);
+    expect(one.frame(), one.frame()).not.toContain(PERSON_WORDS);
+    await one.press("j");
+    await settle(500);
+    expect(one.frame(), one.frame()).not.toContain(PERSON_WORDS);
+  });
+  it("is drawn a moment later when no key of the cockpit's came with it", async () => {
+    const one = await cockpit("access", { ...QUIET, presence: [{ session: "s_1", detectable: true }] }, { columns: 111, rows: 33 });
+    pauseNow(one.service);
+    await settle(600);
+    expect(one.frame(), one.frame()).toContain(PERSON_WORDS);
+  });
+});
