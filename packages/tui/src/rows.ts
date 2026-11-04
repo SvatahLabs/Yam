@@ -1647,7 +1647,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
           {
             key: `act:${one.key}`,
             fold: true,
-            cells: [named(one.name, askers), text(one.what.slice(one.name.length).trim(), { grow: true }), dim("once", { width: lastsWidth })],
+            // "once" ends its own words (W5-800): a column apart, it folded onto a line of its own under them at 80 and 120 columns.
+            cells: [named(one.name, askers), text(`${one.what.slice(one.name.length).trim()} once`, { grow: true })],
             select: { selected: one.grants[0]! },
           },
           { ...kv("", one.why, "abort", askers), key: `act-why:${one.key}`, wrap: true as const, ...NOTE },

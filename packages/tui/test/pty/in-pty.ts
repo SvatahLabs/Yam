@@ -44,6 +44,19 @@ export function g4Request(): Record<string, unknown> {
   return { ...fixture("fixtures-project.json"), access: movedBy({ status: { ...batch.status, requests: asked, recent: [] }, agents: batch.agents, os: batch.os }, by) };
 }
 
+/*
+ * An act allowed once that waits for the person's hands (W5-740; c69's): a
+ * paired Claude Code's click in TextEdit, its Allow once spent on a grant of
+ * one batch, and the person's hand on the keyboard just now.
+ */
+export function actWaiting(): Record<string, unknown> {
+  const now = Date.now();
+  const waits = fixture<Record<string, { status: Record<string, unknown>; agents: unknown; os: unknown }>>("access-allowed-waits.json")["macAllowedWaits"]!;
+  const grant = { id: "g_waiting", principal: "p_claude", permission: "input.pointer", scope: ["TextEdit"], effect: "allow", lifetime: { kind: "once", batch: "sha256:click" }, attendance: "attended", origin: "approval", createdBy: "You (app)", createdAt: new Date(now).toISOString() };
+  const presence = [{ session: "s_display", detectable: true, lastAt: new Date(now).toISOString(), pausedUntil: new Date(now + 600_000).toISOString(), allowed: { request: "ar_allowed", by: "Claude Code (MCP)", agent: "p_claude", paired: true } }];
+  return { ...fixture("fixtures-project.json"), access: { status: { ...waits.status, grants: [grant], presence }, agents: waits.agents, os: waits.os } };
+}
+
 /** What the cockpit drew last, as text, into a pseudo-terminal of this size, with `keys` pressed one by one after its first frames. */
 export function drawnInPty(responses: unknown, size: { columns: number; rows: number }, options: { screen?: string; keys?: string; captureMs?: number } = {}): string {
   const folder = mkdtempSync(join(tmpdir(), "yam-tui-pty-"));

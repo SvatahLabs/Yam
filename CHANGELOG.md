@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit keeps "once" with the act's words (W5-800).** An act you
+  allowed once and that is not sent yet heads Waiting, "Claude Code will move
+  and click your pointer in TextEdit", with "once" in a column of its own. At
+  80x24 and 120x40 that column folded onto a line by itself under the act's
+  words, and at 111x33 it sat at the pane's far edge. Now the words end
+  "…your pointer in TextEdit once" at every size.
+
 - **The cockpit says why a click asks to type, where the request pane has no
   room (W5-712).** A click's request asks for the whole app, so it asks to
   type there too, and the request pane says why: "Yam asks for the whole app,
