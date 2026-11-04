@@ -2,8 +2,8 @@
  * W5-839 (c77): the tab strip's "‹" sat on the first key ("‹p API", "‹f
  * Flows"), and two agents of one name with no folder were two rows a person
  * could not tell apart ("Claude Code · controlling" twice). Now the mark has
- * a space after it, and each of two such agents says since when it is
- * connected, by this computer's clock.
+ * a space after it, and each of two such agents says the order it connected
+ * in, "Claude Code #1" (W5-906; it said since when, by this computer's clock).
  */
 import { describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
@@ -24,14 +24,11 @@ describe.runIf(hasScript)("the tab strip and two agents of one name, in a real t
       // The mark that says the strip has scrolled is not part of the first key.
       expect(strip, frame).toMatch(/^‹ [a-z] /);
       const agents = paneWords(frame, "1 Agents");
-      // By this computer's clock, from the answers themselves: the minute may turn while the frame is drawn.
-      const clock = (id: string): string => {
-        const at = new Date(responses.access.agents.agents.find((one) => one.id === id)!.since);
-        return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
-      };
-      // Where "since 23:07" and the state do not fit on one row, a number in the order listed (W5-902): one row each.
-      expect(agents, frame).toMatch(new RegExp(`Claude Code (${clock("a_claude")}|#1) +controlling`));
-      expect(agents, frame).toMatch(new RegExp(`Claude Code (${clock("a_claude2")}|#2) +controlling`));
+      // By the order they connected in, the same at every width (W5-906): a_claude 5 minutes ago, a_claude2 1 minute ago.
+      expect(responses.access.agents.agents.find((one) => one.id === "a_claude")!.since < responses.access.agents.agents.find((one) => one.id === "a_claude2")!.since).toBe(true);
+      expect(agents, frame).toMatch(/Claude Code #1 +controlling/);
+      expect(agents, frame).toMatch(/Claude Code #2 +controlling/);
+      expect(agents, frame).not.toMatch(/\d\d:\d\d/);
       expect(agents, frame).not.toContain("…");
     });
   }

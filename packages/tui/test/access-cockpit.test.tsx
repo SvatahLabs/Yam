@@ -2981,3 +2981,48 @@ describe("two agents of one name keep one row each in Agents (W5-902)", () => {
     });
   }
 });
+
+/*
+ * W5-906: two Claude Codes connected, the one that connected later listed
+ * first and asking. The chip said "Claude Code in TextEdit: waits for your
+ * hands", panel 2 "Claude Code will move and click…", pane 3 "Request from
+ * Claude Code", and Recent "Claude Code": none said which. Agents said a time
+ * at 111x33 and "#1/#2" in the list's order elsewhere. Now each is named by
+ * the order it connected in, the same at every width and in every place.
+ */
+function twoAsking(): FakeResponses["access"] {
+  const two = (twoOfOneName() as FakeResponses).access as unknown as { status: Record<string, unknown>; agents: { agents: Array<Record<string, unknown>> }; os: unknown };
+  const claudes = two.agents.agents.filter((one) => String(one["id"]).endsWith("_claude2"));
+  const rest = two.agents.agents.filter((one) => !String(one["id"]).endsWith("_claude2"));
+  const now = Date.now();
+  const request = { ...REQUEST, id: "ar_c2", principal: "p_claude2", agent: "a_claude2", asks: [{ permission: "input.keyboard", scope: ["TextEdit"] }], preview: ["type in TextEdit"], risk: "medium", createdAt: new Date(now).toISOString(), expiresAt: new Date(now + 600_000).toISOString() };
+  const asked = { at: new Date(now).toISOString(), kind: "access", detail: { event: "access.requested", request: "ar_c2", agent: "p_claude2" } };
+  return { ...two, status: { ...two.status, requests: [request], recent: [asked] }, agents: { ...two.agents, agents: [...claudes, ...rest] } } as unknown as FakeResponses["access"];
+}
+
+describe("two agents of one name are told apart one way everywhere they are named (W5-906)", () => {
+  for (const [columns, rows] of [[80, 24], [111, 33], [120, 40]] as const) {
+    it(`at ${columns}×${rows}`, async () => {
+      const one = await cockpit("access", undefined, { columns, rows }, twoAsking());
+      const frame = plain(one.frame());
+      // The chip names the one whose act waits: it connected first.
+      expect(frame.split("\n")[0], frame).toContain("Claude Code #1");
+      // Every place that names one of the two says which (no bare "Claude Code").
+      expect(frame.match(/Claude Code(?! #[12])/g) ?? [], frame).toEqual([]);
+      const agents = paneOf(one.frame(), "1 Agents").join("\n");
+      expect(agents, frame).toMatch(/Claude Code #1 +controlling/);
+      expect(agents, frame).toMatch(/Claude Code #2 +\S/);
+      expect(agents, frame).not.toMatch(/\d\d:\d\d/);
+      // Panel 2: who asks, and whose allowed act waits.
+      const waiting = paneOf(one.frame(), "2 Waiting").join("\n");
+      expect(waiting, frame).toContain("Claude Code #2");
+      expect(waiting, frame).toContain("Claude Code #1");
+      // Pane 3's title, or the line that names it where it is hidden.
+      expect(frame, frame).toMatch(/Request from Claude Code #2/);
+      // Recent, on its own screen at every size.
+      await one.press("4");
+      const recent = paneOf(one.frame(), "4 Recent").join("\n");
+      expect(recent, plain(one.frame())).toContain("Claude Code #2");
+    });
+  }
+});

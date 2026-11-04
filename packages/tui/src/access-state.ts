@@ -20,8 +20,9 @@
  * was out. What an event did then stands; and when an event was the newest, the
  * cockpit reads again at once, for what the event could not say.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { accessLoaded, applyAccessEvent, type AccessState } from "@svatah/yam-screens";
+import { toldApart } from "./told-apart.js";
 
 type AccessEvent = Parameters<typeof applyAccessEvent>[1];
 
@@ -63,5 +64,7 @@ export function useAccess(load: () => Promise<AccessState>): {
   useEffect(() => {
     void reload();
   }, [reload]);
-  return { access, reload, apply };
+  // Two agents of one name, each called by the order it connected in wherever the cockpit names it (W5-906).
+  const told = useMemo(() => toldApart(access), [access]);
+  return { access: told, reload, apply };
 }

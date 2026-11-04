@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit says which of two agents of one name asks (W5-906).** With two
+  Claude Codes connected, the chip said "Claude Code in TextEdit: waits for
+  your hands", panel 2 "Claude Code will move and click…", pane 3 "Request
+  from Claude Code" and Recent "Claude Code", none saying which; Agents said a
+  time at 111x33 and "#1/#2" in the list's order elsewhere. Each is now named
+  by the order it connected in, "Claude Code #1" for the first, in the chip,
+  Agents, panel 2, pane 3 and its hidden line, and Recent, at every width.
+
 - **A request with four asks offers to show what it would do (W5-822).** On
   Session, at 1280x800 at 200 % and at 1100x732, "It would" showed one line
   over "Read the rest to allow it: 3 more lines below.", and nothing said the
