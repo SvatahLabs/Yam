@@ -1717,14 +1717,23 @@ function stillHeldChips(state: AccessState): string[] | undefined {
 function countsOf(state: {
   readonly agents: ReadonlyArray<{ readonly connected: boolean }>;
   readonly requests: readonly unknown[];
-  readonly grants: readonly unknown[];
+  readonly grants: ReadonlyArray<{ readonly principal?: string; readonly once?: string; readonly effect?: string }>;
   readonly stopped: boolean;
   readonly agentsKnown?: boolean;
 }): string {
+  /*
+   * An act's spent Allow once is an act not sent yet, as Waiting says it, and
+   * one an act however many asks it had (W5-760): it was counted as a
+   * permission given, "0 requests waiting · 1 permission given" beside
+   * "Waiting for you · 1 not sent yet".
+   */
+  const act = (one: (typeof state.grants)[number]): boolean => one.once !== undefined && one.effect === "allow";
+  const acts = new Set(state.grants.filter(act).map((one) => `${one.principal ?? ""}\u0000${one.once ?? ""}`)).size;
   return dotted(
     state.agentsKnown === false ? undefined : `${plural(state.agents.filter((one) => one.connected).length, "agent")} connected`,
     `${plural(state.requests.length, "request")} waiting`,
-    `${plural(state.grants.length, "permission")} given`,
+    acts === 0 ? undefined : `${plural(acts, "act")} not sent yet`,
+    `${plural(state.grants.filter((one) => !act(one)).length, "permission")} given`,
     state.stopped ? "every agent stopped" : undefined,
   );
 }

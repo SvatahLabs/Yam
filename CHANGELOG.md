@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Access's counts line counts an act you allowed once as an act (W5-760).**
+  With one act waiting to be sent, Access said "0 requests waiting · 1
+  permission given" beside "Waiting for you · 1 not sent yet". The act's
+  spent Allow once is now counted as "1 act not sent yet", one however many
+  asks it had, and only what stays given is a permission given.
+
 - **Take back on an act that waits for your hands is said at once, in every
   view (W5-708, the views' half).** For up to 3 s after Take back, the chip
   and the banner still said "Allowed: goes ahead once your hands are off"
