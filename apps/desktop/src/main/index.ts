@@ -41,7 +41,7 @@ import { trayIcon } from "./tray-icon.js";
 import { stopOnDisk, stopSaid, type StopFrom } from "./stop-direct.js";
 import { oneOpenPerDirectory } from "./one-open.js";
 import { trayMenuFor, type ShownTrayMenu } from "./tray.js";
-import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShower, monitorInDips, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, placeNewMark, overlayHow, overlayMonitor, overlayMonitors, overlayPoint, overlayWords, type MarkBounds, type OverlayHow } from "./overlay.js";
+import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShower, monitorInDips, OVERLAY_SHOWN_MS, OVERLAY_TITLE, placeNewMark, overlayHow, overlayMonitor, overlayMonitors, overlayPoint, overlayWords, markTracker, type MarkBounds, type MarkWaits, type OverlayHow } from "./overlay.js";
 import {
   STOP_CHORD,
   callService,
@@ -448,11 +448,13 @@ const markHere = async (): Promise<OverlayHow> => {
   markKnown = overlayHow(process.platform, process.platform === "linux" ? await compositorRuns() : false);
   return markKnown;
 };
-function markScreen(agent: string, point: { x: number; y: number } | undefined, monitor: MarkBounds | undefined, monitors: readonly MarkBounds[] | undefined): void {
+// What the mark says as the broker's events come: an act that waits for the person's hands says so (W5-1046).
+const markSays = markTracker();
+function markScreen(agent: string, point: { x: number; y: number } | undefined, monitor: MarkBounds | undefined, monitors: readonly MarkBounds[] | undefined, waits?: MarkWaits): void {
   const up = overlay !== undefined && !overlay.isDestroyed() && overlay.isVisible();
   const how = up ? Promise.resolve<OverlayHow>({ shown: true }) : markHere();
   void how.then((one) => {
-    if (one.shown) drawMark(agent, point, monitor, monitors);
+    if (one.shown) drawMark(agent, point, monitor, monitors, waits);
   });
 }
 /*
@@ -489,8 +491,8 @@ function markDisplay(point: { x: number; y: number } | undefined, monitor: MarkB
   const displays = [primary, ...screen.getAllDisplays().map((one) => one.bounds).filter((one) => one.x !== primary.x || one.y !== primary.y)];
   return markDisplayFor(dip, displays, markOn, on) ?? primary;
 }
-function drawMark(agent: string, point: { x: number; y: number } | undefined, monitor: MarkBounds | undefined, monitors: readonly MarkBounds[] | undefined): void {
-  const words = overlayWords(agent);
+function drawMark(agent: string, point: { x: number; y: number } | undefined, monitor: MarkBounds | undefined, monitors: readonly MarkBounds[] | undefined, waits?: MarkWaits): void {
+  const words = overlayWords(agent, waits);
   markOn = markDisplay(point, monitor);
   if (point !== undefined) markAround = (monitors ?? []).map(inDips);
   const placed = markBounds(markOn, process.platform, screen.getAllDisplays().map((one) => one.bounds), markAround);
@@ -555,8 +557,9 @@ function startAccess(): void {
     reached,
     (event) => {
       if (event.kind.startsWith("access.") || event.kind.startsWith("agent.")) void refreshTray();
-      const driving = overlayAgent(event);
-      if (driving !== undefined) markScreen(driving, overlayPoint(event), overlayMonitor(event), overlayMonitors(event));
+      const marked = markSays.see(event);
+      if (marked === "hide") overlay?.hide();
+      else if (marked !== undefined) markScreen(marked.agent, overlayPoint(event), overlayMonitor(event), overlayMonitors(event), marked.waits);
       if (event.kind === "access.stopped") overlay?.hide();
       // A request, when no Yam window has focus (design §7.1): the person may be anywhere.
       const said = notificationToShow(event, { focused: BrowserWindow.getFocusedWindow() !== null });

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { stopKeysShown, wordsFindings } from "@svatah/yam-screens";
-import { CLICK_THROUGH_AGAIN_MS, compositorRuns, keepClickThrough, markBounds, markChord, markDisplayFor, markShower, monitorInDips, OVERLAY_TITLE, placeNewMark, overlayAgent, overlayHow, overlayMonitor, overlayMonitors, overlayPage, overlayPoint, overlayWords, type CompositorAsk, type MarkWindow, type MarkWindowEvents } from "../src/main/overlay.js";
+import { CLICK_THROUGH_AGAIN_MS, compositorRuns, keepClickThrough, markBounds, markChord, markDisplayFor, markShower, monitorInDips, OVERLAY_TITLE, placeNewMark, overlayAgent, overlayHow, overlayMonitor, overlayMonitors, overlayPage, overlayPoint, overlayWords, markTracker, type CompositorAsk, type MarkWindow, type MarkWindowEvents } from "../src/main/overlay.js";
 
 const main = readFileSync(join(import.meta.dirname, "..", "src", "main", "index.ts"), "utf8");
 const shower = readFileSync(join(import.meta.dirname, "..", "src", "main", "overlay.ts"), "utf8");
@@ -34,6 +34,49 @@ describe("the mark on the screen (CA-D05)", () => {
     expect(overlayAgent({ kind: "input.starting", by: "You (Yam)" })).toBe("You");
     expect(overlayWords("You")).toMatch(/^You are using this screen\. .+ stops it\.$/);
     expect(overlayWords("Claude Code (not paired)")).toMatch(/^Claude Code \(not paired\) is using this screen\. /);
+  });
+
+  /*
+   * An act a person has just allowed waits out their hands (W5-419): the chip
+   * said "claude-code: waits for your hands" while the mark across the top of
+   * the screen said "claude-code (not paired) is using this screen" (W5-1046,
+   * g7's d1 frame). The mark says it waits, and "is using this screen" only
+   * once it goes ahead.
+   */
+  it("says an allowed act waits for the person's hands while it waits, and that it is using the screen only once it goes ahead (W5-1046)", () => {
+    const now = Date.parse("2026-11-04T12:00:00.000Z");
+    const later = new Date(now + 3_000).toISOString();
+    const mark = markTracker(() => now);
+    const by = { by: "claude-code (MCP) · ~/proj", agent: "a_1", paired: false };
+    // The person's hands are on: the session is paused, and the act the person allowed starts into it.
+    expect(mark.see({ kind: "display.person", session: "s_1", detectable: true, pausedUntil: later })).toBeUndefined();
+    expect(mark.see({ kind: "input.starting", session: "s_1", ...by })).toEqual({ agent: "claude-code (not paired)", waits: "hands" });
+    expect(mark.see({ kind: "display.person", session: "s_1", detectable: true, pausedUntil: later, allowed: { request: "ar_1", ...by } })).toEqual({ agent: "claude-code (not paired)", waits: "hands" });
+    expect(overlayWords("claude-code (not paired)", "hands")).toMatch(/^claude-code \(not paired\) waits for your hands\. .+ stops it\.$/);
+    expect(overlayWords("claude-code (not paired)", "hands")).not.toContain("is using");
+    expect(findings(overlayWords("claude-code (not paired)", "hands"))).toEqual([]);
+    // Hands still on: it still waits, and the mark stays up while it does.
+    expect(mark.see({ kind: "display.person", session: "s_1", detectable: true, pausedUntil: new Date(now + 5_000).toISOString() })).toEqual({ agent: "claude-code (not paired)", waits: "hands" });
+    // The pause ends: it goes ahead, and is using the screen.
+    expect(mark.see({ kind: "display.person", session: "s_1", detectable: true })).toEqual({ agent: "claude-code (not paired)" });
+    expect(mark.see({ kind: "input.dispatched", session: "s_1", ...by })).toEqual({ agent: "claude-code (not paired)" });
+    // A pause on another session says nothing of this one.
+    expect(mark.see({ kind: "display.person", session: "s_2", detectable: true })).toBeUndefined();
+  });
+
+  it("takes the mark down when the waiting act ran out or was taken back, nothing sent, and says another program's wait as that (W5-1046)", () => {
+    const now = Date.parse("2026-11-04T12:00:00.000Z");
+    const mark = markTracker(() => now);
+    const by = { by: "Codex (MCP) · ~/proj", agent: "a_2", paired: true };
+    mark.see({ kind: "input.starting", session: "s_1", ...by });
+    expect(mark.see({ kind: "display.person", session: "s_1", detectable: true, pausedUntil: new Date(now + 3_000).toISOString(), by: "another-program", allowed: { request: "ar_2", ...by } })).toEqual({ agent: "Codex", waits: "program" });
+    expect(overlayWords("Codex", "program")).toMatch(/^Codex waits until the keyboard and mouse are left alone\. .+ stops it\.$/);
+    expect(mark.see({ kind: "display.person", session: "s_1", detectable: true, notRun: { request: "ar_2", why: "hands-past-deadline" } })).toBe("hide");
+    // An act already under way when the person's hands come: it acted, so the mark is not changed by the pause.
+    mark.see({ kind: "input.dispatched", session: "s_1", ...by });
+    expect(mark.see({ kind: "display.person", session: "s_1", detectable: true, pausedUntil: new Date(now + 3_000).toISOString() })).toBeUndefined();
+    // With no pause, it is using the screen.
+    expect(markTracker(() => now).see({ kind: "input.starting", session: "s_3", ...by })).toEqual({ agent: "Codex" });
   });
 
   it("says who and how to stop it in plain words", () => {
