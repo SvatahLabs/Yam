@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Take back on an act that waits for your hands is said at once, in every
+  view (W5-708, the views' half).** For up to 3 s after Take back, the chip
+  and the banner still said "Allowed: goes ahead once your hands are off"
+  while the footer said "Taken back": the broker keeps the wait until it
+  ends, and every read in those seconds said it again. The take-back's own
+  answer (the broker's `access.revoked` naming the grant, and in the app its
+  204) now says "Taken back: it will not run." where the wait was, in the
+  banner, the chip and the cockpit, and the act's row goes; a read the broker
+  answered before it re-decided does not bring "Allowed" back.
+
 - **The foot says when Yam's service is gone (W5-730).** The foot's "Yam is
   running" was fixed text: it stayed green after `yam serve` was killed. When
   the service's event stream ends the chip says "Reconnecting to Yam's

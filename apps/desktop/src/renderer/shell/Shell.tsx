@@ -359,7 +359,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
   const inspectorRequestRef = useRef<HTMLDivElement | null>(null);
   // Kept newest: a load that set out before an event is not put back over it (W2-51).
   const loadAccessState = useCallback(async (): Promise<AccessState> => (await screenById("access").load(props.client, {})) as AccessState, [props.client]);
-  const { access, reload: loadAccess, follow: followAccess } = useAccess(loadAccessState);
+  const { access, reload: loadAccess, follow: followAccess, apply: applyAccess } = useAccess(loadAccessState);
   const waitingCount = access?.requests.length ?? 0;
   useEffect(() => {
     if (showing !== "access") return;
@@ -689,6 +689,12 @@ export function Shell(props: ShellProps): React.JSX.Element {
         });
         say(outcome.message, outcome.ok, { source: id, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
         setLastOutcome({ id, ok: outcome.ok, value: outcome.value, message: outcome.message, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
+        /*
+         * A take-back is said the moment it is answered (W5-708): folded as the
+         * broker's own access.revoked, so the chip, the banner and the act's row
+         * say "Taken back" with the footer, not "Allowed" for up to 3 s more.
+         */
+        if (id === "access.revoke" && outcome.ok && typeof given["grant"] === "string") applyAccess({ kind: "access.revoked", grant: given["grant"] });
         if (id.startsWith("access.")) void loadAccess();
         const next = outcome.params;
         if (next !== undefined && "recording" in next) {
