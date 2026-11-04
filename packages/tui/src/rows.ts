@@ -16,6 +16,7 @@
  */
 import type { StatusTone } from "@svatah/yam-ui-tokens";
 import { columnsOf, unmarked } from "./layout.js";
+import { toldApart } from "./told-apart.js";
 import {
   CONNECT_KINDS,
   NEEDS_PROJECT,
@@ -1591,7 +1592,9 @@ export function chosenRequest(state: AccessState, params: ScreenParams): AccessS
   return state.requests.find((one) => one.id === state.selected && one.broker === params.broker) ?? state.requests.find((one) => one.id === state.selected) ?? state.requests[0];
 }
 
-function access(state: AccessState, params: ScreenParams): PaneModel {
+function access(heard: AccessState, params: ScreenParams): PaneModel {
+  // Two agents of one name, each called by the order it connected in, in every pane (W5-906).
+  const state = toldApart(heard);
   /*
    * Access that did not load (W2-26) is not Access with nothing in it: a
    * broker or a service that did not answer says nothing about who is
@@ -1657,37 +1660,14 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
   /* Under every name where one does not fit, so the states stay in one column (W5-323). */
   const nameOf = (one: AccessState["agents"][number]): string => (one.folder === undefined ? one.name : `${one.name} in ${one.folder}`);
   /*
-   * Two agents of one name and no folder to tell them apart (W5-839): each
-   * says since when it is connected, by this computer's clock, and a number
-   * where even that is the same. The pane drew "Claude Code · controlling"
-   * twice, and r or Enter on either could have been on the other. A clock
-   * time, not "5 min ago": it does not change under the person as they read.
+   * Two agents of one name are told apart before this (W5-906, toldApart): by
+   * the order they connected in, "Claude Code #1", the same here as in the
+   * chip, panel 2, pane 3 and Recent. Here it was "Claude Code, since 23:07"
+   * where that fitted (W5-839), "Claude Code 23:07" or "#1" in the list's
+   * order where it did not (W5-902).
    */
-  const names = state.agents.map(nameOf);
-  const since = (one: AccessState["agents"][number]): string | undefined => {
-    const at = new Date(one.since ?? one.connections?.find((each) => each.since !== undefined)?.since ?? Number.NaN);
-    return Number.isNaN(at.getTime()) ? undefined : `since ${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
-  };
-  const told = state.agents.map((one, at) => (names.filter((name) => name === names[at]).length < 2 || since(one) === undefined ? names[at]! : `${names[at]!}, ${since(one)!}`));
-  const agentNames = told.map((name, at) => (told.filter((one) => one === name).length < 2 ? name : `${name} (${told.slice(0, at + 1).filter((one) => one === name).length})`));
-  const agentName = (one: AccessState["agents"][number]): string => agentNames[state.agents.indexOf(one)] ?? nameOf(one);
+  const agentName = nameOf;
   const widestAgent = Math.max(0, ...state.agents.map((one) => columnsOf(agentName(one))));
-  /*
-   * One row each where "Claude Code, since 23:07" and its state do not fit
-   * (W5-902): at 80x24, 111x33 and 120x40 each state went under its name and
-   * three agents took six rows. Narrower, the time without "since"; narrower
-   * still, "#1" and "#2" in the order they are listed.
-   */
-  const shorter = (one: AccessState["agents"][number]): readonly string[] | undefined => {
-    const at = state.agents.indexOf(one);
-    if (agentNames[at] === names[at]) return undefined;
-    const nth = names.slice(0, at + 1).filter((name) => name === names[at]).length;
-    const clock = since(one)?.replace(/^since /, "");
-    return [...(clock === undefined || told.filter((name) => name === told[at]).length > 1 ? [] : [`${names[at]!} ${clock}`]), `${names[at]!} #${String(nth)}`];
-  };
-  const forms = state.agents.map(shorter);
-  const ranks = Math.max(0, ...forms.map((one) => one?.length ?? 0));
-  const foldNarrower = Array.from({ length: ranks }, (_, rank) => Math.max(0, ...state.agents.map((one, at) => columnsOf(forms[at]?.[Math.min(rank, (forms[at]?.length ?? 1) - 1)] ?? agentName(one)))));
   /* In a person's words, as the app says them (CA-X04): names, asks as sentences, times relative to now. */
   return {
     tree: {
@@ -1703,8 +1683,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
         key: `agent:${one.id}`,
         fold: true,
         foldBelow: widestAgent,
-        ...(ranks === 0 ? {} : { foldNarrower }),
-        cells: [text(agentName(one), { grow: true, cut: "middle", ...(forms[state.agents.indexOf(one)] === undefined ? {} : { narrower: forms[state.agents.indexOf(one)]! }) }), pill(one.pill, statusWidth)],
+        cells: [text(agentName(one), { grow: true, cut: "middle" }), pill(one.pill, statusWidth)],
       })),
     },
     main: {

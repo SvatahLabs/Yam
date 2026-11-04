@@ -293,6 +293,8 @@ export function App(props: AppProps): React.JSX.Element {
    * key of the cockpit's own came in that time.
    */
   const pauseHeardAt = useRef<number | undefined>(undefined);
+  /* What panel 2 said of the act the person's own r took back, kept until their next act (W5-868). */
+  const heldTakeBack = useRef<{ readonly message: string; readonly row: NonNullable<AccessState["presence"]>[number] } | undefined>(undefined);
   const accessFirstRead = useRef(true);
   useEffect(() => {
     const heard = pauseHeardAt.current;
@@ -1418,7 +1420,31 @@ export function App(props: AppProps): React.JSX.Element {
   }
 
   const keys = keysFor(ui.screen, modeFrom(ui.params["mode"]));
-  const view = viewFor(ui.state, undefined, ui.params);
+  /*
+   * A take-back is said once, in panel 2, until the person's next act
+   * (W5-868): "The act you allowed did not run: … Nothing was sent." is the
+   * answer to r in the pane r was pressed in (W5-904), and it was said for
+   * its 30 s; then the foot's "✓ Taken back. The agent can no longer do
+   * that." took its place under the panes, said twice in two places. While
+   * the take-back is the person's latest answer, panel 2 keeps the sentence it
+   * heard for it, as just heard; their next act lets it go. The chip is
+   * Access's own (W5-886: while the hands are busy it keeps the pause).
+   */
+  const takenBack = !busy && ui.answeredBy === "access.revoke" && ui.messageTone === "pass" && ui.screen === "access" && ui.message !== undefined;
+  const shownState = ((): typeof ui.state => {
+    if (!takenBack) {
+      heldTakeBack.current = undefined;
+      return ui.state;
+    }
+    const state = ui.state as AccessState;
+    const row = notRunSentence(state) === undefined ? undefined : (state.presence ?? []).find((one) => one.notRun?.said === notRunSentence(state));
+    if (row !== undefined && heldTakeBack.current?.message !== ui.message) heldTakeBack.current = { message: ui.message!, row };
+    const held = heldTakeBack.current;
+    if (held === undefined || held.message !== ui.message || held.row.notRun === undefined || notRunSentence(state) !== undefined) return ui.state;
+    const kept = { ...held.row, notRun: { ...held.row.notRun, heard: Date.now() } };
+    return { ...state, presence: [...(state.presence ?? []).filter((one) => one.session !== held.row.session), kept] } as typeof ui.state;
+  })();
+  const view = viewFor(shownState, undefined, ui.params);
   /*
    * The holder is the session's, and the session is Session's half — so this
    * reads the model rather than deciding anything (TV-01).
@@ -1434,8 +1460,10 @@ export function App(props: AppProps): React.JSX.Element {
    */
   /* A pause that is the person's own keys here takes nothing over (W5-425): the chip goes on saying what it said. */
   const chip = ((): ReturnType<typeof chipOf> => {
-    const said = chipOf(access);
-    const unpaused = (): ReturnType<typeof chipOf> => chipOf(access === undefined ? access : { ...access, presence: (access.presence ?? []).map(({ pausedUntil: _gone, ...rest }) => rest) });
+    /* Nor does the chip say the take-back panel 2 says (W5-868): "The act you allowed did not run" was in both. */
+    const heard = takenBack && access !== undefined ? { ...access, presence: (access.presence ?? []).map(({ notRun: _said, ...rest }) => rest) } : access;
+    const said = chipOf(heard);
+    const unpaused = (): ReturnType<typeof chipOf> => chipOf(heard === undefined ? heard : { ...heard, presence: (heard.presence ?? []).map(({ pausedUntil: _gone, ...rest }) => rest) });
     if (access === undefined || said.kind !== "paused" || said.words !== PERSON_PAUSED) {
       pauseHeardAt.current = undefined;
       if (access !== undefined) accessFirstRead.current = false;
@@ -1481,7 +1509,7 @@ export function App(props: AppProps): React.JSX.Element {
    * the pane r was pressed in, and the row said it a second time. The message
    * is still the action's answer (--json, the history); only its row goes.
    */
-  const saidInPanel2 = !busy && ui.answeredBy === "access.revoke" && ui.messageTone === "pass" && ui.screen === "access" && notRunSentence(ui.state as AccessState) !== undefined;
+  const saidInPanel2 = !busy && ui.answeredBy === "access.revoke" && ui.messageTone === "pass" && ui.screen === "access" && notRunSentence(shownState as AccessState) !== undefined;
   const messageLines =
     (ui.message === undefined && !busy) || saidInPanel2
       ? []

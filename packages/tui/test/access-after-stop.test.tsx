@@ -9,7 +9,7 @@
  *   by the stop" (W5-75 withdraws what stopped agents asked);
  * - while paused, panel 2 began mid-sentence: "computer. Agents' clicks…".
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -612,4 +612,73 @@ describe("r where no permission can be chosen says where to go (W5-836)", () => 
     expect(one.frame(), one.frame()).not.toContain("Choose a permission to take back first");
     expect(one.frame(), one.frame()).toContain("Permissions are in pane 2: press 2, move to one with j or k, then press r.");
   });
+});
+
+/*
+ * W5-868 (g5's L74-4): after Take back, the take-back was said where it did
+ * not stay. Panel 2 said "The act you allowed did not run…" for its 30 s;
+ * then, with the foot's row no longer hidden (W5-904), "✓ Taken back. The
+ * agent can no longer do that." took its place under the panes: said twice,
+ * in two places. It is said once, in panel 2, until the person's next act, at
+ * every size; and while the hands are busy the chip keeps the pause (W5-886).
+ */
+describe("a take-back is said once, in panel 2, until the person's next act (W5-868)", () => {
+  const WAITS = (JSON.parse(readFileSync(join(SCREENS, "access-allowed-waits.json"), "utf8")) as Record<string, { status: Record<string, unknown>; agents: unknown; os: unknown }>)["macAllowedWaits"]!;
+  const DID_NOT_RUN = "The act you allowed did not run: your access changed while it waited. Nothing was sent.";
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  for (const busy of [false, true])
+    for (const size of [
+      { columns: 80, rows: 24 },
+      { columns: 111, rows: 33 },
+      { columns: 120, rows: 40 },
+    ]) {
+      it(`at ${size.columns}x${size.rows}, the hands ${busy ? "busy" : "off"}`, async () => {
+        const now = Date.now();
+        const grant = { id: "g_waiting", principal: "p_claude", permission: "input.pointer", scope: ["TextEdit"], effect: "allow", lifetime: { kind: "once", batch: "sha256:click" }, attendance: "attended", origin: "approval", createdBy: "You (app)", createdAt: new Date(now).toISOString() };
+        const allowed = { request: "ar_allowed", by: "Claude Code (MCP)", agent: "p_claude", paired: true };
+        const hands = busy ? { pausedUntil: new Date(now + 600_000).toISOString() } : {};
+        const status: Record<string, unknown> = { ...WAITS.status, grants: [grant], presence: [{ session: "s_display", detectable: true, lastAt: new Date(now).toISOString(), pausedUntil: new Date(now + 600_000).toISOString(), allowed }] };
+        const one = await cockpit("access", undefined, size, { status, agents: WAITS.agents, os: WAITS.os } as FakeResponses["access"]);
+        const service = one.service as FakeService & { emit: (event: Record<string, unknown>) => void; deleteAccessGrantsById: (id: string) => Promise<unknown> };
+        const remove = service.deleteAccessGrantsById.bind(service);
+        service.deleteAccessGrantsById = async (id: string) => {
+          const answer = await remove(id);
+          status["grants"] = [];
+          const row = { session: "s_display", detectable: true, lastAt: new Date(now).toISOString(), ...hands, notRun: { ...allowed, why: "access-changed", said: DID_NOT_RUN } };
+          status["presence"] = [row];
+          setTimeout(() => {
+            service.emit({ kind: "access.revoked", grant: id, by: "You (terminal)" });
+            service.emit({ kind: "display.person", ...row });
+            service.emit({ kind: "access.revoked", ended: [id], by: "Yam" });
+          }, 20);
+          return answer;
+        };
+        await one.press("2");
+        await one.press("r");
+        await settle(400);
+        const panel = (frame: string): string => {
+          const lines = frame.split("\n");
+          const title = lines.findIndex((line) => line.includes("2 Waiting for you") || line.includes("2 What agents may do"));
+          return lines.slice(title, title + 12).map((line) => line.split(/[┃│]/)[3] ?? "").join(" ").replace(/\s+/g, " ");
+        };
+        // Just after r, and 31 s later (past the 30 s a not-run sentence is said for), drawn again by an event, with no key between.
+        for (const later of [0, 31_000]) {
+          if (later > 0) {
+            const real = Date.now.bind(Date);
+            vi.spyOn(Date, "now").mockImplementation(() => real() + later);
+            service.emit({ kind: "access.revoked", ended: [], by: "Yam" });
+            await settle(200);
+          }
+          const frame = one.frame();
+          const chip = frame.split("\n")[0] ?? "";
+          expect(panel(frame), frame).toContain(DID_NOT_RUN);
+          expect(frame.split(DID_NOT_RUN.slice(0, 20)).length - 1, frame).toBe(1);
+          expect(frame, frame).not.toContain("Taken back. The agent can no longer do that.");
+          expect(chip, frame).not.toContain("Taken back");
+          if (busy) expect(chip, frame).toContain("Paused while you use the keyboard or mouse");
+        }
+      });
+    }
 });
