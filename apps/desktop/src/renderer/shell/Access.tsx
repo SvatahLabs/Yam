@@ -55,7 +55,7 @@ import {
   type ScreenParams,
   type ScreenStateBase,
 } from "@svatah/yam-screens";
-import { Breakable, EmptyInspector, START_SERVICE_AGAIN, Toolbar, rowId } from "./parts.js";
+import { Breakable, EmptyInspector, SERVICE_STOPPED, START_SERVICE_AGAIN, Toolbar, rowId } from "./parts.js";
 import type { ScreenProps } from "./Secondary.js";
 import { longWaitHere, useLongWait } from "./long-wait.js";
 import { namedKey, platformHere } from "./keys.js";
@@ -1164,6 +1164,23 @@ const SERVICE_GONE_ACTION = `Yam's service stopped, so this cannot be done now. 
 export const serviceGoneWhy = (id: string): string =>
   id === "access.stop" ? SERVICE_GONE_STOP : id === "access.resume" ? SERVICE_GONE_RESUME : SERVICE_GONE_ACTION;
 
+/** What Waiting and the inspector say with Yam's service gone (W5-954): not "Nothing is waiting for you". */
+export const WAITING_NOT_KNOWN = `${SERVICE_STOPPED}, so what is waiting is not known.`;
+
+/**
+ * Access as last read, with Yam's service gone (W5-954). c92's frames had
+ * "2 agents connected · 0 requests waiting · 3 permissions given" and two
+ * green "connected" pills beside the chip's "Agents not known". Who is
+ * connected and what waits are the service's to say: not known now. What
+ * else was read says it is the last known, and the rows stay as they were.
+ */
+export function lastKnown(state: AccessState): AccessState {
+  const kept = state.subtitle.split(" · ").filter((part) => part !== "" && !/^\d+ agents? connected$|^\d+ requests? waiting$/.test(part));
+  const subtitle = `${SERVICE_STOPPED} · agents and requests not known${kept.length === 0 ? "" : ` · last known: ${kept.join(", ")}`}`;
+  const unknown = { tone: "neutral", label: "not known" } as AccessState["agents"][number]["pill"];
+  return { ...state, subtitle, agents: state.agents.map((one) => (one.connected ? { ...one, pill: unknown } : one)) };
+}
+
 /** What the chip says from the service's last answer, which is not known once the service is gone (W5-936). */
 const UNKNOWN_WHEN_GONE: ReadonlySet<ChipKind> = new Set<ChipKind>(["none", "agents", "requests", "controlling"]);
 
@@ -1478,7 +1495,7 @@ function ControlsSections(props: { readonly state: AccessState; readonly onActio
 }
 
 export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element {
-  const { state } = props;
+  const state = props.serviceGone === undefined ? props.state : lastKnown(props.state);
   const [asking, setAsking] = useState<string | undefined>(undefined);
   /*
    * With Yam's service gone, what goes through it is not offered live (W5-950):
@@ -1668,7 +1685,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             </div>
           ))}
 
-        <Section id="access-requests-section" title="Waiting for you" note={waitingNote(state)}>
+        <Section id="access-requests-section" title="Waiting for you" note={props.serviceGone === undefined ? waitingNote(state) : "not known"}>
           {/*
            * An act the person allowed once that is about to be sent (W5-740): first, in view as Access opens, with
            * what it will do, why it waits, and the one way to stop it. Its row was under What agents may do, below
@@ -1722,7 +1739,9 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
               if (row !== undefined) choose(row);
             }}
             empty={
-              state.unreached !== undefined
+              props.serviceGone !== undefined
+                ? WAITING_NOT_KNOWN
+                : state.unreached !== undefined
                 ? "Nothing is waiting on the copies of Yam this view could reach."
                 : acts.length > 0
                   ? "No request is waiting for your answer."
@@ -1808,7 +1827,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
         )}
 
         {/* A list of agents that could not be read is no count and no "No agent is connected" (W3A-56): the model's sentence says so. */}
-        <Section id="access-agents-section" title="Agents" note={state.agentsNote === undefined ? `${state.agents.filter((one) => one.connected).length} connected` : "not checked"}>
+        <Section id="access-agents-section" title="Agents" note={props.serviceGone !== undefined ? "not known" : state.agentsNote === undefined ? `${state.agents.filter((one) => one.connected).length} connected` : "not checked"}>
           {/*
             The agents connected now, and the gone ones under one line a person
             can open (W5-824): "2 connected" sat over six rows, four "gone", in
@@ -1825,7 +1844,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
           />
           {state.agentsNote !== undefined || gone.length === 0 ? null : (
             <details className="sv-disclosure" id="access-agents-gone-fold">
-              <summary id="access-agents-gone-summary">{`${String(gone.length)} ${gone.length === 1 ? "agent" : "agents"} not connected now`}</summary>
+              <summary id="access-agents-gone-summary">{`${String(gone.length)} ${gone.length === 1 ? "agent" : "agents"} not connected ${props.serviceGone === undefined ? "now" : "when last known"}`}</summary>
               <Table<AccessState["agents"][number]> id="access-agents-gone" stack label="Not connected now" rows={gone} rowKey={(row) => row.id} empty="" columns={agentColumns} />
             </details>
           )}
@@ -2115,7 +2134,7 @@ export function AccessInspector(
     readonly requestRef?: React.RefObject<HTMLDivElement | null>;
   },
 ): React.JSX.Element {
-  const { state } = props;
+  const state = props.serviceGone === undefined ? props.state : lastKnown(props.state);
   const request = chosenRequest(state, props.params);
   // Which of its asks have been on screen (W3A-20): before anything returns, as a hook must be.
   const { listRef, unread } = useAsksRead(requestKey(request), request?.said.length ?? 0, request?.would?.length ?? 0);
@@ -2144,7 +2163,9 @@ export function AccessInspector(
         <InspectorSection id="inspector-request" title="Requests">
           <EmptyState id="inspector-request-empty">
             {/* Not "nothing is waiting" while a copy of Yam could not be read (W2U-09). */}
-            {state.unreached?.sentence ?? "Nothing is waiting for you."} A request appears here, and above whatever screen you are on, the moment an agent asks.
+            {props.serviceGone !== undefined
+              ? `${WAITING_NOT_KNOWN} Once it runs again, a request appears here, and above whatever screen you are on, the moment an agent asks.`
+              : `${state.unreached?.sentence ?? "Nothing is waiting for you."} A request appears here, and above whatever screen you are on, the moment an agent asks.`}
           </EmptyState>
         </InspectorSection>
       ) : (

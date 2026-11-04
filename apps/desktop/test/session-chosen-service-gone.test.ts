@@ -64,8 +64,9 @@ describe("a chosen session as Yam's service stops (W5-916)", () => {
           const inspector = ((await page.locator("#inspector-session").textContent()) ?? "").replace(/\s+/g, " ");
           if (!/State\s*not known/.test(inspector) || /\bready\b/.test(inspector)) faults.push(`${size.name}: the inspector says "${inspector.slice(0, 120)}"`);
           const seen = await page.evaluate(() => {
-            const top = document.querySelector(".sv-topbar")?.getBoundingClientRect().bottom ?? 0;
-            const bottom = document.querySelector("#service-chip")?.closest("footer, .sv-statusbar, [role='contentinfo']")?.getBoundingClientRect().top ?? innerHeight;
+            const top = Math.max(0, document.querySelector(".sv-topbar")?.getBoundingClientRect().bottom ?? 0);
+            // The window's bottom too: where the window scrolls, the foot's top can be below it (W5-955).
+            const bottom = Math.min(innerHeight, document.querySelector("#service-chip")?.closest("footer, .sv-statusbar, [role='contentinfo']")?.getBoundingClientRect().top ?? innerHeight);
             const inView = (e: Element): boolean => {
               const r = e.getBoundingClientRect();
               if (r.width === 0 || r.height === 0) return false;
@@ -76,7 +77,7 @@ describe("a chosen session as Yam's service stops (W5-916)", () => {
               }
               return r.top >= top - 0.5 && r.bottom <= bottom + 0.5;
             };
-            return [...document.querySelectorAll(".sv-toolbar-sub-part, #inspector-session dd, #inspector-session td, #surfaces-sessions .sv-pill, #inspector-session .sv-pill")]
+            return [...document.querySelectorAll(".sv-toolbar-sub-part, #inspector-session dd, #inspector-session td, #surfaces-sessions .sv-pill, #inspector-session .sv-pill, #surfaces-tree-not-known")]
               .filter((one) => /not known/.test(one.textContent ?? ""))
               .map((one) => `${(one.textContent ?? "").trim()} ${inView(one) ? "in sight" : "out of sight"}`);
           });
