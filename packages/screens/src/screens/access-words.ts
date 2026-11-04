@@ -41,7 +41,7 @@ export const PERMISSION_WORDS: Readonly<Record<PermissionId, PermissionWords>> =
   "input.pointer": { verb: "move and click your pointer in", why: "It moves and clicks your pointer in these apps." },
   "input.keyboard": { verb: "type and press keys in", why: "It types and presses keys in these apps." },
   "input.system": { verb: "press shortcuts your computer keeps for itself", why: "It presses shortcuts your computer keeps for itself, such as opening a launcher.", whole: "press shortcuts your computer keeps for itself" },
-  "clipboard.read": { verb: "read what you copied", why: "It reads or pastes what you last copied.", whole: "read what you last copied" },
+  "clipboard.read": { verb: "read what is on your clipboard", why: "It reads or pastes what is on your clipboard.", whole: "read what is on your clipboard" },
   "clipboard.write": { verb: "replace what is on your clipboard", why: "It copies into or replaces what is on your clipboard.", whole: "replace what is on your clipboard" },
   "window.manage": { verb: "move, resize and close the windows of", why: "It moves, resizes, minimises and closes these windows." },
 };

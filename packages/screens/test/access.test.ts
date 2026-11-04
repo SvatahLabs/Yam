@@ -1334,7 +1334,7 @@ describe("a request to see the whole screen, in words (CA-K05)", () => {
    */
   it("says a chord's, a paste's and a copy's ask on the screen without the broker's name for the screen", async () => {
     const { said } = await import("../src/index.js");
-    expect(said("clipboard.read", ["display::99"])).toEqual({ verb: "read what you last copied", scope: "" });
+    expect(said("clipboard.read", ["display::99"])).toEqual({ verb: "read what is on your clipboard", scope: "" });
     expect(said("input.system", ["display::99"])).toEqual({ verb: "press shortcuts your computer keeps for itself", scope: "" });
     expect(said("clipboard.write", ["display:primary"])).toEqual({ verb: "replace what is on your clipboard", scope: "" });
   });
@@ -1530,7 +1530,7 @@ describe("why a batch's request matters (W3B-54)", () => {
         ...FIXTURE.status,
         requests: [
           { ...pending, id: "ar_type", asks: bundle("gedit"), preview: ["type into gedit: “hello”"] },
-          { ...pending, id: "ar_paste", asks: [...bundle("xterm"), { permission: "clipboard.read", scope: ["display:primary"] }], preview: ["press ctrl+v in xterm", "paste what you last copied"] },
+          { ...pending, id: "ar_paste", asks: [...bundle("xterm"), { permission: "clipboard.read", scope: ["display:primary"] }], preview: ["press ctrl+v in xterm", "paste what is on your clipboard"] },
           { ...pending, id: "ar_look", asks: [{ permission: "screen.view", scope: ["display:primary"] }], preview: ["see what is on your screen"] },
         ],
       },
@@ -1539,7 +1539,7 @@ describe("why a batch's request matters (W3B-54)", () => {
     });
     expect(state.requests.map((one) => [one.id, one.why])).toEqual([
       ["ar_type", "It types and presses keys in these apps."],
-      ["ar_paste", "It reads or pastes what you last copied."],
+      ["ar_paste", "It reads or pastes what is on your clipboard."],
       ["ar_look", "It sees everything on your screen, every window on it."],
     ]);
   });
@@ -1653,12 +1653,12 @@ describe("why a batch's request matters is what it would do (W3B-103)", () => {
     expect(
       await whys([
         { id: "ar_type", asks: bundle("gedit"), preview: ["click in gedit", "type into gedit: “click in gedit”"] },
-        { id: "ar_middle", asks: [...bundle("gedit"), { permission: "clipboard.read", scope: ["display::99"] }], preview: ["click in gedit", "paste what you last copied"] },
+        { id: "ar_middle", asks: [...bundle("gedit"), { permission: "clipboard.read", scope: ["display::99"] }], preview: ["click in gedit", "paste what is on your clipboard"] },
         { id: "ar_super", asks: [...bundle("xterm"), { permission: "input.system", scope: ["display::99"] }], preview: ["xterm runs commands as you: allowing it allows everything you can do.", "press super in xterm", "press keys your computer keeps for itself"] },
       ]),
     ).toEqual([
       ["ar_type", "It types and presses keys in these apps."],
-      ["ar_middle", "It reads or pastes what you last copied."],
+      ["ar_middle", "It reads or pastes what is on your clipboard."],
       ["ar_super", "It presses shortcuts your computer keeps for itself, such as opening a launcher."],
     ]);
   });

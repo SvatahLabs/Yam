@@ -1825,13 +1825,20 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         return [403, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [] })];
       }
       if (fromPolicy !== undefined) writePolicy(stateDir, policy.filter((one) => one.id !== id));
-      else requests.revokeGrant(id);
+      const all = fromPolicy !== undefined ? [found] : requests.revokeAnswer(id);
       /*
        * Whose permission, what and where, as the grant route's own line says
        * them: a grant given by answering a request has no access.granted line,
        * so its take-back read "You took back a permission" (W5-953).
        */
-      const taken = { principal: found.principal, permission: found.permission, scope: found.scope };
+      /*
+       * And every other grant of its answer the broker took back with it
+       * (W5-1002): an Allow once is one answer, and the banner said all three
+       * of an act's permissions, while Recent and the record said the one
+       * pressed and a view kept the others' rows.
+       */
+      const also = all.filter((one) => one.id !== id).map((one) => ({ grant: one.id, permission: one.permission, scope: one.scope }));
+      const taken = { principal: found.principal, permission: found.permission, scope: found.scope, ...(also.length === 0 ? {} : { also }) };
       views.broadcast("access.revoked", { grant: id, ...taken, by: connection.principal.label });
       record("access", { event: "access.revoked", grant: id, ...taken }, connection);
       return [200, { ok: true, revoked: id }];

@@ -1905,6 +1905,33 @@ describe("what an agent reads of its own request", () => {
     });
 
     /*
+     * A take-back names all it took (W5-1002): the broker takes back every
+     * grant of the answer, and the banner said all three, but access.revoked
+     * and its record line named the one grant pressed, so Recent and the
+     * record said "see the windows of gedit" alone, and a view kept the
+     * others' rows.
+     */
+    it("names every grant of the answer it took back, on the live event and the record's line (W5-1002)", async () => {
+      const { held, request } = await askedClick();
+      personUntil = Date.now() + 3_000;
+      const answered = await accessBroker(me(), "POST", `/access/requests/${request}/approve`, { until: "once" });
+      expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+      await waitsFor(1);
+      const grants = (answered.body as Listed).grants;
+      expect(grants.length).toBeGreaterThan(1);
+      const pointer = grants.find((one) => one.permission === "input.pointer")!;
+      expect((await accessBroker(me(), "DELETE", `/access/grants/${pointer.id}`)).status).toBe(200);
+      await takenBackRefused(held, request);
+      const others = grants.filter((one) => one.id !== pointer.id).map((one) => ({ grant: one.id, permission: one.permission, scope: one.scope }));
+      await vi.waitFor(() => expect(rows.find((one) => one["kind"] === "access.revoked" && one["grant"] === pointer.id)).toBeDefined());
+      expect(rows.find((one) => one["kind"] === "access.revoked" && one["grant"] === pointer.id)).toMatchObject({ permission: "input.pointer", also: others });
+      const line = ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Array<{ detail?: Record<string, unknown> }> }).entries
+        .map((one) => one.detail ?? {})
+        .find((one) => one["event"] === "access.revoked" && one["grant"] === pointer.id);
+      expect(line).toMatchObject({ permission: "input.pointer", also: others });
+    });
+
+    /*
      * And once the act has ended, nothing of its Allow once is listed
      * (W5-670): the typing beside the click stayed in Access as a row the
      * agent might use once, after the click ran and after the agent left,

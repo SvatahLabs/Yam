@@ -108,6 +108,26 @@ export function sessionName(row: { readonly kind: string; readonly adapter: stri
 }
 
 /**
+ * Why a kind cannot be connected to here (W5-1006): the reason of its first
+ * way, in the kind's own order, that is not ready. Taken in the broker's order
+ * instead, 'A page' with the browser Yam drives not installed said bidi's
+ * "Needs a browser started with remote control turned on.", beside a panel
+ * that said the browser was not installed: a person was pointed at the wrong
+ * fix. Its own way is Yam's browser, and its reason is that one's.
+ */
+export function kindNotReadyWords(
+  kind: { readonly adapters: readonly string[] },
+  rows: ReadonlyArray<{ readonly adapter: string; readonly available: boolean; readonly registered: boolean; readonly platform: readonly string[]; readonly reason?: string }>,
+  platform?: string,
+): string {
+  for (const adapter of kind.adapters) {
+    const row = rows.find((one) => one.adapter === adapter);
+    if (row !== undefined && !row.available) return notReadyWords(row, platform);
+  }
+  return "Not ready on this computer.";
+}
+
+/**
  * Why an adapter is not ready here, in a person's words (EX-04). The broker's
  * reason names buses, platforms and variables ("AT-SPI is Linux's
  * accessibility bus; this host is darwin."); what a person needs is whether it

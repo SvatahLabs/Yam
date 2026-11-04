@@ -584,6 +584,28 @@ function stoppedIn(stop: AccessState["stop"], agents: AccessState["agents"]): St
 /** The permissions whose why a request says, the riskiest first. */
 const RISKIEST_FIRST = ["program.start", "web.script", "file.upload", "input.system", "clipboard.read", "input.keyboard", "input.pointer", "screen.view"] as const;
 
+/**
+ * What a take-back took, in the fewest words (W5-1002): an app's seeing,
+ * clicking and typing, taken back at once, are said once for the app ("see,
+ * click and type in gedit"); anything else, each in its own words, as the
+ * banner says them.
+ */
+function takenWords(taken: readonly Raw[]): string {
+  const scopes = new Set(taken.map((one) => strings(one["scope"]).join("\u0000")));
+  const members = BUNDLE_DOES.filter(([permission]) => taken.some((one) => text(one["permission"]) === permission));
+  const scope = strings(taken[0]!["scope"]);
+  if (taken.length > 1 && scopes.size === 1 && scope.length > 0 && taken.every((one) => BUNDLE_DOES.some(([permission]) => permission === text(one["permission"])))) {
+    const verbs = members.map(([, , verb]) => verb);
+    return `${verbs.length === 1 ? verbs[0]! : `${verbs.slice(0, -1).join(", ")} and ${verbs.at(-1)!}`} in ${visibleScope(scope.join(", "))}`;
+  }
+  return taken
+    .map((one) => {
+      const parts = said(text(one["permission"]), strings(one["scope"]));
+      return parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
+    })
+    .join("; ");
+}
+
 /** *Use application*'s members (design §4, D7), as a person says doing them. */
 const BUNDLE_DOES: ReadonlyArray<readonly [permission: string, noun: string, verb: string]> = [
   ["screen.view", "Seeing", "see"],
@@ -983,8 +1005,9 @@ function recentWords(raw: Raw, label: (id: string) => string, platform?: string,
     case "access.revoked": {
       const grant = typeof detail["permission"] === "string" ? detail : given.get(text(detail["grant"]));
       if (grant === undefined || text(grant["permission"]) === "" || text(grant["principal"]) === "") return { at, agent: short(who || "a person"), summary: "took back a permission", outcome: "" };
-      const parts = said(text(grant["permission"]), strings(grant["scope"]));
-      return { at, agent: short(who || "a person"), summary: `took back ${short(label(text(grant["principal"])))}'s permission to ${parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`}`, outcome: "" };
+      // And every other grant of its answer taken back with it (W5-1002), in the fewest words.
+      const also = Array.isArray(detail["also"]) ? (detail["also"] as unknown[]).filter((one): one is Raw => typeof one === "object" && one !== null && text((one as Raw)["permission"]) !== "") : [];
+      return { at, agent: short(who || "a person"), summary: `took back ${short(label(text(grant["principal"])))}'s permission to ${takenWords([grant, ...also])}`, outcome: "" };
     }
     case "access.denied-always":
       return { at, agent, summary: "was refused for good", outcome: "" };
@@ -1957,7 +1980,9 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
     }
     case "access.revoked": {
       // One a person took back, or what an Allow once's act left listed once it has run (W5-671).
-      const gone = new Set([text(event["grant"]), ...strings(event["ended"])]);
+      // And every other grant of its answer the broker took back with it (W5-1002).
+      const also = Array.isArray(event["also"]) ? (event["also"] as unknown[]).map((one) => (typeof one === "object" && one !== null ? text((one as Raw)["grant"]) : "")) : [];
+      const gone = new Set([text(event["grant"]), ...strings(event["ended"]), ...also.filter((one) => one !== "")]);
       // An act taken back while it waits is said so at once, in every view (W5-708).
       const taken = text(event["grant"]) === "" ? state : takenBackIn(state, text(event["grant"]), Date.now());
       return { ...taken, grants: taken.grants.filter((one) => !gone.has(one.id)) };

@@ -682,6 +682,26 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   their screen helpers are signalled, then each broker is told. The window's Stops stay live and say "Stopped every
   agent."; the tray's first line says what was stopped. Let agents act again stays greyed with its reason.
 
+- **A take-back names all it took (W5-1002).** Taking back an Allow once takes back every permission of that
+  answer, and the banner said all three of an act's ("Taken back: claude-code will not see the windows of gedit;
+  move and click your pointer in gedit; type and press keys in gedit."), but Recent and the record said only the
+  one pressed ("You took back claude-code's permission to see the windows of gedit"), and Access kept the other
+  two rows until it read the broker again. The broker's `access.revoked` event and record line now carry the
+  others (`also`), Access drops every row taken, and Recent says them in the fewest words: "You took back
+  claude-code's permission to see, click and type in gedit".
+- **An agent counted as another is told whose refusals cooled it down (W5-1047).** A server started inside
+  another agent's tree is that agent (W1B-28), its cool-down after three refusals included. One program started
+  two unpaired servers, cursor and claude-code; a person refused only cursor, three times, and claude-code's next
+  request was refused "The person refused this agent three times in the last five minutes", which nobody had. It
+  now says "This agent was started inside cursor (MCP), so Yam counts it as that agent, which the person refused
+  three times in the last five minutes; Yam is not asking them again for either for a while." Two agents started
+  by two programs share no cool-down, as before.
+- **A request names the clipboard one way (W5-935).** One request said it two ways: its asks "read what you last
+  copied" and "replace what is on your clipboard", its batch's lines "paste what you last copied" and "change what
+  is on your clipboard", so a person read two clipboard lines and could not tell they were one permission. The
+  batch now says "paste what is on your clipboard" and "replace what is on your clipboard", and the read ask "read
+  what is on your clipboard" ("It reads or pastes what is on your clipboard."), as the broker's own words for it
+  already did. The screens still match a batch's older lines to their permission.
 - **At a page's end, the status line is drawn whole beside the rail (W5-987).** Where the window is a page that
   scrolls (200 %, or under 600 px high), the rail is pinned down to the window's foot, and the status bar, the page's
   last row, ran under it from the window's left edge: on Access at 1280x800 at 200 %, scrolled to Recent, the rail

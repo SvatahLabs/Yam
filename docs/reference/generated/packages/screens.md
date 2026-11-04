@@ -126,6 +126,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `ImportState` | interface | `export interface ImportState extends ScreenStateBase` |  |
 | `INPUT_SHOWN_MS` | variable | `INPUT_SHOWN_MS = 10_000` | How long the chip says "controlling" after a batch of input (design §16.2). |
 | `isProject` | function | `export function isProject(answer: unknown): boolean` | Whether `GET /project`'s answer is a project (W2U-91, CX-03). |
+| `kindNotReadyWords` | function | `export function kindNotReadyWords(` | Why a kind cannot be connected to here (W5-1006): the reason of its first way, in the kind's own order, that is not ready. |
 | `KNOWN_WORDS` | variable | `KNOWN_WORDS: Readonly<Record<KnownEffect, { readonly label: string; readonly sentence: string }>> ` | A known program's setting, in a person's words (D12). |
 | `KnownEffect` | typealias | `export type KnownEffect = "allow" \| "ask" \| "deny";` | A known program's setting (D12). |
 | `KnownRow` | interface | `export interface KnownRow` | One line of the known programs (D12). |
