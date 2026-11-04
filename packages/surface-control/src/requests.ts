@@ -212,7 +212,8 @@ export class AccessRequests {
   /** When each budget — a configuration, an unpaired agent's server — made its requests in the last minute (W2-16, W2U-07). */
   private readonly madeBy = new Map<string, number[]>();
   /** When each configuration was denied, for the cool-down. */
-  private readonly denials = new Map<string, number[]>();
+  /** A configuration's refusals, and whose label each was asked under (W5-1047). */
+  private readonly denials = new Map<string, Array<{ at: number; label: string }>>();
   /** Approvals that live in memory: once, until disconnect, for a time. */
   private approvals: Grant[] = [];
   /*
@@ -383,11 +384,22 @@ export class AccessRequests {
         why: "unreadable",
       };
     }
-    const denied = (this.denials.get(asker.configuration) ?? []).filter((when) => at - when < COOLDOWN_MS);
+    const denied = (this.denials.get(asker.configuration) ?? []).filter((one) => at - one.at < COOLDOWN_MS);
     this.denials.set(asker.configuration, denied);
     if (denied.length >= DENIALS_BEFORE_COOLDOWN) {
+      /*
+       * Whose refusals they were (W5-1047). A server started inside another
+       * agent's tree is that agent (W1B-28), so its cool-down is that agent's
+       * too; g7's claude-code, which nobody refused, was told "The person
+       * refused this agent three times" after a person refused cursor, as the
+       * cap's refusal once did (W5-232).
+       */
+      const others = [...new Set(denied.map((one) => one.label))].filter((label) => label !== asker.label);
       return {
-        refused: "The person refused this agent three times in the last five minutes, so Yam is not asking them again for a while. Nothing was done.",
+        refused:
+          others.length === 0 || denied.some((one) => one.label === asker.label)
+            ? "The person refused this agent three times in the last five minutes, so Yam is not asking them again for a while. Nothing was done."
+            : `This agent was started inside ${others.join(" and ")}, so Yam counts it as that agent, which the person refused three times in the last five minutes; Yam is not asking them again for either for a while. Nothing was done.`,
         why: "cooldown",
       };
     }
@@ -565,7 +577,7 @@ export class AccessRequests {
     if (kept === undefined) return { refused: `There is no request ${id}.` };
     if (kept.request.status !== "pending") return { refused: settledWords(id, kept) };
     const denied = this.denials.get(kept.asker.configuration) ?? [];
-    denied.push(this.now());
+    denied.push({ at: this.now(), label: kept.asker.label });
     this.denials.set(kept.asker.configuration, denied);
     this.settle(kept, "denied", by);
     return { request: kept.request, asker: kept.asker };

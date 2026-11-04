@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An agent counted as another is told whose refusals cooled it down (W5-1047).** A server started inside
+  another agent's tree is that agent (W1B-28), its cool-down after three refusals included. One program started
+  two unpaired servers, cursor and claude-code; a person refused only cursor, three times, and claude-code's next
+  request was refused "The person refused this agent three times in the last five minutes", which nobody had. It
+  now says "This agent was started inside cursor (MCP), so Yam counts it as that agent, which the person refused
+  three times in the last five minutes; Yam is not asking them again for either for a while." Two agents started
+  by two programs share no cool-down, as before.
 - **A request names the clipboard one way (W5-935).** One request said it two ways: its asks "read what you last
   copied" and "replace what is on your clipboard", its batch's lines "paste what you last copied" and "change what
   is on your clipboard", so a person read two clipboard lines and could not tell they were one permission. The
