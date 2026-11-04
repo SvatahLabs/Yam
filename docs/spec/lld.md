@@ -350,6 +350,7 @@ test("login", async ({ page, bind }) => {
 ### 7.1 Playwright adapter (`adapter-playwright`)
 
 - One `BrowserContext` per session; `storageState` from config; page tracking for `switchWindow`; dialog queue; active frame; tracing to `traces/<flow>.zip`.
+- A headed launch is a window a person uses (the bind's You pick, `yam record`, `yam run --headed`; W5-918): Chromium is started maximized (`--start-maximized`), so the window manager fits it to the screen's work area at any scale, and the context has no viewport, so the page fills the window (a `run.viewport` the project names is kept). It is launched without `CHROME_DESKTOP`, which Electron sets for the app and the service passes on, so on Linux its windows are named as Chromium's and not grouped with Yam's. The page is brought to the front as it opens and again on its first page, which also gives the page the keys rather than the address bar. A headless launch is unchanged: Playwright's 1280x720 viewport.
 - `snapshot()`: Playwright's ref-producing ARIA snapshot (the mechanism Playwright MCP uses) isolated in `snapshot.ts`; fallback to `locator("body").ariaSnapshot()` plus own refs assigned in document order over interactive elements. `native` carries `data-testid`-style attributes for synthesis.
 - `locate(c)`: candidate → locator table (Draft 1 §7.3) plus `webmcp` (returns a synthetic ref when the tool is declared via `navigator.modelContext`).
 - Action mapping: Draft 1 §7.5 unchanged. `restore(state)`: `goto(url)`, re-apply storage state.

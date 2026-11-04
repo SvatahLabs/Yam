@@ -10,8 +10,10 @@ export {
   PlaywrightSurface,
   PLAYWRIGHT_CAPABILITIES,
   createPlaywrightSurface,
+  launchPlan,
   translate,
   type BrowserName,
+  type LaunchPlan,
   type PlaywrightAdapterOptions,
 } from "./surface.js";
 

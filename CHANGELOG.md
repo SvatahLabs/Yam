@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The browser a bind opens for you comes up in front, fits the screen, and is its own window (W5-918).** With You
+  pick, Bind targets opened a headed Chromium that on GNOME came up behind Yam's window, 2492x1610 px on a 2560x1600
+  screen at scale 2 (Playwright's 1280x720 page plus the browser's bars, whatever the screen), with the address bar
+  selected, and grouped under Yam's icon (its WM_CLASS was the app's, "Yam-test"). A headed browser now starts
+  maximized to the screen's work area with the page filling the window, is named as Chromium and not as Yam, and is
+  brought to the front with the page focused. The same holds for `yam record` and `yam run --headed`. A viewport the
+  project names is kept, and headless runs are unchanged.
+
 - **During a bind, Session's foot no longer says the chip's sentence again (W5-890).** In Do, the
   chip beside Session's name said "Binding targets · waits for your click in the browser it
   opened", and the foot said it again whole, on two rows at 200 %: "Yam is binding the targets. It
