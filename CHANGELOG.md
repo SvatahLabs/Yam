@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's waiting request says that it asks, and two agents of one
+  name are listed by number (W5-947).** Panel 2's row read "Claude Code #2
+  type and press keys in TextEdit", with no word saying it asks, under
+  "Claude Code #1 will move and click…"; Agents listed #2 above #1. The row
+  now reads "Claude Code #2 asks to type and press keys in TextEdit", as the
+  app's request row does, and Agents lists #1 before #2.
+
 - **Recent says what an agent asked (W5-946).** A line of the cockpit's
   Recent about an ask whose record carried nothing of it read "Claude Code #2
   asked to … waiting", ending at the verb. It now says what was asked, from

@@ -1773,7 +1773,12 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
             key: `request:${requestKey(one)}`,
             // Whole, never cut (W5-291): what it asks wrapped, and its risk under it where both do not fit — "move and cli…" was cut at 80 columns.
             fold: true,
-            cells: [named(one.name, askers), text(one.said.map(ask).join("; "), { grow: true }), pill({ tone: one.risk === "high" ? "fail" : one.risk === "medium" ? "abort" : "neutral", label: risk(one.risk) }, 11)],
+            /*
+             * Who asks for what (W5-947): "Claude Code #2  type and press keys
+             * in TextEdit" said no word that it asks, under "Claude Code #1
+             * will move and click…". As the desktop's request row says it.
+             */
+            cells: [named(one.name, askers), text(one.said.length === 0 ? "" : `asks to ${one.said.map(ask).join("; ")}`, { grow: true }), pill({ tone: one.risk === "high" ? "fail" : one.risk === "medium" ? "abort" : "neutral", label: risk(one.risk) }, 11)],
             select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) },
           },
           ...(one.elsewhere === true ? [{ ...kv("", "on another copy of Yam", undefined, askers), key: `request-elsewhere:${requestKey(one)}`, select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) } }] : []),
