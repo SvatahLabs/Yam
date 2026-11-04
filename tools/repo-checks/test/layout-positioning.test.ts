@@ -31,6 +31,7 @@ const ALLOWED: Record<string, string> = {
   ".sv-switch-knob::after": "the knob drawn inside its own switch, not beside another control",
   ".sv-statusbar[data-now] > .sv-status-line": "what the status line says now, pinned across the window's foot where the app is a page that scrolls (W5-602, W5-621), as the sticky top bar is pinned across its top: the page's scroll padding and its own padding at the foot are its height (`--statusbar-now`), so a focused control stops above it and the page's end is drawn above it",
   '.sv-statusbar > .sv-statusbar-service[data-service="gone"]': "the service's chip while the service is gone, pinned across the window's foot where the app is a page that scrolls, as what the status line says now is (W5-790): there it was the page's last row, below the window",
+  ".sv-topbar::after": "a fade under the pinned top bar's foot, drawn only while the page is scrolled, taking no clicks (W5-981): at 1214x550 at 200 % a button was cut through by the bar's edge",
   '.sv-statusbar[data-now] > .sv-status-line::before, .sv-statusbar > .sv-statusbar-service[data-service="gone"]::before': "a fade over the pinned foot's top edge, drawn only, taking no clicks (W5-761): the page went under the foot with a box's edge or half a word showing above it",
   ".sv-preview-box": "the highlight drawn over the preview picture of a page, not a control (pointer-events: none)",
 };
