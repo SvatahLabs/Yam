@@ -16,7 +16,7 @@
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Request from Claude Code · high risk                                         │
-│ wants to start npm run build                                                 │
+│ asks to start npm run build                                                  │
 │ A program runs as you. A program that runs other programs runs anything.     │
 │ in its own words: "run the build to check it"                                │
 │ o once  t until it disconnects  A always  n deny  v view  esc                │

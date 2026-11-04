@@ -5,7 +5,7 @@
 │ cursor 9          connected │┃▌cursor 9       asks to see the windows   ▓ ┃│ who           cursor 9                  │
 │                             │┃▌               of xterm; move and click  ▓ ┃│               not paired — this is the  │
 │                             │┃▌               your pointer in xterm;    ▓ ┃│               name it gives itself      │
-│                             │┃▌               type and press keys in    ▓ ┃│ wants to      see the windows of xterm  │
+│                             │┃▌               type and press keys in    ▓ ┃│ asks to       see the windows of xterm  │
 │                             │┃▌               xterm; press shortcuts    ▓ ┃│               move and click your       │
 │                             │┃▌               your computer keeps for   ▓ ┃│               pointer in xterm          │
 │                             │┃▌               itself                    ▓ ┃│               type and press keys in    │

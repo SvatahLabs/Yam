@@ -9,11 +9,11 @@ The screen is behind this request · esc goes back to it
 
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Request from Claude Code · high risk                                         │
-│ wants to · see the windows of TextEdit                                       │
-│          · move and click your pointer in TextEdit                           │
-│          · type and press keys in TextEdit                                   │
-│          · read what you last copied                                         │
-│          · press shortcuts your computer keeps for itself                    │
+│ asks to · see the windows of TextEdit                                        │
+│         · move and click your pointer in TextEdit                            │
+│         · type and press keys in TextEdit                                    │
+│         · read what you last copied                                          │
+│         · press shortcuts your computer keeps for itself                     │
 │ it would · click in TextEdit                                                 │
 │          · press cmd+v in TextEdit                                           │
 │          · paste what you last copied                                        │

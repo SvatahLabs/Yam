@@ -184,7 +184,8 @@ function requestRows(request: AccessRequestRow, width: number, why: string | und
    * another, and one that does not drew nothing where a zero-width space was.
    */
   const asks = request.said.length > 0 ? request.said.map((one) => (one.scope === "" ? one.verb : `${one.verb} ${visibleScope(one.scope)}`)) : request.asks.map(visibleScope);
-  const lead = "wants to ";
+  // The verb panel 2 and Recent use for an ask (W5-990): "wants to" here was a second one.
+  const lead = "asks to ";
   const mark = asks.length > 1 ? "· " : "";
   asks.forEach((ask, at) => {
     const first = `${at === 0 ? lead : " ".repeat(lead.length)}${mark}`;

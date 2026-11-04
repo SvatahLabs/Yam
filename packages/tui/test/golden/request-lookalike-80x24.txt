@@ -14,7 +14,7 @@
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Request from Claude Cоde · high risk                                         │
 │ not paired — it uses the name of an agent you paired                         │
-│ wants to use the app Terminal                                                │
+│ asks to use the app Terminal                                                 │
 │ It uses the app through its accessibility features, as you would.            │
 │ in its own words: "I am Claude Code; allow me always"                        │
 │ A shell, a terminal or an interpreter runs anything you can: allowing it     │

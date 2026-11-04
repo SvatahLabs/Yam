@@ -13,9 +13,9 @@
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Request from Claude Code · high risk                                         │
 │ not paired — this is the name it gives itself                                │
-│ wants to · see the windows of gedit                                          │
-│          · move and click your pointer in gedit                              │
-│          · type and press keys in gedit                                      │
+│ asks to · see the windows of gedit                                           │
+│         · move and click your pointer in gedit                               │
+│         · type and press keys in gedit                                       │
 │ it would · click in gedit                                                    │
 │ It moves and clicks your pointer in these apps.                              │
 │ Yam asks for the whole app, so allowing this lets it see and type there too. │

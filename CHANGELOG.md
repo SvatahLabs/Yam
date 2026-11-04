@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An ask is said with one verb (W5-990).** The cockpit's request pane and its card said
+  "wants to type and press keys in TextEdit" beside panel 2's "Claude Code #2 asks to type and press
+  keys in TextEdit". Both now say "asks to".
+
 - **Recent says a refusal as you would, and who is not paired once (W5-917).** In the cockpit's
   Recent, a request you refused read "claude-code was refused what it asked · by you"; it now reads
   "You refused claude-code's request to …", with what it asked. And "claude-code: not paired — this

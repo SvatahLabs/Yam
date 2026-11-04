@@ -1977,7 +1977,7 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
               ...(request.elsewhere === true ? [{ ...kv("waits on", "another copy of Yam on this computer"), wrap: true as const }] : []),
               // Beside its name, an unpaired asker's: the name is only what it calls itself (W2-13), and whose it is when a paired agent's (W2U-32).
               ...(request.unpaired === undefined ? [] : [{ ...kv("", request.unpaired, "abort"), key: "unpaired", wrap: true, ...NOTE }]),
-              ...request.said.map((one, at) => ({ ...kv(at === 0 ? "wants to" : "", ask(one)), key: `wants-${String(at)}`, wrap: "arguments" as const, ask: { request: requestKey(request), at } })),
+              ...request.said.map((one, at) => ({ ...kv(at === 0 ? "asks to" : "", ask(one)), key: `wants-${String(at)}`, wrap: "arguments" as const, ask: { request: requestKey(request), at } })),
               // A batch on the screen: what it would do, every line whole, read before Allow like an ask (CA-K05) — broken between its words, as an ask's arguments are (W2U-15, W3A-19).
               ...(request.would ?? []).map((line, at) => ({
                 ...kv(at === 0 ? "it would" : "", visibleScope(line)),
