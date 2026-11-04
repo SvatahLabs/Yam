@@ -166,13 +166,14 @@ Exit codes: 0 ok · 7 some unrepaired · 64 usage
 ### `yam ui`
 
 ```text
-yam ui [dir] [--screen <screen>] [--flow <file>] [--run <id>] [--story <name>] [--url <url> --token <t>] [--tmux] [--json] [--capture <ms>]
+yam ui [dir] [--screen <screen>] [--mode <mode>] [--flow <file>] [--run <id>] [--story <name>] [--url <url> --token <t>] [--tmux] [--json] [--capture <ms>]
 
 The terminal cockpit: four panes, the same screens and actions as Yam.app. --tmux opens the workspace: the cockpit, a shell, the audit tail and your editor in one tmux session. --json prints the screen's state instead, and exits 1 when the screen could not load.
 
 Appearance follows the terminal: YAM_THEME=light|dark states it outright, and COLORFGBG is read when it does not — so the cockpit and Yam.app are on the same theme as the machine. YAM_COLOR=24bit|256|none says how much colour to send, and NO_COLOR is honoured.
 
   --screen <screen>  open on a screen: session, flows, run, access, settings…
+  --mode <mode>      open Session in a mode: do (connect and act) or record
   --flow <file>      open on a flow
   --run <id>         open on a run
   --story <name>     open on a story

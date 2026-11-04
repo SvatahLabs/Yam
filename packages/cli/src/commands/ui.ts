@@ -1,7 +1,7 @@
 /**
  * `yam ui` — the terminal cockpit (T9.4, REQ-TUI-1, LLD §13.7, §15).
  *
- *   yam ui [dir] [--screen flows|run|…] [--flow <file>] [--run <id>]
+ *   yam ui [dir] [--screen flows|run|…] [--mode do|record] [--flow <file>] [--run <id>]
  *             [--story <name>] [--url <url> --token <t>] [--json]
  *             [--capture <ms>]
  *
@@ -162,6 +162,27 @@ export async function uiCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCo
     return EXIT.ok;
   }
 
+  /*
+   * Session's mode is a screen parameter, so it is a deep link here as in the
+   * app (TV-M01): `--screen session --mode record` opens Session's Record. It
+   * was read nowhere, so the cockpit opened on Do and said nothing of the flag
+   * it dropped (W5-714). A mode Session does not have, or a mode for a screen
+   * with none, is refused before anything starts.
+   */
+  const mode = stringOption(args, "mode");
+  if (mode !== undefined) {
+    const screenGiven = stringOption(args, "screen");
+    if (screenGiven !== undefined && screenGiven !== "session") {
+      io.err(`--mode is for --screen session; the ${screenGiven} screen has no modes.`);
+      return EXIT.usage;
+    }
+    const { SESSION_MODES } = await import("@svatah/yam-screens");
+    if (!(SESSION_MODES as readonly string[]).includes(mode)) {
+      io.err(`No mode "${mode}". Session has ${SESSION_MODES.length}: ${SESSION_MODES.join(", ")}.`);
+      return EXIT.usage;
+    }
+  }
+
   const given = {
     url: stringOption(args, "url") ?? process.env["YAM_SERVICE_URL"],
     token: stringOption(args, "token") ?? process.env["YAM_SERVICE_TOKEN"],
@@ -193,6 +214,7 @@ export async function uiCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCo
 
     const screen = screenFrom(stringOption(args, "screen"));
     const params = {
+      ...(mode === undefined ? {} : { mode }),
       ...(stringOption(args, "flow") === undefined ? {} : { file: stringOption(args, "flow")! }),
       ...(stringOption(args, "run") === undefined ? {} : { runId: stringOption(args, "run")! }),
       ...(stringOption(args, "story") === undefined ? {} : { story: stringOption(args, "story")! }),
