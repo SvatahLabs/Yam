@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Stop with nothing recording names the Yam app, not "Yam.app"
+  (W5-873).** It said "A recording started in Yam.app is stopped on the app's
+  Record", a Mac bundle's name, on Linux too. It now says "A recording started
+  in the Yam app is stopped on its Record".
+
 - **A program is named once in what an agent may do, not beside its name cut
   short (W5-838).** On GNOME a grant read "see the windows of
   gnome-terminal-server, gnome-terminal-, gedit": the grant holds an
