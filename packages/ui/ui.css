@@ -1515,6 +1515,16 @@
 .sv-request-panel[data-compact] .sv-request-after > .sv-request-stopped { margin: 0 0 2px; }
 .sv-request-panel[data-compact] > .sv-request-inert { margin: 6px 0 0; }
 .sv-request-panel[data-compact] > .sv-access-decide { margin-top: 0; padding-top: 8px; }
+/*
+ * Who asks stays in sight while what is asked scrolls under it (W5-933): after
+ * Show the rest, at 1280x800 at 200 % "Cursor asks you to" went above the
+ * box's top while Allow was live, and the only agent named in view was the top
+ * bar's chip, another one. Pinned at the box's top, it takes no room until the
+ * box is scrolled; its gap is painted over, so nothing shows through it,
+ * and the box keeps the lines it had (W5-704).
+ */
+.sv-request-panel[data-compact] .sv-request-body > .sv-request-top,
+.sv-small .sv-request-body > .sv-request-top { position: sticky; top: 0; z-index: 1; background: var(--bg2); box-shadow: 0 6px 0 var(--bg2); }
 
 /* A copy of Yam the small window could not read (W3A-52): said as Access says it, a warning. */
 .sv-small-warn { color: var(--fg); padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--abort) 40%, transparent); background: var(--abort-soft); border-radius: var(--r2); }

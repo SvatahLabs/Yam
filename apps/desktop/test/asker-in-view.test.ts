@@ -1,0 +1,179 @@
+/**
+ * Wherever Allow can be pressed, the agent that asks is named in view (W5-933).
+ *
+ * The coordinator's look at c81's frames (final-c81-four-asks-shown-darwin-
+ * 1280x800-at-200): after "Show the rest" (W5-822) Session's request card
+ * scrolled to "It would …", and "Cursor asks you to" went above the box's top
+ * while Allow was live; the only agent named in view was the top bar's chip,
+ * "Claude Code is using TextEdit", another agent. A person deciding on Allow
+ * must see who they allow (W5-660's rule: a name where a person decides).
+ *
+ * Measured in the real renderer, in headless Chromium: Session's card with
+ * four asks at 1100x732, at 1280x800 at 200 % and at GNOME's 1214x550 at
+ * scale 2, after Show the rest and after the box is scrolled to its end; the
+ * small window at its sizes, scrolled to its end; and Access's inspector after
+ * a row's "Read and allow". Each time Allow is enabled, who asks is whole in
+ * sight: inside the window, inside every box around it that hides what
+ * overflows, and the element drawn at its middle.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { chromium, type Browser, type Page } from "@playwright/test";
+import { bridgeScript, buildRenderer, settle, startHost, type SeeHost } from "./see/host.js";
+import { open } from "./see/run.js";
+import { SEE_NOW, SEE_STATES, SMALL_WINDOW_SIZES, type SeeSize, type SeeState } from "./see/states.js";
+
+const AGENT = {
+  darwin: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Yam/0.2.0 Chrome/138 Electron/37 Safari/537.36",
+  linux: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
+} as const;
+const SIZES: readonly SeeSize[] = [
+  { name: "1100x732", width: 1100, height: 732 },
+  { name: "1280x800-at-200", width: 640, height: 400, scale: 2 },
+  { name: "gnome-1214x550-at-200", width: 1214, height: 550, scale: 2 },
+];
+
+type Raw = Record<string, unknown>;
+/** p2d's request (as request-asks-in-view.test.ts has it): Cursor, not paired, asks four things for one task. */
+function fourAsks(): SeeState {
+  const one = SEE_STATES.find((state) => state.name === "session-request")!;
+  const access = JSON.parse(JSON.stringify(one.responses.access)) as Raw;
+  const status = access["status"] as Raw;
+  const first = (status["requests"] as Raw[])[0]!;
+  status["requests"] = [
+    {
+      ...first,
+      id: "ar_four",
+      principal: "p_cursor",
+      batch: "sha256:four",
+      asks: [
+        { permission: "screen.view", scope: ["TextEdit"] },
+        { permission: "input.pointer", scope: ["TextEdit"] },
+        { permission: "input.keyboard", scope: ["TextEdit"] },
+        { permission: "clipboard.read", scope: [] },
+      ],
+      preview: ["see the windows of TextEdit", "move and click your pointer in TextEdit", "type in TextEdit", "read what is on your clipboard"],
+      risk: "high",
+      reason: { text: "p2d: four things for one task", by: "agent" },
+    },
+  ];
+  return { ...one, name: "session-four-asks", responses: { ...one.responses, access } as SeeState["responses"] };
+}
+
+let renderer: ReturnType<typeof buildRenderer>;
+let host: SeeHost;
+let browser: Browser;
+beforeAll(async () => {
+  renderer = buildRenderer();
+  host = await startHost(renderer.dir);
+  browser = await chromium.launch();
+}, 300_000);
+afterAll(async () => {
+  await browser?.close();
+  await host?.close();
+  renderer?.remove();
+});
+
+/** Where an Allow is enabled in `scope`, whether `who` is whole in sight; a fault, or undefined. */
+async function askerInSight(page: Page, scope: string, who: string): Promise<string | undefined> {
+  return page.evaluate(
+    ({ scope, who }) => {
+      const allow = Array.from(document.querySelectorAll<HTMLButtonElement>(`${scope} button[id*="-allow"]`)).find((one) => !one.disabled && one.getBoundingClientRect().height > 0);
+      if (allow === undefined) return `no Allow is enabled in ${scope}: "${(document.querySelector(`${scope} .sv-request-inert`)?.textContent ?? "").trim()}"`;
+      const name = document.querySelector<HTMLElement>(who);
+      if (name === null) return `${who} is not drawn while Allow is live`;
+      const r = name.getBoundingClientRect();
+      let top = 0;
+      let bottom = innerHeight;
+      for (let at = name.parentElement; at !== null; at = at.parentElement) {
+        const style = getComputedStyle(at);
+        if (!/(auto|scroll|hidden|clip)/.test(`${style.overflowX} ${style.overflowY}`)) continue;
+        const box = at.getBoundingClientRect();
+        top = Math.max(top, box.top);
+        bottom = Math.min(bottom, box.bottom);
+      }
+      if (r.top < top - 0.5 || r.bottom > bottom + 0.5) return `who asks ("${(name.textContent ?? "").trim()}") is at y ${Math.round(r.top)}..${Math.round(r.bottom)}, what shows is ${Math.round(top)}..${Math.round(bottom)}, while "${(allow.textContent ?? "").trim()}" is live`;
+      const hit = document.elementFromPoint(r.left + Math.min(r.width / 2, 12), r.top + r.height / 2);
+      if (hit === null || !(name.contains(hit) || hit.contains(name))) return `who asks is under ${hit === null ? "nothing" : `${hit.tagName.toLowerCase()}#${hit.id}`}`;
+      return undefined;
+    },
+    { scope, who },
+  );
+}
+
+async function windowFor(state: SeeState, size: SeeSize, system: keyof typeof AGENT): Promise<{ page: Page; close: () => Promise<void> }> {
+  const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.scale ?? 1, reducedMotion: "reduce", userAgent: AGENT[system] });
+  await context.addInitScript(bridgeScript());
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date(SEE_NOW));
+  await open(page, host, state, "light");
+  return { page, close: () => context.close() };
+}
+
+describe("who asks is in view wherever Allow can be pressed (W5-933)", () => {
+  for (const system of ["darwin", "linux"] as const) {
+    it(`on ${system}: Session's card after Show the rest and at its end, the small window, Access's inspector`, async () => {
+      const faults: string[] = [];
+      for (const size of SIZES) {
+        const { page, close } = await windowFor(fourAsks(), size, system);
+        try {
+          await page.locator("#request-panel").waitFor({ timeout: 20_000 });
+          await settle(page);
+          const rest = page.locator("#request-panel-read-rest");
+          if ((await rest.count()) > 0) {
+            await rest.click();
+            await page.waitForTimeout(300);
+            const shown = await askerInSight(page, "#request-panel", "#request-panel-agent");
+            if (shown !== undefined) faults.push(`${size.name}, after Show the rest: ${shown}`);
+          }
+          await page.evaluate(() => {
+            const body = document.querySelector<HTMLElement>("#request-panel-body")!;
+            body.scrollTop = body.scrollHeight;
+          });
+          await page.waitForTimeout(300);
+          const end = await askerInSight(page, "#request-panel", "#request-panel-agent");
+          if (end !== undefined) faults.push(`${size.name}, scrolled to its end: ${end}`);
+        } finally {
+          await close();
+        }
+      }
+      // The small window, where the desktop has no tray (W3B-49): who asks is in what scrolls.
+      for (const size of SMALL_WINDOW_SIZES) {
+        const { page, close } = await windowFor({ ...fourAsks(), name: "small-four-asks", small: true }, size, system);
+        try {
+          await page.locator("#request-panel").waitFor({ timeout: 20_000 });
+          await page.evaluate(() => {
+            const body = document.querySelector<HTMLElement>("#request-panel-body")!;
+            body.scrollTop = body.scrollHeight;
+          });
+          await page.waitForTimeout(300);
+          const end = await askerInSight(page, "#request-panel", "#request-panel-agent");
+          if (end !== undefined) faults.push(`small window ${size.name}, scrolled to its end: ${end}`);
+        } finally {
+          await close();
+        }
+      }
+      // Access's inspector, opened at its answers by a row's Read and allow (W5-151).
+      for (const size of SIZES) {
+        const state = SEE_STATES.find((one) => one.name === "access-one-request")!;
+        const { page, close } = await windowFor(state, size, system);
+        try {
+          const read = page.locator('[id^="access-requests-read"]').first();
+          await read.click({ timeout: 5_000 });
+          await page.waitForTimeout(400);
+          // Where Read and allow leaves it, if Allow is live there (whether it is, at 200 %, is W5-940's).
+          const landed = await askerInSight(page, "#inspector-request", "#inspector-request-heading");
+          if (landed !== undefined && !landed.startsWith("no Allow")) faults.push(`Access ${size.name}, after Read and allow: ${landed}`);
+          // And a little further on, as a person's wheel moves the page.
+          await page.mouse.move(size.width / 2, size.height / 2);
+          await page.mouse.wheel(0, 60);
+          await page.waitForTimeout(300);
+          const on = await askerInSight(page, "#inspector-request", "#inspector-request-heading");
+          if (on !== undefined && !on.startsWith("no Allow")) faults.push(`Access ${size.name}, scrolled on: ${on}`);
+        } finally {
+          await close();
+        }
+      }
+      expect(faults).toEqual([]);
+    }, 240_000);
+  }
+});

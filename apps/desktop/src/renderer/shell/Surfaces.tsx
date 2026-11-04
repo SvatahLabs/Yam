@@ -247,7 +247,7 @@ export function SurfacesScreen(
     if (failureSaid === "" || typeof requestAnimationFrame !== "function") return undefined;
     const frame = requestAnimationFrame(() => {
       const page = document.scrollingElement;
-      if (page === null || page.scrollHeight <= window.innerHeight + 1) return;
+      if (page === null || page === undefined || page.scrollHeight <= window.innerHeight + 1) return;
       document.getElementById("connect-failure")?.scrollIntoView?.({ block: "nearest" });
     });
     return () => cancelAnimationFrame(frame);
@@ -316,11 +316,14 @@ export function SurfacesScreen(
               onChange={setUrl}
               onSubmit={doConnect}
             />
-            {/* After a connect that failed with a fix, the fix is the one thing to press, not Connect again (W3A-89). */}
+            {/*
+              After a connect that failed with a fix, the fix is the one thing to press, not Connect again (W3A-89).
+              And during a bind, Stop binding targets is (W5-891): at 1100x732 both were green primaries.
+            */}
             <Button
               id="action-surface-connect"
               label="Connect"
-              variant={connectFailure?.action !== undefined && props.onFix !== undefined ? "default" : "primary"}
+              variant={bind || (connectFailure?.action !== undefined && props.onFix !== undefined) ? "default" : "primary"}
               {...(connect === undefined || acceleratorFor(connect.id) === undefined ? {} : { accelerator: acceleratorFor(connect.id)! })}
               {...(props.serviceGone === undefined ? {} : { title: SERVICE_GONE_CONNECT })}
               disabled={props.serviceGone !== undefined || (connect === undefined ? false : !connect.availableWhen(state as never))}
@@ -379,7 +382,12 @@ export function SurfacesScreen(
         </div>
       )}
 
-      {state.discoveryMessage === undefined ? null : (
+      {/*
+        Not with the service gone (W5-869): Session opened after the stop said
+        "Connecting still works", under a Connect greyed because it does not.
+        What can be connected is said not known, below.
+      */}
+      {state.discoveryMessage === undefined || props.serviceGone !== undefined ? null : (
         <Alert id="surfaces-discovery-error" tone="abort">
           {state.discoveryMessage}
         </Alert>

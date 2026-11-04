@@ -1672,6 +1672,18 @@ body {
     z-index: 2;
   }
   /*
+   * Who asks, in sight while Access's inspector is scrolled to its answers
+   * (W5-933): at 1280x800 at 200 % Read and allow brought Allow into view and
+   * put "Request from Cursor" and its Who row above the window. The heading
+   * stays under the top bar while the request's section is in view.
+   */
+  #inspector-request > #inspector-request-heading {
+    position: sticky;
+    top: calc(var(--topbar-now, var(--topbar-h)) + var(--dock-now, 0px));
+    z-index: 1;
+    background: var(--bg1);
+  }
+  /*
    * A connect the line pinned here says failed is said once (W5-707): the line
    * offers its fix, in view. The page's panel under Connect said it again, at
    * 1280x800 at 200 % with a second Install the browser below the window and

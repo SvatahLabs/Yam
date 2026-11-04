@@ -684,6 +684,63 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   comes, an end the broker says as a pause a millisecond long (W5-862) is
   said as the end, and a pause already on as the watch opens is said to end.
 
+- **During a bind, Session's Do has one primary button (W5-891).** At
+  1100x732 Stop binding targets and Connect were both green. Connect is a
+  plain button while the bind runs; it still works, and says what it does.
+
+- **Allow on Access's inspector is pressable once the page has scrolled the
+  request into view (W5-940).** At 1280x800 at 200 %, a row's Read and allow
+  scrolled the page to the request, the whole of it was in view, and Allow
+  went on waiting: "Read the whole request before allowing it: 1 more ask
+  below." Turning the wheel did not count either. What was read was measured
+  only when a box around the request scrolled; the page's own scroll counts
+  now.
+
+- **Record says once that a failed bind wrote nothing (W5-932).** After a
+  bind failed because Yam's service stopped, "Nothing was written" was said
+  three times on Record: its ended line, its failure and the foot. Record's
+  ended line says it now; the failure says why and what to do, and the foot
+  says the service stopped, with its remedy.
+
+- **A bind the stopped service took with it says the one remedy (W5-931).**
+  Record said "Quit Yam and open it again to start its service, then press
+  Bind targets on Flows again." while the foot offered "Start Yam's service
+  again", and Bind targets is on Record itself. It now says "Once Yam's
+  service is started again, press Bind targets again."
+
+- **The top bar's chip says agents are not known while Yam's service is
+  stopped (W5-936).** It went on saying "No agents", or "1 agent connected",
+  from the service's last answer, though nothing about agents is known then.
+  It now says "Agents not known", with Stop; a stop, a hold and a person's
+  pause are still said as they were, and the count comes back with the
+  service.
+
+- **A Connect's failure stays on Session, while it is so (W5-930).** "The
+  address did not answer… Details" stayed in the foot after the person left
+  Session: on Flows and Access, and beside "Yam's service stopped", where at
+  1214x550 it was the only thing pinned at Access's foot. It now ends when
+  the person leaves the screen it was said on, and when the service stops;
+  Connect's own panel on Session still says what that Connect met.
+
+- **Session opened after Yam's service stopped is the Session it was as it
+  stopped (W5-869).** Opened after the stop, Session showed only "Yam's
+  service has stopped, so nothing new can be shown." with Start Yam's
+  service again and Details, and no Connect; opened before the stop, it
+  showed Connect greyed with its reason. Now both ways in draw Session with
+  the same controls, Connect greyed with "Nothing can be connected until
+  Yam's service starts again.", and the foot's one remedy. Nor does it say
+  "Connecting still works" from the read that failed.
+
+- **Who asks stays in view wherever Allow can be pressed (W5-933).** After
+  "Show the rest", Session's request card at 1280x800 at 200 % scrolled
+  "Cursor asks you to" above its box while Allow was live, and the only agent
+  named in view was the top bar's chip, another one. The same happened at
+  GNOME's 1214x550 at scale 2, in the small window scrolled to its end, and in
+  Access's inspector at 200 %. Who asks is now pinned at the top of what
+  scrolls, Show the rest brings what it would do in under it, and the
+  inspector's "Request from …" heading stays under the top bar while its
+  answers are in view.
+
 - **A request with four asks offers to show what it would do (W5-822).** On
   Session, at 1280x800 at 200 % and at 1100x732, "It would" showed one line
   over "Read the rest to allow it: 3 more lines below.", and nothing said the

@@ -243,9 +243,17 @@ function foldShown(before: ScreenStateBase, event: ServiceEventLike): ScreenStat
   return before;
 }
 
-/** Whether a screen's status says what happened, not what the screen is for (W5-715): a capture's end, and a record's failure. */
+/**
+ * Whether a screen's status says what happened, not what the screen is for
+ * (W5-715): a capture's end, and a record's failure. Not on Record once its
+ * session has ended (W5-932): Record's own line says how, and with the service
+ * gone the foot says that, with its remedy; "nothing was written" was said
+ * three times there.
+ */
 const saysWhatHappened = (one: Parameters<typeof statusSaysNow>[0] | undefined): boolean =>
-  one !== undefined && (statusSaysNow(one) || (one.screen === "session" && (one as SessionState).record.failure !== undefined));
+  one !== undefined &&
+  !(one.screen === "session" && (one as SessionState).mode === "record" && (one as SessionState).record.ended === true && (one as SessionState).record.endedSaid !== undefined) &&
+  (statusSaysNow(one) || (one.screen === "session" && (one as SessionState).record.failure !== undefined));
 
 export function Shell(props: ShellProps): React.JSX.Element {
   // Surfaces opens by default (SF-02, SF-16, T14): the app's first screen is
@@ -307,6 +315,9 @@ export function Shell(props: ShellProps): React.JSX.Element {
   const [message, setMessage] = useState<string | undefined>(undefined);
   /** Who said `message`, and whether it worked: what decides which event ends it (W5-470, W5-401). */
   const answerRef = useRef<Answer | undefined>(undefined);
+  /** The screen a failure was said on (W5-930), and the screen shown now, for `say`, which outlives renders. */
+  const failedOn = useRef<string | undefined>(undefined);
+  const shownNow = useRef<string | undefined>(undefined);
   /** What went wrong, in words, with its action and the raw text for Details (CA-X05, EX-05). */
   const [failure, setFailure] = useState<FailureWords | undefined>(undefined);
   /**
@@ -325,6 +336,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
     // An action the service does not answer is the service gone, wherever it is said (W5-715).
     if (words?.kind === "service-gone") setService("gone");
     answerRef.current = { ok: worked, ...(from.source === undefined ? {} : { from: from.source }) };
+    failedOn.current = worked ? undefined : shownNow.current;
     setFailure(words);
     setMessage(words?.sentence ?? text);
   }, []);
@@ -385,6 +397,24 @@ export function Shell(props: ShellProps): React.JSX.Element {
   }, [showing, waitingCount]);
 
   const screen: ScreenId = showing;
+  shownNow.current = screen;
+  /*
+   * A failure belongs to the screen and the moment that made it (W5-930): a
+   * Connect that failed kept "The address did not answer… Details" in the
+   * foot on Flows and Access, and beside "Yam's service stopped", where at
+   * 1214x550 it was the only thing pinned at Access's foot. It ends when the
+   * person leaves the screen it was said on, and when the service stops: the
+   * chip then says what is so, with the one remedy. Back on Session, Connect's
+   * own panel still says what that Connect met.
+   */
+  useEffect(() => {
+    if (failure === undefined) return;
+    if (failedOn.current === screen && service !== "gone") return;
+    answerRef.current = undefined;
+    failedOn.current = undefined;
+    setFailure(undefined);
+    setMessage(undefined);
+  }, [screen, service, failure]);
 
   /* ── load ──────────────────────────────────────────────────────────────── */
 
@@ -722,6 +752,9 @@ export function Shell(props: ShellProps): React.JSX.Element {
         if (goTo !== undefined) {
           setParams({ ...params, ...outcome.params });
           setShowing(goTo);
+          // The action itself opens another screen: what it said is said there, and stays (W5-930).
+          shownNow.current = goTo;
+          if (failedOn.current !== undefined) failedOn.current = goTo;
         } else {
           // Re-load, because the action changed something on disk.
           void load(screen, params);
@@ -1372,6 +1405,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
             setShowing("access");
           }}
           onAction={(id, args) => void runAction(id, args)}
+          {...(service === "gone" ? { serviceGone: true } : {})}
         />
       </header>
 
@@ -1505,12 +1539,19 @@ export function Shell(props: ShellProps): React.JSX.Element {
         * generic section with a label, which is a region and not the main one.
         * Found by the accessibility oracle over the packaged window in T18.
         */}
+      {/*
+        Session whose read failed because the service stopped is drawn as
+        Session (W5-869): its load answers every half, empty, and its Connect
+        and Record say the service is gone (W5-791, W5-715) — as when it was
+        open as the service stopped. It was the failure page, with no Connect
+        and no Record tab: one state read two ways, by the way in.
+      */}
       <main className="sv-workspace" id="workspace" aria-label="Workspace">
         {state === undefined ? (
           <p className="sv-empty" id="workspace-loading" role="status">
             {waitedLong ? longWaitHere().sentence : "Loading…"}
           </p>
-        ) : state.error !== undefined ? (
+        ) : state.error !== undefined && !(state.screen === "session" && failureWords(state.error).kind === "service-gone") ? (
           <>
             {/*
               Access that could not be checked keeps Stop every agent above its
