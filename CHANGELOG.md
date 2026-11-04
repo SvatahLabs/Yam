@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **With Yam's service stopped, nothing that needs it is offered live, and the greyed Stop stays
+  in sight (W5-950).** At 1100x732 and at 200 %, Access's greyed "Stop every agent" was put behind
+  "3 more in Ctrl+K", while "Allow an agent to do something", which needs the service too, stayed
+  live; Ctrl+K offered both as live. Now Access's bar keeps Stop every agent (and Let agents act
+  again) greyed with why in its place, and leaves the rest to the palette, which greys every
+  action but Go to with "Yam's service stopped, so this cannot be done now. Press Start Yam's
+  service again, at the bottom of the window, first." (Stop with its own words). All of it is live
+  again once the service is back.
+
 - **During a bind, Session's foot no longer says the chip's sentence again (W5-890).** In Do, the
   chip beside Session's name said "Binding targets · waits for your click in the browser it
   opened", and the foot said it again whole, on two rows at 200 %: "Yam is binding the targets. It
