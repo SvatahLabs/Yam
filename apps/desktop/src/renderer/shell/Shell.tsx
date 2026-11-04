@@ -752,6 +752,9 @@ export function Shell(props: ShellProps): React.JSX.Element {
         if (goTo !== undefined) {
           setParams({ ...params, ...outcome.params });
           setShowing(goTo);
+          // The action itself opens another screen: what it said is said there, and stays (W5-930).
+          shownNow.current = goTo;
+          if (failedOn.current !== undefined) failedOn.current = goTo;
         } else {
           // Re-load, because the action changed something on disk.
           void load(screen, params);

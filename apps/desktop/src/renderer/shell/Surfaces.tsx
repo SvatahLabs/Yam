@@ -247,7 +247,7 @@ export function SurfacesScreen(
     if (failureSaid === "" || typeof requestAnimationFrame !== "function") return undefined;
     const frame = requestAnimationFrame(() => {
       const page = document.scrollingElement;
-      if (page === null || page.scrollHeight <= window.innerHeight + 1) return;
+      if (page === null || page === undefined || page.scrollHeight <= window.innerHeight + 1) return;
       document.getElementById("connect-failure")?.scrollIntoView?.({ block: "nearest" });
     });
     return () => cancelAnimationFrame(frame);
