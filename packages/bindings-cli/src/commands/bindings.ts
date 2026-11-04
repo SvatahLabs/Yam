@@ -217,7 +217,10 @@ async function verify(
            * bindings are still looked for, as they were.
            */
           if (!answered(error)) {
-            unopened = { url, reason: firstLine(error) };
+            // The adapter's why, in words, where it has one (W5-1004); its first line otherwise.
+            const why = (error as { reason?: unknown }).reason;
+            const reason = typeof why === "string" && why !== "" ? why : firstLine(error);
+            unopened = { url, reason: `${reason.charAt(0).toUpperCase()}${reason.slice(1)}` };
             break;
           }
         }

@@ -1074,7 +1074,13 @@ export class PlaywrightSurface implements AgentSurface {
             /^[a-z][a-z0-9+.-]*:/i.test(url) || this.baseUrl === undefined
               ? url
               : new URL(url, this.baseUrl).toString();
-          const response = await page.goto(absolute, { timeout });
+          let response: Awaited<ReturnType<Page["goto"]>>;
+          try {
+            response = await page.goto(absolute, { timeout });
+          } catch (error) {
+            // A page that did not answer, in a person's words (W5-1004).
+            throw pageDidNotOpen(absolute, error) ?? error;
+          }
           await space.reset();
           if (response !== null && response.status() >= 400) {
             throw new NavigationError(
@@ -1798,6 +1804,56 @@ export class PlaywrightSurface implements AgentSurface {
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message.split("\n")[0]! : String(error);
+}
+
+/** Why a page did not open, by Chromium's net error, as a person says it (W5-1004). */
+const NET_WORDS: ReadonlyArray<[RegExp, string, string]> = [
+  [/^ERR_CONNECTION_REFUSED$/, "did not answer: nothing is listening there (the connection was refused)", "running"],
+  [/^ERR_NAME_NOT_RESOLVED$|^ERR_NAME_RESOLUTION_FAILED$/, "did not answer: its host name was not found", "address"],
+  [/^ERR_(CONNECTION_)?TIMED_OUT$/, "did not answer: the connection timed out", "running"],
+  [/^ERR_ADDRESS_UNREACHABLE$|^ERR_INTERNET_DISCONNECTED$|^ERR_NETWORK_CHANGED$/, "did not answer: the network did not reach it", "running"],
+  [/^ERR_CONNECTION_(RESET|CLOSED)$|^ERR_EMPTY_RESPONSE$/, "did not answer: the connection closed before a page came back", "running"],
+  [/^ERR_CERT_|^ERR_SSL_/, "did not open: its certificate was not accepted", "certificate"],
+];
+
+const NET_ADVICE: Record<string, string> = {
+  running: "Check that the application is running at that address, then try again.",
+  address: "Check the address (app.baseUrl), then try again.",
+  certificate: "Check the address and the site's certificate, then try again.",
+};
+
+/**
+ * A navigation that did not reach a page, as a sentence: the page, that it did
+ * not answer, why, and what to do (W5-1004).
+ *
+ * The NavigationError carried Playwright's message whole, so after a bind
+ * failed with the base URL down, Flows and Record said "page.goto:
+ * net::ERR_CONNECTION_REFUSED at http://127.0.0.1:4199/ Call log: - navigating
+ * to …, waiting until "load"". The raw text is kept, as `details` and as the
+ * cause, for a Details view and a log. Undefined for what is not a page that
+ * failed to open — an aborted navigation (the page went elsewhere), a timeout —
+ * which `translate` types as before. `reason` is the why alone ("nothing is
+ * listening there …"), for a caller that says the rest in its own words.
+ */
+export function pageDidNotOpen(
+  url: string,
+  error: unknown,
+): (NavigationError & { details: string; reason: string }) | undefined {
+  if (!(error instanceof Error)) return undefined;
+  const code = /net::(ERR_[A-Z0-9_]+)/.exec(error.message)?.[1];
+  if (code === undefined || code === "ERR_ABORTED") return undefined;
+  const known = NET_WORDS.find(([pattern]) => pattern.test(code));
+  const said =
+    known === undefined
+      ? `The page at ${url} did not open (net::${code}). ${NET_ADVICE["running"]}`
+      : `The page at ${url} ${known[1]}. ${NET_ADVICE[known[2]]}`;
+  const typed = new NavigationError(said, { cause: error, adapter: "playwright" }) as NavigationError & {
+    details: string;
+    reason: string;
+  };
+  typed.details = error.message;
+  typed.reason = known === undefined ? `net::${code}` : known[1].replace(/^did not (answer|open)(: )?/, "");
+  return typed;
 }
 
 /**

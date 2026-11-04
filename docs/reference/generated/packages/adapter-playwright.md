@@ -40,6 +40,7 @@ Default web adapter: AgentSurface on Playwright
 | `OBSERVER_SCRIPT` | variable | `OBSERVER_SCRIPT = `(() =>` |  |
 | `PAGE_KEY_NAMES` | variable | `PAGE_KEY_NAMES: readonly string[] = Object.keys(PAGE_KEYS)` | Every name this table takes, for the test that holds it to the display's. |
 | `PAGE_REFUSED_CHORDS` | variable | `PAGE_REFUSED_CHORDS ` | The chords a page is not sent: the contract's `OS_RESERVED_CHORDS`, `CLIPBOARD_CHORDS` and `STOP_CHORD` (design §12.1, §8). |
+| `pageDidNotOpen` | function | `export function pageDidNotOpen(` | A navigation that did not reach a page, as a sentence: the page, that it did not answer, why, and what to do (W5-1004). |
 | `pageKeyOf` | function | `export function pageKeyOf(name: string): string` | One key name as the key a page's keyboard presses, or a refusal in words. |
 | `parseAiSnapshot` | function | `export function parseAiSnapshot(text: string): SnapshotNode[]` |  |
 | `PICKED_ATTRIBUTE` | variable | `PICKED_ATTRIBUTE = "data-yam-picked"` | The attribute the picker stamps on the clicked element. |

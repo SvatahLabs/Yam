@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A page that does not answer is said in a sentence, not Playwright's call log (W5-1004).** After a bind failed
+  with the base URL down, Flows and Record said "page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:4199/
+  Call log: - navigating to …, waiting until "load"". The Playwright adapter now says "The page at
+  http://127.0.0.1:4199/ did not answer: nothing is listening there (the connection was refused). Check that the
+  application is running at that address, then try again." A host name that is not found and a certificate that is
+  not accepted have their own words. The raw text is kept on the error as `details`, for a Details view.
+  `yam bindings verify` says the same why in one line.
 - **`yam bindings verify` with the page down says so at once, and checks nothing (W5-1005).** With the base URL
   down, verify printed nothing for 295 s, then said every one of 30 bindings "the page's shape has drifted from the
   one it was recorded on" and exited 1: the navigation's connection refusal was dropped, and each binding was looked

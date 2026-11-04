@@ -107,6 +107,9 @@ describe("bindings verify, the page down (W5-1005)", () => {
     const said = io.all();
     expect(said).toContain(`The page at ${base}/login did not open, so none of the 12 bindings was checked.`);
     expect(said).toContain("then run `yam bindings verify` again");
+    // Why, in words, once: not Playwright's call log (W5-1004).
+    expect(said).toContain("  Nothing is listening there (the connection was refused).");
+    expect(said).not.toMatch(/Call log|page\.goto/);
     // Not one binding is said to have drifted: nothing was looked at.
     expect(said).not.toMatch(/drifted|FAIL|resolved\./);
     // The browser starts in a second or two; twelve bindings looked for on an
