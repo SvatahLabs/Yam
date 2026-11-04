@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record during a bind speaks plainly (W5-871).** It showed a "human
+  gateway" badge and said "A grounding appears here when the recorder needs a
+  decision." The badge now says "You pick" ("When Yam needs to know which
+  control a step means, you click it in the browser that opens. No model is
+  asked."), and the running session says "When Yam is unsure which control a
+  step means, it shows you here what it found."
+
 - **During a bind, Session says what Connect does (W5-872).** The Connect
   form stayed live under "Binding targets" with nothing said of it. Connect
   works then: it opens a session of its own, and the bind goes on waiting in

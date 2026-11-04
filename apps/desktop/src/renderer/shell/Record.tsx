@@ -221,8 +221,9 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
             */}
             {state.gateway === "human" && !noProject && !capture ? (
               <p id="record-human-gateway" className="sv-card">
-                <Pill tone="info" label="human gateway" /> When a step needs an element, you click it
-                in the browser that opens. No model is asked.
+                {/* In a person's words (W5-871): "human gateway" was the recorder's name for it. */}
+                <Pill tone="info" label="You pick" /> When Yam needs to know which control a step means,
+                you click it in the browser that opens. No model is asked.
               </p>
             ) : null}
 
@@ -338,7 +339,7 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
                   </div>
                 </div>
               ) : (
-                <p className="sv-empty">The session is running. A grounding appears here when the recorder needs a decision.</p>
+                <p className="sv-empty">The session is running. When Yam is unsure which control a step means, it shows you here what it found.</p>
               )
             ) : (
               <>

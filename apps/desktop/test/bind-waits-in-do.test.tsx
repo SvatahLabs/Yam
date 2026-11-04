@@ -27,6 +27,13 @@ describe("a bind that waits, in the app's Do (W5-717)", () => {
     await waitFor(() => expect(shell.container.querySelector("#session-back-to-do")).not.toBeNull());
     shell.fake.emit({ kind: "record.started", sessionId: "rec-1" } as never);
     await settle();
+    // Record's words during the bind are a person's (W5-871): not a "human gateway" badge, not "A grounding appears here".
+    const record = shell.container.querySelector("#workspace")?.textContent ?? "";
+    expect(record).not.toMatch(/gateway|grounding/i);
+    expect(shell.container.querySelector("#record-human-gateway")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "You pick When Yam needs to know which control a step means, you click it in the browser that opens. No model is asked.",
+    );
+    expect(record).toContain("The session is running. When Yam is unsure which control a step means, it shows you here what it found.");
     fireEvent.click(shell.container.querySelector("#session-back-to-do")!);
     await waitFor(() => expect(shell.container.querySelector("#session-back-to-do")).toBeNull());
     await settle();
