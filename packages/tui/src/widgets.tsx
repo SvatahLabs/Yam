@@ -555,7 +555,14 @@ export function StatusBar(props: {
    * and at 80 columns "^x stop".
    */
   const title = columnsOf(props.left[1] ?? "");
-  const over = (): number => columnsOf(items.join("  ")) + columnsOf(name) + title + 5 - props.width;
+  /*
+   * A space each side, one after the name, and `gap` between the halves: two
+   * where something is given up for them, one where the chip's words that
+   * name its agent are kept whole (W5-945), as the line is drawn and `fits`
+   * counts it below. Two there dropped "in TextEdit" from "Claude Code #1 in
+   * TextEdit: waits for your hands" at 80 columns, the line a column short.
+   */
+  const over = (gap = 2): number => columnsOf(items.join("  ")) + columnsOf(name) + title + 3 + gap - props.width;
   /* The chip as it is said now: in fewer words, where a stream in trouble needs their room (W5-801). */
   let chipNow = props.shorten?.item;
   const putChip = (words: string): void => {
@@ -595,14 +602,14 @@ export function StatusBar(props: {
    */
   // The first part is whom the chip names: the agent, or what is used where it names no agent.
   const named = (props.shorten?.parts ?? []).find((one) => one !== "");
-  if (over() > 0 && chipNow !== undefined && named !== undefined) {
+  if (over(1) > 0 && chipNow !== undefined && named !== undefined) {
     const said = chipNow;
     for (const words of props.shorten?.instead ?? []) {
       if (!words.includes(named) || columnsOf(words) >= columnsOf(said)) continue;
       putChip(words);
-      if (over() <= 0) break;
+      if (over(1) <= 0) break;
     }
-    if (over() > 0) putChip(said);
+    if (over(1) > 0) putChip(said);
   }
   /*
    * Still too long: the chip's own words give way, before the title (W2U-52).
@@ -616,7 +623,7 @@ export function StatusBar(props: {
    */
   const shortenedFor = (title: number): string[] => {
     let fitted = [...items];
-    const over = (): number => columnsOf(fitted.join("  ")) + columnsOf(name) + title + 5 - props.width;
+    const over = (): number => columnsOf(fitted.join("  ")) + columnsOf(name) + title + 4 - props.width;
     const chipAt = chipNow === undefined ? -1 : fitted.indexOf(chipNow);
     // Each part is looked for after the one before it: an agent may be named after what it uses.
     let from = 0;

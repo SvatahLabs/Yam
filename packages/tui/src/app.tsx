@@ -69,6 +69,7 @@ import { footerFor, sizeOf, unmarked, wrap, wrapArguments } from "./layout.js";
 import { Regions, leavesBelow, regionsShowContent, treeFor, viewFor } from "./views.js";
 import { RailStrip, StatusBar, type FrameDrawn } from "./widgets.js";
 import { useAccess } from "./access-state.js";
+import { askerFirst } from "./asker-first.js";
 import { chosenRequest, cursorLine, pauseIsOwnKeys, requestKey } from "./rows.js";
 import { CHROME, STATUS, ink } from "./theme.js";
 import type { StatusTone } from "@svatah/yam-screens";
@@ -1462,8 +1463,9 @@ export function App(props: AppProps): React.JSX.Element {
   const chip = ((): ReturnType<typeof chipOf> => {
     /* Nor does the chip say the take-back panel 2 says (W5-868): "The act you allowed did not run" was in both. */
     const heard = takenBack && access !== undefined ? { ...access, presence: (access.presence ?? []).map(({ notRun: _said, ...rest }) => rest) } : access;
-    const said = chipOf(heard);
-    const unpaused = (): ReturnType<typeof chipOf> => chipOf(heard === undefined ? heard : { ...heard, presence: (heard.presence ?? []).map(({ pausedUntil: _gone, ...rest }) => rest) });
+    // Whose request waits, before another agent's work (W5-945).
+    const said = askerFirst(heard, chipOf(heard));
+    const unpaused = (): ReturnType<typeof chipOf> => askerFirst(heard, chipOf(heard === undefined ? heard : { ...heard, presence: (heard.presence ?? []).map(({ pausedUntil: _gone, ...rest }) => rest) }));
     if (access === undefined || said.kind !== "paused" || said.words !== PERSON_PAUSED) {
       pauseHeardAt.current = undefined;
       if (access !== undefined) accessFirstRead.current = false;

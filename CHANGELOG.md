@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's chip says whose request waits, and keeps where an act
+  waits (W5-945).** With two Claude Codes, at 80 columns the chip dropped "in
+  TextEdit" for "#1" with room to spare; and with #2 asking, it named #1's
+  waiting act while #2's request was what panel 2 offered to allow. The chip
+  now says "Claude Code #2's request waits" first, as the app does, and #1's
+  act second where it fits ("· Claude Code #1 in TextEdit: waits for your
+  hands"); with nothing asked, "Claude Code #1 in TextEdit: waits for your
+  hands" at 80 columns.
+
 - **The cockpit's waiting request says that it asks, and two agents of one
   name are listed by number (W5-947).** Panel 2's row read "Claude Code #2
   type and press keys in TextEdit", with no word saying it asks, under
