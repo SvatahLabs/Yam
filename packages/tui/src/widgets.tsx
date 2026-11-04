@@ -316,7 +316,19 @@ export function Frame(props: FrameProps): React.JSX.Element {
    */
   let begins = noticed;
   while (cursorRow >= 0 && begins > 0 && visual[begins - 1]!.line === visual[noticed]!.line) begins -= 1;
-  const start = cursorEnd - begins < listRows ? begins : noticed;
+  const fitted = cursorEnd - begins < listRows ? begins : noticed;
+  /*
+   * A waiting request stays in view while a row under it is chosen (W5-429):
+   * centred on a permission under three requests, the window put the first
+   * request, the one the inspector shows and d answers, off the top of
+   * Waiting at 120x40, where every request fits with the permission. Under a
+   * request, the window scrolls only as far as the cursor's line needs, and
+   * begins at a line's first row.
+   */
+  const underRequest = cursorRow > 0 && visual.slice(0, cursorRow).some((one) => content.lines[one.line]?.key.startsWith("request:") === true);
+  let least = Math.max(0, cursorEnd - listRows + 1);
+  while (least > 0 && least < cursorRow && owner[visual[least]!.line] === owner[visual[least - 1]!.line]) least += 1;
+  const start = underRequest && least < fitted ? least : fitted;
   const shown = visual.slice(start, start + listRows);
   const bar = scrollbar(start, listRows, total, listRows);
   const gutter = total > listRows;

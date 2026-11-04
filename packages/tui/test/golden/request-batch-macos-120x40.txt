@@ -33,7 +33,7 @@
 │          · press keys your computer keeps for itself                                                                 │
 │          · type into TextEdit: “Meeting notes”                                                                       │
 │ It presses shortcuts your computer keeps for itself, such as opening a launcher.                                     │
-│ Seeing is asked as well: Yam asks to use an app as a whole, so allowing this lets it see there too.                  │
+│ Yam asks for the whole app, so allowing this lets it see there too.                                                  │
 │ A shell, a terminal or an interpreter runs anything you can: allowing it allows everything you can do.               │
 │ o once  t until it disconnects  A always  n deny  v view  esc                                                        │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

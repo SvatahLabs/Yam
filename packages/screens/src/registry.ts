@@ -1661,6 +1661,17 @@ const ONCE_REFUSED =
   "Once is only for a request made by a call that is waiting, and this one was asked ahead: allow it until it disconnects, or for a time.";
 
 /** Whether the request a prompt is about was made by a waiting call (W3A-23): by the call's hash the model keeps on it (W2U-11). */
+/** "Deny Claude Code's request to move and click your pointer in gedit: once, or always" (W5-429): the request d answers, by who asks and its first ask. */
+function denyingWords(state: ScreenStateBase, args: Readonly<Record<string, unknown>>): string | undefined {
+  const requests = (state as { requests?: ReadonlyArray<{ id: string; name?: string; said?: ReadonlyArray<{ verb: string; scope: string }> }> }).requests ?? [];
+  const named = [args["request"], args["selected"], (state as { selected?: unknown }).selected].find((one): one is string => typeof one === "string" && one !== "");
+  const request = requests.find((one) => one.id === named) ?? requests[0];
+  const first = request?.said?.[0];
+  if (request === undefined || first === undefined || request.name === undefined || request.name === "") return undefined;
+  const more = request.said!.length - 1;
+  return `Deny ${request.name}'s request to ${first.scope === "" ? first.verb : `${first.verb} ${first.scope}`}${more > 0 ? `, and ${String(more)} more` : ""}: once, or always`;
+}
+
 function onceFor(state: ScreenStateBase, args: Readonly<Record<string, unknown>>): boolean {
   const requests = (state as { requests?: ReadonlyArray<{ id: string; broker?: string; allowOnce?: boolean }> }).requests ?? [];
   const named = [args["request"], args["selected"], (state as { selected?: unknown }).selected].find((one): one is string => typeof one === "string" && one !== "");
@@ -1801,7 +1812,15 @@ const ACCESS_ACTIONS: readonly Action[] = [
       id: "access.deny",
       label: "Deny the request",
       cli: "yam access deny <request>",
-      needs: [{ name: "for", label: "Once, or always", placeholder: "once" }],
+      needs: [
+        {
+          name: "for",
+          label: "Once, or always",
+          // What it answers (W5-429): with a permission chosen under the requests, "Once, or always ›" named no request.
+          labelFor: (state, args) => denyingWords(state, args) ?? "Once, or always",
+          placeholder: "once",
+        },
+      ],
       async run(service, args) {
         const id = argText(args, "request", "selected");
         if (id === undefined) return refused("Choose a request to deny first.");

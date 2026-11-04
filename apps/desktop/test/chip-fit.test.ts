@@ -161,6 +161,14 @@ describe("the order the chip's words give way in (W3A-47), counted in characters
     for (const room of [100, 72, 40]) expect(fitChipWords(chip(LONG.agent, LONG.target), within(room)).length).toBeLessThanOrEqual(room);
   });
 
+  /* W5-660: at 520 px the chip was "Unpa… in gedit": the mark cut, and a person could not tell an unpaired agent from a paired one. */
+  it("falls back to the model's fewer words for an unpaired agent, never cutting its mark (W5-660)", () => {
+    const unpaired = { words: "Unpaired Claude Code in gedit", agent: "Unpaired Claude Code", target: "gedit", shorter: ["Unpaired agent in gedit"] };
+    expect(fitChipWords(unpaired, within(29))).toBe("Unpaired Claude Code in gedit");
+    expect(fitChipWords(unpaired, within(24))).toBe("Unpaired agent in gedit");
+    for (const room of [12, 16, 20, 24]) expect(fitChipWords(unpaired, within(room)), `at ${String(room)}`).not.toMatch(/^Unpa(?!ired)/);
+  });
+
   it("keeps a short name whole while the address gives way", () => {
     expect(fitChipWords(chip("Claude Code", LONG.target), within(36))).toBe("Claude Code is using docs.google.co…");
   });

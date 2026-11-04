@@ -744,7 +744,7 @@ describe("a click's request says why it asks to type as well (W5-428)", () => {
     const would = container.querySelector("[id$='-would']");
     expect(would?.textContent).toContain("click in gedit");
     const also = container.querySelector(".sv-request-also");
-    expect(also?.textContent).toBe("Typing is asked as well: Yam asks to use an app as a whole, so allowing this lets it type there too.");
+    expect(also?.textContent).toBe("Yam asks for the whole app, so allowing this lets it type there too.");
     // Under what it would do, before the answers.
     expect(would!.compareDocumentPosition(also!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

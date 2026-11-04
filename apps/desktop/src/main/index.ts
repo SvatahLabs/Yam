@@ -44,7 +44,7 @@ import {
   callService,
   followEvents,
   hasTray,
-  notificationFor,
+  notificationToShow,
   type NotificationState,
   onLastWindowClosed,
   reportChord,
@@ -521,8 +521,8 @@ function startAccess(): void {
       if (driving !== undefined) markScreen(driving, overlayPoint(event), overlayMonitor(event), overlayMonitors(event));
       if (event.kind === "access.stopped") overlay?.hide();
       // A request, when no Yam window has focus (design §7.1): the person may be anywhere.
-      const said = notificationFor(event);
-      if (said !== undefined && BrowserWindow.getFocusedWindow() === null && Notification.isSupported()) {
+      const said = notificationToShow(event, { focused: BrowserWindow.getFocusedWindow() !== null });
+      if (said !== undefined && Notification.isSupported()) {
         /*
          * The first one is also macOS's question whether Yam may notify (W2-36):
          * what the system answers is the state Access says — shown, or failed,

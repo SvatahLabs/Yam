@@ -640,6 +640,46 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A click's request says why it asks to type as well in one sentence
+  (c65's leftover of W5-428).** "Typing is asked as well: Yam asks to use an
+  app as a whole, so allowing this lets it type there too." said the ask
+  twice and took two rows of the cockpit's request box at 80x24. It is now
+  "Yam asks for the whole app, so allowing this lets it type there too.", in
+  the app, the cockpit and the watch, and the box at 80x24 is a row shorter.
+
+- **The chip keeps "Unpaired" and what the agent is using at every width, and
+  a nameless agent has a noun (W5-660).** At 520 px the top bar's chip cut
+  "Unpaired Claude Code in gedit" to "Unpa… in gedit", and an agent that
+  gives no name read "Unpaired in underapp". An unpaired agent's chip now
+  falls back to "Unpaired agent in gedit", whole, and takes a row of its own
+  where even that does not fit beside the bar's others (at 520 px it is now
+  drawn whole there); a nameless agent is "An unpaired agent is using
+  underapp".
+
+- **The request's notification says who and what first, and is not sent over
+  Yam in front (W5-426).** GNOME's banner draws a notification's title and
+  about one line of its body, and cut "… Open Yam to answer; nothing is
+  allowed unti…". The title now says who and what, "Claude Code wants to
+  click in gedit, and 1 more" ("Unpaired cursor wants to …" for an agent
+  nobody paired), and the body begins "Nothing is allowed until you answer in
+  Yam.", with why a name or a line is not all it seems after it. No
+  notification is sent while a Yam window has the focus, where the request
+  is already drawn; the app cannot tell a terminal's watch is in front, and
+  the banner's words fit for it.
+
+- **A permission chosen under waiting requests keeps the request in view
+  (W5-429).** In the cockpit's Access, the cursor moved onto a permission
+  under three waiting requests centred the list on it, and the request the
+  inspector shows, the one d answers, went off the top of Waiting at 120x40,
+  where every request fits with the permission. The list now scrolls only as
+  far as the chosen line needs under a request. d on a permission row asked
+  "Once, or always ›" and named nothing; it now asks "Deny Claude Code's
+  request to move and click your pointer in gedit, and 1 more: once, or
+  always". At 80x24 the footer gave its room to the cockpit's own keys and
+  dropped "a allow" and "d deny", which still work there; they now keep it,
+  and a chosen permission's "r take back the permission" is shown where it
+  fits.
+
 - **A pause says it is your keys, and moves no row (W5-424, W5-425).** The
   cockpit put "Paused: someone is using this computer…" at the top of Waiting
   as the person's hand moved, and took it away again, so the rows under it

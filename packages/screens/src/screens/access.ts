@@ -596,8 +596,8 @@ export function alsoAsked(asks: ReadonlyArray<{ readonly permission: string }>, 
   const extra = BUNDLE_DOES.filter(([permission]) => asked.has(permission) && !done.has(permission));
   if (extra.length === 0) return undefined;
   const and = (words: readonly string[]): string => (words.length === 1 ? words[0]! : `${words.slice(0, -1).join(", ")} and ${words.at(-1)!}`);
-  const nouns = and(extra.map(([, noun], at) => (at === 0 ? noun : noun.toLowerCase())));
-  return `${nouns} ${extra.length === 1 ? "is" : "are"} asked as well: Yam asks to use an app as a whole, so allowing this lets it ${and(extra.map(([, , verb]) => verb))} there too.`;
+  // One sentence (c65's leftover): "Typing is asked as well: Yam asks to use an app as a whole, so …" said the ask twice, on two rows at 80 columns.
+  return `Yam asks for the whole app, so allowing this lets it ${and(extra.map(([, , verb]) => verb))} there too.`;
 }
 
 /**
@@ -736,6 +736,13 @@ const UNLISTED_AGENT = "an agent Yam could not check";
 const PAIRING_UNCHECKED = "(Yam could not check that you paired it)";
 
 /** An agent nobody paired, marked at the front of its name, which a narrow chip keeps (W3A-21, W5-569). */
+/*
+ * The fewer words an unpaired agent's chip falls back to (W5-660): the mark
+ * and what it is using, whole. A narrow chip shortened the name from its end
+ * and cut the mark with it, "Unpa… in gedit"; a chip whose fewest words do
+ * not fit beside the top bar's others takes a row of its own.
+ */
+const unpairedShorter = (unpaired: boolean, target: string): { shorter?: readonly string[] } => (unpaired ? { shorter: [`Unpaired agent in ${target}`] } : {});
 const unpairedName = (name: string): string => (/^an? /i.test(name) ? name.replace(/^an? /i, "An unpaired ") : `Unpaired ${name}`);
 /** Known programs, while the agents could not be read (W3B-21): the connected agents are not in it, and it says so. */
 const KNOWN_AGENTS_UNREAD = "Yam could not check which agents are connected just now, so only what you listed is here.";
@@ -1971,7 +1978,8 @@ export function chipOf(
   const sent = state.input === undefined ? Number.NaN : Date.parse(state.input.at);
   if (state.input !== undefined && now - sent < INPUT_SHOWN_MS) {
     const who = state.agents.find((one) => one.id === state.input!.agent || one.connections?.some((each) => each.id === state.input!.agent) === true);
-    const agent = who?.name ?? agentName(state.input.by).name;
+    // A noun for an agent that gives no name (W5-660): "Unpaired in underapp" said nobody.
+    const agent = who?.name ?? (agentName(state.input.by).name || "an agent");
     const target = state.input.applications.length === 0 ? "your screen" : state.input.applications.join(", ");
     // An agent nobody could list is not one nobody paired (W3B-21): Yam could not check.
     /*
@@ -1984,8 +1992,9 @@ export function chipOf(
      */
     const unchecked = who === undefined && state.agentsNote !== undefined;
     const named = who?.paired === true || unchecked ? agent : unpairedName(agent);
-    const words = unchecked ? `${agent} ${PAIRING_UNCHECKED} in ${target}` : named === agent ? `${agent} is using ${target}` : `${named} in ${target}`;
-    return { kind: "controlling", words, count: connected.length, agent: named, target, until: sent + INPUT_SHOWN_MS };
+    const nameless = named === unpairedName("an agent");
+    const words = unchecked ? `${agent} ${PAIRING_UNCHECKED} in ${target}` : named === agent || nameless ? `${named} is using ${target}` : `${named} in ${target}`;
+    return { kind: "controlling", words, count: connected.length, agent: named, target, until: sent + INPUT_SHOWN_MS, ...unpairedShorter(named !== agent || nameless, target) };
   }
   const controlling = state.agents.find((one) => one.connected && one.holds.length > 0);
   if (controlling !== undefined) {
@@ -2005,7 +2014,7 @@ export function chipOf(
      */
     const named = controlling.paired ? controlling.name : unpairedName(controlling.name);
     const words = controlling.paired ? `${named} is using ${target}` : `${named} in ${target}`;
-    return { kind: "controlling", words, count: connected.length, agent: named, target };
+    return { kind: "controlling", words, count: connected.length, agent: named, target, ...unpairedShorter(!controlling.paired, target) };
   }
   // With the agents not listed, who holds what is still the status's own to say (W3A-56).
   const held = state.agentsNote === undefined ? undefined : state.holds[0];

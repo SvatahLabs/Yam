@@ -991,6 +991,20 @@ describe("the chip marks a holder nobody paired (W3A-21)", () => {
     expect(chipOf(state)).toMatchObject({ kind: "controlling", words: "Unpaired Claude Code in Terminal", agent: "Unpaired Claude Code", target: "Terminal" });
   });
 
+  /*
+   * W5-660 (c63's frames): at 520 px the top bar's chip cut the mark, "Unpa…
+   * in gedit", and an agent with no name read "Unpaired in underapp", with no
+   * noun. The model gives the words a narrow chip falls back to, the mark and
+   * what it is using whole, and a nameless agent a noun.
+   */
+  it("gives fewer words that keep the mark and what it uses, and a nameless agent a noun (W5-660)", async () => {
+    const state = await load({ status: holding("Claude Code (MCP) borrowed"), agents: agentsWith(borrowed), os: FIXTURE.os });
+    expect(chipOf(state)).toMatchObject({ words: "Unpaired Claude Code in Terminal", shorter: ["Unpaired agent in Terminal"] });
+    const input = { by: "", agent: "c_unknown", applications: ["underapp"], at: new Date().toISOString() };
+    const nameless = await load({ status: { ...FIXTURE.status, requests: [], holds: [], input }, agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(chipOf(nameless)).toMatchObject({ kind: "controlling", words: "An unpaired agent is using underapp", agent: "An unpaired agent", target: "underapp", shorter: ["Unpaired agent in underapp"] });
+  });
+
   it("says nothing more of a paired agent that is using something", async () => {
     const paired = (FIXTURE.agents as { agents: Array<Record<string, unknown>> }).agents.find((one) => one["paired"] === true)!;
     const status = { ...FIXTURE.status, requests: [], holds: [{ target: "app:Terminal", holder: String(paired["holder"]), label: "Terminal", kind: "App" }] };
@@ -1593,9 +1607,9 @@ describe("a batch's request says why it asks for more of an app than it would do
         { id: "ar_typed", asks: [ask("input.pointer", "gedit"), ask("input.keyboard", "gedit")], preview: ["type into gedit: “hello”"] },
       ]),
     ).toEqual([
-      ["ar_click", "Typing is asked as well: Yam asks to use an app as a whole, so allowing this lets it type there too."],
-      ["ar_whole", "Seeing and typing are asked as well: Yam asks to use an app as a whole, so allowing this lets it see and type there too."],
-      ["ar_typed", "Clicking is asked as well: Yam asks to use an app as a whole, so allowing this lets it click there too."],
+      ["ar_click", "Yam asks for the whole app, so allowing this lets it type there too."],
+      ["ar_whole", "Yam asks for the whole app, so allowing this lets it see and type there too."],
+      ["ar_typed", "Yam asks for the whole app, so allowing this lets it click there too."],
     ]);
   });
 

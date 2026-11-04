@@ -209,3 +209,41 @@ describe("the request box open below the panes: the keys act on it, or say why n
     expect(decided(one.service)).toEqual([["postAccessRequestsByIdDeny", "ar_four", { always: false }]]);
   }, 30_000);
 });
+
+/*
+ * W5-429 (p1d+1 on GNOME): with requests waiting, the cursor moved onto a
+ * permission under them. The window centred on it, and the request the
+ * inspector shows, the one d answers, went off the top of Waiting at
+ * 120x40, where every request fits with the permission. d then asked "Once,
+ * or always ›" without saying what it answers, and at 80x24 the footer gave
+ * its room to the cockpit's own keys and dropped "d deny the request", a key
+ * that still works there.
+ */
+describe("a permission chosen under waiting requests: the request stays in view, d says what it answers, the footer keeps its keys (W5-429)", () => {
+  /* Pane 2's text: what is drawn between its heavy borders. */
+  const waitingPane = (frame: string): string =>
+    frame
+      .split("\n")
+      .map((row) => /┃(.*?)┃/.exec(row)?.[1] ?? "")
+      .join("\n");
+  for (const size of [{ columns: 120, rows: 40 }, { columns: 80, rows: 24 }]) {
+    it(`at ${String(size.columns)}x${String(size.rows)}`, async () => {
+      const one = await cockpit(size);
+      const grants = (STATUS as { grants?: unknown }).grants as Array<{ id: string; scope: string[] }>;
+      const chosen = (): boolean => grants.some((grant) => (one.frame().split("\n").find((line) => line.includes("▌")) ?? "").includes(grant.scope[0]!));
+      for (let step = 0; step < 12 && !chosen(); step += 1) await one.press("j");
+      expect(chosen(), "j reaches a permission").toBe(true);
+      const pane = waitingPane(one.frame());
+      // Where every request fits with the permission, every one is drawn; where not, the last is, whole from its first row.
+      if (size.rows >= 40) for (const program of ["gedit", "GNOME", "Firefox"]) expect(pane, `the request in ${program} in view`).toContain(`pointer in ${program}`);
+      else expect(pane, "a request in view").toMatch(/Claude Code +move and click your/);
+      const footer = one.frame().split("\n").at(-1)!;
+      expect(footer, "the footer keeps a and d").toMatch(/a allow.*d deny/);
+      // And r, for the permission chosen, where it fits: at 80 columns it is one column over, and ? lists it.
+      if (size.columns >= 120) expect(footer, "and r, for the permission chosen").toContain("r take back the permission");
+      // d says which request it answers, and how.
+      await one.press("d");
+      expect(one.frame()).toContain("Deny Claude Code's request to move and click your pointer in gedit");
+    }, 30_000);
+  }
+});

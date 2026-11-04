@@ -260,15 +260,38 @@ export function notificationFor(event: StreamEvent): { title: string; body: stri
   const name = (label.split(" · ")[0] ?? label).replace(/\s*\((MCP|mcp)\)$/, "").trim() || "An agent";
   const preview = (request.preview ?? []).map((line) => line.replace(new RegExp(NOT_SHOWN.source, "gu"), ""));
   const more = preview.length > 1 ? `, and ${String(preview.length - 1)} more` : "";
-  const unpaired = request.agent === undefined && name !== "An agent" ? " (not paired: this is the name it gives itself)" : "";
+  const unpaired = request.agent === undefined && name !== "An agent";
   // Said when the preview had characters taken out, which Yam shows where they are (W3A-22).
   const hidden =
     (request.asks ?? []).some((one) => Array.isArray(one.scope) && one.scope.some((entry) => typeof entry === "string" && NOT_SHOWN.test(entry))) ||
     (request.preview ?? []).some((line) => NOT_SHOWN.test(line));
+  /*
+   * What matters first, in what GNOME's banner draws (W5-426): its title and
+   * about one line of its body. Who and what it wants are the title, marked
+   * at the front when nobody paired it, as the chip marks it (W5-569); the
+   * body's first sentence is that nothing is allowed until the person
+   * answers, and why a name or a line is not all it seems comes after. It
+   * was "Claude Code asks you" over "It wants to … Open Yam to answer;
+   * nothing is allowed unti…".
+   */
   return {
-    title: `${name} asks you${unpaired}`,
-    body: `It wants to ${preview[0] ?? "do something"}${more}.${hidden ? " What it asks for has characters this notification cannot show; Yam shows each where it is." : ""} Open Yam to answer; nothing is allowed until you do.`,
+    title: `${unpaired ? "Unpaired " : ""}${name} wants to ${preview[0] ?? "do something"}${more}`,
+    body: [
+      "Nothing is allowed until you answer in Yam.",
+      ...(unpaired ? [`Not paired: ${name} is the name it gives itself.`] : []),
+      ...(hidden ? ["What it asks for has characters this notification cannot show; Yam shows each where it is."] : []),
+    ].join(" "),
   };
+}
+
+/**
+ * The notification to show for an event, if any (W5-426): none while a Yam
+ * window has the focus, where the request is already drawn and a banner
+ * would only cover it. A terminal's watch is a window like any other to the
+ * app, which cannot tell it is in front; the banner's words fit for it.
+ */
+export function notificationToShow(event: StreamEvent, where: { readonly focused: boolean }): { title: string; body: string } | undefined {
+  return where.focused ? undefined : notificationFor(event);
 }
 
 /** Whether a notification reached the person, as far as the system says (W2-36). */
