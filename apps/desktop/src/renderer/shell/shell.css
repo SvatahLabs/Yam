@@ -1642,6 +1642,17 @@ body {
     box-sizing: border-box;
   }
   /*
+   * So the page's last row starts beside the rail, not under it (W5-987).
+   * Pinned, the rail goes down to the window's foot, and the status bar ran
+   * under it from the window's left edge: at 1280x800 at 200 %, with Access
+   * scrolled to Recent, the rail was drawn over the bar's first 150 px, and
+   * the line read "sions, your agents…" and "rl+K". Nothing had scrolled
+   * sideways. What is pinned at the foot is still the window's width.
+   */
+  .sv-statusbar {
+    grid-column: 2 / -1;
+  }
+  /*
    * And what the status line says now at the window's foot (W5-602, W5-621).
    * As the page's last row the line was below the frame on every screen at
    * 200 %: Session's "Yam is recording what you do on …" and Bind targets'
