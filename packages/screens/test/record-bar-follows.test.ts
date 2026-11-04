@@ -49,10 +49,11 @@ describe("Record's bar follows a capture begun at a terminal (W5-331)", () => {
     expect(finished.status).not.toContain("binds each step");
   });
 
-  it("says the recording stopped when the capture fails", async () => {
+  // What failed, as the app says it (W5-1079): "Recording stopped" was said of any session that failed and nobody stopped.
+  it("says the recording failed when the capture fails", async () => {
     const started = applySessionEvent(await emptyRecord(), { kind: "capture.started", sessionId: "cap-1" });
     const failed = applySessionEvent(started, { kind: "capture.failed", sessionId: "cap-1", message: "The browser closed." });
-    expect(failed.subtitle).toBe("Recording stopped");
+    expect(failed.subtitle).toBe("Recording failed");
     expect(failed.status).not.toContain("binds each step");
   });
 

@@ -36,7 +36,7 @@ export type { FlowsState, FlowRow, FlowLine, StepInspector } from "./screens/flo
 export { runScreen, applyEvent, runStateFrom, stamp, policyText } from "./screens/run.js";
 export type { RunState, RunStepRow, RunStoryRow, AuditRow, RunInspector } from "./screens/run.js";
 
-export { AUTHORING_SCREENS, applyHealEvent, applyRecordEvent, isProject, loadRecord, outcomeOf, recordGone } from "./screens/authoring.js";
+export { AUTHORING_SCREENS, applyHealEvent, applyRecordEvent, failedWhat, isProject, loadRecord, outcomeOf, recordGone } from "./screens/authoring.js";
 export type {
   BindingCandidate,
   BindingInspector,

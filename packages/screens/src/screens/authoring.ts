@@ -587,7 +587,8 @@ export interface RecordView {
     readonly unbound: readonly string[];
   };
   /** A session that ended badly: the alert the artboard shows (Draft 2.7). */
-  readonly failure?: { message: string; advice: string; fromFlows?: string };
+  /** `of`: which session failed, a bind or a capture (W5-1079), for what the header says. */
+  readonly failure?: { message: string; advice: string; fromFlows?: string; of?: "bind" | "capture" };
   /**
    * Whether this session has ended: finished, stopped or failed (W5-336).
    *
@@ -778,6 +779,24 @@ function pageOf(url: unknown): string | undefined {
 const OWN_ADVICE = /\s*(Check (?:that|the) [^.]*?), then try again\.\s*$/;
 
 /**
+ * What failed, for a header or a title, when a session failed and nobody
+ * stopped it (W5-1004; W5-1079): "Recording stopped" stood over a bind that
+ * recorded nothing and that nobody stopped, in the app and then the cockpit.
+ * From how the service said it ended, else from whether it recorded what the
+ * person did. The app's Record says it in the same words.
+ */
+export function failedWhat(record: Pick<RecordView, "failure" | "stopped" | "endedSaid" | "sentences" | "captured">): string | undefined {
+  if (record.failure === undefined || record.stopped === true) return undefined;
+  const capture =
+    record.failure.of !== undefined
+      ? record.failure.of === "capture"
+      : record.endedSaid === undefined
+        ? record.sentences.length > 0 || record.captured !== undefined
+        : record.endedSaid.startsWith("Recording");
+  return capture ? "Recording failed" : "Binding targets failed";
+}
+
+/**
  * What Record says when a session failed: written for the screen, never a CLI flag (REQ-ADE-4, Draft 2.7).
  *
  * The button that is there, said once (W5-1004). Record draws the ways in again under its red panel, and the
@@ -792,11 +811,12 @@ function failedAdvice(
   kind: "bind" | "capture",
   message: string,
   options: { readonly file?: string | undefined; readonly said?: string | undefined } = {},
-): { readonly message: string; readonly advice: string; readonly fromFlows: string } {
+): { readonly message: string; readonly advice: string; readonly fromFlows: string; readonly of: "bind" | "capture" } {
   const own = OWN_ADVICE.exec(message);
   const why = own === null ? message : message.slice(0, own.index).trimEnd();
   const check = own?.[1] ?? "Check that the application is running at the project's base URL";
-  const written = kind === "capture" ? "Nothing was written. " : "Nothing was written to the bindings store. ";
+  // "the bindings store" was the code's word (W5-1079): a person knows the targets the bind would have saved.
+  const written = kind === "capture" ? "Nothing was written. " : "No target was saved. ";
   const name = options.file?.split("/").pop();
   const here = kind === "capture" ? "Record a new flow" : name === undefined || name === "" ? "Bind targets" : `Bind targets of ${name}`;
   const there = kind === "capture" ? "Record on Flows" : "Bind targets on Flows";
@@ -804,6 +824,7 @@ function failedAdvice(
     message: why === "" ? message : why,
     advice: `${/nothing was written/i.test(options.said ?? "") ? "" : written}${check}, then press ${here}.`,
     fromFlows: `${written}${check}, then press ${there} again.`,
+    of: kind,
   };
 }
 

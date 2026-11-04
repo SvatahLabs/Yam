@@ -4,7 +4,7 @@
  * g7's GNOME pass (R/g7/out/c1a/g7-c1a-l91-0-bind-failed.png): with the base URL down, Record's red panel said
  * "Binding targets failed, so nothing was written." then the adapter's sentence, which now ends "Check that the
  * application is running at that address, then try again.", then its own advice: "Nothing was written to the
- * bindings store. Check that the application is running at the project's base URL, then press Bind targets on
+ * bindings store (now "No target was saved", W5-1079). Check that the application is running at the project's base URL, then press Bind targets on
  * Flows again." It said twice what to check and twice that nothing was written, and sent a person to Flows while
  * a "Bind targets of g5-shop.flow" button was on the same panel.
  */
@@ -50,7 +50,7 @@ describe("a failed bind's advice (W5-1004)", () => {
     const state = applyRecordEvent(binding(), { kind: "record.failed", sessionId: "rec-1", message: "The page did not load." });
     expect(state.failure?.message).toBe("The page did not load.");
     expect(state.failure?.advice).toBe(
-      "Nothing was written to the bindings store. Check that the application is running at the project's base URL, then press Bind targets.",
+      "No target was saved. Check that the application is running at the project's base URL, then press Bind targets.",
     );
   });
 
@@ -64,7 +64,7 @@ describe("a failed bind's advice (W5-1004)", () => {
   it("says on Flows where Record draws no ways in (the cockpit's)", () => {
     const state = applyRecordEvent(binding("flows/g5-shop.flow"), { kind: "record.failed", sessionId: "rec-1", message: SENTENCE });
     expect(state.failure?.fromFlows).toBe(
-      "Nothing was written to the bindings store. Check that the application is running at that address, then press Bind targets on Flows again.",
+      "No target was saved. Check that the application is running at that address, then press Bind targets on Flows again.",
     );
   });
 });

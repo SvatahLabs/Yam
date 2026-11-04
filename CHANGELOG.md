@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit says "Binding targets failed" after a bind that failed, with why and what to do whole (W5-1079).** After
+  a bind that failed (its page down) and that nobody stopped, the cockpit's header said "Recording stopped" and Record's
+  pane was titled "Ready to record", while the app says "Binding targets failed"; at 80x24 the reason and the advice
+  were cut ("…did not an…", "…the application is ru…"). The header and the pane now say what failed ("Binding targets
+  failed", or "Recording failed" for a recording), the reason and the advice wrap whole at every size, and the advice
+  says "No target was saved." for "Nothing was written to the bindings store.".
 - **On GNOME, the cockpit says which GNOME shortcut holds the stop keys and the command that frees them (W5-1071).**
   When GNOME's own "cycle panels backward" shortcut is on Ctrl+Alt+Shift+Esc, the app's chord report says so and gives
   the gsettings command, but the views said only "Ctrl+Alt+Shift+Esc is taken by another app". The cockpit's Waiting for

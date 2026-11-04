@@ -30,6 +30,7 @@ import {
   waitingNote,
   stoppedSentence,
   stopKeysWords,
+  failedWhat,
   type SaidAsk,
   adapterWords,
   ago,
@@ -874,6 +875,8 @@ function record(state: RecordView): PaneModel {
               {
                 key: "advice",
                 cells: [{ text: state.failure.fromFlows ?? state.failure.advice, grow: true, tone: "abort" as const }],
+                // Whole (W5-1079): "…the application is ru…" at 80 columns.
+                wrap: true as const,
               },
             ]),
       ],
@@ -892,7 +895,8 @@ function recordMain(state: RecordView, decision: RecordView["decision"], noProje
           ? "Recording what you do"
           : state.ended === true && state.captured === undefined && state.failure === undefined
             ? "Binding finished"
-            : "Ready to record",
+            : // What failed, as the header says it (W5-1079): "Ready to record" stood over a bind that failed.
+              (failedWhat(state) ?? "Ready to record"),
     /*
      * It said "press c to connect something to watch, then ^s to start
      * capturing" (W2U-91): c connects only in Do, ^s starts nothing on
@@ -909,6 +913,8 @@ function recordMain(state: RecordView, decision: RecordView["decision"], noProje
             ? "the session has ended · m goes back to connect and act, where R records a flow from what you do"
             : "waiting for the first grounding",
     lines: [
+      // Why it failed, wrapped whole (W5-1079): a pane's footer is one line, and cut it at 80 columns ("…did not an…").
+      ...(state.failure === undefined ? [] : [{ key: "failure", inert: true as const, cells: [text(state.failure.message, { grow: true, tone: "fail" as const })], wrap: true as const }]),
       /*
        * The sentences a capture is writing (Draft 2.23), from the cockpit's
        * own service: a capture begun at a terminal or over its API (W5-701).
@@ -955,9 +961,6 @@ function recordMain(state: RecordView, decision: RecordView["decision"], noProje
         ],
       })),
     ],
-    ...(state.failure === undefined
-      ? {}
-      : { footer: { text: state.failure.message, tone: "fail" as const } }),
   };
 }
 
