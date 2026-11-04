@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **'A page' says the fix that is needed (W5-1006).** With the browser Yam drives not installed, Session's 'A page'
+  said "Needs a browser started with remote control turned on.", beside a panel that said the browser Yam drives was
+  not installed: a person was pointed at the wrong fix. The broker lists the browser with remote control before Yam's
+  own, and the kind took the first that was not ready. A kind now gives the reason of its own first way, in its own
+  order: "Needs the browser Yam drives, which is not installed." The line, the greyed kind's tooltip and the line
+  under the kinds say the same.
 - **A click on blank page is "the page", not the page's whole text (W5-1008).** During `yam record`, a click below
   the form was recorded as "Click the g4 shopg4 shopyour name send", bound `home.g4-shopg4-shopyour-name-send`: the
   body's text, run together. A container of more than four words (body, main, a form, a large div) is now named by
