@@ -502,7 +502,9 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
   it("says who chooses each element in a person's words, not the gateway ids (W5-901)", async () => {
     for (const [columns, rows] of [[80, 24], [120, 40]] as const) {
       const frame = await frameOf("session", columns, rows, FIXTURES, undefined, CONNECTION, { mode: "record" });
-      for (const who of ["You, in the browser", "Claude, Anthropic's model", "A stand-in for tests"]) expect(frame, frame).toContain(who);
+      for (const who of ["You, in the browser", "Claude, a model", "A stand-in for tests"]) expect(frame, frame).toContain(who);
+      // Whole (W5-905): at 80x24 "Claude, Anthropic's model" was cut in pane 1.
+      expect(frame.split("\n").filter((row) => /You, in the browser|Claude, |A stand-in/.test(row)).join("\n")).not.toContain("…");
       expect(frame, frame).not.toMatch(/[│┃] (▸ | {2})(human|anthropic|fake) /);
     }
   });

@@ -665,7 +665,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **Record's first pane says who chooses each element in a person's words
   (W5-901).** The cockpit's "Who chooses each element" listed the service's
   gateway ids, "human", "anthropic" and "▸ fake". It now lists "You, in the
-  browser", "Claude, Anthropic's model" and "A stand-in for tests".
+  browser", "Claude, a model" and "A stand-in for tests", each whole at
+  80x24 (W5-905: "Claude, Anthropic's model" was cut there).
 
 - **The cockpit names what a hidden pane holds on every screen (W5-900).**
   At 80x24 the line under the panes still quoted pane 3's placeholder title

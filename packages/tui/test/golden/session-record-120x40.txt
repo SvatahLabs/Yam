@@ -3,7 +3,7 @@
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌───────────────────────────────────┐
 │ 1 Who chooses each element   │┃ 2 Record · nothing recording here               ┃│ 3 Decision                        │
 │   You, in the browser        │┃ nothing is recording here · a recording begun   ┃│ no session                        │
-│   Claude, Anthropic's model  │┃ in the Yam app shows and stops there · m goes   ┃│                                   │
+│   Claude, a model            │┃ in the Yam app shows and stops there · m goes   ┃│                                   │
 │ ▸ A stand-in for tests       │┃ back to connect and act, where R records a flow ┃│                                   │
 │ FLOWS                        │┃ from what you do                                ┃│                                   │
 │ ▸ booking-compensation.flow  │┃                                                 ┃│                                   │

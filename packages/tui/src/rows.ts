@@ -287,7 +287,8 @@ const heading = (one: string): Line => ({ key: `heading:${one}`, inert: true, he
  */
 const CHOOSERS: Readonly<Record<string, string>> = {
   human: "You, in the browser",
-  anthropic: "Claude, Anthropic's model",
+  // Whole in pane 1 at 80x24 (W5-905): "Claude, Anthropic's model" was cut to "Claude, Anthropic's mod…".
+  anthropic: "Claude, a model",
   fake: "A stand-in for tests",
 };
 const chooser = (gateway: { readonly id: string; readonly label: string }): string => CHOOSERS[gateway.id] ?? (gateway.label.split(" — ")[0] || gateway.id);
