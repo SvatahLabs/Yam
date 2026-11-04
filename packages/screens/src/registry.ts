@@ -1613,8 +1613,17 @@ const youOf = (state: ScreenStateBase): { channel?: string; decides?: boolean; r
 
 const NOT_A_PERSON = "Only a person decides, and this view is not a person's: open Yam, or run yam ui in a terminal of your own.";
 
-/** What only a person may do: unavailable off a person channel, with why. */
+/*
+ * Said where the state judged is not Access's (W5-952): the desktop palette
+ * judges an Access action, over another screen, on the shell's own copy of
+ * Access, and until that loads on the screen's own state, which has no `you`.
+ * It said "this view is not a person's" to the person in their own window.
+ */
+const ACCESS_NOT_READ = "Yam has not read Access yet: open Access, then try again.";
+
+/** What only a person may do: unavailable off a person channel, with why; nothing claimed before Access is read. */
 const personOnly = (state: ScreenStateBase): string | undefined => {
+  if (state.screen !== "access" && !("you" in state)) return ACCESS_NOT_READ;
   if (!loaded(state)) return "Access did not load.";
   const you = youOf(state);
   return you.channel === "app" || you.channel === "terminal" ? undefined : (you.reason ?? NOT_A_PERSON);

@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Before the window has read Access, the palette no longer says your view is not a person's (W5-952).** Over
+  any screen but Access, until the window's copy of Access loaded, Take back a permission and the other things only
+  a person decides were greyed with "Only a person decides, and this view is not a person's: open Yam, or run yam ui
+  in a terminal of your own." They say "Yam has not read Access yet: open Access, then try again." A view that is
+  not a person's is still told so once Access says it.
+
 - **The window's palette says the action's words first, the command apart, and the key last (W5-937).** A row ran
   the area, the words, the command and the key together, the area in monospace in front as if it began the
   sentence: "record Bind targets yam record --flow <file> B". The words lead now; the command is a quieter line
