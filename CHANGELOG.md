@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Who asks stays in view beside Allow in Access's side inspector, at every width (W5-1084).** At 1100x732 and
+  other wide windows, Access's inspector is its own scroll area beside the work, holding the request, You and
+  Recent. Scrolled to its end, "Request from claude-code" went above the window while Allow once and Allow until it
+  disconnects stayed in view and enabled; at 1440x900 the heading sat half under the top bar. The request's heading
+  now stays at the inspector's top while the request is in view, as it already did where the inspector is part of
+  the page.
 - **Yam has its own icon in GNOME's dock (W5-1058).** On GNOME, Yam's windows had a generic gear in the dock: a
   Linux window carries no icon unless it is given one, and the Debian package's desktop entry named no window class
   for the shell to match Yam's windows to. Yam's windows on Linux now carry the app icon, which a Linux package
