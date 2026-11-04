@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Access lists the agents connected now first, and folds the gone ones
+  (W5-824).** "2 connected" sat over six rows, four of them "gone", in the
+  order the broker gave them. The table now holds the connected agents; the
+  gone ones are under one closed line, "4 agents not connected now", that
+  opens to them.
+
 - **Record during a bind speaks plainly (W5-871).** It showed a "human
   gateway" badge and said "A grounding appears here when the recorder needs a
   decision." The badge now says "You pick" ("When Yam needs to know which
