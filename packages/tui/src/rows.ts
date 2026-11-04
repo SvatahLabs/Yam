@@ -29,6 +29,7 @@ import {
   notRunSentence,
   waitingNote,
   stoppedSentence,
+  stopKeysWords,
   type SaidAsk,
   adapterWords,
   ago,
@@ -1769,6 +1770,23 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
         ...(state.stop.global
           ? [{ key: "stopped", inert: true as const, cells: [text(stoppedSentence(state.stop, { resume: PRESS_R, brief: true, platform: process.platform }), { grow: true, tone: "abort" as const })], wrap: true as const }]
           : []),
+        /*
+         * GNOME's own shortcut on the stop keys (W5-1071; W5-1061): the app's
+         * chord report names it and the command that frees the keys. Said
+         * whole, with what still stops, and the command on a line of its own
+         * for a person to copy; nothing here changes a GNOME setting.
+         */
+        ...(stopKeysWords(state.stop.chord).command === undefined
+          ? []
+          : [
+              {
+                key: "keys-held",
+                inert: true as const,
+                cells: [text(`${stopKeysWords(state.stop.chord).held ?? ""}, so those keys may not stop agents; ^x here or Stop on the chip stops agents. To keep the keys for Yam, run:`, { grow: true, tone: "abort" as const })],
+                wrap: true as const,
+              },
+              { key: "keys-held-command", inert: true as const, cells: [text(stopKeysWords(state.stop.chord).command ?? "", { grow: true, tone: "info" as const })], wrap: true as const },
+            ]),
         // What a screen helper may have left down, because nothing could let go of it (design §8; CA-K05): first, in the fail tone, a notice the cursor passes over (W3B-106).
         ...(state.stillHeld ?? []).flatMap((held) =>
           [{ key: `held-${held.session}`, inert: true as const, cells: [text(held.words, { grow: true, tone: "fail" as const })], wrap: true as const }],

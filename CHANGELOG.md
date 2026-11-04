@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **On GNOME, the cockpit says which GNOME shortcut holds the stop keys and the command that frees them (W5-1071).**
+  When GNOME's own "cycle panels backward" shortcut is on Ctrl+Alt+Shift+Esc, the app's chord report says so and gives
+  the gsettings command, but the views said only "Ctrl+Alt+Shift+Esc is taken by another app". The cockpit's Waiting for
+  you now says "GNOME's own shortcut for "cycle panels backward" holds Ctrl+Alt+Shift+Esc, so those keys may not stop
+  agents; ^x here or Stop on the chip stops agents", then the command whole, and screens gives the app the same words
+  (`stopKeysWords`), including "Stop on the chip stops it." for any promise of a stop while the keys are not Yam's.
+  Nothing changes a GNOME setting; the person runs the command.
 - **Yam has its own icon in GNOME's dock (W5-1058).** On GNOME, Yam's windows had a generic gear in the dock: a
   Linux window carries no icon unless it is given one, and the Debian package's desktop entry named no window class
   for the shell to match Yam's windows to. Yam's windows on Linux now carry the app icon, which a Linux package
