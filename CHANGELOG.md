@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **With Yam's service stopped, every Stop still stops every agent (W5-1000).** The stop keys
+  (Ctrl+Alt+Shift+Esc), the tray's Stop every agent, the small window's Stop and Access's Stops went through the
+  service only: with it stopped, the keys and the tray did nothing and said nothing, and the window greyed its Stops
+  while Access said "Stopping every agent still works, without that check." Each now takes `yam stop`'s path when the
+  service cannot be reached (PA-08): the stop is written into the app's broker state and every registered broker's,
+  their screen helpers are signalled, then each broker is told. The window's Stops stay live and say "Stopped every
+  agent."; the tray's first line says what was stopped. Let agents act again stays greyed with its reason.
+
 - **At a page's end, the status line is drawn whole beside the rail (W5-987).** Where the window is a page that
   scrolls (200 %, or under 600 px high), the rail is pinned down to the window's foot, and the status bar, the page's
   last row, ran under it from the window's left edge: on Access at 1280x800 at 200 %, scrolled to Recent, the rail

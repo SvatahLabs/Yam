@@ -15,6 +15,8 @@ import type { ServiceClient } from "./client.js";
 import { AccessChip, RequestPanel, isRequestKey } from "./shell/Access.js";
 import { refusal, useAccess } from "./shell/access-state.js";
 import { platformHere } from "./shell/keys.js";
+import { stoppingWithoutService } from "./stop-without-service.js";
+import { bridge } from "./bridge.js";
 
 export function SmallWindow(props: { readonly client: ServiceClient }): React.JSX.Element {
   /*
@@ -49,8 +51,10 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
    * Every view then says "You stopped every agent in Yam's small window."
    */
   const here = useMemo(() => {
-    const client = Object.create(props.client) as ServiceClient;
-    client.postAccessStop = async (body?: unknown) => await props.client.postAccessStop({ ...(typeof body === "object" && body !== null ? body : {}), from: "small-window" });
+    // And with the service gone, written by the main process as `yam stop` writes it, as this window's (PA-08; W5-1000).
+    const reaching = stoppingWithoutService(props.client, () => false, (body) => bridge().stopWithoutService(body));
+    const client = Object.create(reaching) as ServiceClient;
+    client.postAccessStop = async (body?: unknown) => await reaching.postAccessStop({ ...(typeof body === "object" && body !== null ? body : {}), from: "small-window" });
     return client;
   }, [props.client]);
   const onAction = (id: string, args: Readonly<Record<string, unknown>> = {}): void => {

@@ -122,13 +122,20 @@ describe("the preload bridge is four functions and two listeners (LLD §13.6)", 
    * `YAM_APP_PROJECT` opened before the renderer was there to open it.
    * Recorded as a deviation in `docs/spec/progress/phase-8.md`.
    */
-  it("exposes exactly the four calls and the three listeners", () => {
+  /*
+   * And a fifth call, the stop with the service gone (PA-08; W5-1000): every
+   * trigger writes the stop to disk itself, and the renderer has no other way
+   * to. A stop only lowers access (design §5.3), so this call can widen
+   * nothing: it takes an agent's name and which of the window's ways it was.
+   */
+  it("exposes exactly the four calls, the stop, and the three listeners", () => {
     const exposed = [...preload.matchAll(/^\s{2}(\w+):/gm)].map((match) => match[1]);
     expect(exposed).toEqual([
       "openProject",
       "serviceInfo",
       "pickFile",
       "preferences",
+      "stopWithoutService",
       "onTheme",
       "onServiceLog",
       "onServiceOpened",
@@ -145,6 +152,7 @@ describe("the preload bridge is four functions and two listeners (LLD §13.6)", 
       "app:serviceInfo",
       "app:pickFile",
       "app:preferences",
+      "access:stop",
     ]);
   });
 

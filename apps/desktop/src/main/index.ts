@@ -38,6 +38,7 @@ import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
 import { linkInArguments, oneCopy, requestOfLink } from "./links.js";
 import { trayIcon } from "./tray-icon.js";
+import { stopOnDisk, stopWithoutService, type StopFrom } from "./stop-direct.js";
 import { trayMenuFor, type ShownTrayMenu } from "./tray.js";
 import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShower, monitorInDips, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, placeNewMark, overlayHow, overlayMonitor, overlayMonitors, overlayPoint, overlayWords, type MarkBounds, type OverlayHow } from "./overlay.js";
 import {
@@ -299,13 +300,19 @@ function onNodeLoop(work: () => void): void {
   setImmediate(work);
 }
 
-/** Stop every agent: the chord's, the tray's and the small window's one action (PA-08). */
+/**
+ * Stop every agent: the chord's, the tray's and the small window's one action (PA-08).
+ *
+ * With the service gone too, as `yam stop` does it (W5-1000): it returned when
+ * there was no service to ask, so the keys and the tray did nothing and said
+ * nothing. What the stop did is the tray's first line then, since no status
+ * comes to say it.
+ */
 async function stopAll(from: "chord" | "tray"): Promise<void> {
-  const reached = door();
-  if (reached === undefined) return;
   traySaid = undefined;
-  const done = await stopEveryAgent(reached, from === "chord" ? "keys" : "tray").catch(() => ({ ok: false, ms: 0 }));
-  debug("access.stop", { from, ok: done.ok, ms: Math.round(done.ms) });
+  const done = await stopEveryAgent(door(), from === "chord" ? "keys" : "tray").catch((error: unknown) => ({ ok: false, ms: 0, said: error instanceof Error ? error.message : String(error) }));
+  if (done.said !== undefined) traySaid = done.said;
+  debug("access.stop", { from, ok: done.ok, ms: Math.round(done.ms), direct: done.said !== undefined });
   void refreshTray();
 }
 
@@ -357,7 +364,8 @@ function buildTrayMenu(lines: readonly TrayLine[]): Menu {
 
 async function refreshTray(): Promise<void> {
   if (trayShown === undefined) return;
-  const status = await accessStatus();
+  // With the service gone, the stop on disk is what the tray can say (W5-1000).
+  const status = (await accessStatus()) ?? stopOnDisk();
   trayShown?.show(trayMenu(status, traySaid));
 }
 
@@ -772,6 +780,26 @@ async function askToTrust(directory: string): Promise<void> {
 }
 
 /* ── the bridge's four functions, answered here (LLD §13.6) ───────────────── */
+
+/*
+ * Stop with Yam's service gone (PA-08; W5-1000): the window's Stop, the chip's,
+ * the palette's, the window's own stop keys and the small window's, once the
+ * service does not answer them. A stop only lowers access (design §5.3), so
+ * this call can widen nothing; it writes the stop as `yam stop` does and
+ * answers what it stopped.
+ */
+ipcMain.handle("access:stop", async (_event, body: unknown) => {
+  const asked = (typeof body === "object" && body !== null ? body : {}) as { agent?: unknown; from?: unknown };
+  const from: StopFrom = asked.from === "keys" || asked.from === "small-window" ? asked.from : "app";
+  const done = await stopWithoutService({
+    from,
+    ...(typeof asked.agent === "string" && asked.agent.trim() !== "" ? { agent: asked.agent.trim() } : {}),
+    ...(process.env["YAM_STOP_REGISTRY"] === undefined ? {} : { registry: process.env["YAM_STOP_REGISTRY"] }),
+  });
+  debug("access.stop", { from, ok: done.ok, direct: true });
+  void refreshTray();
+  return { ok: done.ok, stopped: done.stopped, at: done.at, brokers: done.brokers, told: done.told, said: done.said };
+});
 
 ipcMain.handle("app:openProject", async (_event, directory: unknown) => {
   if (typeof directory !== "string" || directory === "") {

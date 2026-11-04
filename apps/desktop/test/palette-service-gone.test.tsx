@@ -37,16 +37,17 @@ describe("with Yam's service gone, the palette (W5-950)", () => {
     expect(row("Allow an agent to do something")!.disabled).toBe(false);
   });
 
-  it("gone: they are greyed with why and what to do, Go to stays live; back: live again", async () => {
+  it("gone: they are greyed with why and what to do, Go to and Stop stay live; back: live again", async () => {
     const shell = await mountShell(access());
     fireEvent.click(shell.container.querySelector("#rail-access")!);
     await killed(shell);
     await palette();
-    expect(row("Stop every agent")!.disabled).toBe(true);
+    // Stop goes on without the service: the main process writes it as `yam stop` does (PA-08; W5-1000).
+    expect(row("Stop every agent")!.disabled).toBe(false);
     // Why, and what to do, said once above the rows (W5-984); a row says only what is its own, and is read with the reason.
     const notice = document.querySelector("#command-palette-notice");
-    expect(notice?.textContent).toBe("Yam's service stopped, so only Go to works now. Press Start Yam's service again, at the bottom of the window, for the rest.");
-    expect(words("Stop every agent")).toContain("Stop cannot reach any agent now.");
+    expect(notice?.textContent).toBe("Yam's service stopped, so only Go to and Stop work now. Press Start Yam's service again, at the bottom of the window, for the rest.");
+    expect(words("Stop every agent")).not.toContain("Stop cannot reach any agent now.");
     expect(words("Stop every agent")).not.toContain("Yam's service stopped");
     expect(row("Allow an agent to do something")!.disabled).toBe(true);
     expect(words("Allow an agent to do something")).not.toContain("Yam's service stopped");
@@ -57,7 +58,7 @@ describe("with Yam's service gone, the palette (W5-950)", () => {
     // The palette left open: its rows follow the service back.
     shell.reopenStream();
     await waitFor(() => expect(text(shell, "#service-chip")).toBe("Yam is running"));
-    await waitFor(() => expect(row("Stop every agent")!.disabled).toBe(false));
+    await waitFor(() => expect(row("Allow an agent to do something")!.disabled).toBe(false));
     expect(document.querySelector("#command-palette-notice")).toBeNull();
   });
 });
