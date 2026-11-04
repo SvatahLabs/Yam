@@ -640,6 +640,19 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A permission chosen under waiting requests keeps the request in view
+  (W5-429).** In the cockpit's Access, the cursor moved onto a permission
+  under three waiting requests centred the list on it, and the request the
+  inspector shows, the one d answers, went off the top of Waiting at 120x40,
+  where every request fits with the permission. The list now scrolls only as
+  far as the chosen line needs under a request. d on a permission row asked
+  "Once, or always ›" and named nothing; it now asks "Deny Claude Code's
+  request to move and click your pointer in gedit, and 1 more: once, or
+  always". At 80x24 the footer gave its room to the cockpit's own keys and
+  dropped "a allow" and "d deny", which still work there; they now keep it,
+  and a chosen permission's "r take back the permission" is shown where it
+  fits.
+
 - **A pause says it is your keys, and moves no row (W5-424, W5-425).** The
   cockpit put "Paused: someone is using this computer…" at the top of Waiting
   as the person's hand moved, and took it away again, so the rows under it

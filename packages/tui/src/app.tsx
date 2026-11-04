@@ -1554,7 +1554,18 @@ export function App(props: AppProps): React.JSX.Element {
   /* Whether an action is the selected row's (W5-403): on Access, a request's, as its command names one. */
   const chosen = selectionAt(ui, ui.focus)?.selected;
   const requestChosen = ui.screen === "access" && typeof chosen === "string" && access?.requests.some((one) => one.id === chosen) === true;
-  const forSelected = (action: string): boolean => requestChosen && (actionById(action)?.cli ?? "").includes("<request>");
+  /*
+   * And the keys that still work with a permission chosen under the requests
+   * (W5-429): d and a answer the request the inspector shows, and r takes
+   * back the permission chosen. At 80x24 the footer gave their room to the
+   * cockpit's own keys, and "d deny the request" was gone while d denied.
+   */
+  const grantChosen = ui.screen === "access" && typeof chosen === "string" && (ui.state as AccessState).grants.some((one) => one.id === chosen);
+  const waitingHere = ui.screen === "access" && (access?.requests.length ?? 0) > 0;
+  const forSelected = (action: string): boolean => {
+    const cli = actionById(action)?.cli ?? "";
+    return ((requestChosen || waitingHere) && cli.includes("<request>")) || (grantChosen && cli.includes("<grant>"));
+  };
   const offered =
     /*
      * The screen's keys whose action works in the state the screen
