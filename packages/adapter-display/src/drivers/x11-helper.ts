@@ -1378,6 +1378,9 @@ def grab_held(kind):
         return False
     return True
 
+# A pointer event's point under the desktop's own layer (W5-866), as the fake says it: no "look again", which cannot help.
+OVER_THE_WINDOWS = "A notification, or another part of the desktop's own that is shown over every window, is over that point, and a click there would land on it. Nothing was sent. Wait for it to go, or ask the person to close it."
+
 # What stops the keys held for a pointer event — its modifiers — said of the window that has the keyboard (W3A-44).
 HELD_FOR = {
     "unattributable": "The keys held for that %s would go to the window that has the keyboard, and Yam cannot tell which application it belongs to. Nothing was sent.",
@@ -1404,6 +1407,12 @@ def check_pointer(x, y, guard, expect, past=None):
     chain = under(x, y) if past is None else under_past(x, y, past)
     if chain is None:
         raise Refused("UNATTRIBUTABLE", "Yam cannot tell which window is at that point, so it sent nothing there.")
+    # The desktop's own layer over the point (W5-866): the root's child the server's hit test reaches is one QueryTree
+    # does not list, the Composite overlay window, where GNOME Shell draws a notification's banner, its menus and its top
+    # bar. No frame's table can have it, the old one or a new one, so the frame's check below would send the agent to look
+    # again for ever. What is there and what helps, in the owner's words for a notification over the point (W5-571).
+    if chain and chain[0] not in children(root)[0]:
+        raise Refused("CONTROL_BUSY", OVER_THE_WINDOWS, details={"kind": "notification"})
     owners = Owners()
     windows, app, on_frame = reached(chain, wm_client(owners), owners) if chain else ([], None, False)
     # What the frame recorded there, before whose the point now is (CC-08): a window that moved over the point is stale

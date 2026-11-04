@@ -645,8 +645,10 @@ export class DisplaySurface implements AgentSurface {
     const heldBefore = driver.held() !== undefined;
     const run = await runInput(driver, request.events, { monitors: this.ownMonitors(monitors), ...(this.monitor === undefined ? {} : { holds: this.monitor }), ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS, ...(options.person === true ? { person: true } : {}) }, options.signal);
     // The helper's own refusal for a person, mid-batch or in the grace (CC-16): what to do next, and until when, as the surface's says.
-    const forPerson = run.outcomes.some((one) => one.code === OUTCOME_CODES.person)
-      ? { ...run, outcomes: run.outcomes.map((one) => (one.code === OUTCOME_CODES.person ? { ...this.forPerson(), ...one, reason: one.reason ?? (this.lastBy === "another-program" ? PROGRAM_WORDS : PERSON_WORDS) } : one)) }
+    // Not the desktop's own layer over the point (W5-866), which no hand holds: its words say what helps, and no wait for a release.
+    const byHand = (one: InputRun["outcomes"][number]): boolean => one.code === OUTCOME_CODES.person && one.details?.["kind"] !== "notification";
+    const forPerson = run.outcomes.some(byHand)
+      ? { ...run, outcomes: run.outcomes.map((one) => (byHand(one) ? { ...this.forPerson(), ...one, reason: one.reason ?? (this.lastBy === "another-program" ? PROGRAM_WORDS : PERSON_WORDS) } : one)) }
       : run;
     /*
      * A drag that was sent is the press, the moves and the release, and no
