@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The tray's menu is no longer replaced as the desktop opens it (W5-840).**
+  On GNOME 46 (Ubuntu's appindicator extension) neither a left nor a right
+  click on Yam's icon drew its menu, though the menu's five items were on
+  D-Bus, so "Stop every agent" could not be reached from the tray. The app
+  made a new menu on each of the tray's clicks — on Linux the shell's
+  activation, which comes as it opens the menu — and on every access or agent
+  event, whatever it said. The tray is now made with its menu on it, the menu
+  is replaced only when what it says changed, and on Linux a click replaces
+  nothing. On macOS and Windows a click still reads the status again and
+  changes the menu only if it changed.
+
 - **An agent's acts run in the order it sent them (W5-841).** A call took
   its place in its agent's line on a target only once it was dispatched, so a
   click still being decided — held on its request while the person had yet
