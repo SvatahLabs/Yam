@@ -64,6 +64,8 @@ export function stopLabel(state: Pick<RecordLoad, "capturing">): string {
 }
 
 export interface RecordProps {
+  /** What the foot's chip says while Yam's service does not answer (W5-715): nothing records then. */
+  readonly serviceGone?: string;
   readonly state: DrawnRecordLoad;
   readonly params: ScreenParams;
   readonly actions: readonly Action[];
@@ -321,12 +323,16 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
                       id="record-new-flow"
                       label="Record a new flow"
                       variant="primary"
+                      // Nothing records with Yam's service gone (W5-715).
+                      disabled={props.serviceGone !== undefined}
+                      {...(props.serviceGone === undefined ? {} : { title: props.serviceGone })}
                       onPress={() => props.onAction("capture.start")}
                     />
                     <Button
                       id="record-bind-flow"
                       label={state.file === undefined ? "Bind targets" : `Bind targets of ${state.file.split("/").pop() ?? state.file}`}
-                      disabled={state.file === undefined}
+                      disabled={state.file === undefined || props.serviceGone !== undefined}
+                      {...(props.serviceGone === undefined ? {} : { title: props.serviceGone })}
                       onPress={() => props.onAction("record.start", state.file === undefined ? {} : { file: state.file })}
                     />
                   </div>

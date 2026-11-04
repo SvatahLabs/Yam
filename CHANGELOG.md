@@ -640,6 +640,18 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **One state for Yam's service gone, in every place (W5-715).** After `yam
+  serve` died, the page said "Yam's service has stopped, so nothing new can be
+  shown." while the foot kept "Yam is running" and "Nothing is connected yet.
+  Choose a page, … and press Connect.", and Record's header said "Recording
+  stopped" with Record a new flow and Bind targets offered. The foot's chip
+  listened only to the service's event stream, which the window can hear end
+  after a page's read has failed. Now a read or an action the service does not
+  answer is the service gone too: the chip says "Yam's service stopped: quit
+  and reopen Yam", the foot no longer says to press Connect, Session's header
+  says what the chip says, and Record a new flow and Bind targets are greyed
+  with that reason. A record's own failure is still said in the foot.
+
 - **At 380 px, what you just allowed is a sentence, not a column of words
   (W5-660).** In a window 380 px wide, the row that sums up what was just
   allowed, "You just allowed Claude Code 4 things.", was four lines of two

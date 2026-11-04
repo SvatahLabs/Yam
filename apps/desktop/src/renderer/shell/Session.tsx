@@ -181,7 +181,8 @@ export function ModeStrip(props: {
  * remounting, and the broker session is never touched (REQ-ADE-14).
  */
 export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Element {
-  const { state } = props;
+  // With Yam's service gone, the header says what the foot's chip says (W5-715): it said "Recording stopped" for a bind the service took with it.
+  const state = props.serviceGone === undefined ? props.state : { ...props.state, subtitle: props.serviceGone };
   const record = recordOf(state);
   const surface = surfaceOf(state);
   const strip = (

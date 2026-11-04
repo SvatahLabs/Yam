@@ -243,6 +243,10 @@ function foldShown(before: ScreenStateBase, event: ServiceEventLike): ScreenStat
   return before;
 }
 
+/** Whether a screen's status says what happened, not what the screen is for (W5-715): a capture's end, and a record's failure. */
+const saysWhatHappened = (one: Parameters<typeof statusSaysNow>[0] | undefined): boolean =>
+  one !== undefined && (statusSaysNow(one) || (one.screen === "session" && (one as SessionState).record.failure !== undefined));
+
 export function Shell(props: ShellProps): React.JSX.Element {
   // Surfaces opens by default (SF-02, SF-16, T14): the app's first screen is
   // "connect to something", not a project's flows.
@@ -318,6 +322,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
    */
   const say = useCallback((text: string, worked: boolean, from: { readonly code?: string; readonly source?: string } = {}): void => {
     const words = worked ? undefined : failureWords({ message: text, ...from });
+    // An action the service does not answer is the service gone, wherever it is said (W5-715).
+    if (words?.kind === "service-gone") setService("gone");
     answerRef.current = { ok: worked, ...(from.source === undefined ? {} : { from: from.source }) };
     setFailure(words);
     setMessage(words?.sentence ?? text);
@@ -1191,6 +1197,16 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * stay the page's last row. Pinned whole (W5-602), the line took two or three
    * of the 400 rows at 200 %, and on Access covered a waiting request's answer.
    */
+  /*
+   * And a read the service does not answer (W5-715): live, the page's read
+   * fails before the window hears its stream end, and the page said "Yam's
+   * service has stopped" over a foot that said "Yam is running". One state,
+   * the chip's, for every place.
+   */
+  const loadError = state?.error;
+  useEffect(() => {
+    if (loadError !== undefined && failureWords(loadError).kind === "service-gone") setService("gone");
+  }, [loadError]);
   const saysNow = message !== undefined || (state !== undefined && statusSaysNow(state));
   /*
    * And Yam's service gone (W5-790): at 1280×800 at 200 % the foot was the
@@ -1538,7 +1554,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
            * those "Data.yaml", "Comp" and "Checkout.pay-button". A sentence is
            * written as one where it is made, in the screens' model.
            */
-          message={message ?? state?.status ?? ""}
+          // With the service gone, a screen's description ("… and press Connect") is not drawn: the chip says what is so (W5-715).
+          message={message ?? (service === "gone" && !saysWhatHappened(state) ? "" : (state?.status ?? ""))}
           {...(failure === undefined ? {} : { tone: "fail" as const })}
           {...(failure === undefined || failure.details === failure.sentence ? {} : { details: failure.details })}
           {...(failure?.action === undefined
