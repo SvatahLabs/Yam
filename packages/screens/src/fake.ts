@@ -105,6 +105,8 @@ export interface FakeService extends ScreenService {
   readonly calls: readonly FakeCall[];
   /** Push an event to whoever subscribed, so a live screen can be driven. */
   emit(event: ServiceEventLike): void;
+  /** End the stream for whoever subscribed, as a service that is killed ends it (W5-700). */
+  drop(error?: Error): void;
 }
 
 /**
@@ -135,6 +137,7 @@ class FakeRefused extends Error {
 export function fakeService(responses: FakeResponses = {}): FakeService {
   const calls: FakeCall[] = [];
   const listeners = new Set<(event: ServiceEventLike) => void>();
+  const drops = new Map<(event: ServiceEventLike) => void, (error: Error) => void>();
 
   const record = (method: string, ...args: unknown[]): void => {
     calls.push({ method, args });
@@ -169,12 +172,19 @@ export function fakeService(responses: FakeResponses = {}): FakeService {
     emit(event) {
       for (const listener of listeners) listener(event);
     },
+    drop(error = new Error("The event stream ended.")) {
+      for (const onError of [...drops.values()]) onError(error);
+    },
     subscribe(listener, options) {
       record("subscribe");
       listeners.add(listener);
+      if (options?.onError !== undefined) drops.set(listener, options.onError);
       // The fake's stream is open as soon as it is asked for: it is in this process.
       options?.onOpen?.();
-      return () => listeners.delete(listener);
+      return () => {
+        drops.delete(listener);
+        return listeners.delete(listener);
+      };
     },
 
     getAgentsClients: () => answer("getAgentsClients", responses.agentClients ?? {}, "GET /agents/clients"),

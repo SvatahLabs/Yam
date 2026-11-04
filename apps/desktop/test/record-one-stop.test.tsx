@@ -38,10 +38,12 @@ const named = (root: HTMLElement, label: string): HTMLButtonElement[] =>
   bar(root).filter((one) => (one.getAttribute("aria-label") ?? one.textContent ?? "").replace(/\s+/gu, " ").trim().startsWith(label));
 
 describe("Record's bar, with Bind targets' session running (W5-342)", () => {
-  it("draws Stop recording once, with S, as the primary", async () => {
+  // Named for a bind (W5-700): Bind targets records nothing.
+  it("draws its Stop once, named Stop binding targets, with S, as the primary", async () => {
     const onAction = vi.fn();
     const root = await drawn({ mode: "record", sessionId: "rec-1" }, onAction);
-    const stops = named(root, "Stop recording");
+    expect(named(root, "Stop recording")).toHaveLength(0);
+    const stops = named(root, "Stop binding targets");
     expect(stops.map((one) => one.textContent)).toHaveLength(1);
     const stop = stops[0]!;
     expect(stop.disabled).toBe(false);

@@ -296,7 +296,8 @@ function statusFor(mode: SessionMode, surface: SurfaceView, record: RecordView, 
 
 /** Where a recording is, for the status line (W5-523): recording or not, on which page (W5-550), and how many steps it has written down. */
 function recordingStatus(record: RecordView): string {
-  if (!record.capturing) return "Not recording.";
+  // How the last session ended, while Record says it (W5-700): "Not recording." stood under "Binding targets failed".
+  if (!record.capturing) return record.ended === true && record.endedSaid !== undefined ? record.endedSaid : "Not recording.";
   const count = record.sentences.length;
   const on = record.page === undefined ? "Recording." : `Recording on ${record.page}.`;
   return count === 0 ? `${on} No step written down yet.` : `${on} ${count === 1 ? "1 step" : `${String(count)} steps`} written down.`;

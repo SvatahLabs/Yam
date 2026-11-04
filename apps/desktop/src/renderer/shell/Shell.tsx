@@ -32,6 +32,7 @@ import {
   applyEvent,
   sessionListReadAgain,
   withSessionsReadAgain,
+  recordGone,
   statusSaysNow,
   endsAnswer,
   screenById,
@@ -469,7 +470,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
   }, [showing]);
 
   useEffect(() => {
-    return props.client.subscribe((event) => {
+    const onEvent = (event: ServiceEventLike): void => {
       // One subscription, four screens (T10.1): `foldShown`.
       const shownBefore = stateRef.current;
       const shownAfter = shownBefore === undefined ? undefined : foldShown(shownBefore, event);
@@ -525,7 +526,32 @@ export function Shell(props: ShellProps): React.JSX.Element {
         if (runId !== undefined) setParams(next);
         void load("run", next);
       }
-    });
+    };
+    /*
+     * The stream ended while Record had a session running (W5-700): ask the
+     * service whether it still has it. A service that is killed sends no end
+     * for the session it took with it, so Record kept "Binding targets" and
+     * Stop over a service that was gone. No answer, or a service that has no
+     * word of the session, is the session lost, folded like an end; a service
+     * that answers with a refusal could not be asked, and changes nothing.
+     */
+    const onError = (): void => {
+      const before = stateRef.current;
+      if (before?.screen !== "session" || (before as SessionState).record.sessionId === undefined || (before as SessionState).record.ended === true) return;
+      void props.client
+        .getProject()
+        .then(
+          (project): { project?: unknown } => ({ project }),
+          (cause: unknown): { project?: unknown } | undefined => (typeof (cause as { status?: unknown } | null)?.status === "number" ? undefined : {}),
+        )
+        .then((answer) => {
+          const now = stateRef.current;
+          if (answer === undefined || now?.screen !== "session") return;
+          const gone = recordGone(answer.project, (now as SessionState).record);
+          if (gone !== undefined) onEvent(gone);
+        });
+    };
+    return props.client.subscribe(onEvent, { onError });
   }, [followAccess, load, props.client]);
 
   /* ── the failing step's screenshot ─────────────────────────────────────── */

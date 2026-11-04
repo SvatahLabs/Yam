@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A bind whose service goes away says it failed, and its Stop is named for
+  a bind (W5-700).** With Yam's service killed during Bind targets, Record
+  kept "Binding targets" and "The session is running", the status bar kept
+  "Binding the targets in the project's flows.", and the button read "Stop
+  recording". A killed service sends no end for its session, so the window
+  now asks the service when its event stream drops: no answer, or a service
+  started since that has no word of the session, is the session lost. Record
+  and the bar say "Binding targets failed, so nothing was written." with why
+  ("Yam's service stopped while it was binding the targets.") and what to do,
+  and Stop is gone. The bind's button reads "Stop binding targets".
+
 - **A pause says it is your keys, and moves no row (W5-424, W5-425).** The
   cockpit put "Paused: someone is using this computer…" at the top of Waiting
   as the person's hand moved, and took it away again, so the rows under it
