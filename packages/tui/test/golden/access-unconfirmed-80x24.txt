@@ -16,9 +16,9 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │
-│ just now        a configured agent  was allowed what it asked; it is not   ▓ │
-│                                     paired — this is the name it gives     ░ │
-│                                     itself                                 ░ │
+│ just now        You            allowed a configured agent's request to see ▓ │
+│                                everything on the screen named :99; a       ░ │
+│                                configured agent is not paired — this is    ░ │
 └──────────────────────────────────────────────────────────────────────────────┘
  Who answers and this computer's permissions are hidden · press 3 to show them
 ^K commands  1-4 pane  Enter open  r take back the permission  ? keys  q quit

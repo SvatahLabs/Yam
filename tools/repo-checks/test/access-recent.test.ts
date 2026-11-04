@@ -110,7 +110,8 @@ describe("Access → Recent has words for what Yam writes (W2U-61)", () => {
   it("says the same as it happens as when it is read back (EX-06)", async () => {
     const state = (await screenById("access").load(fakeService({ access: { status: { ...PERSON, recent: [] }, agents: AGENTS } }), {})) as AccessState;
     for (const status of STATUSES.filter((one) => one !== "pending")) {
-      const live = applyAccessEvent(state, { kind: "access.decided", at: "2026-09-09T18:40:00.000Z", by: "You (Yam)", request: { id: "ar_1", principal: "p_cursor", status } }).recent.at(-1)!;
+      // The live event carries the request with what it asked, as the broker broadcasts it (server.ts), so both say it (W5-917).
+      const live = applyAccessEvent(state, { kind: "access.decided", at: "2026-09-09T18:40:00.000Z", by: "You (Yam)", request: { id: "ar_1", principal: "p_cursor", status, asks: ASKS } }).recent.at(-1)!;
       const read = await lineFor("access.decided", { status, agent: "p_cursor" });
       expect({ summary: live.summary, outcome: live.outcome }, status).toEqual({ summary: read.summary, outcome: read.outcome });
     }

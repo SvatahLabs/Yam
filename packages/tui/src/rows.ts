@@ -881,7 +881,7 @@ function recordMain(state: RecordView, decision: RecordView["decision"], noProje
     title: noProject
       ? "Record · needs a project"
       : state.sessionId === undefined
-        ? "Record · nothing recording here"
+        ? "Record · no session open here"
         : state.capturing
           ? "Recording what you do"
           : state.ended === true && state.captured === undefined && state.failure === undefined
@@ -895,8 +895,8 @@ function recordMain(state: RecordView, decision: RecordView["decision"], noProje
     empty: noProject
       ? projectWay(NEEDS_PROJECT.record)
       : state.sessionId === undefined
-        ? // What this Record follows (W5-701): the cockpit's own service; Yam.app's recording is the app's.
-          "nothing is recording here · a recording begun in the Yam app shows and stops there · m goes back to connect and act, where R records a flow from what you do"
+        ? // What this Record follows (W5-701): the cockpit's own service; Yam.app's recording is the app's. The title says nothing records here, once (W5-993).
+          "a recording begun in the Yam app shows and stops there · m goes back to connect and act, where R records a flow from what you do"
         : state.capturing
           ? `use ${state.page ?? "the page"} in the browser Yam opened; each click and each value you enter becomes a step here`
           : state.ended === true
@@ -1665,35 +1665,29 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
   const askers = nameColumn([...state.requests.map((one) => one.name), ...state.grants.map((one) => one.name)]);
   const controlled = nameColumn([...state.switches.map((one) => one.name), ...state.known.map((one) => one.who)]);
   /*
-   * Recent's lines as drawn, newest first (W5-240).
-   *
-   * A request you refused is said as you would say it (W5-917): "You refused
-   * cursor's request to move and click your pointer in gedit", not "cursor
-   * was refused what it asked · by you". What it asked is the words of the
-   * line that asked it.
+   * Recent's lines as drawn, newest first (W5-240), in screens' words: a
+   * decision the person made is said as theirs there (W5-917), "You refused
+   * cursor's request to move and click your pointer in gedit", and an
+   * answered request is that one line (W5-992).
    *
    * The agent a line is about, when nobody paired it (W2U-33), is said once
-   * (W5-835), on the newest line that has its name in the names' column
-   * (W5-917): "cursor  asked to …; it is not paired — this is the name it
-   * gives itself". It was a row of its own under that line, "cursor: not
-   * paired — …", naming the agent a second time. Where no line has its name
-   * there, the newest line about it says "…; cursor is not paired — …".
+   * (W5-835), on the newest line that has its name in the names' column:
+   * "cursor  asked to …; it is not paired — this is the name it gives
+   * itself". Where no line has its name there, the newest line about it says
+   * it as screens gives it there: "…; cursor is not paired — …".
    */
-  type Drawn = { at: string; who: string; said: string; outcome: string; unpaired?: string };
-  const recentDrawn: Drawn[] = [...state.recent].reverse().map((one) => {
-    const unpaired = one.unpaired === undefined ? {} : { unpaired: one.unpaired };
-    if (one.summary !== "was refused what it asked" || one.outcome !== "by you") return { at: one.at, who: one.agent, said: summaryOf(one), outcome: one.outcome, ...unpaired };
-    const asking = one.request === undefined ? undefined : state.recent.find((each) => each !== one && each.request === one.request && summaryOf(each).startsWith("asked to "));
-    const said = asking === undefined ? `refused what ${one.agent} asked` : `refused ${one.agent}'s request to ${summaryOf(asking).slice("asked to ".length)}`;
-    return { at: one.at, who: "You", said, outcome: "", ...unpaired };
-  });
-  for (const unpaired of new Set(recentDrawn.flatMap((one) => (one.unpaired === undefined ? [] : [one.unpaired])))) {
-    // Screens says it "cursor: not paired — …": the name, then the mark.
-    const split = unpaired.indexOf(": ");
-    const name = split < 0 ? "" : unpaired.slice(0, split);
-    const mark = split < 0 ? unpaired : unpaired.slice(split + 2);
-    const line = recentDrawn.find((one) => one.unpaired === unpaired && one.who === name) ?? recentDrawn.find((one) => one.unpaired === unpaired)!;
-    line.said = !/^not paired\b/.test(mark) ? `${line.said}; ${unpaired}` : `${line.said}; ${line.who === name ? "it" : name} is ${mark}`;
+  type Drawn = { at: string; who: string; said: string; outcome: string; unpaired?: string; about?: string };
+  const recentDrawn: Drawn[] = [...state.recent].reverse().map((one) => ({
+    at: one.at,
+    who: one.agent,
+    said: summaryOf(one),
+    outcome: one.outcome,
+    ...(one.unpaired === undefined ? {} : { unpaired: one.unpaired, about: one.about ?? one.agent }),
+  }));
+  for (const about of new Set(recentDrawn.flatMap((one) => (one.about === undefined ? [] : [one.about])))) {
+    const own = recentDrawn.find((one) => one.about === about && one.who === about);
+    const line = own ?? recentDrawn.find((one) => one.about === about)!;
+    line.said = `${line.said}; ${own !== undefined && /^not paired\b/.test(line.unpaired!) ? `it is ${line.unpaired!}` : line.unpaired!}`;
   }
   const actors = nameColumn(recentDrawn.map((one) => one.who));
   const outcomes = Math.min(30, Math.max(0, ...recentDrawn.map((one) => columnsOf(one.outcome))));
@@ -1721,12 +1715,26 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
        */
       title: state.stop.global ? "Agents · stopped" : state.agentsNote !== undefined ? "Agents · not checked" : `Agents · ${state.agents.filter((one) => one.connected).length} connected`,
       empty: state.agentsNote ?? "No agent is connected. Choose Connect an agent in Yam to set one up, or run yam access agents.",
-      lines: state.agents.map((one) => ({
-        key: `agent:${one.id}`,
-        fold: true,
-        foldBelow: widestAgent,
-        cells: [text(agentName(one), { grow: true, cut: "middle" }), pill(one.pill, statusWidth)],
-      })),
+      /*
+       * After a stop, the agents still connected, then how many are not
+       * connected now and who, as the app says it (W5-919): every agent the
+       * broker listed read "stopped", though three of four had left.
+       */
+      lines: ((): PaneModel["tree"]["lines"] => {
+        const row = (one: AccessState["agents"][number], said: AccessState["agents"][number]["pill"]): PaneModel["tree"]["lines"][number] => ({
+          key: `agent:${one.id}`,
+          fold: true,
+          foldBelow: widestAgent,
+          cells: [text(agentName(one), { grow: true, cut: "middle" }), pill(said, statusWidth)],
+        });
+        const gone = state.stop.global ? state.agents.filter((one) => !one.connected) : [];
+        if (gone.length === 0) return state.agents.map((one) => row(one, one.pill));
+        return [
+          ...state.agents.filter((one) => one.connected).map((one) => row(one, one.pill)),
+          { key: "agents-gone", inert: true as const, cells: [dim(`${String(gone.length)} ${gone.length === 1 ? "agent" : "agents"} not connected now`, { grow: true })] },
+          ...gone.map((one) => row(one, { tone: "neutral", label: "gone" })),
+        ];
+      })(),
     },
     main: {
       // An act allowed once, not sent yet, is waiting too (W5-740): its own rows at the top, and not again among what agents may do.

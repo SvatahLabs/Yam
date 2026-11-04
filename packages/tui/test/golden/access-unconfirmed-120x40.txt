@@ -33,8 +33,8 @@
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │
-│ just now        a configured agent  was allowed what it asked; it is not paired — this is the name it gives itself ▓ │
-│                                     by you                                                                         ░ │
-│ just now        a configured agent  asked to see everything on the screen named :99                         allowed░ │
+│ just now        You            allowed a configured agent's request to see everything on the screen named :99; a   ▓ │
+│                                configured agent is not paired — this is the name it gives itself                   ░ │
+│ 1 minute ago    You            refused cursor 9's request to see the windows of xterm; move and click your pointer ░ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r take back the permission  q quit

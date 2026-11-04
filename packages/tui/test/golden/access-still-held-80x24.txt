@@ -18,7 +18,7 @@
 │ 4 Recent                                                                     │
 │ just now        Yam            could not let go of Shift for an agent      ▓ │
 │                                press and let go of it                      ░ │
-│ just now        Claude Code    was allowed what it asked; it is not paired ░ │
+│ just now        You            allowed Claude Code's request to see the    ░ │
 └──────────────────────────────────────────────────────────────────────────────┘
  Who answers and this computer's permissions are hidden · press 3 to show them
 ^K commands  1-4 pane  Enter open  r take back the permission  ? keys  q quit

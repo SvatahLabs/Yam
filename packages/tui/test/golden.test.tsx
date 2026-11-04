@@ -509,6 +509,26 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
     }
   });
 
+  it("draws the person's refusal in Recent's view at 80x24, 111x33 and 120x40 (W5-982)", async () => {
+    const asks = [{ permission: "input.pointer", scope: ["gedit"] }];
+    const recent = [
+      ...(PERSON.status["recent"] as unknown[]),
+      { at: "2026-09-09T18:41:20.000Z", kind: "access", detail: { event: "access.requested", request: "ar_982", agent: "p_cursor", status: "pending", asks } },
+      { at: "2026-09-09T18:41:25.000Z", kind: "access", who: "You (Yam)", detail: { event: "access.decided", request: "ar_982", agent: "p_cursor", status: "denied", by: "You (Yam)", asks } },
+    ];
+    for (const [columns, rows] of [[80, 24], [111, 33], [120, 40]] as const) {
+      const frame = await frameOf("access", columns, rows, asPerson({ ...QUIET, recent }));
+      expect(frame, `${String(columns)}x${String(rows)}\n${frame}`).toMatch(/You\s+refused cursor's request/);
+    }
+  });
+
+  it("says nothing records here once on Record, at 80x24 and 120x40 (W5-993)", async () => {
+    for (const [columns, rows] of [[80, 24], [120, 40]] as const) {
+      const frame = await frameOf("session", columns, rows, FIXTURES, undefined, CONNECTION, { mode: "record" });
+      expect(frame.match(/recording here/g) ?? [], `${String(columns)}x${String(rows)}\n${frame}`).toHaveLength(1);
+    }
+  });
+
   it("keeps no golden a case here no longer draws", () => {
     const drawnHere = new Set([
       ...SCREEN_IDS.flatMap((screen) => SIZES.map(([columns, rows]) => `${screen}-${columns}x${rows}.txt`)),

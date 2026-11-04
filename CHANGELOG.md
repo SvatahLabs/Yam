@@ -657,6 +657,37 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   now carry `lifetime` (`once`, `disconnect`, `until` or `always`) whenever the answer made a grant. A denial, an
   expiry or a withdrawal carries none.
 
+- **The cockpit's Record says once that nothing records here (W5-993).** At 80x24 its header said
+  "Nothing recording here", its pane "Record · nothing recording here", and its first line
+  "nothing is recording here" again. Now the header says it; the pane's title says why ("Record ·
+  no session open here") and its line says where a recording begun in the Yam app shows.
+
+- **After a stop, the cockpit's Agents pane says who is still connected, as the app does
+  (W5-919).** After Ctrl+X it listed four agents as "stopped", though three of them had left. Now
+  it lists the connected agent as stopped, then "3 agents not connected now", and those three as
+  gone.
+
+- **While Yam waits for your hands, another agent's waiting request leads the chip, in the app as
+  in the cockpit (c88's change for W5-945).** With Claude Code's allowed click waiting for your
+  hands and cursor's request waiting, the app's chip said "Claude Code goes ahead in TextEdit once
+  your hands are off", or "Paused while you use the keyboard or mouse", and only the cockpit put the
+  request first. Now screens' chip says "cursor's request waits · Claude Code goes ahead in TextEdit
+  once your hands are off", and its shorter forms keep only words that name whose act waits, never
+  "Allowed: waiting" after another agent's request. The cockpit draws that chip; its own wrapper is
+  gone.
+
+- **A decision you made is said as yours in Recent, in the app and the cockpit alike, and one
+  answered request is one line that says "once" when it was (W5-917, W5-992).** The app's Recent
+  read "cursor was refused what it asked · by you", and an allow once was two lines ("Claude Code
+  asked to … · allowed" and "Claude Code was allowed what it asked · by you"), neither saying once.
+  Now screens says "You refused cursor's request to move and click your pointer in gedit" and "You
+  allowed Claude Code's request to …, once" (once only when the record's answer carries the
+  grant's lifetime), from the answer's own line; the line that asked it folds into it. A decision
+  that is not a person's keeps "was refused its request to … · by <who>". Who is not paired comes
+  without "cursor: " in front: the mark alone on the agent's own line, "cursor is not paired — …"
+  on yours. The cockpit draws screens' line instead of rewriting it (its Recent shows your decision
+  first, in view, at 80x24, 111x33 and 120x40: W5-982).
+
 - **Recent's take-back says what was taken back, and whose (W5-991).** After Take back, Recent
   said "You took back a permission", neither what nor whose. Now it says "You took back Claude
   Code's permission to move and click your pointer in TextEdit", from the grant's own line in the

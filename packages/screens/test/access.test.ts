@@ -191,8 +191,8 @@ describe("the Access screen (CA-U02)", () => {
     state = applyAccessEvent(state, { kind: "access.decided", at: "2026-09-09T18:50:00.000Z", request: { id: "ar_7f3c", principal: "p_claude", status: "approved" }, by: "You (Yam)" });
     expect(state.requests.map((one) => one.id)).toEqual(["ar_new"]);
     expect(state.selected).toBe("ar_new");
-    // The line the record reads back, as it happens (W2U-61): the person is "you", and the outcome is said once.
-    expect(state.recent.at(-1)).toEqual({ at: "2026-09-09T18:50:00.000Z", agent: "Claude Code", summary: "was allowed what it asked", outcome: "by you" });
+    // The line the record reads back, as it happens (W2U-61): the person's decision is said as theirs (W5-917), once.
+    expect(state.recent.at(-1)).toEqual({ at: "2026-09-09T18:50:00.000Z", agent: "You", summary: expect.stringMatching(/^allowed Claude Code's request to \S/), outcome: "" });
     state = applyAccessEvent(state, { kind: "access.stopped", stop: { global: true, agents: [], by: "You (Yam)" }, revoked: ["g_textedit"] });
     expect(state.stop.global).toBe(true);
     expect(state.grants.map((one) => one.id)).not.toContain("g_textedit");
@@ -909,7 +909,8 @@ describe("what was given to an agent nobody paired says so (W2U-33)", () => {
       ["g_docs", MARK],
     ]);
     expect(state.shares.map((one) => [one.name, one.unpaired])).toEqual([["cursor", MARK]]);
-    expect(state.recent.map((one) => one.unpaired)).toEqual([undefined, `cursor: ${MARK}`, `cursor: ${MARK}`, undefined]);
+    // On the person's lines, the agent it is about is named (W5-917): "cursor is not paired — …", never "cursor: …".
+    expect(state.recent.map((one) => one.unpaired)).toEqual([undefined, `cursor is ${MARK}`, `cursor is ${MARK}`, undefined]);
   });
 
   it("marks one by its configuration too, and one that uses a paired agent's name as such", async () => {
@@ -946,7 +947,7 @@ describe("what was given to an agent nobody paired says so (W2U-33)", () => {
     // A decision for the paired connection's request, as it arrives.
     const live = await load({ status: FIXTURE.status, agents: FIXTURE.agents, os: FIXTURE.os });
     const decided = applyAccessEvent(live, { kind: "access.decided", at: "2026-09-09T18:50:00.000Z", by: "You (Yam)", request: { id: "ar_7f3c", principal: "p_claude", agent: "a_claude", status: "approved" } });
-    expect(decided.recent.at(-1)).toMatchObject({ agent: "Claude Code" });
+    expect(decided.recent.at(-1)).toMatchObject({ agent: "You", summary: expect.stringMatching(/^allowed Claude Code's request to /) });
     expect(decided.recent.at(-1)?.unpaired).toBeUndefined();
   });
 });
@@ -1898,7 +1899,9 @@ describe("Access after a stop says one thing (W5-84)", () => {
       },
       agents: FIXTURE.agents,
     });
-    expect(state.recent.filter((one) => one.summary.startsWith("asked to")).map((one) => one.outcome)).toEqual(["allowed", "refused", "not answered", "no longer waiting", "waiting"]);
+    // An answered request is one line, the answer's (W5-992); the others keep the line that asked, with how it ended.
+    expect(state.recent.filter((one) => one.summary.startsWith("asked to")).map((one) => one.outcome)).toEqual(["not answered", "no longer waiting", "waiting"]);
+    expect(state.recent.filter((one) => one.agent === "You").map((one) => one.summary.replace(/ to .*/, ""))).toEqual(["allowed cursor's request", "refused cursor's request"]);
   });
 });
 
@@ -1944,16 +1947,16 @@ describe("an agent's tries at the window where you answer Yam, in Recent (W5-203
     live("2026-09-09T18:40:10.000Z", 2, S1);
     live("2026-09-09T18:40:20.000Z", 3, S1);
     // One line for the stretch, last, with its count: not a line a try.
-    expect(state.recent.map((one) => one.summary)).toEqual(["was allowed what it asked", "tried 3 times to use the program where you answer Yam's requests, and was refused each time"]);
+    expect(state.recent.map((one) => one.summary)).toEqual([expect.stringMatching(/^allowed Claude Code's request to /), "tried 3 times to use the program where you answer Yam's requests, and was refused each time"]);
     live(S2, 1, S2);
     live(S2, 1, S2, "p_cursor");
     expect(state.recent).toHaveLength(4);
     // The record lists each stretch by its last try (the broker's Recent), and reads back as it was said.
-    const decided = { at: "2026-09-09T18:40:05.000Z", kind: "access", who: "You (Yam)", detail: { event: "access.decided", request: "ar_7f3c", agent: "p_claude", status: "approved", by: "You (Yam)" } };
+    const decided = { at: "2026-09-09T18:40:05.000Z", kind: "access", who: "You (Yam)", detail: { event: "access.decided", request: "ar_7f3c", agent: "p_claude", status: "approved", by: "You (Yam)", asks: (FIXTURE.status["requests"] as { id: string; asks: unknown }[]).find((one) => one.id === "ar_7f3c")!.asks } };
     const read = await load({ status: { ...FIXTURE.status, recent: [decided, tried("2026-09-09T18:40:20.000Z", 3, S1), tried(S2, 1, S2), tried(S2, 1, S2, "p_cursor")] }, agents: FIXTURE.agents });
     expect(said(state)).toEqual(said(read));
-    // An agent nobody paired is marked, as on every line about it (W2U-33).
-    expect(state.recent.at(-1)?.unpaired).toMatch(/^cursor: /);
+    // An agent nobody paired is marked, as on every line about it (W2U-33), the mark alone on its own line (W5-917).
+    expect(state.recent.at(-1)?.unpaired).toMatch(/^not paired — /);
   });
 });
 

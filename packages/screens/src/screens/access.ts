@@ -296,7 +296,7 @@ export interface AccessState extends ScreenStateBase {
    */
   /** Each line; `request` is the request a line asked or ended, and `ended` how, for the row that asked it (W5-84). */
   /** `stretch`: the line of an agent's tries at the window where you answer Yam, by the agent and when they began (W5-203). */
-  readonly recent: ReadonlyArray<{ readonly at: string; readonly agent: string; readonly summary: string; readonly outcome: string; readonly unpaired?: string; readonly request?: string; readonly ended?: string; readonly stretch?: string }>;
+  readonly recent: ReadonlyArray<{ readonly at: string; readonly agent: string; readonly summary: string; readonly outcome: string; readonly unpaired?: string; readonly about?: string; readonly request?: string; readonly ended?: string; readonly stretch?: string }>;
   /** Who may drive Yam right now: while anyone may, the app's decision controls are inert. */
   readonly yamDrivers: readonly string[];
   /**
@@ -762,30 +762,58 @@ const KNOWN_AGENTS_UNREAD = "Yam could not check which agents are connected just
 /** Who did something, as a person reads it (CA-X07's look at the sheet): the person is "You", whichever of their views acted. */
 const whoDid = (one: string): string => (one.startsWith("You (") ? "You" : agentName(one).name);
 
+/** An answer given for one act only (W5-992): the record's `lifetime`, the grant's `lifetime.kind`. */
+const lifetimeOnce = (lifetime: unknown): boolean => lifetime === "once" || (typeof lifetime === "object" && lifetime !== null && (lifetime as Raw)["kind"] === "once");
+
+/**
+ * What a request asked, as every view draws a scope (W2U-35): each character
+ * a person could not see as its mark where it is. Recent drew it as itself, so
+ * a direction override reordered the record of what was asked and allowed.
+ */
+const askedSentence = (asks: unknown): string =>
+  list(asks)
+    .map((one) => {
+      const parts = said(text(one["permission"]), strings(one["scope"]));
+      return parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
+    })
+    .join("; ");
+
 /**
  * How a request ended, in the words Recent uses for it (W2U-61) — read back
  * from the record or arriving as it happens, the same line. A request that
  * ran out of time was not answered, and one withdrawn was not either; "had its
  * request answered" said so of both.
  */
-function decidedWords(status: string, by: string | undefined): { summary: string; outcome: string } {
-  const answeredBy = by === undefined || by === "" ? "" : `by ${whoDid(by) === "You" ? "you" : whoDid(by)}`;
+function decidedWords(status: string, by: string | undefined, agent: string, asked: string, lifetime?: unknown): { agent: string; summary: string; outcome: string } {
+  const person = by !== undefined && by !== "" && whoDid(by) === "You";
+  const answeredBy = by === undefined || by === "" ? "" : `by ${person ? "you" : whoDid(by)}`;
+  /*
+   * A decision the person made is said as theirs (W5-917): "You refused
+   * cursor's request to move and click your pointer in gedit", not "cursor
+   * was refused what it asked · by you". One someone else made (a policy)
+   * keeps "was refused … by <who>". It names what was asked, so it is the one
+   * line of an answered request (W5-992), and an allow once says "once" when
+   * the record says so (the grant's lifetime); without it, no lifetime.
+   */
+  const once = lifetimeOnce(lifetime) ? ", once" : "";
   switch (status) {
     case "approved":
-      return { summary: "was allowed what it asked", outcome: answeredBy };
+      if (person) return { agent: "You", summary: asked === "" ? `allowed what ${agent} asked${once}` : `allowed ${agent}'s request to ${asked}${once}`, outcome: "" };
+      return { agent, summary: asked === "" ? `was allowed what it asked${once}` : `was allowed its request to ${asked}${once}`, outcome: answeredBy };
     case "denied":
-      return { summary: "was refused what it asked", outcome: answeredBy };
+      if (person) return { agent: "You", summary: asked === "" ? `refused what ${agent} asked` : `refused ${agent}'s request to ${asked}`, outcome: "" };
+      return { agent, summary: asked === "" ? "was refused what it asked" : `was refused its request to ${asked}`, outcome: answeredBy };
     case "expired":
-      return { summary: "asked, and nobody answered in time", outcome: "" };
+      return { agent, summary: "asked, and nobody answered in time", outcome: "" };
     case "cancelled":
       /*
        * A stop withdraws what the stopped agents asked (design §8; W5-75): the
        * owner's "Withdraw them (Recommended)", 2026-11-01. The agent did not
        * stop asking; the stop took the request away.
        */
-      return by === "the stop" ? { summary: "had its request withdrawn", outcome: "by the stop" } : { summary: "stopped asking before anyone answered", outcome: "" };
+      return by === "the stop" ? { agent, summary: "had its request withdrawn", outcome: "by the stop" } : { agent, summary: "stopped asking before anyone answered", outcome: "" };
     default:
-      return { summary: "had its request answered", outcome: answeredBy };
+      return { agent, summary: "had its request answered", outcome: answeredBy };
   }
 }
 
@@ -816,9 +844,12 @@ function endedWords(status: string, by: string | undefined): string {
  */
 function askedOutcomes<T extends { readonly outcome: string; readonly request?: string; readonly ended?: string }>(rows: readonly T[], pending: ReadonlySet<string>): T[] {
   const endings = new Map(rows.flatMap((one) => (one.request === undefined || one.ended === undefined ? [] : [[one.request, one.ended] as const])));
-  return rows.map((one) => {
-    if (one.outcome !== "waiting" || one.request === undefined || pending.has(one.request)) return one;
-    return { ...one, outcome: endings.get(one.request) ?? "no longer waiting" };
+  return rows.flatMap((one) => {
+    if (one.outcome !== "waiting" || one.request === undefined || pending.has(one.request)) return [one];
+    const ended = endings.get(one.request);
+    // One answered request is one line, the answer's, which says what was asked (W5-992).
+    if (ended === "allowed" || ended === "refused") return [];
+    return [{ ...one, outcome: ended ?? "no longer waiting" }];
   });
 }
 
@@ -862,7 +893,7 @@ function recentRow(
   markOf: (principal: string) => string | undefined = () => undefined,
   platform?: string,
   given: ReadonlyMap<string, Raw> = new Map(),
-): { at: string; agent: string; summary: string; outcome: string; unpaired?: string; request?: string; ended?: string; stretch?: string } {
+): { at: string; agent: string; summary: string; outcome: string; unpaired?: string; about?: string; request?: string; ended?: string; stretch?: string } {
   const row = recentWords(raw, label, platform, given);
   /*
    * The agent a line is about, when it is not paired: its name and its mark
@@ -879,12 +910,30 @@ function recentRow(
   // A stretch of tries at the window where you answer Yam, which a try as it happens adds to (W5-203).
   const stretch = event === "access.view-refused" ? stretchOf(about, detail["since"]) : undefined;
   const asked = { ...row, ...(request === undefined ? {} : { request }), ...(ended === undefined ? {} : { ended }), ...(stretch === undefined ? {} : { stretch }) };
-  return mark === undefined ? asked : { ...asked, unpaired: `${agentName(label(about)).name}: ${mark}` };
+  return mark === undefined ? asked : { ...asked, ...unpairedOn(row.agent, agentName(label(about)).name, mark) };
 }
 
-/** Each grant the record says was given, by its id: whose, and what (W5-991). */
+/**
+ * Who is not paired, on a Recent line (W5-917): the mark alone on a line that
+ * names the agent, as requests and grants have it; on a line that names
+ * someone else (the person who refused it), "cursor is not paired — …", with
+ * the agent it is about. It was "cursor: not paired — …" on every line.
+ */
+const unpairedOn = (agent: string, name: string, mark: string): { unpaired: string; about?: string } => (agent === name ? { unpaired: mark } : { unpaired: `${name} is ${mark}`, about: name });
+
+/** Each grant the record says was given, by its id: whose, and what (W5-991); and each request it says was asked, by `request <id>` (W5-992). */
 const givenOf = (recent: ReadonlyArray<Raw>): ReadonlyMap<string, Raw> =>
-  new Map(recent.map((one) => (one["detail"] ?? {}) as Raw).filter((one) => one["event"] === "access.granted" && typeof one["grant"] === "string").map((one) => [text(one["grant"]), one] as const));
+  new Map(
+    recent
+      .map((one) => (one["detail"] ?? {}) as Raw)
+      .flatMap((one) =>
+        one["event"] === "access.granted" && typeof one["grant"] === "string"
+          ? [[text(one["grant"]), one] as const]
+          : one["event"] === "access.requested" && typeof one["request"] === "string"
+            ? [[`request ${text(one["request"])}`, one] as const]
+            : [],
+      ),
+  );
 
 /** An agent's stretch of tries at the window where you answer Yam, by the agent and when it began (W5-203). */
 const stretchOf = (agent: string, since: unknown): string => `${agent}\u0000${text(since)}`;
@@ -911,23 +960,16 @@ function recentWords(raw: Raw, label: (id: string) => string, platform?: string,
     return { at, agent: "Yam", summary: `stopped keeping the record of ${day}`, outcome: why };
   }
   const agent = short(label(text(detail["agent"] ?? "")) || who || "someone");
-  /*
-   * A scope as every view draws it (W2U-35): each character a person could
-   * not see as its mark where it is. Recent drew it as itself, so a direction
-   * override reordered the record of what was asked and allowed.
-   */
-  const sentence = (asks: unknown): string =>
-    list(asks)
-      .map((one) => {
-        const parts = said(text(one["permission"]), strings(one["scope"]));
-        return parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
-      })
-      .join("; ");
+  const sentence = askedSentence;
   switch (event) {
     case "access.requested":
       return { at, agent, summary: `asked to ${sentence(detail["asks"])}`, outcome: "waiting" };
     case "access.decided":
-      return { at, agent, ...decidedWords(text(detail["status"]), detail["by"] === undefined ? undefined : text(detail["by"])) };
+      return {
+        at,
+        // What it asked, from the answer's own line, or from the line that asked it while the record has it (W5-992).
+        ...decidedWords(text(detail["status"]), detail["by"] === undefined ? undefined : text(detail["by"]), agent, sentence(list(detail["asks"]).length > 0 ? detail["asks"] : given.get(`request ${text(detail["request"])}`)?.["asks"]), detail["lifetime"]),
+      };
     case "access.granted": {
       const parts = said(text(detail["permission"]), strings(detail["scope"]));
       return { at, agent: short(who || "a person"), summary: `allowed ${short(label(text(detail["principal"])))} to ${parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`}`, outcome: "" };
@@ -1867,20 +1909,31 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
       // The mark the request carried, when it was listed; a paired agent's request carries its record (W2-13) and none.
       const asked = state.requests.find((one) => one.id === id && one.broker === copy);
       const mark = typeof request["agent"] === "string" && request["agent"] !== "" ? undefined : (asked?.unpaired ?? markIn(state.agents)(text(request["principal"])));
+      const by = event["by"] === undefined ? undefined : text(event["by"]);
+      const name = agentName(labelOf(text(request["principal"]))).name;
+      // What it asked: the event's, or the request as it was listed (W5-992); and "once" when the answer was for one act.
+      const what = list(request["asks"]).length > 0 ? askedSentence(request["asks"]) : (asked?.said ?? []).map((one) => (one.scope === "" ? one.verb : `${one.verb} ${visibleScope(one.scope)}`)).join("; ");
+      const decided = decidedWords(text(request["status"]), by, name, what, event["lifetime"] ?? request["lifetime"]);
       return {
         ...state,
         requests,
         ...(state.selected === id ? { selected: requests[0]?.id } : {}),
         recent: [
-          // The row that asked it says how it ended (W5-84).
-          ...state.recent.map((one) => (one.request === id && one.outcome === "waiting" ? { ...one, outcome: endedWords(text(request["status"]), event["by"] === undefined ? undefined : text(event["by"])) } : one)),
+          /*
+           * The row that asked it says how it ended (W5-84); an answered one is
+           * folded into the answer's line, which says what was asked (W5-992).
+           */
+          ...state.recent.flatMap((one) => {
+            if (one.request !== id || one.outcome !== "waiting") return [one];
+            const ended = endedWords(text(request["status"]), by);
+            return ended === "allowed" || ended === "refused" ? [] : [{ ...one, outcome: ended }];
+          }),
           {
             at: text(event["at"]),
-            agent: agentName(labelOf(text(request["principal"]))).name,
             // The words the record's line has, as it happens (W2U-61, EX-06).
-            ...decidedWords(text(request["status"]), event["by"] === undefined ? undefined : text(event["by"])),
+            ...decided,
             // The agent it is about, when nobody paired it (W2U-33).
-            ...(mark === undefined ? {} : { unpaired: `${agentName(labelOf(text(request["principal"]))).name}: ${mark}` }),
+            ...(mark === undefined ? {} : unpairedOn(decided.agent, name, mark)),
           },
         ].slice(-30),
       };
@@ -1924,7 +1977,7 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
         ...state,
         recent: [
           ...state.recent.filter((one) => one.stretch !== stretch),
-          { at: text(event["at"]), agent: name, summary: viewRefusedWords(triesOf(event["count"])), outcome: "", stretch, ...(mark === undefined ? {} : { unpaired: `${name}: ${mark}` }) },
+          { at: text(event["at"]), agent: name, summary: viewRefusedWords(triesOf(event["count"])), outcome: "", stretch, ...(mark === undefined ? {} : { unpaired: mark }) },
         ].slice(-30),
       };
     }
@@ -2108,7 +2161,14 @@ function askerFirst(state: AccessState, at: { readonly id: string; readonly conn
   const askers = [...new Set(others.map((one) => one.name))];
   const count = others.length === 1 ? "1 request waiting" : `${others.length} requests waiting`;
   const lead = askers.length !== 1 ? count : others.length === 1 ? `${askers[0]}'s request waits` : `${askers[0]}'s ${others.length} requests wait`;
-  const work = [chip.words, ...(chip.agent !== undefined && chip.target !== undefined ? [`${chip.agent} in ${chip.target}`] : []), ...(chip.shorter ?? [])];
+  /*
+   * A paused chip's work second only in words that cannot be read as the
+   * request's (c88): after "cursor's request waits", "Allowed: waiting" read
+   * as if cursor's request were allowed. So the forms that name the agent at
+   * work, or with none named, none that says "Allowed".
+   */
+  const kept = chip.kind !== "paused" ? (chip.shorter ?? []) : (chip.shorter ?? []).filter((one) => (chip.agent !== undefined ? one.includes(chip.agent) : !one.startsWith("Allowed")));
+  const work = [chip.words, ...(chip.agent !== undefined && chip.target !== undefined && !kept.some((one) => one.startsWith(`${chip.agent!} in ${chip.target!}`)) ? [`${chip.agent} in ${chip.target}`] : []), ...kept];
   const shorter = [...new Set([...work.slice(1).map((one) => `${lead} · ${one}`), lead, count])].filter((one) => one !== `${lead} · ${chip.words}`);
   // `agent` and `target` stay the agent at work and what it uses, for a view that shortens them.
   return { ...chip, words: `${lead} · ${chip.words}`, shorter };
@@ -2196,11 +2256,17 @@ export function chipOf(
       const who = wait === undefined ? undefined : state.agents.find((one) => one.id === wait.agent);
       const agent = who?.name ?? (wait === undefined ? "" : agentName(wait.by).name);
       const target = allowedActs(state, now).flatMap((one) => one.said.map((ask) => visibleScope(ask.scope))).find((one) => one !== "") ?? who?.holds[0];
+      /*
+       * Another agent's request first (c88's change, W5-945): with #2 asking,
+       * the app's chip said #1's wait alone while the card offered #2's request.
+       */
+      const atWork = who ?? { id: wait?.agent ?? "" };
       if (!program && agent !== "" && target !== undefined)
-        return { kind: "paused", words: `${agent} goes ahead in ${target} once your hands are off`, count: connected.length, agent, target, until: paused, shorter: [`${agent} in ${target}: waits for your hands`, `${agent}: waits for your hands`, ...shorter] };
-      return { kind: "paused", words, count: connected.length, until: paused, shorter };
+        return askerFirst(state, atWork, { kind: "paused", words: `${agent} goes ahead in ${target} once your hands are off`, count: connected.length, agent, target, until: paused, shorter: [`${agent} in ${target}: waits for your hands`, `${agent}: waits for your hands`, ...shorter] });
+      return askerFirst(state, atWork, { kind: "paused", words, count: connected.length, until: paused, shorter });
     }
-    return { kind: "paused", words: program ? PROGRAM_PAUSED : PERSON_PAUSED, count: connected.length, until: paused, shorter: program ? PROGRAM_PAUSED_SHORTER : PERSON_PAUSED_SHORTER };
+    // Paused with nobody's act waiting: a request that waits leads all the same (c92's frames).
+    return askerFirst(state, { id: "" }, { kind: "paused", words: program ? PROGRAM_PAUSED : PERSON_PAUSED, count: connected.length, until: paused, shorter: program ? PROGRAM_PAUSED_SHORTER : PERSON_PAUSED_SHORTER });
   }
   /*
    * Input sent to the screen in the last ten seconds (design §16.2; CA-K05):

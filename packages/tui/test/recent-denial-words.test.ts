@@ -43,13 +43,13 @@ describe("Recent says a denial as a person says it (W5-917)", () => {
     expect(names[said.indexOf(line!)]).toBe("You");
   });
 
-  it("names what was refused even when the line that asked it is gone", async () => {
+  it("names what was refused from the refusal's own line when the line that asked it is gone", async () => {
     const { said } = await recentOf([refused("ar_9172", "2026-09-09T18:40:40.000Z")]);
-    expect(said.join("\n")).toContain("You refused what cursor asked");
+    expect(said.join("\n")).toContain("You refused cursor's request to move and click your pointer in gedit");
   });
 
-  it("says who is not paired once, on the line that names the agent, never a row of its own", async () => {
-    const { said, names, notes } = await recentOf([
+  it("says who is not paired once, on the newest line about the agent, never a row of its own", async () => {
+    const { said, notes } = await recentOf([
       asked("ar_9173", "2026-09-09T18:39:20.000Z"),
       refused("ar_9173", "2026-09-09T18:39:40.000Z"),
       asked("ar_9174", "2026-09-09T18:40:20.000Z"),
@@ -58,9 +58,33 @@ describe("Recent says a denial as a person says it (W5-917)", () => {
     expect(notes, said.join("\n")).toBe(0);
     const marked = said.filter((one) => one.includes(MARK));
     expect(marked, said.join("\n")).toHaveLength(1);
-    // On the newest line whose name is cursor's, and not after a second "cursor:".
-    const first = names.indexOf("cursor");
-    expect(said[first], said.join("\n")).toContain(MARK);
+    // On the person's newest line it names the agent, as screens says it, and never after a "cursor:".
+    expect(said[0], said.join("\n")).toContain(`You refused cursor's request to move and click your pointer in gedit; cursor is ${MARK}`);
     expect(said.join("\n")).not.toContain(`cursor: ${MARK}`);
+  });
+
+  it("says it on the line with the agent's name in the names' column when there is one", async () => {
+    const { said, names } = await recentOf([asked("ar_9175", "2026-09-09T18:39:20.000Z"), asked("ar_9176", "2026-09-09T18:40:20.000Z"), refused("ar_9176", "2026-09-09T18:40:40.000Z")]);
+    const own = names.indexOf("cursor");
+    expect(said[own], said.join("\n")).toContain(`asked to move and click your pointer in gedit; it is ${MARK}`);
+    expect(said.filter((one) => one.includes(MARK))).toHaveLength(1);
+  });
+});
+
+describe("one answered request is one Recent line, the person's decision first (W5-992, W5-982)", () => {
+  it("an allow once is one line that says once", async () => {
+    const once = { at: "2026-09-09T18:40:40.000Z", kind: "access", who: "You (app)", detail: { event: "access.decided", request: "ar_9921", agent: "p_cursor", status: "approved", by: "You (app)", asks, lifetime: "once" } };
+    const { said, names } = await recentOf([asked("ar_9921", "2026-09-09T18:40:20.000Z"), once]);
+    expect(said.filter((one) => one.includes("move and click your pointer in gedit")), said.join("\n")).toHaveLength(1);
+    expect(said[0]).toContain("You allowed cursor's request to move and click your pointer in gedit, once");
+    expect(names[0]).toBe("You");
+    expect(said.join("\n")).not.toContain("was allowed what it asked");
+  });
+
+  it("a refusal is Recent's first line, not the line that asked it (W5-982)", async () => {
+    const { said, names } = await recentOf([asked("ar_9822", "2026-09-09T18:40:20.000Z"), refused("ar_9822", "2026-09-09T18:40:40.000Z")]);
+    expect(names[0], said.join("\n")).toBe("You");
+    expect(said[0]).toContain("refused cursor's request to move and click your pointer in gedit");
+    expect(said.some((one) => one.includes("asked to move and click"))).toBe(false);
   });
 });
