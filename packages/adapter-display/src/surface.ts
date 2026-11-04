@@ -306,13 +306,27 @@ export class DisplaySurface implements AgentSurface {
     const changed = by !== this.lastBy;
     this.lastBy = by;
     void this.letGo("person");
+    this.armPauseEnd();
+    if (!was || changed) this.onPresence?.(this.presence());
+  }
+
+  /**
+   * The views are told once, at the pause's end (W5-862): the clock is set by
+   * the end `presence()` judges, lastPhysical + PHYSICAL_GRACE_MS, which may be
+   * later than now (the helper's stamp is kept when it is ahead), and one that
+   * runs out before that end waits out the rest. Set to the grace from now, it
+   * ran out a millisecond early on GNOME, and the end was said as a pause, and
+   * no end came until the next pause began (L75-1).
+   */
+  private armPauseEnd(): void {
     clearTimeout(this.pauseClock);
+    const until = (this.lastPhysical ?? this.now()) + PHYSICAL_GRACE_MS;
     this.pauseClock = setTimeout(() => {
       this.pauseClock = undefined;
-      this.onPresence?.(this.presence());
-    }, PHYSICAL_GRACE_MS);
+      if (this.presence().pausedUntil !== undefined) this.armPauseEnd();
+      else this.onPresence?.(this.presence());
+    }, Math.max(1, until - this.now()));
     this.pauseClock.unref?.();
-    if (!was || changed) this.onPresence?.(this.presence());
   }
 
   /** Whether this session's helper holds the stop chord, and why not when it does not (design §8; W3B-84 F6); nothing where the driver has none. */
@@ -645,8 +659,10 @@ export class DisplaySurface implements AgentSurface {
     const heldBefore = driver.held() !== undefined;
     const run = await runInput(driver, request.events, { monitors: this.ownMonitors(monitors), ...(this.monitor === undefined ? {} : { holds: this.monitor }), ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS, ...(options.person === true ? { person: true } : {}) }, options.signal);
     // The helper's own refusal for a person, mid-batch or in the grace (CC-16): what to do next, and until when, as the surface's says.
-    const forPerson = run.outcomes.some((one) => one.code === OUTCOME_CODES.person)
-      ? { ...run, outcomes: run.outcomes.map((one) => (one.code === OUTCOME_CODES.person ? { ...this.forPerson(), ...one, reason: one.reason ?? (this.lastBy === "another-program" ? PROGRAM_WORDS : PERSON_WORDS) } : one)) }
+    // Not the desktop's own layer over the point (W5-866), which no hand holds: its words say what helps, and no wait for a release.
+    const byHand = (one: InputRun["outcomes"][number]): boolean => one.code === OUTCOME_CODES.person && one.details?.["kind"] !== "notification";
+    const forPerson = run.outcomes.some(byHand)
+      ? { ...run, outcomes: run.outcomes.map((one) => (byHand(one) ? { ...this.forPerson(), ...one, reason: one.reason ?? (this.lastBy === "another-program" ? PROGRAM_WORDS : PERSON_WORDS) } : one)) }
       : run;
     /*
      * A drag that was sent is the press, the moves and the release, and no

@@ -131,6 +131,28 @@ describe("a person's hand wins (CC-16; CA-D04)", () => {
     expect(told[2]?.pausedUntil).toBeUndefined();
   });
 
+  it("says a pause's end once, at its end, when the clock that runs it is a millisecond behind the pause (W5-862)", async () => {
+    const clock = { t: 1_000_000 };
+    const driver = new WatchingDriver(new FakeScreen());
+    const { told } = await open(driver, clock);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // The helper's stamp a millisecond ahead of this clock, as on GNOME (L75-1: lastAt 06:06:42.815, the end said at 45.814 as a pause to 45.815).
+    driver.hand!({ kind: "motion", at: clock.t + 1 });
+    expect(told).toHaveLength(2);
+    clock.t += PHYSICAL_GRACE_MS;
+    vi.advanceTimersByTime(PHYSICAL_GRACE_MS);
+    // Not the pause said again, a millisecond before its end.
+    expect(told.slice(2).filter((one) => one.pausedUntil !== undefined)).toEqual([]);
+    clock.t += 1;
+    vi.advanceTimersByTime(1);
+    expect(told).toHaveLength(3);
+    expect(told[2]).toMatchObject({ detectable: true, lastAt: 1_000_001 });
+    expect(told[2]?.pausedUntil).toBeUndefined();
+    vi.advanceTimersByTime(PHYSICAL_GRACE_MS * 2);
+    expect(told).toHaveLength(3);
+    vi.useRealTimers();
+  });
+
   it("says a person's input is not detectable here, and why, where the driver cannot tell — and the session still opens", async () => {
     const clock = { t: 1_000_000 };
     // A driver with no way to watch: X11 without XInput 2's raw events, an older helper.

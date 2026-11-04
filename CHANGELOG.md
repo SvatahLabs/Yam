@@ -640,6 +640,20 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The end of a pause for your hands is said, at its end (W5-862).** On GNOME the watch and the
+  status chip sometimes kept saying "Paused" after your hands had been off for 3 seconds, until you
+  touched the keyboard or mouse again: the broker's end of the pause came a millisecond early and was
+  said as the pause again. The end now comes when the pause is over, and is said once.
+
+- **A click under a GNOME notification says so, and no longer loops the agent (W5-866).** With a
+  notification's banner over the point, a click was refused "Something else is at that point than in
+  the screenshot. Take a new screenshot…", and a new screenshot, which showed the banner, was refused
+  the same way: no window list has GNOME Shell's banners, so no screenshot could ever match what the
+  click would reach. Nothing is still sent, and the agent is now told what is there and what helps:
+  "A notification, or another part of the desktop's own that is shown over every window, is over that
+  point, and a click there would land on it. Nothing was sent. Wait for it to go, or ask the person to
+  close it."
+
 - **A request with four asks offers to show what it would do (W5-822).** On
   Session, at 1280x800 at 200 % and at 1100x732, "It would" showed one line
   over "Read the rest to allow it: 3 more lines below.", and nothing said the

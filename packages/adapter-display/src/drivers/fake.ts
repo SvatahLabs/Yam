@@ -94,6 +94,14 @@ export interface FakeWindowSpec {
    * it was, which only reading it back shows.
    */
   readonly ignores?: readonly WindowChange["action"][];
+  /**
+   * The desktop's own layer over every window, as GNOME Shell has it on X11
+   * (W5-866): the Composite overlay window, where the shell draws a
+   * notification's banner, its menus and its top bar. It is drawn, and a
+   * point there reaches it, but no window table lists it: QueryTree's reply
+   * leaves the overlay out.
+   */
+  readonly unlisted?: true;
 }
 
 /** A window on the fake screen: its spec, its id, and whether it is mapped. */
@@ -288,7 +296,7 @@ export class FakeScreen {
    * made inside it.
    */
   table(): WindowInfo[] {
-    return this.topLevels().map((one) => {
+    return this.topLevels().filter((one) => one.unlisted !== true).map((one) => {
       const box = one.frameBounds ?? this.outer(one);
       const shape = one.shape?.map((part) => meet(part, box)).filter((part): part is Box => part !== undefined);
       const inputShape = one.inputShape?.map((part) => meet(part, box)).filter((part): part is Box => part !== undefined);
@@ -501,6 +509,15 @@ const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
 
 /** A refusal as an outcome. */
 const refused = (index: number, type: string, code: string, reason: string, extra: Partial<DriverOutcome> = {}): DriverOutcome => ({ index, type, status: "refused", code, reason, ...extra });
+
+/**
+ * A pointer event whose point the desktop's own layer is over (W5-866): a
+ * notification's banner, a menu or the top bar of GNOME Shell, which no window
+ * table lists and so no screenshot's frame records — a new one would be
+ * refused the same way. What is there and what helps, in the owner's words
+ * for a notification over the point (W5-571); the X11 helper says the same.
+ */
+export const OVER_THE_WINDOWS = "A notification, or another part of the desktop's own that is shown over every window, is over that point, and a click there would land on it. Nothing was sent. Wait for it to go, or ask the person to close it.";
 
 const WHY: Readonly<Record<Refusal, [string, string]>> = {
   unattributable: [OUTCOME_CODES.unattributable, "Yam cannot tell which application that window belongs to, so it sent nothing to it."],
@@ -915,6 +932,10 @@ export class FakeDriver implements DisplayDriver {
       throw new Stop(refused(index, type, OUTCOME_CODES.grabbed, "Another program is holding the pointer, so Yam cannot tell where a click would go. Nothing was sent."));
     }
     const chain = this.pointerChain(point);
+    // The desktop's own layer over the point, which no frame can record (W5-866): what is there and what helps, before the frame's check, whose "look again" cannot.
+    if (chain[0]?.unlisted === true) {
+      throw new Stop(refused(index, type, OUTCOME_CODES.person, OVER_THE_WINDOWS, { details: { kind: "notification" } }));
+    }
     const window = chain.length === 0 ? undefined : this.ownerOf(this.infoOf(chain[0]!));
     // What the frame recorded there, before whose the point now is (CC-08): a window that moved over it is stale whoever's
     // it is, so the agent is told to look again, not that the application its frame showed there is out of bounds.
