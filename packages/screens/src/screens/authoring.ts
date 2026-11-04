@@ -1088,13 +1088,14 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
       capturing: false,
       decision: undefined,
       ended: true,
+      // That nothing was written, said here once (W5-932): the advice said it again, and the foot a third time.
       endedSaid: capture ? "Recording failed, so nothing was written." : "Binding targets failed, so nothing was written.",
       failure: {
         message: capture ? "Yam's service stopped while it was recording what you do." : "Yam's service stopped while it was binding the targets.",
         advice:
           event["answered"] === true
-            ? `Nothing was written. Yam's service has started again since, and that session went with the one before; ${again} again.`
-            : `Nothing was written. Once Yam's service is started again, ${again} again.`,
+            ? `Yam's service has started again since, and that session went with the one before; ${again} again.`
+            : `Once Yam's service is started again, ${again} again.`,
       },
     };
   }

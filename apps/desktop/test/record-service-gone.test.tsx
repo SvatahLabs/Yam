@@ -49,13 +49,14 @@ describe("Bind targets when Yam's service goes away (W5-700)", () => {
     expect(stop(shell.container)?.textContent).not.toContain("Stop recording");
   });
 
-  it("says the bind failed and nothing was written, in Record and the bar, and offers no Stop", async () => {
+  it("says the bind failed and nothing was written, in Record, and offers no Stop", async () => {
     const shell = await binding();
     kill(shell);
     await waitFor(() => expect(shell.container.querySelector("#record-ended")?.textContent).toBe("Binding targets failed, so nothing was written."));
     expect(shell.container.querySelector("#record-failed")?.textContent).toContain("Yam's service stopped while it was binding the targets.");
     expect(workspace(shell.container)).not.toContain("The session is running");
-    expect(bar(shell.container)).toContain("Binding targets failed, so nothing was written.");
+    // Record says it, once (W5-932); with the service gone the foot says that, with its remedy.
+    expect(bar(shell.container)).not.toContain("nothing was written");
     expect(bar(shell.container)).not.toContain("Binding the targets in");
     const left = stop(shell.container);
     expect(left === null || left.disabled, "Stop was still offered for a session the service took with it").toBe(true);
@@ -106,5 +107,18 @@ describe("a bind the stopped service took with it says the foot's remedy, and Bi
     expect(failed).not.toContain("on Flows");
     expect(failed).toContain("Once Yam's service is started again, press Bind targets again.");
     expect(shell.container.querySelector("#record-bind-flow")?.textContent).toContain("Bind targets");
+  });
+});
+
+/** Said once (W5-932): "Nothing was written" was said three times on Record, by its ended line, its failure and the foot (R/g5/out/c2f, the b1 crops). */
+describe("a bind the stopped service took with it says nothing was written once (W5-932)", () => {
+  it("in Record's ended line, not again in its failure or the foot", async () => {
+    const shell = await binding();
+    kill(shell);
+    await waitFor(() => expect(shell.container.querySelector("#record-ended")?.textContent).toBe("Binding targets failed, so nothing was written."));
+    const all = `${workspace(shell.container)} ${shell.container.querySelector("footer")?.textContent ?? ""}`;
+    expect(all.match(/nothing was written/gi)?.length ?? 0).toBe(1);
+    expect(shell.container.querySelector("#record-failed")?.textContent).toContain("Yam's service stopped while it was binding the targets.");
+    expect(shell.container.querySelector("#service-start-again")).not.toBeNull();
   });
 });

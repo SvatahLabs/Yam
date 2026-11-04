@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record says once that a failed bind wrote nothing (W5-932).** After a
+  bind failed because Yam's service stopped, "Nothing was written" was said
+  three times on Record: its ended line, its failure and the foot. Record's
+  ended line says it now; the failure says why and what to do, and the foot
+  says the service stopped, with its remedy.
+
 - **A bind the stopped service took with it says the one remedy (W5-931).**
   Record said "Quit Yam and open it again to start its service, then press
   Bind targets on Flows again." while the foot offered "Start Yam's service

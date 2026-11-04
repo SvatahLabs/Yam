@@ -243,9 +243,17 @@ function foldShown(before: ScreenStateBase, event: ServiceEventLike): ScreenStat
   return before;
 }
 
-/** Whether a screen's status says what happened, not what the screen is for (W5-715): a capture's end, and a record's failure. */
+/**
+ * Whether a screen's status says what happened, not what the screen is for
+ * (W5-715): a capture's end, and a record's failure. Not on Record once its
+ * session has ended (W5-932): Record's own line says how, and with the service
+ * gone the foot says that, with its remedy; "nothing was written" was said
+ * three times there.
+ */
 const saysWhatHappened = (one: Parameters<typeof statusSaysNow>[0] | undefined): boolean =>
-  one !== undefined && (statusSaysNow(one) || (one.screen === "session" && (one as SessionState).record.failure !== undefined));
+  one !== undefined &&
+  !(one.screen === "session" && (one as SessionState).mode === "record" && (one as SessionState).record.ended === true && (one as SessionState).record.endedSaid !== undefined) &&
+  (statusSaysNow(one) || (one.screen === "session" && (one as SessionState).record.failure !== undefined));
 
 export function Shell(props: ShellProps): React.JSX.Element {
   // Surfaces opens by default (SF-02, SF-16, T14): the app's first screen is
