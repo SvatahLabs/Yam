@@ -640,6 +640,18 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An agent that leaves while its allowed act waits is not told a person
+  stopped it (W5-709).** An act waits for the person's hands, or for a
+  notification to go, inside its call. An agent leaving, or its caller going
+  away, cancelled the call as a stop does, and the wait read any cancellation
+  as a stop: the agent was answered `ACCESS_STOPPED`, "Agents were stopped by
+  a person while this waited…", though nobody stopped anything. Now a call is
+  cancelled with what ended it, and each wait answers for that: only the
+  person's stop gives `ACCESS_STOPPED`; an agent that left gets
+  `SESSION_CLOSED`, "The agent left while this waited for … Nothing was
+  sent."; a caller gone is answered the same way for the log alone, which no
+  longer says the outcome is unknown. Nothing is sent in any case.
+
 - **`yam access watch` names one agent one way from its request to its
   take-back (W5-741).** An agent its copy did not list yet asked as "An agent
   (not paired — this is the name it gives itself)", was allowed as "an

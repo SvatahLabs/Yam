@@ -26,6 +26,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { request as httpRequest } from "node:http";
 import { join } from "node:path";
 import { holdView } from "./fixtures/hold-view.js";
 import type { AgentSurface, DisplayGuardSet, InputPlan } from "@svatah/yam-surface";
@@ -37,6 +38,7 @@ import { readStop,
   createAdapterFactory,
   displayTarget,
   generateToken,
+  goodbyeBroker,
   helloBroker,
   openAccessEvents,
   reachesTheDisplay,
@@ -1716,6 +1718,70 @@ describe("what an agent reads of its own request", () => {
       expect(finished).toEqual([]);
       expect(reached("input")).toHaveLength(1);
       expect(handWaits).toHaveLength(1);
+    });
+
+    /*
+     * Only the person's stop is a stop (W5-709; p2d+1's run 5, l64-5): an
+     * agent leaving, or its caller going away, ends the wait as well, and the
+     * wait read any end as a stop, so the agent was told "Agents were stopped
+     * by a person while this waited…" though nobody stopped anything.
+     */
+    it("ends SESSION_CLOSED in words of its own, sending nothing, when the agent leaves during the wait: nobody stopped it (W5-709)", async () => {
+      const { held, request, agent } = await askedClick();
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      // Its MCP session closes while the act waits out the person's hand; the test does not end the wait.
+      await goodbyeBroker(agent);
+      const answer = await held;
+      expect(answer.error?.code, JSON.stringify(answer)).toBe("SESSION_CLOSED");
+      expect(answer.error?.message).toBe("The agent left while this waited for the person's hands to be off the keyboard and mouse. Nothing was sent.");
+      personUntil = 0;
+      handWaits[0]!.done();
+      await new Promise((wake) => setTimeout(wake, 50));
+      expect(finished).toEqual([]);
+      expect(reached("input")).toHaveLength(1);
+    });
+
+    it("records SESSION_CLOSED, not a stop or an unknown outcome, when the caller goes away during the wait, and sends nothing (W5-709)", async () => {
+      if (stream === undefined) await listen();
+      clock += 5 * 60_000;
+      await revokeAll();
+      const agent = PRINCIPALS["an agent"]();
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      finished.length = 0;
+      handWaits.length = 0;
+      const { connection } = await helloBroker(agent);
+      // On a connection of its own, so its going is its socket closed, as a host killed closes it.
+      const call = httpRequest(`${agent.url}/op`, { method: "POST", agent: false, headers: { authorization: `Bearer ${agent.token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection } });
+      call.on("error", () => undefined);
+      call.end(JSON.stringify({ operation: "input", args: { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] } }));
+      let pending: Asked[] = [];
+      for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
+        pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests;
+        if (pending.length === 0) await new Promise((wake) => setTimeout(wake, 20));
+      }
+      expect(pending).toHaveLength(1);
+      personUntil = Date.now() + 3_000;
+      await approve(pending[0]!.id);
+      await waitsFor(1);
+      // The caller goes away while the act waits; nobody reads its answer, and the log says what ended it.
+      call.destroy();
+      type Logged = { kind: string; outcome?: string; operation?: { name?: string; session?: string } };
+      let logged: Logged | undefined;
+      for (let tries = 0; tries < 100 && logged === undefined; tries += 1) {
+        logged = ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Logged[] }).entries.find((one) => one.kind === "input" && one.operation?.session === opened.sessionId);
+        if (logged === undefined) await new Promise((wake) => setTimeout(wake, 20));
+      }
+      expect(logged?.outcome, JSON.stringify(logged)).toBe("failed SESSION_CLOSED");
+      personUntil = 0;
+      handWaits[0]!.done();
+      await new Promise((wake) => setTimeout(wake, 50));
+      expect(finished).toEqual([]);
+      expect(reached("input")).toHaveLength(1);
     });
 
     /*

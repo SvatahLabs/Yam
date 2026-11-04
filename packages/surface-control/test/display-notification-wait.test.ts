@@ -23,14 +23,18 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { request as httpRequest, type ClientRequest } from "node:http";
 import { join } from "node:path";
 import { holdView } from "./fixtures/hold-view.js";
 import type { AgentSurface, DisplayGuardSet, InputPlan } from "@svatah/yam-surface";
 import {
   accessBroker,
   callBroker,
+  CONNECTION_HEADER,
   createAdapterFactory,
   generateToken,
+  goodbyeBroker,
+  helloBroker,
   NOTIFICATION_HAS_THE_KEYBOARD,
   NOTIFICATION_OVER_THE_POINT,
   openAccessEvents,
@@ -185,6 +189,13 @@ const connected = async (agent: ReturnType<typeof agentClient>): Promise<string>
   expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
   return opened.sessionId!;
 };
+/** An agent's call on a connection of its own (W5-709): `destroy()` is its caller going away, its socket closed, as a host killed closes it. */
+function callThatGoes(address: { url: string; token: string }, connection: string, operation: string, args: Record<string, unknown>): ClientRequest {
+  const call = httpRequest(`${address.url}/op`, { method: "POST", agent: false, headers: { authorization: `Bearer ${address.token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection } });
+  call.on("error", () => undefined);
+  call.end(JSON.stringify({ operation, args }));
+  return call;
+}
 const UNDER = { x: 1000, y: 40 };
 const AWAY = { x: 100, y: 120 };
 
@@ -496,6 +507,62 @@ describe("what the person does while an act waits for a notification (W5-566)", 
       expect(answer.error?.code, JSON.stringify(answer)).toBe("SESSION_CLOSED");
       expect(answer.error?.message).toBe("The session ended while this waited for a notification to go. Nothing was sent.");
       expect(looks).toBe(1);
+      expect(sent).toEqual([]);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
+   * Only the person's stop is a stop (W5-709): the agent leaving, or its
+   * caller going away, ends the wait too, and was answered "Agents were
+   * stopped by a person while this waited…".
+   */
+  it("ends SESSION_CLOSED in words of its own, sending nothing, when the agent leaves during the wait: nobody stopped it (W5-709)", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      await everything();
+      const agent = agentClient();
+      const session = await connected(agent);
+      fresh({ comesAfterPlans: 1, duringLook: once(async () => await goodbyeBroker(agent)) });
+      const answer = (await callBroker(agent, "input", { session, events: [{ type: "click", at: UNDER }] })) as Answer;
+      expect(answer.error?.code, JSON.stringify(answer)).toBe("SESSION_CLOSED");
+      expect(answer.error?.message).toBe("The agent left while this waited for a notification to go. Nothing was sent.");
+      expect(looks).toBe(1);
+      expect(sent).toEqual([]);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("records SESSION_CLOSED, not a stop or an unknown outcome, when the caller goes away during the wait, and sends nothing (W5-709)", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      await everything();
+      const agent = agentClient();
+      const session = await connected(agent);
+      const { connection } = await helloBroker(agent);
+      const going: { call?: ClientRequest } = {};
+      type Logged = { kind: string; outcome?: string; operation?: { session?: string } };
+      let logged: Logged | undefined;
+      // The caller goes away during the look, and the look lasts until the log says what ended the wait: only the caller's going can end it.
+      fresh({
+        comesAfterPlans: 1,
+        duringLook: once(async () => {
+          going.call?.destroy();
+          for (let tries = 0; tries < 100 && logged === undefined; tries += 1) {
+            logged = ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Logged[] }).entries.find((one) => one.kind === "input" && one.operation?.session === session);
+            if (logged === undefined) await new Promise((later) => setTimeout(later, 20));
+          }
+        }),
+      });
+      going.call = callThatGoes(agent, connection, "input", { session, events: [{ type: "click", at: UNDER }] });
+      for (let tries = 0; tries < 200 && logged === undefined; tries += 1) await new Promise((later) => setTimeout(later, 20));
+      expect(logged?.outcome, JSON.stringify(logged)).toBe("failed SESSION_CLOSED");
       expect(sent).toEqual([]);
     } finally {
       done();
