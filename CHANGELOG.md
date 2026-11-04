@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The palette's Take back a permission says when there is nothing to take back (W5-915).**
+  With no permission given, Ctrl+K listed "Take back a permission" as live, Enter left the palette
+  open with the query, and nothing said there was nothing to take back. Now the row is greyed, with
+  "Nothing to take back: no agent has been given a permission." under it (or, where every
+  permission is an agent's configuration's, that Yam cannot take that back). The cockpit's palette
+  reads the same action.
+
 - **With Yam's service stopped, Access's own Stop is greyed and says why (W5-980).** Access's
   "Stop every agent", each agent's Stop and the stop keys in the window go through the service,
   and were still offered, red and live, while it was gone. Now Stop every agent (and Let agents
