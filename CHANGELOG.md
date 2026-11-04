@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record says first, and once, that a bind the stopped service took failed (W5-944).** At
+  1280x800 at 200 % Record showed the flow list first and the failure below the fold, and on GNOME
+  "Binding targets failed, so nothing was written." sat in its own box under the red box that said
+  the bind failed. One red box now comes before the flow list: "Binding targets failed, so nothing
+  was written. Yam's service stopped while it was binding the targets. Once Yam's service is
+  started again, press Bind targets again."
+
 - **The rail stays beside a page that scrolls (W5-934).** At 1280x800 at 200 % and at GNOME's
   1214x550 at scale 2, with Access scrolled to its gone agents, the rail went up with the page and
   its column was empty. In a short window the rail is now pinned under the top bar, scrolls in

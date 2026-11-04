@@ -118,6 +118,8 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
    * around a capture begun over the API, which has none of them.
    */
   const capture = state.capturing || state.sentences.length > 0 || state.captured !== undefined;
+  // How the session ended, said in its failure's box when it failed (W5-944), not in a box of its own.
+  const endedHere = state.failure !== undefined && state.ended === true && state.endedSaid !== undefined;
   const gateway = noProject ? null : (
     <Chooser
       id="record-gateway"
@@ -161,6 +163,31 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
         {inWorkspace || state.capturing || state.sessionId !== undefined ? null : gateway}
       </Toolbar>
       {props.lead}
+
+      {/*
+        The failure first, said once (W5-944): at 1280x800 at 200 % the flow
+        list came first and the failure was below the fold, and how the session
+        ended, "Binding targets failed, so nothing was written.", was a box of
+        its own under the red box that said it failed. One box, before the
+        list: how it ended, why, and what to do.
+      */}
+      {state.failure === undefined ? null : (
+        <Alert id="record-failed" tone="fail">
+          <span>
+            {endedHere ? (
+              <>
+                <b id="record-ended" role="status">
+                  {state.endedSaid}
+                </b>{" "}
+                {state.failure.message}
+              </>
+            ) : (
+              <b>{state.failure.message}</b>
+            )}{" "}
+            {state.failure.advice}
+          </span>
+        </Alert>
+      )}
 
       <div className="sv-main">
         {capture ? null : (
@@ -235,11 +262,6 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
               </p>
             ) : null}
 
-            {state.failure === undefined ? null : (
-              <Alert id="record-failed" tone="fail">
-                <b>{state.failure.message}</b> {state.failure.advice}
-              </Alert>
-            )}
 
             {/*
               The sentences a capture is writing (Draft 2.23). They arrive one
@@ -310,7 +332,7 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
                     still loading Record — said the session was running and
                     offered Stop for a session that was gone.
                   */}
-                  {state.ended === true && state.endedSaid !== undefined ? (
+                  {state.ended === true && state.endedSaid !== undefined && !endedHere ? (
                     <p id="record-ended" className="sv-card" role="status">
                       {state.endedSaid}
                     </p>
