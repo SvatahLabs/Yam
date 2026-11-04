@@ -89,6 +89,7 @@ describe("Session opened after Yam's service stopped is the Session it was as it
     // The same controls as the Session that was open as the service stopped.
     const controls = (one: Mounted): string[] => Array.from(one.container.querySelectorAll<HTMLButtonElement>('#workspace button[id^="action-"], #workspace [id^="session-mode"]')).map((b) => `${b.id}${b instanceof HTMLButtonElement && b.disabled ? " (greyed)" : ""}`).sort();
     const after = controls(shell);
+    const afterWords = text(shell, "#workspace");
     cleanup();
     const open = await mountShell(access());
     for (const name of Object.keys(open.fake as unknown as Record<string, unknown>)) {
@@ -98,6 +99,8 @@ describe("Session opened after Yam's service stopped is the Session it was as it
     open.dropStream(new TypeError("network error"));
     await waitFor(() => expect(connect(open).disabled).toBe(true));
     expect(after).toEqual(controls(open));
+    // And the same words: no "Connecting still works" from the read that failed (c83's frames).
+    expect(afterWords).not.toContain("Connecting still works");
   });
 });
 

@@ -382,7 +382,12 @@ export function SurfacesScreen(
         </div>
       )}
 
-      {state.discoveryMessage === undefined ? null : (
+      {/*
+        Not with the service gone (W5-869): Session opened after the stop said
+        "Connecting still works", under a Connect greyed because it does not.
+        What can be connected is said not known, below.
+      */}
+      {state.discoveryMessage === undefined || props.serviceGone !== undefined ? null : (
         <Alert id="surfaces-discovery-error" tone="abort">
           {state.discoveryMessage}
         </Alert>

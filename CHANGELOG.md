@@ -684,7 +684,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   service again and Details, and no Connect; opened before the stop, it
   showed Connect greyed with its reason. Now both ways in draw Session with
   the same controls, Connect greyed with "Nothing can be connected until
-  Yam's service starts again.", and the foot's one remedy.
+  Yam's service starts again.", and the foot's one remedy. Nor does it say
+  "Connecting still works" from the read that failed.
 
 - **Who asks stays in view wherever Allow can be pressed (W5-933).** After
   "Show the rest", Session's request card at 1280x800 at 200 % scrolled
