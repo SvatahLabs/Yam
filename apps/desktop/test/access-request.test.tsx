@@ -439,6 +439,31 @@ describe("a paired agent, listed once (W2U-76)", () => {
   });
 });
 
+describe("the agents connected now first, the gone ones folded (W5-824)", () => {
+  /*
+   * g4 on GNOME, again in c79's final-c79-agents-gone frames: "2 connected"
+   * over six rows, four of them "gone", in the broker's order, so the two
+   * connected were the second and the fourth. Now the connected ones are the
+   * table, and the gone ones are under one line a person can open.
+   */
+  it("lists the connected agents, and puts the gone ones under one closed line that opens to them", async () => {
+    const you = { kind: "person", label: "You (Yam)", channel: "app" };
+    const row = (id: string, label: string, connected: boolean): Record<string, unknown> => ({ id, label, connected, transport: "stdio", verified: true, paired: true, holder: label, configuration: `cfg_${id}` });
+    const agents = { agents: [row("p_a", "Claude Code", false), row("p_b", "Cursor", true), row("p_c", "Codex", false), row("p_d", "Claude Code", true), row("p_e", "Zed", false), row("p_f", "Goose", false)] };
+    const state = await load({ status: { you, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [] }, agents, os: { rows: [] } });
+    const screen = render(<AccessScreen state={state} {...shared} />).container;
+    expect(screen.querySelector("#access-agents-section-heading")?.textContent).toBe("Agents · 2 connected");
+    const names = (sel: string): (string | null | undefined)[] => [...screen.querySelectorAll(`${sel} tbody tr`)].map((one) => one.querySelector(".sv-who-name")?.textContent);
+    expect(names("#access-agents")).toEqual(["Cursor", "Claude Code"]);
+    expect(screen.querySelector("#access-agents")?.textContent).not.toContain("gone");
+    const fold = screen.querySelector<HTMLDetailsElement>("details#access-agents-gone-fold");
+    expect(fold, "the gone agents under one line").not.toBeNull();
+    expect(fold!.open).toBe(false);
+    expect(fold!.querySelector("summary")?.textContent).toBe("4 agents not connected now");
+    expect(names("#access-agents-gone")).toEqual(["Claude Code", "Codex", "Zed", "Goose"]);
+  });
+});
+
 describe("no Stop for an agent that is already stopped (W3A-89)", () => {
   /*
    * Access drew "Stop Claude Code" and "Stop cursor" beside agents whose state

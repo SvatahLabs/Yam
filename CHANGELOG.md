@@ -640,6 +640,50 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A request with four asks offers to show what it would do (W5-822).** On
+  Session, at 1280x800 at 200 % and at 1100x732, "It would" showed one line
+  over "Read the rest to allow it: 3 more lines below.", and nothing said the
+  box scrolls. That line now has a "Show the rest" button: it brings what the
+  act would do into the box, whole, and Allow is then enabled and in view.
+
+- **Access lists the agents connected now first, and folds the gone ones
+  (W5-824).** "2 connected" sat over six rows, four of them "gone", in the
+  order the broker gave them. The table now holds the connected agents; the
+  gone ones are under one closed line, "4 agents not connected now", that
+  opens to them.
+
+- **Record during a bind speaks plainly (W5-871).** It showed a "human
+  gateway" badge and said "A grounding appears here when the recorder needs a
+  decision." The badge now says "You pick" ("When Yam needs to know which
+  control a step means, you click it in the browser that opens. No model is
+  asked."), and the running session says "When Yam is unsure which control a
+  step means, it shows you here what it found."
+
+- **During a bind, Session says what Connect does (W5-872).** The Connect
+  form stayed live under "Binding targets" with nothing said of it. Connect
+  works then: it opens a session of its own, and the bind goes on waiting in
+  its own browser. Under Connect it now says "Connect opens a session of its
+  own. Binding targets still waits for your click in the browser it opened."
+
+- **Show it on Record looks like a button during a bind (W5-823).** In Do,
+  while Bind targets waits for a click, "Show it on Record" was a ghost button
+  with no edge; at 1280x800 at 200 % it wrapped to a line of its own and read
+  as a heading. It now has the edge of the app's other buttons, at both sizes.
+
+- **The foot's Start Yam's service again looks like a button (W5-875).** It
+  was plain text beside "Yam's service stopped" and read as the chip's second
+  sentence. It is now the app's button, with an edge, the size of the status
+  line's own fix, so the foot stays one row at 1100x732 and at 1280x800 at
+  200 %. With no project open it starts the service again in the Surfaces
+  workspace, as it does for a project.
+
+- **Connect that failed offers its fix once at 1100x732 too (W5-870).** With
+  the browser not installed, the red panel beside Connect and the foot's line
+  each said so, each with Install the browser and Details. Beside Connect is
+  where it is said now, and the foot's line is blank until the next answer; at
+  1280x800 at 200 %, where the panel is below the window, the pinned line says
+  it instead, as before.
+
 - **Yam's service gone is said one way, with its one remedy in the foot
   (W5-822).** The foot said "Yam's service stopped: quit and reopen Yam"
   while a failure on the same screen offered "Start Yam's service again", and

@@ -124,6 +124,10 @@ interface MountOptions {
   readonly answered?: boolean;
   /** The sessions and targets the service answers, where a test needs some open (W5-332). */
   readonly surface?: FakeResponses["surface"];
+  /** The directory the window opened, and whether it is the private Surfaces workspace (T14), for what reopens it (W5-875). */
+  readonly project?: string;
+  readonly projectless?: boolean;
+  readonly onOpenProject?: (directory: string) => void;
 }
 
 /**
@@ -135,7 +139,15 @@ export async function mountShell(answers: AccessAnswers, options: MountOptions =
   installBridge();
   const responses = { ...FIXTURES, ...(options.surface === undefined ? {} : { surface: options.surface }), access: answers } as FakeResponses & { access: AccessAnswers };
   const fake = fakeService(responses);
-  const view = render(<Shell client={fake as unknown as ServiceClient} project="/tmp/yam-shell-harness" serviceUrl="http://127.0.0.1:1" />);
+  const view = render(
+    <Shell
+      client={fake as unknown as ServiceClient}
+      project={options.project ?? "/tmp/yam-shell-harness"}
+      serviceUrl="http://127.0.0.1:1"
+      {...(options.projectless === undefined ? {} : { projectless: options.projectless })}
+      {...(options.onOpenProject === undefined ? {} : { onOpenProject: options.onOpenProject })}
+    />,
+  );
   if (options.answered !== false) await waitFor(() => expect(view.container.querySelector("#access-chip")?.getAttribute("aria-label") ?? "").not.toMatch(UNANSWERED));
   await waitFor(() => expect(view.container.querySelector("#workspace")?.textContent ?? "").not.toContain("Loading"));
   return mounted(view, fake, responses);

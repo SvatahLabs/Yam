@@ -38,6 +38,27 @@ describe("the foot's chip says whether Yam's service is there (W5-730)", () => {
     expect(chip(shell).getAttribute("title")).toContain("yam serve");
   });
 
+  /*
+   * The remedy is a button that looks like one (W5-875): in c79's frames it
+   * was the foot's plain text button, with no edge, and read as the chip's
+   * second sentence. Now it is the app's button, as the status line's fix is.
+   * And with no project open (the private Surfaces workspace, T14) it starts
+   * the service there: it reopens the directory the window had open, which
+   * the main process knows is not a project to trust or remember.
+   */
+  it("offers Start Yam's service again as a button, which starts the service in the projectless Surfaces workspace too", async () => {
+    const opened: string[] = [];
+    const workspace = "/Users/person/Library/Application Support/Yam/workspace";
+    const shell = await mountShell(access(), { project: workspace, projectless: true, onOpenProject: (directory) => void opened.push(directory) });
+    (shell.fake as { getProject: () => Promise<unknown> }).getProject = () => Promise.reject(new TypeError("fetch failed"));
+    shell.dropStream(new TypeError("network error"));
+    await waitFor(() => expect(said(shell)).toContain("Yam's service stopped"));
+    const again = shell.container.querySelector<HTMLButtonElement>("#service-start-again")!;
+    expect(again.className.split(" ")).toContain("sv-btn");
+    again.click();
+    expect(opened).toEqual([workspace]);
+  });
+
   it("says it is reconnecting while the service still answers, and running once the stream is open again", async () => {
     const shell = await mountShell(access());
     shell.dropStream(new Error("The service's event stream ended."));

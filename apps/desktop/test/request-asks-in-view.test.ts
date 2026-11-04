@@ -14,6 +14,13 @@
  * view and not under
  * anything; and once the box is scrolled to its end, every ask has been in
  * view and Allow is enabled, in view and not under anything.
+ *
+ * And what it would do (W5-822, c79's final-c79-four-asks-*-1280x800-at-200):
+ * at 200 % "It would" showed one line over "Read the rest to allow it: 3 more
+ * lines below.", and nothing said the box scrolls; at 1100x732 one line too,
+ * over "Scroll what it asks to its end.". The line offers Show the rest, at
+ * both sizes, which brings what it would do into the box, whole, and Allow is
+ * then the person's.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser } from "@playwright/test";
@@ -130,6 +137,28 @@ describe("Session's request card gives four asks the room to be read at 200 % (W
             return faults;
           });
           for (const one of opened) faults.push(`${size.name}: ${one}`);
+          // How to read the rest, said and offered where Allow waits (W5-822): one press brings what it would do into view.
+          {
+            const rest = page.locator("#request-panel-read-rest");
+            if ((await rest.count()) === 0) faults.push(`${size.name}: nothing offers to show the rest beside "${(await page.locator("#request-panel-unread").textContent()) ?? ""}"`);
+            else {
+              await rest.click();
+              await page.waitForTimeout(300);
+              const shown = await page.evaluate(() => {
+                const faults: string[] = [];
+                const body = document.querySelector<HTMLElement>("#request-panel-body")!.getBoundingClientRect();
+                const lines = Array.from(document.querySelectorAll<HTMLElement>("#request-panel-would li"));
+                for (const line of lines) {
+                  const r = line.getBoundingClientRect();
+                  if (r.top < body.top - 0.5 || r.bottom > body.bottom + 0.5) faults.push(`after Show the rest, "${(line.textContent ?? "").trim()}" is at y ${Math.round(r.top)}..${Math.round(r.bottom)}, the box ${Math.round(body.top)}..${Math.round(body.bottom)}`);
+                }
+                const allow = document.querySelector<HTMLButtonElement>('#request-panel button[id^="request-panel-allow"]');
+                if (allow?.disabled !== false) faults.push(`after Show the rest Allow still waits: ${(document.querySelector("#request-panel-unread")?.textContent ?? "").trim()}`);
+                return faults;
+              });
+              for (const one of shown) faults.push(`${size.name}: ${one}`);
+            }
+          }
           // Read to its end, as a person scrolls it: Allow is then theirs.
           await page.evaluate(() => {
             const body = document.querySelector<HTMLElement>("#request-panel-body")!;

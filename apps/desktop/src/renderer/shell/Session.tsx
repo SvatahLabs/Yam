@@ -170,7 +170,11 @@ export function ModeStrip(props: {
             <span className="sv-mode-dot" aria-hidden="true" />
             {props.binding}
           </span>
-          <Button id="session-open-record" label="Show it on Record" variant="ghost" onPress={() => props.onMode("record")} />
+          {/*
+            A button with its edge (W5-823): ghost, at 1280x800 at 200 % it
+            wrapped to a line of its own and read as a heading.
+          */}
+          <Button id="session-open-record" label="Show it on Record" onPress={() => props.onMode("record")} />
         </>
       ) : null}
       {props.mode === "do" && props.recording === true ? (

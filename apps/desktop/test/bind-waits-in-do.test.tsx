@@ -27,6 +27,13 @@ describe("a bind that waits, in the app's Do (W5-717)", () => {
     await waitFor(() => expect(shell.container.querySelector("#session-back-to-do")).not.toBeNull());
     shell.fake.emit({ kind: "record.started", sessionId: "rec-1" } as never);
     await settle();
+    // Record's words during the bind are a person's (W5-871): not a "human gateway" badge, not "A grounding appears here".
+    const record = shell.container.querySelector("#workspace")?.textContent ?? "";
+    expect(record).not.toMatch(/gateway|grounding/i);
+    expect(shell.container.querySelector("#record-human-gateway")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "You pick When Yam needs to know which control a step means, you click it in the browser that opens. No model is asked.",
+    );
+    expect(record).toContain("The session is running. When Yam is unsure which control a step means, it shows you here what it found.");
     fireEvent.click(shell.container.querySelector("#session-back-to-do")!);
     await waitFor(() => expect(shell.container.querySelector("#session-back-to-do")).toBeNull());
     await settle();
@@ -43,9 +50,19 @@ describe("a bind that waits, in the app's Do (W5-717)", () => {
     expect(stop, "a Stop in Do").not.toBeNull();
     expect(stop!.textContent ?? "").toContain("Stop binding targets");
     expect(stop!.disabled).toBe(false);
-    // And a way to Record, where the bind's steps and questions are.
+    // And a way to Record, where the bind's steps and questions are: a button that looks like one, not a heading (W5-823).
     const toRecord = shell.container.querySelector<HTMLButtonElement>("#session-open-record");
     expect(toRecord, "a way to Record").not.toBeNull();
+    expect(toRecord!.className.split(" ")).toContain("sv-btn-default");
+    /*
+     * The Connect form under the bind (W5-872): the service sends a Connect to
+     * the broker, which opens a session of its own; the bind's recorder has its
+     * own browser and goes on waiting. Connect stays live, and says so.
+     */
+    expect(shell.container.querySelector<HTMLButtonElement>("#action-surface-connect")?.disabled).toBe(false);
+    expect(shell.container.querySelector("#connect-while-binding")?.textContent ?? "").toBe(
+      "Connect opens a session of its own. Binding targets still waits for your click in the browser it opened.",
+    );
 
     fireEvent.click(stop!);
     await waitFor(() => expect(shell.fake.calls.filter((one) => one.method === "postRecordByIdStop").map((one) => one.args[0])).toEqual(["rec-1"]));

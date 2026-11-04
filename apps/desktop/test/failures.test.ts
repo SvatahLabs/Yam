@@ -82,6 +82,16 @@ async function shown(page: Page): Promise<string> {
   return await page.evaluate(() => document.body.innerText);
 }
 
+/*
+ * What the window says of its last answer, and the fix it offers there: the
+ * foot's line, or, for a connect that failed, the panel beside Connect, the
+ * line then blank so it is said once (W5-870).
+ */
+const lineDrawn = async (page: Page): Promise<boolean> => await page.locator("#status-context").isVisible();
+const saidNow = async (page: Page): Promise<string> =>
+  (await page.locator((await lineDrawn(page)) ? "#status-context" : "#connect-failure-sentence").first().innerText({ timeout: 1_000 }).catch(() => "")).trim();
+const fixOf = async (page: Page): Promise<string> => ((await lineDrawn(page)) ? "#status-fix" : "#connect-failure-fix");
+
 async function expectNoRaw(page: Page): Promise<void> {
   const text = await shown(page);
   for (const mark of RAW) expect(text, `raw text on the screen: ${String(mark)}`).not.toMatch(mark);
@@ -109,13 +119,13 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
   it("a browser that was never installed: the sentence, Install the browser, and it installs", async () => {
     const { page, fake } = await open("fail-browser-missing", refusedConnect(BROWSER_MISSING));
     await connect(page);
-    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toContain("browser Yam drives is not installed");
+    await poll(async () => await saidNow(page)).toContain("browser Yam drives is not installed");
     await expectNoRaw(page);
-    await poll(async () => await page.locator("#status-fix").innerText({ timeout: 1_000 }).catch(() => "")).toBe("Install the browser");
-    // And where Connect was pressed, not only on the status line at the bottom of the window.
+    // Where Connect was pressed (CA-X07), and only there: the foot's line is blank, not a second Install the browser (W5-870).
+    expect(await lineDrawn(page)).toBe(false);
     await poll(async () => await page.locator("#connect-failure-sentence").innerText({ timeout: 1_000 }).catch(() => "")).toContain("browser Yam drives is not installed");
     expect(await page.locator("#connect-failure-fix").innerText()).toBe("Install the browser");
-    await page.locator("#status-fix").click();
+    await page.locator("#connect-failure-fix").click();
     await poll(() => fake.calls.some((one) => one.method === "postBrowserInstall")).toBe(true);
     await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toContain("The browser is installed");
     await page.context().close();
@@ -124,8 +134,8 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
   it("Details shows what the system said, word for word, and only when asked", async () => {
     const { page } = await open("fail-details", refusedConnect(BROWSER_MISSING));
     await connect(page);
-    await page.locator("#status-context-details").click();
-    await poll(async () => await page.locator("#status-context-details-dialog").innerText({ timeout: 1_000 }).catch(() => "")).toContain("Executable doesn't exist at /Users/person/Library/Caches/ms-playwright");
+    await page.locator("#connect-failure-details").click();
+    await poll(async () => await page.locator("#connect-failure-details-dialog").innerText({ timeout: 1_000 }).catch(() => "")).toContain("Executable doesn't exist at /Users/person/Library/Caches/ms-playwright");
     await page.context().close();
   }, 120_000);
 
@@ -135,8 +145,8 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
       refusedConnect(real("browserClosed").said),
     );
     await connect(page);
-    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toContain("The browser closed before Yam could use it");
-    expect(await page.locator("#status-fix").count()).toBe(0);
+    await poll(async () => await saidNow(page)).toContain("The browser closed before Yam could use it");
+    expect(await page.locator("#connect-failure-fix, #status-fix").count()).toBe(0);
     await expectNoRaw(page);
     await page.context().close();
   }, 120_000);
@@ -144,7 +154,7 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
   it("an address that does not answer: the sentence, and no raw text", async () => {
     const { page } = await open("fail-unreachable-page", refusedConnect(real("addressUnresolved").said));
     await connect(page);
-    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toContain("The address did not answer");
+    await poll(async () => await saidNow(page)).toContain("The address did not answer");
     await expectNoRaw(page);
     await page.context().close();
   }, 120_000);
@@ -152,7 +162,7 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
   it("an app that is not open: the sentence, and no raw text", async () => {
     const { page } = await open("fail-app-not-running", refusedConnect(real("appNotRunning").said));
     await connect(page);
-    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toContain("That app is not open");
+    await poll(async () => await saidNow(page)).toContain("That app is not open");
     await expectNoRaw(page);
     await page.context().close();
   }, 120_000);
@@ -160,9 +170,9 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
   it("macOS has not allowed Yam: the sentence, Open the setting, and it asks for that setting", async () => {
     const { page, fake } = await open("fail-permission", refusedConnect(real("axDenied").said, "PERMISSION_REQUIRED"));
     await connect(page);
-    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toContain("macOS has not let Yam use other apps yet");
+    await poll(async () => await saidNow(page)).toContain("macOS has not let Yam use other apps yet");
     await expectNoRaw(page);
-    await page.locator("#status-fix").click();
+    await page.locator(await fixOf(page)).click();
     await poll(() => fake.calls.find((one) => one.method === "postAccessOsByPermission")?.args).toEqual(["accessibility", { open: true }]);
     await page.context().close();
   }, 120_000);
@@ -256,10 +266,10 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
       refusedConnect("TypeError: Cannot read properties of undefined (reading 'nodes')\n    at dispatch (/Users/person/yam/dist/dispatcher.js:120:5)"),
     );
     await connect(page);
-    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toContain("That did not work");
+    await poll(async () => await saidNow(page)).toContain("That did not work");
     await expectNoRaw(page);
-    await page.locator("#status-context-details").click();
-    await poll(async () => await page.locator("#status-context-details-dialog").innerText({ timeout: 1_000 }).catch(() => "")).toContain("TypeError");
+    await page.locator("#connect-failure-details").click();
+    await poll(async () => await page.locator("#connect-failure-details-dialog").innerText({ timeout: 1_000 }).catch(() => "")).toContain("TypeError");
     await page.context().close();
   }, 120_000);
 });
@@ -321,9 +331,9 @@ describe("an address's password and tokens are never drawn (W2U-54)", () => {
   it("refused: Details, and what Copy copies, keep the broker's words but not the password or the token", async () => {
     const { page } = await open("address-refused", refusedConnect(REFUSED));
     await connectTo(page, TYPED);
-    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toContain("The address did not answer");
+    await poll(async () => await saidNow(page)).toContain("The address did not answer");
     expect(await shown(page)).not.toMatch(SECRET);
-    for (const button of ["#status-context-details", "#connect-failure-details"]) {
+    for (const button of ["#connect-failure-details"]) {
       const { shown: said, copied } = await detailsOf(page, button);
       expect(said, button).toContain("net::ERR_CONNECTION_REFUSED at http://•••@127.0.0.1:59999/callback?token=•••&code=•••");
       expect(said, button).not.toMatch(SECRET);
@@ -493,8 +503,8 @@ describe("a service's answer is said in words, never shown raw (W2U-57)", () => 
  * read; an app with no window said it was not open.
  */
 describe("each failure is said for what it is, as a person meets it (W2U-58)", () => {
-  const status = async (page: Page): Promise<string> => await page.locator("#status-context").innerText();
-  const fixes = async (page: Page): Promise<string[]> => await page.locator("#status-fix").allInnerTexts();
+  const status = saidNow;
+  const fixes = async (page: Page): Promise<string[]> => await page.locator(await fixOf(page)).allInnerTexts();
 
   for (const one of [
     { name: "axUnchecked", sentence: "Yam could not find out from macOS whether it may use other apps: macOS did not answer in time. Connect again in a moment.", fix: [] as string[] },
@@ -545,7 +555,7 @@ describe("each failure is said for what it is, as a person meets it (W2U-58)", (
         browserInstall: { ok: false, browser: "chromium", command: "npx playwright@1.62.1 install chromium", said },
       } as FakeResponses);
       await connect(page);
-      await page.locator("#status-fix").click();
+      await page.locator(await fixOf(page)).click();
       await expect
         .poll(async () => await status(page))
         .toBe("The browser could not be downloaded: this computer could not reach the site it comes from. Check its connection to the internet, then install it again.");
@@ -706,8 +716,8 @@ describe("a program that cannot start is a failed connect, said in words (W2U-60
     await page.locator("#surfaces-url").fill("nosuchprogram-v2u");
     await page.locator("#action-surface-connect").click();
     const sentence = 'This computer has no program called "nosuchprogram-v2u". Check its name, then connect again.';
-    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toBe(sentence);
-    expect(await page.locator("#connect-failure-sentence").innerText()).toBe(sentence);
+    await poll(async () => await saidNow(page)).toBe(sentence);
+    expect(await lineDrawn(page)).toBe(false);
     expect(await page.locator("#surfaces-sessions tbody tr").count()).toBe(0);
     const text = await shown(page);
     expect(text).not.toMatch(/couldn't execute|spawn -noecho|exited 0|on PATH/);
@@ -721,8 +731,8 @@ describe("a program that cannot start is a failed connect, said in words (W2U-60
     await page.locator("#surfaces-url").fill("/Users/person/bin/needs-interp");
     await page.locator("#action-surface-connect").click();
     const sentence = '"needs-interp" runs with "python3.9", which this computer does not have. Install it, or change the script\'s first line, then connect again.';
-    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toBe(sentence);
-    expect(await page.locator("#connect-failure-sentence").innerText()).toBe(sentence);
+    await poll(async () => await saidNow(page)).toBe(sentence);
+    expect(await lineDrawn(page)).toBe(false);
     expect(await page.locator("#surfaces-sessions tbody tr").count()).toBe(0);
     expect(await shown(page)).not.toMatch(/couldn't execute|\/usr\/local\/bin|is run with/);
     await page.context().close();

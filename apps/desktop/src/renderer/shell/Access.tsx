@@ -348,6 +348,8 @@ function Decisions(props: {
    * answers out of sight (W3B-49).
    */
   readonly noteUnder?: boolean;
+  /** Brings the next of what is left to read into the box that scrolls (W5-822), where the line says how much is left. */
+  readonly onShowRest?: () => void;
 }): React.JSX.Element {
   const [more, setMore] = useState(false);
   const { request, state } = props;
@@ -399,6 +401,17 @@ function Decisions(props: {
     unreadWhy === undefined || why !== undefined ? null : (
       <p className="sv-request-inert" id={`${props.prefix}-unread`} role="note" {...(unreadLine === undefined ? {} : { title: unreadWhy })}>
         {unreadLine ?? unreadWhy}
+        {/*
+          How to read it, offered (W5-822): at 1280x800 at 200 % "It would"
+          showed one line over this one, and nothing said the box scrolls; at
+          1100x732 one line too, over "Scroll what it asks to its end."
+        */}
+        {props.onShowRest === undefined ? null : (
+          <>
+            {" "}
+            <Button id={`${props.prefix}-read-rest`} label="Show the rest" onPress={props.onShowRest} />
+          </>
+        )}
       </p>
     );
   return (
@@ -777,10 +790,40 @@ export function RequestPanel(props: {
         <RequestBody request={request} idPrefix="request-panel" listRef={listRef} {...(compact ? { small: true, afterAsks: smallAfter } : {})} />
         {compact ? guard : null}
       </div>
-      <Decisions prefix="request-panel" state={props.state} request={request} onAction={props.onAction} inView unread={unread} {...(compact ? { small: true } : {})} {...(props.small === true ? { noteUnder: true } : {})} />
+      <Decisions
+        prefix="request-panel"
+        state={props.state}
+        request={request}
+        onAction={props.onAction}
+        inView
+        unread={unread}
+        {...(compact ? { small: true } : {})}
+        {...(props.small === true ? { noteUnder: true } : {})}
+        // Not in the small window, 380 px wide, where the line is one line of its own (W3B-49).
+        {...(props.small === true ? {} : { onShowRest: () => showRest(bodyRef.current) })}
+      />
       {compact ? null : guard}
     </div>
   );
+}
+
+/**
+ * The next of what is left to read, brought to the top of the box that
+ * scrolls (W5-822): the first line not wholly in it, with the rest of its
+ * list and the list's heading ("It would") where they fit in the box, so what
+ * it would do is read whole. Past the last, its end.
+ */
+function showRest(body: HTMLElement | null): void {
+  if (body === null) return;
+  const box = body.getBoundingClientRect();
+  const next = Array.from(body.querySelectorAll<HTMLElement>("[data-ask]")).find((one) => one.getBoundingClientRect().bottom > box.bottom + 0.5);
+  if (next === undefined) {
+    body.scrollTop = body.scrollHeight;
+    return;
+  }
+  const list = next.closest<HTMLElement>(".sv-request-wants");
+  const from = list !== null && list.getBoundingClientRect().height <= box.height ? list : next;
+  body.scrollTop += from.getBoundingClientRect().top - box.top;
 }
 
 /** How long an approval stays on the screen it was made on, to be taken back there. */
@@ -1390,6 +1433,40 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
   const action = (id: string): Action | undefined => props.actions.find((one) => one.id === id);
   const lowering = (id: string): boolean => action(id)?.availableWhen(state) === true;
   const others = state.brokers.length > 1;
+  /* The Agents table's columns, for the agents connected now and for the gone ones folded under them (W5-824). */
+  const gone = state.agents.filter((one) => !one.connected);
+  const agentColumns: ReadonlyArray<Column<AccessState["agents"][number]>> = [
+    { key: "label", header: "Agent", floor: 160, cell: (row) => <Who name={row.name} {...(row.folder === undefined ? {} : { folder: row.folder })} label={row.label} /> },
+    {
+      key: "how",
+      header: "Known by",
+      // Room for a phrase to wrap two words to a line, not one (W2U-19).
+      floor: 120,
+      // A paired agent's record (PA-16): its credential names it, connected or not. Any other, the name it gives — and whose that is (W2U-32).
+      cell: (row) => (row.paired ? row.knownBy : <span className="sv-request-unpaired">{row.knownBy}</span>),
+    },
+    { key: "state", header: "State", cell: (row) => <Pill tone={row.pill.tone} label={row.pill.label} /> },
+    {
+      key: "stop",
+      header: "",
+      /*
+       * Stop only for an agent that may act (W3A-89): with every agent
+       * stopped, or this one, Access offered "Stop Claude Code" beside
+       * its "stopped" — by its connections, its configuration or its
+       * record, as a stop names it (W2U-12).
+       */
+      cell: (row) =>
+        row.connected &&
+        whileStopped(state.stop, { principals: [row.id, row.configuration ?? "", ...(row.connections ?? []).flatMap((one) => [one.id, one.configuration ?? ""])], name: row.name }, "after") === undefined ? (
+          <Button
+            id={rowId("access-stop-agent", row.id)}
+            label={stopLabel(row.name)}
+            {...(stopLabel(row.name) === `Stop ${row.name}` ? {} : { title: `Stop ${row.name}` })}
+            onPress={() => props.onAction("access.stop-agent", { agent: row.id })}
+          />
+        ) : null,
+    },
+  ];
   /*
    * A permission that is not ready and has no way to ask for it or open its
    * setting — Linux's rows — says what to do, and the section offers to check
@@ -1669,46 +1746,26 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
 
         {/* A list of agents that could not be read is no count and no "No agent is connected" (W3A-56): the model's sentence says so. */}
         <Section id="access-agents-section" title="Agents" note={state.agentsNote === undefined ? `${state.agents.filter((one) => one.connected).length} connected` : "not checked"}>
+          {/*
+            The agents connected now, and the gone ones under one line a person
+            can open (W5-824): "2 connected" sat over six rows, four "gone", in
+            the broker's order.
+          */}
           <Table<AccessState["agents"][number]>
             id="access-agents"
             stack
             label="Who is connected"
-            rows={[...state.agents]}
+            rows={state.agentsNote === undefined ? state.agents.filter((one) => one.connected) : [...state.agents]}
             rowKey={(row) => row.id}
             empty={state.agentsNote ?? "No agent is connected. Choose Connect an agent on Session to set one up."}
-            columns={[
-              { key: "label", header: "Agent", floor: 160, cell: (row) => <Who name={row.name} {...(row.folder === undefined ? {} : { folder: row.folder })} label={row.label} /> },
-              {
-                key: "how",
-                header: "Known by",
-                // Room for a phrase to wrap two words to a line, not one (W2U-19).
-                floor: 120,
-                // A paired agent's record (PA-16): its credential names it, connected or not. Any other, the name it gives — and whose that is (W2U-32).
-                cell: (row) => (row.paired ? row.knownBy : <span className="sv-request-unpaired">{row.knownBy}</span>),
-              },
-              { key: "state", header: "State", cell: (row) => <Pill tone={row.pill.tone} label={row.pill.label} /> },
-              {
-                key: "stop",
-                header: "",
-                /*
-                 * Stop only for an agent that may act (W3A-89): with every agent
-                 * stopped, or this one, Access offered "Stop Claude Code" beside
-                 * its "stopped" — by its connections, its configuration or its
-                 * record, as a stop names it (W2U-12).
-                 */
-                cell: (row) =>
-                  row.connected &&
-                  whileStopped(state.stop, { principals: [row.id, row.configuration ?? "", ...(row.connections ?? []).flatMap((one) => [one.id, one.configuration ?? ""])], name: row.name }, "after") === undefined ? (
-                    <Button
-                      id={rowId("access-stop-agent", row.id)}
-                      label={stopLabel(row.name)}
-                      {...(stopLabel(row.name) === `Stop ${row.name}` ? {} : { title: `Stop ${row.name}` })}
-                      onPress={() => props.onAction("access.stop-agent", { agent: row.id })}
-                    />
-                  ) : null,
-              },
-            ]}
+            columns={agentColumns}
           />
+          {state.agentsNote !== undefined || gone.length === 0 ? null : (
+            <details className="sv-disclosure" id="access-agents-gone-fold">
+              <summary id="access-agents-gone-summary">{`${String(gone.length)} ${gone.length === 1 ? "agent" : "agents"} not connected now`}</summary>
+              <Table<AccessState["agents"][number]> id="access-agents-gone" stack label="Not connected now" rows={gone} rowKey={(row) => row.id} empty="" columns={agentColumns} />
+            </details>
+          )}
         </Section>
 
         <ControlsSections state={state} onAction={props.onAction} />
