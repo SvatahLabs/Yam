@@ -828,12 +828,14 @@ function showRest(body: HTMLElement | null): void {
     body.scrollTop = body.scrollHeight;
     return;
   }
-  // Under who asks, which stays pinned at the box's top (W5-933), not behind it.
+  // Under who asks, which stays pinned at the box's top (W5-933), not behind it: below its
+  // painted gap too, and the box's own padding, or "It would" sat half under it (W5-941).
   const pinned = body.querySelector<HTMLElement>(":scope > .sv-request-top");
-  const over = pinned !== null && getComputedStyle(pinned).position === "sticky" ? pinned.getBoundingClientRect().height : 0;
+  const style = pinned === null ? null : getComputedStyle(pinned);
+  const clear = pinned !== null && style !== null && style.position === "sticky" ? pinned.getBoundingClientRect().bottom + (Number.parseFloat(style.marginBottom) || 0) : box.top;
   const list = next.closest<HTMLElement>(".sv-request-wants");
-  const from = list !== null && list.getBoundingClientRect().height <= box.height - over ? list : next;
-  body.scrollTop += from.getBoundingClientRect().top - box.top - over;
+  const from = list !== null && list.getBoundingClientRect().height <= box.bottom - clear ? list : next;
+  body.scrollTop += from.getBoundingClientRect().top - clear;
 }
 
 /** How long an approval stays on the screen it was made on, to be taken back there. */

@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **What Show the rest brings in is no longer half under who asks (W5-941).** At 1280x800 at
+  200 %, after "Show the rest" in Session's request card, the heading "It would" sat half under the
+  pinned "Cursor asks you to": the scroll left room for the pinned line but not for the gap painted
+  below it or the box's padding. What it brings in now starts whole below who asks, at every press.
+
 - **The end of a pause for your hands is said, at its end (W5-862).** On GNOME the watch and the
   status chip sometimes kept saying "Paused" after your hands had been off for 3 seconds, until you
   touched the keyboard or mouse again: the broker's end of the pause came a millisecond early and was
