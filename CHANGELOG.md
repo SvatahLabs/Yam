@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Session's list ends above the foot's fade (W5-938).** At GNOME's 1214x550 at 200 %, with
+  Yam's service stopped, the list's explanation ("Whether these sessions are still open is not
+  known…") was the last thing in it and was read through the foot's fade however far the page was
+  scrolled. While the foot draws its fade, a list now ends that much later, so its last line comes
+  to rest above it.
+
 - **A session chosen as the service stops says "not known" where the person is (W5-955).** At
   1280x800 at 200 %, choosing the session left the page scrolled to "What you connected to", past
   the subtitle, the row and its hint; as Yam's service stopped, nothing in sight said its state

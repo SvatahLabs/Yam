@@ -1701,6 +1701,16 @@ body {
   .sv-app {
     padding-bottom: var(--statusbar-now, 0px);
   }
+  /*
+   * And a list ends above that fade while it is drawn (W5-938): at GNOME's
+   * 1214x550 at 200 %, with the service stopped, Session's list ended at the
+   * foot, and its explanation, the last thing in it, was read through the
+   * fade however far the page was scrolled. The list ends the fade's height
+   * later, so what is last in it comes to rest above the fade.
+   */
+  :root:has(.sv-statusbar[data-now] > .sv-status-line, .sv-statusbar > .sv-statusbar-service[data-service="gone"]) .sv-list {
+    padding-bottom: 24px;
+  }
   .sv-request-dock {
     position: sticky;
     top: var(--topbar-now, var(--topbar-h));
