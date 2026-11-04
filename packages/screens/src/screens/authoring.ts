@@ -718,14 +718,15 @@ export async function loadRecord(
            * one with a display and no credential, where it is the default.
            * Record says the rest under the bar once it is chosen.
            */
-          label: display ? "human — you click each element" : "human — no display on the service's machine",
+          // Led by who chooses, as the cockpit says it (W5-901): the service's id, "human", meant nothing to a person.
+          label: display ? "You, in the browser — you click each element" : "You, in the browser — no display on the service's machine",
           available: display,
         },
         {
           id: "anthropic",
           label: credential
-            ? "anthropic — the service's credential"
-            : "anthropic — no credential on this service",
+            ? "Claude, a model — the service's credential"
+            : "Claude, a model — no credential on this service",
           available: credential,
         },
         {
@@ -738,7 +739,7 @@ export async function loadRecord(
            * somebody running the installed package and is exactly the kind of
            * path SF-20 keeps out of what a user reads.
            */
-          label: "fake — committed answers, no model",
+          label: "A stand-in for tests — committed answers, no model",
           available: true,
         },
       ],

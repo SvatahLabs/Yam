@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record says who chooses in a person's words (W5-901).** Where you pick who chooses each
+  element, the app's Record said "human — you click each element", "anthropic — the service's
+  credential" and "fake — committed answers, no model", the service's ids. Each now leads with the
+  words the cockpit uses: "You, in the browser", "Claude, a model" and "A stand-in for tests".
+
 - **Record says first, and once, that a bind the stopped service took failed (W5-944).** At
   1280x800 at 200 % Record showed the flow list first and the failure below the fold, and on GNOME
   "Binding targets failed, so nothing was written." sat in its own box under the red box that said
