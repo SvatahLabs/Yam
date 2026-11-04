@@ -745,7 +745,12 @@ function record(state: RecordView): PaneModel {
   }
   return {
     tree: {
-      title: "Gateway",
+      /*
+       * Named for what it shows (W5-883): who chooses the element each step
+       * means — you, or a model — and the project's flows. "Gateway" was the
+       * cockpit's word.
+       */
+      title: "Who chooses each element",
       /* A gateway for a recording that cannot start is a choice that does nothing (W2U-91). */
       // Not the cockpit's word for it (W5-837): "a gateway is chosen once a project is open".
       empty: noProject ? "nothing to choose until a project is open" : "nothing chosen · press ↑↓ to choose one",

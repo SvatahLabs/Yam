@@ -1,7 +1,7 @@
  yam Record  yam-fixtures                                        Nothing recording here · ready to record  live  120×40
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌───────────────────────────────────┐
-│ 1 Gateway                    │┃ 2 Record · nothing recording here               ┃│ 3 Decision                        │
+│ 1 Who chooses each element   │┃ 2 Record · nothing recording here               ┃│ 3 Decision                        │
 │   human                      │┃ nothing is recording here · a recording begun   ┃│ no session                        │
 │   anthropic                  │┃ in the Yam app shows and stops there · m goes   ┃│                                   │
 │ ▸ fake                       │┃ back to connect and act, where R records a flow ┃│                                   │

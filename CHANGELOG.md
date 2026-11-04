@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's Record names its first pane for what it shows (W5-883).**
+  It was titled "Gateway", the cockpit's word. It holds who chooses the
+  element each step means, you or a model, and the project's flows, and is
+  now titled "Who chooses each element".
+
 - **The row over the cockpit's request box is the panes' again (W5-882).**
   With the box open at 111x33 the row between the panes and the box was
   blank: the line that names a hidden pane is not said while the box holds
