@@ -93,12 +93,23 @@ export function drawnInPty(responses: unknown, size: { columns: number; rows: nu
       // eslint-disable-next-line no-control-regex
       .replace(/\u001b[()][A-Z0-9]/g, "")
       .replace(/\r/g, "");
-    // The last frame: each one starts with the status line, " yam " and the screen's name ("run yam access log" is not one).
-    const starts = [...plain.matchAll(/ yam [A-Z][a-z]+ /g)].map((one) => one.index);
-    return plain.slice(starts.at(-1) ?? 0);
+    return lastFrame(plain);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+}
+
+/**
+ * The last frame in a pseudo-terminal's text (W5-884): each starts with the
+ * status line, " yam " and the screen's name, whole or cut ("Acce…"); "run yam
+ * access log" is not one. Without the "^D" and backspaces the terminal echoes
+ * when script(1)'s input ends: a terminal draws over them.
+ */
+export function lastFrame(plain: string): string {
+  // eslint-disable-next-line no-control-regex
+  const text = plain.replace(/\^D\u0008\u0008/g, "");
+  const starts = [...text.matchAll(/ yam [A-Z][a-z]*(?: |…)/g)].map((one) => one.index);
+  return text.slice(starts.at(-1) ?? 0);
 }
 
 /** A pane's words, between its borders, from its title down: the panes beside it share its rows. The cursor's bar and the scrollbar are not words. */

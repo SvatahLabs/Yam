@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's terminal frames in its tests start at the status line
+  (W5-884).** Two of the 80x24 frames began "^Dloading…": the rig's, not the
+  cockpit's. The test rig took a frame from its last status line with a
+  whole title, and at 80 columns the title was cut, so it took everything
+  from the pseudo-terminal's echo of "^D" and the cockpit's first frame,
+  which a terminal erases. The rig now finds a frame by its status line
+  whatever its title, without that echo.
+
 - **The cockpit's Record names its first pane for what it shows (W5-883).**
   It was titled "Gateway", the cockpit's word. It holds who chooses the
   element each step means, you or a model, and the project's flows, and is
