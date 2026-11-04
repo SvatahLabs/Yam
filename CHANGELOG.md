@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Who asks stays in view wherever Allow can be pressed (W5-933).** After
+  "Show the rest", Session's request card at 1280x800 at 200 % scrolled
+  "Cursor asks you to" above its box while Allow was live, and the only agent
+  named in view was the top bar's chip, another one. The same happened at
+  GNOME's 1214x550 at scale 2, in the small window scrolled to its end, and in
+  Access's inspector at 200 %. Who asks is now pinned at the top of what
+  scrolls, Show the rest brings what it would do in under it, and the
+  inspector's "Request from …" heading stays under the top bar while its
+  answers are in view.
+
 - **A request with four asks offers to show what it would do (W5-822).** On
   Session, at 1280x800 at 200 % and at 1100x732, "It would" showed one line
   over "Read the rest to allow it: 3 more lines below.", and nothing said the

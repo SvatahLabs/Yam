@@ -821,9 +821,12 @@ function showRest(body: HTMLElement | null): void {
     body.scrollTop = body.scrollHeight;
     return;
   }
+  // Under who asks, which stays pinned at the box's top (W5-933), not behind it.
+  const pinned = body.querySelector<HTMLElement>(":scope > .sv-request-top");
+  const over = pinned !== null && getComputedStyle(pinned).position === "sticky" ? pinned.getBoundingClientRect().height : 0;
   const list = next.closest<HTMLElement>(".sv-request-wants");
-  const from = list !== null && list.getBoundingClientRect().height <= box.height ? list : next;
-  body.scrollTop += from.getBoundingClientRect().top - box.top;
+  const from = list !== null && list.getBoundingClientRect().height <= box.height - over ? list : next;
+  body.scrollTop += from.getBoundingClientRect().top - box.top - over;
 }
 
 /** How long an approval stays on the screen it was made on, to be taken back there. */
