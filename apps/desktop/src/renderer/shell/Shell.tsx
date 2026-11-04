@@ -688,7 +688,18 @@ export function Shell(props: ShellProps): React.JSX.Element {
           // to know, and the main process is the one that knows.
           projectless: props.projectless === true,
         });
-        say(outcome.message, outcome.ok, { source: id, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
+        /*
+         * An act's take-back is said once (W5-792): by the banner where the act's
+         * row was, with who and what. The foot said it again, "Taken back. The
+         * agent can no longer do that.", and the chip a third way. A permission
+         * that is not an act's has no banner, and the foot answers it.
+         */
+        const actTakenBack = id === "access.revoke" && outcome.ok && (access?.grants ?? []).some((one) => one.id === given["grant"] && one.once !== undefined);
+        if (actTakenBack) {
+          answerRef.current = undefined;
+          setFailure(undefined);
+          setMessage(undefined);
+        } else say(outcome.message, outcome.ok, { source: id, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
         setLastOutcome({ id, ok: outcome.ok, value: outcome.value, message: outcome.message, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
         /*
          * A take-back is said the moment it is answered (W5-708): folded as the

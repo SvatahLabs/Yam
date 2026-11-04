@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Take back on an act is said once, with who and what (W5-792).** After Take
+  back on an act waiting to be sent, the chip said "Taken back: it will not
+  run" beside its Stop, naming no agent; the banner said "Taken back: it will
+  not run."; and the foot said "Taken back. The agent can no longer do that."
+  Now the banner over Waiting, where the act's row was, says it once with who
+  and what, for example "Taken back: Claude Code will not move and click your
+  pointer in TextEdit.", even where no wait was heard for it; the chip goes on
+  saying who is connected and what it is using; and the foot does not say it
+  again. Taking back a permission that is not an act's is still answered in
+  the foot.
+
 - **With Yam's service gone, Session no longer says what can be connected
   (W5-791).** Under the foot's "Yam's service stopped: quit and reopen Yam",
   Session still said each kind was "ready", from the service's last answer,

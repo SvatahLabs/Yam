@@ -18,7 +18,15 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { accessLoaded, allowedActs, allowedSentence, applyAccessEvent, chipOf, fakeService, notRunSentence, screenById, TAKEN_BACK_SAID, type AccessState } from "../src/index.js";
+import { accessLoaded, allowedActs, allowedSentence, applyAccessEvent, chipOf, fakeService, notRunSentence, screenById, type AccessState } from "../src/index.js";
+
+/*
+ * Said once, with who and what (W5-792): "Taken back: it will not run." named
+ * nobody, and the chip said it too, with no agent beside its Stop. The banner
+ * says the agent and the act; the chip says what it says without the act.
+ */
+const TAKEN_BACK = "Taken back: Claude Code will not move and click your pointer in TextEdit.";
+const chipWithout = (state: AccessState): string => chipOf({ ...state, presence: (state.presence ?? []).map(({ notRun: _gone, ...rest }) => rest), takenBack: [] }, NOW).words;
 
 type Raw = Record<string, unknown>;
 const WAITS = (JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "access-allowed-waits.json"), "utf8")) as Record<string, { status: Raw; agents: Raw; os: Raw }>)["macAllowedWaits"]!;
@@ -44,8 +52,9 @@ describe("Take back on an act that waits for the hands is said at once (W5-708)"
   it("the take-back's answer: no allowed wait, Taken back where it was, in Access and the chip, and no row", async () => {
     const state = applyAccessEvent(await waiting(), { kind: "access.revoked", grant: "g_waiting", by: "You (app)" });
     expect(allowedSentence(state, NOW)).toBeUndefined();
-    expect(notRunSentence(state, NOW)).toBe(TAKEN_BACK_SAID);
-    expect(chipOf(state, NOW).words).toBe("Taken back: it will not run");
+    expect(notRunSentence(state, NOW)).toBe(TAKEN_BACK);
+    expect(chipOf(state, NOW).words).not.toContain("Taken back");
+    expect(chipOf(state, NOW).words).toBe(chipWithout(state));
     expect(allowedActs(state, NOW)).toEqual([]);
   });
 
@@ -53,7 +62,7 @@ describe("Take back on an act that waits for the hands is said at once (W5-708)"
     const taken = applyAccessEvent(await waiting(), { kind: "access.revoked", grant: "g_waiting", by: "You (app)" });
     const state = accessLoaded(taken, await waiting());
     expect(allowedSentence(state, NOW)).toBeUndefined();
-    expect(notRunSentence(state, NOW)).toBe(TAKEN_BACK_SAID);
+    expect(notRunSentence(state, NOW)).toBe(TAKEN_BACK);
     // Nor the act's row, from a read that set out before the take-back landed (c71's frame).
     expect(allowedActs(state, NOW)).toEqual([]);
     expect(state.subtitle).not.toContain("not sent yet");
@@ -64,7 +73,7 @@ describe("Take back on an act that waits for the hands is said at once (W5-708)"
     const said: string[] = [];
     const look = (): void => {
       expect(allowedSentence(state, NOW)).toBeUndefined();
-      said.push(`${notRunSentence(state, NOW) ?? ""} | ${chipOf(state, NOW).words}`);
+      said.push(`${notRunSentence(state, NOW) ?? ""} | ${chipOf(state, NOW).words === chipWithout(state) ? "the chip as without it" : chipOf(state, NOW).words}`);
     };
     state = applyAccessEvent(state, { kind: "access.revoked", grant: "g_waiting", by: "You (app)" });
     look();
@@ -81,7 +90,7 @@ describe("Take back on an act that waits for the hands is said at once (W5-708)"
     // At the call's end, what was kept.
     state = applyAccessEvent(state, { kind: "access.revoked", ended: ["g_waiting"], by: "Yam" });
     look();
-    expect(new Set(said)).toEqual(new Set([`${TAKEN_BACK_SAID} | Taken back: it will not run`]));
+    expect(new Set(said)).toEqual(new Set([`${TAKEN_BACK} | the chip as without it`]));
     expect(allowedActs(state, NOW)).toEqual([]);
   });
 

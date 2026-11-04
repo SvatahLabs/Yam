@@ -186,7 +186,6 @@ export {
   notRunSentence,
   NOT_RUN_SHOWN_MS,
   NOT_RUN_CHIP,
-  TAKEN_BACK_CHIP,
   TAKEN_BACK_SAID,
   INPUT_SHOWN_MS,
   everythingSentence,
