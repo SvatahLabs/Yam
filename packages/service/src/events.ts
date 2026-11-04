@@ -64,7 +64,7 @@ export type ServiceEvent =
   /* ── capture: the flow a person records by doing it (T14.12, REQ-REC-13) ─ */
   | { readonly kind: "capture.started"; readonly sessionId: string }
   /** One sentence, as the recorder writes it. */
-  | { readonly kind: "capture.step"; readonly sessionId: string; readonly sentence: string }
+  | { readonly kind: "capture.step"; readonly sessionId: string; readonly sentence: string; readonly at?: number }
   /** The flow file, the story, its sentences and what was bound. */
   | { readonly kind: "capture.finished"; readonly sessionId: string; readonly captured: unknown; readonly said?: string }
   | { readonly kind: "capture.failed"; readonly sessionId: string; readonly message: string; readonly said?: string }

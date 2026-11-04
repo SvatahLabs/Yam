@@ -680,6 +680,8 @@ export async function loadRecord(
      */
     const open = params.sessionId === undefined ? openFrom(project) : undefined;
     const sessionId = params.sessionId ?? open?.sessionId;
+    /* Its steps so far, the service's count (W5-713): a load began at zero, so Record said "No step yet" over Session's "1 step". */
+    const sofar = (open ?? (params.sessionId === undefined ? undefined : openFrom(project, params.sessionId)))?.steps ?? [];
     const capturing = params.capturing === true || open?.kind === "capture";
     return {
       ...sources.envelope(
@@ -747,7 +749,7 @@ export async function loadRecord(
       decisions: [],
       steps: [],
       capturing: capturing && ended === undefined,
-      sentences: [],
+      sentences: capturing && ended === undefined ? sofar : [],
       ...(pageOf(project.config?.app?.baseUrl) === undefined ? {} : { page: pageOf(project.config?.app?.baseUrl)! }),
       // A service that did not answer is not one that said there is none.
       projectOpen: project === UNANSWERED || isProject(project),
@@ -977,7 +979,18 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
   }
 
   if (event.kind === "capture.step") {
-    return { ...state, capturing: true, sentences: [...state.sentences, String(event["sentence"] ?? "")] };
+    const sentence = String(event["sentence"] ?? "");
+    const at = event["at"];
+    /*
+     * Where the service numbers it (W5-713), in its place: a step the load
+     * already read is not counted again, so every window has one count.
+     */
+    if (typeof at === "number" && Number.isInteger(at) && at >= 0 && at < state.sentences.length) {
+      const sentences = [...state.sentences];
+      sentences[at] = sentence;
+      return { ...state, capturing: true, sentences };
+    }
+    return { ...state, capturing: true, sentences: [...state.sentences, sentence] };
   }
 
   if (event.kind === "capture.finished") {

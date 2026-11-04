@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **One capture has one step count, in every window (W5-713).** Session's
+  chip read "Recording on 127.0.0.1:4199 · 1 step" while Record read "No step
+  yet", and after a bind the bar read "1 step written down" over Session's
+  "No step yet": each load counted the steps it had heard, from zero. The
+  service now says the open capture's steps in `GET /project`'s
+  `recording.open`, and numbers each `capture.step` (`at`), so a window that
+  loads mid-capture counts what came before it and never counts a step twice.
+
 - **Session says a bind that waits for your click, with its Stop (W5-717).**
   While Bind targets waited for the person's click in the browser it opened,
   Session in Do said "Nothing connected yet", with no Stop and no way back to

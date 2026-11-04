@@ -4,11 +4,18 @@
  * (REQ-REC-13). Read by Session's load, which draws it with its Stop, and by
  * Bind targets, which names it when the service refuses a second (W5-563).
  */
-export function openFrom(project: unknown): { readonly sessionId: string; readonly kind: "capture" | "record" } | undefined {
+export function openFrom(
+  project: unknown,
+  sessionId?: string,
+): { readonly sessionId: string; readonly kind: "capture" | "record"; readonly steps?: readonly string[] } | undefined {
   const recording = (project as { recording?: { open?: unknown } } | null | undefined)?.recording;
   if (recording === undefined || !Array.isArray(recording.open)) return undefined;
-  const one = recording.open.find((row) => typeof (row as { sessionId?: unknown } | null)?.sessionId === "string") as
-    | { sessionId: string; kind?: unknown }
-    | undefined;
-  return one === undefined ? undefined : { sessionId: one.sessionId, kind: one.kind === "capture" ? "capture" : "record" };
+  const one = recording.open.find((row) => {
+    const id = (row as { sessionId?: unknown } | null)?.sessionId;
+    return typeof id === "string" && (sessionId === undefined || id === sessionId);
+  }) as { sessionId: string; kind?: unknown; steps?: unknown } | undefined;
+  if (one === undefined) return undefined;
+  // A capture's steps so far (W5-713): the count every window reads, where each began at zero.
+  const steps = Array.isArray(one.steps) ? one.steps.map((step) => String(step)) : undefined;
+  return { sessionId: one.sessionId, kind: one.kind === "capture" ? "capture" : "record", ...(steps === undefined ? {} : { steps }) };
 }

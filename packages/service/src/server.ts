@@ -281,7 +281,7 @@ export async function createService(options: ServeOptions): Promise<RunningServi
        * this answer, and a session is the project's, open in its browser.
        */
       recording: {
-        open: [...recording].map(([sessionId, one]) => ({ sessionId, kind: one.kind })),
+        open: [...recording].map(([sessionId, one]) => ({ sessionId, kind: one.kind, ...(one.steps === undefined ? {} : { steps: [...one.steps] }) })),
         ended: [...ended.values()].reverse().map(endedView),
       },
     };
@@ -775,6 +775,13 @@ export async function createService(options: ServeOptions): Promise<RunningServi
         readonly deadline: ReturnType<typeof setTimeout>;
       };
       surface?: { snapshot(options?: unknown): Promise<unknown> };
+      /**
+       * A capture's sentences so far (W5-713): what `GET /project` says of it,
+       * so a window that loads Record mid-capture counts what was taken before
+       * it, as every other window does. Each window counted the steps it had
+       * heard, from zero: Session said "1 step" while Record said "No step yet".
+       */
+      steps?: string[];
     }
   >();
 
@@ -997,7 +1004,8 @@ export async function createService(options: ServeOptions): Promise<RunningServi
 
     const sessionId = api.newRunId();
     const abort = new AbortController();
-    recording.set(sessionId, { abort, kind: "capture" });
+    const steps: string[] = [];
+    recording.set(sessionId, { abort, kind: "capture", steps });
 
     void (async () => {
       try {
@@ -1005,7 +1013,11 @@ export async function createService(options: ServeOptions): Promise<RunningServi
         const captured = await api.capture!(await load(), {
           ...(request.body?.name === undefined ? {} : { name: request.body.name }),
           signal: abort.signal,
-          onStep: (sentence) => events.emit({ kind: "capture.step", sessionId, sentence }),
+          // Numbered (W5-713): a window that read the steps so far puts each where it belongs, and counts none twice.
+          onStep: (sentence) => {
+            steps.push(sentence);
+            events.emit({ kind: "capture.step", sessionId, sentence, at: steps.length - 1 });
+          },
           log: (message) =>
             events.emit({ kind: "log", at: new Date().toISOString(), level: "info", message }),
         });
