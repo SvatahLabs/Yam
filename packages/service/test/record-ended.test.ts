@@ -171,6 +171,28 @@ describe("a session that ended says so (W5-406)", () => {
     expect(ended[0]).toMatchObject({ sessionId, outcome: "failed", message: expect.stringMatching(/^Recording needs a model/) });
   });
 
+  /*
+   * The adapter's own text goes on with the failure (c106's note; W5-1004):
+   * a page that did not open fails with the person's words as its message and
+   * Playwright's text as `details`, and the service passed on only the message,
+   * so the app's Details had nothing of Playwright's to show.
+   */
+  it("passes on the adapter's details with a failure, to the event and the ended list", async () => {
+    const raw = "page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:4199/\nCall log:\n  - navigating to \"http://127.0.0.1:4199/\", waiting until \"load\"";
+    await start({
+      record: async () => {
+        throw Object.assign(new Error("The page at http://127.0.0.1:4199/ did not answer: nothing is listening there."), { details: raw });
+      },
+    });
+    const failed = next("record.failed");
+    const sessionId = String((await call("POST", "/record", {})).body["sessionId"]);
+    const event = await failed;
+    expect(event["message"]).toBe("The page at http://127.0.0.1:4199/ did not answer: nothing is listening there.");
+    expect(event["details"]).toBe(raw);
+    const ended = ((await call("GET", "/project")).body["recording"] as { ended: Array<Record<string, unknown>> }).ended;
+    expect(ended[0]).toMatchObject({ sessionId, outcome: "failed", details: raw });
+  });
+
   it("says what a capture wrote, and a bind that stopped short wrote nothing", async () => {
     await start({
       capture: async () => ({ file: "flows/sign-in.flow", story: "Sign in", steps: ["a", "b", "c"], bound: ["x"], unbound: [], written: [] }),

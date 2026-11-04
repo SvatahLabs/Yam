@@ -60,7 +60,7 @@ export type ServiceEvent =
     }
   /** `said`: what the session did, in the words Record says it (W5-406), as `GET /project`'s `recording.ended` has them. */
   | { readonly kind: "record.finished"; readonly sessionId: string; readonly report: unknown; readonly said?: string }
-  | { readonly kind: "record.failed"; readonly sessionId: string; readonly message: string; readonly said?: string }
+  | { readonly kind: "record.failed"; readonly sessionId: string; readonly message: string; readonly details?: string; readonly said?: string }
   /* ── capture: the flow a person records by doing it (T14.12, REQ-REC-13) ─ */
   | { readonly kind: "capture.started"; readonly sessionId: string }
   /** One sentence, as the recorder writes it. */

@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A failed recording passes on the adapter's own text, for Record's Details (W5-1107).** When Bind targets failed
+  because the page did not open, the service passed on only the error's message (the person's words), and dropped
+  the adapter's `details` (Playwright's own "page.goto: net::ERR_CONNECTION_REFUSED … Call log: …"). `record.failed`
+  and GET /project's ended row now carry `details` beside `message`.
 - **`yam access log` says a refusal once, and why (W5-1076).** A refused batch read "typed 288 characters (refused:
   Yam refused it). Refused: it was not allowed.": the refusal twice, and never the reason. The broker now records
   why with the entry, from the agent's answer: what you allowed changed while it waited, the keyboard went to a

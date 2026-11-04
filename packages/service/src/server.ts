@@ -103,6 +103,8 @@ interface EndedSession {
   readonly stopSaid: string;
   /** What the recorder said when it failed: Record's alert, word for word. */
   readonly message?: string;
+  /** And the adapter's own text, where its error carries it (Playwright's, behind Details; W5-1004). */
+  readonly details?: string;
   /** A bind stopped before every step passed (W5-820): nothing was written. */
   readonly stopped?: true;
 }
@@ -950,8 +952,11 @@ export async function createService(options: ServeOptions): Promise<RunningServi
         events.emit({ kind: "record.finished", sessionId, report, said: said.said });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        remember({ sessionId, kind: "record", outcome: "failed", at: new Date().toISOString(), message, ...FAILED_WORDS.record });
-        events.emit({ kind: "record.failed", sessionId, message, said: FAILED_WORDS.record.said });
+        // The adapter's own text with it (c106's note): a page that did not open says the person's words, and Playwright's are its `details`.
+        const own = (error as { details?: unknown } | undefined)?.details;
+        const details = typeof own === "string" && own !== "" && own !== message ? { details: own } : {};
+        remember({ sessionId, kind: "record", outcome: "failed", at: new Date().toISOString(), message, ...details, ...FAILED_WORDS.record });
+        events.emit({ kind: "record.failed", sessionId, message, ...details, said: FAILED_WORDS.record.said });
       } finally {
         recording.delete(sessionId);
       }
