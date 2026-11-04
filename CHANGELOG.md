@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Session no longer says a session the stopped service took is ready (W5-916).** As Yam's
+  service stopped, Session still listed the open page "in use by you · State ready", and
+  "Disconnect the page" was live beside "Yam's service stopped". Now the row's state reads "not
+  known", nothing says who holds it, the list says "Whether these sessions are still open is not
+  known until Yam's service starts again.", and the toolbar offers nothing that goes through the
+  service (Record stays, greyed). Once the service is back, the row and Disconnect are as they were.
+
 - **Record says who chooses in a person's words (W5-901).** Where you pick who chooses each
   element, the app's Record said "human — you click each element", "anthropic — the service's
   credential" and "fake — committed answers, no model", the service's ids. Each now leads with the
