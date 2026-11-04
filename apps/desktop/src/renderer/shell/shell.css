@@ -1607,6 +1607,21 @@ body {
     z-index: 3;
   }
   /*
+   * And the rail stays beside the page (W5-934): at 1280x800 at 200 %, with
+   * Access scrolled to its gone agents, the rail went up with the page and
+   * its column was empty. Pinned under the top bar and above what is pinned
+   * at the foot, it scrolls in itself where it is taller than that, as it
+   * does in a tall window, and the shell keeps the open screen in its view.
+   */
+  .sv-rail {
+    position: sticky;
+    top: var(--topbar-now, 0px);
+    align-self: start;
+    max-height: calc(100vh - var(--topbar-now, 0px) - var(--statusbar-now, 0px));
+    overflow-y: auto;
+    box-sizing: border-box;
+  }
+  /*
    * And what the status line says now at the window's foot (W5-602, W5-621).
    * As the page's last row the line was below the frame on every screen at
    * 200 %: Session's "Yam is recording what you do on …" and Bind targets'

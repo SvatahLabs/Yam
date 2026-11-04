@@ -122,3 +122,31 @@ describe("a bind the stopped service took with it says nothing was written once 
     expect(shell.container.querySelector("#service-start-again")).not.toBeNull();
   });
 });
+
+/*
+ * The failure goes first, said once (W5-944). At 1280x800 at 200 % Record
+ * showed its flow list first and the failure below the fold
+ * (final-c83-record-bind-gone-darwin-1280x800-at-200); and at GNOME's
+ * 1214x550 "Binding targets failed, so nothing was written." sat in a box of
+ * its own under the red box that said the bind failed (W5-932). One box,
+ * before the flow list: what happened, why, and what to do.
+ */
+describe("Record after a bind the stopped service took says it first, in one box (W5-944)", () => {
+  it("one red box, before the flow list, with how it ended, why, and what to do", async () => {
+    const shell = await binding();
+    kill(shell);
+    await waitFor(() => expect(shell.container.querySelector("#record-failed")).not.toBeNull());
+    await waitFor(() => expect(shell.container.querySelector("#record-ended")).not.toBeNull());
+    const failed = shell.container.querySelector("#record-failed")!;
+    const list = shell.container.querySelector("#record-flows-pane");
+    expect(list, "the flow list is drawn").not.toBeNull();
+    expect(failed.compareDocumentPosition(list!) & Node.DOCUMENT_POSITION_FOLLOWING, "the failure comes before the flow list").toBeTruthy();
+    // How it ended is in the red box, not a box of its own under it.
+    expect(failed.contains(shell.container.querySelector("#record-ended"))).toBe(true);
+    // Its words, after the box's mark.
+    expect((failed.textContent ?? "").replace(/^\s*✗/, "").replace(/\s+/g, " ").trim()).toBe("Binding targets failed, so nothing was written. Yam's service stopped while it was binding the targets. Once Yam's service is started again, press Bind targets again.");
+    const said = workspace(shell.container);
+    expect(said.split("nothing was written").length - 1).toBe(1);
+    expect(said.split("Binding targets failed").length - 1).toBe(1);
+  });
+});

@@ -91,6 +91,9 @@ describe("Connect with no browser offers its fix once, in view (W5-707)", () => 
           const end = await page.evaluate(() => {
             const line = document.querySelector<HTMLElement>(".sv-statusbar > .sv-status-line");
             const foot = line !== null && getComputedStyle(line).position === "fixed" ? line.getBoundingClientRect().top : innerHeight;
+            // A rail taller than what the window leaves it scrolls in itself (W5-934): scrolled to its end, as a person would.
+            const column = document.querySelector<HTMLElement>(".sv-rail");
+            if (column !== null) column.scrollTop = column.scrollHeight;
             const rail = Array.from(document.querySelectorAll<HTMLElement>(".sv-rail a, .sv-rail button")).filter((one) => one.getClientRects().length > 0);
             const last = rail[rail.length - 1];
             if (last === undefined) return [];

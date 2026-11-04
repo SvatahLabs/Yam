@@ -177,3 +177,60 @@ describe("who asks is in view wherever Allow can be pressed (W5-933)", () => {
     }, 240_000);
   }
 });
+
+/**
+ * What Show the rest brings in is not drawn under who asks (W5-941). The
+ * coordinator's look at c83's frames (final-c83-four-asks-shown-darwin-
+ * 1280x800-at-200): after Show the rest, "It would" sat half under the pinned
+ * "Cursor asks you to", whose painted gap below it covered the heading's top.
+ * A line of the card cut by the pinned line's painted edge is a fault.
+ */
+async function cutByPinned(page: Page): Promise<string | undefined> {
+  return page.evaluate(() => {
+    const body = document.querySelector<HTMLElement>("#request-panel-body");
+    const pinned = body?.querySelector<HTMLElement>(":scope > .sv-request-top");
+    if (body === null) return "no #request-panel-body";
+    // Where who asks heads the card outside what scrolls (the full card), nothing is pinned.
+    if (pinned === null || pinned === undefined) return undefined;
+    const style = getComputedStyle(pinned);
+    // Only where it is pinned (the compact card, the small window); elsewhere it scrolls away with the rest.
+    if (style.position !== "sticky") return undefined;
+    const shadow = /(-?[\d.]+)px\s+(-?[\d.]+)px/.exec(style.boxShadow);
+    const painted = pinned.getBoundingClientRect().bottom + Math.max(0, shadow === null ? 0 : Number(shadow[2]));
+    for (const line of Array.from(body.querySelectorAll<HTMLElement>(".sv-request-wants > .sv-request-src, [data-ask]"))) {
+      const r = line.getBoundingClientRect();
+      if (r.height === 0) continue;
+      if (r.top < painted - 0.5 && r.bottom > painted + 0.5) return `"${(line.textContent ?? "").trim().slice(0, 40)}" at y ${r.top.toFixed(1)}..${r.bottom.toFixed(1)} is cut by who asks, painted to y ${painted.toFixed(1)}`;
+    }
+    return undefined;
+  });
+}
+
+describe("what Show the rest brings in is not under who asks (W5-941)", () => {
+  for (const system of ["darwin", "linux"] as const) {
+    it(`on ${system}: each Show the rest leaves the next line whole below the pinned asker`, async () => {
+      const faults: string[] = [];
+      let pressed = 0;
+      for (const size of SIZES) {
+        const { page, close } = await windowFor(fourAsks(), size, system);
+        try {
+          await page.locator("#request-panel").waitFor({ timeout: 20_000 });
+          await settle(page);
+          for (let press = 1; press <= 4; press++) {
+            const rest = page.locator("#request-panel-read-rest");
+            if ((await rest.count()) === 0 || !(await rest.isEnabled())) break;
+            await rest.click();
+            pressed++;
+            await page.waitForTimeout(300);
+            const cut = await cutByPinned(page);
+            if (cut !== undefined) faults.push(`${size.name}, Show the rest ${press}: ${cut}`);
+          }
+        } finally {
+          await close();
+        }
+      }
+      expect(pressed).toBeGreaterThan(0);
+      expect(faults).toEqual([]);
+    }, 240_000);
+  }
+});

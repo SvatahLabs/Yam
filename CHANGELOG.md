@@ -640,6 +640,40 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record says who chooses in a person's words (W5-901).** Where you pick who chooses each
+  element, the app's Record said "human — you click each element", "anthropic — the service's
+  credential" and "fake — committed answers, no model", the service's ids. Each now leads with the
+  words the cockpit uses: "You, in the browser", "Claude, a model" and "A stand-in for tests".
+
+- **Record says first, and once, that a bind the stopped service took failed (W5-944).** At
+  1280x800 at 200 % Record showed the flow list first and the failure below the fold, and on GNOME
+  "Binding targets failed, so nothing was written." sat in its own box under the red box that said
+  the bind failed. One red box now comes before the flow list: "Binding targets failed, so nothing
+  was written. Yam's service stopped while it was binding the targets. Once Yam's service is
+  started again, press Bind targets again."
+
+- **The rail stays beside a page that scrolls (W5-934).** At 1280x800 at 200 % and at GNOME's
+  1214x550 at scale 2, with Access scrolled to its gone agents, the rail went up with the page and
+  its column was empty. In a short window the rail is now pinned under the top bar, scrolls in
+  itself where it is taller than the window leaves it, and keeps the open screen in its view.
+
+- **With Yam's service stopped, the chip's Stop is greyed and says why (W5-943).** The chip said
+  "Agents not known" beside a red Stop, though the chip's Stop goes through the service and could
+  reach no agent. It is now greyed, not red, and its hover says "Yam's service stopped, so Stop
+  cannot reach any agent now. Press Start Yam's service again, at the bottom of the window, then
+  Stop." "Let agents act again" is greyed the same way. Both are live again once the service is back.
+
+- **The chip says whose request waits before another agent's work (W5-942).** While cursor's
+  request waited, the top bar's chip said "Claude Code is using TextEdit", and a person reading the
+  chip and then the card could take the request for Claude Code's. It now says "Cursor's request
+  waits · Claude Code is using TextEdit" (with less room, "Cursor's request waits"), and keeps Stop.
+  The cockpit's status line says the same.
+
+- **What Show the rest brings in is no longer half under who asks (W5-941).** At 1280x800 at
+  200 %, after "Show the rest" in Session's request card, the heading "It would" sat half under the
+  pinned "Cursor asks you to": the scroll left room for the pinned line but not for the gap painted
+  below it or the box's padding. What it brings in now starts whole below who asks, at every press.
+
 - **The end of a pause for your hands is said, at its end (W5-862).** On GNOME the watch and the
   status chip sometimes kept saying "Paused" after your hands had been off for 3 seconds, until you
   touched the keyboard or mouse again: the broker's end of the pause came a millisecond early and was

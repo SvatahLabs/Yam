@@ -137,6 +137,17 @@
   color: var(--fg);
 }
 
+/*
+ * A Stop that cannot reach anyone is not red (W5-943): with Yam's service
+ * gone, the chip's greyed Stop at half opacity still read as a red Stop to
+ * press. It looks as any control that cannot be used does, as above.
+ */
+.sv-btn-danger:disabled {
+  background: var(--bg2);
+  border-color: var(--line2);
+  color: var(--fg);
+}
+
 .sv-btn-primary:disabled .sv-kbd {
   background: var(--bg3);
   border-color: var(--line2);

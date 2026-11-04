@@ -55,7 +55,7 @@ import {
   type ScreenParams,
   type ScreenStateBase,
 } from "@svatah/yam-screens";
-import { Breakable, EmptyInspector, Toolbar, rowId } from "./parts.js";
+import { Breakable, EmptyInspector, START_SERVICE_AGAIN, Toolbar, rowId } from "./parts.js";
 import type { ScreenProps } from "./Secondary.js";
 import { longWaitHere, useLongWait } from "./long-wait.js";
 import { namedKey, platformHere } from "./keys.js";
@@ -828,12 +828,14 @@ function showRest(body: HTMLElement | null): void {
     body.scrollTop = body.scrollHeight;
     return;
   }
-  // Under who asks, which stays pinned at the box's top (W5-933), not behind it.
+  // Under who asks, which stays pinned at the box's top (W5-933), not behind it: below its
+  // painted gap too, and the box's own padding, or "It would" sat half under it (W5-941).
   const pinned = body.querySelector<HTMLElement>(":scope > .sv-request-top");
-  const over = pinned !== null && getComputedStyle(pinned).position === "sticky" ? pinned.getBoundingClientRect().height : 0;
+  const style = pinned === null ? null : getComputedStyle(pinned);
+  const clear = pinned !== null && style !== null && style.position === "sticky" ? pinned.getBoundingClientRect().bottom + (Number.parseFloat(style.marginBottom) || 0) : box.top;
   const list = next.closest<HTMLElement>(".sv-request-wants");
-  const from = list !== null && list.getBoundingClientRect().height <= box.height - over ? list : next;
-  body.scrollTop += from.getBoundingClientRect().top - box.top - over;
+  const from = list !== null && list.getBoundingClientRect().height <= box.bottom - clear ? list : next;
+  body.scrollTop += from.getBoundingClientRect().top - clear;
 }
 
 /** How long an approval stays on the screen it was made on, to be taken back there. */
@@ -1143,6 +1145,14 @@ function stopTitle(state: AccessState | undefined): string {
   return chord?.registered === true ? `Stop every agent. ${chord.keys} stops them from anywhere.` : "Stop every agent.";
 }
 
+/**
+ * Why the chip's Stop and its way out are greyed while Yam's service is gone
+ * (W5-943): both go through the service, and the chip kept a red Stop beside
+ * "Agents not known" that could reach no one.
+ */
+const SERVICE_GONE_STOP = `Yam's service stopped, so Stop cannot reach any agent now. Press ${START_SERVICE_AGAIN}, at the bottom of the window, then Stop.`;
+const SERVICE_GONE_RESUME = `Yam's service stopped, so agents cannot be let act again from here now. Press ${START_SERVICE_AGAIN}, at the bottom of the window, first.`;
+
 /** What the chip says from the service's last answer, which is not known once the service is gone (W5-936). */
 const UNKNOWN_WHEN_GONE: ReadonlySet<ChipKind> = new Set<ChipKind>(["none", "agents", "requests", "controlling"]);
 
@@ -1179,6 +1189,7 @@ export function AccessChip(props: {
   const wordsRef = useRef<HTMLSpanElement | null>(null);
   const shown = useFitted(chip, chipRef, wordsRef);
   const resumable = props.state?.you.decides === true;
+  const unreached = props.serviceGone === true;
   /*
    * One button, Stop while agents may act and Resume once they are stopped, in
    * the same place: React keeps the element and relabels it (W2-50). A press
@@ -1212,8 +1223,8 @@ export function AccessChip(props: {
         <Button
           id="access-chip-resume"
           label="Let agents act again"
-          disabled={!resumable}
-          {...(resumable ? {} : { title: props.state?.you.reason ?? "Only a person lets agents act again." })}
+          disabled={!resumable || unreached}
+          {...(unreached ? { title: SERVICE_GONE_RESUME } : resumable ? {} : { title: props.state?.you.reason ?? "Only a person lets agents act again." })}
           data={{ "in-view": "true" }}
           onPress={pressed("access.resume")}
         />
@@ -1223,7 +1234,7 @@ export function AccessChip(props: {
          * ⌃⌥⇧⎋, which read "^⌥⇧⊘" at that size, and the chord's words do not
          * fit beside the chip. Access says it too, where it says how to stop.
          */
-        <Button id="access-chip-stop" label="Stop" variant="danger" title={stopTitle(props.state)} data={{ "in-view": "true" }} onPress={pressed("access.stop")} />
+        <Button id="access-chip-stop" label="Stop" variant="danger" disabled={unreached} title={unreached ? SERVICE_GONE_STOP : stopTitle(props.state)} data={{ "in-view": "true" }} onPress={pressed("access.stop")} />
       )}
     </span>
   );

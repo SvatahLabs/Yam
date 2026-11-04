@@ -1271,6 +1271,21 @@ export function Shell(props: ShellProps): React.JSX.Element {
   }, [now, service]);
 
   /*
+   * The open screen in the rail's view (W5-934): where the window is short the
+   * rail is pinned and scrolls in itself, and Access, at its end, was below
+   * what it shows at 200 %. Its own scroll only, never the page's.
+   */
+  useLayoutEffect(() => {
+    const rail = document.getElementById("rail");
+    const open = rail?.querySelector<HTMLElement>(".sv-rail-active") ?? rail?.querySelector<HTMLElement>(".sv-rail-section-active");
+    if (rail === null || rail === undefined || open === null || open === undefined || rail.scrollHeight <= rail.clientHeight) return;
+    const box = rail.getBoundingClientRect();
+    const at = open.getBoundingClientRect();
+    if (at.top < box.top) rail.scrollTop -= box.top - at.top;
+    else if (at.bottom > box.bottom) rail.scrollTop += at.bottom - box.bottom;
+  }, [showing]);
+
+  /*
    * Light, dark or follow the machine (`EX-02`), on Settings (CA-X02).
    *
    * Three named options rather than a cycling button, because a button that
