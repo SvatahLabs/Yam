@@ -270,6 +270,17 @@ const NOTE = { inert: true, note: true } as const;
 /** A heading inside a pane: the artboards' small upper-case section labels, never a row to choose (W5-293). */
 const heading = (one: string): Line => ({ key: `heading:${one}`, inert: true, heading: true, cells: [dim(one.toUpperCase())] });
 
+/** Record's pane 3, where it is hidden (W5-900): "“Decision” is hidden at this width" with no decision waiting. */
+const DECIDES = { says: "What Yam asks you to decide", are: false } as const;
+
+/**
+ * What pane 3 holds, for the line that says it is hidden, where its title is
+ * a placeholder (W5-900; W5-830's rule): "“Decision” is hidden at this width"
+ * with no decision waiting, "“Inspect”" (a verb), "“Response”" before any.
+ */
+const chosenHolds = (what: string): PaneContent["holds"] => ({ says: `The ${what} you choose`, are: false });
+const holding = (holds: PaneContent["holds"] | undefined): { holds?: NonNullable<PaneContent["holds"]> } => (holds === undefined ? {} : { holds });
+
 /** Access's panel 2 with no permission given: what its pane says when it holds nothing else. */
 /*
  * In a person's words, and the cockpit's own way to allow one (W5-885): "Run
@@ -385,6 +396,7 @@ function flows(state: FlowsState, now: number): PaneModel {
     },
     inspector: {
       title: state.inspector === undefined ? "Inspect" : `Step ${state.inspector.line}`,
+      ...holding(state.inspector === undefined ? chosenHolds("step") : undefined),
       empty: "no step selected · press ↑↓ to choose one",
       lines:
         state.inspector === undefined
@@ -475,6 +487,7 @@ function runScreen(state: RunState): PaneModel {
     },
     inspector: {
       title: state.inspector?.title ?? "Inspect",
+      ...holding(state.inspector === undefined ? chosenHolds("step") : undefined),
       empty: "no step selected · press ↑↓ to choose one",
       lines:
         state.inspector === undefined
@@ -578,6 +591,7 @@ function runs(state: RunsState, now: number): PaneModel {
     },
     inspector: {
       title: inspector === undefined ? "Inspect" : `Run ${inspector.runId}`,
+      ...holding(inspector === undefined ? chosenHolds("run") : undefined),
       empty: "no run selected · press ↑↓ to choose one",
       lines:
         inspector === undefined
@@ -659,6 +673,7 @@ function bindings(state: BindingsState): PaneModel {
     },
     inspector: {
       title: inspector?.elementId ?? "Inspect",
+      ...holding(inspector === undefined ? chosenHolds("binding") : undefined),
       empty: "no binding selected · press ↑↓ to choose one",
       lines:
         inspector === undefined
@@ -738,7 +753,7 @@ function record(state: RecordView): PaneModel {
         ],
       },
       main: recordMain(state, decision, noProject),
-      inspector: { title: "Decision", empty: "nothing to decide · each element is bound as you use it", lines: [] },
+      inspector: { title: "Decision", holds: DECIDES, empty: "nothing to decide · each element is bound as you use it", lines: [] },
       audit: {
         title: "Decisions",
         empty: "a capture asks for none · press s to stop recording",
@@ -782,6 +797,7 @@ function record(state: RecordView): PaneModel {
     main: recordMain(state, decision, noProject),
     inspector: {
       title: decision === undefined ? "Decision" : decision.target,
+      holds: DECIDES,
       empty:
         state.sessionId === undefined
           ? "no session"
@@ -960,6 +976,7 @@ function heal(state: HealState, now: number): PaneModel {
     },
     inspector: {
       title: proposal?.elementId ?? "Proposal",
+      holds: { says: "The repair Yam proposes", are: false },
       empty: "no proposal yet · press h to heal the selected run",
       lines:
         proposal === undefined
@@ -1050,6 +1067,7 @@ function agents(state: AgentsState): PaneModel {
     },
     inspector: {
       title: chosen?.name ?? "Tool",
+      ...holding(chosen === undefined ? chosenHolds("tool") : undefined),
       empty: "no tool selected · press ↑↓ to choose one",
       lines:
         chosen === undefined
@@ -1117,6 +1135,8 @@ function api(state: ApiState): PaneModel {
     },
     inspector: {
       title: response === undefined ? "Response" : `${response.status}`,
+      // "“200” is hidden" said no more than "“Response”" did (W5-900).
+      holds: { says: "The answer to your request", are: false },
       empty: "press Enter to send it",
       lines:
         response === undefined
@@ -1193,6 +1213,7 @@ function data(state: DataState): PaneModel {
     },
     inspector: {
       title: chosen?.path ?? "Value",
+      ...holding(chosen === undefined ? chosenHolds("key") : undefined),
       empty: "no key selected · press ↑↓ to choose one",
       lines:
         chosen === undefined

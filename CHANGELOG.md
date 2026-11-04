@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit names what a hidden pane holds on every screen (W5-900).**
+  At 80x24 the line under the panes still quoted pane 3's placeholder title
+  where W5-830 and W5-881 had not reached: Record said "“Decision” is
+  hidden at this width" with no decision waiting, and Heal, API, Flows,
+  Runs, Bindings, Tools and Data said "“Proposal”", "“Response”",
+  "“Inspect”", "“Tool”" or "“Value”". They now say "What Yam asks you to
+  decide is hidden", "The repair Yam proposes", "The answer to your
+  request", and "The step (run, binding, tool, key) you choose".
+
 - **Yam's service gone is said one way, with its one remedy in the foot
   (W5-822).** The foot said "Yam's service stopped: quit and reopen Yam"
   while a failure on the same screen offered "Start Yam's service again", and
