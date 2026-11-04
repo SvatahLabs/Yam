@@ -26,7 +26,7 @@ export interface PaletteRow {
   readonly id: string;
   readonly label: string;
   readonly group: string;
-  /** The area shown in the mockup's left column: `run`, `heal`, `bindings`. */
+  /** The area the action belongs to, a tag after its words: `run`, `heal`, `bindings` (W5-937). */
   readonly area: string;
   readonly key?: string;
   readonly cli?: string;
@@ -180,29 +180,35 @@ export function CommandPalette(props: PaletteProps): React.JSX.Element {
                         props.onChoose(row.id);
                       }}
                     >
-                      <span className="sv-palette-area sv-mono">{row.area}</span>
                       <span className="sv-palette-label">
                         {row.label}
                         {row.detail === undefined ? null : (
                           // What a reason marks, a file or a command, drawn as code and the marks gone (W5-213).
                           <span className="sv-palette-detail"> {withCode(row.detail)}</span>
                         )}
+                        {row.cli === undefined ? null : (
+                          /*
+                           * The command apart from the words (W5-937): "record Bind targets yam record --flow
+                           * <file> B" ran the area, the words, the command and the key together. It is a quieter
+                           * line under the words that says what it is, and it still teaches the command line
+                           * (LLD §13.7). Broken between its words only (W5-212): left to the browser, a command
+                           * that wraps broke inside a flag, "--kind text -" over "-ref <ref>".
+                           */
+                          <span className="sv-palette-cli">
+                            <span className="sv-palette-cli-said">in a terminal:</span>{" "}
+                            <span className="sv-palette-cli-command">
+                              {row.cli.split(" ").map((word, at) => (
+                                <Fragment key={at}>
+                                  {at === 0 ? null : " "}
+                                  <span className="sv-palette-cli-word">{word}</span>
+                                </Fragment>
+                              ))}
+                            </span>
+                          </span>
+                        )}
                       </span>
-                      {row.cli === undefined ? null : (
-                        /*
-                         * Broken between its words only (W5-212): left to the
-                         * browser, a command that wraps broke inside a flag,
-                         * "--kind text -" over "-ref <ref>".
-                         */
-                        <span className="sv-palette-cli sv-mono">
-                          {row.cli.split(" ").map((word, at) => (
-                            <Fragment key={at}>
-                              {at === 0 ? null : " "}
-                              <span className="sv-palette-cli-word">{word}</span>
-                            </Fragment>
-                          ))}
-                        </span>
-                      )}
+                      {/* The area, a tag after the words in the window's own type, so it is not read as the sentence's first word (W5-937). */}
+                      <span className="sv-palette-area">{row.area}</span>
                       {row.key === undefined ? null : <Kbd aria-hidden>{row.key}</Kbd>}
                     </button>
                   ))}

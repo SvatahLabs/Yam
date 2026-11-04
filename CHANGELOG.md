@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The window's palette says the action's words first, the command apart, and the key last (W5-937).** A row ran
+  the area, the words, the command and the key together, the area in monospace in front as if it began the
+  sentence: "record Bind targets yam record --flow <file> B". The words lead now; the command is a quieter line
+  under them that says what it is, "in a terminal: yam record --flow <file>"; the area is a small tag after the
+  words, in the window's own type, before the key. Where the window is narrow the command is still not drawn.
+
 - **The app's Recent says once that an agent is not paired (W5-994).** Every line about an agent nobody paired
   ended with the mark: "You refused what cursor asked · cursor is not paired — this is the name it gives itself",
   then the same mark again on "You shared a session with cursor". It is said once now, on the newest line the agent
