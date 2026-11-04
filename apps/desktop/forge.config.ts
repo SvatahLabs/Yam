@@ -298,7 +298,12 @@ const config: ForgeConfig = {
      * use. Phase 7 shipped an application with nothing here, which is why a
      * packaged app could not open a project even with a Node to hand (P7-F1).
      */
-    extraResource: [".stage/yam"],
+    /*
+     * And on Linux, the app's icon, which a window there carries only when it
+     * is given one (W5-1058, `src/main/app-icon.ts`): GNOME drew a generic gear
+     * for Yam in its dock. macOS and Windows take theirs from the bundle.
+     */
+    extraResource: [".stage/yam", ...(process.platform === "linux" ? [`${appIcon}.png`] : [])],
     /*
      * Present only when the environment asked for them (see "Signing" above).
      * Spread rather than set to `undefined`, so an unsigned configuration has no
@@ -394,6 +399,12 @@ const config: ForgeConfig = {
           productName,
           bin: packaged,
           icon: `${appIcon}.png`,
+          /*
+           * The maker's own entry, with the window's class added (W5-1058):
+           * without `StartupWMClass` GNOME could not match Yam's windows to the
+           * entry, and drew a gear. Electron names the class after the product.
+           */
+          desktopTemplate: resolve(here, "build", "linux.desktop.ejs"),
           // The same link on Linux (CA-D08): the desktop entry handles the scheme.
           ...(testBuild ? {} : { mimeType: ["x-scheme-handler/yam"] }),
         },
