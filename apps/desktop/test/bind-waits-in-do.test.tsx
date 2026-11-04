@@ -43,9 +43,10 @@ describe("a bind that waits, in the app's Do (W5-717)", () => {
     expect(stop, "a Stop in Do").not.toBeNull();
     expect(stop!.textContent ?? "").toContain("Stop binding targets");
     expect(stop!.disabled).toBe(false);
-    // And a way to Record, where the bind's steps and questions are.
+    // And a way to Record, where the bind's steps and questions are: a button that looks like one, not a heading (W5-823).
     const toRecord = shell.container.querySelector<HTMLButtonElement>("#session-open-record");
     expect(toRecord, "a way to Record").not.toBeNull();
+    expect(toRecord!.className.split(" ")).toContain("sv-btn-default");
 
     fireEvent.click(stop!);
     await waitFor(() => expect(shell.fake.calls.filter((one) => one.method === "postRecordByIdStop").map((one) => one.args[0])).toEqual(["rec-1"]));

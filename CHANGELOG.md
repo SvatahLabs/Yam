@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Show it on Record looks like a button during a bind (W5-823).** In Do,
+  while Bind targets waits for a click, "Show it on Record" was a ghost button
+  with no edge; at 1280x800 at 200 % it wrapped to a line of its own and read
+  as a heading. It now has the edge of the app's other buttons, at both sizes.
+
 - **The foot's Start Yam's service again looks like a button (W5-875).** It
   was plain text beside "Yam's service stopped" and read as the chip's second
   sentence. It is now the app's button, with an edge, the size of the status
