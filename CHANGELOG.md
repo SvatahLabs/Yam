@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An act that runs out of time behind its agent's call that waits for a
+  person says what that call waits for (W5-852).** A later act refused in line
+  behind an earlier one still being asked, or allowed and waiting out the
+  person's hands, was told "Your previous call on this target is still running
+  past its time". It now says "Your previous call on this target has not run
+  yet: it waits for the person, for their answer or for their hands to be off
+  the keyboard and mouse. Nothing of this call was sent; call again once that
+  one is answered." It is still refused CONTROL_BUSY, and nothing is sent.
+
 - **The bind browser says what a bind asks of you, in the step's words
   (W5-851).** During Bind targets the browser's banner said "Yam is
   recording — click the element for “shiny-thing” (Esc to cancel)": a bind

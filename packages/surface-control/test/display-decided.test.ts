@@ -2163,6 +2163,26 @@ describe("what an agent reads of its own request", () => {
         expect(order()).toEqual(["input", "manageWindow"]);
       });
 
+      /*
+       * W5-852: a later act that runs out of its time in line behind a click
+       * still being asked was told the click "is still running past its
+       * time". It is waiting for the person, not running: said so, refused,
+       * and nothing of the minimize sent.
+       */
+      it("says the earlier call waits for the person when a later act runs out behind it, and sends nothing (W5-852)", async () => {
+        const { held, request, session, agent } = await askedClick([{ permission: "window.manage", scope: ["gedit"], agent: "*" }]);
+        right = EDITOR;
+        const minimize = (await callBroker(agent, "window", { session, action: "minimize", window: "0x2", deadlineMs: 300 })) as Answer & { error?: { message?: string } };
+        expect(minimize.status, JSON.stringify(minimize)).toBe("refused");
+        expect(minimize.error?.code).toBe("CONTROL_BUSY");
+        expect(minimize.error?.message).not.toMatch(/still running/);
+        expect(minimize.error?.message).toMatch(/waits for the person/);
+        expect(minimize.error?.message).toMatch(/Nothing of this call was sent/);
+        expect(reached("manageWindow")).toEqual([]);
+        await approve(request);
+        await held;
+      });
+
       it("runs the minimize after the click that waits out the person's hand, not before", async () => {
         const { held, request, minimized } = await minimizeAfter();
         personUntil = Date.now() + 3_000;
