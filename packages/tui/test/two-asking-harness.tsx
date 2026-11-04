@@ -61,11 +61,11 @@ export const SIZES = [
 export const plain = (frame: string): string => frame.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "");
 
 /** The cockpit on a screen over these answers, in a terminal of this size: its last frame as text, and keys to press. */
-export async function cockpit(responses: Record<string, unknown>, size: { columns: number; rows: number }, screen: "access" | "session" = "access"): Promise<{ frame: () => string; press: (bytes: string) => Promise<void> }> {
+export async function cockpit(responses: Record<string, unknown>, size: { columns: number; rows: number }, screen: "access" | "session" = "access", params: Record<string, string> = {}): Promise<{ frame: () => string; press: (bytes: string) => Promise<void> }> {
   const service = fakeService(responses as FakeResponses);
   const stdout = new FakeStdout(size.columns, size.rows);
   const stdin = new FakeStdin();
-  const instance = render(<App service={service} connection={{ url: "http://127.0.0.1:55702", project: "yam-fixtures" }} screen={screen} params={{}} />, {
+  const instance = render(<App service={service} connection={{ url: "http://127.0.0.1:55702", project: "yam-fixtures" }} screen={screen} params={params} />, {
     stdout: stdout as unknown as NodeJS.WriteStream,
     stdin: stdin as unknown as NodeJS.ReadStream,
     debug: true,

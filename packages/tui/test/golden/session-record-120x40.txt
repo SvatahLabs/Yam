@@ -6,13 +6,13 @@
 │   Claude, a model            │┃ in the Yam app shows and stops there · m goes   ┃│                                   │
 │ ▸ A stand-in for tests       │┃ back to connect and act, where R records a flow ┃│                                   │
 │ FLOWS                        │┃ from what you do                                ┃│                                   │
-│ ▸ booking-compensation.flow  │┃                                                 ┃│                                   │
-│   booking-workflow.flow      │┃                                                 ┃│                                   │
-│   execution.flow             │┃                                                 ┃│                                   │
-│   guards-and-compensation.f… │┃                                                 ┃│                                   │
-│   natural_language_login.fl… │┃                                                 ┃│                                   │
-│   simple.flow                │┃                                                 ┃│                                   │
-│   svatah.flow                │┃                                                 ┃│                                   │
+│ ▸ booking-compensation       │┃                                                 ┃│                                   │
+│   booking-workflow           │┃                                                 ┃│                                   │
+│   execution                  │┃                                                 ┃│                                   │
+│   guards-and-compensation    │┃                                                 ┃│                                   │
+│   natural_language_login     │┃                                                 ┃│                                   │
+│   simple                     │┃                                                 ┃│                                   │
+│   svatah                     │┃                                                 ┃│                                   │
 │                              │┃                                                 ┃│                                   │
 │                              │┃                                                 ┃│                                   │
 │                              │┃                                                 ┃│                                   │

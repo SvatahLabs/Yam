@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record's flow names are whole (W5-907).** At 80 columns the cockpit's
+  Record cut them at the end, "booking-compensation.fl…" and
+  "natural_language_login.…". Under FLOWS each is now said without ".flow",
+  unless that would make two read the same, and whole at 80, 111 and 120
+  columns.
+
 - **The cockpit's chip says whose request waits, and keeps where an act
   waits (W5-945).** With two Claude Codes, at 80 columns the chip dropped "in
   TextEdit" for "#1" with room to spare; and with #2 asking, it named #1's

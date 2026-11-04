@@ -22,6 +22,7 @@ const ALLOWED: ReadonlyArray<[RegExp, string]> = [
   [/svatah[_-]yam/g, "the PyPI and Python client names carry the brand"],
   [/com[./]svatah[./]yam/g, "the Java package and the bundle id carry the brand"],
   [/svatah\.(flow|locator|data|fl…)/g, "the legacy sample fixtures keep their file names, truncated in a capture"],
+  [/│ {3}svatah +│/g, "the legacy sample fixture's flow, named without \".flow\" in the cockpit's Record list (W5-907)"],
   [/Workspace\/Svatah/g, "the implementer's machine path inside a recording"],
 ];
 

@@ -813,7 +813,7 @@ function record(state: RecordView): PaneModel {
         heading("flows"),
         ...state.flows.map((one) => ({
           key: one,
-          cells: [text(one === state.file ? `▸ ${one.split("/").pop()}` : `  ${one.split("/").pop()}`, { grow: true })],
+          cells: [text(one === state.file ? `▸ ${flowShown(one, state.flows)}` : `  ${flowShown(one, state.flows)}`, { grow: true })],
           select: { file: one },
         })),
       ],
@@ -2007,6 +2007,18 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
       ]),
     },
   };
+}
+
+/*
+ * A flow's name under FLOWS (W5-907): without ".flow", which every name there
+ * has, where no other listed name would read the same. At 80x24 the column cut
+ * that end first, "booking-compensation.fl…", "natural_language_login.f…",
+ * and a longer name lost what tells it from the next.
+ */
+function flowShown(file: string, files: readonly string[]): string {
+  const name = file.split("/").pop() ?? file;
+  const stem = name.replace(/\.flow$/, "");
+  return stem === name || stem === "" || files.some((other) => other !== file && (other.split("/").pop() ?? other).replace(/\.flow$/, "") === stem) ? name : stem;
 }
 
 function settings(state: SettingsState): PaneModel {
