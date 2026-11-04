@@ -290,8 +290,9 @@ export class PlaywrightSurface implements AgentSurface {
      */
     const overlay = page
       .evaluate(
-        ({ script, id }: { script: string; id: string }) => (0, eval)(`(${script})`)(id) as Promise<boolean>,
-        { script: PICKER_SCRIPT, id: stamp },
+        ({ script, id, words }: { script: string; id: string; words: string }) => (0, eval)(`(${script})`)(id, words) as Promise<boolean>,
+        // With the step's words, which the banner names (W5-851).
+        { script: PICKER_SCRIPT, id: stamp, words: phrase },
       )
       .catch(() => false);
     const cancel = async (): Promise<void> => {

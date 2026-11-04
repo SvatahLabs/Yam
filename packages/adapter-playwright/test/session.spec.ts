@@ -59,6 +59,32 @@ test.describe("pick: a person's click as an element (Draft 2.21, REQ-REC-12)", (
     }
   });
 
+  /*
+   * A bind is not a recording (W5-851): Bind targets' browser said "Yam is
+   * recording — click the element for “shiny-thing” (Esc to cancel)", the
+   * element's id where the person's words were (g4 on GNOME, L51-1).
+   */
+  test("the banner says what a bind does and what to click, in the step's words, not the id", async ({ openSurface }) => {
+    const surface = await openSurface("own", "/widgets");
+    const saved = process.env["YAM_PICK"];
+    delete process.env["YAM_PICK"];
+    const controller = new AbortController();
+    try {
+      const pending = surface.pick!("the shiny thing", { id: "home.shiny-thing", signal: controller.signal });
+      let banner: string | undefined;
+      for (let tries = 0; tries < 50 && banner === undefined; tries += 1) {
+        const [ref] = await surface.locate({ by: "css", value: '[data-yam-picker="banner"]', score: 1 });
+        if (ref !== undefined) banner = (await surface.describe(ref)).text;
+        else await new Promise((done) => setTimeout(done, 50));
+      }
+      expect(banner).toBe("Click \u201cthe shiny thing\u201d on this page, so Yam knows which part of it the step means. Esc stops without choosing.");
+      controller.abort();
+      expect(await pending).toBeUndefined();
+    } finally {
+      if (saved !== undefined) process.env["YAM_PICK"] = saved;
+    }
+  });
+
   test("an aborted pick returns nothing and removes the overlay", async ({ openSurface }) => {
     const surface = await openSurface("own", "/widgets");
     delete process.env["YAM_PICK"];

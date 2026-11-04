@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The bind browser says what a bind asks of you, in the step's words
+  (W5-851).** During Bind targets the browser's banner said "Yam is
+  recording — click the element for “shiny-thing” (Esc to cancel)": a bind
+  records nothing, and "shiny-thing" was the element's id, not words the
+  person wrote. It now says "Click “the shiny thing” on this page, so Yam
+  knows which part of it the step means. Esc stops without choosing."
+
 - **A recorded step names a plain element by its words, not "generic"
   (W5-850).** A click on a `<p>` reading "Send" was recorded as "Click the
   send generic" and bound as `home.send-generic`: the recorder put the
