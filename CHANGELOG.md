@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The app's Recent says once that an agent is not paired (W5-994).** Every line about an agent nobody paired
+  ended with the mark: "You refused what cursor asked · cursor is not paired — this is the name it gives itself",
+  then the same mark again on "You shared a session with cursor". It is said once now, on the newest line the agent
+  itself did or else the newest line about it, as the cockpit says it.
+
 - **`yam access log` says which ended a wait: the agent, its caller or its session (W5-960).** An act that ended
   while it waited for your hands to be off the keyboard and mouse, or for a notification to go, read "Nothing was
   sent: the agent or its caller went, or its session closed, before it began." Now it says which, and which wait,

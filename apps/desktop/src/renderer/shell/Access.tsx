@@ -2121,6 +2121,24 @@ function viewsWords(views: AccessState["views"]): string {
   return places.length === 0 ? "nowhere else" : places.join(", ");
 }
 
+/**
+ * Recent's last twelve lines, newest first (W5-284), each with whether it says
+ * the not-paired mark of the agent it is about. The mark was on every line
+ * about an agent nobody paired: "You refused what cursor asked · cursor is not
+ * paired — …" and "You shared a session with cursor · cursor is not paired —
+ * …" (W5-994). It is said once, as the cockpit says it (W5-835): on the newest
+ * line the agent itself did, or else on the newest line about it.
+ */
+function recentNewestFirst(recent: AccessState["recent"]): ReadonlyArray<{ readonly one: AccessState["recent"][number]; readonly marked: boolean }> {
+  const lines = recent.slice(-12).reverse();
+  const markedAt = new Set<number>();
+  for (const about of new Set(lines.flatMap((one) => (one.unpaired === undefined ? [] : [one.about ?? one.agent])))) {
+    const own = lines.findIndex((one) => one.unpaired !== undefined && one.about === undefined && one.agent === about);
+    markedAt.add(own === -1 ? lines.findIndex((one) => one.unpaired !== undefined && (one.about ?? one.agent) === about) : own);
+  }
+  return lines.map((one, at) => ({ one, marked: markedAt.has(at) }));
+}
+
 export function AccessInspector(
   props: ScreenProps<AccessState> & {
     readonly notifications?: "on" | "off" | "unknown";
@@ -2242,15 +2260,15 @@ export function AccessInspector(
         ) : (
           <ul className="sv-access-recent" id="access-recent">
             {/* The newest first, as the cockpit lists it (W5-284): the status gives them oldest first. */}
-            {state.recent.slice(-12).reverse().map((one, at) => (
+            {recentNewestFirst(state.recent).map(({ one, marked }, at) => (
               <li key={`${one.at}-${at}`}>
                 <span className="sv-muted">
                   <When at={one.at} />
                 </span>{" "}
                 {one.agent} {one.summary}
                 {one.outcome === "" ? "" : ` · ${one.outcome}`}
-                {/* The agent the line is about, when nobody paired it (W2U-33). */}
-                {one.unpaired === undefined ? null : <span className="sv-request-unpaired"> · {one.unpaired}</span>}
+                {/* The agent the line is about, when nobody paired it (W2U-33): said once, on the newest line about it (W5-994). */}
+                {marked ? <span className="sv-request-unpaired"> · {one.unpaired}</span> : null}
               </li>
             ))}
           </ul>
