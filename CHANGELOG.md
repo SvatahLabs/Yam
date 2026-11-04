@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An allowed act that types says the keyboard went to Yam's window, not that the application is forbidden
+  (W5-1078).** A person who allowed an agent to type into gedit by clicking Allow in Yam's window gave that window the
+  keyboard. After their hands, the act was sent and refused with "That window belongs to an application no agent may
+  use", which reads as gedit's. Just before it is sent, a batch is now planned again: a key that would go to Yam's
+  window, to the program where a person answers Yam, or to one never driven, refuses the batch with nothing sent,
+  and says so: "The keyboard went to Yam's window, where the person answers Yam, before this was typed … Nothing was
+  typed into gedit. Click in gedit first, then type." The person's views say the act did not run for that reason,
+  not that their access changed.
 - **Yam has its own icon in GNOME's dock (W5-1058).** On GNOME, Yam's windows had a generic gear in the dock: a
   Linux window carries no icon unless it is given one, and the Debian package's desktop entry named no window class
   for the shell to match Yam's windows to. Yam's windows on Linux now carry the app icon, which a Linux package

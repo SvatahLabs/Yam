@@ -2662,12 +2662,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
                     });
                   },
                   // And when what the person says changed during the wait, nothing sent (W5-566): the row says it did not run, and why.
-                  onChanged: (): void => {
+                  onChanged: (why?: { readonly why: string; readonly said: string }): void => {
                     allowedWaiting.delete(waitingOn);
                     const presence = sessions.get(waitingOn)?.surface.presence?.() ?? { detectable: true };
                     views.broadcast("display.person", {
                       ...presenceRow(waitingOn, presence),
-                      notRun: { request: approved.request.id, by: connection.principal.label, ...ownedBy, why: "access-changed", said: NOT_RUN_ACCESS_CHANGED },
+                      // Or another reason it did not run: the keyboard went to a window no agent may use (W5-1078).
+                      notRun: { request: approved.request.id, by: connection.principal.label, ...ownedBy, why: why?.why ?? "access-changed", said: why?.said ?? NOT_RUN_ACCESS_CHANGED },
                     });
                   },
                 },
