@@ -662,12 +662,17 @@ export class AccessRequests {
 
   /** Revoke one grant this queue holds; answers it, or nothing when it holds no such grant. */
   revokeGrant(id: string): Grant | undefined {
+    return this.revokeAnswer(id)[0];
+  }
+
+  /** Revoke one grant this queue holds, and every grant of its answer with it: that one first (W5-1002). */
+  revokeAnswer(id: string): Grant[] {
     const found = this.grantById(id);
-    if (found === undefined) return undefined;
+    if (found === undefined) return [];
     const answer = answerOf(found);
     if (answer === undefined) {
       this.approvals = this.approvals.filter((one) => one.id !== id);
-      return found;
+      return [found];
     }
     /*
      * An *Allow once* is one answer, for one call (W5-420): taking back any
@@ -677,9 +682,10 @@ export class AccessRequests {
      * for the person's hands reached nothing, and the click was sent.
      */
     this.takenBack.add(answer);
+    const others = [...this.approvals, ...this.spentOnce].filter((one) => answerOf(one) === answer && one.id !== id);
     this.approvals = this.approvals.filter((one) => answerOf(one) !== answer);
     this.spentOnce = this.spentOnce.filter((one) => answerOf(one) !== answer);
-    return found;
+    return [found, ...others.filter((one, at) => others.findIndex((other) => other.id === one.id) === at)];
   }
 
   /** Revoke approvals (a stop, design §8): every one of these principals', or all; and withdraw a stopped agent's requests (W5-75). */

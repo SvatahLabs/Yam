@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A take-back names all it took (W5-1002).** Taking back an Allow once takes back every permission of that
+  answer, and the banner said all three of an act's ("Taken back: claude-code will not see the windows of gedit;
+  move and click your pointer in gedit; type and press keys in gedit."), but Recent and the record said only the
+  one pressed ("You took back claude-code's permission to see the windows of gedit"), and Access kept the other
+  two rows until it read the broker again. The broker's `access.revoked` event and record line now carry the
+  others (`also`), Access drops every row taken, and Recent says them in the fewest words: "You took back
+  claude-code's permission to see, click and type in gedit".
 - **An agent counted as another is told whose refusals cooled it down (W5-1047).** A server started inside
   another agent's tree is that agent (W1B-28), its cool-down after three refusals included. One program started
   two unpaired servers, cursor and claude-code; a person refused only cursor, three times, and claude-code's next
