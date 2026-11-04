@@ -22,14 +22,14 @@
 │                             │┃ Programs             Ask                 ▓ ┃│                                         │
 │                             │┃   Start programs as you.                 ▓ ┃│                                         │
 │                             │┃ Apps                 Ask                 ▓ ┃│                                         │
-│                             │┃   Use applications that are already      ▓ ┃│                                         │
+│                             │┃   Use applications that are already      ░ ┃│                                         │
 │                             │┃   open, and join a browser that is       ░ ┃│                                         │
 │                             │┃   already running.                       ░ ┃│                                         │
 │                             │┃ KNOWN PROGRAMS · 4                       ░ ┃│                                         │
 │                             │┃ p2b-agent-screens    Ask                 ░ ┃│                                         │
 │                             │┃   known by only the name it gives itself ░ ┃│                                         │
-│                             │┃   never Allow: it is only the name it    ░ ┃│                                         │
-│                             │┃   gives itself                           ░ ┃│                                         │
+│                             │┃   Ask or Deny only: any program can call ░ ┃│                                         │
+│                             │┃   itself this; pair the agent to allow   ░ ┃│                                         │
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │

@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit says what "never Allow" means for the person (W5-834).**
+  Under a program known only by the name an agent gives itself it said
+  "never Allow: it is only the name it gives itself", which reads as an order.
+  It now says "Ask or Deny only: any program can call itself this; pair the
+  agent to allow it", and under a shell or an interpreter "Ask or Deny only:
+  it runs any code it is handed; pair the agent to allow it".
+
 - **The cockpit's request box shows "n or d deny" on Access (W5-844).** The
   box took d as deny, as n, but its legend showed "n deny" alone.
 

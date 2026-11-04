@@ -1782,11 +1782,15 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
                   under: SENTENCE,
                   select: { selected: one.names.agent ?? one.names.program ?? one.names.name ?? one.who },
                 },
-                // What the settings say, when Yam reads it otherwise; then why it is never Allow.
+                /*
+                 * What the settings say, when Yam reads it otherwise; then why it is
+                 * never Allow, as what it means for the person (W5-834): "never
+                 * Allow: it is only the name it gives itself" read as an order.
+                 */
                 ...(one.note === undefined ? [] : [{ ...kv("", one.note, "abort", controlled), key: `known-note:${one.who}`, wrap: true, under: SENTENCE, ...NOTE }]),
                 ...(one.noAllow === undefined
                   ? []
-                  : [{ ...kv("", one.names.program !== undefined ? "never Allow: it runs any code it is handed; pair the agent" : "never Allow: it is only the name it gives itself", "abort", controlled), key: `known-name:${one.who}`, wrap: true, under: SENTENCE, ...NOTE }]),
+                  : [{ ...kv("", one.names.program !== undefined ? "Ask or Deny only: it runs any code it is handed; pair the agent to allow it" : "Ask or Deny only: any program can call itself this; pair the agent to allow it", "abort", controlled), key: `known-name:${one.who}`, wrap: true, under: SENTENCE, ...NOTE }]),
               ]),
               { ...kv("", state.unlisted, undefined, controlled), key: "known-unlisted", wrap: true, under: SENTENCE },
               ...(state.knownNote === undefined ? [] : [{ ...kv("", state.knownNote, "abort", controlled), key: "known-note", wrap: true, under: SENTENCE }]),

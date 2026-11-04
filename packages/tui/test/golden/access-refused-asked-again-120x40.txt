@@ -19,7 +19,7 @@
 │                             │┃                not paired — this is the  ▓ ┃│ why           high risk: It presses     │
 │                             │┃                name it gives itself      ▓ ┃│               shortcuts your computer   │
 │                             │┃ WHAT YAM MAY CONTROL · NOTHING OFF       ▓ ┃│               keeps for itself, such    │
-│                             │┃ The screen     Ask                       ▓ ┃│               as opening a launcher.    │
+│                             │┃ The screen     Ask                       ░ ┃│               as opening a launcher.    │
 │                             │┃   See the windows on your screen.        ░ ┃│               Yam asks for the whole    │
 │                             │┃ The pointer    Ask                       ░ ┃│               app, so allowing this     │
 │                             │┃   Move and click your pointer.           ░ ┃│               lets it see and click     │

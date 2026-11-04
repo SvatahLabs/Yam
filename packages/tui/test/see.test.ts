@@ -928,7 +928,9 @@ describe("Access's switches and known programs (D12)", () => {
       if (columns >= 80) {
         expect(frame, `${columns}x${rows}`).toMatch(/known programs/i);
         expect(frame).toMatch(/cursor +Ask/);
-        expect(frame).toContain("never Allow: it is only");
+        // What it means for the person, not an order (W5-834): "never Allow: it is only the name it gives itself" read as one.
+        expect(frame.replace(/[\s│┃░▓▌]+/g, " ")).toContain("Ask or Deny only: any program can call itself this");
+        expect(frame).not.toContain("never Allow");
       }
     }
     expect(found, "a person would see these").toEqual([]);
@@ -961,7 +963,7 @@ describe("Access's switches and known programs (D12)", () => {
       if (rows >= 40) {
         const said = frame.replace(/[\s│┃░▓▌]+/g, " ");
         expect(said, `${columns}x${rows}`).toMatch(/node +Ask/);
-        expect(said).toContain("never Allow: it runs any code it is handed; pair the agent");
+        expect(said).toContain("Ask or Deny only: it runs any code it is handed; pair the agent to allow it");
         expect(said).toContain("Your settings say Allow for it, and Yam reads it as Ask.");
       }
     }
