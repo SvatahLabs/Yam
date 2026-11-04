@@ -220,7 +220,7 @@ function eventWords(event: Record<string, unknown>): string {
   const [status = "", code] = String(event["outcome"] ?? "").split(" ");
   // A drag that was sent is the press, the moves and the release, and no more (W5-710).
   const sent = event["drop"] === "unknown" ? " (sent; whether anything took the drop is not known)" : "";
-  const came = status === "succeeded" ? sent : status === "refused" ? ` (refused: ${refusedWords(code)})` : status === "not-run" ? " (not run)" : status === "failed" ? " (it failed)" : " (what came of it is not known)";
+  const came = status === "succeeded" ? sent : status === "refused" ? ` (refused: ${refusedWords(code)})` : status === "not-run" ? " (not run)" : status === "not-sent" ? " (not sent)" : status === "failed" ? " (it failed)" : " (what came of it is not known)";
   return `${what[String(event["type"])] ?? "did something Yam has no words for"}${app}${came}`;
 }
 
@@ -273,9 +273,28 @@ function batchWords(entry: AuditedBatch): string[] {
   const who = principal.kind === "person" ? "You" : principal.kind === "unattributed" ? "An unnamed program" : agentName(principal.label ?? "an agent").name;
   const operation = entry.operation ?? {};
   const session = operation.session === undefined ? "" : `, in session ${operation.session}`;
-  const events = (operation.events ?? []).map(eventWords).join("; ");
   const [status = "", code] = String(entry.outcome ?? "").split(" ");
-  const came = status === "succeeded" ? "It went through." : status === "refused" ? `Refused: ${refusedWords(code)}.` : status === "failed" ? "It did not run to the end." : "What came of it is not known.";
+  /*
+   * An input batch ends SESSION_CLOSED only before its first event (W5-865):
+   * its session was not open, or the agent, its caller or the session went
+   * while it waited for the person's hands or a notification (W5-709). Its
+   * events' own outcome is "unknown" there, as nothing answered for them, and
+   * the log read "clicked (what came of it is not known). It did not run to
+   * the end." for a click nothing sent.
+   */
+  const unsent = (one: Record<string, unknown>): boolean => ["unknown", "not-run"].includes(String(one["outcome"] ?? "unknown").split(" ")[0] ?? "");
+  const neverBegan = status === "failed" && code === "SESSION_CLOSED" && (operation.events ?? []).every(unsent);
+  const events = (operation.events ?? []).map((one) => eventWords(neverBegan ? { ...one, outcome: "not-sent" } : one)).join("; ");
+  const came =
+    status === "succeeded"
+      ? "It went through."
+      : status === "refused"
+        ? `Refused: ${refusedWords(code)}.`
+        : neverBegan
+          ? "Nothing was sent: the agent or its caller went, or its session closed, before it began."
+          : status === "failed"
+            ? "It did not run to the end."
+            : "What came of it is not known.";
   const decided = (entry.decisions ?? []).map(decisionWords);
   const frame = operation.frame === undefined ? [] : [`Its points are in screenshot ${operation.frame}.`];
   return [`  ${whenWords(entry.at)} · ${who}${session}: ${events === "" ? "no events" : events}. ${came}`, ...[...decided, ...frame].map((line) => `    ${line}`)].map(drawn);
@@ -935,6 +954,12 @@ const REPLACED_GUARD_MS = 750;
 
 /** How long another broker is given to open its stream before the watch says it could not (W2U-72); the service gives one as long. */
 const STREAM_WAIT_MS = 5_000;
+/**
+ * How long after a pause's time the watch asks its broker whether the pause is
+ * over (W5-863): its end comes then, as the broker says it, or never, from a
+ * session that went away paused.
+ */
+const PAUSE_CHECK_MARGIN_MS = 250;
 
 /**
  * Who each connection on a broker is (PA-16; W2-30, W2-44), from its own list
@@ -1183,10 +1208,17 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
   const human = json ? { out: () => undefined, err: io.err } : io;
   const hello = (await helloBroker(own)) as { principal: { kind: string; label: string }; notAPerson?: string };
   if (hello.principal.kind !== "person") {
-    io.err(
-      `This terminal cannot answer requests: ${hello.notAPerson ?? "the broker does not take it for you"}. ` +
-        "Run yam access watch in a terminal of your own.",
-    );
+    /*
+     * Which side is not a terminal, and why a pipe after it is not you
+     * (W5-861): `yam access watch | tee` was told "its input and output are
+     * not a terminal". An agent's shell tool runs a command in the foreground
+     * of a terminal with its output piped back to it (W1A-01).
+     */
+    const piped = hello.notAPerson === "its output is not a terminal"
+      ? "A watch is yours only while it writes to your terminal itself, not to a pipe or a file such as tee's, because an agent's command in your terminal has its output piped back to the agent. " +
+        "Run yam access watch on its own in a terminal of your own; yam access log keeps what agents did."
+      : "Run yam access watch in a terminal of your own.";
+    io.err(`This terminal cannot answer requests: ${hello.notAPerson ?? "the broker does not take it for you"}. ${piped}`);
     return EXIT.refused;
   }
   const abort = new AbortController();
@@ -1563,13 +1595,67 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
    * each pause was said to end (CC-16). The broker says a pause once for each
    * session, and a person typing with two open was "Paused: …" twice, and
    * "Agents may use the screen again" twice (W5-483): the pause is said as the
-   * first pauses, and the resume as the last resumes. A pause a minute past
-   * its end with no end said — its session went away — holds no resume back.
+   * first pauses, and the resume as the last resumes.
+   *
+   * A session that goes away paused says no end (W5-863): its pause was
+   * counted on for a minute, and held every pause and resume of the sessions
+   * after it back — L75-1's three cycles said nothing, and its last line was
+   * "Paused" with the hands off. So the broker is asked, by its status, which
+   * sessions are open and paused: before another session's pause or end is
+   * held back by one, and as the latest pause's time runs out. That also ends
+   * a pause whose end the broker said as a pause a millisecond long (W5-862),
+   * and one that was on as this watch opened. Where a broker will not say, a
+   * pause a minute past its time holds nothing back, as before.
    */
-  const pausedFor = new Map<string, number>();
+  const pausedFor = new Map<string, { until: number; seq: number }>();
+  let pauseSeq = 0;
+  const pauseCheck = new Map<string, ReturnType<typeof setTimeout>>();
+  const onBroker = (broker: BrokerAddress, key: string): boolean => key.startsWith(`${broker.url}\u0000`);
   const stillPaused = (): number => {
-    for (const [key, until] of pausedFor) if (until < Date.now() - 60_000) pausedFor.delete(key);
+    for (const [key, { until }] of pausedFor) if (until < Date.now() - 60_000) pausedFor.delete(key);
     return pausedFor.size;
+  };
+  /** Drops this broker's pauses its status says are over or whose session is gone (W5-863): how many it dropped, or nothing where it will not say. */
+  const settlePauses = async (broker: BrokerAddress): Promise<number | undefined> => {
+    const asked = pauseSeq;
+    const status = await briefly(accessBroker(broker, "GET", "/access"));
+    const rows = (status?.body as { presence?: unknown } | undefined)?.presence;
+    if (!Array.isArray(rows)) return undefined;
+    const now = Date.now();
+    const pausedNow = new Map<string, number>();
+    for (const row of rows as PresenceRow[]) {
+      const until = row.pausedUntil === undefined ? Number.NaN : Date.parse(row.pausedUntil);
+      if (row.session !== undefined && until > now) pausedNow.set(`${broker.url}\u0000${row.session}`, until);
+    }
+    let dropped = 0;
+    for (const [key, held] of pausedFor) {
+      // A pause said while the status was on its way is the stream's, newer than the status.
+      if (!onBroker(broker, key) || held.seq > asked) continue;
+      const until = pausedNow.get(key);
+      if (until === undefined) {
+        pausedFor.delete(key);
+        dropped += 1;
+      } else held.until = until;
+    }
+    return dropped;
+  };
+  /** Asks again as this broker's latest pause runs out (W5-863): the end it says then, or a session that went away paused. */
+  const checkPausesLater = (broker: BrokerAddress): void => {
+    clearTimeout(pauseCheck.get(broker.url));
+    const held = [...pausedFor].filter(([key]) => onBroker(broker, key)).map(([, one]) => one.until);
+    if (held.length === 0) return;
+    const check = setTimeout(
+      () =>
+        void settlePauses(broker).then((dropped) => {
+          // A broker that will not say is left to the minute, as before.
+          if (dropped === undefined) return;
+          if (dropped > 0 && stillPaused() === 0 && stoppedOn.size === 0) sayHand(PERSON_RESUMED);
+          checkPausesLater(broker);
+        }),
+      Math.max(0, Math.max(...held) - Date.now()) + PAUSE_CHECK_MARGIN_MS,
+    );
+    check.unref();
+    pauseCheck.set(broker.url, check);
   };
   /** The requests whose allowed act was said to wait for the person's hands, by copy and request: once each, however often it waits again (W5-520). */
   const allowedSaid = new Set<string>();
@@ -1717,14 +1803,25 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
          * cannot be told, as it opens — and both for what was so before this
          * watched, from the first event.
          */
-        if (!json && event.kind === "access.snapshot") for (const line of personLines(event.presence ?? [])) fitted(io.out, line);
+        if (!json && event.kind === "access.snapshot") {
+          for (const line of personLines(event.presence ?? [])) fitted(io.out, line);
+          // A pause already on as this watch opened is said to end, too (W5-863).
+          for (const row of event.presence ?? []) {
+            const until = row.pausedUntil === undefined ? Number.NaN : Date.parse(row.pausedUntil);
+            if (row.session !== undefined && until > Date.now()) pausedFor.set(`${broker.url}\u0000${row.session}`, { until, seq: ++pauseSeq });
+          }
+          checkPausesLater(broker);
+        }
         if (!json && event.kind === "display.person") {
           const key = `${broker.url}\u0000${event.session ?? ""}`;
           // During a stop a pause is not said: nothing waits on it, and "Agents may use the screen again" beside the stop said two things (W5-85).
           if (event.pausedUntil !== undefined) {
+            // Another session's pause holds this one back only while the broker says it is on (W5-863).
+            if (!pausedFor.has(key) && stillPaused() > 0) await settlePauses(broker);
             const first = stillPaused() === 0;
             const until = Date.parse(event.pausedUntil);
-            pausedFor.set(key, Number.isNaN(until) ? Date.now() : until);
+            pausedFor.set(key, { until: Number.isNaN(until) ? Date.now() : until, seq: ++pauseSeq });
+            checkPausesLater(broker);
             if (first && stoppedOn.size === 0) sayHand(event.by === "another-program" ? PROGRAM_PAUSED_SENTENCE : PERSON_PAUSED_SENTENCE);
             /*
              * An act the person has just allowed waits out their hand (W5-419; W5-520): the o or t that
@@ -1759,7 +1856,10 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
             }
           } else if (pausedFor.delete(key)) {
             waitingAct = undefined;
+            // The last end is said as it comes, not held back by a session that went away paused (W5-863).
+            if (stillPaused() > 0) await settlePauses(broker);
             if (stillPaused() === 0 && stoppedOn.size === 0) sayHand(PERSON_RESUMED);
+            checkPausesLater(broker);
           }
           else if (event.detectable !== true) fitted(io.out, presenceWords(false, event.reason ?? ""));
         }

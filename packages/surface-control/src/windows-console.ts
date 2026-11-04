@@ -55,6 +55,17 @@ export const DESKTOP_LAUNCHERS: readonly string[] = ["explorer.exe", "windowster
 const fileName = (path: string): string => path.slice(Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/")) + 1).toLowerCase();
 
 /**
+ * Which of a process's input and output is not a terminal, in the words a
+ * refusal gives (W5-861): `yam access watch | tee` was told "its input and
+ * output are not a terminal" when only its output was piped. Either refuses
+ * it: an agent's shell tool runs a command in the foreground of a terminal
+ * with its output piped back to the agent (W1A-01).
+ */
+export function notATerminal(input: boolean, output: boolean): string {
+  return !input && !output ? "its input and output are not a terminal" : !input ? "its input is not a terminal" : "its output is not a terminal";
+}
+
+/**
  * Why `chain` (nearest first, as the process table reads it, with the
  * console facts on its first) is not a person's terminal on Windows, or
  * undefined when it is. `descendants`, the processes the first started, are
@@ -68,7 +79,7 @@ export function windowsTerminalCheck(chain: readonly ProcessFacts[], descendants
   if (facts.session !== facts.yamSession) return "it runs in another Windows session than Yam's";
   if (facts.console === null) return "it has no console";
   if (!facts.console.window && !facts.console.pseudo) return "its console has no window anyone sees";
-  if (facts.stdin !== "console" || facts.stdout !== "console") return "its input and output are not a terminal";
+  if (facts.stdin !== "console" || facts.stdout !== "console") return notATerminal(facts.stdin === "console", facts.stdout === "console");
   const family = new Set([...chain.map((one) => one.pid), ...descendants]);
   const strangers = facts.console.attached.filter((pid) => !family.has(pid));
   if (strangers.length > 0) return `another program shares its console (pid ${strangers.join(", ")}), so it is not in the foreground of it`;

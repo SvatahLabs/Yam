@@ -654,6 +654,36 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   point, and a click there would land on it. Nothing was sent. Wait for it to go, or ask the person to
   close it."
 
+- **A refused `yam access watch` says which of its input and output is not a
+  terminal (W5-861).** `yam access watch | tee` was refused with "its input
+  and output are not a terminal", though only its output was piped. Every
+  refusal for a terminal now names the side: "its output is not a terminal",
+  "its input is not a terminal", or both, on Linux, macOS and Windows. A
+  piped output is still refused, because an agent's command in a person's
+  terminal has its output piped back to the agent (W1A-01), and the watch
+  now says so, and that `yam access log` keeps what agents did.
+
+- **`yam access log` says nothing was sent for an act that ended before it
+  began (W5-865).** An act whose caller went while it waited for the
+  person's hands read "clicked (what came of it is not known). It did not run
+  to the end.", though nothing was sent (L70-2 on GNOME: none dispatched). An
+  input batch is recorded as ended because its session closed only before its
+  first event, so the log now reads "clicked (not sent). Nothing was sent:
+  the agent or its caller went, or its session closed, before it began." A
+  batch that failed part-way still says it did not run to the end.
+
+- **`yam access watch` says a pause and its end as they happen, whatever an
+  earlier screen session left (W5-863).** A session that went away while a
+  person's pause was on never said its end, and the watch counted that pause
+  as on for a minute: every pause and every end of the sessions after it was
+  held back. On GNOME three move-and-rest cycles printed nothing for 60 s, and
+  the watch's last line said "Paused" while the hands were off. The watch now
+  asks the broker which sessions are open and paused, before another
+  session's pause or end is held back, and as a pause's time runs out. So a
+  gone session's pause ends with its time, each cycle after it is said as it
+  comes, an end the broker says as a pause a millisecond long (W5-862) is
+  said as the end, and a pause already on as the watch opens is said to end.
+
 - **A request with four asks offers to show what it would do (W5-822).** On
   Session, at 1280x800 at 200 % and at 1100x732, "It would" showed one line
   over "Read the rest to allow it: 3 more lines below.", and nothing said the

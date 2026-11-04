@@ -101,6 +101,21 @@ describe("the person is proven, never assumed (design §3.3)", () => {
     expect(me.notAPerson).toContain("not a terminal");
   });
 
+  /*
+   * W5-861: `yam access watch | tee` was refused as "its input and output
+   * are not a terminal" when only its output was piped. A pipe on the output
+   * stays refused — an agent's shell tool runs a command in the foreground of
+   * a terminal with its output piped back to it (W1A-01) — and the words say
+   * which side is not a terminal.
+   */
+  it("says which of its input and output is not a terminal (W5-861)", async () => {
+    const said = async (facts: Parameters<typeof proc>[2]): Promise<string | undefined> =>
+      (await whoIs(new Principals({ table: table([...DESK, proc(30, 10, facts)]), brokerPid: 7 }), 30)).notAPerson;
+    expect(await said({ stdoutTerminal: false })).toBe("its output is not a terminal");
+    expect(await said({ stdinTerminal: false })).toBe("its input is not a terminal");
+    expect(await said({ stdinTerminal: false, stdoutTerminal: false })).toBe("its input and output are not a terminal");
+  });
+
   it("a process in the background of its terminal is not the person", async () => {
     const principals = new Principals({ table: table([...DESK, proc(30, 10, { group: 30, foreground: 10 })]), brokerPid: 7 });
     expect((await whoIs(principals, 30)).notAPerson).toContain("not in the foreground");
