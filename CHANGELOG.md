@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Allow on Access's inspector is pressable once the page has scrolled the
+  request into view (W5-940).** At 1280x800 at 200 %, a row's Read and allow
+  scrolled the page to the request, the whole of it was in view, and Allow
+  went on waiting: "Read the whole request before allowing it: 1 more ask
+  below." Turning the wheel did not count either. What was read was measured
+  only when a box around the request scrolled; the page's own scroll counts
+  now.
+
 - **Record says once that a failed bind wrote nothing (W5-932).** After a
   bind failed because Yam's service stopped, "Nothing was written" was said
   three times on Record: its ended line, its failure and the foot. Record's

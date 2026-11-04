@@ -304,9 +304,16 @@ function useAsksRead(key: string, said: number, would: number): { readonly listR
     };
     measure();
     for (const one of clips) one.addEventListener("scroll", measure, { passive: true });
+    /*
+     * And the page's own scroll (W5-940): where the window is a page that
+     * scrolls (1280x800 at 200 %), Read and allow, or the wheel, brought the
+     * whole request into view and Allow went on waiting for it to be read.
+     */
+    window.addEventListener("scroll", measure, { passive: true });
     window.addEventListener("resize", measure);
     return () => {
       for (const one of clips) one.removeEventListener("scroll", measure);
+      window.removeEventListener("scroll", measure);
       window.removeEventListener("resize", measure);
     };
   }, [list, key, total]);
