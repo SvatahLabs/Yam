@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A failed bind names the button that is there, and says once what to check (W5-1004).** With the base URL down,
+  Record's red panel said what to check twice, the adapter's "Check that the application is running at that address,
+  then try again." and its own "Check that the application is running at the project's base URL, then press Bind
+  targets on Flows again.", while a "Bind targets of g5-shop.flow" button was on the same panel. It now says the
+  adapter's check once and ends with that button: "Check that the application is running at that address, then press
+  Bind targets of g5-shop.flow." ("Record a new flow" after a recording). That nothing was written is said once, in how
+  the session ended. The cockpit, whose Record draws no ways in, still says "on Flows".
 - **'A page' says the fix that is needed (W5-1006).** With the browser Yam drives not installed, Session's 'A page'
   said "Needs a browser started with remote control turned on.", beside a panel that said the browser Yam drives was
   not installed: a person was pointed at the wrong fix. The broker lists the browser with remote control before Yam's

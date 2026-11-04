@@ -784,7 +784,7 @@ function record(state: RecordView): PaneModel {
         lines:
           state.failure === undefined
             ? []
-            : [{ key: "failure", cells: [text(`${state.failure.message} ${state.failure.advice}`, { grow: true, tone: "fail" as const })], wrap: true as const }],
+            : [{ key: "failure", cells: [text(`${state.failure.message} ${state.failure.fromFlows ?? state.failure.advice}`, { grow: true, tone: "fail" as const })], wrap: true as const }],
       },
     };
   }
@@ -867,7 +867,7 @@ function record(state: RecordView): PaneModel {
           : [
               {
                 key: "advice",
-                cells: [{ text: state.failure.advice, grow: true, tone: "abort" as const }],
+                cells: [{ text: state.failure.fromFlows ?? state.failure.advice, grow: true, tone: "abort" as const }],
               },
             ]),
       ],

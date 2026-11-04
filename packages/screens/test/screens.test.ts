@@ -732,8 +732,10 @@ describe("a capture happening (REQ-REC-13, Draft 2.23)", () => {
     expect(state.failure?.message).toMatch(/cannot watch/);
     // Advice for whoever is looking at the window, never a CLI flag (REQ-ADE-4).
     expect(state.failure?.advice).not.toMatch(/--/);
-    // The button that records again, and where it is: Session has a Record mode, not a Record button (W2U-18).
-    expect(state.failure?.advice).toMatch(/press Record on Flows again/);
+    // The button that records again, and where it is: Record draws it under the failure (W5-1004); where Record
+    // draws no ways in, it is Record on Flows (W2U-18).
+    expect(state.failure?.advice).toMatch(/press Record a new flow\./);
+    expect(state.failure?.fromFlows).toMatch(/press Record on Flows again/);
   });
 
   it("names the control a sentence means, where it is (W2U-18)", async () => {
@@ -741,10 +743,13 @@ describe("a capture happening (REQ-REC-13, Draft 2.23)", () => {
     // Record on Flows sends a person to Do, and names the button there that records.
     const started = await action("capture.start").run(fakeService(FIXTURES), {});
     expect(started.message).toContain(`press ${action("surface.record-start").label}`);
-    // A binding session that failed is started again with Bind targets, on Flows, where it was started.
+    // A binding session that failed is started again with Bind targets: Record draws it under the failure (W5-1004),
+    // and where Record draws no ways in, it is on Flows, where it was started.
     const failed = applyRecordEvent(await capture(), { kind: "record.failed", sessionId: "cap-1", message: "The page did not load." });
     expect(action("record.start").screen).toBe("flows");
-    expect(failed.failure?.advice).toContain(`press ${action("record.start").label} on Flows again`);
+    expect(failed.failure?.advice).toContain(`press ${action("record.start").label}`);
+    expect(failed.failure?.advice).not.toContain("on Flows");
+    expect(failed.failure?.fromFlows).toContain(`press ${action("record.start").label} on Flows again`);
   });
 
   it("offers Record and Bind targets as different actions, on different keys", () => {
