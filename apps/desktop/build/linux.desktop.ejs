@@ -6,7 +6,7 @@
 Icon=<%= name %>
 <% } %>Type=Application
 StartupNotify=true
-<% if (productName) { %>StartupWMClass=<%= productName %>
+<% if (name) { %>StartupWMClass=<%= name %>
 <% } %><% if (categories && categories.length) { %>Categories=<%= categories.join(';') %>;
 <% } %><% if (mimeType && mimeType.length) { %>MimeType=<%= mimeType.join(';') %>;
 <% } %>

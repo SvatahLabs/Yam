@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **GNOME draws Yam's own icon for its windows, not a gear (W5-1074).** The desktop entry's `StartupWMClass` said the
+  product name ("Yam Test", "Yam"), but Electron gives the windows a lower-case, hyphenated class ("yam-test", "yam"),
+  so GNOME matched no entry and drew a gear in the dock and Alt+Tab. The entry now says the class the windows have,
+  the package's own name, for the test build and the person's. A build run from its folder has no desktop entry, so
+  GNOME still draws a gear for it.
 - **On GNOME, the stop keys' warning reaches Access whole, with the command that frees the keys (W5-1061).** The app's
   words for GNOME's own shortcut on Ctrl+Alt+Shift+Esc were 281 characters and the service keeps 200 of them, so what
   the screens could show stopped before the `gsettings` command. The words are shorter now and fit with the command
