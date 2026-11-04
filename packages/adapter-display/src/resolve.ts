@@ -404,61 +404,6 @@ export interface PlanContext extends Omit<ResolveContext, "guard"> {
 const samePoint = (a: DisplayPoint | undefined, b: DisplayPoint | undefined): boolean => a !== undefined && b !== undefined && a.x === b.x && a.y === b.y;
 
 /**
- * Whether the pointer moved after the button a batch leaves held went down
- * (W5-111): a `move` or a `drag` after the batch's last `down`, or, with the
- * button held from the last call and pressed again by none of its events,
- * anywhere in it, or in a call before it (`before`). The surface keeps it
- * beside the held button, for the plan of the call that lets it go.
- */
-export function movedWhileHeld(events: readonly InputEvent[], before: boolean | undefined): boolean {
-  let pressing = before !== undefined;
-  let moved = before === true;
-  for (const event of events) {
-    if (event.type === "down") {
-      pressing = true;
-      moved = false;
-    } else if (event.type === "up") {
-      pressing = false;
-      moved = false;
-    } else if (pressing && (event.type === "move" || event.type === "drag" || ((event.type === "click" || event.type === "scroll") && event.at !== undefined))) {
-      moved = true;
-    }
-  }
-  return moved;
-}
-
-/**
- * The events of a batch that let go of a drag (W5-710; design §12.1): every
- * `drag`, and an `up` after the pointer moved while its button was down — in
- * the batch, or held from the last call (`before`, as `movedWhileHeld` keeps
- * it) — or an `up` that moves to a point of its own first. Whether anything
- * took the drop is not known on any platform, so the surface says so beside
- * each, above every driver.
- */
-export function dropsIn(events: readonly InputEvent[], before: boolean | undefined): ReadonlySet<number> {
-  const drops = new Set<number>();
-  let pressing = before !== undefined;
-  let moved = before === true;
-  let pressedAt: DisplayPoint | undefined;
-  events.forEach((event, index) => {
-    if (event.type === "drag") {
-      drops.add(index);
-    } else if (event.type === "down") {
-      pressing = true;
-      moved = false;
-      pressedAt = event.at;
-    } else if (event.type === "up") {
-      if (pressing && (moved || (event.at !== undefined && !samePoint(event.at, pressedAt)))) drops.add(index);
-      pressing = false;
-      moved = false;
-    } else if (pressing && (event.type === "move" || ((event.type === "click" || event.type === "scroll") && event.at !== undefined))) {
-      moved = true;
-    }
-  });
-  return drops;
-}
-
-/**
  * What a batch would do, resolved before anything is sent (design §12.1), for
  * the decision point: the application under every point — from the frame the
  * batch points into, as the driver will check it — the application with the

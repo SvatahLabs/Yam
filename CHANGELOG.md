@@ -640,6 +640,19 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A drag inside a web page says what was sent, and that whether the page
+  took the drop is not known (W5-780).** On a page session, `input` runs
+  through the page's own mouse, and its drag answered `succeeded` with
+  nothing beside it, as the display's did before W5-710. The page surface
+  now makes the display surface's one decision, which moved into
+  `@svatah/yam-schema` (`dropsIn`): a `drag`, and an `up` that lets go of a
+  drag made in steps (in one call or across calls), say `drop: "unknown"`,
+  on a page that takes the drop and on one that does not alike. The agent
+  reads the same words after `surface_input` on a page ("The press, the
+  moves and the release were sent. Whether anything took the drop is not
+  known…"), and the audit and `yam access log` say what they say for the
+  display.
+
 - **A drag says what was sent, and that whether anything took the drop is
   not known (W5-710).** Every driver answered a drag `succeeded` once the
   button went down, the pointer moved and the button came up, and nothing
