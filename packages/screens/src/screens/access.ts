@@ -620,8 +620,9 @@ export function alsoAsked(asks: ReadonlyArray<{ readonly permission: string }>, 
  */
 function doneBy(line: string): string | undefined {
   if (line === "press keys your computer keeps for itself") return "input.system";
-  if (line === "paste what you last copied") return "clipboard.read";
-  if (line === "change what is on your clipboard") return "clipboard.write";
+  // Surface-control's batch preview is to say the clipboard in the asks' words (W5-935); either side may merge first.
+  if (line === "paste what is on your clipboard" || line === "paste what you last copied") return "clipboard.read";
+  if (line === "replace what is on your clipboard" || line === "change what is on your clipboard") return "clipboard.write";
   if (/^(click|press the mouse button|let go of the mouse button|move the pointer over|scroll|drag) in |^move the pointer over /.test(line)) return "input.pointer";
   if (/^(type into|press|let go of) /.test(line)) return "input.keyboard";
   return undefined;

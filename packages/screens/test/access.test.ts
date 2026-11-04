@@ -1663,6 +1663,21 @@ describe("why a batch's request matters is what it would do (W3B-103)", () => {
     ]);
   });
 
+  /*
+   * W5-935: the batch preview's clipboard lines are to say the clipboard in
+   * the asks' words ("paste what is on your clipboard", "replace what is on
+   * your clipboard"), and either side may merge first: both are matched.
+   */
+  it("matches a batch's clipboard line to its permission in either words (W5-935)", async () => {
+    const paste = (id: string, line: string) => ({ id, asks: [...bundle("gedit"), { permission: "clipboard.read", scope: ["display::99"] }], preview: ["click in gedit", line] });
+    const replace = (id: string, line: string) => ({ id, asks: [...bundle("gedit"), { permission: "clipboard.write", scope: ["display::99"] }], preview: ["click in gedit", line] });
+    const said = await whys([paste("ar_was", "paste what you last copied"), paste("ar_now", "paste what is on your clipboard"), replace("ar_wwas", "change what is on your clipboard"), replace("ar_wnow", "replace what is on your clipboard")]);
+    const why = Object.fromEntries(said);
+    expect(why["ar_now"]).toBe(why["ar_was"]);
+    expect(why["ar_wnow"]).toBe(why["ar_wwas"]);
+    expect(why["ar_was"]).not.toBe(why["ar_wwas"]);
+  });
+
   it("says a request to see the whole screen sees everything on it", async () => {
     expect(await whys([{ id: "ar_screen", asks: [{ permission: "screen.view", scope: ["display::99"] }], preview: ["see what is on your screen"] }])).toEqual([["ar_screen", "It sees everything on your screen, every window on it."]]);
   });
