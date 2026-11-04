@@ -338,6 +338,18 @@ export function SurfacesScreen(
             </p>
           )}
           {/*
+            Connect under a bind (W5-872): the form stayed live under "Binding
+            targets" and said nothing of what it would do. The service sends a
+            Connect to the broker, which opens a session of its own; the bind's
+            recorder has its own browser and goes on waiting for the click.
+            Connect works, so it stays live, and says that.
+          */}
+          {bind && props.serviceGone === undefined ? (
+            <p className="sv-hint" id="connect-while-binding">
+              {CONNECT_WHILE_BINDING}
+            </p>
+          ) : null}
+          {/*
             A connect that did not work, said where the person pressed Connect
             (CA-X07's look at the sheet): it was only on the status line, at the
             bottom of the window. The same sentence, fix and Details (CA-X05).
@@ -507,6 +519,7 @@ export function SurfacesScreen(
 /** What Session says, with Yam's service gone, of Connect and of what can be connected (W5-791). */
 // Short, with the remedy once in the foot (W5-822): at 200 % the long sentence was cut under the foot's fade.
 const SERVICE_GONE_CONNECT = "Nothing can be connected until Yam's service starts again.";
+const CONNECT_WHILE_BINDING = "Connect opens a session of its own. Binding targets still waits for your click in the browser it opened.";
 const SERVICE_GONE_KINDS = "What you can connect to is not known until Yam's service starts again.";
 
 function Discovery(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {

@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **During a bind, Session says what Connect does (W5-872).** The Connect
+  form stayed live under "Binding targets" with nothing said of it. Connect
+  works then: it opens a session of its own, and the bind goes on waiting in
+  its own browser. Under Connect it now says "Connect opens a session of its
+  own. Binding targets still waits for your click in the browser it opened."
+
 - **Show it on Record looks like a button during a bind (W5-823).** In Do,
   while Bind targets waits for a click, "Show it on Record" was a ghost button
   with no edge; at 1280x800 at 200 % it wrapped to a line of its own and read

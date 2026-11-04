@@ -47,6 +47,15 @@ describe("a bind that waits, in the app's Do (W5-717)", () => {
     const toRecord = shell.container.querySelector<HTMLButtonElement>("#session-open-record");
     expect(toRecord, "a way to Record").not.toBeNull();
     expect(toRecord!.className.split(" ")).toContain("sv-btn-default");
+    /*
+     * The Connect form under the bind (W5-872): the service sends a Connect to
+     * the broker, which opens a session of its own; the bind's recorder has its
+     * own browser and goes on waiting. Connect stays live, and says so.
+     */
+    expect(shell.container.querySelector<HTMLButtonElement>("#action-surface-connect")?.disabled).toBe(false);
+    expect(shell.container.querySelector("#connect-while-binding")?.textContent ?? "").toBe(
+      "Connect opens a session of its own. Binding targets still waits for your click in the browser it opened.",
+    );
 
     fireEvent.click(stop!);
     await waitFor(() => expect(shell.fake.calls.filter((one) => one.method === "postRecordByIdStop").map((one) => one.args[0])).toEqual(["rec-1"]));
