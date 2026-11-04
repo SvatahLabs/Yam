@@ -3120,6 +3120,11 @@ def type_text(index, text, guard, delay_ms):
             pause(delay_ms)
     return len(chars)
 
+# How long a drag stays at its drop zone before the release, as nudges (W5-417): six of 40 ms, about 280 ms in all,
+# enough for a page busy for 120 ms as the drag comes in to answer.
+DROP_NUDGES = 6
+DROP_NUDGE_MS = 40
+
 def drag(event, guard):
     fx, fy, _ = point_or_current(event["from"])
     tx, ty, _ = point_or_current(event["to"])
@@ -3148,7 +3153,16 @@ def drag(event, guard):
             pause(15)
             move_to(round(fx + (tx - fx) * step / steps), round(fy + (ty - fy) * step / steps))
             x11.XFlush(dpy)
-        pause(15)
+        # At the drop zone, a wait before the release, with the pointer nudged a pixel and back (W5-417). A drag-and-drop
+        # source drops on its release only once the drop zone has answered a position since the drag entered it
+        # (XDND's XdndStatus; Chromium answers its own windows in-process): let go 15 ms after the last move, and on
+        # GNOME's desktop 2 drags of 3 ended with no drop while the outcome said succeeded. A move to where the pointer
+        # already is makes no event, so each nudge is a new position for the source to send, and its answer to come back.
+        for nudge in range(DROP_NUDGES):
+            pause(DROP_NUDGE_MS)
+            move_to(tx + (1 if nudge % 2 == 0 else 0), ty)
+            x11.XFlush(dpy)
+        pause(DROP_NUDGE_MS)
         with Grabbed():
             check_pointer(tx, ty, guard, event.get("expectEnd"), image)
             fake_button(1, False)

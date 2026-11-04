@@ -63,6 +63,7 @@ const PAGE = `<!doctype html><body style="margin:0">
 <div id="src" draggable="true" style="position:absolute;left:60px;top:120px;width:220px;height:160px;background:#36c;color:#fff">drag me</div>
 <div id="dst" style="position:absolute;left:560px;top:120px;width:300px;height:240px;background:#c63">drop here</div>
 <button id="after" style="position:absolute;left:60px;top:420px;width:200px;height:60px">after</button>
+<div id="slow" style="position:absolute;left:560px;top:420px;width:300px;height:200px;background:#963">slow to answer</div>
 <script>
 globalThis.seen = [];
 const rec = (e) => seen.push({ type: e.type, target: e.target.id, x: e.screenX, y: e.screenY, trusted: e.isTrusted });
@@ -72,6 +73,12 @@ dst.addEventListener("dragenter", (e) => { e.preventDefault(); rec(e); });
 dst.addEventListener("dragover", (e) => e.preventDefault());
 dst.addEventListener("drop", (e) => { e.preventDefault(); rec(e); });
 after.addEventListener("click", rec);
+// A drop zone whose page is busy as the drag comes in: its first dragover answers 120 ms late, as a loaded renderer's
+// does (W5-417). The drag's source is told whether the zone takes the drop only once that answer is in.
+let slowFirst = true;
+slow.addEventListener("dragenter", (e) => { e.preventDefault(); slowFirst = true; rec(e); });
+slow.addEventListener("dragover", (e) => { e.preventDefault(); if (slowFirst) { slowFirst = false; const t = performance.now(); while (performance.now() - t < 120); } });
+slow.addEventListener("drop", (e) => { e.preventDefault(); rec(e); });
 // A drag the page builds from mouse events, as list and canvas libraries do: the left button down on #src, and where it comes up.
 let held = false;
 document.addEventListener("mousedown", (e) => { if (e.button === 0 && e.target.id === "src") held = true; });
@@ -126,6 +133,7 @@ let raw: RawEvents;
 let src = { x: 0, y: 0 };
 let dst = { x: 0, y: 0 };
 let after = { x: 0, y: 0 };
+let slow = { x: 0, y: 0 };
 const states: string[] = [];
 
 const chromiumHere = (): boolean => {
@@ -204,7 +212,7 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
       const box = (await page.locator(`#${id}`).boundingBox()) as { x: number; y: number; width: number; height: number };
       return { x: Math.round(offset.x + box.x + box.width / 2), y: Math.round(offset.y + box.y + box.height / 2) };
     };
-    [src, dst, after] = [await centre("src"), await centre("dst"), await centre("after")];
+    [src, dst, after, slow] = [await centre("src"), await centre("dst"), await centre("after"), await centre("slow")];
     note(`drop page\tthe page's top-left at ${JSON.stringify(offset)}; source ${JSON.stringify(src)}, drop zone ${JSON.stringify(dst)}, button ${JSON.stringify(after)}`);
   }, 120_000);
 
@@ -712,6 +720,34 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
           expect(outcomes, `round ${String(round)}`).toMatchObject([{ status: "succeeded" }, { status: "succeeded" }, { status: "succeeded" }, { status: "succeeded" }]);
           expect(got.filter((one) => one.type === "drop").length, `round ${String(round)}: the drops`).toBe(2);
           expect(got.filter((one) => one.type === "click" && one.target === "after").length, `round ${String(round)}: the click`).toBe(1);
+        }
+        expect(serverPressed(display)).toEqual({ keys: [], buttons: [] });
+      } finally {
+        await driver.close();
+      }
+    }, 60_000);
+
+    /*
+     * A drag lets go only once the drop zone can have answered (W5-417). Chromium's drag loop drops on its release only
+     * when the drop zone has answered a position since the drag entered it (XdndStatus; Chromium answers its own
+     * windows in-process, so none of it is on the wire). The helper let go 15 ms after its last move, and on GNOME's
+     * desktop 2 drags of 3 ended with dragstart, dragenter and dragend, no drop, while every outcome said succeeded (g4's
+     * probe, xtrace: the release reached Chromium 18 ms after the move onto the zone). A zone whose page is busy for
+     * 120 ms as the drag comes in shows the same on any X server.
+     */
+    it("a drag onto a drop zone that is slow to answer: it waits at the zone, and the page receives the drop (W5-417)", async () => {
+      const driver = new X11Driver({ display, stateDir: newState() });
+      try {
+        for (let round = 0; round < 3; round += 1) {
+          await sleep(500);
+          await clearSeen();
+          const outcomes = await driver.run({ events: [{ type: "drag", from: src, to: slow, button: "left", modifiers: [] }], guard: GUARD });
+          await waitFor("the drag to end", async () => (await seen()).some((one) => one.type === "dragend"), 5_000).catch(() => undefined);
+          await sleep(300);
+          const got = await seen();
+          note(`slow drop zone, round ${String(round)}\t${JSON.stringify(outcomes)}; page ${JSON.stringify(got.map((one) => one.type))}; load ${load()}`);
+          expect(outcomes, `round ${String(round)}`).toMatchObject([{ status: "succeeded" }]);
+          expect(got.filter((one) => one.type === "drop" && one.target === "slow").length, `round ${String(round)}: the drop (${JSON.stringify(got)})`).toBe(1);
         }
         expect(serverPressed(display)).toEqual({ keys: [], buttons: [] });
       } finally {
