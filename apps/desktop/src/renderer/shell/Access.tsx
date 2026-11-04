@@ -1152,17 +1152,17 @@ function stopTitle(state: AccessState | undefined): string {
  */
 export const SERVICE_GONE_STOP = `Yam's service stopped, so Stop cannot reach any agent now. Press ${START_SERVICE_AGAIN}, at the bottom of the window, then Stop.`;
 const SERVICE_GONE_RESUME = `Yam's service stopped, so agents cannot be let act again from here now. Press ${START_SERVICE_AGAIN}, at the bottom of the window, first.`;
-/** What any other action that goes through the service says with it gone (W5-950). */
-const SERVICE_GONE_ACTION = `Yam's service stopped, so this cannot be done now. Press ${START_SERVICE_AGAIN}, at the bottom of the window, first.`;
-
 /**
- * Why an action cannot run with Yam's service gone (W5-950): Stop and Let
- * agents act again in the chip's words (W5-943), any other in the same form.
- * Every action but Go to goes through the service; the palette greys them
- * with this, as the bar does.
+ * What the palette says once above its rows with Yam's service gone (W5-984):
+ * every greyed row said "Yam's service stopped, so this cannot be done now.
+ * Press Start Yam's service again, at the bottom of the window, first." under
+ * its words, and at 1280x800 at 200 % three rows were in sight (W5-950's). Only Go to goes on without it.
  */
-export const serviceGoneWhy = (id: string): string =>
-  id === "access.stop" ? SERVICE_GONE_STOP : id === "access.resume" ? SERVICE_GONE_RESUME : SERVICE_GONE_ACTION;
+export const SERVICE_GONE_PALETTE = `Yam's service stopped, so only Go to works now. Press ${START_SERVICE_AGAIN}, at the bottom of the window, for the rest.`;
+
+/** What a greyed palette row says of its own under SERVICE_GONE_PALETTE (W5-984): Stop's and Let agents act again's particular, any other nothing. */
+export const serviceGoneRowWhy = (id: string): string | undefined =>
+  id === "access.stop" ? "Stop cannot reach any agent now." : id === "access.resume" ? "Agents cannot be let act again from here now." : undefined;
 
 /** What Waiting and the inspector say with Yam's service gone (W5-954): not "Nothing is waiting for you". */
 export const WAITING_NOT_KNOWN = `${SERVICE_STOPPED}, so what is waiting is not known.`;

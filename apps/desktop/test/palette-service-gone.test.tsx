@@ -43,10 +43,14 @@ describe("with Yam's service gone, the palette (W5-950)", () => {
     await killed(shell);
     await palette();
     expect(row("Stop every agent")!.disabled).toBe(true);
-    expect(words("Stop every agent")).toContain("Yam's service stopped, so Stop cannot reach any agent now.");
+    // Why, and what to do, said once above the rows (W5-984); a row says only what is its own, and is read with the reason.
+    const notice = document.querySelector("#command-palette-notice");
+    expect(notice?.textContent).toBe("Yam's service stopped, so only Go to works now. Press Start Yam's service again, at the bottom of the window, for the rest.");
+    expect(words("Stop every agent")).toContain("Stop cannot reach any agent now.");
+    expect(words("Stop every agent")).not.toContain("Yam's service stopped");
     expect(row("Allow an agent to do something")!.disabled).toBe(true);
-    expect(words("Allow an agent to do something")).toContain("Yam's service stopped");
-    expect(words("Allow an agent to do something")).toContain("Start Yam's service again");
+    expect(words("Allow an agent to do something")).not.toContain("Yam's service stopped");
+    expect(row("Allow an agent to do something")!.getAttribute("aria-describedby")).toBe("command-palette-notice");
     const goTo = [...document.querySelectorAll<HTMLButtonElement>("button.sv-palette-row")].filter((one) => (one.getAttribute("aria-label") ?? "").startsWith("Go to "));
     expect(goTo.length).toBeGreaterThan(0);
     expect(goTo.every((one) => !one.disabled)).toBe(true);
@@ -54,5 +58,6 @@ describe("with Yam's service gone, the palette (W5-950)", () => {
     shell.reopenStream();
     await waitFor(() => expect(text(shell, "#service-chip")).toBe("Yam is running"));
     await waitFor(() => expect(row("Stop every agent")!.disabled).toBe(false));
+    expect(document.querySelector("#command-palette-notice")).toBeNull();
   });
 });

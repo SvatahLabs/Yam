@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **With Yam's service gone, the palette says why once, at its top (W5-984).** Every greyed row said "Yam's service
+  stopped, so this cannot be done now. Press Start Yam's service again, at the bottom of the window, first." under
+  its words, and at 1280x800 at 200 % three rows were in sight. The reason and what to do are said once above the
+  rows ("Yam's service stopped, so only Go to works now. Press Start Yam's service again, at the bottom of the
+  window, for the rest."), and each greyed row is read with it; a row says only what is its own (Stop: "Stop cannot
+  reach any agent now."), and keeps its words, tag and key. Five rows are in sight at 200 %, against seven with the
+  service up.
 - **"Take back a shared session" is greyed when no session is shared, and says why (W5-951).** With Yam's service
   up and nothing shared, the palette offered it as live, and choosing it asked for a session and an agent there were
   none of. It says "Nothing to take back: you have not shared a session with an agent.", as Take back a permission

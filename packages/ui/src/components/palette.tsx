@@ -43,6 +43,13 @@ export interface PaletteProps {
   readonly onChoose: (id: string) => void;
   /** The id the desktop adapters address the dialog by. */
   readonly id?: string;
+  /**
+   * One reason said above the rows, once, when it greys them all (W5-984):
+   * with Yam's service gone every row repeated the same two sentences, and at
+   * 1280x800 at 200 % three rows were in sight. A greyed row with no reason of
+   * its own is described by it.
+   */
+  readonly notice?: string;
 }
 
 /** Case-insensitive substring over the label, the area and the CLI command. */
@@ -122,6 +129,12 @@ export function CommandPalette(props: PaletteProps): React.JSX.Element {
             <Kbd aria-hidden>Esc</Kbd>
           </div>
 
+          {props.notice === undefined ? null : (
+            <p className="sv-palette-notice" id={`${id}-notice`} role="status">
+              {props.notice}
+            </p>
+          )}
+
           <div
             className="sv-palette-rows"
             id={`${id}-rows`}
@@ -172,6 +185,8 @@ export function CommandPalette(props: PaletteProps): React.JSX.Element {
                       aria-label={row.label}
                       // The label is its name; the second line, a greyed row's reason among them (W5-164), is read after it, with no marks (W5-213).
                       {...(row.detail === undefined ? {} : { "aria-description": unmarked(row.detail) })}
+                      // Greyed for the reason said once above the rows (W5-984), and read with it.
+                      {...(row.available || props.notice === undefined ? {} : { "aria-describedby": `${id}-notice` })}
                       aria-selected={false}
                       className="sv-palette-row"
                       disabled={!row.available}

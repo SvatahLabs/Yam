@@ -83,7 +83,7 @@ import {
 } from "@svatah/yam-screens";
 import { APP_KEYS, acceleratorFor, bindingFor, keyInMode, keyShown, keysFor as appKeysFor, namedKey } from "./keys.js";
 import { SessionInspector, SessionScreen, footSaid } from "./Session.js";
-import { AccessChecking, AccessCheckingInspector, AccessChip, AccessInspector, AccessScreen, AccessUncheckedBar, RequestPanel, SERVICE_GONE_STOP, isRequestKey, serviceGoneWhy } from "./Access.js";
+import { AccessChecking, AccessCheckingInspector, AccessChip, AccessInspector, AccessScreen, AccessUncheckedBar, RequestPanel, SERVICE_GONE_PALETTE, SERVICE_GONE_STOP, isRequestKey, serviceGoneRowWhy } from "./Access.js";
 import { ACCESS_CHECKING, refusal, useAccess } from "./access-state.js";
 import { longWaitHere, useLongWait } from "./long-wait.js";
 import type { ServiceClient } from "../client.js";
@@ -985,7 +985,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
            * Session's own actions on Session. The rows were greyed and said
            * nothing.
            */
-          ...(available ? {} : { detail: gone ? serviceGoneWhy(action.id) : ((over === undefined ? undefined : action.unavailable?.(over)) ?? "Not available now.") }),
+          // With the service gone the reason is said once, above the rows (W5-984); a row says only what is its own.
+          ...(available ? {} : gone ? (serviceGoneRowWhy(action.id) === undefined ? {} : { detail: serviceGoneRowWhy(action.id)! }) : { detail: (over === undefined ? undefined : action.unavailable?.(over)) ?? "Not available now." }),
           // Which run it opens (p2c+1): "Go to Run" sat beside "Go to Runs" and said nothing of it.
           ...(available && action.id === "go.run" ? { detail: "the newest run" } : {}),
         };
@@ -1688,6 +1689,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         rows={paletteRows}
         onClose={() => setPaletteOpen(false)}
         onChoose={goTo}
+        {...(service === "gone" ? { notice: SERVICE_GONE_PALETTE } : {})}
       />
 
       <KeysSheet open={keysOpen} sections={keySections} onClose={() => setKeysOpen(false)} />
