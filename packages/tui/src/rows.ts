@@ -1715,12 +1715,26 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
        */
       title: state.stop.global ? "Agents · stopped" : state.agentsNote !== undefined ? "Agents · not checked" : `Agents · ${state.agents.filter((one) => one.connected).length} connected`,
       empty: state.agentsNote ?? "No agent is connected. Choose Connect an agent in Yam to set one up, or run yam access agents.",
-      lines: state.agents.map((one) => ({
-        key: `agent:${one.id}`,
-        fold: true,
-        foldBelow: widestAgent,
-        cells: [text(agentName(one), { grow: true, cut: "middle" }), pill(one.pill, statusWidth)],
-      })),
+      /*
+       * After a stop, the agents still connected, then how many are not
+       * connected now and who, as the app says it (W5-919): every agent the
+       * broker listed read "stopped", though three of four had left.
+       */
+      lines: ((): PaneModel["tree"]["lines"] => {
+        const row = (one: AccessState["agents"][number], said: AccessState["agents"][number]["pill"]): PaneModel["tree"]["lines"][number] => ({
+          key: `agent:${one.id}`,
+          fold: true,
+          foldBelow: widestAgent,
+          cells: [text(agentName(one), { grow: true, cut: "middle" }), pill(said, statusWidth)],
+        });
+        const gone = state.stop.global ? state.agents.filter((one) => !one.connected) : [];
+        if (gone.length === 0) return state.agents.map((one) => row(one, one.pill));
+        return [
+          ...state.agents.filter((one) => one.connected).map((one) => row(one, one.pill)),
+          { key: "agents-gone", inert: true as const, cells: [dim(`${String(gone.length)} ${gone.length === 1 ? "agent" : "agents"} not connected now`, { grow: true })] },
+          ...gone.map((one) => row(one, { tone: "neutral", label: "gone" })),
+        ];
+      })(),
     },
     main: {
       // An act allowed once, not sent yet, is waiting too (W5-740): its own rows at the top, and not again among what agents may do.

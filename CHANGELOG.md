@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **After a stop, the cockpit's Agents pane says who is still connected, as the app does
+  (W5-919).** After Ctrl+X it listed four agents as "stopped", though three of them had left. Now
+  it lists the connected agent as stopped, then "3 agents not connected now", and those three as
+  gone.
+
 - **While Yam waits for your hands, another agent's waiting request leads the chip, in the app as
   in the cockpit (c88's change for W5-945).** With Claude Code's allowed click waiting for your
   hands and cursor's request waiting, the app's chip said "Claude Code goes ahead in TextEdit once
