@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **With Yam's service stopped, Access claims nothing only the service knows (W5-954).** Beside
+  the chip's "Agents not known", Access still said "2 agents connected · 0 requests waiting · 3
+  permissions given", showed green "connected" pills, and said "Nothing is waiting for you". Now
+  its subtitle says "Yam's service stopped · agents and requests not known · last known: 3
+  permissions given", Agents and Waiting say "not known", each agent's pill says "not known", and
+  Waiting and the inspector say "Yam's service stopped, so what is waiting is not known." Stop
+  every agent keeps its greyed place, and the service's own words come back with it.
+
 - **Recent's take-back says what was taken back, and whose (W5-991).** After Take back, Recent
   said "You took back a permission", neither what nor whose. Now it says "You took back Claude
   Code's permission to move and click your pointer in TextEdit", from the grant's own line in the
