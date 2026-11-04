@@ -73,6 +73,7 @@ dst.addEventListener("dragenter", (e) => { e.preventDefault(); rec(e); });
 dst.addEventListener("dragover", (e) => e.preventDefault());
 dst.addEventListener("drop", (e) => { e.preventDefault(); rec(e); });
 after.addEventListener("click", rec);
+after.addEventListener("wheel", rec, { passive: true });
 // A drop zone whose page is busy as the drag comes in: its first dragover answers 120 ms late, as a loaded renderer's
 // does (W5-417). The drag's source is told whether the zone takes the drop only once that answer is in.
 let slowFirst = true;
@@ -147,6 +148,11 @@ const chromiumHere = (): boolean => {
 
 const seen = async (): Promise<Seen[]> => (await page.evaluate(() => (globalThis as any).seen)) as Seen[];
 const clearSeen = async (): Promise<void> => void (await page.evaluate(() => ((globalThis as any).seen = [])));
+/** The page back at its top, where its elements were measured (W5-711): a scroll moves them from under those points. */
+const toTop = async (): Promise<void> => {
+  await page.evaluate(() => (globalThis as any).scrollTo(0, 0));
+  await waitFor("the page at its top", async () => (await page.evaluate(() => (globalThis as any).scrollY)) === 0, 2_000);
+};
 async function waitFor(what: string, test: () => Promise<boolean> | boolean, timeoutMs = 10_000): Promise<void> {
   const started = Date.now();
   while (!(await test())) {
@@ -706,11 +712,20 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
   });
 
   describe("a pointer event right after a drag (W3B-65)", () => {
-    it("a drag, a click, a drag and a scroll, each right after the last: all run, and the page receives both drops and the click", async () => {
+    /*
+     * Each round starts with the page at its top (W5-711). The batch's own scroll, at the end of a round, moves the page:
+     * on GNOME's desktop the viewport is 571 px and the page 620, so it scrolled 49 px, and from round 1 on the click,
+     * aimed where the button was measured, came up on the page's body under it — the page had the press and the release
+     * at that point (its mouseup), and Chromium had them with no grab held (g5's xtrace), but no click on the button. A
+     * wait of up to 500 ms between the drop and the click changed nothing; the page put back at its top, every click
+     * landed. Under Xvfb the viewport is taller and the page barely scrolls, so it passed there.
+     */
+    it("a drag, a click, a drag and a scroll, each right after the last: all run, and the page receives both drops, the click and the scroll", async () => {
       const driver = new X11Driver({ display, stateDir: newState() });
       try {
         for (let round = 0; round < 3; round += 1) {
           await sleep(500);
+          await toTop();
           await clearSeen();
           const drag = { type: "drag", from: src, to: dst, button: "left", modifiers: [] } as const;
           const outcomes = await driver.run({ events: [drag, { type: "click", at: after, button: "left", count: 1, modifiers: [] }, drag, { type: "scroll", at: after, direction: "down", amount: 1, modifiers: [] }], guard: GUARD });
@@ -720,10 +735,12 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
           expect(outcomes, `round ${String(round)}`).toMatchObject([{ status: "succeeded" }, { status: "succeeded" }, { status: "succeeded" }, { status: "succeeded" }]);
           expect(got.filter((one) => one.type === "drop").length, `round ${String(round)}: the drops`).toBe(2);
           expect(got.filter((one) => one.type === "click" && one.target === "after").length, `round ${String(round)}: the click`).toBe(1);
+          expect(got.filter((one) => one.type === "wheel" && one.target === "after").length, `round ${String(round)}: the scroll`).toBeGreaterThanOrEqual(1);
         }
         expect(serverPressed(display)).toEqual({ keys: [], buttons: [] });
       } finally {
         await driver.close();
+        await toTop();
       }
     }, 60_000);
 
