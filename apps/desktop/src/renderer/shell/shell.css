@@ -1139,6 +1139,19 @@ body {
   flex: 1 1 0;
 }
 
+/*
+ * A connect that failed is said once (W5-870, W5-707's rule). At 1100×732 the
+ * page's panel beside Connect says it in view, with its fix and Details
+ * (CA-X05), and the foot's line said it again: a second Install the browser
+ * and Details on the window's last row. The line keeps its place, so the foot
+ * is as tall as it was, and is blank until the next answer. Where the line is
+ * pinned (the window a page that scrolls) it is the line that says it, and
+ * the panel does not (below).
+ */
+.sv-app:has(#connect-failure) .sv-statusbar[data-failed="surface.connect"] > .sv-status-line {
+  visibility: hidden;
+}
+
 @media (max-width: 820px) {
   .sv-statusbar {
     flex-wrap: wrap;
@@ -1667,6 +1680,9 @@ body {
    */
   .sv-app:has(.sv-statusbar[data-now][data-failed="surface.connect"]) #connect-failure {
     display: none;
+  }
+  .sv-app:has(#connect-failure) .sv-statusbar[data-now][data-failed="surface.connect"] > .sv-status-line {
+    visibility: visible;
   }
 }
 

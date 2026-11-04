@@ -8,12 +8,16 @@
  * with a second Install the browser below the window. Of that panel only its
  * top edge showed, a red sliver above the pinned line.
  *
- * Measured in the real renderer, after Connect, as the page then stands: where
- * the line is pinned, one Install the browser is drawn, in the window and
- * under nothing (at 1100×732, where the line is the window's last row, the
- * page's panel beside Connect offers it too, CA-X05, and each is in view); no
- * part of the page's panel is cut by the pinned line; and at the page's end
- * the rail's last entry is above the line, so nothing is only under it.
+ * And at 1100×732 (W5-870, the coordinator's look at c76's sheet), where the
+ * line is the window's last row, both said it: the red panel beside Connect
+ * and the foot's line, each with its Install the browser and Details.
+ *
+ * Measured in the real renderer, after Connect, as the page then stands: at
+ * both sizes the failure is said once and one Install the browser is drawn,
+ * in the window and under nothing (beside Connect at 1100×732, CA-X05; in the
+ * pinned line at 200 %); no part of the page's panel is cut by the pinned
+ * line; and at the page's end the rail's last entry is above the line, so
+ * nothing is only under it.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser } from "@playwright/test";
@@ -46,7 +50,7 @@ afterAll(async () => {
 
 describe("Connect with no browser offers its fix once, in view (W5-707)", () => {
   for (const system of ["darwin", "linux"] as const) {
-    it(`on ${system}: one Install the browser, in view, and no sliver above the pinned line`, async () => {
+    it(`on ${system}: one Install the browser, in view, at both sizes, and no sliver above the pinned line`, async () => {
       const faults: string[] = [];
       for (const size of SIZES) {
         const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.scale ?? 1, reducedMotion: "reduce", userAgent: AGENT[system] });
@@ -55,7 +59,7 @@ describe("Connect with no browser offers its fix once, in view (W5-707)", () => 
         try {
           await page.clock.setFixedTime(new Date(SEE_NOW));
           await open(page, host, SEE_STATES.find((state) => state.name === "session-connect-failed")!, "light");
-          await page.locator("#status-context", { hasText: "not installed" }).waitFor({ timeout: 20_000 });
+          await page.locator("#status-context", { hasText: "not installed" }).waitFor({ state: "attached", timeout: 20_000 });
           await settle(page);
           await page.waitForTimeout(300);
           const out = await page.evaluate(() => {
@@ -64,9 +68,10 @@ describe("Connect with no browser offers its fix once, in view (W5-707)", () => 
             const line = document.querySelector<HTMLElement>(".sv-statusbar > .sv-status-line");
             const foot = line !== null && getComputedStyle(line).position === "fixed" ? line.getBoundingClientRect().top : innerHeight;
             const fixes = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).filter((one) => drawn(one) && /Install the browser/.test(one.textContent ?? ""));
-            // Where the line is the window's last row, the page says it beside Connect as well (CA-X05): each in view.
-            const pinned = foot < innerHeight;
-            if (pinned && fixes.length !== 1) faults.push(`Install the browser is offered ${fixes.length} times: ${fixes.map((one) => `#${one.id} at y ${Math.round(one.getBoundingClientRect().top)}`).join(", ")}`);
+            // Said once at both sizes (W5-870): beside Connect where it is in view, else in the pinned line.
+            const said = [line, document.querySelector<HTMLElement>("#connect-failure")].filter((one): one is HTMLElement => one !== null && drawn(one) && /not installed/.test(one.textContent ?? ""));
+            if (said.length !== 1) faults.push(`the failure is said ${said.length} times: ${said.map((one) => (one.id === "" ? one.className : `#${one.id}`)).join(", ")}`);
+            if (fixes.length !== 1) faults.push(`Install the browser is offered ${fixes.length} times: ${fixes.map((one) => `#${one.id} at y ${Math.round(one.getBoundingClientRect().top)}`).join(", ")}`);
             for (const fix of fixes) {
               const r = fix.getBoundingClientRect();
               if (r.top < 0 || r.bottom > innerHeight) faults.push(`#${fix.id} at y ${Math.round(r.top)}..${Math.round(r.bottom)} of ${innerHeight}`);

@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Connect that failed offers its fix once at 1100x732 too (W5-870).** With
+  the browser not installed, the red panel beside Connect and the foot's line
+  each said so, each with Install the browser and Details. Beside Connect is
+  where it is said now, and the foot's line is blank until the next answer; at
+  1280x800 at 200 %, where the panel is below the window, the pinned line says
+  it instead, as before.
+
 - **Yam's service gone is said one way, with its one remedy in the foot
   (W5-822).** The foot said "Yam's service stopped: quit and reopen Yam"
   while a failure on the same screen offered "Start Yam's service again", and
