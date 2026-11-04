@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **At 200 %, Connect with no browser offers Install the browser once, in
+  view (W5-707).** The line pinned at the window's foot said the browser was
+  not installed, with Install the browser and Details, and the page's red
+  panel under Connect said it again: its own Install the browser was below
+  the window and its top edge showed as a red sliver above the line. Where
+  the line is pinned and says Connect failed, the page's panel is not drawn;
+  where the line is the window's last row (1100x732 and larger), the panel
+  stays beside Connect as before.
+
 - **At 200 %, Session's request card gives what it asks room to be read
   (W5-704).** At 1280x800 zoomed to 200 %, four asks sat in a box 74 px tall
   holding 337: who asks, "asks you" on a line of its own, the two-line "Read

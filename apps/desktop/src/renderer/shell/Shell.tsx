@@ -1477,7 +1477,12 @@ export function Shell(props: ShellProps): React.JSX.Element {
         One sentence that wraps rather than being cut at the window's edge, with
         the raw message behind Details (CA-X02, EX-05).
       */}
-      <footer className="sv-statusbar" ref={footRef} {...(now ? { "data-now": "" } : {})}>
+      {/*
+        Which action's failure the line says, for the page under it (W5-707):
+        pinned at the window's foot it offers that failure's fix, so the page
+        does not offer it again (shell.css).
+      */}
+      <footer className="sv-statusbar" ref={footRef} {...(now ? { "data-now": "" } : {})} {...(failure !== undefined && answerRef.current?.from !== undefined ? { "data-failed": answerRef.current.from } : {})}>
         <StatusLine
           id="status-context"
           label="Status"

@@ -1625,6 +1625,16 @@ body {
     top: var(--topbar-now, var(--topbar-h));
     z-index: 2;
   }
+  /*
+   * A connect the line pinned here says failed is said once (W5-707): the line
+   * offers its fix, in view. The page's panel under Connect said it again, at
+   * 1280x800 at 200 % with a second Install the browser below the window and
+   * its top edge a red sliver above the line. Where the line is the window's
+   * last row, the panel stays beside Connect (CA-X05).
+   */
+  .sv-app:has(.sv-statusbar[data-now][data-failed="surface.connect"]) #connect-failure {
+    display: none;
+  }
 }
 
 @media (max-width: 820px) {
