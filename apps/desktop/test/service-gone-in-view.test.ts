@@ -10,7 +10,8 @@
  *
  * Measured in the real renderer with the service closed under the window: at
  * scroll 0 the chip says the service stopped and what to do, wholly inside the
- * window and under nothing; and at the page's end the rail's last entry is
+ * window and under nothing, what to do a button with an edge on the chip's
+ * one row (W5-875); and at the page's end the rail's last entry is
  * above it, so the pinned chip covers nothing a person must reach.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -67,6 +68,11 @@ describe("Yam's service gone is said in view (W5-790)", () => {
             if (a.top < -0.5 || a.bottom > innerHeight + 0.5 || a.right > innerWidth + 0.5 || a.height === 0) return [`Start Yam's service again is at y ${Math.round(a.top)}..${Math.round(a.bottom)}, x ..${Math.round(a.right)} of ${innerWidth}x${innerHeight}`];
             const on = document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2);
             if (on === null || !again.contains(on)) return [`Start Yam's service again is under ${on === null ? "nothing" : on.tagName.toLowerCase()}`];
+            // A button that looks like one (W5-875), with the edge the status line's fix has, and the foot still one row (W5-621).
+            const edge = getComputedStyle(again);
+            if (edge.borderTopStyle === "none" || parseFloat(edge.borderTopWidth) < 1) return ["Start Yam's service again has no edge: it reads as the chip's second sentence"];
+            const dot = chip.querySelector<HTMLElement>(".sv-dot")!.getBoundingClientRect();
+            if (Math.abs(dot.top + dot.height / 2 - (a.top + a.height / 2)) > 3 || r.height > 36) return [`the foot is not one row: "${words}" ${Math.round(r.height)} px high, the button at y ${Math.round(a.top)}..${Math.round(a.bottom)}`];
             if (r.top < -0.5 || r.bottom > innerHeight + 0.5 || r.height === 0) return [`"${words}" is at y ${Math.round(r.top)}..${Math.round(r.bottom)} of a ${innerHeight} px window`];
             const hit = document.elementFromPoint(r.left + Math.min(r.width / 2, 40), r.top + r.height / 2);
             return hit !== null && chip.contains(hit) ? [] : [`"${words}" is under ${hit === null ? "nothing" : `${hit.tagName.toLowerCase()}.${String(hit.className)}`}`];

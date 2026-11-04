@@ -1583,16 +1583,13 @@ export function Shell(props: ShellProps): React.JSX.Element {
           {/*
             The remedy, once, where the state is said (W5-822): what a
             failure's own button does (APP_FIXES.reopen). In the chip, so it is
-            pinned with it at 200 % (W5-790).
+            pinned with it at 200 % (W5-790). The app's button, with the edge
+            the status line's fix has (W5-875): as the foot's plain text button
+            it read as the chip's second sentence. It reopens what the window
+            had open, the private Surfaces workspace too, which the main
+            process neither asks to trust nor remembers (T14).
           */}
-          {service === "gone" ? (
-            <>
-              {" "}
-              <button type="button" id="service-start-again" className="sv-statusbar-button" onClick={() => void props.onOpenProject?.(props.project)}>
-                {START_SERVICE_AGAIN}
-              </button>
-            </>
-          ) : null}
+          {service === "gone" ? <Button id="service-start-again" label={START_SERVICE_AGAIN} onPress={() => void props.onOpenProject?.(props.project)} /> : null}
         </span>
         <span className="sv-statusbar-keys">
           <span>

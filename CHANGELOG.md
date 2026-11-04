@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The foot's Start Yam's service again looks like a button (W5-875).** It
+  was plain text beside "Yam's service stopped" and read as the chip's second
+  sentence. It is now the app's button, with an edge, the size of the status
+  line's own fix, so the foot stays one row at 1100x732 and at 1280x800 at
+  200 %. With no project open it starts the service again in the Surfaces
+  workspace, as it does for a project.
+
 - **Connect that failed offers its fix once at 1100x732 too (W5-870).** With
   the browser not installed, the red panel beside Connect and the foot's line
   each said so, each with Install the browser and Details. Beside Connect is

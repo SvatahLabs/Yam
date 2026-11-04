@@ -1933,6 +1933,11 @@ body {
   flex: 0 1 auto;
   white-space: normal;
 }
+/* Its Start Yam's service again is the status line's fix's size (W5-875), so the foot stays one row (W5-621). */
+.sv-statusbar-service .sv-btn {
+  height: 26px;
+  font-size: 12.5px;
+}
 
 /*
  * A tree line is its words and its reference, in two columns of their own. It
