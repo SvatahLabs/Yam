@@ -400,7 +400,7 @@ export function stopKeysWords(chord: ChordReport | undefined): StopKeysWords {
   if (chord.registered) return { line: `with ${chord.keys}, from anywhere`, stops: `${chord.keys} stops it.` };
   const reason = chord.reason ?? "";
   const at = reason.indexOf(FREEING);
-  const command = at >= 0 && /^GNOME\b/.test(reason) ? reason.slice(at + FREEING.length).trim() : "";
+  const command = at >= 0 && reason.startsWith("GNOME ") ? reason.slice(at + FREEING.length).trim() : "";
   const shortcuts = [...command.matchAll(/gsettings set \S+ (\S+)/g)].map((one) => `"${one[1]!.replace(/-/g, " ")}"`);
   if (command === "" || shortcuts.length === 0) return { line: `with Stop on the chip: ${chord.keys} is taken by another app`, stops: "Stop on the chip stops it." };
   const held = `GNOME's own ${shortcuts.length === 1 ? "shortcut" : "shortcuts"} for ${shortcuts.join(" and ")} ${shortcuts.length === 1 ? "holds" : "hold"} ${chord.keys}`;
