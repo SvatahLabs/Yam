@@ -51,10 +51,11 @@ describe("Take back on an act that waits for the hands is said at once (W5-708)"
 
   it("a read the broker answered before it re-decided does not say Allowed again", async () => {
     const taken = applyAccessEvent(await waiting(), { kind: "access.revoked", grant: "g_waiting", by: "You (app)" });
-    const stale = await waiting();
-    const state = accessLoaded(taken, { ...stale, grants: stale.grants.filter((one) => one.id !== "g_waiting") });
+    const state = accessLoaded(taken, await waiting());
     expect(allowedSentence(state, NOW)).toBeUndefined();
     expect(notRunSentence(state, NOW)).toBe(TAKEN_BACK_SAID);
+    // Nor the act's row, from a read that set out before the take-back landed (c71's frame).
+    expect(allowedActs(state, NOW)).toEqual([]);
   });
 
   it("the events a take-back sends (c70), in order, say Taken back throughout and never Allowed", async () => {

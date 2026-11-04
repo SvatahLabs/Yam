@@ -338,7 +338,7 @@ export interface AccessState extends ScreenStateBase {
    * request, and when: a read the broker answered before it re-decided still
    * has their wait, and is said as taken back for NOT_RUN_SHOWN_MS.
    */
-  readonly takenBack?: ReadonlyArray<{ readonly request: string; readonly at: number }>;
+  readonly takenBack?: ReadonlyArray<{ readonly request: string; readonly at: number; readonly grant?: string }>;
   /**
    * The other copies of Yam on this computer that this view follows and could
    * not read (W2U-09): what that means for what waits, in a sentence, and
@@ -1531,9 +1531,9 @@ function takenBackIn(state: AccessState, grant: string, now: number): AccessStat
     requests.push(one.allowed.request);
     return asTakenBack(one, now);
   });
-  if (requests.length === 0) return state;
   const kept = (state.takenBack ?? []).filter((one) => now - one.at < NOT_RUN_SHOWN_MS);
-  return { ...state, presence, takenBack: [...kept, ...requests.map((request) => ({ request, at: now }))] };
+  // The grant too: a read that set out before the take-back landed does not list the act again.
+  return { ...state, presence, takenBack: [...kept, ...(requests.length === 0 ? [""] : requests).map((request) => ({ request, at: now, grant }))] };
 }
 
 /**
@@ -1555,7 +1555,8 @@ function keptTakenBack(before: AccessState | undefined, loaded: AccessState, now
   const taken = (before?.takenBack ?? []).filter((one) => now - one.at < NOT_RUN_SHOWN_MS);
   if (taken.length === 0) return loaded;
   const presence = (loaded.presence ?? []).map((one) => takenBackSaid({ takenBack: taken }, one));
-  return { ...loaded, presence, takenBack: taken };
+  const grants = new Set(taken.map((one) => one.grant));
+  return { ...loaded, presence, grants: loaded.grants.filter((one) => !grants.has(one.id)), takenBack: taken };
 }
 
 /** A person's rows with a session's replaced: one row a session, the latest the broker said. */
