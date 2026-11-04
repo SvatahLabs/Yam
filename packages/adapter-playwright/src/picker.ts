@@ -40,6 +40,24 @@ export const PICKER_SCRIPT = `(id, phrase) => {
   document.documentElement.appendChild(overlay);
   document.documentElement.appendChild(label);
 
+  /*
+   * The banner covers nothing of the page (W5-1007). It was laid over the
+   * page's top, and half-hid the test page's "Sign in" heading. The page is
+   * moved down by the banner's height while it is shown, and given back as it
+   * was before anything describes what was picked. What the page fixes at its
+   * own top is not moved by that, so the banner steps to the bottom while the
+   * pointer is in its band, and back when it leaves.
+   */
+  const root = document.documentElement;
+  const paddingBefore = root.style.paddingTop;
+  const band = Math.ceil(label.getBoundingClientRect().height);
+  root.style.paddingTop = ((parseFloat(getComputedStyle(root).paddingTop) || 0) + band) + "px";
+  const placeBanner = (y) => {
+    const atTop = label.style.bottom === "";
+    if (atTop && y < band) Object.assign(label.style, { top: "", bottom: "0" });
+    else if (!atTop && y < window.innerHeight - band) Object.assign(label.style, { top: "0", bottom: "" });
+  };
+
   return new Promise((resolve) => {
     let hovered = null;
 
@@ -52,6 +70,7 @@ export const PICKER_SCRIPT = `(id, phrase) => {
     };
 
     const onMove = (event) => {
+      placeBanner(event.clientY);
       hovered = document.elementFromPoint(event.clientX, event.clientY);
       paint(hovered);
     };
@@ -62,6 +81,7 @@ export const PICKER_SCRIPT = `(id, phrase) => {
       document.removeEventListener("keydown", onKey, true);
       overlay.remove();
       label.remove();
+      root.style.paddingTop = paddingBefore;
       delete window.__yamPicker__;
       resolve(value);
     };

@@ -54,6 +54,38 @@ describe("the phrase for an element", () => {
     expect(phraseFor(element({ role: "heading", tag: "h2", text: "Plans" }))).toBe("the plans heading");
     expect(phraseFor(element({ role: "dialog", tag: "div", name: "Settings" }))).toBe("the settings dialog");
   });
+  /*
+   * W5-1008: a click on blank page during `yam record` was "Click the g4 shopg4
+   * shopyour name send", bound home.g4-shopg4-shopyour-name-send: the body's
+   * whole text, its text nodes run together (g7, R/g7/out/r1). A container is
+   * named by what it is, or where it is, never by everything in it.
+   */
+  it("names a container of many words by its landmark, or the page, not by its text", () => {
+    const all = "G4 shopG4 shopYour nameSend";
+    expect(phraseFor(element({ role: "generic", tag: "body", text: all }))).toBe("the page");
+    expect(phraseFor(element({ role: "document", tag: "html", text: all }))).toBe("the page");
+    expect(phraseFor(element({ role: "main", tag: "main", text: all }))).toBe("the main area");
+    expect(phraseFor(element({ role: "form", tag: "form", text: all, rolePath: ["main"] }))).toBe("the form");
+    expect(phraseFor(element({ role: "navigation", tag: "nav", text: "Home Shop Basket Account Help" }))).toBe("the navigation");
+    // A large div is named by the nearest landmark it is in, else the page.
+    expect(phraseFor(element({ role: "generic", tag: "div", text: all, rolePath: ["main", "form"] }))).toBe("the form");
+    expect(phraseFor(element({ role: "generic", tag: "div", text: all, rolePath: ["banner"] }))).toBe("the header");
+    expect(phraseFor(element({ role: "generic", tag: "section", text: "one two three four five six seven" }))).toBe("the page");
+    // A container's own name is still its name.
+    expect(phraseFor(element({ role: "region", tag: "section", name: "Basket", text: all }))).toBe("the basket region");
+    expect(phraseFor(element({ role: "generic", tag: "div", text: all, attrs: { "aria-label": "Order summary" } }))).toBe(
+      "the order summary",
+    );
+    // A paragraph of many words is still its words, capped.
+    expect(phraseFor(element({ role: "paragraph", tag: "p", text: "Read the terms and conditions of sale before you pay" }))).toBe(
+      "the read the terms and conditions of paragraph",
+    );
+  });
+
+  it("keeps the space between text nodes that ran together", () => {
+    expect(phraseFor(element({ role: "generic", tag: "div", text: "Your nameSend" }))).toBe("the your name send");
+    expect(phraseFor(element({ role: "button", text: "BuyNow" }))).toBe("the buy now button");
+  });
 });
 
 describe("names and segments", () => {

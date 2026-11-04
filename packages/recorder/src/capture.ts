@@ -80,20 +80,62 @@ const UNSAID_ROLES: ReadonlySet<string> = new Set(["generic", "none", "presentat
 /** What such an element is called when it has no words of its own: "the paragraph". */
 const TAG_NOUN: Readonly<Record<string, string>> = { p: "paragraph", span: "text", li: "item", td: "cell", th: "cell", label: "label", section: "section", article: "article" };
 
+/**
+ * What holds other things rather than saying something (W5-1008). A click on
+ * blank page was named by the body's whole text, run together: "Click the g4
+ * shopg4 shopyour name send", bound home.g4-shopg4-shopyour-name-send.
+ */
+const CONTAINER_TAGS: ReadonlySet<string> = new Set([
+  "html", "body", "main", "div", "section", "article", "form", "header", "footer", "nav", "aside",
+  "ul", "ol", "dl", "table", "thead", "tbody", "tfoot", "tr", "fieldset", "dialog",
+]);
+/** A landmark as a person says where they clicked: "the form", "the header". */
+const LANDMARK: Readonly<Record<string, string>> = {
+  main: "the main area", navigation: "the navigation", banner: "the header", contentinfo: "the footer",
+  form: "the form", complementary: "the sidebar", search: "the search area", region: "the section", dialog: "the dialog",
+};
+/** More words than this, and a container's text is everything in it, not its name. */
+const CONTAINER_WORDS = 4;
+
+/**
+ * An element's text with the space put back between text nodes that ran
+ * together (W5-1008). A description's text, for an element with none of its
+ * own, is its subtree's, joined without spaces ("Your nameSend"); it is the
+ * fingerprint's too, so it is left as it is there, and split here where a
+ * word ends and a capital begins.
+ */
+function spacedText(text: string): string {
+  return text.trim().replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+}
+
+/** Where a container is, as a person says it: its own landmark, the nearest one it is in, or the page. */
+function whereIs(description: ElementDescription): string {
+  const own = LANDMARK[description.role];
+  if (own !== undefined) return own;
+  const around = [...description.rolePath].reverse().find((role) => LANDMARK[role] !== undefined);
+  return around === undefined ? "the page" : LANDMARK[around]!;
+}
+
 /** The target phrase for an element, as a person would say it. */
 export function phraseFor(description: ElementDescription): string {
   const unsaid = UNSAID_ROLES.has(description.role);
   // Its words alone, or, with none, what the element is.
   const noun = unsaid ? "" : (NOUN[description.role] ?? (description.role.replace(/[^A-Za-z]+/g, " ").trim().toLowerCase() || description.tag.toLowerCase()));
+  const text = spacedText(description.text);
+  // A container of many words is not named by them: they are everything in it (W5-1008).
+  const container =
+    CONTAINER_TAGS.has(description.tag.toLowerCase()) || LANDMARK[description.role] !== undefined || description.role === "document";
+  const everything = container && text.split(/\s+/).filter((one) => one !== "").length > CONTAINER_WORDS;
   const raw =
     description.name?.trim() ||
     description.attrs["placeholder"] ||
     description.attrs["aria-label"] ||
-    description.text.trim() ||
+    (everything ? "" : text) ||
     description.attrs["data-testid"] ||
     description.attrs["name"] ||
     description.attrs["id"] ||
     "";
+  if (raw === "" && everything) return whereIs(description);
   const words = raw
     .replace(/[^A-Za-z0-9]+/g, " ")
     .trim()

@@ -483,7 +483,7 @@ so LLD §8.4's mapping is data on the error rather than a switch above the surfa
 | `TimeoutError` | `timeout` | An operation exceeded its timeout. |
 | `CheckError` | `assertion` | A predicate could not be evaluated. A predicate that is simply false returns `{ ok: false }` instead. |
 | `DialogError` | `dialog` | A dialog was expected and absent, unexpected and present, or unanswerable. |
-| `NavigationError` | `navigation` | Navigation failed, timed out, or landed somewhere unexpected. |
+| `NavigationError` | `navigation` | Navigation failed, timed out, or landed somewhere unexpected. A page that did not answer is said in a sentence with its URL and what to do; the browser's raw text is the error's `details` (W5-1004). |
 | `ScriptError` | `script` | An injected or evaluated script threw. |
 | `SessionError` | `infrastructure` | The session could not be opened, was lost, or the driven process crashed. |
 | `DataError` | `data` | A value was missing or of the wrong type. |

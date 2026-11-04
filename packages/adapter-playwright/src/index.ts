@@ -11,6 +11,7 @@ export {
   PLAYWRIGHT_CAPABILITIES,
   createPlaywrightSurface,
   launchPlan,
+  pageDidNotOpen,
   translate,
   type BrowserName,
   type LaunchPlan,

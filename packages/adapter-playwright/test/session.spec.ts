@@ -10,6 +10,7 @@
  * Refs: REQ-ADP-1, REQ-AUTO-2, REQ-NFR-6, REQ-SURF-2, LLD §2.4, §7.1, §8.4.
  */
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,6 +32,7 @@ import {
 import {
   PLAYWRIGHT_CAPABILITIES,
   PlaywrightSurface,
+  pageDidNotOpen,
   registerPlaywrightAdapter,
   translate,
 } from "../src/index.js";
@@ -480,6 +482,60 @@ test.describe("error translation (LLD §8.4)", () => {
       const translated = translate(new Error(message));
       expect(translated, message).toBeInstanceOf(type as never);
     }
+  });
+
+  /*
+   * W5-1004: after a bind failed with the base URL down, Flows and Record said
+   * "page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:4199/ Call
+   * log: - navigating to …, waiting until "load"". What a person needs is the
+   * page, that it did not answer, and what to do; the raw text is for Details.
+   */
+  test("a page that does not answer is said in a sentence, the raw text kept for details (W5-1004)", async () => {
+    const closed = createServer();
+    await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", resolve));
+    const url = `http://127.0.0.1:${(closed.address() as { port: number }).port}/`;
+    await new Promise<void>((resolve) => closed.close(() => resolve()));
+
+    const surface = new PlaywrightSurface({ headless: true });
+    await surface.open({ baseUrl: url });
+    try {
+      const error = (await surface.act("navigate", undefined, { url }).then(
+        () => undefined,
+        (thrown: unknown) => thrown,
+      )) as NavigationError & { details?: string; reason?: string };
+      expect(error).toBeInstanceOf(NavigationError);
+      expect(error.message).toBe(
+        `The page at ${url} did not answer: nothing is listening there (the connection was refused). ` +
+          "Check that the application is running at that address, then try again.",
+      );
+      expect(error.message).not.toMatch(/Call log|net::ERR|page\.goto|waiting until/);
+      expect(error.reason).toBe("nothing is listening there (the connection was refused)");
+      expect(error.details).toContain("net::ERR_CONNECTION_REFUSED");
+      expect(error.details).toContain("Call log");
+      expect((error.cause as Error).message).toBe(error.details);
+    } finally {
+      await surface.close();
+    }
+  });
+
+  test("other ways a page does not open are said in a sentence too (W5-1004)", () => {
+    const url = "http://shop.invalid/login";
+    const said = (raw: string) => pageDidNotOpen(url, new Error(raw))?.message;
+    expect(said(`page.goto: net::ERR_NAME_NOT_RESOLVED at ${url}\nCall log:\n  - navigating to "${url}"`)).toBe(
+      `The page at ${url} did not answer: its host name was not found. ` +
+        "Check the address (app.baseUrl), then try again.",
+    );
+    expect(said(`page.goto: net::ERR_CERT_AUTHORITY_INVALID at ${url}`)).toBe(
+      `The page at ${url} did not open: its certificate was not accepted. ` +
+        "Check the address and the site's certificate, then try again.",
+    );
+    expect(said(`page.goto: net::ERR_SOMETHING_NEW at ${url}`)).toBe(
+      `The page at ${url} did not open (net::ERR_SOMETHING_NEW). ` +
+        "Check that the application is running at that address, then try again.",
+    );
+    // What is not a page that failed to open is left as it was.
+    expect(pageDidNotOpen(url, new Error("page.goto: net::ERR_ABORTED; maybe frame was detached?"))).toBeUndefined();
+    expect(pageDidNotOpen(url, new Error("Timeout 500ms exceeded."))).toBeUndefined();
   });
 
   test("passes an already-typed surface error through unchanged", () => {

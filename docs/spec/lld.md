@@ -616,7 +616,7 @@ Base URL and storage state precedence (Draft 2.5), applied identically by every 
 | `record` | `--story`, `--flow`, `--rebind`, `--headed`, `--force-production` | 0 / 4 grounding failed / 5 expectation failed / 10 refused (environment) |
 | `run` | `--behavior test|workflow`, `--host playwright|none`, `--flow`, `--story`, `--workers`, `--headed`, `--dry-resolve`, `--heal-on-fail`, `--resume`, `--from`, `--input k=v` | 0 / 1 failed / 6 healed / 11 aborted / 12 hash mismatch on resume |
 | `heal` | `--run <id>`, `--from-bind-failures`, `--apply`, `--no-model` | 0 / 7 some unrepaired |
-| `bindings` | `list`, `show <id>`, `verify` (dry-resolve all), `prune` | 0 / 1 |
+| `bindings` | `list`, `show <id>`, `verify` (dry-resolve all, each result said as it comes; a page that does not open stops it and is said once, with nothing checked: W5-1005), `prune` | 0 / 1 |
 | `workflow run <story>` | `--input`, `--resume`, `--from` | as `run` |
 | `tool serve` | `--expose`, `--stdio|--http` | daemon |
 | `surface` | `snapshot`, `act`, `read`, `check`, `conform --adapter`, `doctor [--adapter]` | 0 / 1; `doctor` exits 1 when the host is not ready for the adapter (Draft 2.8) |

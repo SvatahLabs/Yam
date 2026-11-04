@@ -640,6 +640,31 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A click on blank page is "the page", not the page's whole text (W5-1008).** During `yam record`, a click below
+  the form was recorded as "Click the g4 shopg4 shopyour name send", bound `home.g4-shopg4-shopyour-name-send`: the
+  body's text, run together. A container of more than four words (body, main, a form, a large div) is now named by
+  its own name or test id where it has one, else by its landmark or the nearest one it is in ("the form", "the
+  header"), else "the page". Text nodes that ran together get their space back ("Your nameSend" is "your name send").
+- **bind()'s banner covers nothing of the page (W5-1007).** In record mode the banner that asks a person to click
+  was laid over the page's top: in headless Chromium it took the top 32 px, and a "Sign in" heading at 8 px was 24 of
+  its 37 px under it. The page now moves down by the banner's height while the banner is shown, and is given back as
+  it was before the pick is described; where a page fixes its own header at the top, the banner steps to the bottom
+  while the pointer is there. The "about:blank" selected in the test browser's address bar is Chromium's, for a page
+  filled with `setContent`, which never navigates; a test that opens its page with `page.goto` shows the address.
+- **A page that does not answer is said in a sentence, not Playwright's call log (W5-1004).** After a bind failed
+  with the base URL down, Flows and Record said "page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:4199/
+  Call log: - navigating to …, waiting until "load"". The Playwright adapter now says "The page at
+  http://127.0.0.1:4199/ did not answer: nothing is listening there (the connection was refused). Check that the
+  application is running at that address, then try again." A host name that is not found and a certificate that is
+  not accepted have their own words. The raw text is kept on the error as `details`, for a Details view.
+  `yam bindings verify` says the same why in one line.
+- **`yam bindings verify` with the page down says so at once, and checks nothing (W5-1005).** With the base URL
+  down, verify printed nothing for 295 s, then said every one of 30 bindings "the page's shape has drifted from the
+  one it was recorded on" and exited 1: the navigation's connection refusal was dropped, and each binding was looked
+  for on the browser's error page. It now stops at the first page that does not open and says, once, "The page at
+  <url> did not open, so none of the 30 bindings was checked.", why, and to start the application there, then exits 1
+  within seconds. A page that answers with a status is still checked. While it checks, it says how many bindings and
+  where ("Checking 30 bindings at …", "On 127.0.0.1:4173/login:"), and each result as it comes.
 - **At a page's end, the status line is drawn whole beside the rail (W5-987).** Where the window is a page that
   scrolls (200 %, or under 600 px high), the rail is pinned down to the window's foot, and the status bar, the page's
   last row, ran under it from the window's left edge: on Access at 1280x800 at 200 %, scrolled to Recent, the rail
