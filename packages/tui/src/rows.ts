@@ -1398,6 +1398,12 @@ function surfaces(state: SurfaceView, recording?: number, capture?: string): Pan
     },
     inspector: {
       title: state.element === undefined ? "Selected" : (state.element.name ?? state.element.ref),
+      /*
+       * Named by what it holds where it is hidden (W5-881; W5-830's rule): at
+       * 80x24 the line read "“Selected” is hidden at this width" with nothing
+       * selected, and a control's own name there reads as if the control were.
+       */
+      holds: { says: state.element !== undefined ? "The control you chose" : session === undefined ? "The control you choose in a session" : "What this session is and how it connects", are: false },
       empty: session === undefined ? "no session" : "click a control in the tree",
       lines:
         state.element === undefined

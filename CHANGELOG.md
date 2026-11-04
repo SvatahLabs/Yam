@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's Session names its hidden pane by what it holds (W5-881).**
+  At 80x24 the line under Session's panes said "“Selected” is hidden at this
+  width · press 3 to show it" with nothing selected. It now says "The
+  control you choose in a session is hidden · press 3 to show it", or "The
+  control you chose", or "What this session is and how it connects", as pane
+  3 holds.
+
 - **The cockpit's tab strip and two agents of one name can be told apart
   (W5-839).** When the strip had scrolled, its "‹" sat on the first key ("‹p
   API", "‹f Flows"), and two agents with one name and no folder were two
