@@ -72,7 +72,7 @@ export interface AppBridge {
    * by the main process as `yam stop` writes it. A stop only lowers access, so
    * this call can widen nothing.
    */
-  stopWithoutService(body: { readonly agent?: string; readonly from?: string }): Promise<{ ok: boolean; stopped: string; at: string; brokers: number; told: number; said: string }>;
+  stopWithoutService(body: { readonly agent?: string; readonly name?: string; readonly from?: string }): Promise<{ ok: boolean; stopped: string; at: string; brokers: number; told: number; said: string }>;
   /** Lines the service wrote to stderr while starting. */
   onServiceLog(listener: (line: string) => void): () => void;
   /**

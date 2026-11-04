@@ -640,6 +640,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An agent's own Stop with Yam's service gone can say the agent's name (W5-1064).** It said "Stopped
+  p_yY8ONS77sWed.", the id the stop is written under. The app's stop now takes the agent's name with its id and says
+  "Stopped claude-code."; the stop is still written under the id. The window passes the name in a later change.
 - **GNOME draws Yam's own icon for its windows, not a gear (W5-1074).** The desktop entry's `StartupWMClass` said the
   product name ("Yam Test", "Yam"), but Electron gives the windows a lower-case, hyphenated class ("yam-test", "yam"),
   so GNOME matched no entry and drew a gear in the dock and Alt+Tab. The entry now says the class the windows have,

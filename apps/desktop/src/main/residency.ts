@@ -104,13 +104,14 @@ export async function stopEveryAgent(
   door: ServiceDoor | undefined,
   from: StopFrom,
   fetchImpl: Fetch = fetch,
-  options: { readonly agent?: string; readonly serviceWithin?: number; readonly endHelpers?: EndHelpers } = {},
+  options: { readonly agent?: string; readonly name?: string; readonly serviceWithin?: number; readonly endHelpers?: EndHelpers } = {},
 ): Promise<{ ok: boolean; ms: number; at?: string; said?: string; registry?: string; stopped?: string; brokers?: number; told?: number; ended?: number[] }> {
   const started = performance.now();
   const written = await writeStopFirst({
     from,
     ...(options.endHelpers === undefined ? {} : { endHelpers: options.endHelpers }),
     ...(options.agent === undefined ? {} : { agent: options.agent }),
+    ...(options.name === undefined ? {} : { name: options.name }),
     ...(process.env["YAM_STOP_REGISTRY"] === undefined ? {} : { registry: process.env["YAM_STOP_REGISTRY"] }),
   });
   const direct = async (): Promise<{ ok: boolean; ms: number; at: string; said: string; registry: string; stopped: string; brokers: number; told: number; ended: number[] }> => {
