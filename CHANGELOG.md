@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's zero state for what agents may do says how to allow one
+  here (W5-885).** Panel 2 said "No agent may do anything beyond what Yam
+  allows by itself. Run yam access grant to allow one.", the broker's
+  sentence and a command for a person at the cockpit. It now says "No agent
+  may do more than Yam allows on its own. When one asks for more, ^o opens
+  its request here."
+
 - **The cockpit's terminal frames in its tests start at the status line
   (W5-884).** Two of the 80x24 frames began "^Dloading…": the rig's, not the
   cockpit's. The test rig took a frame from its last status line with a

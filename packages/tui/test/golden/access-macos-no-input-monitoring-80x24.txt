@@ -7,9 +7,9 @@
 │                              │┃ keys do not wait for you on it; Stop still   ┃
 │                              │┃ stops them. Turn on Yam in System Settings   ┃
 │                              │┃ → Privacy & Security → Input Monitoring.     ┃
-│                              │┃ No agent may do anything beyond what Yam     ┃
-│                              │┃ allows by itself. Run yam access grant to    ┃
-│                              │┃ allow one.                                   ┃
+│                              │┃ No agent may do more than Yam allows on its  ┃
+│                              │┃ own. When one asks for more, ^o opens its    ┃
+│                              │┃ request here.                                ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃

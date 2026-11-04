@@ -9,9 +9,9 @@
 │                             │┃ them. Install it from your system's        ┃│ Screen Recording not allowed, for Yam   │
 │                             │┃ packages: on Debian and Ubuntu it is       ┃│                  Turn on Screen         │
 │                             │┃ libxi6.                                    ┃│                  Recording for Yam in   │
-│                             │┃ No agent may do anything beyond what Yam   ┃│                  System Settings.       │
-│                             │┃ allows by itself. Run yam access grant to  ┃│ c Check this computer's permissions     │
-│                             │┃ allow one.                                 ┃│   again                                 │
+│                             │┃ No agent may do more than Yam allows on    ┃│                  System Settings.       │
+│                             │┃ its own. When one asks for more, ^o opens  ┃│ c Check this computer's permissions     │
+│                             │┃ its request here.                          ┃│   again                                 │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │

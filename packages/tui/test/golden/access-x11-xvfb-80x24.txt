@@ -6,9 +6,9 @@
 │ cursor           connected   │┃ virtual one, with no keyboard or mouse of    ┃
 │                              │┃ its own. An agent's clicks and keys do not   ┃
 │                              │┃ wait for you on it; Stop still stops them.   ┃
-│                              │┃ No agent may do anything beyond what Yam     ┃
-│                              │┃ allows by itself. Run yam access grant to    ┃
-│                              │┃ allow one.                                   ┃
+│                              │┃ No agent may do more than Yam allows on its  ┃
+│                              │┃ own. When one asks for more, ^o opens its    ┃
+│                              │┃ request here.                                ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃

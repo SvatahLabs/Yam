@@ -5,9 +5,9 @@
 │ Claude Code      controlling │┃ Allowed. Claude Code goes ahead once your    ┃
 │ cursor           connected   │┃ hands have been off the keyboard and mouse   ┃
 │                              │┃ for 3 seconds.                               ┃
-│                              │┃ No agent may do anything beyond what Yam     ┃
-│                              │┃ allows by itself. Run yam access grant to    ┃
-│                              │┃ allow one.                                   ┃
+│                              │┃ No agent may do more than Yam allows on its  ┃
+│                              │┃ own. When one asks for more, ^o opens its    ┃
+│                              │┃ request here.                                ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃

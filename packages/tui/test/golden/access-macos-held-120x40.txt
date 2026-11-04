@@ -6,9 +6,9 @@
 │ cursor          connected   │┃ be held down: an agent's screen helper     ┃│ also shows in Yam's window              │
 │                             │┃ could not let go. Press and let go of      ┃│ THIS COMPUTER'S PERMISSIONS             │
 │                             │┃ each.                                      ┃│ Accessibility    allowed, for Yam       │
-│                             │┃ No agent may do anything beyond what Yam   ┃│ Automation       allowed, for Yam       │
-│                             │┃ allows by itself. Run yam access grant to  ┃│ Screen Recording allowed, for Yam       │
-│                             │┃ allow one.                                 ┃│ Computer control allowed, for Yam       │
+│                             │┃ No agent may do more than Yam allows on    ┃│ Automation       allowed, for Yam       │
+│                             │┃ its own. When one asks for more, ^o opens  ┃│ Screen Recording allowed, for Yam       │
+│                             │┃ its request here.                          ┃│ Computer control allowed, for Yam       │
 │                             │┃                                            ┃│ Input Monitoring allowed, for Yam       │
 │                             │┃                                            ┃│ Typing           allowed, for Yam       │
 │                             │┃                                            ┃│                                         │

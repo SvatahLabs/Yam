@@ -7,9 +7,9 @@
 │                             │┃ its own. An agent's clicks and keys do     ┃│ THIS COMPUTER'S PERMISSIONS             │
 │                             │┃ not wait for you on it; Stop still stops   ┃│ Accessibility    allowed, for Yam       │
 │                             │┃ them.                                      ┃│ Screen Recording not allowed, for Yam   │
-│                             │┃ No agent may do anything beyond what Yam   ┃│                  Turn on Screen         │
-│                             │┃ allows by itself. Run yam access grant to  ┃│                  Recording for Yam in   │
-│                             │┃ allow one.                                 ┃│                  System Settings.       │
+│                             │┃ No agent may do more than Yam allows on    ┃│                  Turn on Screen         │
+│                             │┃ its own. When one asks for more, ^o opens  ┃│                  Recording for Yam in   │
+│                             │┃ its request here.                          ┃│                  System Settings.       │
 │                             │┃                                            ┃│ c Check this computer's permissions     │
 │                             │┃                                            ┃│   again                                 │
 │                             │┃                                            ┃│                                         │

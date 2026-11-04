@@ -271,7 +271,13 @@ const NOTE = { inert: true, note: true } as const;
 const heading = (one: string): Line => ({ key: `heading:${one}`, inert: true, heading: true, cells: [dim(one.toUpperCase())] });
 
 /** Access's panel 2 with no permission given: what its pane says when it holds nothing else. */
-const NO_GRANTS = "No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.";
+/*
+ * In a person's words, and the cockpit's own way to allow one (W5-885): "Run
+ * yam access grant to allow one" sent a person at the cockpit to a command,
+ * and "beyond what Yam allows by itself" was the broker's sentence. An agent
+ * asks; its request opens here with ^o.
+ */
+const NO_GRANTS = "No agent may do more than Yam allows on its own. When one asks for more, ^o opens its request here.";
 
 /**
  * Access's panel 2 with its zero state (W5-261) when `zero`: after the notices

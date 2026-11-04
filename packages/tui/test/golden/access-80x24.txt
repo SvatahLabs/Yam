@@ -2,9 +2,9 @@
 ‹ p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 0 connected       │┃ 2 What agents may do · 0                     ┃
-│ No agent is connected.       │┃ No agent may do anything beyond what Yam     ┃
-│ Choose Connect an agent in   │┃ allows by itself. Run yam access grant to    ┃
-│ Yam to set one up, or run    │┃ allow one.                                   ┃
+│ No agent is connected.       │┃ No agent may do more than Yam allows on its  ┃
+│ Choose Connect an agent in   │┃ own. When one asks for more, ^o opens its    ┃
+│ Yam to set one up, or run    │┃ request here.                                ┃
 │ yam access agents.           │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃

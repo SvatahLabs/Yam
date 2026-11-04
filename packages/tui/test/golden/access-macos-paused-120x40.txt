@@ -2,9 +2,9 @@
 ‹ f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 2 connected      │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │
-│ Claude Code     controlling │┃ No agent may do anything beyond what Yam   ┃│ who answers   you, in Yam               │
-│ cursor          connected   │┃ allows by itself. Run yam access grant to  ┃│ also shows in Yam's window              │
-│                             │┃ allow one.                                 ┃│ THIS COMPUTER'S PERMISSIONS             │
+│ Claude Code     controlling │┃ No agent may do more than Yam allows on    ┃│ who answers   you, in Yam               │
+│ cursor          connected   │┃ its own. When one asks for more, ^o opens  ┃│ also shows in Yam's window              │
+│                             │┃ its request here.                          ┃│ THIS COMPUTER'S PERMISSIONS             │
 │                             │┃                                            ┃│ Accessibility    allowed, for Yam       │
 │                             │┃                                            ┃│ Automation       allowed, for Yam       │
 │                             │┃                                            ┃│ Screen Recording allowed, for Yam       │

@@ -5,9 +5,9 @@
 │ Claude Code     controlling │┃ Allowed. Claude Code goes ahead once your  ┃│ who answers   you, in Yam               │
 │ cursor          connected   │┃ hands have been off the keyboard and       ┃│ also shows in Yam's window              │
 │                             │┃ mouse for 3 seconds.                       ┃│ THIS COMPUTER'S PERMISSIONS             │
-│                             │┃ No agent may do anything beyond what Yam   ┃│ Accessibility    allowed, for Yam       │
-│                             │┃ allows by itself. Run yam access grant to  ┃│ Automation       allowed, for Yam       │
-│                             │┃ allow one.                                 ┃│ Screen Recording allowed, for Yam       │
+│                             │┃ No agent may do more than Yam allows on    ┃│ Accessibility    allowed, for Yam       │
+│                             │┃ its own. When one asks for more, ^o opens  ┃│ Automation       allowed, for Yam       │
+│                             │┃ its request here.                          ┃│ Screen Recording allowed, for Yam       │
 │                             │┃                                            ┃│ Computer control allowed, for Yam       │
 │                             │┃                                            ┃│ Input Monitoring allowed, for Yam       │
 │                             │┃                                            ┃│ Typing           allowed, for Yam       │

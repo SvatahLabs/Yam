@@ -215,7 +215,7 @@ describe("the cockpit's Recent says a stop as the stop is said (W5-220)", () => 
  * (W5-84).
  */
 describe("panel 2 says its zero state under its notices, except after a stop (W5-261)", () => {
-  const ZERO = "No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.";
+  const ZERO = "No agent may do more than Yam allows on its own. When one asks for more, ^o opens its request here.";
   const HELD = [{ session: "s_1", keys: ["Shift"], buttons: [], at: new Date(NOW).toISOString() }];
   /** The words inside panel 2's border, read down from its title, as one line. */
   const panel2 = (frame: string): string => {
@@ -530,7 +530,7 @@ describe("pane 2 keeps its name when the act it showed is taken back (W5-831)", 
       const title = lines.findIndex((line) => line.includes("Waiting for you · nothing"));
       const pane = lines.slice(title, title + 12).map((line) => line.split("┃")[1] ?? "").join(" ").replace(/\s+/g, " ");
       expect(pane, frame).toContain(DID_NOT_RUN);
-      expect(pane, frame).toContain("No agent may do anything beyond what Yam allows by itself.");
+      expect(pane, frame).toContain("No agent may do more than Yam allows on its own.");
     });
   }
 });
