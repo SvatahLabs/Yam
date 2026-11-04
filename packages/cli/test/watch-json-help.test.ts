@@ -3,7 +3,7 @@
  *
  * The flag was "a script's view" in the code and "one JSON document on stdout,
  * nothing else" in the help, but no script could read it: with its output in
- * a file the watch refuses ("its input and output are not a terminal"), and
+ * a file the watch refuses ("its output is not a terminal"), and
  * in a terminal a script opened, the broker does not take it for a person.
  * Those refusals stay: a watch is a person view, and while one is open an
  * agent's request waits for a person instead of being refused at once — a

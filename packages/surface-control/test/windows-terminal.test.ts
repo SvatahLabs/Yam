@@ -87,6 +87,11 @@ describe("PA-02 on Windows: what is not the person's terminal is refused (CA-D03
     expect(windowsTerminalCheck([yam, AGENT_SHELL, AGENT, SHELL, EXPLORER])).toBe("it has no console");
     const piped = win(621, 610, "C:\\Program Files\\nodejs\\node.exe", { windows: console_([510, 600, 610, 621], { stdin: "pipe", stdout: "pipe" }) });
     expect(windowsTerminalCheck([piped, AGENT_SHELL, AGENT, SHELL, EXPLORER])).toBe("its input and output are not a terminal");
+    // Which side, where only one is not the console (W5-861).
+    const out = win(622, 610, "C:\\Program Files\\nodejs\\node.exe", { windows: console_([510, 600, 610, 622], { stdout: "pipe" }) });
+    expect(windowsTerminalCheck([out, AGENT_SHELL, AGENT, SHELL, EXPLORER])).toBe("its output is not a terminal");
+    const into = win(623, 610, "C:\\Program Files\\nodejs\\node.exe", { windows: console_([510, 600, 610, 623], { stdin: "pipe" }) });
+    expect(windowsTerminalCheck([into, AGENT_SHELL, AGENT, SHELL, EXPLORER])).toBe("its input is not a terminal");
     expect(await personOrNot([EXPLORER, SHELL, AGENT, AGENT_SHELL, piped], 621)).not.toBe("person");
   });
 

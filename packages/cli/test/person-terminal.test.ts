@@ -72,9 +72,10 @@ describe.skipIf(!posix)("who a terminal is (design §3.3)", () => {
     const q = (text: string): string => `'${text.replace(/'/g, "'\\''")}'`;
     const node = `${q(process.execPath)} ${q(script)} ${q(broker.url)} ${q(broker.token)}`;
     const piped = await run("python3", ["-I", RUN_IN_PTY, "/bin/sh", "-c", `${node} | cat`]);
-    expect(piped).toContain("KIND=unattributed/ its input and output are not a terminal");
+    // Each says which side is not a terminal (W5-861).
+    expect(piped).toContain("KIND=unattributed/ its output is not a terminal");
     const nothingIn = await run("python3", ["-I", RUN_IN_PTY, "/bin/sh", "-c", `${node} < /dev/null`]);
-    expect(nothingIn).toContain("KIND=unattributed/ its input and output are not a terminal");
+    expect(nothingIn).toContain("KIND=unattributed/ its input is not a terminal");
   }, 60_000);
 
   /*
@@ -82,6 +83,21 @@ describe.skipIf(!posix)("who a terminal is (design §3.3)", () => {
    * is `argv[0]` — so a program started as `exec -a …/Yam.app/Contents/MacOS/Yam`
    * made its child the person. The real executable is now read from the OS.
    */
+  /*
+   * W5-861: `yam access watch | tee` was refused with "its input and output
+   * are not a terminal" when only its output was piped. It stays refused
+   * (W1A-01, above), and the watch says which side and why.
+   */
+  it("a watch whose output is piped is told its output is not a terminal, and why that is not taken for you (W5-861)", async () => {
+    await connectToBroker(io);
+    const q = (text: string): string => `'${text.replace(/'/g, "'\\''")}'`;
+    const cli = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "bin.js");
+    const said = (await run("python3", ["-I", RUN_IN_PTY, "/bin/sh", "-c", `${q(process.execPath)} ${q(cli)} access watch | cat`])).replace(/\r?\n/g, " ").replace(/\s+/g, " ");
+    expect(said).toContain("This terminal cannot answer requests: its output is not a terminal.");
+    expect(said).toContain("not to a pipe or a file such as tee's, because an agent's command in your terminal has its output piped back to the agent.");
+    expect(said).not.toContain("its input and output");
+  }, 60_000);
+
   it("a program that only calls itself the app does not make its child the person", async () => {
     const broker = await connectToBroker(io);
     const script = helloScript();

@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A refused `yam access watch` says which of its input and output is not a
+  terminal (W5-861).** `yam access watch | tee` was refused with "its input
+  and output are not a terminal", though only its output was piped. Every
+  refusal for a terminal now names the side: "its output is not a terminal",
+  "its input is not a terminal", or both, on Linux, macOS and Windows. A
+  piped output is still refused, because an agent's command in a person's
+  terminal has its output piped back to the agent (W1A-01), and the watch
+  now says so, and that `yam access log` keeps what agents did.
+
 - **`yam access log` says nothing was sent for an act that ended before it
   began (W5-865).** An act whose caller went while it waited for the
   person's hands read "clicked (what came of it is not known). It did not run

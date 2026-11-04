@@ -1208,10 +1208,17 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
   const human = json ? { out: () => undefined, err: io.err } : io;
   const hello = (await helloBroker(own)) as { principal: { kind: string; label: string }; notAPerson?: string };
   if (hello.principal.kind !== "person") {
-    io.err(
-      `This terminal cannot answer requests: ${hello.notAPerson ?? "the broker does not take it for you"}. ` +
-        "Run yam access watch in a terminal of your own.",
-    );
+    /*
+     * Which side is not a terminal, and why a pipe after it is not you
+     * (W5-861): `yam access watch | tee` was told "its input and output are
+     * not a terminal". An agent's shell tool runs a command in the foreground
+     * of a terminal with its output piped back to it (W1A-01).
+     */
+    const piped = hello.notAPerson === "its output is not a terminal"
+      ? "A watch is yours only while it writes to your terminal itself, not to a pipe or a file such as tee's, because an agent's command in your terminal has its output piped back to the agent. " +
+        "Run yam access watch on its own in a terminal of your own; yam access log keeps what agents did."
+      : "Run yam access watch in a terminal of your own.";
+    io.err(`This terminal cannot answer requests: ${hello.notAPerson ?? "the broker does not take it for you"}. ${piped}`);
     return EXIT.refused;
   }
   const abort = new AbortController();
