@@ -876,6 +876,10 @@ export function answeredLine(key: string, name: string, request: { readonly prev
   return `${key === "N" ? "Refused for good" : "Refused"}: ${name} may not ${what}.`;
 }
 
+/** The watch's key for an allowed act that waits for the person's hands (W5-671), and what it says once pressed. */
+export const TAKE_BACK_KEY = "[b] takes it back.";
+export const TAKEN_BACK_WAITING = "Taken back: it will not run.";
+
 export function approveLine(request: string, columns: number | undefined): string[] {
   const lead = "    To allow it from another terminal:";
   const command = `yam access approve ${request}`;
@@ -1134,6 +1138,12 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
   const waiting = new Map<string, { request: Waiting; broker: BrokerAddress; who: string; others: string[]; paired: boolean; mark: string; configuration?: string }>();
   /* The requests this watch's keys allowed, by copy and id (W5-423). */
   const answeredHere = new Set<string>();
+  /*
+   * The act a person allowed that waits for their hands, with what it spent
+   * of its Allow once (W5-671): b takes it back here, as Take back does in
+   * Access. An act that spent all of its answer had no row to take back.
+   */
+  let waitingAct: { readonly broker: BrokerAddress; readonly grants: readonly string[] } | undefined;
   /*
    * While agents are stopped, what an answer does then (design §8; W1B-06;
    * W2U-12, W3A-24): read from the stop each broker keeps in its state, as the
@@ -1399,6 +1409,14 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
           .catch(failed);
         continue;
       }
+      if (key === "b" && waitingAct !== undefined) {
+        const act = waitingAct;
+        waitingAct = undefined;
+        void Promise.all(act.grants.map((id) => accessBroker(act.broker, "DELETE", `/access/grants/${encodeURIComponent(id)}`)))
+          .then((done) => human.out(done.some((one) => one.status === 200) ? TAKEN_BACK_WAITING : "It had already run or ended, so there was nothing to take back."))
+          .catch(failed);
+        continue;
+      }
       if ("otAnN".includes(key)) void answer(key).catch(failed);
     }
   };
@@ -1545,7 +1563,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
           detectable?: boolean;
           reason?: string;
           pausedUntil?: string;
-          allowed?: { request?: string; by?: string; agent?: string };
+          allowed?: { request?: string; by?: string; agent?: string; grants?: string[] };
           notRun?: { request?: string; said?: string };
           presence?: PresenceRow[];
           stop?: { global?: boolean; by?: string; agents?: string[] };
@@ -1644,10 +1662,15 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
               const listed = event.allowed?.agent === undefined ? undefined : (await agentsOn(broker)).get(event.allowed.agent);
               const label = listed?.label ?? event.allowed?.by ?? "";
               const waits = allowedWaitsSentence(label === "" ? undefined : agentName(label).name, event.by === "another-program" ? "another-program" : undefined);
+              // And the key that takes it back while it waits (W5-671).
+              const grants = event.allowed?.grants ?? [];
+              waitingAct = grants.length === 0 ? undefined : { broker, grants };
+              const takeBack = waitingAct === undefined ? "" : ` ${TAKE_BACK_KEY}`;
               // Allowed once (W5-423): when this watch's key allowed it, its own line said so.
-              if (stoppedOn.size === 0) fitted(io.out, answeredHere.has(`${broker.url}\u0000${request}`) ? waits.replace(/^Allowed\. /, "") : waits);
+              if (stoppedOn.size === 0) fitted(io.out, `${answeredHere.has(`${broker.url}\u0000${request}`) ? waits.replace(/^Allowed\. /, "") : waits}${takeBack}`);
             }
           } else if (event.notRun?.said !== undefined && event.notRun.said !== "") {
+            waitingAct = undefined;
             /*
              * An act the person allowed that did not run (W5-524): the broker's words, once a request,
              * where Allowed was. Not a resume: the hands it waited for were still on.
@@ -1658,6 +1681,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
               if (stoppedOn.size === 0) fitted(io.out, event.notRun.said);
             }
           } else if (pausedFor.delete(key)) {
+            waitingAct = undefined;
             if (stillPaused() === 0 && stoppedOn.size === 0) fitted(io.out, PERSON_RESUMED);
           }
           else if (event.detectable !== true) fitted(io.out, presenceWords(false, event.reason ?? ""));

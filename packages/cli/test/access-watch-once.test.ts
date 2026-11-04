@@ -155,7 +155,7 @@ describe("yam access watch says each thing once (W5-85)", () => {
       expect(said.indexOf("Nothing is waiting for you.")).toBeGreaterThan(said.lastIndexOf("wants to:"));
       // During a stop a pause is not said: "Agents may use the screen again" beside "Every agent is stopped" said two things.
       const stoppedAt = said.indexOf(stop);
-      expect(count(said.slice(stoppedAt), "Paused: someone is using this computer"), said).toBe(0);
+      expect(count(said.slice(stoppedAt), "Paused while you use the keyboard or mouse"), said).toBe(0);
       expect(count(said.slice(stoppedAt), "Agents may use the screen again"), said).toBe(0);
       expect(count(said, "Agents may use the screen again"), said).toBe(2);
     } finally {

@@ -1403,7 +1403,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const launched = everything
         ? heldLaunchGrants()
         : heldUntilConfirmed(principals.launchGrantsFor(connection), agent !== undefined && confirmedConfigurations(stateDir).has(agent.configuration));
-      const grants = [...readPolicy(access.stateDir).grants, ...launched, ...requests.grants()].filter((grant) => everything || mine(grant) || forScripts(grant));
+      // With what waiting acts spent of an Allow once, to be taken back while they wait (W5-671).
+      const grants = [...readPolicy(access.stateDir).grants, ...launched, ...requests.grants(), ...requests.waitingOnce()].filter((grant) => everything || mine(grant) || forScripts(grant));
       /*
        * Stopped as the decision point stops it: by its connection, its
        * configuration, or its paired record (W2-37). A paired agent stopped
@@ -1676,7 +1677,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         const configuration = principals.agentOfId(id)?.configuration;
         return heldUntilConfirmed(principals.launchGrantsFor({ token: "", holder: "", principal: { id, kind: "agent", label: "", transport: "cli" } }), configuration !== undefined && confirmed.has(configuration));
       });
-      const all = [...readPolicy(stateDir).grants, ...launch, ...requests.grants()];
+      const all = [...readPolicy(stateDir).grants, ...launch, ...requests.grants(), ...requests.waitingOnce()];
       const configuration = agent === undefined ? undefined : principals.agentOfId(agent)?.configuration;
       const grants = all.filter((one) => agent === undefined || one.principal === agent || one.principal === configuration || one.principal === "agent:*");
       // A denial or ask kept whose exe: names no program is kept, and said (W5-78).
@@ -2435,7 +2436,19 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         };
         const admitted = await whileHeld.run(held, () => admit(access, connection, operation as BrokerOperation, body.args ?? {}));
         const approved = "args" in admitted ? admitted.access : undefined;
+        /*
+         * What it spent of an Allow once was the person's to take back while
+         * it waited, and is listed as waiting (W5-671); once the call has
+         * ended, sent or not, it goes, and the views are told to read Access
+         * again — refused before it ran, too, or the row stayed.
+         */
+        const ended = (): void => {
+          const spent = "args" in admitted ? admitted.spent : undefined;
+          const gone = spent === undefined ? [] : requests.release(spent);
+          if (gone.length > 0) views.broadcast("access.revoked", { ended: gone, by: connection.principal.label });
+        };
         if (call.signal.aborted && !("refused" in admitted)) {
+          ended();
           // Gone while it was decided: nothing of it runs, and the log says so.
           recordOperation(connection, operation as string, body.args ?? {}, refusedEnvelope(makeRequestId(), typeof body.args?.["session"] === "string" ? body.args["session"] : undefined, "SESSION_CLOSED", "The caller went away before this ran, so nothing of it was run."));
           return;
@@ -2448,6 +2461,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         }
         const gated = gate(connection, operation as BrokerOperation, admitted.args);
         if ("refused" in gated) {
+          ended();
           recordOperation(connection, operation as string, body.args ?? {}, gated.refused, admitted.audit);
           send(200, told(gated.refused));
           return;
@@ -2455,6 +2469,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         // Sessions belong to whoever opened them (PA-15): after today's rules, so their refusals stay byte for byte.
         const notYours = await sessionUse(access, connection, operation as BrokerOperation, gated.args);
         if (notYours !== undefined) {
+          ended();
           recordOperation(connection, operation as string, body.args ?? {}, notYours, admitted.audit);
           send(200, told(notYours));
           return;
@@ -2545,7 +2560,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
                 allowed: {
                   request: approved.request.id,
                   onWaiting: (wait: HandsWait): void => {
-                    const said = { request: approved.request.id, by: connection.principal.label, ...ownedBy };
+                    // With the ids of what it spent, for a view's key that takes it back while it waits (W5-671).
+                    const said = { request: approved.request.id, by: connection.principal.label, ...ownedBy, ...(admitted.spent === undefined ? {} : { grants: admitted.spent.map((one) => one.id) }) };
                     allowedWaiting.set(waitingOn, said);
                     const presence = sessions.get(waitingOn)?.surface.presence?.() ?? { detectable: true };
                     views.broadcast("display.person", {
@@ -2597,8 +2613,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         } finally {
           if (owner !== undefined) running.get(owner)?.delete(call);
           if (waitingOn !== undefined) allowedWaiting.delete(waitingOn);
-          // What it spent of an Allow once was the person's to take back while it waited; the call has ended (W5-420).
-          if (admitted.spent !== undefined) requests.release(admitted.spent);
+          // What it spent of an Allow once was the person's to take back while it waited; the call has ended (W5-420, W5-671).
+          ended();
         }
         answer = visibleOnly(connection, operation as BrokerOperation, args, answer);
         if (operation === "connect" && connection.principal.kind === "agent") {

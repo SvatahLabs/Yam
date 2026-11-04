@@ -143,7 +143,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `PERMISSION_IDS` | variable | `PERMISSION_IDS = [` | The permission identifiers the broker uses (contract `PERMISSIONS`); `repo-checks` keeps the two lists equal. |
 | `PERMISSION_WORDS` | variable | `PERMISSION_WORDS: Readonly<Record<PermissionId, PermissionWords>> ` | Every permission the broker has, in words. |
 | `PermissionId` | typealias | `export type PermissionId = (typeof PERMISSION_IDS)[number];` |  |
-| `PERSON_PAUSED` | variable | `PERSON_PAUSED = "Paused: someone is using this computer"` | A person's hand wins (CC-16; CA-D04): what the chip, Access, the cockpit and `yam access watch` say while agent input waits for someone at the computer, and of a screen where a person's input cannot be told from Yam's. |
+| `PERSON_PAUSED` | variable | `PERSON_PAUSED = "Paused while you use the keyboard or mouse"` | A person's hand wins (CC-16; CA-D04): what the chip, Access, the cockpit and `yam access watch` say while agent input waits for someone at the computer, and of a screen where a person's input cannot be told from Yam's. |
 | `PERSON_PAUSED_SENTENCE` | variable | `PERSON_PAUSED_SENTENCE = `${PERSON_PAUSED}. Agents' clicks and keys wait until 3 seconds after the keyboard and mouse are left alone.`` |  |
 | `PERSON_RESUMED` | variable | `PERSON_RESUMED = "Agents may use the screen again: nobody has used the keyboard or mouse for 3 seconds."` |  |
 | `PERSON_WINS` | variable | `PERSON_WINS = "Your keyboard and mouse win: an agent's clicks and keys wait while you use them."` |  |

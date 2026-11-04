@@ -1595,13 +1595,14 @@ describe("what an agent reads of its own request", () => {
       })();
     };
     /** A connect, then a click the agent has no grant for: held on a request, which the person is about to answer. */
-    const askedClick = async (): Promise<{ held: Promise<Answer>; request: string; batch: string; session: string; agent: ReturnType<(typeof PRINCIPALS)["an agent"]> }> => {
+    const askedClick = async (also: ReadonlyArray<Record<string, unknown>> = []): Promise<{ held: Promise<Answer>; request: string; batch: string; session: string; agent: ReturnType<(typeof PRINCIPALS)["an agent"]> }> => {
       // A person view is live: the call waits on its request, and the views hear of the wait.
       if (stream === undefined) await listen();
       clock += 5 * 60_000;
       await revokeAll();
       const agent = PRINCIPALS["an agent"]();
       await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      for (const one of also) await grant(one);
       const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
       expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
       reset();
@@ -1847,6 +1848,55 @@ describe("what an agent reads of its own request", () => {
       expect((await held).status).toBe("succeeded");
       const after = ((await accessBroker(me(), "GET", "/access/grants")).body as Listed).grants.filter((one) => !before.has(one.id));
       expect(after, JSON.stringify(after)).toEqual([]);
+    });
+
+    /*
+     * An act that spent the whole of its Allow once as it was decided
+     * (W5-671; c64): the typing and the seeing were allowed already, so the
+     * click's request asked for the pointer alone. Access listed nothing of
+     * it while it waited for the person's hands — only the chip's "Allowed:
+     * goes ahead once…" and Stop — so a person who changed their mind saw no
+     * row to take it back from. The answer's own id still reached it.
+     */
+    const askedWholeClick = async (): Promise<{ held: Promise<Answer>; request: string; before: Set<string> }> => {
+      const asked = await askedClick([{ permission: "input.keyboard", scope: ["gedit"], agent: "*" }]);
+      const pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<Asked & { asks?: Array<{ permission: string }> }> }).requests;
+      expect(pending[0]?.asks?.map((one) => one.permission)).toEqual(["input.pointer"]);
+      return { ...asked, before: new Set(((await accessBroker(me(), "GET", "/access/grants")).body as Listed).grants.map((one) => one.id)) };
+    };
+    const waitingRow = (listed: Listed, before: Set<string>): Listed["grants"][number] | undefined =>
+      listed.grants.find((one) => !before.has(one.id) && one.origin === "approval" && one.lifetime.kind === "once" && one.permission === "input.pointer");
+
+    it("lists what an act spent of its whole Allow once while it waits for the person's hands, in the grants and in Access's status, and not after it runs (W5-671)", async () => {
+      const { held, request, before } = await askedWholeClick();
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      const listed = (await accessBroker(me(), "GET", "/access/grants")).body as Listed;
+      expect(waitingRow(listed, before), JSON.stringify(listed)).toBeDefined();
+      // The status every view draws Access from lists it too.
+      const status = (await accessBroker(me(), "GET", "/access")).body as Listed;
+      expect(waitingRow(status, before), JSON.stringify(status.grants)).toBeDefined();
+      personUntil = 0;
+      handWaits[0]!.done();
+      expect((await held).status).toBe("succeeded");
+      // And it goes once the act has run (W5-670), with an event the views read Access again on.
+      expect(waitingRow((await accessBroker(me(), "GET", "/access/grants")).body as Listed, before)).toBeUndefined();
+      expect(waitingRow((await accessBroker(me(), "GET", "/access")).body as Listed, before)).toBeUndefined();
+      await vi.waitFor(() => expect(rows.find((one) => one["kind"] === "access.revoked" && Array.isArray(one["ended"]))).toBeDefined());
+    });
+
+    it("sends nothing when the person takes back a whole Allow once from the row Access lists for its waiting act (W5-671)", async () => {
+      const { held, request, before } = await askedWholeClick();
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      const row = waitingRow((await accessBroker(me(), "GET", "/access")).body as Listed, before);
+      expect(row).toBeDefined();
+      expect((await accessBroker(me(), "DELETE", `/access/grants/${row!.id}`)).status).toBe(200);
+      await takenBackRefused(held, request);
+      // Taken back, it is not listed again.
+      expect(waitingRow((await accessBroker(me(), "GET", "/access/grants")).body as Listed, before)).toBeUndefined();
     });
 
     it("sends nothing of a queued act when the person takes back its Allow once while it waits its turn, and the other act runs (W5-420, W5-610)", async () => {

@@ -584,13 +584,25 @@ export class AccessRequests {
   }
 
   /**
+   * What calls that have not ended spent of an *Allow once* (W5-671): the
+   * acts a person allowed that wait — for their hands, a notification, or
+   * their turn — as Access lists them, each to be taken back by its id. An
+   * act that spent all of its answer as it was decided had no row at all.
+   */
+  waitingOnce(): Grant[] {
+    return [...this.spentOnce];
+  }
+
+  /**
    * A call that spent these *Allow once* grants has ended, sent or not
    * (W5-420): they can no longer be taken back, and nothing is left to.
+   * Answers the ids that are no longer listed, for the views to read again.
    */
-  release(spent: readonly Grant[]): void {
-    if (spent.length === 0) return;
+  release(spent: readonly Grant[]): string[] {
+    if (spent.length === 0) return [];
     const ids = new Set(spent.map((one) => one.id));
     const answers = new Set(spent.map(answerOf).filter((one): one is string => one !== undefined));
+    const ended = [...this.spentOnce.filter((one) => ids.has(one.id)), ...this.approvals.filter((one) => answers.has(answerOf(one) ?? ""))].map((one) => one.id);
     this.spentOnce = this.spentOnce.filter((one) => !ids.has(one.id));
     /*
      * And the rest of each answer, bound to this call alone (W5-670): the
@@ -599,6 +611,7 @@ export class AccessRequests {
      */
     this.approvals = this.approvals.filter((one) => !answers.has(answerOf(one) ?? ""));
     for (const answer of answers) if (!this.spentOnce.some((left) => answerOf(left) === answer)) this.takenBack.delete(answer);
+    return ended;
   }
 
   /**

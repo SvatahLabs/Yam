@@ -1860,7 +1860,7 @@ describe("Access after a stop says one thing (W5-84)", () => {
     expect(pausedSentence(state, now)).toBeUndefined();
     expect(chipOf(state, now).words).toBe("Agents stopped");
     state = applyAccessEvent(state, { kind: "access.resumed", stop: { global: false, agents: [] } });
-    expect(pausedSentence(state, now)).toMatch(/^Paused: someone is using this computer/);
+    expect(pausedSentence(state, now)).toMatch(/^Paused while you use the keyboard or mouse/);
   });
 
   it("says on the row that asked how the request ended, as it ends", async () => {
@@ -1973,5 +1973,22 @@ describe("a request's asks by the words a person knows the place by (W5-481)", (
       "move and click your pointer on the top bar",
       "move and click your pointer in a notification, the program",
     ]);
+  });
+});
+
+/*
+ * W5-671: an act that spent all of its Allow once had no row in Access while
+ * it waited for the person's hands. The broker lists it now, and once the act
+ * has run it tells the views which rows ended, so the row goes at once.
+ */
+describe("a waiting act's Allow once in Access (W5-671)", () => {
+  const waiting = { id: "g_waiting", principal: "agent:*", permission: "input.pointer", scope: ["gedit"], effect: "allow", lifetime: { kind: "once", batch: "sha256:click" }, attendance: "attended", origin: "approval", createdBy: "You (app)", createdAt: "2026-11-03T20:00:00.000Z" };
+  it("is a row with a Take back while the act waits, and goes when the act has ended", async () => {
+    const before = await load({ status: { ...(FIXTURE.status as Record<string, unknown>), grants: [waiting] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    const row = before.grants.find((one) => one.id === "g_waiting");
+    expect(row).toMatchObject({ lifetime: "once", origin: "approval", effect: "allow" });
+    expect(row?.takeBack).toBeUndefined();
+    const after = applyAccessEvent(before, { kind: "access.revoked", ended: ["g_waiting"], by: "an agent" });
+    expect(after.grants.find((one) => one.id === "g_waiting")).toBeUndefined();
   });
 });

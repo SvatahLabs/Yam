@@ -78,8 +78,9 @@ async function watching(): Promise<{ output: () => string; press: (key: string) 
 }
 
 
-async function copyWithPerson(events: ReadonlyArray<Record<string, unknown>>): Promise<{ port: number; close: () => Promise<void> }> {
+async function copyWithPerson(events: ReadonlyArray<Record<string, unknown>>, asked: string[] = []): Promise<{ port: number; close: () => Promise<void> }> {
   const copy = createServer((request, response) => {
+    asked.push(`${request.method ?? ""} ${request.url ?? ""}`);
     const send = (body: unknown): void => {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(JSON.stringify(body));
@@ -120,7 +121,7 @@ describe("yam access watch says a person's hand wins (CC-16; CA-D04)", () => {
       const lines = view.output().split("\n");
       expect(lines.some((one) => one.startsWith("Not detectable here: this screen is a virtual one (Xvfb)"))).toBe(true);
       expect(lines.some((one) => one.startsWith("Not detectable here: this screen cannot tell a person's input from Yam's."))).toBe(true);
-      const paused = lines.findIndex((one) => one.startsWith("Paused: someone is using this computer."));
+      const paused = lines.findIndex((one) => one.startsWith("Paused while you use the keyboard or mouse."));
       const resumed = lines.findIndex((one) => one.startsWith("Agents may use the screen again: nobody has used the keyboard or mouse for 3 seconds."));
       expect(paused).toBeGreaterThanOrEqual(0);
       expect(resumed).toBeGreaterThan(paused);
@@ -218,8 +219,44 @@ describe("yam access watch says a pause once however many sessions it pauses (W5
       await new Promise((done) => setTimeout(done, 1_500));
       const said = view.output();
       const count = (text: string): number => said.split(text).length - 1;
-      expect(count("Paused: someone is using this computer."), said).toBe(1);
+      expect(count("Paused while you use the keyboard or mouse."), said).toBe(1);
       expect(count("Agents may use the screen again"), said).toBe(1);
+    } finally {
+      unregister();
+      await copy.close();
+    }
+  }, 120_000);
+});
+
+/*
+ * W5-671: an act that spent all of its Allow once had no row to take back
+ * while it waited for the person's hands. The watch says the key that takes
+ * it back on the line that says it waits, and b reaches the broker by the
+ * ids the wait carries. And c65's leftover (W5-423): after the watch's own
+ * o, that line does not say "Allowed." a second time.
+ */
+describe("yam access watch takes back an allowed act that waits, with b (W5-671)", () => {
+  it.runIf(process.platform !== "win32")("says b on the waiting line once, without a second Allowed after its own o, and b takes back what it spent", async () => {
+    const now = Date.now();
+    const request = { id: "ar_w671", principal: "p_claude", batch: "sha256:click", asks: [{ permission: "input.pointer", scope: ["gedit"] }], preview: ["click in gedit"], risk: "low", status: "pending", expiresAt: new Date(now + 600_000).toISOString() };
+    const allowed = { request: "ar_w671", by: "Claude Code (MCP)", agent: "p_claude", paired: true, grants: ["g_spent"] };
+    const row = { kind: "display.person", session: "s_1", detectable: true, lastAt: new Date(now).toISOString() };
+    const asked: string[] = [];
+    const copy = await copyWithPerson([{ kind: "access.requested", request }, { kind: "pause-for-key" }, { ...row, pausedUntil: new Date(now + 600_000).toISOString(), allowed }], asked);
+    const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-copy-w671", stateDir: join(root, "copy-w671"), startedAt: new Date().toISOString() }, registry);
+    try {
+      const view = await watching();
+      await view.seen("[o]");
+      view.press("o");
+      await view.seen("Allowed once:");
+      await view.seen("[b] takes it back.");
+      const said = view.output();
+      expect(said, said).toContain("Claude Code goes ahead once your hands have been off the keyboard and mouse for 3 seconds. [b] takes it back.");
+      expect(said, said).not.toContain("Allowed. Claude Code goes ahead");
+      const at = view.output().length;
+      view.press("b");
+      await view.seen("Taken back: it will not run.", at);
+      expect(asked).toContain("DELETE /access/grants/g_spent");
     } finally {
       unregister();
       await copy.close();
