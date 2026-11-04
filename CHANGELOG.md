@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **One press of "Start Yam's service again" starts one service (W5-1001).** Two presses 180 ms apart (or a click and
+  a second click on its label) started two `yam serve` for one project, and the app kept only the last, so the first
+  ran on with nothing holding it. A press while the project's service is starting now waits for that start.
+
 - **With Yam's service stopped, every Stop still stops every agent (W5-1000).** The stop keys
   (Ctrl+Alt+Shift+Esc), the tray's Stop every agent, the small window's Stop and Access's Stops went through the
   service only: with it stopped, the keys and the tray did nothing and said nothing, and the window greyed its Stops

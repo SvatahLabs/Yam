@@ -39,6 +39,7 @@ import { initArguments, needsInit, pickOptions } from "./pick.js";
 import { linkInArguments, oneCopy, requestOfLink } from "./links.js";
 import { trayIcon } from "./tray-icon.js";
 import { stopOnDisk, stopWithoutService, type StopFrom } from "./stop-direct.js";
+import { oneOpenPerDirectory } from "./one-open.js";
 import { trayMenuFor, type ShownTrayMenu } from "./tray.js";
 import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShower, monitorInDips, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, placeNewMark, overlayHow, overlayMonitor, overlayMonitors, overlayPoint, overlayWords, type MarkBounds, type OverlayHow } from "./overlay.js";
 import {
@@ -147,7 +148,18 @@ function nodeRuntime(cli: string): { runtime: NodeRuntime; env: Record<string, s
  */
 let opening: Promise<unknown> | undefined;
 
+/**
+ * One open per directory at a time (W5-1001): a second press of "Start Yam's
+ * service again" while the first is starting joins it, instead of spawning a
+ * second `yam serve` that `service` would not hold.
+ */
+const openOnce = oneOpenPerDirectory(async (directory: string, remember: boolean) => await openTracked(directory, remember));
+
 async function openProject(directory: string, remember = true): Promise<ServiceConnection> {
+  return await openOnce(directory, remember);
+}
+
+async function openTracked(directory: string, remember: boolean): Promise<ServiceConnection> {
   const attempt = openProjectNow(directory, remember);
   opening = attempt;
   try {
