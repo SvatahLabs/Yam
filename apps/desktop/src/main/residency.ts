@@ -259,11 +259,22 @@ export async function readGnomeShortcuts(platform: NodeJS.Platform, run: Gsettin
  * agent's typing — and the newer grab gets the keys: they did nothing for Yam
  * while the app said they were set up. GNOME's Settings does not show this
  * shortcut, so the words give the command that frees the keys.
+ *
+ * Within CHORD_REASON_MAX, whole: the words were 281 characters for GNOME's
+ * own default binding, the route kept 200, and the command was what was cut.
+ * When the commands for every shortcut found do not fit, the words give the
+ * one that lists GNOME's shortcuts on Escape instead.
  */
 function sharedWithGnome(found: readonly GnomeShortcut[]): string {
   const freeing = found.map((one) => `gsettings set ${one.schema} ${one.key} "[${one.rest.map((a) => `'${a}'`).join(", ")}]"`).join("; ");
-  return `GNOME uses these keys too, for one of its own shortcuts, and takes them from Yam once another keyboard is used, so they may not stop agents; the other ways to stop always work. To keep the keys for Yam, run: ${freeing}`;
+  const said = `GNOME's own shortcut takes these keys, so they may not stop agents; the other ways to stop still work. To free them, run: ${freeing}`;
+  if (said.length <= CHORD_REASON_MAX) return said;
+  const named = `GNOME's own shortcuts (${found.map((one) => one.key).join(", ")}) take these keys, so they may not stop agents; the other ways to stop still work. To see them, run: gsettings list-recursively | grep Escape`;
+  return named.length <= CHORD_REASON_MAX ? named : "GNOME's own shortcuts take these keys, so they may not stop agents; the other ways to stop still work. To see them, run: gsettings list-recursively | grep Escape";
 }
+
+/** The longest reason the service keeps for the chord: surface-control's `chord` route cuts it there (server.ts, `reason.slice(0, 200)`). */
+export const CHORD_REASON_MAX = 200;
 
 export async function reportChord(
   door: ServiceDoor,

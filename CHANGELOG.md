@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **On GNOME, the stop keys' warning reaches Access whole, with the command that frees the keys (W5-1061).** The app's
+  words for GNOME's own shortcut on Ctrl+Alt+Shift+Esc were 281 characters and the service keeps 200 of them, so what
+  the screens could show stopped before the `gsettings` command. The words are shorter now and fit with the command
+  whole; when GNOME has more than one shortcut on the keys, they give the command that lists them.
 - **The app packages again (W5-1060).** `package:test` failed before it packaged anything: Rollup could not resolve
   "kerberos" (on Linux; fsevents.node on macOS) from playwright-core, which the main process's bundle had taken in
   through the stop that is written with the service gone. The main process drives no browser, so its bundle now leaves
