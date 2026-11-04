@@ -1941,6 +1941,14 @@ body {
   padding: 14px 20px 4px;
 }
 
+/* Why Allow waits sits over the answers it holds (W5-793): beside them, not a paragraph away. */
+.sv-request-inert:has(+ .sv-request-acts) {
+  margin-bottom: 0;
+}
+.sv-request-inert + .sv-request-acts {
+  margin-top: 6px;
+}
+
 /* A button in a narrow column says all of itself on two lines rather than running past the edge. */
 .sv-inspector .sv-btn,
 .sv-request-acts .sv-btn,

@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Why Allow waits is said beside it (W5-793).** On a request with more to
+  read than its box shows, at 1280x800 zoomed to 200 %, Allow until it
+  disconnects and Allow once were greyed, and why ("Read the rest to allow it:
+  3 more lines below.") was under More answers, a row away. Now it is directly
+  over the answers it holds, and under what is left to read, in the app's
+  request card and in the small window.
+
 - **At 200 %, nothing of the page shows as a sliver above the pinned foot
   (W5-761).** After Connect failed at 1280x800 zoomed to 200 %, the grey top
   edge of the Advanced box showed 4 px above the foot pinned at the window's

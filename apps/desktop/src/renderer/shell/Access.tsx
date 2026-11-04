@@ -391,6 +391,16 @@ function Decisions(props: {
   useGhostLineStarts(answers);
   return (
     <>
+      {/*
+        Why Allow waits, beside it (W5-793): under the answers, at 1280x800 at
+        200 % it was below More answers, a row away from the greyed buttons it
+        is about. Over them, it is also under what is left to read.
+      */}
+      {unreadWhy === undefined || why !== undefined ? null : (
+        <p className="sv-request-inert" id={`${props.prefix}-unread`} role="note" {...(unreadLine === undefined ? {} : { title: unreadWhy })}>
+          {unreadLine ?? unreadWhy}
+        </p>
+      )}
       <div className="sv-request-acts sv-access-decide" id={`${props.prefix}-answers`} ref={answers}>
         <Button
           id={`${props.prefix}-allow-disconnect`}
@@ -418,11 +428,6 @@ function Decisions(props: {
           <Button id={`${props.prefix}-deny-always`} label="Deny always" variant="danger" {...inView} onPress={decide("access.deny", { for: "always" })} />
         </div>
       ) : null}
-      {unreadWhy === undefined || why !== undefined ? null : (
-        <p className="sv-request-inert" id={`${props.prefix}-unread`} role="note" {...(unreadLine === undefined ? {} : { title: unreadWhy })}>
-          {unreadLine ?? unreadWhy}
-        </p>
-      )}
       {why === undefined ? null : (
         <p className="sv-request-inert" id={`${props.prefix}-inert`}>
           {why} In a terminal of your own, <code className="sv-mono">yam access watch</code> shows this request and takes your answer.
