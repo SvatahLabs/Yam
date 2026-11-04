@@ -640,6 +640,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit says an unpaired agent's note once (W5-1048).** At 120x40, "What agents may do" said "not paired —
+  this is the name it gives itself" under each of claude-code's rows. It is said once per agent, under its first
+  permission; another agent keeps its own.
 - **`yam record` says each step before the binding it made (W5-1055).** A click on the Send paragraph printed
   "home.send: bound from what you did" above "Click the send", the step it belongs to: the binding was said as soon
   as it was written, before its sentence. The line, and "… not bound — …", is now said after its step.

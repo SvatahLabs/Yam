@@ -12,24 +12,24 @@
 │                             │┃                name it gives itself      ▓ ┃│               features. Run Yam inside  │
 │                             │┃ Claude Code    see the windows of gedit  ▓ ┃│               your desktop session,     │
 │                             │┃                until it disconnects      ▓ ┃│               and if it already is,     │
-│                             │┃                not paired — this is the  ▓ ┃│               yam surface doctor says   │
-│                             │┃                name it gives itself      ▓ ┃│               what is missing.          │
-│                             │┃ Claude Code    move and click your       ▓ ┃│ The screen    allowed                   │
-│                             │┃                pointer in gedit          ▓ ┃│ Mouse, keys   allowed                   │
-│                             │┃                until it disconnects      ▓ ┃│ App windows   allowed                   │
-│                             │┃                not paired — this is the  ░ ┃│ Screen helper allowed                   │
-│                             │┃                name it gives itself      ░ ┃│ c Check this computer's permissions     │
-│                             │┃ Claude Code    type and press keys in    ░ ┃│   again                                 │
-│                             │┃                gedit                     ░ ┃│                                         │
-│                             │┃                until it disconnects      ░ ┃│                                         │
-│                             │┃                not paired — this is the  ░ ┃│                                         │
-│                             │┃                name it gives itself      ░ ┃│                                         │
-│                             │┃ WHAT YAM MAY CONTROL · NOTHING OFF       ░ ┃│                                         │
-│                             │┃ The screen     Ask                       ░ ┃│                                         │
+│                             │┃ Claude Code    move and click your       ▓ ┃│               yam surface doctor says   │
+│                             │┃                pointer in gedit          ▓ ┃│               what is missing.          │
+│                             │┃                until it disconnects      ▓ ┃│ The screen    allowed                   │
+│                             │┃ Claude Code    type and press keys in    ▓ ┃│ Mouse, keys   allowed                   │
+│                             │┃                gedit                     ▓ ┃│ App windows   allowed                   │
+│                             │┃                until it disconnects      ▓ ┃│ Screen helper allowed                   │
+│                             │┃ WHAT YAM MAY CONTROL · NOTHING OFF       ▓ ┃│ c Check this computer's permissions     │
+│                             │┃ The screen     Ask                       ░ ┃│   again                                 │
 │                             │┃   See the windows on your screen.        ░ ┃│                                         │
 │                             │┃ The pointer    Ask                       ░ ┃│                                         │
 │                             │┃   Move and click your pointer.           ░ ┃│                                         │
 │                             │┃ The keyboard   Ask                       ░ ┃│                                         │
+│                             │┃   Type, press keys, and press the        ░ ┃│                                         │
+│                             │┃   shortcuts your computer keeps for      ░ ┃│                                         │
+│                             │┃   itself.                                ░ ┃│                                         │
+│                             │┃ The clipboard  Ask                       ░ ┃│                                         │
+│                             │┃   Read what you copied, and copy over    ░ ┃│                                         │
+│                             │┃   it.                                    ░ ┃│                                         │
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │

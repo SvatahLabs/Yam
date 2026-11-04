@@ -1635,6 +1635,14 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
   const actGrants = new Set(acts.flatMap((one) => one.grants));
   const lasting = state.grants.filter((one) => !actGrants.has(one.id));
   /*
+   * An unpaired agent's note, once per agent (W5-1048): under its first
+   * permission, not under each. At 120x40 claude-code's two rows each said
+   * "not paired — this is the name it gives itself".
+   */
+  const unpairedSaidAt = new Set(
+    lasting.filter((one, at) => one.unpaired !== undefined && lasting.findIndex((other) => other.name === one.name && other.unpaired === one.unpaired) === at).map((one) => one.id),
+  );
+  /*
    * Panel 2 is Waiting while something waits, and while it says what became
    * of an act that waited (W5-831): just after r it was renamed "What agents
    * may do · 0" under the person, over "The act you allowed did not run…".
@@ -1858,7 +1866,7 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
             select: { selected: one.id },
           },
           // Given to an agent nobody paired: said under it, as under a request (W2U-33).
-          ...(one.unpaired === undefined ? [] : [{ ...kv("", one.unpaired, "abort", askers), key: `grant-unpaired:${one.id}`, wrap: true, ...NOTE }]),
+          ...(one.unpaired === undefined || !unpairedSaidAt.has(one.id) ? [] : [{ ...kv("", one.unpaired, "abort", askers), key: `grant-unpaired:${one.id}`, wrap: true, ...NOTE }]),
           // A rule whose exe: names no program stops nothing: said under it, as `yam access grants` says it (W5-78; W5-160).
           ...(one.stopsNothing === undefined ? [] : [{ ...kv("", one.stopsNothing, "abort", askers), key: `grant-stops-nothing:${one.id}`, wrap: true, ...NOTE }]),
         ]),
