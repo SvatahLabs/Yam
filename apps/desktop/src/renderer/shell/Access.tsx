@@ -342,6 +342,12 @@ function Decisions(props: {
   readonly unread?: Unread;
   /** In the small window, where why Allow waits is said in one line, so what is asked keeps its room (W3B-49). */
   readonly small?: boolean;
+  /**
+   * Why Allow waits goes under the answers, not over them (W5-793): only in
+   * the small window itself, 254 px tall, where over them it put Deny and More
+   * answers out of sight (W3B-49).
+   */
+  readonly noteUnder?: boolean;
 }): React.JSX.Element {
   const [more, setMore] = useState(false);
   const { request, state } = props;
@@ -389,6 +395,12 @@ function Decisions(props: {
   // More answers, where it wraps under Allow once, puts its words on that button's edge (W5-287).
   const answers = useRef<HTMLDivElement | null>(null);
   useGhostLineStarts(answers);
+  const unreadNote =
+    unreadWhy === undefined || why !== undefined ? null : (
+      <p className="sv-request-inert" id={`${props.prefix}-unread`} role="note" {...(unreadLine === undefined ? {} : { title: unreadWhy })}>
+        {unreadLine ?? unreadWhy}
+      </p>
+    );
   return (
     <>
       {/*
@@ -396,11 +408,7 @@ function Decisions(props: {
         200 % it was below More answers, a row away from the greyed buttons it
         is about. Over them, it is also under what is left to read.
       */}
-      {unreadWhy === undefined || why !== undefined ? null : (
-        <p className="sv-request-inert" id={`${props.prefix}-unread`} role="note" {...(unreadLine === undefined ? {} : { title: unreadWhy })}>
-          {unreadLine ?? unreadWhy}
-        </p>
-      )}
+      {props.noteUnder === true ? null : unreadNote}
       <div className="sv-request-acts sv-access-decide" id={`${props.prefix}-answers`} ref={answers}>
         <Button
           id={`${props.prefix}-allow-disconnect`}
@@ -428,6 +436,7 @@ function Decisions(props: {
           <Button id={`${props.prefix}-deny-always`} label="Deny always" variant="danger" {...inView} onPress={decide("access.deny", { for: "always" })} />
         </div>
       ) : null}
+      {props.noteUnder === true ? unreadNote : null}
       {why === undefined ? null : (
         <p className="sv-request-inert" id={`${props.prefix}-inert`}>
           {why} In a terminal of your own, <code className="sv-mono">yam access watch</code> shows this request and takes your answer.
@@ -768,7 +777,7 @@ export function RequestPanel(props: {
         <RequestBody request={request} idPrefix="request-panel" listRef={listRef} {...(compact ? { small: true, afterAsks: smallAfter } : {})} />
         {compact ? guard : null}
       </div>
-      <Decisions prefix="request-panel" state={props.state} request={request} onAction={props.onAction} inView unread={unread} {...(compact ? { small: true } : {})} />
+      <Decisions prefix="request-panel" state={props.state} request={request} onAction={props.onAction} inView unread={unread} {...(compact ? { small: true } : {})} {...(props.small === true ? { noteUnder: true } : {})} />
       {compact ? null : guard}
     </div>
   );

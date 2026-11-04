@@ -673,7 +673,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   disconnects and Allow once were greyed, and why ("Read the rest to allow it:
   3 more lines below.") was under More answers, a row away. Now it is directly
   over the answers it holds, and under what is left to read, in the app's
-  request card and in the small window.
+  request card. In the small window itself, 254 px tall, it stays under them,
+  so Deny and More answers stay in sight.
 
 - **At 200 %, nothing of the page shows as a sliver above the pinned foot
   (W5-761).** After Connect failed at 1280x800 zoomed to 200 %, the grey top
