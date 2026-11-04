@@ -59,3 +59,21 @@ describe("the cockpit's Record and Say, with no project here (W2U-91)", () => {
     expect(words(main)).not.toContain("back to Do");
   });
 });
+
+/*
+ * W5-837: on GNOME the cockpit's Record said "a gateway is chosen once a
+ * project is open" and "a recording begun in Yam.app" (g4,
+ * g4r-1-cockpit-record-s-w714.png): a gateway is the cockpit's word, and
+ * Yam.app is what the app is called on a Mac only.
+ */
+describe("the cockpit's Record in words a person on any system knows (W5-837)", () => {
+  for (const project of [NO_PROJECT, A_PROJECT]) {
+    it(`${project.configured ? "with" : "without"} a project: no gateway, no Yam.app`, async () => {
+      const all = await panes(project, "record");
+      for (const [id, pane] of Object.entries(all)) {
+        const said = [pane.empty ?? "", ...(pane.lines ?? []).flatMap((line) => line.cells.map((cell) => cell.text))].join(" ");
+        expect(said, id).not.toMatch(/gateway|Yam\.app/i);
+      }
+    });
+  }
+});

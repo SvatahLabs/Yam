@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's Record speaks of the Yam app, not Yam.app, and of no
+  gateway (W5-837).** On Linux it said "a recording begun in Yam.app" and "a
+  gateway is chosen once a project is open". It now says "the Yam app" and
+  "nothing to choose until a project is open".
+
 - **r in the cockpit's Agents pane says where to go (W5-836).** It said "!
   Choose a permission to take back first.", and nothing said the act that
   waited was in pane 2. It now says "The act that waits is in pane 2: press

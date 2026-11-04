@@ -747,7 +747,8 @@ function record(state: RecordView): PaneModel {
     tree: {
       title: "Gateway",
       /* A gateway for a recording that cannot start is a choice that does nothing (W2U-91). */
-      empty: noProject ? "a gateway is chosen once a project is open" : "no gateway · press ↑↓ to choose one",
+      // Not the cockpit's word for it (W5-837): "a gateway is chosen once a project is open".
+      empty: noProject ? "nothing to choose until a project is open" : "nothing chosen · press ↑↓ to choose one",
       lines: noProject ? [] : [
         ...state.gateways.map((one) => ({
           key: one.id,
@@ -844,7 +845,7 @@ function recordMain(state: RecordView, decision: RecordView["decision"], noProje
       ? projectWay(NEEDS_PROJECT.record)
       : state.sessionId === undefined
         ? // What this Record follows (W5-701): the cockpit's own service; Yam.app's recording is the app's.
-          "nothing is recording here · a recording begun in Yam.app shows and stops there · m goes back to connect and act, where R records a flow from what you do"
+          "nothing is recording here · a recording begun in the Yam app shows and stops there · m goes back to connect and act, where R records a flow from what you do"
         : state.capturing
           ? `use ${state.page ?? "the page"} in the browser Yam opened; each click and each value you enter becomes a step here`
           : state.ended === true
