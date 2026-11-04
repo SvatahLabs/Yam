@@ -223,7 +223,7 @@ describe.skipIf(!posix)("asking a person (PA-07)", () => {
     expect(lapsed.error?.next).toMatchObject({ kind: "wait-for-person", checkWith: "access_status" });
     expect(lapsed.error?.message).toBe(`Yam asked the person to let watched start sh (request ${lapsed.error!.next!.request!}). Nothing was done.`);
     view.press("o");
-    await view.seen(`Allowed ${lapsed.error!.next!.request!}`);
+    await view.seen("Allowed once: watched may start sh.");
     const once = await asker.tool("surface_connect", start("sh"));
     expect(once.status, JSON.stringify(once)).toBe("succeeded");
     await asker.tool("surface_close", { session: once.result!.sessionId });
@@ -327,7 +327,8 @@ describe.skipIf(!posix)("asking a person (PA-07)", () => {
     // Read, then answered: the key is the person's now.
     await new Promise((done) => setTimeout(done, 900));
     view.press("t");
-    await view.seen(`Allowed ${second}.`);
+    // The answer names what was allowed (W5-423): pwd, the second, not ls.
+    await view.seen("Allowed until it disconnects: switcher may start pwd.");
   }, 60_000);
 
   /*
