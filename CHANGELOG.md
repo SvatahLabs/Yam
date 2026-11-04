@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's chip names the agent whole at 80 columns (W5-880).** With
+  an act waiting, the status line read "yam Acce… ● Clau… goes ahead in
+  Text… once your hands are off · ^x stop": the agent's name beside Stop,
+  what it will use and the screen's title were cut. Where the long form does
+  not fit, the chip now says its fewer words whole, "● Claude Code in
+  TextEdit: waits for your hands · ^x stop", and the project and "live" give
+  way to it.
+
 - **The bind browser says what a bind asks of you, in the step's words
   (W5-851).** During Bind targets the browser's banner said "Yam is
   recording — click the element for “shiny-thing” (Esc to cancel)": a bind

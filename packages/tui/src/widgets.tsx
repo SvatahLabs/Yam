@@ -578,6 +578,26 @@ export function StatusBar(props: {
     if (at !== -1) items = [...items.slice(0, at), ...items.slice(at + 1)];
   }
   /*
+   * Still too long, and the chip names an agent: its fewer words that still
+   * name it are tried whole first, beside the whole title (W5-880; W5-660's
+   * rule). At 80 columns, with an act waiting, the line read "yam Acce… ●
+   * Clau… goes ahead in Text… once your hands are off · ^x stop": the name a
+   * person decides Stop on was cut while "Claude Code in TextEdit: waits for
+   * your hands" fit whole. The project and "live" give way to it; a name too
+   * long for every such form is cut, as below.
+   */
+  // The first part is whom the chip names: the agent, or what is used where it names no agent.
+  const named = (props.shorten?.parts ?? []).find((one) => one !== "");
+  if (over() > 0 && chipNow !== undefined && named !== undefined) {
+    const said = chipNow;
+    for (const words of props.shorten?.instead ?? []) {
+      if (!words.includes(named) || columnsOf(words) >= columnsOf(said)) continue;
+      putChip(words);
+      if (over() <= 0) break;
+    }
+    if (over() > 0) putChip(said);
+  }
+  /*
    * Still too long: the chip's own words give way, before the title (W2U-52).
    * An agent names itself, up to 80 characters, and "Visual Studio Code
    * Insiders Agent Extension is using Microsoft Excel · ^x stop" at 80
