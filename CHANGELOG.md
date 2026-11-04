@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A request's "It would" heads the first thing it would do, on its line (W5-1090).** On Session's card and in
+  Access's inspector, "It would" was a line of its own above the list of what a batch would do, so at GNOME's
+  1214x550 at 200 % it sat alone on its line. It now begins the first line, "It would type into gedit: …", and what
+  wraps goes under it.
 - **The palette's Enter runs the row drawn chosen (W5-1085).** Ctrl+K, "Bind targets" typed and Enter on Flows
   started the bind once in four tries, while a click on the row started it every time: the palette had no row chosen
   by the keys, Enter in its field ran nothing, and the row that looked chosen was the one under the pointer. One row
