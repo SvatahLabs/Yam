@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **While Yam waits for your hands, another agent's waiting request leads the chip, in the app as
+  in the cockpit (c88's change for W5-945).** With Claude Code's allowed click waiting for your
+  hands and cursor's request waiting, the app's chip said "Claude Code goes ahead in TextEdit once
+  your hands are off", or "Paused while you use the keyboard or mouse", and only the cockpit put the
+  request first. Now screens' chip says "cursor's request waits · Claude Code goes ahead in TextEdit
+  once your hands are off", and its shorter forms keep only words that name whose act waits, never
+  "Allowed: waiting" after another agent's request. The cockpit draws that chip; its own wrapper is
+  gone.
+
 - **A decision you made is said as yours in Recent, in the app and the cockpit alike, and one
   answered request is one line that says "once" when it was (W5-917, W5-992).** The app's Recent
   read "cursor was refused what it asked · by you", and an allow once was two lines ("Claude Code

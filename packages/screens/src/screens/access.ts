@@ -2161,7 +2161,14 @@ function askerFirst(state: AccessState, at: { readonly id: string; readonly conn
   const askers = [...new Set(others.map((one) => one.name))];
   const count = others.length === 1 ? "1 request waiting" : `${others.length} requests waiting`;
   const lead = askers.length !== 1 ? count : others.length === 1 ? `${askers[0]}'s request waits` : `${askers[0]}'s ${others.length} requests wait`;
-  const work = [chip.words, ...(chip.agent !== undefined && chip.target !== undefined ? [`${chip.agent} in ${chip.target}`] : []), ...(chip.shorter ?? [])];
+  /*
+   * A paused chip's work second only in words that cannot be read as the
+   * request's (c88): after "cursor's request waits", "Allowed: waiting" read
+   * as if cursor's request were allowed. So the forms that name the agent at
+   * work, or with none named, none that says "Allowed".
+   */
+  const kept = chip.kind !== "paused" ? (chip.shorter ?? []) : (chip.shorter ?? []).filter((one) => (chip.agent !== undefined ? one.includes(chip.agent) : !one.startsWith("Allowed")));
+  const work = [chip.words, ...(chip.agent !== undefined && chip.target !== undefined && !kept.some((one) => one.startsWith(`${chip.agent!} in ${chip.target!}`)) ? [`${chip.agent} in ${chip.target}`] : []), ...kept];
   const shorter = [...new Set([...work.slice(1).map((one) => `${lead} · ${one}`), lead, count])].filter((one) => one !== `${lead} · ${chip.words}`);
   // `agent` and `target` stay the agent at work and what it uses, for a view that shortens them.
   return { ...chip, words: `${lead} · ${chip.words}`, shorter };
@@ -2249,11 +2256,17 @@ export function chipOf(
       const who = wait === undefined ? undefined : state.agents.find((one) => one.id === wait.agent);
       const agent = who?.name ?? (wait === undefined ? "" : agentName(wait.by).name);
       const target = allowedActs(state, now).flatMap((one) => one.said.map((ask) => visibleScope(ask.scope))).find((one) => one !== "") ?? who?.holds[0];
+      /*
+       * Another agent's request first (c88's change, W5-945): with #2 asking,
+       * the app's chip said #1's wait alone while the card offered #2's request.
+       */
+      const atWork = who ?? { id: wait?.agent ?? "" };
       if (!program && agent !== "" && target !== undefined)
-        return { kind: "paused", words: `${agent} goes ahead in ${target} once your hands are off`, count: connected.length, agent, target, until: paused, shorter: [`${agent} in ${target}: waits for your hands`, `${agent}: waits for your hands`, ...shorter] };
-      return { kind: "paused", words, count: connected.length, until: paused, shorter };
+        return askerFirst(state, atWork, { kind: "paused", words: `${agent} goes ahead in ${target} once your hands are off`, count: connected.length, agent, target, until: paused, shorter: [`${agent} in ${target}: waits for your hands`, `${agent}: waits for your hands`, ...shorter] });
+      return askerFirst(state, atWork, { kind: "paused", words, count: connected.length, until: paused, shorter });
     }
-    return { kind: "paused", words: program ? PROGRAM_PAUSED : PERSON_PAUSED, count: connected.length, until: paused, shorter: program ? PROGRAM_PAUSED_SHORTER : PERSON_PAUSED_SHORTER };
+    // Paused with nobody's act waiting: a request that waits leads all the same (c92's frames).
+    return askerFirst(state, { id: "" }, { kind: "paused", words: program ? PROGRAM_PAUSED : PERSON_PAUSED, count: connected.length, until: paused, shorter: program ? PROGRAM_PAUSED_SHORTER : PERSON_PAUSED_SHORTER });
   }
   /*
    * Input sent to the screen in the last ten seconds (design §16.2; CA-K05):
