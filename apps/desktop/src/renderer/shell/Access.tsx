@@ -1481,7 +1481,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
           <div className="sv-access-warn" id="access-not-run" role="status">
             {notRunSentence(state)}
           </div>
-        ) : pausedUntil(state) === undefined ? null : (
+        ) : pausedUntil(state) === undefined || acts.length > 0 ? /* An act's row says why it waits (W5-740): the pause over it said it twice. */ null : (
           <div className="sv-access-warn" id="access-person-paused" role="status">
             {pausedSentence(state)}
           </div>

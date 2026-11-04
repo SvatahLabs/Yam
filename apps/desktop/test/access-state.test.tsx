@@ -583,4 +583,17 @@ describe("an allowed act that waits is at the top of Waiting, with its Take back
     await waitFor(() => expect(one.fake.calls.filter((call) => call.method === "deleteAccessGrantsById").map((call) => call.args[0])).toEqual(["g_click"]));
     expect(one.fake.calls.find((call) => call.method === "deleteAccessGrantsById")).toBeDefined();
   });
+
+  // c69's frame at 1280x800 at 200 %: the pause's sentence over Waiting said the wait the act's row says, and pushed the row down.
+  it("does not say the pause over the act's row, which says why it waits", async () => {
+    const grant = { id: "g_click", principal: "p_one", permission: "input.pointer", scope: ["gedit"], effect: "allow", lifetime: { kind: "once", batch: "sha256:click" }, attendance: "attended", origin: "approval", createdBy: "You (app)", createdAt: new Date().toISOString() };
+    const one = await mountShell(access({ grants: [grant] }));
+    fireEvent.click(one.container.querySelector("#rail-access")!);
+    await waitFor(() => expect(one.container.querySelector("#access-act-g-click")).not.toBeNull());
+    const now = Date.now();
+    one.fire({ kind: "display.person", session: "s_display", detectable: true, lastAt: new Date(now).toISOString(), pausedUntil: new Date(now + 60_000).toISOString(), allowed: { request: "ar_1", by: "one (MCP)", agent: "p_one" }, at: new Date(now).toISOString() });
+    await waitFor(() => expect(one.container.querySelector("#access-act-g-click")?.textContent).toContain("it waits until your hands have been off the keyboard and mouse for 3 seconds."));
+    expect(one.container.querySelector("#access-person-paused"), "the pause said over the row").toBeNull();
+    expect(one.container.querySelector("#access-allowed-waits"), "the wait said over the row").toBeNull();
+  });
 });
