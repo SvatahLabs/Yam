@@ -337,7 +337,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
    */
   const serviceNow = useRef(service);
   serviceNow.current = service;
-  const acting = useMemo(() => stoppingWithoutService(props.client, () => serviceNow.current === "gone", (body) => bridge().stopWithoutService(body)), [props.client]);
+  const acting = useMemo(() => stoppingWithoutService(props.client, (body) => bridge().stopWithoutService(body)), [props.client]);
   /**
    * An action's answer on the status line: its sentence when it worked, the
    * catalogue's when it did not — told the code the refusal came with and the

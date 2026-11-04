@@ -38,7 +38,7 @@ import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
 import { linkInArguments, oneCopy, requestOfLink } from "./links.js";
 import { trayIcon } from "./tray-icon.js";
-import { stopOnDisk, stopWithoutService, type StopFrom } from "./stop-direct.js";
+import { stopOnDisk, stopSaid, type StopFrom } from "./stop-direct.js";
 import { oneOpenPerDirectory } from "./one-open.js";
 import { trayMenuFor, type ShownTrayMenu } from "./tray.js";
 import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShower, monitorInDips, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, placeNewMark, overlayHow, overlayMonitor, overlayMonitors, overlayPoint, overlayWords, type MarkBounds, type OverlayHow } from "./overlay.js";
@@ -794,23 +794,24 @@ async function askToTrust(directory: string): Promise<void> {
 /* ── the bridge's four functions, answered here (LLD §13.6) ───────────────── */
 
 /*
- * Stop with Yam's service gone (PA-08; W5-1000): the window's Stop, the chip's,
- * the palette's, the window's own stop keys and the small window's, once the
- * service does not answer them. A stop only lowers access (design §5.3), so
- * this call can widen nothing; it writes the stop as `yam stop` does and
+ * The window's stop (PA-08; W5-1000, W5-1044): its Stop, the chip's, the
+ * palette's, the window's own stop keys and the small window's. A stop only
+ * lowers access (design §5.3), so this call can widen nothing; it writes the
+ * stop as `yam stop` does, first, then tells the service under a limit, and
  * answers what it stopped.
  */
 ipcMain.handle("access:stop", async (_event, body: unknown) => {
   const asked = (typeof body === "object" && body !== null ? body : {}) as { agent?: unknown; from?: unknown };
   const from: StopFrom = asked.from === "keys" || asked.from === "small-window" ? asked.from : "app";
-  const done = await stopWithoutService({
-    from,
-    ...(typeof asked.agent === "string" && asked.agent.trim() !== "" ? { agent: asked.agent.trim() } : {}),
-    ...(process.env["YAM_STOP_REGISTRY"] === undefined ? {} : { registry: process.env["YAM_STOP_REGISTRY"] }),
-  });
-  debug("access.stop", { from, ok: done.ok, direct: true });
+  const agent = typeof asked.agent === "string" && asked.agent.trim() !== "" ? asked.agent.trim() : undefined;
+  // Written first, then the service told under a limit (W5-1044), as the chord's and the tray's.
+  const done = await stopEveryAgent(door(), from, fetch, agent === undefined ? {} : { agent });
+  debug("access.stop", { from, ok: done.ok, ms: Math.round(done.ms), direct: done.said !== undefined });
   void refreshTray();
-  return { ok: done.ok, stopped: done.stopped, at: done.at, brokers: done.brokers, told: done.told, said: done.said };
+  const stopped = done.stopped ?? agent ?? "every agent";
+  const brokers = done.brokers ?? 1;
+  const said = done.said ?? (done.ok ? stopSaid({ ok: true, stopped, brokers, failed: [] }) : `${stopSaid({ ok: true, stopped, brokers, failed: [] })} Yam's service could not tell every broker.`);
+  return { ok: done.ok, stopped, at: done.at ?? new Date().toISOString(), brokers, told: done.told ?? 0, said };
 });
 
 ipcMain.handle("app:openProject", async (_event, directory: unknown) => {

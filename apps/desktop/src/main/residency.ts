@@ -13,7 +13,7 @@
  * the event stream, and the rules. `index.ts` wires them to `globalShortcut`,
  * `Tray`, `Notification` and the windows.
  */
-import { stopWithoutService } from "./stop-direct.js";
+import { directStop, tellBrokers, writeStopFirst, type StopFrom } from "./stop-direct.js";
 
 /** The default stop chord (design §8): `Ctrl+Alt+Shift+Esc`, Control-Option-Shift-Escape on a Mac. */
 export const STOP_CHORD = "Control+Alt+Shift+Escape";
@@ -56,9 +56,11 @@ export async function callService(
   path: string,
   body?: unknown,
   fetchImpl: Fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<{ status: number; body: unknown }> {
   const answer = await fetchImpl(`${door.url}${path}`, {
     method,
+    ...(signal === undefined ? {} : { signal }),
     headers: {
       authorization: `Bearer ${door.token}`,
       "x-yam-app": door.secret,
@@ -76,38 +78,73 @@ export async function callService(
   return { status: answer.status, body: parsed };
 }
 
+/** How long Yam's service is given to answer a stop already written, before the brokers are told without it (W5-1044). */
+export const SERVICE_TELL_MS = 1_000;
+
 /**
- * Stop every agent (PA-08), as the chord, the tray and the small window do.
+ * Stop every agent, or one (PA-08): the chord's, the tray's, the small
+ * window's and Yam's window's one action.
  *
- * Through the service's stop route, which — like `yam stop` — writes the stop
- * into every broker's state on the account and signals their helpers before it
- * tells any broker, so a busy broker cannot delay it.
+ * Written first, every time (W5-1044): the stop goes into this app's broker
+ * state and every state the registry names, each one's helpers signalled as
+ * it is written, as `yam stop` does — "so a busy broker cannot delay it". The
+ * chord and the tray asked the service first and wrote nothing until it
+ * answered, so a service that was up but did not answer (busy, its loop
+ * blocked) held the stop for as long as its connection stayed open.
  *
- * And with the service gone, as `yam stop` does it (W5-1000): every trigger
- * writes the stop and signals the helpers itself (PA-08). With no service open
- * this returned before it stopped anything, and with one that had died the
- * call failed, so the stop keys and the tray's Stop did nothing and said
- * nothing. A service that answers, even to refuse, is not passed over.
+ * Only then is the service told, under `SERVICE_TELL_MS`, so it records who
+ * stopped and from where (W5-200): its route writes the same stop again in the
+ * same words and tells every broker when it was written, and a broker told so
+ * keeps the stop as it is on disk. One stop, made by the same trigger. A
+ * service that answers, even to refuse, is not passed over. With no service,
+ * or one that does not answer in time, the app tells the brokers itself
+ * (W5-1000) and says what it stopped.
  */
 export async function stopEveryAgent(
   door: ServiceDoor | undefined,
-  from: "keys" | "tray",
+  from: StopFrom,
   fetchImpl: Fetch = fetch,
-): Promise<{ ok: boolean; ms: number; at?: string; said?: string; registry?: string }> {
+  options: { readonly agent?: string; readonly serviceWithin?: number } = {},
+): Promise<{ ok: boolean; ms: number; at?: string; said?: string; registry?: string; stopped?: string; brokers?: number; told?: number }> {
   const started = performance.now();
-  const direct = async (): Promise<{ ok: boolean; ms: number; at: string; said: string; registry: string }> => {
-    const done = await stopWithoutService({ from, ...(process.env["YAM_STOP_REGISTRY"] === undefined ? {} : { registry: process.env["YAM_STOP_REGISTRY"] }) });
-    return { ok: done.ok, ms: performance.now() - started, at: done.at, said: done.said, registry: done.registry };
+  const written = await writeStopFirst({
+    from,
+    ...(options.agent === undefined ? {} : { agent: options.agent }),
+    ...(process.env["YAM_STOP_REGISTRY"] === undefined ? {} : { registry: process.env["YAM_STOP_REGISTRY"] }),
+  });
+  const direct = async (): Promise<{ ok: boolean; ms: number; at: string; said: string; registry: string; stopped: string; brokers: number; told: number }> => {
+    const done = await tellBrokers(written);
+    return { ok: done.ok, ms: performance.now() - started, at: done.at, said: done.said, registry: done.registry, stopped: done.stopped, brokers: done.brokers, told: done.told };
   };
   if (door === undefined) return await direct();
-  let answer: { status: number };
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), options.serviceWithin ?? SERVICE_TELL_MS);
+  let answer: { status: number; body: unknown } | undefined;
   try {
     // Which of them it was (W5-200): the stop records it, so every view says "with the stop keys" or "from Yam's icon in the tray".
-    answer = await callService(door, "POST", "/access/stop", { from }, fetchImpl);
+    const body = { ...(options.agent === undefined ? {} : { agent: options.agent }), from };
+    answer = await Promise.race([
+      callService(door, "POST", "/access/stop", body, fetchImpl, limit.signal),
+      new Promise<undefined>((done) => limit.signal.addEventListener("abort", () => done(undefined), { once: true })),
+    ]);
   } catch {
-    return await direct();
+    answer = undefined;
+  } finally {
+    clearTimeout(timer);
+    limit.abort();
   }
-  return { ok: answer.status === 200, ms: performance.now() - started };
+  if (answer === undefined) return await direct();
+  const told = answer.body as { brokers?: unknown; told?: unknown } | null;
+  const done = directStop(written, typeof told?.told === "number" ? told.told : 0);
+  return {
+    ok: answer.status === 200,
+    ms: performance.now() - started,
+    at: written.at,
+    registry: written.registry,
+    stopped: done.stopped,
+    brokers: typeof told?.brokers === "number" ? told.brokers : done.brokers,
+    told: done.told,
+  };
 }
 
 /**

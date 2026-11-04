@@ -243,6 +243,17 @@ export function bridgeScript(): string {
         openProject: async (directory) => { calls.push(["openProject", directory]); return info; },
         serviceInfo: async () => (failed ? null : info),
         pickFile: async (kind) => { calls.push(["pickFile", kind]); return null; },
+        /*
+         * The window's stop, as the main process takes it (W5-1000, W5-1044):
+         * written first, then the service told, here the state's own; with no
+         * service to tell, the brokers are told and the stop is said.
+         */
+        stopWithoutService: async (body) => {
+          calls.push(["stopWithoutService", body]);
+          const stopped = (body && body.agent) || "every agent";
+          const told = await window.fetch(info.url + "/access/stop", { method: "POST", headers: { authorization: "Bearer " + info.token, "content-type": "application/json" }, body: JSON.stringify(body || {}) }).then((one) => one.ok, () => false);
+          return { ok: true, stopped, at: new Date().toISOString(), brokers: 1, told: told ? 1 : 0, said: stopped === "every agent" ? "Stopped every agent." : "Stopped " + stopped + "." };
+        },
         preferences: async (next) => Object.assign(prefs, next || {}),
         onTheme: (listener) => { listener(theme); return () => undefined; },
         onServiceLog: () => () => undefined,

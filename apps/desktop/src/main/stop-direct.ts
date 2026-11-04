@@ -1,11 +1,16 @@
 /**
- * Stop with Yam's service gone (PA-08, design §8; W5-1000).
+ * The stop, written by the app itself (PA-08, design §8; W5-1000, W5-1044).
  *
  * Every trigger writes the stop state to disk and signals the driver helpers
  * directly, "so a busy broker cannot delay it" (PA-08). The app's chord, its
  * tray, its small window and Access's Stop went through the service's stop
  * route only, so with the service stopped they did nothing and said nothing,
  * while Access said "Stopping every agent still works, without that check."
+ *
+ * And first, on every trigger, whether the service is up or not (W5-1044):
+ * the chord and the tray asked the service first and wrote nothing until it
+ * answered, so one that was up and did not answer held the stop. The service
+ * is told after, under a limit (residency.ts's `stopEveryAgent`).
  *
  * This is the path `yam stop` takes (packages/cli's commands/stop.ts), from
  * surface-control's own exports, in design §8's order: this process's own
@@ -58,15 +63,27 @@ async function briefly<T>(work: Promise<T>, ms: number): Promise<T | undefined> 
   return await Promise.race([work.catch(() => undefined), new Promise<undefined>((done) => setTimeout(() => done(undefined), ms).unref())]);
 }
 
+/** A stop written into every state on the account, before anyone is told of it. */
+export interface WrittenStop {
+  readonly at: string;
+  /** When the stop was written into each state that took it. */
+  readonly wroteAt: ReadonlyMap<string, string>;
+  /** The brokers the registry names, to be told. */
+  readonly registered: ReadonlyArray<{ readonly url: string; readonly token: string; readonly stateDir: string }>;
+  readonly failed: ReadonlyArray<{ readonly stateDir: string; readonly reason: string }>;
+  readonly registry: string;
+  readonly agent?: string;
+}
+
 /**
- * Stop every agent, or one, on every broker on the account, without the
- * service. `registry` is the registry the service's own route would use
- * (`YAM_STOP_REGISTRY`, a suite's); otherwise the account's, which
- * `YAM_TEST_REGISTRY` moves into a test's broker state.
+ * Write the stop, first, as every trigger does (PA-08; W5-1044): this
+ * process's own broker state, then every state the registry names, each with
+ * its helpers signalled as its stop is written. Nothing here waits on a
+ * service or a broker, so neither can delay it. `registry` is the registry the
+ * service's own route would use (`YAM_STOP_REGISTRY`, a suite's); otherwise
+ * the account's, which `YAM_TEST_REGISTRY` moves into a test's broker state.
  */
-export async function stopWithoutService(
-  options: { readonly from: StopFrom; readonly agent?: string; readonly registry?: string; readonly tellWithin?: number; readonly platform?: NodeJS.Platform } = { from: "app" },
-): Promise<DirectStop> {
+export async function writeStopFirst(options: { readonly from: StopFrom; readonly agent?: string; readonly registry?: string; readonly platform?: NodeJS.Platform }): Promise<WrittenStop> {
   const by = stopBy(options.from, options.platform);
   const registry = options.registry ?? registryDir();
   const failed: Array<{ stateDir: string; reason: string }> = [];
@@ -100,25 +117,42 @@ export async function stopWithoutService(
     failed.push({ stateDir: registry, reason: `the list of brokers there could not be read (${error instanceof Error ? error.message : String(error)})` });
   }
   await Promise.all(signalling);
+  return { at, wroteAt, registered, failed, registry, ...(options.agent === undefined ? {} : { agent: options.agent }) };
+}
+
+/**
+ * Tell each registered broker of a stop already written, as the app, and when
+ * it was written there (W2-48): a person who resumed before the notice came is
+ * not stopped again by it. A broker that does not answer is stopped anyway: it
+ * reads the file on every call.
+ */
+export async function tellBrokers(written: WrittenStop, tellWithin = 2_000): Promise<DirectStop> {
   const answers = await Promise.all(
-    registered.map(async (one) => {
-      const written = wroteAt.get(one.stateDir);
-      const body = { ...(options.agent === undefined ? {} : { agent: options.agent }), ...(written === undefined ? {} : { written }) };
-      return await briefly(accessBroker({ url: one.url, token: one.token, hello: AS_APP }, "POST", "/access/stop", body), options.tellWithin ?? 2_000);
+    written.registered.map(async (one) => {
+      const at = written.wroteAt.get(one.stateDir);
+      const body = { ...(written.agent === undefined ? {} : { agent: written.agent }), ...(at === undefined ? {} : { written: at }) };
+      return await briefly(accessBroker({ url: one.url, token: one.token, hello: AS_APP }, "POST", "/access/stop", body), tellWithin);
     }),
   );
-  const ok = failed.length === 0;
-  const stopped = options.agent ?? "every agent";
-  return {
-    ok,
-    stopped,
-    at,
-    brokers: wroteAt.size,
-    told: answers.filter((one) => one?.status === 200).length,
-    failed,
-    registry,
-    said: stopSaid({ ok, stopped, brokers: wroteAt.size, failed }),
-  };
+  return directStop(written, answers.filter((one) => one?.status === 200).length);
+}
+
+/** What a written stop says, with how many brokers answered that they were told. */
+export function directStop(written: WrittenStop, told: number): DirectStop {
+  const ok = written.failed.length === 0;
+  const stopped = written.agent ?? "every agent";
+  const brokers = written.wroteAt.size;
+  return { ok, stopped, at: written.at, brokers, told, failed: written.failed, registry: written.registry, said: stopSaid({ ok, stopped, brokers, failed: written.failed }) };
+}
+
+/**
+ * Stop every agent, or one, on every broker on the account, without the
+ * service: written first, then each broker told.
+ */
+export async function stopWithoutService(
+  options: { readonly from: StopFrom; readonly agent?: string; readonly registry?: string; readonly tellWithin?: number; readonly platform?: NodeJS.Platform } = { from: "app" },
+): Promise<DirectStop> {
+  return await tellBrokers(await writeStopFirst(options), options.tellWithin);
 }
 
 /** `yam stop`'s words, or fewer: what was stopped, on how many brokers, and where the stop could not be written. */
