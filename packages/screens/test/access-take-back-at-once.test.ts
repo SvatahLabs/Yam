@@ -56,6 +56,7 @@ describe("Take back on an act that waits for the hands is said at once (W5-708)"
     expect(notRunSentence(state, NOW)).toBe(TAKEN_BACK_SAID);
     // Nor the act's row, from a read that set out before the take-back landed (c71's frame).
     expect(allowedActs(state, NOW)).toEqual([]);
+    expect(state.subtitle).not.toContain("not sent yet");
   });
 
   it("the events a take-back sends (c70), in order, say Taken back throughout and never Allowed", async () => {

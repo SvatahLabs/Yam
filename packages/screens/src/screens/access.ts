@@ -1555,8 +1555,10 @@ function keptTakenBack(before: AccessState | undefined, loaded: AccessState, now
   const taken = (before?.takenBack ?? []).filter((one) => now - one.at < NOT_RUN_SHOWN_MS);
   if (taken.length === 0) return loaded;
   const presence = (loaded.presence ?? []).map((one) => takenBackSaid({ takenBack: taken }, one));
-  const grants = new Set(taken.map((one) => one.grant));
-  return { ...loaded, presence, grants: loaded.grants.filter((one) => !grants.has(one.id)), takenBack: taken };
+  const gone = new Set(taken.map((one) => one.grant));
+  const grants = loaded.grants.filter((one) => !gone.has(one.id));
+  const subtitle = grants.length === loaded.grants.length || loaded.error !== undefined ? loaded.subtitle : countsOf({ agents: loaded.agents, requests: loaded.requests, grants, stopped: loaded.stop.global, agentsKnown: loaded.agentsNote === undefined });
+  return { ...loaded, presence, grants, subtitle, takenBack: taken };
 }
 
 /** A person's rows with a session's replaced: one row a session, the latest the broker said. */
