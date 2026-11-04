@@ -919,6 +919,27 @@ function widthIn(font: string): ((text: string) => number) | undefined {
 
 /** How much of the chip's words, where the model gives no fewer, the top bar's row must have room for before the chip takes a row of its own (W5-285). */
 const LEAST_CHIP_WORDS = 12;
+/** How much of what an agent uses the least of its chip's words begins (W5-660). */
+const LEAST_TARGET = 4;
+
+/**
+ * The least of the chip's words that keeps it on the top bar's row (W5-285):
+ * the model's fewest; for an agent using something, its name whole and what
+ * it uses begun (W5-660), a long name to its first words. The sentence's first twelve characters kept a paired
+ * agent's chip beside the crumb at 520 px, where its name then gave way, "Clau…
+ * is using gedit", beside Stop. Where the name whole does not fit there, the
+ * chip takes a row of its own, as for fewer words.
+ */
+export function leastChipWords(chip: { readonly words: string; readonly agent?: string; readonly target?: string; readonly shorter?: readonly string[] }): string {
+  const fewest = chip.shorter?.at(-1);
+  if (fewest !== undefined) return fewest;
+  const { agent, target } = chip;
+  if (agent === undefined || target === undefined || !chip.words.startsWith(agent) || !chip.words.endsWith(target)) return chip.words.slice(0, LEAST_CHIP_WORDS);
+  const begun = target.length <= LEAST_TARGET + 1 ? target : `${target.slice(0, LEAST_TARGET)}…`;
+  // A long name to its first words, as the order the words give way in keeps it (W3A-47); a short one whole.
+  const name = agent.length <= NAME_KEPT ? agent : shortenUntil(agent, () => false, NAME_KEPT);
+  return `${name}${chip.words.slice(agent.length, chip.words.length - target.length)}${begun}`;
+}
 
 /**
  * What the rest of the top bar takes of the chip's row (W5-285): each other
@@ -981,8 +1002,7 @@ function useFitted(chip: ReturnType<typeof chipOf>, chipRef: React.RefObject<HTM
       // A pixel or two to spare: a canvas and a page round a run of text apart.
       const within = (room: number) => (text: string): boolean => width(text) <= room - others - 2;
       const row = bar ? whole - besideChip(parent, element) : whole;
-      const fewest = chip.shorter?.at(-1) ?? chip.words.slice(0, LEAST_CHIP_WORDS);
-      setShown(fitChipWords(chip, within(within(row)(fewest) ? row : whole)));
+      setShown(fitChipWords(chip, within(within(row)(leastChipWords(chip)) ? row : whole)));
     };
     fit();
     /*

@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A paired agent's name is whole on the chip at 520 px (W5-660's rest).**
+  The chip read "Clau… is using gedit" beside Stop: the least of its words
+  that kept it on the top bar's row was the sentence's first twelve
+  characters, so it stayed beside the crumb and the name gave way. The least
+  is the agent's name whole (a long one to its first words) with what it uses
+  begun; where that does not fit beside the rest, the chip takes a row of its
+  own and reads "Claude Code is using gedit".
+
 - **An act you allowed once that is about to be sent is at the top of
   Access, with Take back (W5-740).** With an agent's click allowed and waiting
   for your hands, Access opened on "Waiting for you · nothing" and "Nothing is
