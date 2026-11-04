@@ -27,7 +27,7 @@
 import { randomBytes } from "node:crypto";
 import type { Page } from "playwright";
 import type { DisplayPoint, Frame, FrameRequest, InputEvent, InputOutcome, InputRequest, InputResult } from "@svatah/yam-schema";
-import { PAGE_KEYS } from "@svatah/yam-schema";
+import { PAGE_KEYS, dropsIn, movedWhileHeld, withDrops } from "@svatah/yam-schema";
 import { DataError, UnsupportedError, type HitElement, type InputHit, type InputRun } from "@svatah/yam-surface";
 import { elementAtPointScript, type RawHit } from "./page-script.js";
 
@@ -259,6 +259,8 @@ export class ViewportInput {
   /** What a batch left pressed (a `keyDown`, a `down`), let go of when a batch fails or is stopped. */
   private readonly keysDown: string[] = [];
   private readonly buttonsDown = new Set<Button>();
+  /** The pointer moved, in an earlier call, while a button held from it was down (W5-111): its release lets go of a drag (W5-780). */
+  private heldMoved = false;
 
   constructor(
     private readonly page: () => Page,
@@ -457,6 +459,7 @@ export class ViewportInput {
       this.cursor = { x: 0, y: 0 };
       this.cursorPage = page;
     }
+    const heldBefore = this.buttonsDown.size > 0;
     const outcomes: InputOutcome[] = [];
     /*
      * The evidence beside each outcome (design §15; CC-13, CC-21): the frame,
@@ -523,8 +526,18 @@ export class ViewportInput {
       if (hits[hits.length - 1]?.index !== index) hits.push(evidence(index, point));
     }
     if (stopped !== undefined) await this.release(page);
+    /*
+     * A drag the page's mouse sent is the press, the moves and the release,
+     * and no more (W5-780; design §12.1): whether the page under the end
+     * point took the drop is the page's to decide, and it tells Yam nothing —
+     * Playwright's own drag events are no proof that it did. The display
+     * surface's one decision (W5-710): each event that let go of a drag says
+     * `drop: "unknown"`, in this batch or after a button held from the last.
+     */
+    const drops = dropsIn(events, heldBefore ? this.heldMoved : undefined);
+    this.heldMoved = this.buttonsDown.size > 0 && movedWhileHeld(events, heldBefore ? this.heldMoved : undefined);
 
-    const result: InputRun = { outcomes, verified: false, hits };
+    const result: InputRun = { outcomes: drops.size === 0 ? outcomes : withDrops(outcomes, drops), verified: false, hits };
     const inFrame = (taken: Frame): { x: number; y: number } => ({
       x: Math.round((this.cursor.x - taken.origin.x) / taken.scale),
       y: Math.round((this.cursor.y - taken.origin.y) / taken.scale),

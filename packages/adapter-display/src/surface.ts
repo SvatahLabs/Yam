@@ -36,6 +36,7 @@ import type {
   WindowRequest,
   WindowResult,
 } from "@svatah/yam-schema";
+import { dropsIn, movedWhileHeld, withDrops } from "@svatah/yam-schema";
 import {
   NO_CAPABILITIES,
   SessionError,
@@ -61,7 +62,7 @@ import { MacDriver, holderOf } from "./drivers/macos.js";
 import { X11Driver } from "./drivers/x11.js";
 import { WindowsDriver } from "./drivers/windows.js";
 import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, monitorCalled, toDisplay, toFrame, windowAt, windowMeant, type FrameRecord } from "./frames.js";
-import { EventRate, asFramed, dropsIn, lookThrough, movedWhileHeld, placePoint, planBatch, runInput } from "./resolve.js";
+import { EventRate, asFramed, lookThrough, placePoint, planBatch, runInput } from "./resolve.js";
 import { NOTHING, covers, revealable, type Refusal } from "./scope.js";
 import { stopRegistryDir } from "./stop-registry.js";
 import type { Box, DisplayPoint, Monitor, ProcessIdentity, WindowInfo } from "./types.js";
@@ -653,10 +654,10 @@ export class DisplaySurface implements AgentSurface {
      * can tell whether the window under the end point took the drop — on
      * GNOME, Chromium ended a drag with no drop while it said succeeded
      * (W5-417). One decision, here above the drivers: each event that let go
-     * of a drag says `drop: "unknown"`.
+     * of a drag says `drop: "unknown"`, as a page's does (W5-780).
      */
     const drops = dropsIn(request.events, heldBefore ? this.heldMoved : undefined);
-    const ran = drops.size === 0 ? forPerson : { ...forPerson, outcomes: forPerson.outcomes.map((one) => (one.status === "succeeded" && drops.has(one.index) ? { ...one, drop: "unknown" as const } : one)) };
+    const ran = drops.size === 0 ? forPerson : { ...forPerson, outcomes: withDrops(forPerson.outcomes, drops) };
     /*
      * A refusal or a failure lets go of a held button at its origin before
      * the surface answers, the driver's own or one it never saw — the rate,

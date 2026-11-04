@@ -1138,7 +1138,39 @@ function askerOf(
  * to leave. It is a view only where its terminal proves itself; otherwise it
  * says why and stops.
  */
-async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<ExitCode> {
+async function watch(own: BrokerAddress, given: CommandIo, json = false): Promise<ExitCode> {
+  /*
+   * A person's hand, said on one line (W5-719): the watch said "Paused while
+   * you use the keyboard or mouse…" and "Agents may use the screen again…"
+   * each time the hand moved and rested, six lines in about 30 s, and they
+   * pushed the request waiting for the person off the top. The cockpit and
+   * the app say a pause in a place that moves nothing (W5-424). On a terminal
+   * the watch says it on one line, in the same words: the resume takes the
+   * pause's place, and the next pause the resume's, while nothing else was
+   * said after it. A line said meanwhile is never written over; off a
+   * terminal (a pipe, a file) each line is a record and stays.
+   */
+  const inPlace = !json && process.stdout.isTTY === true;
+  /** The terminal rows of the pause's line while it is the last this watch wrote; 0 once anything else was. */
+  let handRows = 0;
+  const io: CommandIo = {
+    ...given,
+    out: (text: string) => {
+      handRows = 0;
+      given.out(text);
+    },
+    err: (text: string) => {
+      handRows = 0;
+      given.err(text);
+    },
+  };
+  const sayHand = (line: string): void => {
+    const rows = fitLine(line, watchColumns());
+    // Up to the first row of the line it replaces, at its first column, and clear from there down.
+    const back = inPlace && handRows > 0 ? `\u001b[${String(handRows)}A\u001b[1G\u001b[J` : "";
+    rows.forEach((one, at) => given.out(at === 0 ? `${back}${one}` : one));
+    handRows = inPlace ? rows.length : 0;
+  };
   /*
    * `--json` (PA-11): every event as one JSON line on stdout in place of the
    * words, in the person's own terminal; the keys still answer. It is not a
@@ -1693,7 +1725,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
             const first = stillPaused() === 0;
             const until = Date.parse(event.pausedUntil);
             pausedFor.set(key, Number.isNaN(until) ? Date.now() : until);
-            if (first && stoppedOn.size === 0) fitted(io.out, event.by === "another-program" ? PROGRAM_PAUSED_SENTENCE : PERSON_PAUSED_SENTENCE);
+            if (first && stoppedOn.size === 0) sayHand(event.by === "another-program" ? PROGRAM_PAUSED_SENTENCE : PERSON_PAUSED_SENTENCE);
             /*
              * An act the person has just allowed waits out their hand (W5-419; W5-520): the o or t that
              * allowed it is their hand. Said once a request, by the agent, as the app and the cockpit say it.
@@ -1727,7 +1759,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
             }
           } else if (pausedFor.delete(key)) {
             waitingAct = undefined;
-            if (stillPaused() === 0 && stoppedOn.size === 0) fitted(io.out, PERSON_RESUMED);
+            if (stillPaused() === 0 && stoppedOn.size === 0) sayHand(PERSON_RESUMED);
           }
           else if (event.detectable !== true) fitted(io.out, presenceWords(false, event.reason ?? ""));
         }

@@ -106,6 +106,25 @@ async function copyWithPerson(events: ReadonlyArray<Record<string, unknown>>, as
   };
 }
 
+// The terminal's cursor codes, which take no column.
+// eslint-disable-next-line no-control-regex
+const ESCAPES = /\u001b\[[0-9;?]*[A-Za-z]/g;
+// eslint-disable-next-line no-control-regex
+const IN_PLACE = /^\u001b\[(\d+)A\u001b\[1G\u001b\[J/;
+
+/** What the terminal shows once the watch's writes are drawn: a line written in place of the lines above it takes their place (W5-719). */
+function screen(output: string): string[] {
+  const shown: string[] = [];
+  for (const line of output.split("\n")) {
+    const back = IN_PLACE.exec(line);
+    if (back !== null) shown.splice(shown.length - Number(back[1]), Number(back[1]));
+    shown.push(line.replace(ESCAPES, ""));
+  }
+  return shown.filter((one) => one.trim() !== "");
+}
+
+const count = (text: string, part: string): number => text.split(part).length - 1;
+
 describe("yam access watch says a person's hand wins (CC-16; CA-D04)", () => {
   it.runIf(process.platform !== "win32")("says not detectable here with why, then paused as a pause starts and agents may go on as it ends", async () => {
     const now = Date.now();
@@ -118,7 +137,8 @@ describe("yam access watch says a person's hand wins (CC-16; CA-D04)", () => {
     try {
       const view = await watching();
       await view.seen("Agents may use the screen again");
-      const lines = view.output().split("\n");
+      // Every line it wrote, in order, the resume too where it took the pause's place (W5-719).
+      const lines = view.output().split("\n").map((one) => one.replace(ESCAPES, ""));
       expect(lines.some((one) => one.startsWith("Not detectable here: this screen is a virtual one (Xvfb)"))).toBe(true);
       expect(lines.some((one) => one.startsWith("Not detectable here: this screen cannot tell a person's input from Yam's."))).toBe(true);
       const paused = lines.findIndex((one) => one.startsWith("Paused while you use the keyboard or mouse."));
@@ -292,6 +312,64 @@ describe("yam access watch names one agent one way, from its request to its take
       expect(said, said).toContain("Claude Code (not paired — this is the name it gives itself) wants to: move and click your pointer in gedit");
       expect(said, said).toContain("Claude Code goes ahead once your hands have been off the keyboard and mouse for 3 seconds. [b] takes it back.");
       expect(said, said).not.toMatch(/An agent (\(|wants)|an agent may/);
+    } finally {
+      unregister();
+      await copy.close();
+    }
+  }, 120_000);
+});
+
+/*
+ * W5-719 (g4, GNOME): the watch said "Paused while you use the keyboard or
+ * mouse…" and "Agents may use the screen again…" each time the hand moved
+ * and rested — six lines in about 30 s, which pushed the waiting request off
+ * the top. The cockpit and the app say a pause in a place that moves nothing
+ * (W5-424). On a terminal, the watch says it on one line: the resume takes the
+ * pause's place, and the next pause the resume's, while nothing else was said
+ * after it. A line said meanwhile is never written over.
+ */
+describe("yam access watch says a pause on one line however often the hand moves and rests (W5-719)", () => {
+  const request = (now: number) => ({ id: "ar_w719", principal: "c_9b2e", batch: "sha256:click", asks: [{ permission: "input.pointer", scope: ["gedit"] }], preview: ["click in gedit"], risk: "low", status: "pending", expiresAt: new Date(now + 600_000).toISOString() });
+  const person = (now: number, paused: boolean) => ({ kind: "display.person", session: "s_1", detectable: true, lastAt: new Date(now).toISOString(), ...(paused ? { pausedUntil: new Date(now + 600_000).toISOString() } : {}) });
+
+  it.runIf(process.platform !== "win32")("three pauses and their ends leave one line under the request, which stays on the screen", async () => {
+    const now = Date.now();
+    const copy = await copyWithPerson([{ kind: "access.requested", request: request(now), label: "Claude Code (MCP)" }, ...[1, 2, 3].flatMap(() => [person(now, true), person(now, false)])]);
+    const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-copy-w719", stateDir: join(root, "copy-w719"), startedAt: new Date().toISOString() }, registry);
+    try {
+      const view = await watching();
+      await expect.poll(() => count(view.output(), "Agents may use the screen again"), { timeout: 20_000 }).toBe(3);
+      await new Promise((done) => setTimeout(done, 500));
+      const said = view.output();
+      // Each pause and each end was said, as it came…
+      expect(count(said, "Paused while you use the keyboard or mouse."), said).toBe(3);
+      // …on one line: the request is still there, and under it the latest word of the hand alone.
+      const shown = screen(said);
+      expect(shown.filter((one) => one.includes("wants to:")), shown.join("\n")).toHaveLength(1);
+      expect(shown.filter((one) => one.startsWith("Paused while you use")), shown.join("\n")).toEqual([]);
+      expect(shown.filter((one) => one.startsWith("Agents may use the screen again")), shown.join("\n")).toHaveLength(1);
+      expect(shown.at(-1), shown.join("\n")).toBe("Agents may use the screen again: nobody has used the keyboard or mouse for 3 seconds.");
+    } finally {
+      unregister();
+      await copy.close();
+    }
+  }, 120_000);
+
+  it.runIf(process.platform !== "win32")("a request said during a pause is not written over: the end goes under it", async () => {
+    const now = Date.now();
+    const copy = await copyWithPerson([person(now, true), { kind: "access.requested", request: request(now), label: "Claude Code (MCP)" }, person(now, false)]);
+    const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-copy-w719-between", stateDir: join(root, "copy-w719-between"), startedAt: new Date().toISOString() }, registry);
+    try {
+      const view = await watching();
+      await view.seen("Agents may use the screen again");
+      await new Promise((done) => setTimeout(done, 500));
+      const shown = screen(view.output());
+      const paused = shown.findIndex((one) => one.startsWith("Paused while you use the keyboard or mouse."));
+      const asked = shown.findIndex((one) => one.includes("wants to:"));
+      const resumed = shown.findIndex((one) => one.startsWith("Agents may use the screen again"));
+      expect(paused, shown.join("\n")).toBeGreaterThanOrEqual(0);
+      expect(asked, shown.join("\n")).toBeGreaterThan(paused);
+      expect(resumed, shown.join("\n")).toBeGreaterThan(asked);
     } finally {
       unregister();
       await copy.close();

@@ -89,6 +89,7 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `DESKTOP_CANDIDATE_KINDS` | variable | `DESKTOP_CANDIDATE_KINDS = ["automationId", "controlPath"] as const` | Desktop candidate kinds (Windows UIA, macOS AX). |
 | `DisplayPoint` | typealias | `export type DisplayPoint = z.infer<typeof displayPointSchema>;` |  |
 | `displayPointSchema` | variable | `displayPointSchema = z.union([` | A point in the batch's frame (the default), or in display space when it says so and names the display (design §11.1). |
+| `dropsIn` | function | `export function dropsIn(events: readonly InputEvent[], before: boolean \| undefined): ReadonlySet<number>` | The events of a batch that let go of a drag (W5-710, W5-780; design §12.1), one decision for every surface that runs `input`, the display's and a page's: every `drag`, and an `up` after the pointer moved while its button was down — in the batch, or held from the last call (`before`, as `movedWhileHeld` keeps it) — or an `up` that moves to a point of its own first. |
 | `ElementDescription` | typealias | `export type ElementDescription = z.infer<typeof elementDescriptionSchema>;` |  |
 | `elementDescriptionSchema` | variable | `elementDescriptionSchema = z` | What `describe(ref)` returns: everything candidate synthesis and fingerprinting need from one element (LLD §2.1, §3.3). |
 | `Environment` | typealias | `export type Environment = z.infer<typeof environmentSchema>;` |  |
@@ -140,6 +141,7 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `maskReasonSchema` | variable | `maskReasonSchema = z.enum(["not shared", "secure field", "changed during capture"])` | Why a region of a frame is opaque (design §11.4). |
 | `MOBILE_CANDIDATE_KINDS` | variable | `MOBILE_CANDIDATE_KINDS = ["accessibilityId", "resourceId"] as const` | Mobile candidate kinds (Appium). |
 | `MODEL_TIERS` | variable | `MODEL_TIERS: readonly Tier[] = [2, 3]` | Tiers whose output came from a model and therefore requires provenance (REQ-STD-4). |
+| `movedWhileHeld` | function | `export function movedWhileHeld(events: readonly InputEvent[], before: boolean \| undefined): boolean` | Whether the pointer moved after the button a batch leaves held went down (W5-111): a `move` or a `drag` after the batch's last `down`, or, with the button held from the last call and pressed again by none of its events, anywhere in it, or in a call before it (`before`). |
 | `NAMED_VALUE_PREDICATE_KINDS` | variable | `NAMED_VALUE_PREDICATE_KINDS = ["attribute", "css"] as const` |  |
 | `NODE_STATES` | variable | `NODE_STATES = [` |  |
 | `NodeState` | typealias | `export type NodeState = z.infer<typeof nodeStateSchema>;` |  |
@@ -249,3 +251,4 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `windowResultSchema` | variable | `windowResultSchema = z` |  |
 | `WindowState` | typealias | `export type WindowState = z.infer<typeof windowStateSchema>;` |  |
 | `windowStateSchema` | variable | `windowStateSchema = z.enum(["normal", "minimized", "maximized", "closed"])` |  |
+| `withDrops` | function | `export function withDrops<T extends InputOutcome>(outcomes: readonly T[], drops: ReadonlySet<number>): T[]` | The outcomes, each of `drops` that succeeded with `drop: "unknown"` beside it (W5-710, W5-780). |
