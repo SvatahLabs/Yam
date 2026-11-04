@@ -107,6 +107,8 @@ export interface FakeService extends ScreenService {
   emit(event: ServiceEventLike): void;
   /** End the stream for whoever subscribed, as a service that is killed ends it (W5-700). */
   drop(error?: Error): void;
+  /** Open the stream again for whoever subscribed, as a service that is back opens it (W5-730). */
+  reopen(): void;
 }
 
 /**
@@ -138,6 +140,7 @@ export function fakeService(responses: FakeResponses = {}): FakeService {
   const calls: FakeCall[] = [];
   const listeners = new Set<(event: ServiceEventLike) => void>();
   const drops = new Map<(event: ServiceEventLike) => void, (error: Error) => void>();
+  const opens = new Map<(event: ServiceEventLike) => void, () => void>();
 
   const record = (method: string, ...args: unknown[]): void => {
     calls.push({ method, args });
@@ -175,14 +178,19 @@ export function fakeService(responses: FakeResponses = {}): FakeService {
     drop(error = new Error("The event stream ended.")) {
       for (const onError of [...drops.values()]) onError(error);
     },
+    reopen() {
+      for (const onOpen of [...opens.values()]) onOpen();
+    },
     subscribe(listener, options) {
       record("subscribe");
       listeners.add(listener);
       if (options?.onError !== undefined) drops.set(listener, options.onError);
+      if (options?.onOpen !== undefined) opens.set(listener, options.onOpen);
       // The fake's stream is open as soon as it is asked for: it is in this process.
       options?.onOpen?.();
       return () => {
         drops.delete(listener);
+        opens.delete(listener);
         return listeners.delete(listener);
       };
     },

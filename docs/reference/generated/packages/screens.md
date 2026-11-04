@@ -12,7 +12,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 
 | Export | Kind | Signature | |
 |---|---|---|---|
-| `accessLoaded` | function | `export function accessLoaded(before: AccessState \| undefined, loaded: AccessState): AccessState` | A load of Access, put in place of what a view had (W3B-80). |
+| `accessLoaded` | function | `export function accessLoaded(before: AccessState \| undefined, read: AccessState): AccessState` | A load of Access, put in place of what a view had (W3B-80). |
 | `AccessRequestRow` | interface | `export interface AccessRequestRow` |  |
 | `AccessState` | interface | `export interface AccessState extends ScreenStateBase` |  |
 | `AccessSwitch` | interface | `export interface AccessSwitch` | One switch on Access (D12). |
@@ -263,6 +263,8 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `SurfaceTreeLine` | interface | `export interface SurfaceTreeLine` | One line of the semantic tree, as the inspector draws it. |
 | `SurfaceView` | interface | `export interface SurfaceView` | What the **do** mode of Session is about (TV-M04). |
 | `SwitchState` | typealias | `export type SwitchState = "off" \| "ask" \| "allowed";` | A switch's state (D12). |
+| `TAKEN_BACK_CHIP` | variable | `TAKEN_BACK_CHIP = ["Taken back: it will not run", "Taken back"] as const` | The chip's words for it, each whole, fewest last. |
+| `TAKEN_BACK_SAID` | variable | `TAKEN_BACK_SAID = "Taken back: it will not run."` | What every view says of an act taken back while it waited (W5-708), as the watch says it (W5-741). |
 | `targetName` | function | `export function targetName(key: string): string` | A target's name for a sentence, from its key alone: what `heldName` says when nothing else is known. |
 | `ToolsResponse` | interface | `export interface ToolsResponse` | `GET /tools` — `{ tools: { tools, refused }, invocations }`. |
 | `TREE_MAX_NODES` | variable | `TREE_MAX_NODES = 200` | How many nodes the inspector's tree asks for. |

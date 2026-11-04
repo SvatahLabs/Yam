@@ -91,6 +91,8 @@ export interface Mounted extends RenderResult {
   fire(event: Raw & { kind: string }): void;
   /** The event stream ending, as it does when the service is killed (W5-700). */
   dropStream(error?: Error): void;
+  /** The event stream open again, as it is when the service is back (W5-730). */
+  reopenStream(): void;
   /** The service methods called so far, by name. */
   called(): string[];
   /** The requests an approval was sent for, in order. */
@@ -104,6 +106,7 @@ function mounted(view: RenderResult, fake: FakeService, responses: FakeResponses
     responses,
     fire: (event) => act(() => fake.emit(event as never)),
     dropStream: (error) => act(() => fake.drop(error)),
+    reopenStream: () => act(() => fake.reopen()),
     called: () => fake.calls.map((one) => one.method),
     approved: () => fake.calls.filter((one) => one.method === "postAccessRequestsByIdApprove").map((one) => String(one.args[0])),
   };

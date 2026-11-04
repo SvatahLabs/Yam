@@ -615,6 +615,28 @@ function useWholeLinesAtFoot(body: React.RefObject<HTMLDivElement | null>, enabl
   }, [body, enabled, key, rows]);
 }
 
+/*
+ * A main window as short as the small one is tall (W5-704): 1280×800 at 200 %
+ * is 400 px of page. There the request is laid out as the small window lays it
+ * out (W3B-49), who asks and the guard scrolling with what is asked and why
+ * Allow waits in one line: kept outside what scrolls, they left four asks a box
+ * 74 px tall of the 337 they need. The same height the stylesheet docks the
+ * request at (shell.css: max-height 600px).
+ */
+const SHORT_WINDOW = "(max-height: 600px)";
+function useShortWindow(): boolean {
+  const query = typeof window.matchMedia === "function" ? window.matchMedia(SHORT_WINDOW) : undefined;
+  const [short, setShort] = useState(query?.matches === true);
+  useEffect(() => {
+    if (query === undefined) return undefined;
+    const changed = (): void => setShort(query.matches);
+    changed();
+    query.addEventListener("change", changed);
+    return () => query.removeEventListener("change", changed);
+  }, [query?.media]);
+  return short;
+}
+
 export function RequestPanel(props: {
   readonly state: AccessState;
   readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
@@ -633,8 +655,10 @@ export function RequestPanel(props: {
   // Which of its asks have been on screen (W3A-20): before anything returns, as a hook must be.
   const { listRef, unread } = useAsksRead(requestKey(request), request?.said.length ?? 0, request?.would?.length ?? 0);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const short = useShortWindow();
+  const compact = props.small === true || short;
   // In the main window too (W3B-108): at 200 % its asks ended through the middle of a line, as the small window's did before W3B-98.
-  useWholeLinesAtFoot(bodyRef, request !== undefined, `${requestKey(request)}\u0000${String(props.state.requests.length)}\u0000${String(unread.asks + unread.lines > 0)}\u0000${String(props.small === true)}`);
+  useWholeLinesAtFoot(bodyRef, request !== undefined, `${requestKey(request)}\u0000${String(props.state.requests.length)}\u0000${String(unread.asks + unread.lines > 0)}\u0000${String(compact)}`);
   if (request === undefined) return <JustAllowed state={props.state} onAction={props.onAction} />;
   const first = request.said[0];
   /*
@@ -722,25 +746,25 @@ export function RequestPanel(props: {
     </p>
   );
   return (
-    <div className="sv-request-panel" id="request-panel" role="region" aria-label={`Request from ${request.name}`} tabIndex={-1} ref={props.panelRef}>
+    <div className="sv-request-panel" id="request-panel" role="region" aria-label={`Request from ${request.name}`} tabIndex={-1} ref={props.panelRef} {...(compact && props.small !== true ? { "data-compact": "" } : {})}>
       <div aria-live="polite" className="sv-visually-hidden" id="request-panel-announce">
         {request.name}
         {request.unpaired === undefined ? "" : `, ${request.unpaired},`} asks to {first === undefined ? "do something" : `${first.verb} ${visibleScope(first.scope)}`}
         {request.stopped === undefined ? "" : `. ${request.stopped}`}
       </div>
-      {props.small === true ? null : heading}
+      {compact ? null : heading}
       {/*
         What is asked scrolls inside the panel when the window is short, and
         the answers under it do not (W2U-13): at 200 % zoom the panel hid
         Allow and Deny under its own fold.
       */}
       <div className="sv-request-body" id="request-panel-body" ref={bodyRef}>
-        {props.small === true ? smallHeading : null}
-        <RequestBody request={request} idPrefix="request-panel" listRef={listRef} {...(props.small === true ? { small: true, afterAsks: smallAfter } : {})} />
-        {props.small === true ? guard : null}
+        {compact ? smallHeading : null}
+        <RequestBody request={request} idPrefix="request-panel" listRef={listRef} {...(compact ? { small: true, afterAsks: smallAfter } : {})} />
+        {compact ? guard : null}
       </div>
-      <Decisions prefix="request-panel" state={props.state} request={request} onAction={props.onAction} inView unread={unread} {...(props.small === true ? { small: true } : {})} />
-      {props.small === true ? null : guard}
+      <Decisions prefix="request-panel" state={props.state} request={request} onAction={props.onAction} inView unread={unread} {...(compact ? { small: true } : {})} />
+      {compact ? null : guard}
     </div>
   );
 }

@@ -305,6 +305,12 @@ export function Shell(props: ShellProps): React.JSX.Element {
   /** What went wrong, in words, with its action and the raw text for Details (CA-X05, EX-05). */
   const [failure, setFailure] = useState<FailureWords | undefined>(undefined);
   /**
+   * Whether Yam's service is there, for the foot's chip (W5-730): "Yam is
+   * running" was fixed text, green five seconds after `yam serve` was killed.
+   * Its event stream ending is all the window hears of that (W5-700).
+   */
+  const [service, setService] = useState<"running" | "reconnecting" | "gone">("running");
+  /**
    * An action's answer on the status line: its sentence when it worked, the
    * catalogue's when it did not — told the code the refusal came with and the
    * action that raised it, so it says what the failure is (W2U-58).
@@ -353,7 +359,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
   const inspectorRequestRef = useRef<HTMLDivElement | null>(null);
   // Kept newest: a load that set out before an event is not put back over it (W2-51).
   const loadAccessState = useCallback(async (): Promise<AccessState> => (await screenById("access").load(props.client, {})) as AccessState, [props.client]);
-  const { access, reload: loadAccess, follow: followAccess } = useAccess(loadAccessState);
+  const { access, reload: loadAccess, follow: followAccess, apply: applyAccess } = useAccess(loadAccessState);
   const waitingCount = access?.requests.length ?? 0;
   useEffect(() => {
     if (showing !== "access") return;
@@ -536,6 +542,14 @@ export function Shell(props: ShellProps): React.JSX.Element {
      * that answers with a refusal could not be asked, and changes nothing.
      */
     const onError = (): void => {
+      // The chip (W5-730): reconnecting at once; stopped when the service does not answer either.
+      setService((was) => (was === "gone" ? was : "reconnecting"));
+      void props.client.getProject().then(
+        () => undefined,
+        (cause: unknown) => {
+          if (typeof (cause as { status?: unknown } | null)?.status !== "number") setService("gone");
+        },
+      );
       const before = stateRef.current;
       if (before?.screen !== "session" || (before as SessionState).record.sessionId === undefined || (before as SessionState).record.ended === true) return;
       void props.client
@@ -551,7 +565,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
           if (gone !== undefined) onEvent(gone);
         });
     };
-    return props.client.subscribe(onEvent, { onError });
+    return props.client.subscribe(onEvent, { onError, onOpen: () => setService("running") });
   }, [followAccess, load, props.client]);
 
   /* ── the failing step's screenshot ─────────────────────────────────────── */
@@ -675,6 +689,12 @@ export function Shell(props: ShellProps): React.JSX.Element {
         });
         say(outcome.message, outcome.ok, { source: id, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
         setLastOutcome({ id, ok: outcome.ok, value: outcome.value, message: outcome.message, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
+        /*
+         * A take-back is said the moment it is answered (W5-708): folded as the
+         * broker's own access.revoked, so the chip, the banner and the act's row
+         * say "Taken back" with the footer, not "Allowed" for up to 3 s more.
+         */
+        if (id === "access.revoke" && outcome.ok && typeof given["grant"] === "string") applyAccess({ kind: "access.revoked", grant: given["grant"] });
         if (id.startsWith("access.")) void loadAccess();
         const next = outcome.params;
         if (next !== undefined && "recording" in next) {
@@ -1477,7 +1497,12 @@ export function Shell(props: ShellProps): React.JSX.Element {
         One sentence that wraps rather than being cut at the window's edge, with
         the raw message behind Details (CA-X02, EX-05).
       */}
-      <footer className="sv-statusbar" ref={footRef} {...(now ? { "data-now": "" } : {})}>
+      {/*
+        Which action's failure the line says, for the page under it (W5-707):
+        pinned at the window's foot it offers that failure's fix, so the page
+        does not offer it again (shell.css).
+      */}
+      <footer className="sv-statusbar" ref={footRef} {...(now ? { "data-now": "" } : {})} {...(failure !== undefined && answerRef.current?.from !== undefined ? { "data-failed": answerRef.current.from } : {})}>
         <StatusLine
           id="status-context"
           label="Status"
@@ -1495,10 +1520,24 @@ export function Shell(props: ShellProps): React.JSX.Element {
             ? {}
             : { action: { id: "status-fix", label: failure.action.label, onPress: () => fix(failure.action!) } })}
         />
-        {/* Whether Yam's service answers; its address is a hover away (EX-04). */}
-        <span className="sv-statusbar-service" id="service-chip" title={props.serviceUrl}>
-          <span className="sv-dot sv-tone-pass" aria-hidden="true" />
-          Yam is running
+        {/*
+          Whether Yam's service answers; its address is a hover away (EX-04).
+          Said as it is (W5-730): reconnecting while its stream is down, and
+          stopped, with what to do, when the service does not answer either.
+        */}
+        <span
+          className="sv-statusbar-service"
+          id="service-chip"
+          data-service={service}
+          role="status"
+          title={
+            service === "gone"
+              ? `${props.serviceUrl} does not answer. Quitting and reopening Yam starts it again; or start it by hand: yam serve ${props.project}`
+              : props.serviceUrl
+          }
+        >
+          <span className={`sv-dot ${service === "running" ? "sv-tone-pass" : service === "gone" ? "sv-tone-fail" : "sv-tone-abort"}`} aria-hidden="true" />
+          {service === "running" ? "Yam is running" : service === "gone" ? "Yam's service stopped: quit and reopen Yam" : "Reconnecting to Yam's service…"}
         </span>
         <span className="sv-statusbar-keys">
           <span>

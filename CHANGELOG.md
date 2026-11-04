@@ -670,6 +670,48 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   sent."; a caller gone is answered the same way for the log alone, which no
   longer says the outcome is unknown. Nothing is sent in any case.
 
+- **Access's counts line counts an act you allowed once as an act (W5-760).**
+  With one act waiting to be sent, Access said "0 requests waiting · 1
+  permission given" beside "Waiting for you · 1 not sent yet". The act's
+  spent Allow once is now counted as "1 act not sent yet", one however many
+  asks it had, and only what stays given is a permission given.
+
+- **Take back on an act that waits for your hands is said at once, in every
+  view (W5-708, the views' half).** For up to 3 s after Take back, the chip
+  and the banner still said "Allowed: goes ahead once your hands are off"
+  while the footer said "Taken back": the broker keeps the wait until it
+  ends, and every read in those seconds said it again. The take-back's own
+  answer (the broker's `access.revoked` naming the grant, and in the app its
+  204) now says "Taken back: it will not run." where the wait was, in the
+  banner, the chip and the cockpit, and the act's row goes; a read the broker
+  answered before it re-decided does not bring "Allowed" back.
+
+- **The foot says when Yam's service is gone (W5-730).** The foot's "Yam is
+  running" was fixed text: it stayed green after `yam serve` was killed. When
+  the service's event stream ends the chip says "Reconnecting to Yam's
+  service…"; when the service does not answer either, "Yam's service
+  stopped: quit and reopen Yam", in red, with how to start it by hand a
+  hover away; once the stream opens again, "Yam is running".
+
+- **At 200 %, Connect with no browser offers Install the browser once, in
+  view (W5-707).** The line pinned at the window's foot said the browser was
+  not installed, with Install the browser and Details, and the page's red
+  panel under Connect said it again: its own Install the browser was below
+  the window and its top edge showed as a red sliver above the line. Where
+  the line is pinned and says Connect failed, the page's panel is not drawn;
+  where the line is the window's last row (1100x732 and larger), the panel
+  stays beside Connect as before.
+
+- **At 200 %, Session's request card gives what it asks room to be read
+  (W5-704).** At 1280x800 zoomed to 200 %, four asks sat in a box 74 px tall
+  holding 337: who asks, "asks you" on a line of its own, the two-line "Read
+  the whole request" note and the guard were kept outside what scrolls, and
+  Allow waited for that box to be scrolled four times over. In a window that
+  short the card is laid out as the small window lays it out: who asks and
+  the guard scroll with what is asked, a shade at the box's foot says more is
+  below, and why Allow waits is one line ("Read the rest to allow it: 3 more
+  asks and 4 more lines below."). The box is now 177 px of the 400.
+
 - **`yam access watch` names one agent one way from its request to its
   take-back (W5-741).** An agent its copy did not list yet asked as "An agent
   (not paired — this is the name it gives itself)", was allowed as "an

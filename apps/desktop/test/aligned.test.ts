@@ -52,6 +52,8 @@ beforeAll(async () => {
         return edges.map(([selector, how]) => {
           const element = document.querySelector(selector);
           if (element === null) return { selector, left: undefined };
+          // Said by the line pinned at the window's foot instead, with its fix (W5-707): not drawn, by design.
+          if (element.getClientRects().length === 0 && selector === "#connect-failure" && document.querySelector('.sv-statusbar[data-now][data-failed="surface.connect"]') !== null) return { selector, left: undefined, foot: true };
           if (how === "box") return { selector, left: element.getBoundingClientRect().left };
           const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
           for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
@@ -65,7 +67,7 @@ beforeAll(async () => {
         });
       }, EDGES[state.name]!);
       const known = lefts.filter((one): one is { selector: string; left: number } => one.left !== undefined);
-      for (const one of lefts) if (one.left === undefined) ragged.push(`${state.name} at ${size.name}: ${one.selector} is not drawn`);
+      for (const one of lefts) if (one.left === undefined && !("foot" in one)) ragged.push(`${state.name} at ${size.name}: ${one.selector} is not drawn`);
       const edge = Math.min(...known.map((one) => one.left));
       for (const one of known) if (one.left - edge > 1) ragged.push(`${state.name} at ${size.name}: ${one.selector} starts ${Math.round(one.left - edge)} px further in`);
       await context.close();

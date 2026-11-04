@@ -334,6 +334,12 @@ export interface AccessState extends ScreenStateBase {
     readonly notRun?: { readonly request: string; readonly by: string; readonly agent?: string; readonly said: string; readonly heard: number };
   }>;
   /**
+   * The allowed acts the person took back while they waited (W5-708), by
+   * request, and when: a read the broker answered before it re-decided still
+   * has their wait, and is said as taken back for NOT_RUN_SHOWN_MS.
+   */
+  readonly takenBack?: ReadonlyArray<{ readonly request: string; readonly at: number; readonly grant?: string }>;
+  /**
    * The other copies of Yam on this computer that this view follows and could
    * not read (W2U-09): what that means for what waits, in a sentence, and
    * where each keeps its record and why — a hover away, never a path or a
@@ -1497,6 +1503,64 @@ export function notRunSentence(state: AccessState | undefined, now: number = Dat
 /** The chip's words for it (W5-524), each whole, fewest last. */
 export const NOT_RUN_CHIP = ["The act you allowed did not run", "Allowed act did not run", "Did not run"] as const;
 
+/** What every view says of an act taken back while it waited (W5-708), as the watch says it (W5-741). */
+export const TAKEN_BACK_SAID = "Taken back: it will not run.";
+/** The chip's words for it, each whole, fewest last. */
+export const TAKEN_BACK_CHIP = ["Taken back: it will not run", "Taken back"] as const;
+
+/** A presence row's allowed wait said as taken back, from `at` (W5-708). */
+function asTakenBack<Row extends NonNullable<AccessState["presence"]>[number]>(row: Row, at: number): Row {
+  const { allowed, ...rest } = row;
+  if (allowed === undefined) return row;
+  return { ...rest, notRun: { request: allowed.request, by: allowed.by, ...(allowed.agent === undefined ? {} : { agent: allowed.agent }), said: TAKEN_BACK_SAID, heard: at } } as Row;
+}
+
+/**
+ * An act the person took back (W5-708): said at once, before the broker
+ * answers that it will not run. The footer said "Taken back" while the chip
+ * and the banner said "Allowed: goes ahead once your hands are off" for up to
+ * 3 s: the broker's row keeps the wait until the wait ends. Only a grant an
+ * Allow once gave an act is one; its agent's waits are said as taken back.
+ */
+function takenBackIn(state: AccessState, grant: string, now: number): AccessState {
+  const row = state.grants.find((one) => one.id === grant);
+  if (row === undefined || row.once === undefined) return state;
+  const requests: string[] = [];
+  const presence = (state.presence ?? []).map((one) => {
+    if (one.allowed === undefined || one.allowed.agent !== row.principal) return one;
+    requests.push(one.allowed.request);
+    return asTakenBack(one, now);
+  });
+  const kept = (state.takenBack ?? []).filter((one) => now - one.at < NOT_RUN_SHOWN_MS);
+  // The grant too: a read that set out before the take-back landed does not list the act again.
+  return { ...state, presence, takenBack: [...kept, ...(requests.length === 0 ? [""] : requests).map((request) => ({ request, at: now, grant }))] };
+}
+
+/**
+ * A row of an act taken back, said as taken back (W5-708): still waiting, as a
+ * read the broker answered before it re-decided has it, or not run, as the
+ * broker then says (c70: "The act you allowed did not run: your access
+ * changed …"). The person took it back; every line says so in one way.
+ */
+function takenBackSaid<Row extends NonNullable<AccessState["presence"]>[number]>(state: Pick<AccessState, "takenBack">, row: Row): Row {
+  const request = row.allowed?.request ?? row.notRun?.request;
+  const taken = request === undefined ? undefined : (state.takenBack ?? []).find((one) => one.request === request);
+  if (taken === undefined) return row;
+  if (row.allowed !== undefined) return asTakenBack(row, taken.at);
+  return row.notRun === undefined || row.notRun.said === TAKEN_BACK_SAID ? row : { ...row, notRun: { ...row.notRun, said: TAKEN_BACK_SAID, heard: taken.at } };
+}
+
+/** A read that still has the wait of an act taken back (W5-708): said as taken back, not as allowed. */
+function keptTakenBack(before: AccessState | undefined, loaded: AccessState, now: number = Date.now()): AccessState {
+  const taken = (before?.takenBack ?? []).filter((one) => now - one.at < NOT_RUN_SHOWN_MS);
+  if (taken.length === 0) return loaded;
+  const presence = (loaded.presence ?? []).map((one) => takenBackSaid({ takenBack: taken }, one));
+  const gone = new Set(taken.map((one) => one.grant));
+  const grants = loaded.grants.filter((one) => !gone.has(one.id));
+  const subtitle = grants.length === loaded.grants.length || loaded.error !== undefined ? loaded.subtitle : countsOf({ agents: loaded.agents, requests: loaded.requests, grants, stopped: loaded.stop.global, agentsKnown: loaded.agentsNote === undefined });
+  return { ...loaded, presence, grants, subtitle, takenBack: taken };
+}
+
 /** A person's rows with a session's replaced: one row a session, the latest the broker said. */
 function withPresence(state: AccessState, raw: Raw): AccessState {
   const fresh = presenceRow(raw);
@@ -1507,7 +1571,7 @@ function withPresence(state: AccessState, raw: Raw): AccessState {
    * the newer news.
    */
   const before = (state.presence ?? []).find((one) => one.session === fresh.session)?.notRun;
-  const row = before === undefined || fresh.allowed !== undefined || fresh.notRun !== undefined ? fresh : { ...fresh, notRun: before };
+  const row = takenBackSaid(state, before === undefined || fresh.allowed !== undefined || fresh.notRun !== undefined ? fresh : { ...fresh, notRun: before });
   return { ...state, presence: [...(state.presence ?? []).filter((one) => one.session !== row.session), row] };
 }
 
@@ -1666,14 +1730,23 @@ function stillHeldChips(state: AccessState): string[] | undefined {
 function countsOf(state: {
   readonly agents: ReadonlyArray<{ readonly connected: boolean }>;
   readonly requests: readonly unknown[];
-  readonly grants: readonly unknown[];
+  readonly grants: ReadonlyArray<{ readonly principal?: string; readonly once?: string; readonly effect?: string }>;
   readonly stopped: boolean;
   readonly agentsKnown?: boolean;
 }): string {
+  /*
+   * An act's spent Allow once is an act not sent yet, as Waiting says it, and
+   * one an act however many asks it had (W5-760): it was counted as a
+   * permission given, "0 requests waiting · 1 permission given" beside
+   * "Waiting for you · 1 not sent yet".
+   */
+  const act = (one: (typeof state.grants)[number]): boolean => one.once !== undefined && one.effect === "allow";
+  const acts = new Set(state.grants.filter(act).map((one) => `${one.principal ?? ""}\u0000${one.once ?? ""}`)).size;
   return dotted(
     state.agentsKnown === false ? undefined : `${plural(state.agents.filter((one) => one.connected).length, "agent")} connected`,
     `${plural(state.requests.length, "request")} waiting`,
-    `${plural(state.grants.length, "permission")} given`,
+    acts === 0 ? undefined : `${plural(acts, "act")} not sent yet`,
+    `${plural(state.grants.filter((one) => !act(one)).length, "permission")} given`,
     state.stopped ? "every agent stopped" : undefined,
   );
 }
@@ -1706,7 +1779,8 @@ export function applyAccessEvent(state: AccessState, event: ServiceEventLike): A
  * chip said nothing waits while the request waited still. What waits is kept
  * then, until a load that read the status says otherwise.
  */
-export function accessLoaded(before: AccessState | undefined, loaded: AccessState): AccessState {
+export function accessLoaded(before: AccessState | undefined, read: AccessState): AccessState {
+  const loaded = keptTakenBack(before, read);
   if (before === undefined || loaded.you.reason !== UNREACHED || before.requests.length === 0) return loaded;
   return { ...loaded, requests: before.requests, ...(before.selected === undefined ? {} : { selected: before.selected }) };
 }
@@ -1795,7 +1869,9 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
     case "access.revoked": {
       // One a person took back, or what an Allow once's act left listed once it has run (W5-671).
       const gone = new Set([text(event["grant"]), ...strings(event["ended"])]);
-      return { ...state, grants: state.grants.filter((one) => !gone.has(one.id)) };
+      // An act taken back while it waits is said so at once, in every view (W5-708).
+      const taken = text(event["grant"]) === "" ? state : takenBackIn(state, text(event["grant"]), Date.now());
+      return { ...taken, grants: taken.grants.filter((one) => !gone.has(one.id)) };
     }
     case "access.view-refused": {
       /*
@@ -2035,7 +2111,7 @@ export function chipOf(
   const notRun = notRunSentence(state, now);
   if (notRun !== undefined) {
     const heard = Math.max(...(state.presence ?? []).map((one) => one.notRun?.heard ?? 0));
-    const [words, ...shorter] = NOT_RUN_CHIP;
+    const [words, ...shorter] = notRun === TAKEN_BACK_SAID ? TAKEN_BACK_CHIP : NOT_RUN_CHIP;
     return { kind: "paused", words, count: connected.length, until: heard + NOT_RUN_SHOWN_MS, shorter };
   }
   const paused = pausedUntil(state, now);

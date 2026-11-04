@@ -1497,6 +1497,25 @@
 .sv-small .sv-request-body > .sv-request-top > .sv-muted { display: block; }
 .sv-small .sv-request-acts { margin-top: 0; padding: 8px 0 0; }
 .sv-small-note { color: var(--muted); font-size: 12px; margin: 0; }
+/*
+ * A main window as short as the small window (W5-704; Access.tsx marks the
+ * panel `data-compact`): at 1280×800 at 200 % who asks and the guard scroll with
+ * what is asked, as here, so four asks have the panel's room rather than 74 px
+ * of it; the same shade says more is below, and why Allow waits is one line.
+ */
+.sv-request-panel[data-compact] > .sv-request-body {
+  background:
+    linear-gradient(transparent, var(--bg2) 60%) center bottom / 100% 20px no-repeat local,
+    linear-gradient(transparent, color-mix(in srgb, var(--fg) 9%, transparent)) center bottom / 100% 10px no-repeat scroll;
+}
+.sv-request-panel[data-compact] .sv-request-body > .sv-request-top { display: block; margin-bottom: 6px; }
+.sv-request-panel[data-compact] .sv-request-body > .sv-request-top > .sv-spacer { display: none; }
+.sv-request-panel[data-compact] .sv-request-body > .sv-request-top > .sv-muted { display: block; }
+.sv-request-panel[data-compact] .sv-request-after { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 6px; }
+.sv-request-panel[data-compact] .sv-request-after > .sv-request-stopped { margin: 0 0 2px; }
+.sv-request-panel[data-compact] > .sv-request-inert { margin: 6px 0 0; }
+.sv-request-panel[data-compact] > .sv-access-decide { margin-top: 0; padding-top: 8px; }
+
 /* A copy of Yam the small window could not read (W3A-52): said as Access says it, a warning. */
 .sv-small-warn { color: var(--fg); padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--abort) 40%, transparent); background: var(--abort-soft); border-radius: var(--r2); }
 .sv-small-warn-line { color: var(--fg); }
