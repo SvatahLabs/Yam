@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's Record says once that nothing records here (W5-993).** At 80x24 its header said
+  "Nothing recording here", its pane "Record · nothing recording here", and its first line
+  "nothing is recording here" again. Now the header says it; the pane's title says why ("Record ·
+  no session open here") and its line says where a recording begun in the Yam app shows.
+
 - **After a stop, the cockpit's Agents pane says who is still connected, as the app does
   (W5-919).** After Ctrl+X it listed four agents as "stopped", though three of them had left. Now
   it lists the connected agent as stopped, then "3 agents not connected now", and those three as

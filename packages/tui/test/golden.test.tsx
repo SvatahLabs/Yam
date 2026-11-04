@@ -522,6 +522,13 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
     }
   });
 
+  it("says nothing records here once on Record, at 80x24 and 120x40 (W5-993)", async () => {
+    for (const [columns, rows] of [[80, 24], [120, 40]] as const) {
+      const frame = await frameOf("session", columns, rows, FIXTURES, undefined, CONNECTION, { mode: "record" });
+      expect(frame.match(/recording here/g) ?? [], `${String(columns)}x${String(rows)}\n${frame}`).toHaveLength(1);
+    }
+  });
+
   it("keeps no golden a case here no longer draws", () => {
     const drawnHere = new Set([
       ...SCREEN_IDS.flatMap((screen) => SIZES.map(([columns, rows]) => `${screen}-${columns}x${rows}.txt`)),
