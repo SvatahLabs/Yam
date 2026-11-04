@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A bind you stopped says it was stopped, and that nothing was written
+  (W5-820).** After a person's Stop binding targets, Record's bar said
+  "Binding finished" over "Binding targets stopped before every step passed,
+  so nothing was written." It now says "Binding stopped · nothing written",
+  also when Record is loaded after the stop: `GET /project`'s ended list marks
+  such a bind `stopped`.
+
 - **A bind that wrote nothing says why (W5-716).** Bind targets of a flow
   with a story and no `test:` ran no step and said "Binding targets finished:
   every target was bound already, so it wrote nothing." It now says "no step

@@ -234,3 +234,14 @@ describe("a bind that wrote nothing says why (W5-716)", () => {
     expect(await said({ ...report([]), totals: totals(1, 0) })).toBe("Binding targets finished: no step needed a target, so it wrote nothing.");
   });
 });
+
+describe("a stopped bind is kept as stopped (W5-820)", () => {
+  it("GET /project's ended list marks a bind that stopped before every step passed", async () => {
+    await start({ record: async () => report([], false) as never });
+    const finished = next("record.finished");
+    const sessionId = String((await call("POST", "/record", {})).body["sessionId"]);
+    await finished;
+    const project = await call("GET", "/project");
+    expect((project.body["recording"] as { ended: unknown[] }).ended).toEqual([expect.objectContaining({ sessionId, stopped: true })]);
+  });
+});

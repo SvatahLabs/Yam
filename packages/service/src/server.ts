@@ -103,6 +103,8 @@ interface EndedSession {
   readonly stopSaid: string;
   /** What the recorder said when it failed: Record's alert, word for word. */
   readonly message?: string;
+  /** A bind stopped before every step passed (W5-820): nothing was written. */
+  readonly stopped?: true;
 }
 
 /** What `GET /project` and a late stop's answer show of an ended session: everything but the stop's own sentence. */
@@ -943,7 +945,8 @@ export async function createService(options: ServeOptions): Promise<RunningServi
             }),
         });
         const said = recordEndedWords(report);
-        remember({ sessionId, kind: "record", outcome: "finished", at: new Date().toISOString(), ...said });
+        const stopped = (report as { complete?: unknown } | undefined)?.complete === false;
+        remember({ sessionId, kind: "record", outcome: "finished", at: new Date().toISOString(), ...said, ...(stopped ? { stopped: true as const } : {}) });
         events.emit({ kind: "record.finished", sessionId, report, said: said.said });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

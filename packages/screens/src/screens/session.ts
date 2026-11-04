@@ -210,7 +210,8 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
     if (record.captured !== undefined) return "Recording finished · flow written";
     if (record.failure !== undefined) return "Recording stopped";
     // Its end said (W5-336): "Binding targets" stood after Bind targets' session finished.
-    if (record.ended === true) return "Binding finished";
+    // And a person's stop as a stop (W5-820): "Binding finished" stood over "stopped before every step passed".
+    if (record.ended === true) return record.stopped === true ? "Binding stopped · nothing written" : "Binding finished";
     return "Binding targets";
   }
   /*
@@ -233,7 +234,7 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
           : record.failure !== undefined
             ? `${where} · recording stopped`
             : running && record.ended === true
-              ? `${where} · binding finished`
+              ? `${where} · ${record.stopped === true ? "binding stopped, nothing written" : "binding finished"}`
             : running
               ? `${where} · recording`
               : record.projectOpen
