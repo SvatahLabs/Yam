@@ -657,10 +657,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **The cockpit's empty Recent says the command for the whole record as a
   command (W5-903).** It said "…appear here; run yam access log for the full
   record.", which at 80x24 broke as "run yam" on one row and "access log" on
-  the next. The pane now says "Nothing has been decided yet. Requests and
-  your answers appear here." and, on its own row at the pane's foot, "yam
-  access log shows the full record", as the cockpit's other footers say a
-  command.
+  the next. It now says "Nothing has been decided yet. Requests and your
+  answers appear here; for the full record, run yam access log.", and no
+  row breaks inside the command.
 
 - **Record's first pane says who chooses each element in a person's words
   (W5-901).** The cockpit's "Who chooses each element" listed the service's

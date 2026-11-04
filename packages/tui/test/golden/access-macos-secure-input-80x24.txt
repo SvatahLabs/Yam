@@ -16,9 +16,9 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │
-│ Nothing has been decided yet. Requests and your answers appear here.         │
+│ Nothing has been decided yet. Requests and your answers appear here; for the │
+│ full record, run yam access log.                                             │
 │                                                                              │
-│ yam access log shows the full record                                         │
 └──────────────────────────────────────────────────────────────────────────────┘
  Who answers and this computer's permissions are hidden · press 3 to show them
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

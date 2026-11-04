@@ -1976,13 +1976,11 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
     audit: {
       title: "Recent",
       /*
-       * Where the whole record is, as the cockpit's other footers say a
-       * command (W5-903): at its row's start, whole. In the sentence it broke
-       * as "run yam │ access log", which read as no command. The cockpit has
-       * no view of the whole record of its own to name instead.
+       * The command whole on one row (W5-903): no row breaks inside it. At
+       * 80x24 it broke as "run yam │ access log", which read as no command.
+       * The cockpit has no view of the whole record of its own to name.
        */
-      empty: "Nothing has been decided yet. Requests and your answers appear here.",
-      ...(state.recent.length === 0 ? { footer: dim("yam access log shows the full record") } : {}),
+      empty: "Nothing has been decided yet. Requests and your answers appear here; for the full record, run\u00a0yam\u00a0access\u00a0log.",
       /*
        * Newest first, and each line whole (W5-240): the pane is three or four
        * rows, and drawn oldest first, what had just happened was below it,

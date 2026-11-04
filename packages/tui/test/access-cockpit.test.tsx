@@ -1134,8 +1134,8 @@ describe("Access's zero states and why it cannot decide are read whole (W2-25)",
   const ZERO = {
     "1 Agents": "No agent is connected. Choose Connect an agent in Yam to set one up, or run yam access agents.",
     "2 What agents may do": "No agent may do more than Yam allows on its own. When one asks for more, ^o opens its request here.",
-    // The command whole on its row, as the cockpit's other footers say one (W5-903): "run yam │ access log" read as no command.
-    "4 Recent": "Nothing has been decided yet. Requests and your answers appear here. yam access log shows the full record",
+    // The command whole on one row (W5-903): "run yam │ access log" read as no command.
+    "4 Recent": "Nothing has been decided yet. Requests and your answers appear here; for the full record, run yam access log.",
   };
   const WHY = "This view is not a person's, so it shows only what is about itself and decides nothing. Open Yam, or run yam ui in a terminal of your own.";
   for (const [columns, rows] of [
@@ -1150,7 +1150,7 @@ describe("Access's zero states and why it cannot decide are read whole (W2-25)",
         expect.soft(squash(pane.join(" ")), `${title} at ${columns}×${rows}:\n${pane.join("\n")}`).toContain(squash(said));
       }
       const recent = paneOf(one.frame(), "4 Recent");
-      expect.soft(recent.some((row) => row.trim() === "yam access log shows the full record"), `4 Recent at ${columns}×${rows}:\n${recent.join("\n")}`).toBe(true);
+      expect.soft(recent.some((row) => /run\syam\saccess\slog\./.test(row)), `4 Recent at ${columns}×${rows}:\n${recent.join("\n")}`).toBe(true);
       // The inspector is a column from 120 on; narrower, its number opens it below.
       if (columns < 120) await one.press("3");
       const you = paneOf(one.frame(), "3 You");
