@@ -20,5 +20,5 @@
 │                                button for an agent                           │
 │                                press and let go of each                      │
 └──────────────────────────────────────────────────────────────────────────────┘
- “You” is hidden at this width · press 3 to show it
+ Who answers and this computer's permissions are hidden · press 3 to show them
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

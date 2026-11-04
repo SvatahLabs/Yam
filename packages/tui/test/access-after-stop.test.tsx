@@ -483,3 +483,133 @@ describe("the cockpit's Access puts an allowed act that waits at the top of Wait
     });
   }
 });
+
+/*
+ * W5-831: with an act waiting, pane 2 read "2 Waiting for you · 1 not sent
+ * yet"; just after 2 then r it read "2 What agents may do · 0", with the
+ * take-back sentence under it (c74's cockpit-act-taken-back-80x24). The pane
+ * the person was in changed its name under them. It keeps its name, says
+ * "nothing", says the sentence, and what agents may do follows as before.
+ */
+describe("pane 2 keeps its name when the act it showed is taken back (W5-831)", () => {
+  const WAITS = (JSON.parse(readFileSync(join(SCREENS, "access-allowed-waits.json"), "utf8")) as Record<string, { status: Record<string, unknown>; agents: unknown; os: unknown }>)["macAllowedWaits"]!;
+  const DID_NOT_RUN = "The act you allowed did not run: your access changed while it waited. Nothing was sent.";
+  for (const size of [
+    { columns: 80, rows: 24 },
+    { columns: 120, rows: 40 },
+  ]) {
+    it(`at ${size.columns}x${size.rows}: "Waiting for you · nothing", the sentence, and then what agents may do`, async () => {
+      const now = Date.now();
+      const grant = { id: "g_waiting", principal: "p_claude", permission: "input.pointer", scope: ["TextEdit"], effect: "allow", lifetime: { kind: "once", batch: "sha256:click" }, attendance: "attended", origin: "approval", createdBy: "You (app)", createdAt: new Date(now).toISOString() };
+      const allowed = { request: "ar_allowed", by: "Claude Code (MCP)", agent: "p_claude", paired: true };
+      const status: Record<string, unknown> = { ...WAITS.status, grants: [grant], presence: [{ session: "s_display", detectable: true, lastAt: new Date(now).toISOString(), pausedUntil: new Date(now + 600_000).toISOString(), allowed }] };
+      const one = await cockpit("access", undefined, size, { status, agents: WAITS.agents, os: WAITS.os } as FakeResponses["access"]);
+      expect(one.frame(), one.frame()).toContain("Waiting for you · 1 not sent yet");
+      // A take-back answered as a broker answers it (c70's three events, in order).
+      const service = one.service as FakeService & { emit: (event: Record<string, unknown>) => void; deleteAccessGrantsById: (id: string) => Promise<unknown> };
+      const remove = service.deleteAccessGrantsById.bind(service);
+      service.deleteAccessGrantsById = async (id: string) => {
+        const answer = await remove(id);
+        status["grants"] = [];
+        const row = { session: "s_display", detectable: true, lastAt: new Date(now).toISOString(), notRun: { ...allowed, why: "access-changed", said: DID_NOT_RUN } };
+        status["presence"] = [row];
+        setTimeout(() => {
+          service.emit({ kind: "access.revoked", grant: id, by: "You (terminal)" });
+          service.emit({ kind: "display.person", ...row });
+          service.emit({ kind: "access.revoked", ended: [id], by: "Yam" });
+        }, 20);
+        return answer;
+      };
+      await one.press("2");
+      await one.press("r");
+      await settle(400);
+      const frame = one.frame();
+      expect(frame, frame).toContain("2 Waiting for you · nothing");
+      expect(frame, frame).not.toContain("What agents may do · 0");
+      const lines = frame.split("\n");
+      const title = lines.findIndex((line) => line.includes("Waiting for you · nothing"));
+      const pane = lines.slice(title, title + 12).map((line) => line.split("┃")[1] ?? "").join(" ").replace(/\s+/g, " ");
+      expect(pane, frame).toContain(DID_NOT_RUN);
+      expect(pane, frame).toContain("No agent may do anything beyond what Yam allows by itself.");
+    });
+  }
+});
+
+/*
+ * W5-842: in GNOME, the person's first own key in a focused cockpit made the
+ * status line read "Paused while you use the keyboard or mouse" for about
+ * 0.1 s. The broker hears the key before the terminal hands it to the
+ * cockpit, so its pause came first and was drawn before W5-425 could tell it
+ * was the cockpit's own key. A pause newly heard waits a moment before it is
+ * drawn; a key of the cockpit's own in that moment makes it nothing.
+ */
+describe("a pause the cockpit hears before its own key (W5-842)", () => {
+  const PERSON_WORDS = "Paused while you use the keyboard or mouse";
+  const pauseNow = (service: FakeService): void => {
+    const now = Date.now();
+    (service as FakeService & { emit: (event: Record<string, unknown>) => void }).emit({ kind: "display.person", session: "s_1", detectable: true, lastAt: new Date(now).toISOString(), pausedUntil: new Date(now + 3_000).toISOString() });
+  };
+  it("is never drawn when the key it was arrives just after it", async () => {
+    const one = await cockpit("access", { ...QUIET, presence: [{ session: "s_1", detectable: true }] }, { columns: 111, rows: 33 });
+    expect(one.frame(), one.frame()).not.toContain(PERSON_WORDS);
+    pauseNow(one.service);
+    await settle(40);
+    expect(one.frame(), one.frame()).not.toContain(PERSON_WORDS);
+    await one.press("j");
+    await settle(500);
+    expect(one.frame(), one.frame()).not.toContain(PERSON_WORDS);
+  });
+  it("is drawn a moment later when no key of the cockpit's came with it", async () => {
+    const one = await cockpit("access", { ...QUIET, presence: [{ session: "s_1", detectable: true }] }, { columns: 111, rows: 33 });
+    pauseNow(one.service);
+    await settle(600);
+    expect(one.frame(), one.frame()).toContain(PERSON_WORDS);
+  });
+});
+
+/*
+ * W5-844: on Access the request box takes d as deny, as n (W5-421), but its
+ * legend showed only "n deny" (g4, g4-box-111-open-c.png). It shows both.
+ */
+describe("the request box shows the keys that work (W5-844)", () => {
+  for (const size of [
+    { columns: 80, rows: 24 },
+    { columns: 111, rows: 33 },
+  ]) {
+    it(`at ${size.columns}x${size.rows} on Access: "n or d deny"`, async () => {
+      const one = await cockpit("access", { ...QUIET, requests: [ASKED] }, size);
+      await one.press("\u000f");
+      await settle(100);
+      expect(one.frame(), one.frame()).toContain("v view  esc");
+      expect(one.frame(), one.frame()).toContain("n or d deny");
+    });
+  }
+});
+
+/*
+ * W5-836: r in the Agents pane said "! Choose a permission to take back
+ * first.", and nothing said where: the act that waited was in pane 2 (g4).
+ */
+describe("r where no permission can be chosen says where to go (W5-836)", () => {
+  const WAITS = (JSON.parse(readFileSync(join(SCREENS, "access-allowed-waits.json"), "utf8")) as Record<string, { status: Record<string, unknown>; agents: unknown; os: unknown }>)["macAllowedWaits"]!;
+  it("with an act waiting: it is in pane 2, and r there takes it back", async () => {
+    const now = Date.now();
+    const grant = { id: "g_waiting", principal: "p_claude", permission: "input.pointer", scope: ["TextEdit"], effect: "allow", lifetime: { kind: "once", batch: "sha256:click" }, attendance: "attended", origin: "approval", createdBy: "You (app)", createdAt: new Date(now).toISOString() };
+    const presence = [{ session: "s_display", detectable: true, lastAt: new Date(now).toISOString(), pausedUntil: new Date(now + 600_000).toISOString(), allowed: { request: "ar_allowed", by: "Claude Code (MCP)", agent: "p_claude", paired: true } }];
+    const one = await cockpit("access", undefined, { columns: 80, rows: 24 }, { status: { ...WAITS.status, grants: [grant], presence }, agents: WAITS.agents, os: WAITS.os } as FakeResponses["access"]);
+    await one.press("1");
+    await one.press("r");
+    await settle(200);
+    expect(one.frame(), one.frame()).not.toContain("Choose a permission to take back first");
+    expect(one.frame(), one.frame()).toContain("The act that waits is in pane 2: press 2, then r to take it back.");
+    expect(one.service.calls.filter((call) => call.method === "deleteAccessGrantsById")).toEqual([]);
+  });
+  it("with none: the permissions are in pane 2", async () => {
+    const one = await cockpit("access", PERSON.status, { columns: 120, rows: 40 });
+    await one.press("1");
+    await one.press("r");
+    await settle(200);
+    expect(one.frame(), one.frame()).not.toContain("Choose a permission to take back first");
+    expect(one.frame(), one.frame()).toContain("Permissions are in pane 2: press 2, move to one with j or k, then press r.");
+  });
+});

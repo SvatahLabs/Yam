@@ -133,6 +133,12 @@ const refusalLine = (outcome: { readonly message: string; readonly code?: string
   failureLine({ message: outcome.message, source, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
 
 /** What r says on a row that is not a permission (W5-480): what it takes back, and where that is. */
+/** How long a person's pause newly heard waits before it is drawn (W5-842): the cockpit's own key reaches the broker first. */
+const PAUSE_SETTLE_MS = 250;
+
+/** Where r takes back from, said by r in another pane (W5-836). */
+export const TAKE_BACK_ACT_WHERE = "The act that waits is in pane 2: press 2, then r to take it back.";
+export const TAKE_BACK_WHERE = "Permissions are in pane 2: press 2, move to one with j or k, then press r.";
 export const TAKE_BACK_WHICH = "The cursor is not on a permission. Move to one under “What agents may do” with j or k, then press r to take it back.";
 
 /** The palette's rows: the registry, scored and ordered for what was typed. */
@@ -278,6 +284,21 @@ export function App(props: AppProps): React.JSX.Element {
   const [, redrawChip] = useState(0);
   /* When this cockpit last had a key (W5-425): a pause it started is not someone using the computer. */
   const ownKeyAt = useRef<number | undefined>(undefined);
+  /*
+   * When a person's pause was first heard while none was drawn (W5-842): the
+   * broker hears a key before the terminal hands it to this cockpit, so the
+   * pause came first and was drawn for about 0.1 s before W5-425 could tell
+   * it was the cockpit's own key. It is drawn PAUSE_SETTLE_MS later, unless a
+   * key of the cockpit's own came in that time.
+   */
+  const pauseHeardAt = useRef<number | undefined>(undefined);
+  const accessFirstRead = useRef(true);
+  useEffect(() => {
+    const heard = pauseHeardAt.current;
+    if (heard === undefined) return undefined;
+    const timer = setTimeout(() => redrawChip((n) => n + 1), Math.max(0, heard + PAUSE_SETTLE_MS - Date.now()) + 20);
+    return () => clearTimeout(timer);
+  });
   const chipUntil = chipOf(access).until;
   useEffect(() => {
     if (chipUntil === undefined) return undefined;
@@ -821,6 +842,14 @@ export function App(props: AppProps): React.JSX.Element {
       // None marked: the action is told none, over what Enter chose, and refuses; the cockpit says where r looks.
       const noGrant = takingBack && !(ui.state as AccessState).grants.some((one) => one.id === markedGrant);
       /*
+       * And r in another pane, with no permission chosen, says where they are
+       * (W5-836): in Agents it said "Choose a permission to take back first.",
+       * and nothing said the act that waited was in pane 2.
+       */
+      const notHere =
+        ui.screen === "access" && actionId === "access.revoke" && ui.focus !== "main" && answers["grant"] === undefined && !(ui.state as AccessState).grants.some((one) => one.id === (ui.params as Record<string, unknown>)["selected"]);
+      const goTo = (ui.state as AccessState).presence?.some((one) => one.allowed !== undefined) === true ? TAKE_BACK_ACT_WHERE : TAKE_BACK_WHERE;
+      /*
        * Heal heals the run the screen shows when none is named (W5-161), as the
        * app's Heal screen does: Runs, Heal and Run draw the first run as
        * chosen until Enter picks another, and Flows its newest, and `h` said
@@ -836,7 +865,7 @@ export function App(props: AppProps): React.JSX.Element {
           ...base,
           ...(typeof shown === "string" ? { runId: shown } : {}),
           ...(typeof marked === "string" && marked !== "" ? { selected: marked } : {}),
-          ...(noGrant ? { selected: "" } : typeof markedGrant === "string" && markedGrant !== "" ? { selected: markedGrant } : {}),
+          ...(noGrant || notHere ? { selected: "" } : typeof markedGrant === "string" && markedGrant !== "" ? { selected: markedGrant } : {}),
           ...answers,
         },
         access,
@@ -931,8 +960,8 @@ export function App(props: AppProps): React.JSX.Element {
         await reload(
           outcome.goTo ?? ui.screen,
           { ...ui.params, ...outcome.params },
-          outcome.ok ? outcome.message : noGrant ? TAKE_BACK_WHICH : refusalLine(outcome, actionId),
-          outcome.ok ? "pass" : noGrant ? "skip" : "abort",
+          outcome.ok ? outcome.message : noGrant ? TAKE_BACK_WHICH : notHere ? goTo : refusalLine(outcome, actionId),
+          outcome.ok ? "pass" : noGrant || notHere ? "skip" : "abort",
           actionId,
         );
       } catch (cause) {
@@ -1405,8 +1434,27 @@ export function App(props: AppProps): React.JSX.Element {
   /* A pause that is the person's own keys here takes nothing over (W5-425): the chip goes on saying what it said. */
   const chip = ((): ReturnType<typeof chipOf> => {
     const said = chipOf(access);
-    if (access === undefined || said.kind !== "paused" || said.words !== PERSON_PAUSED || !pauseIsOwnKeys(said.until, ownKeyAt.current)) return said;
-    return chipOf({ ...access, presence: (access.presence ?? []).map(({ pausedUntil: _gone, ...rest }) => rest) });
+    const unpaused = (): ReturnType<typeof chipOf> => chipOf(access === undefined ? access : { ...access, presence: (access.presence ?? []).map(({ pausedUntil: _gone, ...rest }) => rest) });
+    if (access === undefined || said.kind !== "paused" || said.words !== PERSON_PAUSED) {
+      pauseHeardAt.current = undefined;
+      if (access !== undefined) accessFirstRead.current = false;
+      return said;
+    }
+    if (pauseIsOwnKeys(said.until, ownKeyAt.current)) {
+      pauseHeardAt.current = undefined;
+      accessFirstRead.current = false;
+      return unpaused();
+    }
+    /*
+     * Newly heard: drawn once a key of the cockpit's own has had time to
+     * arrive (W5-842). A pause in Access's first read is not a key in flight:
+     * it is drawn at once.
+     */
+    const now = Date.now();
+    if (pauseHeardAt.current === undefined) pauseHeardAt.current = accessFirstRead.current ? now - PAUSE_SETTLE_MS : now;
+    accessFirstRead.current = false;
+    if (now - pauseHeardAt.current < PAUSE_SETTLE_MS) return unpaused();
+    return said;
   })();
   // Where R resumes: on Access, R itself (W5-159), which said "R on Access resumes" to a person already there.
   const resumes = ui.screen === "access" ? "R resumes" : "R on Access resumes";
@@ -1473,14 +1521,16 @@ export function App(props: AppProps): React.JSX.Element {
    * waiting call cut them to "… n deny  v vie…".
    */
   const overlayWidth = ui.layout.columns - 4;
+  /* On Access d denies too, as n does (W5-421), and the legend says so (W5-844): it showed "n deny" alone. */
+  const deny = ui.screen === "access" ? "n or d deny" : "n deny";
   const keyGroups =
     request === undefined
       ? []
       : access?.you.channel === "none"
         ? ["v view  esc"]
         : access?.you.decides === false
-          ? ["n deny", "v view  esc"]
-          : [...(request.allowOnce ? ["o once"] : []), "t until it disconnects", ...(request.paired ? ["A always"] : []), "n deny", "v view  esc"];
+          ? [deny, "v view  esc"]
+          : [...(request.allowOnce ? ["o once"] : []), "t until it disconnects", ...(request.paired ? ["A always"] : []), deny, "v view  esc"];
   const keyRows: string[] = [];
   for (const group of keyGroups) {
     const last = keyRows.at(-1);
@@ -1679,6 +1729,7 @@ export function App(props: AppProps): React.JSX.Element {
       ) : (
         <Regions
           view={view}
+          keysHeld={request !== undefined}
           screen={ui.screen}
           columns={ui.layout.columns}
           rows={bodyRows}

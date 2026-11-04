@@ -210,6 +210,12 @@ export const requestKey = (request: { readonly id: string; readonly broker?: str
 
 export interface PaneContent {
   readonly title: string;
+  /**
+   * What the pane holds, in a person's words, for the line that says it is
+   * hidden (W5-830): "“You” is hidden at this width" read as if the person
+   * were. `are` when the words are plural.
+   */
+  readonly holds?: { readonly says: string; readonly are: boolean };
   readonly lines: readonly Line[];
   /** One line under the rows: a lint summary, an exit code, a total. */
   readonly footer?: Cell;
@@ -741,7 +747,8 @@ function record(state: RecordView): PaneModel {
     tree: {
       title: "Gateway",
       /* A gateway for a recording that cannot start is a choice that does nothing (W2U-91). */
-      empty: noProject ? "a gateway is chosen once a project is open" : "no gateway · press ↑↓ to choose one",
+      // Not the cockpit's word for it (W5-837): "a gateway is chosen once a project is open".
+      empty: noProject ? "nothing to choose until a project is open" : "nothing chosen · press ↑↓ to choose one",
       lines: noProject ? [] : [
         ...state.gateways.map((one) => ({
           key: one.id,
@@ -838,7 +845,7 @@ function recordMain(state: RecordView, decision: RecordView["decision"], noProje
       ? projectWay(NEEDS_PROJECT.record)
       : state.sessionId === undefined
         ? // What this Record follows (W5-701): the cockpit's own service; Yam.app's recording is the app's.
-          "nothing is recording here · a recording begun in Yam.app shows and stops there · m goes back to connect and act, where R records a flow from what you do"
+          "nothing is recording here · a recording begun in the Yam app shows and stops there · m goes back to connect and act, where R records a flow from what you do"
         : state.capturing
           ? `use ${state.page ?? "the page"} in the browser Yam opened; each click and each value you enter becomes a step here`
           : state.ended === true
@@ -1339,8 +1346,12 @@ function surfaces(state: SurfaceView, recording?: number, capture?: string): Pan
     main: {
       /* Recording, where the app draws it: beside what is being recorded (owner's UAT, 2026-10-18). */
       title: session === undefined ? (capture === undefined ? "Sessions" : "● Recording what you do") : recording === undefined ? session.name : `● Recording · ${session.name}`,
-      /* What this list is, not what the status bar already said (`EX-05`). */
-      empty: "no session open · press c to connect something",
+      /*
+       * What this list is, not what the status bar already said (`EX-05`). In
+       * as few words as one line of the pane at 80 columns holds (W5-832):
+       * "… press c to connect something" left "something" alone on a line.
+       */
+      empty: "no session open · press c to connect",
       lines: [
         /*
          * The state as wide as its widest word, and "in use by" only where a
@@ -1548,6 +1559,12 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
   const acts = allowedActs(state, now);
   const actGrants = new Set(acts.flatMap((one) => one.grants));
   const lasting = state.grants.filter((one) => !actGrants.has(one.id));
+  /*
+   * Panel 2 is Waiting while something waits, and while it says what became
+   * of an act that waited (W5-831): just after r it was renamed "What agents
+   * may do · 0" under the person, over "The act you allowed did not run…".
+   */
+  const waiting = state.requests.length > 0 || acts.length > 0 || notRunSentence(state, now) !== undefined;
   const risk = (level: string): string => (level === "high" ? "high risk" : level === "medium" ? "some risk" : "low risk");
   const views = [
     ...(state.views.app ? ["Yam's window"] : []),
@@ -1599,7 +1616,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
     },
     main: {
       // An act allowed once, not sent yet, is waiting too (W5-740): its own rows at the top, and not again among what agents may do.
-      title: state.requests.length === 0 && acts.length === 0 ? `What agents may do · ${lasting.length}` : `Waiting for you · ${waitingNote(state, now)}`,
+      title: waiting ? `Waiting for you · ${waitingNote(state, now)}` : `What agents may do · ${lasting.length}`,
       empty: NO_GRANTS,
       /*
        * Its zero state under its notices, and over what else it holds (W5-261;
@@ -1698,7 +1715,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
             : [{ ...kv("", shortWhy(one) ?? "", undefined, askers), key: `request-why:${requestKey(one)}`, wrap: true as const, whereHidden: "inspector", ...NOTE }]),
         ]),
         // Under a waiting request, and only over rows (W5-158): "WHAT AGENTS MAY DO · 0" stood over nothing.
-        ...((state.requests.length === 0 && acts.length === 0) || lasting.length === 0 ? [] : [heading(`what agents may do · ${lasting.length}`)]),
+        ...(!waiting || lasting.length === 0 ? [] : [heading(`what agents may do · ${lasting.length}`)]),
         ...lasting.flatMap((one) => [
           {
             key: `grant:${one.id}`,
@@ -1766,11 +1783,15 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
                   under: SENTENCE,
                   select: { selected: one.names.agent ?? one.names.program ?? one.names.name ?? one.who },
                 },
-                // What the settings say, when Yam reads it otherwise; then why it is never Allow.
+                /*
+                 * What the settings say, when Yam reads it otherwise; then why it is
+                 * never Allow, as what it means for the person (W5-834): "never
+                 * Allow: it is only the name it gives itself" read as an order.
+                 */
                 ...(one.note === undefined ? [] : [{ ...kv("", one.note, "abort", controlled), key: `known-note:${one.who}`, wrap: true, under: SENTENCE, ...NOTE }]),
                 ...(one.noAllow === undefined
                   ? []
-                  : [{ ...kv("", one.names.program !== undefined ? "never Allow: it runs any code it is handed; pair the agent" : "never Allow: it is only the name it gives itself", "abort", controlled), key: `known-name:${one.who}`, wrap: true, under: SENTENCE, ...NOTE }]),
+                  : [{ ...kv("", one.names.program !== undefined ? "Ask or Deny only: it runs any code it is handed; pair the agent to allow it" : "Ask or Deny only: any program can call itself this; pair the agent to allow it", "abort", controlled), key: `known-name:${one.who}`, wrap: true, under: SENTENCE, ...NOTE }]),
               ]),
               { ...kv("", state.unlisted, undefined, controlled), key: "known-unlisted", wrap: true, under: SENTENCE },
               ...(state.knownNote === undefined ? [] : [{ ...kv("", state.knownNote, "abort", controlled), key: "known-note", wrap: true, under: SENTENCE }]),
@@ -1779,6 +1800,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
     },
     inspector: {
       title: request === undefined ? "You" : `Request from ${request.name}`,
+      // Said by what it holds where it is hidden (W5-830), not as "“You” is hidden".
+      ...(request === undefined ? { holds: state.os.length === 0 ? { says: "Who answers", are: false } : { says: "Who answers and this computer's permissions", are: true } } : {}),
       empty: "Nothing is waiting for you.",
       lines:
         request === undefined
@@ -1873,15 +1896,19 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
        * side by side. In a column of 22, "press and let go of e…" was cut at
        * every width.
        */
-      lines: [...state.recent].reverse().flatMap((one, at) => [
+      lines: [...state.recent].reverse().flatMap((one, at, newestFirst) => [
         {
           key: `recent-${at}`,
           cells: [dim(relative(one.at, now) ?? "", { width: 15 }), named(one.agent, actors), text(one.summary, { grow: true }), ...(one.outcome === "" ? [] : [dim(one.outcome, { width: outcomes })])],
           fold: true,
           readByRow: true,
         },
-        // The agent the line is about, when nobody paired it (W2U-33).
-        ...(one.unpaired === undefined
+        /*
+         * The agent the line is about, when nobody paired it (W2U-33): once,
+         * under the newest line about it (W5-835). Under every line it said the
+         * same sentence again and again.
+         */
+        ...(one.unpaired === undefined || newestFirst.slice(0, at).some((before) => before.unpaired === one.unpaired)
           ? []
           : [{ key: `recent-${at}-unpaired`, cells: [dim("", { width: 15 }), text(one.unpaired, { grow: true, tone: "abort" as const })], wrap: true, ...NOTE }]),
       ]),

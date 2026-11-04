@@ -3,7 +3,7 @@
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Can connect to            │┃ 2 Sessions                                    ┃
 │ A page          unknown   ▓ │┃ no session open · press c to connect          ┃
-│ An app on this  unknown   ▓ │┃ something                                     ┃
+│ An app on this  unknown   ▓ │┃                                               ┃
 │ computer                  ▓ │┃                                               ┃
 │ An API          unknown   ░ │┃                                               ┃
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
@@ -13,7 +13,7 @@
 │                                                                              │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
- “Selected” is hidden at this width · press 3 to show it
+
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Request from Claude Code · high risk                                         │
 │ wants to start npm run build                                                 │

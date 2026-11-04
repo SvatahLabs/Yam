@@ -20,5 +20,5 @@
 │ 2 minutes ago   p2b-agent-screens-2  tried to use the program where you      │
 │                                      answer Yam's requests, and was refused  │
 └──────────────────────────────────────────────────────────────────────────────┘
- “You” is hidden at this width · press 3 to show it
+ Who answers and this computer's permissions are hidden · press 3 to show them
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

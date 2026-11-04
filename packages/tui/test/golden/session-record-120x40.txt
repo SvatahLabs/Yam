@@ -3,9 +3,9 @@
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌───────────────────────────────────┐
 │ 1 Gateway                    │┃ 2 Record · nothing recording here               ┃│ 3 Decision                        │
 │   human                      │┃ nothing is recording here · a recording begun   ┃│ no session                        │
-│   anthropic                  │┃ in Yam.app shows and stops there · m goes back  ┃│                                   │
-│ ▸ fake                       │┃ to connect and act, where R records a flow from ┃│                                   │
-│ FLOWS                        │┃ what you do                                     ┃│                                   │
+│   anthropic                  │┃ in the Yam app shows and stops there · m goes   ┃│                                   │
+│ ▸ fake                       │┃ back to connect and act, where R records a flow ┃│                                   │
+│ FLOWS                        │┃ from what you do                                ┃│                                   │
 │ ▸ booking-compensation.flow  │┃                                                 ┃│                                   │
 │   booking-workflow.flow      │┃                                                 ┃│                                   │
 │   execution.flow             │┃                                                 ┃│                                   │

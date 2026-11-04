@@ -2,7 +2,7 @@
  s Session  f (Flows)  b (Bindings)  a Agents and tools  p (API)  d (Data)  i (Import prototype database)  r (Runs)  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌───────────────────────────────────┐
 │ 1 Gateway                    │┃ 2 Record · needs a project                      ┃│ 3 Decision                        │
-│ a gateway is chosen once a   │┃ Recording writes a flow into a project, and     ┃│ no session                        │
+│ nothing to choose until a    │┃ Recording writes a flow into a project, and     ┃│ no session                        │
 │ project is open              │┃ none is open. Quit, run yam init here to make   ┃│                                   │
 │                              │┃ one, then yam ui again; or run yam ui in a      ┃│                                   │
 │                              │┃ project's folder.                               ┃│                                   │

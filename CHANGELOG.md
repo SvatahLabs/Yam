@@ -716,6 +716,60 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   toolbar's Stop binding targets ends it. A bind begun elsewhere while Do is
   open is followed from its `record.started`.
 
+- **The cockpit's Record speaks of the Yam app, not Yam.app, and of no
+  gateway (W5-837).** On Linux it said "a recording begun in Yam.app" and "a
+  gateway is chosen once a project is open". It now says "the Yam app" and
+  "nothing to choose until a project is open".
+
+- **r in the cockpit's Agents pane says where to go (W5-836).** It said "!
+  Choose a permission to take back first.", and nothing said the act that
+  waited was in pane 2. It now says "The act that waits is in pane 2: press
+  2, then r to take it back.", or where the permissions are, and takes back
+  nothing.
+
+- **The cockpit's Recent says an agent is not paired once (W5-835).** It said
+  "not paired — this is the name it gives itself" under every line about an
+  agent nobody paired; it is said once, under the newest of them.
+
+- **The cockpit says what "never Allow" means for the person (W5-834).**
+  Under a program known only by the name an agent gives itself it said
+  "never Allow: it is only the name it gives itself", which reads as an order.
+  It now says "Ask or Deny only: any program can call itself this; pair the
+  agent to allow it", and under a shell or an interpreter "Ask or Deny only:
+  it runs any code it is handed; pair the agent to allow it".
+
+- **The cockpit's request box shows "n or d deny" on Access (W5-844).** The
+  box took d as deny, as n, but its legend showed "n deny" alone.
+
+- **A key typed into the cockpit no longer flashes "Paused while you use the
+  keyboard or mouse" (W5-842).** On GNOME the broker hears a key before the
+  terminal hands it to the cockpit, so the first key's pause was drawn for
+  about 0.1 s before the cockpit knew the key was its own. A pause heard
+  while the cockpit runs is drawn a quarter of a second later, and not at all
+  when it was the cockpit's own key; one already in force when the cockpit
+  opens is drawn at once.
+
+- **Session's zero state is one line at 80 columns (W5-832).** "no session
+  open · press c to connect something" left "something" alone on the next
+  line of a pane 45 columns wide inside. It now says "no session open · press
+  c to connect".
+
+- **The cockpit's pane 2 keeps its name when the act it showed is taken back
+  (W5-831).** With an act waiting it read "Waiting for you · 1 not sent yet";
+  just after r it was renamed "What agents may do · 0" under the person, over
+  "The act you allowed did not run…". It now reads "Waiting for you ·
+  nothing" while it says what became of the act, and what agents may do
+  follows as before.
+
+- **The cockpit names what a narrow terminal hides, and says nothing of it
+  over the request box (W5-830, W5-843).** At 80 columns the line under the
+  panes said "“You” is hidden at this width · press 3 to show it", which
+  reads as if the person were hidden; it now says "Who answers and this
+  computer's permissions are hidden · press 3 to show them". With the request
+  box open at 111x33 it said "“Request from Claude Code” is hidden", over the
+  box that showed that request, and 3 does nothing while the box holds the
+  keys; the line is empty while the box is open.
+
 - **`yam access watch` says a person's pause on one line (W5-719).** Each
   time the hand moved and rested, the watch printed "Paused while you use the
   keyboard or mouse…" and "Agents may use the screen again…" on lines of

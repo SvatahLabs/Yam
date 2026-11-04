@@ -1867,7 +1867,8 @@ describe("Access marks what was given to an agent nobody paired (W2U-33)", () =>
     const shared = main.findIndex((line) => line.includes("shared with cursor"));
     expect(main[shared + 1], main.join("\n")).toContain(MARK);
     const audit = model.audit.lines.map((line) => line.cells.map((cell) => cell.text).join(" ")).join("\n");
-    expect(audit.split(`cursor: ${MARK}`)).toHaveLength(3);
+    // Once, under the newest line about it (W5-835): under each, it was said again and again.
+    expect(audit.split(`cursor: ${MARK}`)).toHaveLength(2);
   });
 });
 
@@ -2684,7 +2685,7 @@ describe("two agents whose names begin alike are told apart (W5-290)", () => {
     it(`puts a note in the column of the words above it, at ${String(size.columns)}x${String(size.rows)} (W5-350)`, async () => {
       const view = await cockpit("access", undefined, size, unpaired());
       const rows = await panel2(view);
-      const NOTES = /^\s+(not paired|never Allow|Anything not listed)/;
+      const NOTES = /^\s+(not paired|Ask or Deny only|Anything not listed)/;
       const found: string[] = [];
       let checked = 0;
       rows.forEach((row, at) => {

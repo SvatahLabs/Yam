@@ -20,5 +20,5 @@
 │                 a configured agent: not paired — this is the name it gives ░ │
 │                 itself                                                     ░ │
 └──────────────────────────────────────────────────────────────────────────────┘
- “You” is hidden at this width · press 3 to show it
+ Who answers and this computer's permissions are hidden · press 3 to show them
 ^K commands  1-4 pane  Enter open  r take back the permission  ? keys  q quit

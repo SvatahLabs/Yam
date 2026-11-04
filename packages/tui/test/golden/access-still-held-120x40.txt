@@ -17,7 +17,7 @@
 │                             │┃ Claude Code    move and click your       ▓ ┃│ The screen    allowed                   │
 │                             │┃                pointer in gedit          ▓ ┃│ Mouse, keys   allowed                   │
 │                             │┃                until it disconnects      ▓ ┃│ App windows   allowed                   │
-│                             │┃                not paired — this is the  ▓ ┃│ Screen helper allowed                   │
+│                             │┃                not paired — this is the  ░ ┃│ Screen helper allowed                   │
 │                             │┃                name it gives itself      ░ ┃│ c Check this computer's permissions     │
 │                             │┃ Claude Code    type and press keys in    ░ ┃│   again                                 │
 │                             │┃                gedit                     ░ ┃│                                         │
