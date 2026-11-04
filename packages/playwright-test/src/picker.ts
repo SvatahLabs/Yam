@@ -89,11 +89,13 @@ export async function pickInteractively(
   page: Page,
   id: string,
   timeoutMs: number,
+  /** The step's words, which the banner names (W5-853); without them it names the id. */
+  phrase?: string,
 ): Promise<Pick | null> {
   const picked = await page.evaluate(
-    ({ script, elementId }: { script: string; elementId: string }) =>
-      (0, eval)(`(${script})`)(elementId) as Promise<boolean>,
-    { script: PICKER_SCRIPT, elementId: id },
+    ({ script, elementId, words }: { script: string; elementId: string; words: string }) =>
+      (0, eval)(`(${script})`)(elementId, words) as Promise<boolean>,
+    { script: PICKER_SCRIPT, elementId: id, words: phrase ?? "" },
     // `evaluate` has no timeout of its own; the caller's is applied by the fixture.
   );
   void timeoutMs;

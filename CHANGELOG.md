@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`bind()`'s picker asks for the step's words, not the element id
+  (W5-853).** Module (a)'s record mode gave the picker the id only, so its
+  banner said "Click “login.submit” on this page…". It now names the
+  step's words, "Click “the Sign in button” on this page…", and the id only
+  where the test gave no words.
+
 - **An act that runs out of time behind its agent's call that waits for a
   person says what that call waits for (W5-852).** A later act refused in line
   behind an earlier one still being asked, or allowed and waiting out the

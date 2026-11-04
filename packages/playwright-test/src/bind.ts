@@ -255,7 +255,8 @@ export class Binder {
       selector = pickSelector(programmatic, this.testIdAttributes[0]);
       source = "programmatic";
     } else {
-      const pick = await pickInteractively(this.page, id, this.options.pickTimeoutMs ?? 120_000);
+      // The step's words in the banner, not the id, where the test gave them (W5-853).
+      const pick = await pickInteractively(this.page, id, this.options.pickTimeoutMs ?? 120_000, phrase);
       if (pick === null) {
         throw new Error(
           `Recording "${id}" was cancelled. Click the element, or set YAM_PICK to name it ` +
