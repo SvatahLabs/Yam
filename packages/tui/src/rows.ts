@@ -23,8 +23,10 @@ import {
   untilWords,
   UNNAMED_HOLDER,
   visibleScope,
-  allowedSentence,
+  allowedActs,
+  allowedWaitsNotice,
   notRunSentence,
+  waitingNote,
   stoppedSentence,
   type SaidAsk,
   adapterWords,
@@ -1517,6 +1519,10 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
   const now = Date.now();
   // Each character a person could not see drawn as its mark where it is (W2U-35).
   const ask = (one: SaidAsk): string => (one.scope === "" ? one.verb : `${one.verb} ${visibleScope(one.scope)}`);
+  // What the person allowed once and is not sent yet (W5-740), and what agents may do besides.
+  const acts = allowedActs(state, now);
+  const actGrants = new Set(acts.flatMap((one) => one.grants));
+  const lasting = state.grants.filter((one) => !actGrants.has(one.id));
   const risk = (level: string): string => (level === "high" ? "high risk" : level === "medium" ? "some risk" : "low risk");
   const views = [
     ...(state.views.app ? ["Yam's window"] : []),
@@ -1567,7 +1573,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
       })),
     },
     main: {
-      title: state.requests.length === 0 ? `What agents may do · ${state.grants.length}` : `Waiting for you · ${state.requests.length}`,
+      // An act allowed once, not sent yet, is waiting too (W5-740): its own rows at the top, and not again among what agents may do.
+      title: state.requests.length === 0 && acts.length === 0 ? `What agents may do · ${lasting.length}` : `Waiting for you · ${waitingNote(state, now)}`,
       empty: NO_GRANTS,
       /*
        * Its zero state under its notices, and over what else it holds (W5-261;
@@ -1594,9 +1601,9 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
          * this computer, said as the chip says it; and a screen where that
          * cannot be told apart is "not detectable here", with why.
          */
-        // An act the person has just allowed waits out their hand (W5-419; W5-520): said in place of the pause, by the agent.
-        ...(allowedSentence(state) !== undefined
-          ? [{ key: "allowed-waits", inert: true as const, cells: [text(allowedSentence(state) ?? "", { grow: true, tone: "abort" as const })], wrap: true as const }]
+        // An act the person has just allowed waits out their hand (W5-419; W5-520): said in place of the pause, by the agent; an Allow once on its row (W5-740).
+        ...(allowedWaitsNotice(state, now) !== undefined
+          ? [{ key: "allowed-waits", inert: true as const, cells: [text(allowedWaitsNotice(state, now) ?? "", { grow: true, tone: "abort" as const })], wrap: true as const }]
           : /* An act the person allowed that did not run (W5-524): the broker's words, once, where Allowed was. */
             notRunSentence(state) !== undefined
             ? [{ key: "not-run", inert: true as const, cells: [text(notRunSentence(state) ?? "", { grow: true, tone: "abort" as const })], wrap: true as const }]
@@ -1606,6 +1613,20 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
                * and the rows under it moved under their pointer.
                */
               []),
+        /*
+         * An act the person allowed once that is about to be sent (W5-740): the
+         * first rows of Waiting, what it will do and why it waits, and r on it
+         * takes it back. It was among what agents may do, under the notice.
+         */
+        ...acts.flatMap((one) => [
+          {
+            key: `act:${one.key}`,
+            fold: true,
+            cells: [named(one.name, askers), text(one.what.slice(one.name.length).trim(), { grow: true }), dim("once", { width: lastsWidth })],
+            select: { selected: one.grants[0]! },
+          },
+          { ...kv("", one.why, "abort", askers), key: `act-why:${one.key}`, wrap: true as const, ...NOTE },
+        ]),
         ...(state.presence ?? [])
           .filter((one) => !one.detectable)
           .flatMap((one) =>
@@ -1643,8 +1664,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
             : [{ ...kv("", `it would ${one.would.map(visibleScope).join("; ")}`, undefined, askers), key: `request-would:${requestKey(one)}`, wrap: true as const, yields: true as const, ...NOTE }]),
         ]),
         // Under a waiting request, and only over rows (W5-158): "WHAT AGENTS MAY DO · 0" stood over nothing.
-        ...(state.requests.length === 0 || state.grants.length === 0 ? [] : [heading(`what agents may do · ${state.grants.length}`)]),
-        ...state.grants.flatMap((one) => [
+        ...((state.requests.length === 0 && acts.length === 0) || lasting.length === 0 ? [] : [heading(`what agents may do · ${lasting.length}`)]),
+        ...lasting.flatMap((one) => [
           {
             key: `grant:${one.id}`,
             // Whole, never cut (W3B-96): on one row where it fits, how long it lasts under the permission where it does not.

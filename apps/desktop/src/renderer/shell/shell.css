@@ -1921,6 +1921,39 @@ body {
   text-align: center;
 }
 
+/*
+ * An act the person allowed once that is about to be sent (W5-740): the first
+ * rows of Waiting for you, what it will do and why it waits beside Take back,
+ * which goes under them where the row is narrow.
+ */
+.sv-access-acts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sv-access-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.sv-access-act-words {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.sv-access-act-what,
+.sv-access-act-why {
+  margin: 0;
+}
+.sv-access-act-why {
+  margin-top: 2px;
+}
+.sv-access-act .sv-btn {
+  white-space: nowrap;
+}
+
 /* ── Session, task first (CA-X03) ─────────────────────────────────────────── */
 
 .sv-surfaces-connect {

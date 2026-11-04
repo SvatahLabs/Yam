@@ -39,7 +39,9 @@ import {
   visibleScope,
   whileStopped,
   pausedUntil,
-  allowedSentence,
+  allowedActs,
+  allowedWaitsNotice,
+  waitingNote,
   notRunSentence,
   pausedSentence,
   stoppedSentence,
@@ -1397,6 +1399,10 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
    * pinned top bar's height is the page's scroll padding.
    */
   const stopped = state.stop.global;
+  // An act the person allowed once, not sent yet (W5-740): at the top of Waiting, and not a second time under What agents may do.
+  const acts = allowedActs(state);
+  const actGrants = new Set(acts.flatMap((one) => one.grants));
+  const grants = state.grants.filter((one) => !actGrants.has(one.id));
   const stopShown = useRef<boolean | undefined>(undefined);
   useLayoutEffect(() => {
     const before = stopShown.current;
@@ -1444,10 +1450,11 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
         {/*
          * An act the person has just allowed waits out their hand (W5-419; W5-520): said in place of the pause, by
          * the agent, until the broker says the wait is over — the person had allowed it and saw nothing happen.
+         * An Allow once says it on its row in Waiting, with Take back (W5-740): not here as well.
          */}
-        {allowedSentence(state) !== undefined ? (
+        {allowedWaitsNotice(state) !== undefined ? (
           <div className="sv-access-warn" id="access-allowed-waits" role="status">
-            {allowedSentence(state)}
+            {allowedWaitsNotice(state)}
           </div>
         ) : notRunSentence(state) !== undefined ? (
           /* An act the person allowed that did not run (W5-524): the broker's words, once, where Allowed was. */
@@ -1467,7 +1474,34 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             </div>
           ))}
 
-        <Section id="access-requests-section" title="Waiting for you" note={state.requests.length === 0 ? "nothing" : `${state.requests.length}`}>
+        <Section id="access-requests-section" title="Waiting for you" note={waitingNote(state)}>
+          {/*
+           * An act the person allowed once that is about to be sent (W5-740): first, in view as Access opens, with
+           * what it will do, why it waits, and the one way to stop it. Its row was under What agents may do, below
+           * the fold at 1100×732 and at 1280×800 at 200 %, under "Waiting for you · nothing".
+           */}
+          {acts.length === 0 ? null : (
+            <ul className="sv-access-acts" id="access-acts" aria-label="Allowed, not sent yet">
+              {acts.map((act) => (
+                <li key={act.key} className="sv-access-act" id={rowId("access-act", act.grants[0]!)}>
+                  <div className="sv-access-act-words">
+                    <p className="sv-access-act-what">
+                      <Who name={act.name} label={act.agent} {...(act.unpaired === undefined ? {} : { unpaired: act.unpaired })} />
+                      {act.what.slice(act.name.length)}
+                    </p>
+                    <p className="sv-muted sv-access-act-why">{act.why}</p>
+                  </div>
+                  <Button
+                    id={rowId("access-act-take-back", act.grants[0]!)}
+                    label="Take back"
+                    title={`Take back what you allowed ${act.name} to do once, before it is sent`}
+                    disabled={!lowering("access.revoke")}
+                    onPress={() => props.onAction("access.revoke", { grant: act.grants[0]! })}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
           {/* A copy of Yam this view could not read, said rather than passed over (W2U-09): where and why are a hover away. */}
           {state.unreached === undefined ? null : (
             <div className="sv-access-warn" id="access-unreached" role="note" title={state.unreached.copies.map((one) => `${one.place}: ${one.why}`).join("\n")}>
@@ -1493,7 +1527,13 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
               const row = state.requests.find((one) => requestKey(one) === key);
               if (row !== undefined) choose(row);
             }}
-            empty={state.unreached === undefined ? "Nothing is waiting for you." : "Nothing is waiting on the copies of Yam this view could reach."}
+            empty={
+              state.unreached !== undefined
+                ? "Nothing is waiting on the copies of Yam this view could reach."
+                : acts.length > 0
+                  ? "No request is waiting for your answer."
+                  : "Nothing is waiting for you."
+            }
             columns={[
               {
                 key: "agent",
@@ -1608,12 +1648,12 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
 
         <ControlsSections state={state} onAction={props.onAction} />
 
-        <Section id="access-grants-section" title="What agents may do" note={`${state.grants.length}`}>
+        <Section id="access-grants-section" title="What agents may do" note={`${grants.length}`}>
           <Table<AccessState["grants"][number]>
             id="access-grants"
             stack
             label="Permissions"
-            rows={[...state.grants]}
+            rows={grants}
             rowKey={(row) => row.id}
             // A view that decides nothing has no Allow to choose: it is greyed, and a narrow bar puts it away (W2U-18).
             /*

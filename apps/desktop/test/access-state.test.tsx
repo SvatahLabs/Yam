@@ -554,3 +554,33 @@ describe("Access says an allowed act that did not run, once, where Allowed was (
     expect(one.container.querySelector("#access-chip")?.textContent ?? "").toContain("did not run");
   });
 });
+
+/*
+ * W5-740 (the coordinator, from c67's frames): with an act the person allowed
+ * once waiting to be sent, Access opened on "Waiting for you · nothing" and
+ * "Nothing is waiting for you."; the act's Take back was under What agents
+ * may do, below the fold. It is at the top of Waiting now, with what it will
+ * do and why it waits, and its Take back reaches the broker.
+ */
+describe("an allowed act that waits is at the top of Waiting, with its Take back (W5-740)", () => {
+  it("is said over the requests, counted in Waiting's note, drawn once, and Take back sends DELETE /access/grants/{id}", async () => {
+    const grant = { id: "g_click", principal: "p_one", permission: "input.pointer", scope: ["gedit"], effect: "allow", lifetime: { kind: "once", batch: "sha256:click" }, attendance: "attended", origin: "approval", createdBy: "You (app)", createdAt: new Date().toISOString() };
+    const one = await mountShell(access({ grants: [grant] }));
+    fireEvent.click(one.container.querySelector("#rail-access")!);
+    await waitFor(() => expect(one.container.querySelector("#access-requests-section #access-act-g-click"), "no row for the act in Waiting").not.toBeNull());
+    const section = one.container.querySelector("#access-requests-section")!;
+    expect(section.querySelector("h2")?.textContent).toBe("Waiting for you · 1 not sent yet");
+    expect(section.textContent).not.toContain("Nothing is waiting for you.");
+    const row = section.querySelector("#access-act-g-click")!;
+    // By its name, as its row under Agents says it, then what it will do.
+    expect(row.querySelector(".sv-access-act-what")?.textContent).toMatch(/^one\b.* will move and click your pointer in gedit$/);
+    expect(row.textContent).toContain("Allowed once, not sent yet.");
+    // Over the requests' list, not under it.
+    expect(row.compareDocumentPosition(section.querySelector("#access-requests")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // One Take back for one act: not a second under What agents may do.
+    expect(one.container.querySelector("#access-revoke-g-click")).toBeNull();
+    fireEvent.click(row.querySelector("#access-act-take-back-g-click")!);
+    await waitFor(() => expect(one.fake.calls.filter((call) => call.method === "deleteAccessGrantsById").map((call) => call.args[0])).toEqual(["g_click"]));
+    expect(one.fake.calls.find((call) => call.method === "deleteAccessGrantsById")).toBeDefined();
+  });
+});
