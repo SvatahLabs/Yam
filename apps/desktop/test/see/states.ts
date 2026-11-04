@@ -854,7 +854,7 @@ export const SEE_STATES: readonly SeeState[] = [
     kind: "request",
     screen: "access",
     responses: project({ access: linux3b("refusedAskedAgain") }),
-    shows: ['#access-recent li:has-text("was refused what it asked")'],
+    shows: ['#access-recent li:has-text("refused")'],
     reach: async (page) => {
       await goTo(page, "access");
       await page.locator("#access-recent").scrollIntoViewIfNeeded();

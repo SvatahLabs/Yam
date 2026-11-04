@@ -43,7 +43,7 @@ const STEP_15: ReadonlyArray<{ what: string; state: string; shows: string }> = [
   { what: "what a screen helper may still hold", state: "access-still-held", shows: '[id^="access-held-"]' },
   { what: "a configuration held until it is confirmed, with Confirm", state: "access-unconfirmed", shows: '[id^="access-confirm-"]' },
   { what: "the whole screen on Session, for agents (Linux)", state: "session-linux", shows: "#surfaces-ready-display" },
-  { what: "a refusal a person is shown, and the agent asking again", state: "access-refused-asked-again", shows: '#access-recent li:has-text("was refused what it asked")' },
+  { what: "a refusal a person is shown, and the agent asking again", state: "access-refused-asked-again", shows: '#access-recent li:has-text("refused")' },
 ];
 
 describe("the pass draws what wave 3b added (W3B-50)", () => {

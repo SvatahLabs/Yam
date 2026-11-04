@@ -16,9 +16,9 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │
-│ just now        Claude Code    was allowed what it asked                   ▓ │
-│                                by you                                      ░ │
-│ 1 minute ago    You            refused what cursor asked; cursor is not    ░ │
+│ just now        You            allowed what Claude Code asked              ▓ │
+│ 1 minute ago    You            refused what cursor asked; cursor is not    ▓ │
+│                                paired — this is the name it gives itself   ░ │
 └──────────────────────────────────────────────────────────────────────────────┘
  “Request from Claude Code” is hidden at this width · press 3 to show it
 ^K commands  1-4 pane  j k move  Enter open  a allow  d deny  ? keys  q quit

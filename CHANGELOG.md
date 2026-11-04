@@ -640,6 +640,18 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A decision you made is said as yours in Recent, in the app and the cockpit alike, and one
+  answered request is one line that says "once" when it was (W5-917, W5-992).** The app's Recent
+  read "cursor was refused what it asked · by you", and an allow once was two lines ("Claude Code
+  asked to … · allowed" and "Claude Code was allowed what it asked · by you"), neither saying once.
+  Now screens says "You refused cursor's request to move and click your pointer in gedit" and "You
+  allowed Claude Code's request to …, once" (once only when the record's answer carries the
+  grant's lifetime), from the answer's own line; the line that asked it folds into it. A decision
+  that is not a person's keeps "was refused its request to … · by <who>". Who is not paired comes
+  without "cursor: " in front: the mark alone on the agent's own line, "cursor is not paired — …"
+  on yours. The cockpit draws screens' line instead of rewriting it (its Recent shows your decision
+  first, in view, at 80x24, 111x33 and 120x40: W5-982).
+
 - **Recent's take-back says what was taken back, and whose (W5-991).** After Take back, Recent
   said "You took back a permission", neither what nor whose. Now it says "You took back Claude
   Code's permission to move and click your pointer in TextEdit", from the grant's own line in the

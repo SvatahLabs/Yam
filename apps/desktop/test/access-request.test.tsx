@@ -649,7 +649,7 @@ describe("what was given to an agent nobody paired says so (W2U-33)", () => {
     expect(screen.querySelector("#access-shares")?.textContent).toContain(MARK);
     cleanup();
     const recent = [...render(<AccessInspector state={state} {...shared} />).container.querySelectorAll("#access-recent li")].map((one) => one.textContent ?? "");
-    expect(recent.filter((one) => one.includes(`cursor: ${MARK}`))).toHaveLength(2);
+    expect(recent.filter((one) => one.includes(`cursor is ${MARK}`))).toHaveLength(2);
     expect(recent.find((one) => one.includes("Claude Code"))).not.toContain("not paired");
   });
 });
