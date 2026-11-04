@@ -1169,8 +1169,9 @@ def descend(x, y, found, into):
 def under_past(x, y, past):
     """As under(), with the top-levels that past() answers true for looked through (W3A-33): a drag's source draws its drag
     image, an override-redirect window of its own, under the pointer, and the drop goes to what is under that. The
-    top-level looked into is the topmost other viewable one whose box, border included, holds the point; inside it the
-    server's own hit-test goes on, shapes included."""
+    top-level looked into is the topmost other viewable one whose box, border included, and input shape hold the point
+    (W5-860: Yam's own mark, and an on-screen display, take no input, and the server's hit-test and the source's go past
+    them); inside it the server's own hit-test goes on, shapes included."""
     chain = under(x, y)
     if not chain or not past(chain[0]):
         return chain
@@ -1185,9 +1186,15 @@ def under_past(x, y, past):
         ERRORS.clear()
         if not x11.XTranslateCoordinates(dpy, root, top, x, y, byref(tx), byref(ty), byref(kid)) or ERRORS:
             return None
-        if -b <= tx.value < a.width + b and -b <= ty.value < a.height + b:
+        if -b <= tx.value < a.width + b and -b <= ty.value < a.height + b and takes_input_at(top, x - tx.value, y - ty.value, x, y):
             return descend(x, y, [top], top)
     return []
+
+def takes_input_at(window, ox, oy, x, y):
+    """Whether a window takes pointer input at (x, y) on the screen, (ox, oy) being its inside corner there: its input
+    shape holds the point. True when the shape cannot be read, as input_shape() takes it."""
+    parts = input_shape(window, ox, oy)
+    return parts is None or any(p["x"] <= x < p["x"] + p["width"] and p["y"] <= y < p["y"] + p["height"] for p in parts)
 
 def drag_image_of(window, owners):
     """What a drag that starts in a window may draw: an override-redirect top-level made by the same client, or by

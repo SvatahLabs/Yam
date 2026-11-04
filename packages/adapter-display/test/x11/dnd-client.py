@@ -25,6 +25,7 @@ import ctypes, json, os, select, sys
 
 x11 = ctypes.CDLL("libX11.so.6")
 xi = ctypes.CDLL("libXi.so.6")
+xext = ctypes.CDLL("libXext.so.6")
 c_ulong, c_int, c_uint, c_long, c_void_p, POINTER, byref = ctypes.c_ulong, ctypes.c_int, ctypes.c_uint, ctypes.c_long, ctypes.c_void_p, ctypes.POINTER, ctypes.byref
 
 def proto(f, res, *args):
@@ -147,9 +148,26 @@ def drop_target(x, y, skip):
         if not x11.XGetWindowAttributes(dpy, top, byref(a)) or a.map_state != 2 or a.class_ == 2:
             continue
         b = a.border_width
-        if a.x <= x < a.x + a.width + 2 * b and a.y <= y < a.y + a.height + 2 * b:
+        if a.x <= x < a.x + a.width + 2 * b and a.y <= y < a.y + a.height + 2 * b and takes_input_at(top, x - a.x - b, y - a.y - b):
             return top, aware_in(top)
     return None, None
+
+class XRectangle(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_short), ("y", ctypes.c_short), ("width", ctypes.c_ushort), ("height", ctypes.c_ushort)]
+
+xext.XShapeGetRectangles.restype = POINTER(XRectangle)
+xext.XShapeGetRectangles.argtypes = [c_void_p, c_ulong, c_int, POINTER(c_int), POINTER(c_int)]
+
+def takes_input_at(top, x, y):
+    """Whether a top-level's input shape holds (x, y), from its inside corner: Chromium's and GTK's drag sources look
+    past a window that takes no input there (W5-860), as the server's own hit-test does."""
+    count, ordering = c_int(), c_int()
+    rects = xext.XShapeGetRectangles(dpy, top, 2, byref(count), byref(ordering))  # ShapeInput
+    try:
+        return any(rects[i].x <= x < rects[i].x + rects[i].width and rects[i].y <= y < rects[i].y + rects[i].height for i in range(count.value))
+    finally:
+        if rects:
+            x11.XFree(rects)
 
 def open_window(cmd):
     x, y, w, h = cmd["box"]

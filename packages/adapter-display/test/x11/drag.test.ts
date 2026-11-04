@@ -21,7 +21,7 @@ import { takeFrame } from "../../src/capture.js";
 import { toFrame } from "../../src/frames.js";
 import { runInput } from "../../src/resolve.js";
 import { X11Driver } from "../../src/drivers/x11.js";
-import { serverPressed, x11Here } from "./bench.js";
+import { OracleClient, serverPressed, x11Here } from "./bench.js";
 import { DndClient, type Logged } from "./dnd.js";
 
 const here = x11Here();
@@ -91,6 +91,28 @@ describe.skipIf(!here.ready)(`drags on X11, judged by where the drop goes${here.
       expect(await drops(mine), framed ? "frame points" : "display points").toMatchObject([{ window: ids.mine }]);
       expect(await drops(theirs)).toEqual([]);
       expect(serverPressed(display)).toEqual({ keys: [], buttons: [] });
+    }
+  }, 60_000);
+
+  it("lets a drag drop on the target under a click-through window of another application's (W5-860)", async () => {
+    // Yam's own mark lies over the screen while an agent acts, and an on-screen display may: neither takes input (Electron
+    // leaves the mark an input shape of a pixel; SHAPE gives this one none). The server's hit-test and the source's own
+    // look past both, so the drop goes to the window under it, and the end point is the target's.
+    const osd = await OracleClient.start(display);
+    try {
+      await osd.ask({ op: "open", box: [toMine.x - 100, toMine.y - 60, 200, 120], colour: 0x444444, title: "osd", inputShapeEmpty: true, overrideRedirect: true });
+      for (const framed of [false, true]) {
+        await clear();
+        const monitors = await driver.monitors();
+        const frame = framed ? (await takeFrame(driver, {}, guard)).record : undefined;
+        const at = (p: { x: number; y: number }): { x: number; y: number; space?: "display"; display?: string } => (frame === undefined ? { ...p, space: "display", display: "primary" } : toFrame(frame.frame, p));
+        const result = await runInput(driver, [{ type: "drag", from: at(from), to: at(toMine) } as InputEvent], { monitors, guard, ...(frame === undefined ? {} : { frame }) });
+        expect(result.outcomes[0], framed ? "frame points" : "display points").toMatchObject({ status: "succeeded" });
+        expect(await drops(mine), framed ? "frame points" : "display points").toMatchObject([{ window: ids.mine }]);
+        expect(serverPressed(display)).toEqual({ keys: [], buttons: [] });
+      }
+    } finally {
+      await osd.end();
     }
   }, 60_000);
 
