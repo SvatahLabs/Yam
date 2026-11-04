@@ -2148,6 +2148,16 @@ export function chipOf(
      */
     if (allowedSentence(state, now) !== undefined) {
       const [words, ...shorter] = program ? ALLOWED_WAITS_PROGRAM_CHIP : ALLOWED_WAITS_CHIP;
+      /*
+       * Who, and what it will use (W5-792; W3A-21): "Allowed: goes ahead once
+       * your hands are off" named no agent beside its Stop.
+       */
+      const wait = (state.presence ?? []).find((one) => one.allowed !== undefined)?.allowed;
+      const who = wait === undefined ? undefined : state.agents.find((one) => one.id === wait.agent);
+      const agent = who?.name ?? (wait === undefined ? "" : agentName(wait.by).name);
+      const target = allowedActs(state, now).flatMap((one) => one.said.map((ask) => visibleScope(ask.scope))).find((one) => one !== "") ?? who?.holds[0];
+      if (!program && agent !== "" && target !== undefined)
+        return { kind: "paused", words: `${agent} goes ahead in ${target} once your hands are off`, count: connected.length, agent, target, until: paused, shorter: [`${agent} in ${target}: waits for your hands`, `${agent}: waits for your hands`, ...shorter] };
       return { kind: "paused", words, count: connected.length, until: paused, shorter };
     }
     return { kind: "paused", words: program ? PROGRAM_PAUSED : PERSON_PAUSED, count: connected.length, until: paused, shorter: program ? PROGRAM_PAUSED_SHORTER : PERSON_PAUSED_SHORTER };

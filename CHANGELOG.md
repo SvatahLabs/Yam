@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **While an act waits for your hands, the chip says who and where (W5-792).**
+  With an act allowed once and waiting until the keyboard and mouse had been
+  left alone, the chip beside Stop said "Allowed: goes ahead once your hands
+  are off", in the app and in the cockpit, naming no agent and nothing it
+  would use. Now it says, for example, "Claude Code goes ahead in TextEdit
+  once your hands are off", and in less room "Claude Code in TextEdit: waits
+  for your hands", then "Claude Code: waits for your hands". A wait for a
+  program, not a person, is said as before.
+
 - **One state for Yam's service gone, in every place (W5-715).** After `yam
   serve` died, the page said "Yam's service has stopped, so nothing new can be
   shown." while the foot kept "Yam is running" and "Nothing is connected yet.

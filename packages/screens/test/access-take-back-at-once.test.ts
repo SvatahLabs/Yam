@@ -47,6 +47,9 @@ describe("Take back on an act that waits for the hands is said at once (W5-708)"
     const state = await waiting();
     expect(allowedSentence(state, NOW)).toContain("goes ahead once your hands");
     expect(allowedActs(state, NOW)).toHaveLength(1);
+    // The chip names who, and what it will use (W5-792, widened): it said "Allowed: goes ahead once your hands are off".
+    expect(chipOf(state, NOW).words).toBe("Claude Code goes ahead in TextEdit once your hands are off");
+    expect(chipOf(state, NOW).agent).toBe("Claude Code");
   });
 
   it("the take-back's answer: no allowed wait, Taken back where it was, in Access and the chip, and no row", async () => {
