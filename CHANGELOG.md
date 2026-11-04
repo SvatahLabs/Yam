@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A recorded step names a plain element by its words, not "generic"
+  (W5-850).** A click on a `<p>` reading "Send" was recorded as "Click the
+  send generic" and bound as `home.send-generic`: the recorder put the
+  element's ARIA role after its words, and an element with no role of its
+  own has the role "generic". A role a person would not say ("generic",
+  "none", "presentation") is now left out: the step reads "Click the send"
+  and is bound as `home.send`; with no words, it names what the element is
+  ("the paragraph", "the item", "the area").
+
 - **The tray's menu is no longer replaced as the desktop opens it (W5-840).**
   On GNOME 46 (Ubuntu's appindicator extension) neither a left nor a right
   click on Yam's icon drew its menu, though the menu's five items were on
