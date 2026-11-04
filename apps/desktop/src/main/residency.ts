@@ -175,6 +175,35 @@ export async function resumeEveryAgent(door: ServiceDoor, fetchImpl: Fetch = fet
  * agents: it was blamed on "another application" (W3B-84 F6). Which program
  * holds a grab is not something X says, so both are named.
  */
+/**
+ * The stop on disk, followed while Yam's service is gone (W5-1062): with no
+ * service there is no stream of events to refresh the tray, and a resume or a
+ * stop made from a terminal left its menu saying what was no longer true.
+ * `start` is given what the tray now shows; each change read after it is told
+ * once, and `stop` ends it.
+ */
+export function diskFollower(read: () => boolean, changed: () => void, every = 1_000): { start(shown: boolean): void; stop(): void } {
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let last = false;
+  return {
+    start(shown) {
+      last = shown;
+      if (timer !== undefined) return;
+      timer = setInterval(() => {
+        const now = read();
+        if (now === last) return;
+        last = now;
+        changed();
+      }, every);
+      timer.unref?.();
+    },
+    stop() {
+      if (timer !== undefined) clearInterval(timer);
+      timer = undefined;
+    },
+  };
+}
+
 /** A GNOME shortcut bound to the stop chord, and the accelerators it keeps besides (W5-1061). */
 export interface GnomeShortcut {
   readonly schema: string;

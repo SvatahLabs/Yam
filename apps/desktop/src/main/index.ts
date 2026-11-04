@@ -46,6 +46,7 @@ import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShowe
 import {
   STOP_CHORD,
   callService,
+  diskFollower,
   followEvents,
   hasTray,
   notificationToShow,
@@ -378,10 +379,16 @@ function buildTrayMenu(lines: readonly TrayLine[]): Menu {
 
 async function refreshTray(): Promise<void> {
   if (trayShown === undefined) return;
-  // With the service gone, the stop on disk is what the tray can say (W5-1000).
-  const status = (await accessStatus()) ?? stopOnDisk();
-  trayShown?.show(trayMenu(status, traySaid));
+  // With the service gone, the stop on disk is what the tray can say (W5-1000), and is followed until it is back (W5-1062).
+  const answered = await accessStatus();
+  const disk = stopOnDisk();
+  if (answered === undefined) trayDisk.start(disk.stop.global);
+  else trayDisk.stop();
+  trayShown?.show(trayMenu(answered ?? disk, traySaid));
 }
+
+/** The stop on disk, read each second while the service is gone, so a resume from a terminal reaches the tray (W5-1062). */
+const trayDisk = diskFollower(() => stopOnDisk().stop.global, () => void refreshTray());
 
 /**
  * Make the tray with its menu already on it (W5-840): the status is read

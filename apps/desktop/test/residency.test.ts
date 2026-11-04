@@ -5,7 +5,7 @@
  * The rules are decided here and wired in `main/index.ts`, which the last case
  * reads: a rule nobody calls is a rule that does nothing.
  */
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,6 +18,7 @@ import {
   notificationFor,
   notificationToShow,
   onLastWindowClosed,
+  diskFollower,
   gnomeShortcutsOnChord,
   readGnomeShortcuts,
   reportChord,
@@ -263,6 +264,39 @@ describe("the calls go to the service as the app (design §3.3)", () => {
     const got: string[] = [];
     await followEvents(door, (event) => got.push(event.kind), new AbortController().signal, async () => new Response(stream));
     expect(got).toEqual(["access.requested", "agent.left"]);
+  });
+});
+
+/*
+ * W5-1062 (PA-08): with Yam's service gone the tray read the stop on disk only
+ * when something else refreshed it. A resume made from a terminal left it at
+ * "Agents are stopped", its Stop greyed, while the agent acted again.
+ */
+describe("the tray follows the stop on disk while the service is gone (W5-1062)", () => {
+  it("tells of each change it reads, and nothing once stopped", () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    let stopped = true;
+    const changes: number[] = [];
+    const follower = diskFollower(() => stopped, () => changes.push(Date.now()), 500);
+    follower.start(true);
+    follower.start(true);
+    vi.advanceTimersByTime(1_000);
+    expect(changes).toHaveLength(0);
+    stopped = false;
+    vi.advanceTimersByTime(500);
+    expect(changes).toHaveLength(1);
+    vi.advanceTimersByTime(2_000);
+    expect(changes).toHaveLength(1);
+    follower.stop();
+    stopped = true;
+    vi.advanceTimersByTime(2_000);
+    expect(changes).toHaveLength(1);
+  });
+  it("is started by the tray's refresh when there is no service, and stopped when there is", () => {
+    const main = readFileSync(join(process.cwd(), "src", "main", "index.ts"), "utf8");
+    const refresh = main.slice(main.indexOf("async function refreshTray"), main.indexOf("async function refreshTray") + 900);
+    expect(refresh).toMatch(/if \(answered === undefined\) trayDisk\.start\(disk\.stop\.global\);\s*else trayDisk\.stop\(\);/);
   });
 });
 
