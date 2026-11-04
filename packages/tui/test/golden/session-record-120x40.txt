@@ -1,11 +1,11 @@
- yam Record  yam-fixtures                                         Nothing connected yet · ready to record  live  120×40
+ yam Record  yam-fixtures                                        Nothing recording here · ready to record  live  120×40
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌───────────────────────────────────┐
-│ 1 Gateway                    │┃ 2 Record · nothing being recorded               ┃│ 3 Decision                        │
-│   human                      │┃ nothing is being bound · m goes back to connect ┃│ no session                        │
-│   anthropic                  │┃ and act, where R records a flow from what you   ┃│                                   │
-│ ▸ fake                       │┃ do                                              ┃│                                   │
-│ FLOWS                        │┃                                                 ┃│                                   │
+│ 1 Gateway                    │┃ 2 Record · nothing recording here               ┃│ 3 Decision                        │
+│   human                      │┃ nothing is recording here · a recording begun   ┃│ no session                        │
+│   anthropic                  │┃ in Yam.app shows and stops there · m goes back  ┃│                                   │
+│ ▸ fake                       │┃ to connect and act, where R records a flow from ┃│                                   │
+│ FLOWS                        │┃ what you do                                     ┃│                                   │
 │ ▸ booking-compensation.flow  │┃                                                 ┃│                                   │
 │   booking-workflow.flow      │┃                                                 ┃│                                   │
 │   execution.flow             │┃                                                 ┃│                                   │

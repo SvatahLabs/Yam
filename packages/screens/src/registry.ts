@@ -173,6 +173,11 @@ const ok = (message: string, extra: Partial<ActionOutcome> = {}): ActionOutcome 
 });
 
 /** A refusal, in its own words, with the code it came with when it came with one (W2U-58). */
+/** Stop with nothing recording in this window's service (W5-701): why, and where a recording begun elsewhere stops. */
+const NOTHING_TO_STOP =
+  "Nothing is recording here, so there is nothing to stop. A recording started in Yam.app is stopped on the app's Record, " +
+  "and one started with yam record by Enter in its terminal.";
+
 /** What Stop recording says as a capture ends: the flow is written on the way out. */
 const CAPTURE_STOPPING = "Stopping; the flow and its bindings are being written.";
 
@@ -1212,6 +1217,15 @@ const ACTIONS_ONLY: readonly Action[] = [
     modes: ["record"],
     // Not once that session has ended (W5-336): there is nothing left to stop.
     availableWhen: both(inMode("record"), (state) => hasIn("record", "sessionId")(state) && half(state, "record")["ended"] !== true),
+    /*
+     * Why, where it stops nothing (W5-701): the cockpit's `s` over Yam.app's
+     * capture did nothing and said nothing. A window's Record follows its own
+     * service, and a recording another one started is stopped there.
+     */
+    unavailable: (state) =>
+      half(state, "record")["ended"] === true
+        ? "That session has ended, so there is nothing left to stop."
+        : NOTHING_TO_STOP,
     /*
      * The session Record shows, and whether it is a capture (W5-374): the
      * state the button was offered from, which a capture's `capture.started`

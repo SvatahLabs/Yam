@@ -640,6 +640,18 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's Record says what it follows, and `s` says why it stops
+  nothing (W5-701).** `yam ui --screen session --mode record` said "Nothing
+  connected yet" while Yam.app's capture recorded, and `s` did nothing,
+  silently. The cockpit runs a service of its own, and a recording Yam.app
+  started is the app's service's (REQ-REC-13), which the cockpit cannot reach
+  without the app's secret. Record mode now says "Nothing recording here"
+  rather than "Nothing connected yet", its pane says a recording begun in
+  Yam.app shows and stops there, and `s` with nothing to stop says "Nothing is
+  recording here, so there is nothing to stop. A recording started in Yam.app
+  is stopped on the app's Record, and one started with yam record by Enter in
+  its terminal."
+
 - **A bind whose service goes away says it failed, and its Stop is named for
   a bind (W5-700).** With Yam's service killed during Bind targets, Record
   kept "Binding targets" and "The session is running", the status bar kept

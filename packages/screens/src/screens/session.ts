@@ -211,8 +211,14 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
     if (record.ended === true) return "Binding finished";
     return "Binding targets";
   }
+  /*
+   * Record follows this window's service (W5-701): the cockpit said "Nothing
+   * connected yet" over Yam.app's capture, which is the app's service's. What
+   * it can say is that nothing records here.
+   */
   const where =
-    selected ?? (surface.sessions.length === 0 ? "Nothing connected yet" : `${plural(surface.sessions.length, "session")} open`);
+    selected ??
+    (surface.sessions.length === 0 ? (mode === "record" ? "Nothing recording here" : "Nothing connected yet") : `${plural(surface.sessions.length, "session")} open`);
   switch (mode) {
     /* The mode in words where it changes what Yam does (REQ-ADE-14); "· do" said nothing, so Do says only what is connected. */
     /* "ready to record" with no project open was not true (W2U-91). */

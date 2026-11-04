@@ -263,7 +263,7 @@ describe("the record view says what is true while its session runs (W5-251)", ()
 
   it("says nothing is connected only while nothing is", async () => {
     const state = (await load({ mode: "record" })) as SessionState;
-    expect(state.subtitle).toBe("Nothing connected yet · ready to record");
+    expect(state.subtitle).toBe("Nothing recording here · ready to record");
     expect(state.status).toBe("Nothing is connected yet. Choose what to connect, in Do.");
   });
 });

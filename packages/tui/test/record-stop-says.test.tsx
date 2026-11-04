@@ -227,3 +227,31 @@ describe("the cockpit's top line names the mode Session is in (W5-337)", () => {
     expect(top(doing.frame())).toMatch(/yam\s+Session\s/);
   });
 });
+
+/*
+ * A recording this cockpit's service does not have (W5-701). On the macOS
+ * guest, `yam ui --screen session --mode record` said "Nothing connected yet"
+ * while Yam.app's capture, begun over the app's API, recorded, and `s` did
+ * nothing, silently. The cockpit opens a service of its own, and the app
+ * adopts only the service its own launch started, whose secret is the app's:
+ * the app's capture is the app's to show and to stop (REQ-REC-13). So the
+ * cockpit says what its Record follows, claims nothing about the rest, and
+ * `s` says why it does nothing and where that recording is stopped.
+ */
+describe("the cockpit's Record, with nothing recording in its own service (W5-701)", () => {
+  it("does not say nothing is connected, and says what it follows", async () => {
+    const one = await cockpit({ mode: "record" });
+    const frame = one.frame();
+    expect(frame).not.toContain("Nothing connected yet");
+    expect(frame).toContain("Nothing recording here");
+  });
+
+  it("says, on s, why nothing stops and where a recording begun elsewhere is stopped", async () => {
+    const one = await cockpit({ mode: "record" });
+    await one.press("s");
+    await settle(120);
+    expect(stops(one.service)).toEqual([]);
+    expect(one.frame()).toContain("Nothing is recording here, so there is nothing to stop.");
+    expect(one.frame()).not.toContain("is not available here");
+  });
+});

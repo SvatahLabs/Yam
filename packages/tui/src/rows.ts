@@ -797,7 +797,7 @@ function recordMain(state: RecordView, decision: RecordView["decision"], noProje
     title: noProject
       ? "Record · needs a project"
       : state.sessionId === undefined
-        ? "Record · nothing being recorded"
+        ? "Record · nothing recording here"
         : state.capturing
           ? "Recording what you do"
           : state.ended === true && state.captured === undefined && state.failure === undefined
@@ -811,7 +811,8 @@ function recordMain(state: RecordView, decision: RecordView["decision"], noProje
     empty: noProject
       ? projectWay(NEEDS_PROJECT.record)
       : state.sessionId === undefined
-        ? "nothing is being bound · m goes back to connect and act, where R records a flow from what you do"
+        ? // What this Record follows (W5-701): the cockpit's own service; Yam.app's recording is the app's.
+          "nothing is recording here · a recording begun in Yam.app shows and stops there · m goes back to connect and act, where R records a flow from what you do"
         : state.capturing
           ? `use ${state.page ?? "the page"} in the browser Yam opened; each click and each value you enter becomes a step here`
           : state.ended === true
@@ -819,8 +820,8 @@ function recordMain(state: RecordView, decision: RecordView["decision"], noProje
             : "waiting for the first grounding",
     lines: [
       /*
-       * The sentences a capture is writing (Draft 2.23). The cockpit shows
-       * the same session the app does, so it shows them here too.
+       * The sentences a capture is writing (Draft 2.23), from the cockpit's
+       * own service: a capture begun at a terminal or over its API (W5-701).
        */
       ...(state.sentences.length === 0
         ? []
