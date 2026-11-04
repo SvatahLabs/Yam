@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A Connect's failure stays on Session, while it is so (W5-930).** "The
+  address did not answer… Details" stayed in the foot after the person left
+  Session: on Flows and Access, and beside "Yam's service stopped", where at
+  1214x550 it was the only thing pinned at Access's foot. It now ends when
+  the person leaves the screen it was said on, and when the service stops;
+  Connect's own panel on Session still says what that Connect met.
+
 - **Session opened after Yam's service stopped is the Session it was as it
   stopped (W5-869).** Opened after the stop, Session showed only "Yam's
   service has stopped, so nothing new can be shown." with Start Yam's

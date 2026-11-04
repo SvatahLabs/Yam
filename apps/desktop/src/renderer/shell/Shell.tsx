@@ -307,6 +307,9 @@ export function Shell(props: ShellProps): React.JSX.Element {
   const [message, setMessage] = useState<string | undefined>(undefined);
   /** Who said `message`, and whether it worked: what decides which event ends it (W5-470, W5-401). */
   const answerRef = useRef<Answer | undefined>(undefined);
+  /** The screen a failure was said on (W5-930), and the screen shown now, for `say`, which outlives renders. */
+  const failedOn = useRef<string | undefined>(undefined);
+  const shownNow = useRef<string | undefined>(undefined);
   /** What went wrong, in words, with its action and the raw text for Details (CA-X05, EX-05). */
   const [failure, setFailure] = useState<FailureWords | undefined>(undefined);
   /**
@@ -325,6 +328,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
     // An action the service does not answer is the service gone, wherever it is said (W5-715).
     if (words?.kind === "service-gone") setService("gone");
     answerRef.current = { ok: worked, ...(from.source === undefined ? {} : { from: from.source }) };
+    failedOn.current = worked ? undefined : shownNow.current;
     setFailure(words);
     setMessage(words?.sentence ?? text);
   }, []);
@@ -385,6 +389,24 @@ export function Shell(props: ShellProps): React.JSX.Element {
   }, [showing, waitingCount]);
 
   const screen: ScreenId = showing;
+  shownNow.current = screen;
+  /*
+   * A failure belongs to the screen and the moment that made it (W5-930): a
+   * Connect that failed kept "The address did not answer… Details" in the
+   * foot on Flows and Access, and beside "Yam's service stopped", where at
+   * 1214x550 it was the only thing pinned at Access's foot. It ends when the
+   * person leaves the screen it was said on, and when the service stops: the
+   * chip then says what is so, with the one remedy. Back on Session, Connect's
+   * own panel still says what that Connect met.
+   */
+  useEffect(() => {
+    if (failure === undefined) return;
+    if (failedOn.current === screen && service !== "gone") return;
+    answerRef.current = undefined;
+    failedOn.current = undefined;
+    setFailure(undefined);
+    setMessage(undefined);
+  }, [screen, service, failure]);
 
   /* ── load ──────────────────────────────────────────────────────────────── */
 
