@@ -275,12 +275,6 @@ export function bindRunning(record: RecordView): boolean {
   return record.sessionId !== undefined && !record.capturing && record.captured === undefined && record.failure === undefined && record.ended !== true;
 }
 
-/**
- * What Yam is doing while Bind targets runs, as Do's status line says it
- * (W5-717): that it binds, what it waits for, and the Stop that ends it.
- * Session in Do said "Nothing connected yet" while the bind waited for the
- * person's click in its browser, and offered no Stop.
- */
 /** What a running bind waits for, as the chip beside Session's name says it (W5-717). */
 export function bindingChip(record: RecordView): string {
   if (record.decision !== undefined) return "Binding targets · waits for your answer on Record";
@@ -288,6 +282,12 @@ export function bindingChip(record: RecordView): string {
   return "Binding targets in the browser it opened";
 }
 
+/**
+ * What Yam is doing while Bind targets runs, as Do's status line says it
+ * (W5-717): that it binds, what it waits for, and the Stop that ends it.
+ * Session in Do said "Nothing connected yet" while the bind waited for the
+ * person's click in its browser, and offered no Stop.
+ */
 export function bindingSaid(record: RecordView): string {
   if (record.decision !== undefined) {
     return "Yam is binding the targets, and waits for your answer on Record: which control a step means. Stop binding targets ends it.";
