@@ -60,6 +60,9 @@ describe("a bind that waits, in the app's Do (W5-717)", () => {
      * own browser and goes on waiting. Connect stays live, and says so.
      */
     expect(shell.container.querySelector<HTMLButtonElement>("#action-surface-connect")?.disabled).toBe(false);
+    // One primary (W5-891): at 1100x732 Stop binding targets and Connect were both green.
+    const primaries = Array.from(shell.container.querySelectorAll<HTMLButtonElement>("#workspace .sv-btn-primary")).map((one) => (one.textContent ?? "").trim());
+    expect(primaries).toEqual(["Stop binding targets"]);
     expect(shell.container.querySelector("#connect-while-binding")?.textContent ?? "").toBe(
       "Connect opens a session of its own. Binding targets still waits for your click in the browser it opened.",
     );

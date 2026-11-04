@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **During a bind, Session's Do has one primary button (W5-891).** At
+  1100x732 Stop binding targets and Connect were both green. Connect is a
+  plain button while the bind runs; it still works, and says what it does.
+
 - **Allow on Access's inspector is pressable once the page has scrolled the
   request into view (W5-940).** At 1280x800 at 200 %, a row's Read and allow
   scrolled the page to the request, the whole of it was in view, and Allow

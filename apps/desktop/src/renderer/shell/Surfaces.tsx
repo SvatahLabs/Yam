@@ -316,11 +316,14 @@ export function SurfacesScreen(
               onChange={setUrl}
               onSubmit={doConnect}
             />
-            {/* After a connect that failed with a fix, the fix is the one thing to press, not Connect again (W3A-89). */}
+            {/*
+              After a connect that failed with a fix, the fix is the one thing to press, not Connect again (W3A-89).
+              And during a bind, Stop binding targets is (W5-891): at 1100x732 both were green primaries.
+            */}
             <Button
               id="action-surface-connect"
               label="Connect"
-              variant={connectFailure?.action !== undefined && props.onFix !== undefined ? "default" : "primary"}
+              variant={bind || (connectFailure?.action !== undefined && props.onFix !== undefined) ? "default" : "primary"}
               {...(connect === undefined || acceleratorFor(connect.id) === undefined ? {} : { accelerator: acceleratorFor(connect.id)! })}
               {...(props.serviceGone === undefined ? {} : { title: SERVICE_GONE_CONNECT })}
               disabled={props.serviceGone !== undefined || (connect === undefined ? false : !connect.availableWhen(state as never))}
