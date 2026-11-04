@@ -44,4 +44,11 @@ describe("the paused chip leads with another agent's request (c88's change, W5-9
     expect(chip.kind).toBe("paused");
     expect(chip.words).toMatch(/^cursor's request waits · /);
   });
+
+  it("paused, with a request: every shorter form keeps the pause, down to the fewest words (W5-985)", async () => {
+    const chip = chipOf(await paused(false), NOW);
+    // At 1280x800 at 200 % the app's chip said "cursor's request waits" alone: the pause, which lives in the chip (W5-424), was gone.
+    for (const one of chip.shorter ?? []) expect(one, (chip.shorter ?? []).join("\n")).toMatch(/^(cursor's request waits · )?Paused/);
+    expect(chip.shorter?.slice(-3)).toEqual(["Paused for you · 1 request", "Paused · 1 request waiting", "Paused · 1 request"]);
+  });
 });

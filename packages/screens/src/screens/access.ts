@@ -2169,7 +2169,21 @@ function askerFirst(state: AccessState, at: { readonly id: string; readonly conn
    */
   const kept = chip.kind !== "paused" ? (chip.shorter ?? []) : (chip.shorter ?? []).filter((one) => (chip.agent !== undefined ? one.includes(chip.agent) : !one.startsWith("Allowed")));
   const work = [chip.words, ...(chip.agent !== undefined && chip.target !== undefined && !kept.some((one) => one.startsWith(`${chip.agent!} in ${chip.target!}`)) ? [`${chip.agent} in ${chip.target}`] : []), ...kept];
-  const shorter = [...new Set([...work.slice(1).map((one) => `${lead} · ${one}`), lead, count])].filter((one) => one !== `${lead} · ${chip.words}`);
+  /*
+   * A pause keeps its word to the last (W5-985): its shorter forms ended in
+   * the request alone, and at 1280x800 at 200 % the app's chip said "Claude
+   * Code's request waits" and nothing of the pause, which lives in the chip
+   * (W5-424). So the fewer words say both, and why while they can: "Paused
+   * for you · 1 request", down to "Paused · 1 request".
+   */
+  // A pause, or an allowed act waiting out it with no agent named (whose own forms, kept above, say the act and the wait).
+  const pause = chip.kind === "paused" && chip.agent === undefined;
+  const program = chip.words === PROGRAM_PAUSED || chip.words === ALLOWED_WAITS_PROGRAM_CHIP[0];
+  const requests = others.length === 1 ? "1 request" : `${others.length} requests`;
+  const why = (program ? PROGRAM_PAUSED_SHORTER : PERSON_PAUSED_SHORTER)[0];
+  const forWhom = program ? "Paused for a program" : "Paused for you";
+  const last = pause ? [`${why} · ${requests}`, `${forWhom} · ${requests}`, `Paused · ${count}`, `Paused · ${requests}`] : [lead, count];
+  const shorter = [...new Set([...work.slice(1).map((one) => `${lead} · ${one}`), ...last])].filter((one) => one !== `${lead} · ${chip.words}`);
   // `agent` and `target` stay the agent at work and what it uses, for a view that shortens them.
   return { ...chip, words: `${lead} · ${chip.words}`, shorter };
 }
