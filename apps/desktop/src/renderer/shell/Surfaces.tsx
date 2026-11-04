@@ -505,8 +505,9 @@ export function SurfacesScreen(
  * condition.
  */
 /** What Session says, with Yam's service gone, of Connect and of what can be connected (W5-791). */
-const SERVICE_GONE_CONNECT = "Yam's service stopped, so nothing can be connected now: quit and reopen Yam.";
-const SERVICE_GONE_KINDS = "What you can connect to is not known while Yam's service is stopped: quit and reopen Yam.";
+// Short, with the remedy once in the foot (W5-822): at 200 % the long sentence was cut under the foot's fade.
+const SERVICE_GONE_CONNECT = "Nothing can be connected until Yam's service starts again.";
+const SERVICE_GONE_KINDS = "What you can connect to is not known until Yam's service starts again.";
 
 function Discovery(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
   const { state } = props;

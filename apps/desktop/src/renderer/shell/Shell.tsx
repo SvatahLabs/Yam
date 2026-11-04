@@ -21,7 +21,7 @@
  * registry. A shell that formatted a duration would be a shell that formats it
  * differently from `yam ui`.
  */
-import { SERVICE_STOPPED } from "./parts.js";
+import { SERVICE_STOPPED, START_SERVICE_AGAIN } from "./parts.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ACTIONS,
@@ -1574,12 +1574,25 @@ export function Shell(props: ShellProps): React.JSX.Element {
           role="status"
           title={
             service === "gone"
-              ? `${props.serviceUrl} does not answer. Quitting and reopening Yam starts it again; or start it by hand: yam serve ${props.project}`
+              ? `${props.serviceUrl} does not answer. ${START_SERVICE_AGAIN} starts it; or start it by hand: yam serve ${props.project}`
               : props.serviceUrl
           }
         >
           <span className={`sv-dot ${service === "running" ? "sv-tone-pass" : service === "gone" ? "sv-tone-fail" : "sv-tone-abort"}`} aria-hidden="true" />
           {service === "running" ? "Yam is running" : service === "gone" ? SERVICE_STOPPED : "Reconnecting to Yam's service…"}
+          {/*
+            The remedy, once, where the state is said (W5-822): what a
+            failure's own button does (APP_FIXES.reopen). In the chip, so it is
+            pinned with it at 200 % (W5-790).
+          */}
+          {service === "gone" ? (
+            <>
+              {" "}
+              <button type="button" id="service-start-again" className="sv-statusbar-button" onClick={() => void props.onOpenProject?.(props.project)}>
+                {START_SERVICE_AGAIN}
+              </button>
+            </>
+          ) : null}
         </span>
         <span className="sv-statusbar-keys">
           <span>

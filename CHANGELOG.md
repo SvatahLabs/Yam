@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Yam's service gone is said one way, with its one remedy in the foot
+  (W5-822).** The foot said "Yam's service stopped: quit and reopen Yam"
+  while a failure on the same screen offered "Start Yam's service again", and
+  Session said the long sentence three times; at 1280x800 at 200 % the Connect
+  hint was cut under the foot's fade. The foot now says "Yam's service
+  stopped" with a "Start Yam's service again" button (it reopens what was
+  open, as the failure's button does); Session's subtitle says "Yam's service
+  stopped", and beside Connect "Nothing can be connected until Yam's service
+  starts again."
+
 - **Take back a permission with none chosen says where they are (W5-874).**
   From the palette it said "Choose a permission to take back first." It now
   says "Choose the permission to take back: each is on Access, under What
