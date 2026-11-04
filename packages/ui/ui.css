@@ -856,6 +856,22 @@
   outline: none;
 }
 
+/*
+ * One reason for every greyed row, said once above them (W5-984): with Yam's
+ * service gone each row said it under its words, and three rows fitted at
+ * 1280x800 at 200 %.
+ */
+.sv-palette-notice {
+  flex: none;
+  margin: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg2);
+  color: var(--fg);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
 .sv-palette-rows {
   flex: 1 1 auto;
   min-height: 0;

@@ -640,6 +640,18 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Paused, with a request waiting, the chip says both at 200 % (W5-985).** At 1280x800 at 200 % the chip said
+  "Claude Code's request waits" and nothing of the pause: its shorter forms dropped the pause first, and the chip is
+  where the pause lives (W5-424). Its fewer words now keep both, and why while they can: "Paused for you · 1
+  request" at 200 %, down to "Paused · 1 request"; with more room it says "Claude Code's request waits · Paused
+  while you use the keyboard or mouse" as before. The cockpit's chip takes the same forms.
+- **With Yam's service gone, the palette says why once, at its top (W5-984).** Every greyed row said "Yam's service
+  stopped, so this cannot be done now. Press Start Yam's service again, at the bottom of the window, first." under
+  its words, and at 1280x800 at 200 % three rows were in sight. The reason and what to do are said once above the
+  rows ("Yam's service stopped, so only Go to works now. Press Start Yam's service again, at the bottom of the
+  window, for the rest."), and each greyed row is read with it; a row says only what is its own (Stop: "Stop cannot
+  reach any agent now."), and keeps its words, tag and key. Five rows are in sight at 200 %, against seven with the
+  service up.
 - **"Take back a shared session" is greyed when no session is shared, and says why (W5-951).** With Yam's service
   up and nothing shared, the palette offered it as live, and choosing it asked for a session and an agent there were
   none of. It says "Nothing to take back: you have not shared a session with an agent.", as Take back a permission
