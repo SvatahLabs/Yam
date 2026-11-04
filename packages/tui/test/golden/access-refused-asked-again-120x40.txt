@@ -34,7 +34,7 @@
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │
 │ just now        cursor 9       asked to see the windows of xterm; move and click your pointer in xterm; type and   ▓ │
-│                                press keys in xterm; press shortcuts your computer keeps for itself                 ░ │
-│                                waiting                                                                             ░ │
+│                                press keys in xterm; press shortcuts your computer keeps for itself; it is not      ░ │
+│                                paired — this is the name it gives itself                                           ░ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  a allow the request  d deny the request  q quit

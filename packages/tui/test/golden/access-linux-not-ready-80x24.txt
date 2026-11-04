@@ -18,7 +18,7 @@
 │ 4 Recent                                                                     │
 │ just now        Claude Code    was allowed what it asked                   ▓ │
 │                                by you                                      ░ │
-│ 1 minute ago    cursor         was refused what it asked                   ░ │
+│ 1 minute ago    You            refused what cursor asked; cursor is not    ░ │
 └──────────────────────────────────────────────────────────────────────────────┘
  Who answers and this computer's permissions are hidden · press 3 to show them
 ^K commands  1-4 pane  Enter open  r take back the permission  ? keys  q quit

@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Recent says a refusal as you would, and who is not paired once (W5-917).** In the cockpit's
+  Recent, a request you refused read "claude-code was refused what it asked · by you"; it now reads
+  "You refused claude-code's request to …", with what it asked. And "claude-code: not paired — this
+  is the name it gives itself" was a row of its own under the line, naming the agent a second time;
+  it is now said once, on the newest line that names the agent: "…; it is not paired — this is the
+  name it gives itself".
+
 - **A bind that fails closes the browser it opened (W5-970).** When a bind failed because its
   base URL did not answer, the service had already launched its headless browser, and nothing
   closed it: four processes kept running until the service ended, one more set for every bind

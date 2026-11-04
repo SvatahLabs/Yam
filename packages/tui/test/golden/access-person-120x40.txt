@@ -34,7 +34,7 @@
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │
 │ just now        Claude Code    was allowed what it asked                                by you                     ▓ │
-│ 1 minute ago    cursor         was refused what it asked                                by you                     ▓ │
-│                 cursor: not paired — this is the name it gives itself                                              ░ │
+│ 1 minute ago    You            refused what cursor asked; cursor is not paired — this is the name it gives itself  ▓ │
+│ 29 minutes ago  You            shared a session with cursor                                                        ░ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  a allow the request  d deny the request  q quit
