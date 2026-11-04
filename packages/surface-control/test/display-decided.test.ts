@@ -2131,6 +2131,74 @@ describe("what an agent reads of its own request", () => {
       expect(finished).toEqual([]);
     });
 
+    /*
+     * An agent's acts keep the order they came in (W5-841; CA-K06): a click
+     * held on its request, or waiting out the person's hand, is that agent's
+     * call before a minimize it sends next. On GNOME (g4+2, L62-2) the
+     * minimize, allowed by a grant, ran in 99 ms and hid gedit while the
+     * click still waited in its admission: a call took its place in its
+     * holder's line only once it was dispatched.
+     */
+    describe("an agent's later act waits behind its own earlier one (W5-841)", () => {
+      const minimizeAfter = async (): Promise<{ held: Promise<Answer>; request: string; minimized: Promise<Answer> }> => {
+        const { held, request, session, agent } = await askedClick([{ permission: "window.manage", scope: ["gedit"], agent: "*" }]);
+        right = EDITOR;
+        const minimized = callBroker(agent, "window", { session, action: "minimize", window: "0x2" }) as Promise<Answer>;
+        return { held, request, minimized };
+      };
+      const order = (): string[] => called.map((one) => one.method).filter((method) => method === "input" || method === "manageWindow");
+      afterEach(() => {
+        right = TERMINAL;
+      });
+
+      it("runs the minimize after the click that waits on the person's answer, not before", async () => {
+        const { held, request, minimized } = await minimizeAfter();
+        // Allowed by its grant, it waits behind the click: nothing of it reaches the display.
+        await new Promise((wake) => setTimeout(wake, 150));
+        expect(reached("manageWindow")).toEqual([]);
+        await approve(request);
+        const [click, minimize] = await Promise.all([held, minimized]);
+        expect(click.status, JSON.stringify(click)).toBe("succeeded");
+        expect(minimize.status, JSON.stringify(minimize)).toBe("succeeded");
+        expect(order()).toEqual(["input", "manageWindow"]);
+      });
+
+      it("runs the minimize after the click that waits out the person's hand, not before", async () => {
+        const { held, request, minimized } = await minimizeAfter();
+        personUntil = Date.now() + 3_000;
+        await approve(request);
+        await waitsFor(1);
+        await new Promise((wake) => setTimeout(wake, 150));
+        expect(reached("manageWindow")).toEqual([]);
+        personUntil = 0;
+        handWaits[0]!.done();
+        const [click, minimize] = await Promise.all([held, minimized]);
+        expect(click.status, JSON.stringify(click)).toBe("succeeded");
+        expect(minimize.status, JSON.stringify(minimize)).toBe("succeeded");
+        // The click's first try inside the grace, its send, then the minimize.
+        expect(order()).toEqual(["input", "input", "manageWindow"]);
+      });
+
+      it("changes no window when agents are stopped while the minimize waits behind the click, and says why (L58-3)", async () => {
+        const { held, minimized } = await minimizeAfter();
+        await new Promise((wake) => setTimeout(wake, 150));
+        try {
+          await accessBroker(me(), "POST", "/access/stop", {});
+          const [click, minimize] = (await Promise.all([held, minimized])) as Array<Answer & { error?: { next?: { kind?: string } } }>;
+          expect(click!.error?.code, JSON.stringify(click)).toBe("ACCESS_STOPPED");
+          expect(minimize!.status, JSON.stringify(minimize)).toBe("refused");
+          // Decided again at its turn, once the click was refused, as a call queued behind a running one is (W5-630).
+          expect(minimize!.error?.code).toBe("ACCESS_STOPPED");
+          expect(minimize!.error?.message).toMatch(/Nothing was sent/);
+          await new Promise((wake) => setTimeout(wake, 50));
+          expect(reached("manageWindow")).toEqual([]);
+          expect(finished).toEqual([]);
+        } finally {
+          await accessBroker(me(), "POST", "/access/resume", { at: readStop(state).at });
+        }
+      });
+    });
+
     it("is refused, nothing sent, saying so, when the hand outlasts the call's deadline", async () => {
       const { held, request } = await askedClick();
       // A pause that cannot end before the call's own deadline (the lease's, 30 s).

@@ -47,10 +47,13 @@ import {
   type HandsWait,
   CallEnded,
   callEndedBy,
+  lineKey,
+  takePlace,
+  type Place,
 } from "./dispatcher.js";
 import type { DisplayNamed } from "@svatah/yam-surface";
 import type { AdapterFactoryFn } from "./adapter-factory.js";
-import { createSessionStore } from "./sessions.js";
+import { createSessionStore, type SessionStore } from "./sessions.js";
 import { createReferenceStore } from "./references.js";
 import { createCoordinationStore } from "./coordination.js";
 import { createEventStore } from "./events.js";
@@ -318,6 +321,21 @@ const YAM_FOR_AN_HOUR = "A grant that names Yam lasts an hour at most, unless it
 
 /** Every operation, by name, so adding one to the catalogue is one line here. */
 type DispatchFn = (context: DispatchContext, args: Record<string, unknown>) => Promise<unknown>;
+/**
+ * A call's place in its holder's line on its target, taken as it arrives
+ * (CA-K06; W5-841): for each operation dispatch takes the target for — an
+ * `act`, a `request`, `input`, a `window` change and a `clipboard` write —
+ * on a session there is, under the holder the gate gives it.
+ */
+function placeFor(sessions: Pick<SessionStore, "get" | "targetKeyOf">, connection: Connection, operation: BrokerOperation, args: Record<string, unknown>): Place | undefined {
+  const takes = operation === "act" || operation === "request" || operation === "input" || operation === "window" || (operation === "clipboard" && args["action"] === "write");
+  const session = args["session"];
+  if (!takes || typeof session !== "string" || sessions.get(session) === undefined) return undefined;
+  const gated = gate(connection, operation, args);
+  const holder = "args" in gated ? gated.args["holder"] : undefined;
+  return typeof holder === "string" ? takePlace(lineKey(sessions.targetKeyOf(session), holder)) : undefined;
+}
+
 const DISPATCH: Record<BrokerOperation, DispatchFn> = {
   targets: (context, args) => dispatchTargets(context, args as never),
   connect: (context, args) => dispatchConnect(context, args as never),
@@ -2393,6 +2411,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         return;
       }
 
+      // The call's place in its holder's line, given up however the call ends (W5-841).
+      let place: Place | undefined;
       try {
         const body = JSON.parse(await readBody(request)) as {
           operation?: string;
@@ -2443,6 +2463,15 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           if (cannotTell === undefined || refused.status !== "refused" || typeof refused.error?.message !== "string") return envelope;
           return { ...refused, error: { ...refused.error, message: `${refused.error.message} ${cannotTell}` } };
         };
+        /*
+         * Its place in its holder's line on the target, taken as it arrives
+         * (CA-K06; W5-841): a call is decided first — asked about, perhaps,
+         * for up to ASK_WAIT_MS — and took its place only once dispatched, so
+         * an agent's minimize sent after its own click that was still being
+         * decided ran first. Under the holder the gate gives it, as dispatch
+         * sees it.
+         */
+        place = placeFor(sessions, connection, operation as BrokerOperation, body.args ?? {});
         const admitted = await whileHeld.run(held, () => admit(access, connection, operation as BrokerOperation, body.args ?? {}));
         const approved = "args" in admitted ? admitted.access : undefined;
         /*
@@ -2617,7 +2646,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           answer = await Promise.race([
             // With the batch decided again after a wait inside the call, so what the person says then holds before it is sent (W5-566).
             // Woken by what the person says during a wait, so a take-back ends it at once (W5-708).
-            run({ ...context, signal: call.signal, accessChanged, ...allowed, ...(admitted.decideAgain === undefined ? {} : { decideAgain: admitted.decideAgain }) }, needsAdapterInfo ? withAdapterInfo(args, connection) : args),
+            run({ ...context, signal: call.signal, accessChanged, ...allowed, ...(place === undefined ? {} : { place }), ...(admitted.decideAgain === undefined ? {} : { decideAgain: admitted.decideAgain }) }, needsAdapterInfo ? withAdapterInfo(args, connection) : args),
             cancelled,
           ]);
         } finally {
@@ -2716,6 +2745,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
             error instanceof Error ? error.message : String(error),
           ),
         );
+      } finally {
+        // A call that ended before dispatch waited for its turn gives its place up; one that waited gave it up as its mutation ended (W5-841).
+        place?.leave();
       }
     })().catch((error: unknown) => {
       /*

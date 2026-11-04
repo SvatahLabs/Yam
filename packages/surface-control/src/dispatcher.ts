@@ -61,6 +61,8 @@ function sessionNotFound(requestId: string, session: string) {
 
 export interface DispatchContext {
   sessions: SessionStore;
+  /** The call's place in its holder's line on its target, taken by the broker as the call arrived (CA-K06; W5-841). */
+  place?: Place;
   references?: ReferenceStore;
   coordination?: CoordinationStore;
   events?: EventStore;
@@ -211,25 +213,65 @@ export const DEFAULT_HOLDER = "this client";
  */
 const turns = new Map<string, Promise<void>>();
 
-/** Wait for the calls of this holder on this target that came first; answers how to give the turn up, or nothing when the wait ran out. */
-async function waitTurn(key: string, untilMs: number): Promise<(() => void) | undefined> {
+/**
+ * A call's place in its holder's line on a target (CA-K06; W5-841), taken as
+ * the call arrives, before it is decided. A call took its place only once it
+ * was dispatched, so one held in its admission — on a request the person had
+ * not yet answered — was in no line, and the same agent's minimize, sent
+ * after it and allowed by a grant, ran first and hid the window the click was
+ * for (g4+2, L62-2 on GNOME).
+ */
+export interface Place {
+  /** The holder's line on the target: {@link lineKey}. */
+  readonly key: string;
+  /** Whether a call of the same holder on the same target was in line when this one came: it is decided again at its turn (W5-610). */
+  readonly queued: boolean;
+  /** Wait for the calls before it, up to `untilMs`: how to give the turn up, or nothing when the wait ran out. */
+  wait(untilMs: number): Promise<(() => void) | undefined>;
+  /** Give the place up, once the calls before it are done, for a call that ended before it waited for its turn; once it waits, the turn is its own to give up. Said again, nothing. */
+  leave(): void;
+}
+
+/** The line a holder's calls on a target wait in (CA-K06). */
+export function lineKey(targetKey: string, holder: string): string {
+  return `${targetKey}\u0000${holder}`;
+}
+
+/** Take a place in a holder's line on a target, behind the calls of theirs that came first (CA-K06; W5-841). */
+export function takePlace(key: string): Place {
+  const queued = turns.has(key);
   const before = turns.get(key) ?? Promise.resolve();
   let release!: () => void;
   const mine = new Promise<void>((done) => (release = done));
   const chained = before.then(() => mine);
   turns.set(key, chained);
-  const left = untilMs - Date.now();
-  const waited = await Promise.race([before.then(() => true), new Promise<boolean>((done) => setTimeout(() => done(false), Math.max(0, left)).unref())]);
+  let left = false;
   const end = (): void => {
+    if (left) return;
+    left = true;
     release();
     if (turns.get(key) === chained) turns.delete(key);
   };
-  if (!waited) {
-    // Its place is given up once the calls before it are done, so a later one does not wait on it.
-    void before.then(end);
-    return undefined;
-  }
-  return end;
+  // Given up once the calls before it are done, so a later one does not wait on it.
+  const giveUp = (): void => void before.then(end);
+  // Once its call waits for its turn, the turn is the call's to give up: as its mutation ends, whenever its answer was sent.
+  let waiting = false;
+  return {
+    key,
+    queued,
+    leave: () => {
+      if (!waiting) giveUp();
+    },
+    async wait(untilMs) {
+      waiting = true;
+      let timer: NodeJS.Timeout | undefined;
+      const waited = await Promise.race([before.then(() => true), new Promise<boolean>((done) => (timer = setTimeout(() => done(false), Math.max(0, untilMs - Date.now())).unref()))]);
+      clearTimeout(timer);
+      if (waited) return end;
+      giveUp();
+      return undefined;
+    },
+  };
 }
 
 /**
@@ -262,9 +304,16 @@ async function beginMutation(
   // that names no holder is nobody this broker can tell apart, and is refused while one runs, as before.
   const left = coordination.leaseLeftMs(targetKey);
   const until = Date.now() + (left ?? input.deadlineMs ?? 30_000);
+  /*
+   * Its place in the line, taken as it arrived where the broker took one
+   * (W5-841): a call before it still in its admission — asked about, its
+   * person yet to answer — is waited for as a running one is.
+   */
+  const key = lineKey(targetKey, me);
+  const place = input.holder === undefined ? undefined : ctx.place?.key === key ? ctx.place : takePlace(key);
   // Whether it waits behind a call of its own, decided before it: what the person says by its turn holds (W5-610).
-  const queued = input.holder !== undefined && turns.has(`${targetKey}\u0000${me}`);
-  const turn = input.holder === undefined ? () => undefined : await waitTurn(`${targetKey}\u0000${me}`, until);
+  const queued = place?.queued === true;
+  const turn = place === undefined ? () => undefined : await place.wait(until);
   if (turn === undefined) {
     return {
       refusal: refusedEnvelope(requestId, input.session, "CONTROL_BUSY", "Your previous call on this target is still running past its time. Wait for it, then call again.", { holder: me }),

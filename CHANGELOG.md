@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An agent's acts run in the order it sent them (W5-841).** A call took
+  its place in its agent's line on a target only once it was dispatched, so a
+  click still being decided — held on its request while the person had yet
+  to answer — was in no line. The same agent's minimize, sent after it and
+  allowed by a grant, ran in 99 ms on GNOME and hid the window the click was
+  for. A call now takes its place as it arrives: a later act of the same
+  agent waits behind the earlier one, whether that one waits on the person's
+  answer or for their hands, and is decided again at its turn, so a stop
+  meanwhile refuses it and nothing is changed. Past its own time it is
+  refused `CONTROL_BUSY`, saying the earlier call is still running.
+
 - **`yam access watch` says a person's pause on one line (W5-719).** Each
   time the hand moved and rested, the watch printed "Paused while you use the
   keyboard or mouse…" and "Agents may use the screen again…" on lines of
