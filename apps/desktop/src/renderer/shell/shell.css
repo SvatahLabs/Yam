@@ -1607,6 +1607,26 @@ body {
     z-index: 3;
   }
   /*
+   * What scrolls under the pinned bar fades into it, as at the foot (W5-981,
+   * W5-761): at 1214x550 at 200 %, with Access scrolled to its gone agents,
+   * "Stop Claude Code" was cut through by the bar's edge, its lower half drawn
+   * below it. The first third is the bar's own colour, so no edge or part of a
+   * word is drawn against it. Only while the page is scrolled: over a page at
+   * its top it would fade the screen's title. Drawn only: it takes no clicks.
+   */
+  .sv-topbar::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto 0;
+    height: 24px;
+    background: linear-gradient(to bottom, var(--bg1) 33%, transparent);
+    pointer-events: none;
+    opacity: 0;
+    animation: sv-under-the-bar linear both;
+    animation-timeline: scroll(root block);
+    animation-range: 0 24px;
+  }
+  /*
    * And the rail stays beside the page (W5-934): at 1280x800 at 200 %, with
    * Access scrolled to its gone agents, the rail went up with the page and
    * its column was empty. Pinned under the top bar and above what is pinned
@@ -2354,4 +2374,11 @@ body {
 #record-sentences > .sv-record-nostep {
   margin: 0;
   padding: 10px 20px 14px;
+}
+
+/* The top bar's fade, drawn as the page scrolls under it (W5-981). */
+@keyframes sv-under-the-bar {
+  to {
+    opacity: 1;
+  }
 }

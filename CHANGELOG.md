@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **What scrolls under the pinned top bar fades into it, and is no longer cut through by its edge
+  (W5-981).** At 1214x550 at 200 %, with Access scrolled to its gone agents, "Stop Claude Code"
+  was cut by the bar's edge, its lower half drawn below it. Where the window scrolls (below 600
+  px high or 820 across), the bar now has a fade under it while the page is scrolled, its first
+  third the bar's own colour, as the pinned foot has (W5-761); at the page's top it is not drawn.
+  The cuts c89 measured at 1100x732 ("Stop Cursor") and in the rail at 200 % ("Bindings") were
+  inside scroll views that clip below the bar, so nothing of them was drawn under it.
+
 - **A chosen session's inspector says its state is not known once Yam's service stops (W5-916).**
   The session's row said "not known", but its inspector still showed the last State, "ready",
   "In use by You control" and a live Take control; at 1280x800 at 200 % the row was below the
