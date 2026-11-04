@@ -40,11 +40,11 @@
 │                              │┃  36   // (REQ-AUTO-4) — and the flow stops.                                                                              ░ ┃│                                        │
 │                              │┃  37                                                                                                                      ░ ┃│                                        │
 │                              │┃  38   scenario (onFailure=compensate:cancel a booking): I want to book and then fail                                     ░ ┃│                                        │
-│                              │┃ lint: 3 — W_SECRET_UNSET user.password reads ${YAM_SAMPLE_PASSWORD}, which is not set. Compiling does not need the value;… ┃│                                        │
+│                              │┃ lint: 3 — user.password reads ${YAM_SAMPLE_PASSWORD}, which is not set. Compiling does not need the value; running will.   ┃│                                        │
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Lint                                                                                                                                                                                               │
-│       W_SECRET_UNSET         user.password reads ${YAM_SAMPLE_PASSWORD}, which is not set. Compiling does not need the value; running will.                                                        ▓ │
-│       W_SECRET_UNSET         card.number reads ${YAM_SAMPLE_CARD_NUMBER}, which is not set. Compiling does not need the value; running will.                                                       ░ │
+│       user.password reads ${YAM_SAMPLE_PASSWORD}, which is not set. Compiling does not need the value; running will.                                                                               ▓ │
+│       card.number reads ${YAM_SAMPLE_CARD_NUMBER}, which is not set. Compiling does not need the value; running will.                                                                              ░ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r run the selected flow  R record a flow from what you do  b bind the selected flow's targets  h heal the last run  q quit

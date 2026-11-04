@@ -640,6 +640,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's Flows says what lint found in words (W5-1056).** It showed the check's code first ("W_SECRET_UNSET
+  user.password reads ${YAM_SAMPLE_PASSWORD}"), which at 80x24 took 22 columns and cut the words off. The rows and the
+  footer say the words ("user.password reads ${YAM_SAMPLE_PASSWORD}, which is not set. …"); `yam lint` gives the code.
 - **The cockpit says an unpaired agent's note once (W5-1048).** At 120x40, "What agents may do" said "not paired —
   this is the name it gives itself" under each of claude-code's rows. It is said once per agent, under its first
   permission; another agent keeps its own.

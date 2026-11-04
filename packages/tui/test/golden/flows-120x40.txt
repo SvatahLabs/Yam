@@ -30,11 +30,11 @@
 │                           │┃  26     Unless {status} is "Conf… tier 1 · bound  ░ ┃│                                  │
 │                           │┃  27     // True: the element the step acts on is …░ ┃│                                  │
 │                           │┃  28     Only if the Book now but… tier 1 · bound  ░ ┃│                                  │
-│                           │┃ lint: 3 — W_SECRET_UNSET user.password reads ${YAM… ┃│                                  │
+│                           │┃ lint: 3 — user.password reads ${YAM_SAMPLE_PASSWOR… ┃│                                  │
 └───────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Lint                                                                                                               │
-│       W_SECRET_UNSET         user.password reads ${YAM_SAMPLE_PASSWORD}, which is not set. Compiling does not need…▓ │
-│       W_SECRET_UNSET         card.number reads ${YAM_SAMPLE_CARD_NUMBER}, which is not set. Compiling does not nee…░ │
+│       user.password reads ${YAM_SAMPLE_PASSWORD}, which is not set. Compiling does not need the value; running wil…▓ │
+│       card.number reads ${YAM_SAMPLE_CARD_NUMBER}, which is not set. Compiling does not need the value; running wi…░ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r run the selected flow  h heal the last run  q quit

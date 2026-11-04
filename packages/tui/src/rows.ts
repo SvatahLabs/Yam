@@ -413,7 +413,8 @@ function flows(state: FlowsState, now: number): PaneModel {
         ? {}
         : {
             footer: {
-              text: `lint: ${state.lint.length} — ${state.lint[0]?.code ?? ""} ${unmarked(state.lint[0]?.message ?? "")}`,
+              // In words, not the check's code (W5-1056): `yam lint` gives the code.
+              text: `lint: ${state.lint.length} — ${unmarked(state.lint[0]?.message ?? "")}`,
               tone: "abort" as const,
             },
           }),
@@ -462,7 +463,11 @@ function flows(state: FlowsState, now: number): PaneModel {
         cells: [
           // Line 0 is the whole file: there is no line to name (W2U-81).
           dim(one.line === undefined || one.line < 1 ? "" : String(one.line), { width: 5 }),
-          dim(one.code ?? "", { width: 22 }),
+          /*
+           * What is wrong in words, not the check's code first (W5-1056): at
+           * 80x24 "W_SECRET_UNSET" took 22 columns and the words were cut to
+           * "user.password reads ${YAM_SAMPLE_PASSWORD}". `yam lint` gives it.
+           */
           {
             // A terminal has no code type: the key the check marks is drawn plain.
             text: unmarked(one.message ?? ""),
