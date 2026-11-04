@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A session chosen as the service stops says "not known" where the person is (W5-955).** At
+  1280x800 at 200 %, choosing the session left the page scrolled to "What you connected to", past
+  the subtitle, the row and its hint; as Yam's service stopped, nothing in sight said its state
+  was not known. Now the pane says, under its head, "As last read. Whether this session is still
+  open is not known until Yam's service starts again."
+
 - **With Yam's service stopped, Access claims nothing only the service knows (W5-954).** Beside
   the chip's "Agents not known", Access still said "2 agents connected · 0 requests waiting · 3
   permissions given", showed green "connected" pills, and said "Nothing is waiting for you". Now

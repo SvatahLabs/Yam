@@ -547,6 +547,8 @@ const SERVICE_GONE_CONNECT = "Nothing can be connected until Yam's service start
  */
 const SERVICE_GONE_SESSIONS = "Whether these sessions are still open is not known until Yam's service starts again.";
 const SERVICE_GONE_SESSION = "Whether this session is still open, and who holds it, is not known until Yam's service starts again.";
+/** Under What you connected to, with the service gone (W5-955): what is drawn is as last read. */
+const SERVICE_GONE_TREE = "As last read. Whether this session is still open is not known until Yam's service starts again.";
 /** What Session's subtitle adds with the service gone and sessions listed (W5-916): at 200 % the rows' "not known" was below the fold. */
 export const sessionsNotKnown = (count: number): string | undefined =>
   count === 0 ? undefined : count === 1 ? "1 session, its state not known" : `${String(count)} sessions, their state not known`;
@@ -693,6 +695,17 @@ function SurfaceBody(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
         {/* "1 control", not "1 controls" (W2U-86's kind). */}
         <span className="sv-chip">{plural(state.tree.length, "control")}</span>
       </div>
+      {/*
+        Where choosing a session leaves a person at 1280x800 at 200 % (W5-955):
+        the page had scrolled past the subtitle, the row and its hint, and as
+        the service stopped nothing in sight said "not known". Said here too,
+        under the pane's own head.
+      */}
+      {props.serviceGone === undefined ? null : (
+        <p className="sv-hint sv-section-pad" id="surfaces-tree-not-known">
+          {SERVICE_GONE_TREE}
+        </p>
+      )}
       <Preview {...props} />
       {state.tree.length === 0 ? (
         <p className="sv-empty">
