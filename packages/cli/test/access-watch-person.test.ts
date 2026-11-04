@@ -9,7 +9,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -370,6 +370,118 @@ describe("yam access watch says a pause on one line however often the hand moves
       expect(paused, shown.join("\n")).toBeGreaterThanOrEqual(0);
       expect(asked, shown.join("\n")).toBeGreaterThan(paused);
       expect(resumed, shown.join("\n")).toBeGreaterThan(asked);
+    } finally {
+      unregister();
+      await copy.close();
+    }
+  }, 120_000);
+});
+
+/*
+ * W5-863: after an earlier screen session had gone away paused, the watch held
+ * its pause and resume lines back for a minute — the gone session's pause was
+ * counted as still on — and over L75-1's three move-and-rest cycles it printed
+ * nothing, its last line "Paused" while the hands were off. A copy whose
+ * status says which sessions are open and paused, as the broker's does; the
+ * end of a pause sent as the broker sends it now (W5-862: a pause again, one
+ * millisecond from its end) and as it will once that is fixed (no pause).
+ */
+describe("yam access watch says a pause and its end as they happen, whatever an earlier session left (W5-863)", () => {
+  type Step = { readonly after: number; readonly session: string; readonly pause?: number; readonly gone?: boolean };
+  async function copyWithSessions(steps: readonly Step[], first: readonly Step[] = []): Promise<{ port: number; close: () => Promise<void> }> {
+    // What the broker's status would say of each session: open, and paused until when.
+    const open = new Map<string, number | undefined>();
+    const streams: ServerResponse[] = [];
+    const row = (session: string): Record<string, unknown> => {
+      const until = open.get(session);
+      return { session, detectable: true, ...(until !== undefined && until > Date.now() ? { pausedUntil: new Date(until).toISOString() } : {}) };
+    };
+    const take = (step: Step): Record<string, unknown> => {
+      const until = step.pause === undefined ? undefined : Date.now() + step.pause;
+      open.set(step.session, until);
+      const event = { kind: "display.person", session: step.session, detectable: true, lastAt: new Date().toISOString(), ...(until === undefined ? {} : { pausedUntil: new Date(until).toISOString() }) };
+      if (step.gone === true) open.delete(step.session);
+      return event;
+    };
+    const copy = createServer((request, response) => {
+      const send = (body: unknown): void => {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify(body));
+      };
+      if (request.method === "POST" && request.url === "/hello") return send({ connection: "copy", principal: { kind: "person", channel: "terminal", label: "You (terminal)" } });
+      if (request.url?.startsWith("/access/events") === true) {
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        /*
+         * One timeline, to every stream on the copy: the other tests' watches,
+         * still open, find the copy in the registry too, and a timeline each
+         * would say pauses the status does not.
+         */
+        if (streams.length === 0) {
+          for (const step of first) take(step);
+          for (const step of steps)
+            setTimeout(() => {
+              const event = JSON.stringify({ ...take(step), at: new Date().toISOString() });
+              for (const one of streams) one.write(`data: ${event}\n\n`);
+            }, step.after);
+        }
+        streams.push(response);
+        response.write(`data: ${JSON.stringify({ kind: "access.snapshot", requests: [], presence: first.map((step) => row(step.session)) })}\n\n`);
+        return undefined;
+      }
+      if (request.method === "GET" && request.url === "/access") return send({ you: { kind: "person", label: "You (terminal)" }, presence: [...open.keys()].map(row) });
+      if (request.url === "/access/agents") return send({ agents: [] });
+      return send({ ok: true });
+    });
+    const port = await new Promise<number>((done) => copy.listen(0, "127.0.0.1", () => done((copy.address() as { port: number }).port)));
+    return {
+      port,
+      close: async () => {
+        copy.closeAllConnections();
+        await new Promise<void>((done) => copy.close(() => done()));
+      },
+    };
+  }
+  const PAUSED = "Paused while you use the keyboard or mouse.";
+  const RESUMED = "Agents may use the screen again: nobody has used the keyboard or mouse for 3 seconds.";
+
+  for (const [name, end] of [
+    ["the end said as no pause (W5-862 fixed)", undefined],
+    ["the end said as a pause a millisecond from its end (W5-862 as it is)", 1],
+  ] as const) {
+    it.runIf(process.platform !== "win32")(`a session gone away paused holds back nothing: three cycles are said as they come, ${name}`, async () => {
+      // An earlier session pauses and goes away paused; then three move-and-rest cycles on a session of its own.
+      const cycles = [4_000, 6_000, 8_000].flatMap((at): Step[] => [{ after: at, session: "s_new", pause: 3_000 }, { after: at + 1_000, session: "s_new", ...(end === undefined ? {} : { pause: end }) }]);
+      const copy = await copyWithSessions([{ after: 1_000, session: "s_gone", pause: 1_500, gone: true }, ...cycles]);
+      const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: `the-copy-w863-${String(end)}`, stateDir: join(root, `copy-w863-${String(end)}`), startedAt: new Date().toISOString() }, registry);
+      try {
+        const view = await watching();
+        const opened = Date.now();
+        // The gone session's pause ends with its time, not a minute on.
+        await view.seen(RESUMED);
+        expect(Date.now() - opened, view.output()).toBeLessThan(4_500);
+        // Each cycle's pause and end, as they come.
+        await expect.poll(() => count(view.output(), RESUMED), { timeout: 15_000 }).toBe(4);
+        expect(Date.now() - opened, view.output()).toBeLessThan(12_000);
+        const said = view.output();
+        expect(count(said, PAUSED), said).toBe(4);
+        const shown = screen(said);
+        expect(shown.at(-1), shown.join("\n")).toBe(RESUMED);
+      } finally {
+        unregister();
+        await copy.close();
+      }
+    }, 120_000);
+  }
+
+  it.runIf(process.platform !== "win32")("a pause already on as the watch opens is said to end when it ends", async () => {
+    const copy = await copyWithSessions([], [{ after: 0, session: "s_before", pause: 2_000 }]);
+    const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-copy-w863-before", stateDir: join(root, "copy-w863-before"), startedAt: new Date().toISOString() }, registry);
+    try {
+      const view = await watching();
+      await view.seen(PAUSED);
+      await view.seen(RESUMED);
+      const shown = screen(view.output());
+      expect(shown.at(-1), shown.join("\n")).toBe(RESUMED);
     } finally {
       unregister();
       await copy.close();

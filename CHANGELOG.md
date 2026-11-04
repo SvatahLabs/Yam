@@ -640,6 +640,18 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access watch` says a pause and its end as they happen, whatever an
+  earlier screen session left (W5-863).** A session that went away while a
+  person's pause was on never said its end, and the watch counted that pause
+  as on for a minute: every pause and every end of the sessions after it was
+  held back. On GNOME three move-and-rest cycles printed nothing for 60 s, and
+  the watch's last line said "Paused" while the hands were off. The watch now
+  asks the broker which sessions are open and paused, before another
+  session's pause or end is held back, and as a pause's time runs out. So a
+  gone session's pause ends with its time, each cycle after it is said as it
+  comes, an end the broker says as a pause a millisecond long (W5-862) is
+  said as the end, and a pause already on as the watch opens is said to end.
+
 - **A request with four asks offers to show what it would do (W5-822).** On
   Session, at 1280x800 at 200 % and at 1100x732, "It would" showed one line
   over "Read the rest to allow it: 3 more lines below.", and nothing said the
