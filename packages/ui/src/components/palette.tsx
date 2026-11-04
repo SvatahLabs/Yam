@@ -61,6 +61,28 @@ function matches(row: PaletteRow, query: string): boolean {
   );
 }
 
+/** The rows a query shows, by group, in the order they are drawn. */
+function shownGroups(rows: readonly PaletteRow[], query: string): [string, PaletteRow[]][] {
+  const shown = rows.filter((row) => matches(row, query));
+  const order = ["Actions", "Go to"];
+  const byGroup = new Map<string, PaletteRow[]>();
+  for (const row of shown) {
+    const list = byGroup.get(row.group) ?? [];
+    list.push(row);
+    byGroup.set(row.group, list);
+  }
+  return [...byGroup.entries()].sort(
+    (a, b) => (order.indexOf(a[0]) + 100) - (order.indexOf(b[0]) + 100),
+  );
+}
+
+/** The rows the keys can choose, in the order they are drawn: the available ones. */
+function choosable(groups: readonly [string, PaletteRow[]][]): PaletteRow[] {
+  return groups.flatMap(([, rows]) => rows).filter((row) => row.available);
+}
+
+const rowId = (row: PaletteRow): string => `palette-${row.id.replace(/\./g, "-")}`;
+
 export function CommandPalette(props: PaletteProps): React.JSX.Element {
   const [query, setQuery] = useState("");
   const id = props.id ?? "command-palette";
@@ -76,19 +98,17 @@ export function CommandPalette(props: PaletteProps): React.JSX.Element {
     setHost((one) => one ?? portalHost());
   }, []);
 
-  const groups = useMemo(() => {
-    const shown = props.rows.filter((row) => matches(row, query));
-    const order = ["Actions", "Go to"];
-    const byGroup = new Map<string, PaletteRow[]>();
-    for (const row of shown) {
-      const list = byGroup.get(row.group) ?? [];
-      list.push(row);
-      byGroup.set(row.group, list);
-    }
-    return [...byGroup.entries()].sort(
-      (a, b) => (order.indexOf(a[0]) + 100) - (order.indexOf(b[0]) + 100),
-    );
-  }, [props.rows, query]);
+  const groups = useMemo(() => shownGroups(props.rows, query), [props.rows, query]);
+  /*
+   * The row the keys run (W5-1085). The palette had none: Enter in its field
+   * ran nothing, and the row that looked chosen was the one under the pointer.
+   * g8 typed "Bind targets" and pressed Enter on Flows, and the bind started
+   * once in four tries. Now one row is drawn chosen, the first available one
+   * unless the arrows or the pointer chose another, and Enter runs that row.
+   */
+  const [chosen, setChosen] = useState<string | undefined>(undefined);
+  const order = choosable(groups);
+  const active = order.find((row) => row.id === chosen) ?? order[0];
 
   return (
     <Dialog.Root
@@ -96,6 +116,7 @@ export function CommandPalette(props: PaletteProps): React.JSX.Element {
       onOpenChange={(open) => {
         if (!open) {
           setQuery("");
+          setChosen(undefined);
           props.onClose();
         }
       }}
@@ -123,7 +144,38 @@ export function CommandPalette(props: PaletteProps): React.JSX.Element {
               className="sv-palette-input"
               value={query}
               placeholder="Search or run a command"
-              onChange={(event) => setQuery(event.target.value)}
+              role="combobox"
+              aria-expanded={true}
+              aria-controls={`${id}-rows`}
+              aria-autocomplete="list"
+              {...(active === undefined ? {} : { "aria-activedescendant": rowId(active) })}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setChosen(undefined);
+              }}
+              onKeyDown={(event) => {
+                // An input method's Enter or arrow picks its characters; it does not run or move a row.
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  if (order.length === 0) return;
+                  const at = active === undefined ? -1 : order.indexOf(active);
+                  const next = order[(at + (event.key === "ArrowDown" ? 1 : order.length - 1) + order.length) % order.length]!;
+                  setChosen(next.id);
+                  document.getElementById(rowId(next))?.scrollIntoView?.({ block: "nearest" });
+                  return;
+                }
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                // What the field holds as Enter comes, so a key typed just before it counts, drawn yet or not.
+                const now = event.currentTarget.value;
+                const rows = now === query ? order : choosable(shownGroups(props.rows, now));
+                const run = rows.find((row) => row.id === chosen) ?? rows[0];
+                if (run === undefined) return;
+                setQuery("");
+                setChosen(undefined);
+                props.onChoose(run.id);
+              }}
               autoFocus
             />
             <Kbd aria-hidden>Esc</Kbd>
@@ -166,7 +218,7 @@ export function CommandPalette(props: PaletteProps): React.JSX.Element {
                   {rows.map((row) => (
                     <button
                       key={row.id}
-                      id={`palette-${row.id.replace(/\./g, "-")}`}
+                      id={rowId(row)}
                       type="button"
                       role="option"
                       /*
@@ -187,11 +239,16 @@ export function CommandPalette(props: PaletteProps): React.JSX.Element {
                       {...(row.detail === undefined ? {} : { "aria-description": unmarked(row.detail) })}
                       // Greyed for the reason said once above the rows (W5-984), and read with it.
                       {...(row.available || props.notice === undefined ? {} : { "aria-describedby": `${id}-notice` })}
-                      aria-selected={false}
+                      aria-selected={row === active}
                       className="sv-palette-row"
                       disabled={!row.available}
+                      // The pointer chooses the row it moves over, so the row drawn chosen is the one Enter runs.
+                      onMouseMove={() => {
+                        if (row.available && row !== active) setChosen(row.id);
+                      }}
                       onClick={() => {
                         setQuery("");
+                        setChosen(undefined);
                         props.onChoose(row.id);
                       }}
                     >

@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The palette's Enter runs the row drawn chosen (W5-1085).** Ctrl+K, "Bind targets" typed and Enter on Flows
+  started the bind once in four tries, while a click on the row started it every time: the palette had no row chosen
+  by the keys, Enter in its field ran nothing, and the row that looked chosen was the one under the pointer. One row
+  is now drawn chosen, the first available one for what is typed, the up and down arrows move it, and the pointer
+  chooses the row it moves over; Enter runs that row however fast the keys came. An input method's Enter picks its
+  characters and runs nothing.
 - **Who asks stays in view beside Allow in Access's side inspector, at every width (W5-1084).** At 1100x732 and
   other wide windows, Access's inspector is its own scroll area beside the work, holding the request, You and
   Recent. Scrolled to its end, "Request from claude-code" went above the window while Allow once and Allow until it

@@ -905,7 +905,13 @@
   cursor: default;
 }
 
-.sv-palette-row:hover:not(:disabled) {
+/*
+ * The row Enter runs is the one drawn chosen (W5-1085). The ground was the
+ * pointer's hover, and Enter ran nothing: g8's frame showed "Bind targets"
+ * chosen while Enter left it unrun. The pointer now chooses the row it moves
+ * over, and the keys choose with the arrows, so one row is drawn chosen.
+ */
+.sv-palette-row[aria-selected="true"]:not(:disabled) {
   background: var(--bg3);
 }
 
