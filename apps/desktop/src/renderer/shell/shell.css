@@ -1632,6 +1632,24 @@ body {
     border-top: 1px solid var(--line);
     background: var(--bg1);
   }
+  /*
+   * What goes under the pinned foot fades into it (W5-761): at 1280x800 at
+   * 200 % after Connect failed, the Advanced box's grey top edge showed 4 px
+   * above the foot, and the rail's "Import prototype database" was cut
+   * through its second word. The page fades over 24 px, the last 8 of them
+   * the foot's own colour, so no edge or part of a word is drawn against it.
+   * It is drawn only: it takes no clicks and costs the page nothing, so the
+   * foot's pinning and `--statusbar-now` are as they were (W5-621).
+   */
+  .sv-statusbar[data-now] > .sv-status-line::before,
+  .sv-statusbar > .sv-statusbar-service[data-service="gone"]::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 calc(100% + 1px) 0;
+    height: 24px;
+    background: linear-gradient(to bottom, transparent, var(--bg1) 66%);
+    pointer-events: none;
+  }
   .sv-app {
     padding-bottom: var(--statusbar-now, 0px);
   }

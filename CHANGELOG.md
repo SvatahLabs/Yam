@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **At 200 %, nothing of the page shows as a sliver above the pinned foot
+  (W5-761).** After Connect failed at 1280x800 zoomed to 200 %, the grey top
+  edge of the Advanced box showed 4 px above the foot pinned at the window's
+  foot, and the rail's "Import prototype database" was cut through its second
+  word. Now what goes under the pinned foot fades into it over 24 px, so no
+  edge of a box and no part of a word is drawn against it. The fade takes no
+  clicks, and the foot's pinning is as it was.
+
 - **Take back on an act is said once, with who and what (W5-792).** After Take
   back on an act waiting to be sent, the chip said "Taken back: it will not
   run" beside its Stop, naming no agent; the banner said "Taken back: it will
