@@ -1150,7 +1150,7 @@ function stopTitle(state: AccessState | undefined): string {
  * (W5-943): both go through the service, and the chip kept a red Stop beside
  * "Agents not known" that could reach no one.
  */
-const SERVICE_GONE_STOP = `Yam's service stopped, so Stop cannot reach any agent now. Press ${START_SERVICE_AGAIN}, at the bottom of the window, then Stop.`;
+export const SERVICE_GONE_STOP = `Yam's service stopped, so Stop cannot reach any agent now. Press ${START_SERVICE_AGAIN}, at the bottom of the window, then Stop.`;
 const SERVICE_GONE_RESUME = `Yam's service stopped, so agents cannot be let act again from here now. Press ${START_SERVICE_AGAIN}, at the bottom of the window, first.`;
 
 /** What the chip says from the service's last answer, which is not known once the service is gone (W5-936). */
@@ -1247,8 +1247,15 @@ export function AccessChip(props: {
  * (design §8). The page kept only the failure, the chip had no Stop, and the
  * only way to stop named was a terminal's `yam stop`.
  */
-export function AccessUncheckedBar(props: Pick<ScreenProps<AccessState>, "state" | "actions" | "onAction">): React.JSX.Element {
-  return <Toolbar state={props.state} actions={props.actions.filter((one) => one.id === "access.stop")} danger="access.stop" onAction={props.onAction} />;
+/**
+ * What Access's own Stop and Let agents act again say with Yam's service gone
+ * (W5-980): the chip's words (W5-943), since they go through the service too.
+ */
+const greyedWhenGone = (gone: unknown) => (one: Action): string | undefined =>
+  gone === undefined || gone === false ? undefined : one.id === "access.stop" ? SERVICE_GONE_STOP : one.id === "access.resume" ? SERVICE_GONE_RESUME : undefined;
+
+export function AccessUncheckedBar(props: Pick<ScreenProps<AccessState>, "state" | "actions" | "onAction" | "serviceGone">): React.JSX.Element {
+  return <Toolbar state={props.state} actions={props.actions.filter((one) => one.id === "access.stop")} danger="access.stop" onAction={props.onAction} greyedFor={greyedWhenGone(props.serviceGone)} />;
 }
 
 /**
@@ -1494,7 +1501,9 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
           <Button
             id={rowId("access-stop-agent", row.id)}
             label={stopLabel(row.name)}
-            {...(stopLabel(row.name) === `Stop ${row.name}` ? {} : { title: `Stop ${row.name}` })}
+            {...(props.serviceGone === undefined
+              ? stopLabel(row.name) === `Stop ${row.name}` ? {} : { title: `Stop ${row.name}` }
+              : { title: SERVICE_GONE_STOP, disabled: true })}
             onPress={() => props.onAction("access.stop-agent", { agent: row.id })}
           />
         ) : null,
@@ -1588,7 +1597,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
         "Allow an agent to do something", whose answer waits for the stop to
         end, kept its place.
       */}
-      <Toolbar state={state} actions={toolbar} onAction={props.onAction} {...(stopped ? { primary: "access.resume" } : {})} />
+      <Toolbar state={state} actions={toolbar} onAction={props.onAction} greyedFor={greyedWhenGone(props.serviceGone)} {...(stopped ? { primary: "access.resume" } : {})} />
       <div className="sv-access-sections">
         {state.you.reason === undefined ? null : (
           <div className="sv-access-warn" id="access-you" role="note">

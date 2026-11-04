@@ -640,6 +640,41 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **During a bind, Session's foot no longer says the chip's sentence again (W5-890).** In Do, the
+  chip beside Session's name said "Binding targets · waits for your click in the browser it
+  opened", and the foot said it again whole, on two rows at 200 %: "Yam is binding the targets. It
+  waits for your click: in the browser it opened, click the element it names. Stop binding targets
+  ends it." The foot now says "Yam is binding the targets.", on one row; the chip says what it
+  waits for. The cockpit's bind sentence is unchanged.
+
+- **A drag's answer no longer sends the agent to a screenshot masked whole (W5-911).** After a
+  drag, the computer tools and `surface_input` said "Look at the screenshot this returns to see
+  what it did." even when Yam had painted all of that screenshot over. Now such an answer says the
+  screenshot shows nothing of the screen, why, and to ask the person whether anything took the
+  drop; a screenshot masked in part is offered as before.
+
+- **The palette's Take back a permission says when there is nothing to take back (W5-915).**
+  With no permission given, Ctrl+K listed "Take back a permission" as live, Enter left the palette
+  open with the query, and nothing said there was nothing to take back. Now the row is greyed, with
+  "Nothing to take back: no agent has been given a permission." under it (or, where every
+  permission is an agent's configuration's, that Yam cannot take that back). The cockpit's palette
+  reads the same action.
+
+- **With Yam's service stopped, Access's own Stop is greyed and says why (W5-980).** Access's
+  "Stop every agent", each agent's Stop and the stop keys in the window go through the service,
+  and were still offered, red and live, while it was gone. Now Stop every agent (and Let agents
+  act again) and each agent's Stop are greyed with "Yam's service stopped, so Stop cannot reach
+  any agent now. Press Start Yam's service again, at the bottom of the window, then Stop.", the
+  stop keys say that in the status line instead of asking the service, and all of it is live
+  again once the service is back. The tray's Stop every agent is unchanged.
+
+- **Session no longer says a session the stopped service took is ready (W5-916).** As Yam's
+  service stopped, Session still listed the open page "in use by you · State ready", and
+  "Disconnect the page" was live beside "Yam's service stopped". Now the row's state reads "not
+  known", nothing says who holds it, the list says "Whether these sessions are still open is not
+  known until Yam's service starts again.", and the toolbar offers nothing that goes through the
+  service (Record stays, greyed). Once the service is back, the row and Disconnect are as they were.
+
 - **Record says who chooses in a person's words (W5-901).** Where you pick who chooses each
   element, the app's Record said "human — you click each element", "anthropic — the service's
   credential" and "fake — committed answers, no model", the service's ids. Each now leads with the

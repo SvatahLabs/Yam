@@ -78,6 +78,26 @@ describe("what an agent reads after a drag (W5-710)", () => {
     expect(await said("computer_left_click", ran({ index: 0, type: "click", status: "succeeded" }), { coordinate: [10, 10] })).not.toMatch(/drop/);
   });
 
+  /*
+   * A frame masked whole is not offered as proof (W5-911): g6's L84-3 drag
+   * said "Look at the screenshot this returns to see what it did." of a frame
+   * Yam had painted over end to end, so the agent was sent to a picture with
+   * nothing of the screen in it. It says so, and what the agent can do instead.
+   */
+  it("a screenshot masked whole is not offered as proof of the drop, and says what to do instead", async () => {
+    const hidden = { ...FRAME, masked: [{ box: [0, 0, 800, 600], reason: "excluded" }] };
+    const text = await said("computer_left_click_drag", ran({ index: 0, type: "drag", status: "succeeded", drop: "unknown" }, { frame: hidden, path: shot() }), { start_coordinate: [10, 10], coordinate: [200, 200] });
+    expect(text).toMatch(DROP);
+    expect(text).not.toMatch(/Look at the screenshot this returns/);
+    expect(text).toMatch(/The screenshot this returns shows nothing of the screen: Yam painted all of it over \(excluded\), so it cannot show what the drag did\. Ask the person whether anything took the drop\./);
+  });
+
+  it("a screenshot masked in part still shows the drop", async () => {
+    const part = { ...FRAME, masked: [{ box: [600, 0, 200, 100], reason: "excluded" }] };
+    const text = await said("computer_left_click_drag", ran({ index: 0, type: "drag", status: "succeeded", drop: "unknown" }, { frame: part, path: shot() }), { start_coordinate: [10, 10], coordinate: [200, 200] });
+    expect(text).toMatch(/Look at the screenshot this returns/);
+  });
+
   it("the drag tool says before it is called that an answer of succeeded is what was sent, not a drop", () => {
     const { described } = tools({});
     expect(described.get("computer_left_click_drag")).toMatch(/succeeded says the press, the moves and the release were sent; whether anything took the drop is not known/);

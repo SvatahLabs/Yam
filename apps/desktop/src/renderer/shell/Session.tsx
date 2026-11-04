@@ -192,6 +192,17 @@ export function ModeStrip(props: {
 }
 
 /**
+ * What Session's foot says of a running bind in Do (W5-890): only that Yam is
+ * binding. The chip beside the screen's name says what the bind waits for,
+ * and the foot said that again whole, on two rows at 200 % and at linux
+ * 1100x732. screens' bindingSaid is the cockpit's only bind sentence, so the
+ * desktop's foot is shortened here, not there. `undefined`: the screen's own.
+ */
+export function footSaid(state: SessionState): string | undefined {
+  return state.mode === "do" && bindRunning(state.record) ? "Yam is binding the targets." : undefined;
+}
+
+/**
  * The screen, with its mode strip above whichever mode is showing.
  *
  * The strip was written, exported, and never rendered — so the app had a screen

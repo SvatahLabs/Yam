@@ -82,8 +82,8 @@ import {
   type SessionState,
 } from "@svatah/yam-screens";
 import { APP_KEYS, acceleratorFor, bindingFor, keyInMode, keyShown, keysFor as appKeysFor, namedKey } from "./keys.js";
-import { SessionInspector, SessionScreen } from "./Session.js";
-import { AccessChecking, AccessCheckingInspector, AccessChip, AccessInspector, AccessScreen, AccessUncheckedBar, RequestPanel, isRequestKey } from "./Access.js";
+import { SessionInspector, SessionScreen, footSaid } from "./Session.js";
+import { AccessChecking, AccessCheckingInspector, AccessChip, AccessInspector, AccessScreen, AccessUncheckedBar, RequestPanel, SERVICE_GONE_STOP, isRequestKey } from "./Access.js";
 import { ACCESS_CHECKING, refusal, useAccess } from "./access-state.js";
 import { longWaitHere, useLongWait } from "./long-wait.js";
 import type { ServiceClient } from "../client.js";
@@ -865,7 +865,10 @@ export function Shell(props: ShellProps): React.JSX.Element {
        */
       if (event.ctrlKey && event.altKey && event.shiftKey && event.key === "Escape") {
         event.preventDefault();
-        void runAction("access.stop", { from: "keys" });
+        // With the service gone a stop reaches no one, so the keys say so, as Stop does greyed (W5-980).
+        // Said as the line, not as a failure: with the service gone a failure is not kept (W5-930), and the chip says the remedy.
+        if (service === "gone") setMessage(SERVICE_GONE_STOP);
+        else void runAction("access.stop", { from: "keys" });
         return;
       }
       /*
@@ -939,7 +942,11 @@ export function Shell(props: ShellProps): React.JSX.Element {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [keysOpen, paletteOpen, runAction, screen, state]);
+  }, [keysOpen, paletteOpen, runAction, screen, service, state]);
+  // What the stop keys said with the service gone ends when the service is back (W5-980).
+  useEffect(() => {
+    if (service !== "gone") setMessage((was) => (was === SERVICE_GONE_STOP ? undefined : was));
+  }, [service]);
 
   /*
    * The appearance is the document root's (TV-18, TV-A06), set by `useThemeRoot`
@@ -1572,7 +1579,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
               Access that could not be checked keeps Stop every agent above its
               failure (W2U-24): a stop needs no answer from the broker.
             */}
-            {state.screen === "access" ? <AccessUncheckedBar state={state as AccessState} actions={actions} onAction={(id) => void runAction(id)} /> : null}
+            {state.screen === "access" ? <AccessUncheckedBar state={state as AccessState} actions={actions} onAction={(id) => void runAction(id)} {...(service === "gone" ? { serviceGone: SERVICE_STOPPED } : {})} /> : null}
             <ScreenFailure
               raw={state.error}
               context={`Yam's service: ${props.serviceUrl}\nThe project: ${props.project}\nTo start the service by hand: yam serve ${props.project}`}
@@ -1611,7 +1618,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
            * written as one where it is made, in the screens' model.
            */
           // With the service gone, a screen's description ("… and press Connect") is not drawn: the chip says what is so (W5-715).
-          message={message ?? (service === "gone" && !saysWhatHappened(state) ? "" : (state?.status ?? ""))}
+          message={message ?? (service === "gone" && !saysWhatHappened(state) ? "" : ((state?.screen === "session" ? footSaid(state as SessionState) : undefined) ?? state?.status ?? ""))}
           {...(failure === undefined ? {} : { tone: "fail" as const })}
           {...(failure === undefined || failure.details === failure.sentence ? {} : { details: failure.details })}
           {...(failure?.action === undefined

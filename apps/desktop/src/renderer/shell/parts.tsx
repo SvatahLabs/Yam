@@ -77,6 +77,13 @@ export interface ToolbarProps {
    * the registry's own label, which is what every other action wants.
    */
   readonly labelFor?: (action: Action) => string | undefined;
+  /**
+   * Why an action that could be pressed cannot be now, said on it, with it
+   * drawn greyed in its place (W5-980): Access's Stop every agent with Yam's
+   * service gone, which goes through the service and reaches no one.
+   * `undefined` leaves the action as the model has it.
+   */
+  readonly greyedFor?: (action: Action) => string | undefined;
 }
 
 /**
@@ -236,7 +243,8 @@ export function Toolbar(props: ToolbarProps): React.JSX.Element {
                   : "default"
             }
             {...(acceleratorFor(one.id) === undefined ? {} : { accelerator: acceleratorFor(one.id)! })}
-            disabled={!one.availableWhen(props.state)}
+            disabled={!one.availableWhen(props.state) || props.greyedFor?.(one) !== undefined}
+            {...(props.greyedFor?.(one) === undefined ? {} : { title: props.greyedFor(one)! })}
             onPress={() => props.onAction(one.id)}
             data={{
               "toolbar-action": one.id,

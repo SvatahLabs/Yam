@@ -71,14 +71,32 @@ const DROP_NOT_KNOWN = "whether anything took the drop is not known";
  * drop is not known, and how to see — the screenshot the call returns, or one
  * to take. Said where the display surface marked an event `drop: "unknown"`.
  */
-export function dropWords(envelope: Record<string, unknown>, shown: boolean): string | undefined {
+export function dropWords(
+  envelope: Record<string, unknown>,
+  shown: boolean,
+  frame: Pick<FrameSeen, "width" | "height" | "masked"> | undefined = frameIn(envelope["result"] as Record<string, unknown> | undefined),
+): string | undefined {
   const outcomes = (envelope["result"] as { outcomes?: unknown } | undefined)?.outcomes;
   const dropped = Array.isArray(outcomes) && outcomes.some((one) => (one as { status?: unknown }).status === "succeeded" && (one as { drop?: unknown }).drop === "unknown");
   if (!dropped) return undefined;
-  return (
-    `The press, the moves and the release were sent. Whether anything took the drop is not known: the application under the end point decides, and tells Yam nothing. ` +
-    (shown ? "Look at the screenshot this returns to see what it did." : "Take a screenshot to see what it did.")
-  );
+  const sent = `The press, the moves and the release were sent. Whether anything took the drop is not known: the application under the end point decides, and tells Yam nothing. `;
+  /*
+   * A frame masked whole is not proof of anything (W5-911): g6's L84-3 drag
+   * sent the agent to "the screenshot this returns" when Yam had painted all
+   * of it over, so there was nothing of the screen in it to look at.
+   */
+  const whole = shown && frame !== undefined ? frame.masked.filter((one) => coversWhole(one.box, frame)) : [];
+  if (whole.length > 0) {
+    const reasons = [...new Set(whole.map((one) => one.reason))].join(", ");
+    return `${sent}The screenshot this returns shows nothing of the screen: Yam painted all of it over (${reasons}), so it cannot show what the drag did. Ask the person whether anything took the drop.`;
+  }
+  return sent + (shown ? "Look at the screenshot this returns to see what it did." : "Take a screenshot to see what it did.");
+}
+
+/** Whether a masked box, [x, y, width, height] in the frame's pixels, covers all of the frame. */
+function coversWhole(box: readonly number[], frame: { readonly width: number; readonly height: number }): boolean {
+  const [x = 0, y = 0, width = 0, height = 0] = box;
+  return x <= 0 && y <= 0 && x + width >= frame.width && y + height >= frame.height;
 }
 
 /** What an answer says of a button the call left down (CA-K11): what may come next, and when it is let go. */
@@ -224,7 +242,7 @@ export function registerComputerTools(server: McpServer, deps: ComputerDeps): vo
     const words = maskedWords(frame);
     // Only a call that succeeded leaves a button down: any refusal let go of it first (W4-02).
     const down = envelope["status"] === "succeeded" ? heldWords((envelope["result"] as { held?: { button?: string; letGoAfterMs?: number } } | undefined)?.held) : undefined;
-    const drop = dropWords(envelope, image !== undefined);
+    const drop = dropWords(envelope, image !== undefined, frameIn(envelope["result"] as Record<string, unknown> | undefined) ?? frame);
     return {
       ...result,
       content: [

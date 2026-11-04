@@ -214,7 +214,15 @@ export function SurfacesScreen(
   const bind = capture !== undefined && bindRunning(capture as never);
   const recording = (state as { recording?: number }).recording !== undefined || (capture?.capturing === true && capture.ended !== true) || bind;
   const notNow = recording ? "surface.record-start" : "surface.record-stop";
-  const toolbarActions = props.actions.filter((one) => !PLACED_BY_THE_SCREEN.has(one.id) && one.id !== notNow);
+  /*
+   * With Yam's service gone, nothing in the toolbar can be done (W5-916):
+   * every one of its actions goes through the service, and "Disconnect the
+   * page" was live beside "Yam's service stopped". Not available, so the bar
+   * draws only Record, its primary, and that greyed; back when the service is.
+   */
+  const toolbarActions = props.actions
+    .filter((one) => !PLACED_BY_THE_SCREEN.has(one.id) && one.id !== notNow)
+    .map((one) => (props.serviceGone === undefined ? one : { ...one, availableWhen: () => false }));
   const doConnect = (): void =>
     props.onAction("surface.connect", {
       ...connectArgs(kind, url, ready, adapter === AUTOMATIC ? undefined : adapter),
@@ -437,7 +445,7 @@ export function SurfacesScreen(
              * the state's pill 2 px past the list's edge.
              */
             stack
-            rows={[...state.sessions]}
+            rows={props.serviceGone === undefined ? [...state.sessions] : state.sessions.map(notKnown)}
             rowKey={(row) => row.sessionId}
             selected={state.selected ?? ""}
             onSelect={(selected) =>
@@ -481,6 +489,11 @@ export function SurfacesScreen(
               },
             ]}
           />
+          {props.serviceGone === undefined || state.sessions.length === 0 ? null : (
+            <p className="sv-hint sv-section-pad" id="surfaces-sessions-not-known">
+              {SERVICE_GONE_SESSIONS}
+            </p>
+          )}
           {/*
             The way to a second connection (W2U-89). Connecting selects the new
             session, the form is drawn only while none is selected, and Connect
@@ -527,6 +540,16 @@ export function SurfacesScreen(
 /** What Session says, with Yam's service gone, of Connect and of what can be connected (W5-791). */
 // Short, with the remedy once in the foot (W5-822): at 200 % the long sentence was cut under the foot's fade.
 const SERVICE_GONE_CONNECT = "Nothing can be connected until Yam's service starts again.";
+/*
+ * The sessions listed are the service's last answer (W5-916): whether each is
+ * still open, and who holds it, is not known while the service is gone. The
+ * row said "in use by you · State ready" beside "Yam's service stopped".
+ */
+const SERVICE_GONE_SESSIONS = "Whether these sessions are still open is not known until Yam's service starts again.";
+const notKnown = (row: SurfaceLoad["sessions"][number]): SurfaceLoad["sessions"][number] => {
+  const { controller: _held, controllerSaid: _said, ...rest } = row;
+  return { ...rest, heldByYou: false, pill: { tone: "neutral", label: "not known" } };
+};
 const CONNECT_WHILE_BINDING = "Connect opens a session of its own. Binding targets still waits for your click in the browser it opened.";
 const SERVICE_GONE_KINDS = "What you can connect to is not known until Yam's service starts again.";
 

@@ -1673,6 +1673,13 @@ const takeBackable = (state: ScreenStateBase): string | undefined => {
   const selected = (state as { selected?: unknown }).selected;
   const grants = ((state as { grants?: unknown }).grants ?? []) as ReadonlyArray<{ readonly id: string; readonly name: string; readonly takeBack?: string }>;
   const chosen = grants.find((one) => one.id === selected && one.takeBack !== undefined);
+  /*
+   * Nothing to take back is said, not offered (W5-915): with no permission
+   * given, the palette listed Take back as live, Enter left it open with the
+   * query, and nothing said there was nothing to take back.
+   */
+  if (chosen === undefined && grants.length === 0) return "Nothing to take back: no agent has been given a permission.";
+  if (chosen === undefined && grants.every((one) => one.takeBack !== undefined)) return "Nothing to take back: what agents may do now is their configuration's, which Yam cannot take back.";
   if (chosen?.takeBack === undefined) return undefined;
   return `Yam cannot take back what ${chosen.name}'s configuration allows: ${chosen.takeBack.charAt(0).toLowerCase()}${chosen.takeBack.slice(1)}.`;
 };
