@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit names what a narrow terminal hides, and says nothing of it
+  over the request box (W5-830, W5-843).** At 80 columns the line under the
+  panes said "“You” is hidden at this width · press 3 to show it", which
+  reads as if the person were hidden; it now says "Who answers and this
+  computer's permissions are hidden · press 3 to show them". With the request
+  box open at 111x33 it said "“Request from Claude Code” is hidden", over the
+  box that showed that request, and 3 does nothing while the box holds the
+  keys; the line is empty while the box is open.
+
 - **`yam access watch` says a person's pause on one line (W5-719).** Each
   time the hand moved and rested, the watch printed "Paused while you use the
   keyboard or mouse…" and "Agents may use the screen again…" on lines of

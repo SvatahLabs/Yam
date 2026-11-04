@@ -210,6 +210,12 @@ export const requestKey = (request: { readonly id: string; readonly broker?: str
 
 export interface PaneContent {
   readonly title: string;
+  /**
+   * What the pane holds, in a person's words, for the line that says it is
+   * hidden (W5-830): "“You” is hidden at this width" read as if the person
+   * were. `are` when the words are plural.
+   */
+  readonly holds?: { readonly says: string; readonly are: boolean };
   readonly lines: readonly Line[];
   /** One line under the rows: a lint summary, an exit code, a total. */
   readonly footer?: Cell;
@@ -1779,6 +1785,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
     },
     inspector: {
       title: request === undefined ? "You" : `Request from ${request.name}`,
+      // Said by what it holds where it is hidden (W5-830), not as "“You” is hidden".
+      ...(request === undefined ? { holds: state.os.length === 0 ? { says: "Who answers", are: false } : { says: "Who answers and this computer's permissions", are: true } } : {}),
       empty: "Nothing is waiting for you.",
       lines:
         request === undefined

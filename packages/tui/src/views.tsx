@@ -177,6 +177,8 @@ export function offersOf(content: PaneContent, screen: ScreenId): Array<{ key: s
 
 export interface RegionsProps {
   readonly view: View;
+  /** Whether something drawn under the panes holds the keys — the request box — so the number keys open no pane (W5-843). */
+  readonly keysHeld?: boolean;
   readonly columns: number;
   readonly rows: number;
   readonly focus: string;
@@ -432,7 +434,7 @@ export function regionsShowContent(view: View, columns: number, rows: number, fo
  * that does not fit gives way to "here" first, and then to the pane's number
  * alone, never cut.
  */
-export function noRoomNotice(panes: ReadonlyArray<{ readonly number: number; readonly title: string }>, room: number): string {
+export function noRoomNotice(panes: ReadonlyArray<{ readonly number: number; readonly title: string; readonly holds?: { readonly says: string; readonly are: boolean } | undefined }>, room: number): string {
   const numbered = panes.filter((one) => one.number > 0);
   if (numbered.length === 0) return "";
   const both = (words: readonly string[]): string => (words.length === 1 ? words[0]! : `${words.slice(0, -1).join(", ")} and ${words.at(-1)!}`);
@@ -450,7 +452,15 @@ export function noRoomNotice(panes: ReadonlyArray<{ readonly number: number; rea
   const parts = `${count} part${numbered.length === 1 ? "" : "s"} of the screen`;
   const quoted = both(numbered.map((one) => `“${one.title}”`));
   const titled = numbered.every((one) => one.title !== "");
+  /*
+   * One pane, by what it holds where the pane says so (W5-830): "“You” is
+   * hidden at this width" read as if the person were, and said nothing of who
+   * answers or this computer's permissions, which pane 3 holds.
+   */
+  const holds = numbered.length === 1 ? numbered[0]!.holds : undefined;
+  const held = holds === undefined ? [] : [`${holds.says} ${holds.are ? "are" : "is"} hidden at this width · press ${keys[0]!} to show ${holds.are ? "them" : "it"}`, `${holds.says} ${holds.are ? "are" : "is"} hidden · press ${keys[0]!} to show ${holds.are ? "them" : "it"}`];
   const candidates = [
+    ...held,
     ...(titled ? [`${quoted} ${is} hidden at this width · ${show}`, `${quoted} ${is} hidden · ${show}`] : []),
     `${parts} ${is} hidden at this width · ${show}`,
     `${parts} ${is} hidden · ${show}`,
@@ -528,12 +538,20 @@ export function Regions(props: RegionsProps): React.JSX.Element {
         the status bar: at a hundred columns the sentence would push the project
         and the screen off the end, which is the defect this is about one row up.
       */}
+      {/*
+        Not while the request box holds the keys (W5-843): over the box, at
+        111x33, it said "“Request from Claude Code” is hidden · press 3",
+        which the box showed, and 3 did nothing there. The row stays, so the
+        panes do not move as the box opens and closes.
+      */}
       {noticeRows === 1 ? (
         <Text {...ink(CHROME.dim)} wrap="truncate-end">
-          {` ${noRoomNotice(
-            collapsed.map((id) => ({ number: props.view.focusOrder.indexOf(id) + 1, title: props.view.panes[id]?.title ?? "" })),
-            props.columns - 1,
-          )}`}
+          {props.keysHeld === true
+            ? " "
+            : ` ${noRoomNotice(
+                collapsed.map((id) => ({ number: props.view.focusOrder.indexOf(id) + 1, title: props.view.panes[id]?.title ?? "", holds: props.view.panes[id]?.holds })),
+                props.columns - 1,
+              )}`}
         </Text>
       ) : null}
       {showsCollapsed ? (

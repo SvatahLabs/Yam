@@ -1679,6 +1679,7 @@ export function App(props: AppProps): React.JSX.Element {
       ) : (
         <Regions
           view={view}
+          keysHeld={request !== undefined}
           screen={ui.screen}
           columns={ui.layout.columns}
           rows={bodyRows}

@@ -13,7 +13,7 @@
 │                                                                              │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
- “Selected” is hidden at this width · press 3 to show it
+
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Request from Claude Code · high risk                                         │
 │ wants to start npm run build                                                 │
