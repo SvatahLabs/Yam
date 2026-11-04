@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Access holds still as your hand pauses agents (W5-718).** As the hand
+  moved and rested, the app's Access put "Paused while you use the keyboard
+  or mouse…" above Waiting and took it away again, and Waiting's rows moved
+  62 px under the pointer. The pause's sentence now sits under Waiting, and
+  the chip at the top says the pause, as the cockpit does (W5-424): the
+  waiting request's row stays where it is, paused or not.
+
 - **A bind you stopped says it was stopped, and that nothing was written
   (W5-820).** After a person's Stop binding targets, Record's bar said
   "Binding finished" over "Binding targets stopped before every step passed,

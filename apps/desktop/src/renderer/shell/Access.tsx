@@ -1519,11 +1519,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
           <div className="sv-access-warn" id="access-not-run" role="status">
             {notRunSentence(state)}
           </div>
-        ) : pausedUntil(state) === undefined || acts.length > 0 ? /* An act's row says why it waits (W5-740): the pause over it said it twice. */ null : (
-          <div className="sv-access-warn" id="access-person-paused" role="status">
-            {pausedSentence(state)}
-          </div>
-        )}
+        ) : null}
         {(state.presence ?? [])
           .filter((one) => !one.detectable)
           .map((one) => (
@@ -1659,6 +1655,17 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             ]}
           />
         </Section>
+        {/*
+         * A person's pause, under Waiting and not over it (W5-718): above it, the line came and went as the hand
+         * moved and rested, and Waiting's rows moved 62 px under the pointer (y 327, 389, 327). The chip says the
+         * pause at the top; here its whole sentence moves nothing a person is about to press. An act's row says why
+         * it waits (W5-740): the pause beside it said it twice.
+         */}
+        {allowedWaitsNotice(state) !== undefined || notRunSentence(state) !== undefined || pausedUntil(state) === undefined || acts.length > 0 ? null : (
+          <div className="sv-access-warn" id="access-person-paused" role="status">
+            {pausedSentence(state)}
+          </div>
+        )}
 
         {/* A list of agents that could not be read is no count and no "No agent is connected" (W3A-56): the model's sentence says so. */}
         <Section id="access-agents-section" title="Agents" note={state.agentsNote === undefined ? `${state.agents.filter((one) => one.connected).length} connected` : "not checked"}>
