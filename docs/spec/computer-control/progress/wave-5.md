@@ -1528,6 +1528,53 @@ Runs: yam-w5l-g5c, a copy of yam-w5l-ready5 rebuilt at 93ca2d40 (825a3dc4 plus t
   - g5c2-C (low, UX; Record after a failed bind): "nothing was written" is said three times on one screen: the red panel, the box "Binding targets failed, so nothing was written.", and the foot (the same frames).
 - Defects seen and not numbered: the header chip stays "No agents" on Session as the service stops and becomes "Access not checked · Stop" only after another screen is opened (c2b/crops/g5-s1-1-session-open-when-stopped.png). Known defects seen again: W5-875 (the foot's button has no edge, so "Yam's service stopped  Start Yam's service again" reads as one sentence), W5-871 ("human gateway" on Record), and the palette row "record  Bind targets  yam record --flow <file>  B".
 
+## g6 — the GNOME desktop at 5694deb7 and 82fad9f7: W5-866's banner, the tray, a click waiting out the hands, watch --json, W5-864's trace, the app at scale 1 and the cockpit at three sizes; W5-910 fixed, W5-911 to W5-917 open
+
+Runs: yam-w5l-g6a, a copy of yam-w5l-ready5 (825a3dc4). It was rebuilt at 5694deb7 (R/g6/in/825a-to-5694.patch) for r1, then at 82fad9f7 (plus R/g6/in/w910.patch) for r2, r3, r4 and s1. GNOME 46 ran on Xorg at scale 1. The app ran at 1214x731 with a fixtures project. The cockpit ran in GNOME Terminal at 80x24, 111x33 and 120x40. The guest's load stayed under 1.2; the Mac's was 8 to 28 (shared). Evidence: R/g6/out/r1 to r4 (desk.jsonl, frames, crops), R/g6/out/s1 (svc.jsonl and frames), R/g6/shots, R/g6/logs.
+
+- W5-910 (found and fixed, 82fad9f7).
+  - The bug: while the person kept moving the mouse, the views were told the pause ends 3 s after the first move, and were never told again. The chip left "Paused" while the hands were still moving.
+  - The fix: `physical()` now tells the views before it arms the clock. The clock tells them again when the pause has run past the end they were last told.
+  - Checks: the test was red first (R/g6/logs/w910-red.log), then green with the package's tests, tsc, eslint and docs:check (w910-*.log).
+  - Live at 82fad9f7: the chip leaves "Paused" 3147 to 3171 ms after the last move. The end row comes about 3020 ms after it (L84-2, r2).
+- L84-1 (W5-866, pass, r1).
+  - A critical notify-send banner was up. One click went in before the banner closed and one after. The banner was closed by its id over gdbus, never clicked, and a new screenshot followed.
+  - An agent's click on GNOME's top bar (the clock, and Activities) asked the person for the screen, the pointer and the keyboard "on the desktop". The rig said no, and the agent was told "The person said no. Nothing was done."
+- L840-1 (pass for the menu, Stop and Let agents act again; the act-in-flight half was not shown, r2).
+  - The tray's menu reads "No request waiting · Open Access · Stop every agent · Let agents act again · Quit Yam". After Stop it reads "Agents are stopped", and after Let agents act again it is back (R/g6/shots/g6-tray-*).
+  - The act meant to be in flight was refused at once (CONTROL_BUSY for the hands, 49 ms), so Stop never met a waiting act.
+  - L840-2 (macOS) was not run.
+- L841-1 (fail: W5-912 and W5-913, r3).
+  - A surface_input click on gedit was asked. The person allowed it at 3.2 s while the hands moved, and the agent's minimize was sent at 3.5 s.
+  - The click ran at about 10.8 s, once the hands rested (input.dispatched 08:58:51.172).
+  - At 25.2 s (ASK_WAIT_MS) the agent's answer said PERMISSION_REQUIRED, "…Nothing was done.", with next wait-for-person. Only then did the minimize run, 14.4 s after the click.
+- L79-1 (fail: W5-913, r3). The click was asked and not answered. The same agent's minimize then succeeded and minimized gedit while the click's request was still waiting. W5-852's "Your previous call on this target has not run yet" was not said.
+- L84-2 (pass, r1 and r2). Through three move-and-rest cycles, watch --json gave display.person rows with lastAt and pausedUntil, and an end row after each rest.
+- L84-3 (W5-864's trace, r3).
+  - The grants name "chrome", and the window's exe is "chrome". surface_input's drag returned a frame that shows Chromium. The frame masks the excluded terminals, the desktop and the top bar; gedit lay under Chromium.
+  - The whole-frame mask was not reproduced at HEAD, so the rig's grant naming is not its cause. What masked the whole frame at 825a3dc4 is not determined.
+  - The drag's words still say "Look at the screenshot this returns to see what it did." whatever the frame holds (W5-911).
+- L76-5 (not shown, r2). No request arrived while the hands moved (asked false), so y during a pause was not tried. The pause line was shown over Access while the hands moved.
+- L79-3 (r2). Every gnome-terminal window belongs to one gnome-terminal-server, where the person answers. An agent's click on any of them is refused: "That would reach the program where a person answers Yam's requests. Yam cannot tell which of its windows they answer in, so no agent may use any of them while they do. Nothing was done." L79-2, L76-2 and L76-3 need a second terminal program and were not run.
+- L81-6 (pass, r2). Three agents, two of them closed: Access counts them right.
+- The app at scale 1 (s1, 1214x731):
+  - L851-1: Bind targets was started from Ctrl+K. No bind browser window appeared (the bind's browser is a headless shell), so there was no banner to see.
+  - L76-1, L81-3, L81-5 and L81-4: during the bind the foot read "Binding the targets in the project's flows.". Session's Do and Record were reachable. Connect to a page during the bind worked: "Connected to 127.0.0.1:4199/, without a window.".
+  - L76-4: after Stop binding targets, Record read "Recording. Each action you take here becomes a step…". After a reload, Session read "1 session open.". Six headless_shell processes were still running after the stop and the reload (W5-914).
+  - L79-5 (W5-915): Enter on "Take back a permission", with no permission given, left the palette open and said nothing (g6-s1-p1-after-enter.png).
+  - W5-790, W5-791 and W5-869 still hold. When the service stops, Session says "Yam's service stopped". Connect is grey, with "Nothing can be connected until Yam's service starts again.". The list says what you can connect to is not known. The open session is still listed "State ready" (W5-916). W5-936 was seen again (the chip still reads "No agents").
+  - W5-822 passes again. The click landed on #sv-btn-label, a new serve ran, and the foot was back 259 ms later. Access, Session and Flows came back. W5-937 was seen again: the palette row reads "record Bind targets yam record --flow <file> B".
+  - Scale 2 was not run, so W5-933 was not tried. L76-2, L76-3, L79-2, L81-1, L81-7 and L850-1 were not run.
+- The cockpit (r4, ck6) at 80x24, 111x33 and 120x40, with two Claude Codes connected:
+  - A request's card fits at each size: "Request from claude-code · high risk", what it wants and what it would do, then "o once t until it disconnects n or d deny v view esc".
+  - d gave "✓ Denied. The agent was told no.". The agent got "The person said no. Nothing was done." 5.1 to 12.9 s after it asked.
+  - ^o at 111x33 changed nothing on the card.
+  - W5-867: at 111x33 the waiting row breaks as "…type and press" / "keys in gedit". The rig's captures do not hold the waiting row at 120x40, so whether "once" still stands alone there is not determined.
+  - W5-868 was not re-run: ck6 denies, it does not take back.
+  - Recent gives "claude-code: not paired — this is the name it gives itself" as a row of its own under each decision, and a denial reads "claude-code was refused what it asked by you" (W5-917).
+  - The card and the waiting row say "claude-code", while Agents lists #3 and #4 connected (W5-906's kind, seen again).
+- Not run: scale 2; L76-2, L76-3, L79-2, L81-1, L81-7, L850-1; L77-1, L77-4, L80-2, L80-3, L80-5, L82-5; L840-2. W5-912 and W5-913 are g6's own files (surface-control). Their fixes are left to a continuation, failing test first.
+
 ## Findings
 
 | Id | Sev | Where | Finding | Found by | State |
@@ -1905,6 +1952,14 @@ Runs: yam-w5l-g5c, a copy of yam-w5l-ready5 rebuilt at 93ca2d40 (825a3dc4 plus t
 | W5-906 | low | tui rows.ts Access panel 2 and pane-3 title (UX; W5-839) | With two Claude Codes, panel 2's row says "Claude Code will move and click…" and the hidden line "“Request from Claude Code”": neither says which (#1 or #2). | c82's frames | Open.; routed to c86 (coordinator, 2026-11-04) |
 | W5-907 | low | tui rows.ts Record pane 1 FLOWS (UX; W3A-87) | At 80x24 flow names are cut at their end: "booking-compensation.fl…", "guards-and-compensation…", "natural_language_login.…". | c82's frames | Open.; routed to c86 (coordinator, 2026-11-04) |
 | W5-939 | low (UX) | tui Access, Recent after Take back (cockpit-act-taken-back-80x24) | Panel 2 says "The act you allowed did not run: your access changed while it waited. Nothing was sent." while Recent says "Nothing has been decided yet.": the person allowed once and took it back, two decisions Recent does not hold (or the fixture left it empty) | coordinator (c82's frames) | open; routed to c86 (coordinator, 2026-11-04) |
+| W5-910 | medium | adapter-display surface.ts `physical()` and `armPauseEnd()` | While the person kept moving, the views were told the pause ends 3 s after the first move and were not told again. The chip left "Paused" while the hands still moved. | g6 (L84-2) | fixed 82fad9f7; live at 82fad9f7: the chip leaves "Paused" 3147 to 3171 ms after the last move |
+| W5-911 | low (words) | mcp computer.ts:74-82 `dropWords` (and server.ts:1809) | The drag's answer says "Look at the screenshot this returns to see what it did." even when the frame it returns is masked whole, so the agent is sent to a frame with nothing in it. | g6 (L84-3) | open; for the coordinator (packages/mcp) |
+| W5-912 | high | surface-control access-point.ts:1064-1090, an asked act after ASK_WAIT_MS | The person allowed an asked click after the agent's 25 s wait had begun. The click ran (input.dispatched 08:58:51.172), but the agent was told PERMISSION_REQUIRED "…Nothing was done." with next wait-for-person, so an agent that tries again clicks twice. | g6 (L841-1, r3) | open; g6's file, fix left to a continuation |
+| W5-913 | high | surface-control dispatcher.ts:305-330, the line after an asked call's wait | The line follows the agent's 25 s wait, not the act. A minimize sent at 3.5 s ran only at 25.2 s, 14.4 s after the click had run (L841-1). With the click still waiting for the person, the same agent's minimize ran and minimized gedit, and W5-852's "has not run yet" was not said (L79-1). | g6 (r3) | open; g6's file, fix left to a continuation |
+| W5-914 | low (plausible) | the bind's browser after Stop binding targets (owner not determined) | Six headless_shell processes were still running after Stop binding targets and a reload (R/g6/out/s1/svc.jsonl, chromeLeft). Whose they are was not traced. | g6 (L76-4, s1) | open; for the coordinator |
+| W5-915 | low (UX) | desktop Ctrl+K "Take back a permission" with none given (L79-5) | Enter left the palette open, with the query and two actions. Nothing said there is nothing to take back (R/g6/out/s1/g6-s1-p1-after-enter.png). | g6 | open; for the coordinator (c83's) |
+| W5-916 | low (UX) | desktop Session as the service stops | The open session is still listed "in use by you · State ready", and "Disconnect the page" is live, beside "Yam's service stopped" (R/g6/out/s1/g6-s1-1-session-open-when-stopped.png). | g6 | open; for the coordinator (c83's) |
+| W5-917 | low (UX) | tui Recent (and its words in screens) | "claude-code: not paired — this is the name it gives itself" is a row of its own under every decision. A denial reads "claude-code was refused what it asked by you" (r4, ck6 at each size). | g6 | open; for the coordinator (c86's) |
 
 ## NOT RUN
 
