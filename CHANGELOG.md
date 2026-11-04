@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Recent says what an agent asked (W5-946).** A line of the cockpit's
+  Recent about an ask whose record carried nothing of it read "Claude Code #2
+  asked to … waiting", ending at the verb. It now says what was asked, from
+  the request the cockpit lists, "asked to type and press keys in TextEdit",
+  folded under itself where it does not fit, at every width.
+
 - **The end of a pause for your hands is said, at its end (W5-862).** On GNOME the watch and the
   status chip sometimes kept saying "Paused" after your hands had been off for 3 seconds, until you
   touched the keyboard or mouse again: the broker's end of the pause came a millisecond early and was

@@ -1619,6 +1619,17 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
   const now = Date.now();
   // Each character a person could not see drawn as its mark where it is (W2U-35).
   const ask = (one: SaidAsk): string => (one.scope === "" ? one.verb : `${one.verb} ${visibleScope(one.scope)}`);
+  /*
+   * What was asked, on a line of Recent about an ask (W5-946): screens' words
+   * end at the verb, "asked to", when the record of the ask carries nothing of
+   * it (an older broker's record, or one cut to fit), and the line read "Claude
+   * Code #2  asked to  waiting". The request listed by the same id says it.
+   */
+  const summaryOf = (one: AccessState["recent"][number]): string => {
+    if (one.request === undefined || one.summary.trim() !== "asked to") return one.summary;
+    const asked = state.requests.find((each) => each.id === one.request);
+    return asked === undefined || asked.said.length === 0 ? "asked for more access" : `asked to ${asked.said.map(ask).join("; ")}`;
+  };
   // What the person allowed once and is not sent yet (W5-740), and what agents may do besides.
   const acts = allowedActs(state, now);
   const actGrants = new Set(acts.flatMap((one) => one.grants));
@@ -1976,7 +1987,7 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
       lines: [...state.recent].reverse().flatMap((one, at, newestFirst) => [
         {
           key: `recent-${at}`,
-          cells: [dim(relative(one.at, now) ?? "", { width: 15 }), named(one.agent, actors), text(one.summary, { grow: true }), ...(one.outcome === "" ? [] : [dim(one.outcome, { width: outcomes })])],
+          cells: [dim(relative(one.at, now) ?? "", { width: 15 }), named(one.agent, actors), text(summaryOf(one), { grow: true }), ...(one.outcome === "" ? [] : [dim(one.outcome, { width: outcomes })])],
           fold: true,
           readByRow: true,
         },
