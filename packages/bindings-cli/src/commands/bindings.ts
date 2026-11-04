@@ -167,27 +167,70 @@ async function verify(
   };
 
   const results: Array<{ id: string; ok: boolean; by?: string; detail?: string }> = [];
+  const width = Math.max(...ids.map((id) => id.length));
+  const line = (result: (typeof results)[number]): string =>
+    `  ${result.ok ? "ok  " : "FAIL"}  ${result.id.padEnd(width)}  ` +
+    `${result.ok ? `resolved by ${result.by}` : result.detail}`;
+  /*
+   * Each result is said as it comes, under the page it was checked on (W5-1005).
+   * They were all said at the end, so a store of thirty bindings on a slow page
+   * was minutes of nothing. JSON is one document, said at the end.
+   */
+  const say = (text: string): void => {
+    if (!json) io.out(text);
+  };
+  const record = (result: (typeof results)[number]): void => {
+    results.push(result);
+    say(line(result));
+  };
+  say(`Checking ${ids.length} binding${ids.length === 1 ? "" : "s"} at ${baseUrl}.`);
+
   const surface = await createSurface(config);
   await surface.open({ ...target });
 
+  // The page that did not open, if one did not: then nothing is checked (W5-1005).
+  let unopened: { url: string; reason: string } | undefined;
   try {
+    let page: string | undefined;
     for (const id of ids) {
       const entry = store.entryFor(id, {});
       if (entry === undefined) {
-        results.push({ id, ok: false, detail: "no entry" });
+        record({ id, ok: false, detail: "no entry" });
         continue;
       }
       // Each binding is checked on the page it was recorded against; a binding
       // recorded on /checkout cannot be resolved from /login, and reporting that
       // as a failure would be noise rather than news.
-      await surface.act("navigate", undefined, { url: entry.context.pattern }).catch(() => undefined);
+      const url = absoluteUrl(entry.context.pattern, baseUrl);
+      if (url !== page) {
+        try {
+          await surface.act("navigate", undefined, { url });
+        } catch (error) {
+          /*
+           * A page that did not open at all stops the check (W5-1005).
+           *
+           * This was `.catch(() => undefined)`, so with the application down
+           * every binding was looked for on the browser's error page, and each
+           * was said to have drifted: thirty of thirty, after 295 s of
+           * silence, about a page that was not running. A page that answered
+           * with a status (a 404 for a path that needs an id) did open, and its
+           * bindings are still looked for, as they were.
+           */
+          if (!answered(error)) {
+            unopened = { url, reason: firstLine(error) };
+            break;
+          }
+        }
+        page = url;
+        say(`  On ${shownPage(url)}:`);
+      }
 
       const attempt = await tryResolve(id, surface, store, { reportDrift: true });
       if (attempt.ok) {
-        results.push({ id, ok: true, by: attempt.resolution.by });
+        record({ id, ok: true, by: attempt.resolution.by });
       } else {
         const error = attempt.error as LocatorError;
-        results.push({
+        record({
           id,
           ok: false,
           detail: error.detail.contextDrift
@@ -200,22 +243,62 @@ async function verify(
     await surface.close().catch(() => undefined);
   }
 
+  if (unopened !== undefined) {
+    const nothing = ids.length === 1 ? "its binding was not" : `none of the ${ids.length} bindings was`;
+    if (json) {
+      io.out(
+        JSON.stringify(
+          { baseUrl, adapter, opened: false, page: unopened.url, reason: unopened.reason, results },
+          null,
+          2,
+        ),
+      );
+    } else {
+      io.err(
+        `The page at ${unopened.url} did not open, so ${nothing} checked.\n` +
+          `  ${unopened.reason}.\n` +
+          "  Start the application there (app.baseUrl in yam.config.yaml, or --base-url), " +
+          "then run `yam bindings verify` again.",
+      );
+    }
+    return EXIT.failed;
+  }
+
   const failed = results.filter((r) => !r.ok);
 
   if (json) {
     io.out(JSON.stringify({ baseUrl, adapter, results }, null, 2));
   } else {
-    const width = Math.max(...results.map((r) => r.id.length));
-    for (const result of results) {
-      io.out(
-        `  ${result.ok ? "ok  " : "FAIL"}  ${result.id.padEnd(width)}  ` +
-          `${result.ok ? `resolved by ${result.by}` : result.detail}`,
-      );
-    }
     io.out(`\n  ${results.length - failed.length} of ${results.length} resolved.`);
   }
 
   return failed.length === 0 ? EXIT.ok : EXIT.failed;
+}
+
+/** A stored pattern as the URL verify opens: a path is the base URL's, a full URL its own. */
+function absoluteUrl(pattern: string, baseUrl: string): string {
+  return /^[a-z][a-z0-9+.-]*:/i.test(pattern) ? pattern : new URL(pattern, baseUrl).toString();
+}
+
+/** An address as a person reads it: no scheme, no lone trailing slash. */
+function shownPage(url: string): string {
+  try {
+    const one = new URL(url);
+    return `${one.host}${one.pathname === "/" ? "" : one.pathname}`;
+  } catch {
+    return url;
+  }
+}
+
+/** Whether a failed navigation still reached a server: it answered with a status. */
+function answered(error: unknown): boolean {
+  return error instanceof Error && /\breturned \d{3}\.$/.test(error.message.split("\n")[0]!);
+}
+
+/** The first line of what went wrong, without Playwright's call log or a closing stop. */
+function firstLine(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return (message.split("\n").find((one) => one.trim() !== "") ?? message).trim().replace(/\.$/, "");
 }
 
 /* ── prune ────────────────────────────────────────────────────────────────── */

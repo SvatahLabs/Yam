@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam bindings verify` with the page down says so at once, and checks nothing (W5-1005).** With the base URL
+  down, verify printed nothing for 295 s, then said every one of 30 bindings "the page's shape has drifted from the
+  one it was recorded on" and exited 1: the navigation's connection refusal was dropped, and each binding was looked
+  for on the browser's error page. It now stops at the first page that does not open and says, once, "The page at
+  <url> did not open, so none of the 30 bindings was checked.", why, and to start the application there, then exits 1
+  within seconds. A page that answers with a status is still checked. While it checks, it says how many bindings and
+  where ("Checking 30 bindings at …", "On 127.0.0.1:4173/login:"), and each result as it comes.
 - **At a page's end, the status line is drawn whole beside the rail (W5-987).** Where the window is a page that
   scrolls (200 %, or under 600 px high), the rail is pinned down to the window's foot, and the status bar, the page's
   last row, ran under it from the window's left edge: on Access at 1280x800 at 200 %, scrolled to Recent, the rail
