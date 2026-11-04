@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **r in the cockpit's Agents pane says where to go (W5-836).** It said "!
+  Choose a permission to take back first.", and nothing said the act that
+  waited was in pane 2. It now says "The act that waits is in pane 2: press
+  2, then r to take it back.", or where the permissions are, and takes back
+  nothing.
+
 - **The cockpit's Recent says an agent is not paired once (W5-835).** It said
   "not paired — this is the name it gives itself" under every line about an
   agent nobody paired; it is said once, under the newest of them.

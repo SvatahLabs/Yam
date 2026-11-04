@@ -585,3 +585,31 @@ describe("the request box shows the keys that work (W5-844)", () => {
     });
   }
 });
+
+/*
+ * W5-836: r in the Agents pane said "! Choose a permission to take back
+ * first.", and nothing said where: the act that waited was in pane 2 (g4).
+ */
+describe("r where no permission can be chosen says where to go (W5-836)", () => {
+  const WAITS = (JSON.parse(readFileSync(join(SCREENS, "access-allowed-waits.json"), "utf8")) as Record<string, { status: Record<string, unknown>; agents: unknown; os: unknown }>)["macAllowedWaits"]!;
+  it("with an act waiting: it is in pane 2, and r there takes it back", async () => {
+    const now = Date.now();
+    const grant = { id: "g_waiting", principal: "p_claude", permission: "input.pointer", scope: ["TextEdit"], effect: "allow", lifetime: { kind: "once", batch: "sha256:click" }, attendance: "attended", origin: "approval", createdBy: "You (app)", createdAt: new Date(now).toISOString() };
+    const presence = [{ session: "s_display", detectable: true, lastAt: new Date(now).toISOString(), pausedUntil: new Date(now + 600_000).toISOString(), allowed: { request: "ar_allowed", by: "Claude Code (MCP)", agent: "p_claude", paired: true } }];
+    const one = await cockpit("access", undefined, { columns: 80, rows: 24 }, { status: { ...WAITS.status, grants: [grant], presence }, agents: WAITS.agents, os: WAITS.os } as FakeResponses["access"]);
+    await one.press("1");
+    await one.press("r");
+    await settle(200);
+    expect(one.frame(), one.frame()).not.toContain("Choose a permission to take back first");
+    expect(one.frame(), one.frame()).toContain("The act that waits is in pane 2: press 2, then r to take it back.");
+    expect(one.service.calls.filter((call) => call.method === "deleteAccessGrantsById")).toEqual([]);
+  });
+  it("with none: the permissions are in pane 2", async () => {
+    const one = await cockpit("access", PERSON.status, { columns: 120, rows: 40 });
+    await one.press("1");
+    await one.press("r");
+    await settle(200);
+    expect(one.frame(), one.frame()).not.toContain("Choose a permission to take back first");
+    expect(one.frame(), one.frame()).toContain("Permissions are in pane 2: press 2, move to one with j or k, then press r.");
+  });
+});

@@ -136,6 +136,9 @@ const refusalLine = (outcome: { readonly message: string; readonly code?: string
 /** How long a person's pause newly heard waits before it is drawn (W5-842): the cockpit's own key reaches the broker first. */
 const PAUSE_SETTLE_MS = 250;
 
+/** Where r takes back from, said by r in another pane (W5-836). */
+export const TAKE_BACK_ACT_WHERE = "The act that waits is in pane 2: press 2, then r to take it back.";
+export const TAKE_BACK_WHERE = "Permissions are in pane 2: press 2, move to one with j or k, then press r.";
 export const TAKE_BACK_WHICH = "The cursor is not on a permission. Move to one under “What agents may do” with j or k, then press r to take it back.";
 
 /** The palette's rows: the registry, scored and ordered for what was typed. */
@@ -839,6 +842,14 @@ export function App(props: AppProps): React.JSX.Element {
       // None marked: the action is told none, over what Enter chose, and refuses; the cockpit says where r looks.
       const noGrant = takingBack && !(ui.state as AccessState).grants.some((one) => one.id === markedGrant);
       /*
+       * And r in another pane, with no permission chosen, says where they are
+       * (W5-836): in Agents it said "Choose a permission to take back first.",
+       * and nothing said the act that waited was in pane 2.
+       */
+      const notHere =
+        ui.screen === "access" && actionId === "access.revoke" && ui.focus !== "main" && answers["grant"] === undefined && !(ui.state as AccessState).grants.some((one) => one.id === (ui.params as Record<string, unknown>)["selected"]);
+      const goTo = (ui.state as AccessState).presence?.some((one) => one.allowed !== undefined) === true ? TAKE_BACK_ACT_WHERE : TAKE_BACK_WHERE;
+      /*
        * Heal heals the run the screen shows when none is named (W5-161), as the
        * app's Heal screen does: Runs, Heal and Run draw the first run as
        * chosen until Enter picks another, and Flows its newest, and `h` said
@@ -854,7 +865,7 @@ export function App(props: AppProps): React.JSX.Element {
           ...base,
           ...(typeof shown === "string" ? { runId: shown } : {}),
           ...(typeof marked === "string" && marked !== "" ? { selected: marked } : {}),
-          ...(noGrant ? { selected: "" } : typeof markedGrant === "string" && markedGrant !== "" ? { selected: markedGrant } : {}),
+          ...(noGrant || notHere ? { selected: "" } : typeof markedGrant === "string" && markedGrant !== "" ? { selected: markedGrant } : {}),
           ...answers,
         },
         access,
@@ -949,8 +960,8 @@ export function App(props: AppProps): React.JSX.Element {
         await reload(
           outcome.goTo ?? ui.screen,
           { ...ui.params, ...outcome.params },
-          outcome.ok ? outcome.message : noGrant ? TAKE_BACK_WHICH : refusalLine(outcome, actionId),
-          outcome.ok ? "pass" : noGrant ? "skip" : "abort",
+          outcome.ok ? outcome.message : noGrant ? TAKE_BACK_WHICH : notHere ? goTo : refusalLine(outcome, actionId),
+          outcome.ok ? "pass" : noGrant || notHere ? "skip" : "abort",
           actionId,
         );
       } catch (cause) {
