@@ -120,6 +120,12 @@ export interface DispatchContext {
    * act: it was sent seconds later with the guard made before the wait.
    */
   decideAgain?: () => Promise<DecidedAgain>;
+  /**
+   * What wakes a wait inside the call when what the person says may have
+   * changed (W5-708): a take-back, a deny, a switch turned Off. The wait is
+   * subscribed for as long as it lasts, and the answer unsubscribes it.
+   */
+  accessChanged?: (wake: () => void) => () => void;
   /** How a wait for a person's hands is slept (W5-419): until `until`; a stop ends it at once whatever this does. A test hands in its own. */
   waitOutHands?: (until: number, signal: AbortSignal | undefined) => Promise<void>;
   /** How an act a notification is in the way of sleeps between its looks (W5-571): for the time given; a stop ends it at once whatever this does. A test hands in its own. */
@@ -1509,25 +1515,66 @@ function handBeforeAnything(outcomes: InputRun["outcomes"]): HandsWait | undefin
   return { until: Number.isFinite(until) ? until : Date.now() + HANDS_GRACE_MS, by: details.kind === "another-program" ? "another-program" : "person" };
 }
 
-/** How a wait inside a call ended: it waited its time, or what ended the call did (W5-709). */
-type WaitEnd = "waited" | CallEndedBy | "ended";
+/** How a wait inside a call ended: it waited its time, what ended the call did (W5-709), or the person changed what it may do (W5-708). */
+type WaitEnd = "waited" | CallEndedBy | "ended" | { readonly changed: InputRun };
 
-/** Sleep until `until`, or until the signal aborts, whichever is first: what ended the call when it aborted (W5-709). */
-async function waitOutHands(ctx: DispatchContext, until: number): Promise<WaitEnd> {
+/**
+ * Wait for `slept`, ending at once for what ends the call, by why its signal
+ * aborted (W5-709), and for what the person says meanwhile (W5-708). A
+ * take-back, a deny or a switch turned Off wakes it, and the act is decided
+ * again then (`decide`), not when the hands' grace or the look ends — up to
+ * 3 s later, while the views said it would go ahead under a footer that said
+ * it was taken back. One no longer allowed ends the wait with that refusal;
+ * one still allowed waits on for the same end.
+ */
+async function waitOut(ctx: DispatchContext, slept: Promise<void>, decide: () => Promise<InputRun | undefined>): Promise<WaitEnd> {
   const signal = ctx.signal;
-  if (signal?.aborted === true) return callEndedBy(signal);
-  let timer: NodeJS.Timeout | undefined;
+  // Read afresh each time: the call may end during any await below.
+  const endedNow = (): CallEndedBy | "ended" | undefined => (signal?.aborted === true ? callEndedBy(signal) : undefined);
   let onAbort: (() => void) | undefined;
-  const slept = ctx.waitOutHands?.(until, signal) ?? new Promise<void>((done) => (timer = setTimeout(done, Math.max(0, until - Date.now()))));
-  const ended = new Promise<WaitEnd>((done) => {
-    onAbort = () => done(callEndedBy(signal!));
+  const ended = new Promise<"aborted">((done) => {
+    onAbort = () => done("aborted");
     signal?.addEventListener("abort", onAbort, { once: true });
   });
+  const waited = slept.then(() => "waited" as const);
+  let changed = false;
+  let wake: (() => void) | undefined;
+  const unhear = ctx.accessChanged?.(() => {
+    changed = true;
+    wake?.();
+  });
   try {
-    return await Promise.race([slept.then(() => "waited" as const), ended]);
+    for (;;) {
+      const before = endedNow();
+      if (before !== undefined) return before;
+      if (changed) {
+        changed = false;
+        const refused = await decide();
+        const during = endedNow();
+        if (during !== undefined) return during;
+        if (refused !== undefined) return { changed: refused };
+        continue;
+      }
+      const woken = new Promise<"woken">((done) => (wake = () => done("woken")));
+      const first = await Promise.race([waited, ended, woken]);
+      wake = undefined;
+      if (first === "waited") return endedNow() ?? "waited";
+    }
+  } finally {
+    unhear?.();
+    if (onAbort !== undefined) signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+/** Sleep until `until`, or until the call ends or the person changes what it may do, whichever is first (W5-419, W5-708, W5-709). */
+async function waitOutHands(ctx: DispatchContext, until: number, decide: () => Promise<InputRun | undefined>): Promise<WaitEnd> {
+  if (ctx.signal?.aborted === true) return callEndedBy(ctx.signal);
+  let timer: NodeJS.Timeout | undefined;
+  const slept = ctx.waitOutHands?.(until, ctx.signal) ?? new Promise<void>((done) => (timer = setTimeout(done, Math.max(0, until - Date.now()))));
+  try {
+    return await waitOut(ctx, slept, decide);
   } finally {
     clearTimeout(timer);
-    if (onAbort !== undefined) signal?.removeEventListener("abort", onAbort);
   }
 }
 
@@ -1544,9 +1591,16 @@ function refusedBeforeAnything(outcomes: InputRun["outcomes"]): boolean {
   return rest.every((one) => one.status === "not-run");
 }
 
-/** Sleep for `ms`, or until the signal aborts, whichever is first: what ended the call when it aborted (W5-571, W5-709). */
-async function waitOutNotification(ctx: DispatchContext, ms: number): Promise<WaitEnd> {
-  return await waitOutHands({ ...ctx, waitOutHands: async () => await (ctx.waitOutNotification ?? (async (wait: number) => await new Promise<void>((done) => setTimeout(done, wait))))(ms) }, Date.now() + ms);
+/** Sleep for `ms`, or until the call ends or the person changes what it may do, whichever is first (W5-571, W5-708, W5-709). */
+async function waitOutNotification(ctx: DispatchContext, ms: number, decide: () => Promise<InputRun | undefined>): Promise<WaitEnd> {
+  if (ctx.signal?.aborted === true) return callEndedBy(ctx.signal);
+  let timer: NodeJS.Timeout | undefined;
+  const slept = ctx.waitOutNotification?.(ms) ?? new Promise<void>((done) => (timer = setTimeout(done, ms)));
+  try {
+    return await waitOut(ctx, slept, decide);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The batch's outcomes with its first event's refusal replaced, the rest not run: nothing of it was sent. */
@@ -1649,9 +1703,15 @@ export async function dispatchInput(
           break;
         }
         allowed.onWaiting?.(hand);
-        const waited = await waitOutHands(ctx, hand.until);
+        const waited = await waitOutHands(ctx, hand.until, changedMeanwhile);
         if (waited === "stop") {
           run = nothingSent(input.events, { code: "ACCESS_STOPPED", reason: STOPPED_WHILE_WAITING, next: { kind: "do-not-retry" } });
+          break;
+        }
+        // Taken back, denied or switched Off while it waited: decided again then, nothing sent (W5-708).
+        if (typeof waited === "object") {
+          run = waited.changed;
+          allowed.onChanged?.();
           break;
         }
         // Its agent gone, or its caller: no person stopped anything, and nothing was sent (W5-709).
@@ -1704,9 +1764,14 @@ export async function dispatchInput(
           });
           break;
         }
-        const looked = await waitOutNotification(ctx, NOTIFICATION_LOOK_MS);
+        const looked = await waitOutNotification(ctx, NOTIFICATION_LOOK_MS, changedMeanwhile);
         if (looked === "stop") {
           run = nothingSent(input.events, { code: "ACCESS_STOPPED", reason: STOPPED_WHILE_A_NOTIFICATION, next: { kind: "do-not-retry" } });
+          break;
+        }
+        if (typeof looked === "object") {
+          run = looked.changed;
+          allowed?.onChanged?.();
           break;
         }
         if (looked !== "waited") {
@@ -1720,6 +1785,8 @@ export async function dispatchInput(
         const changed = await changedMeanwhile();
         if (changed !== undefined) {
           run = changed;
+          // The views hear it did not run, as for the hands' wait (W5-566, W5-708).
+          allowed?.onChanged?.();
           break;
         }
         inTheWay = await replan();

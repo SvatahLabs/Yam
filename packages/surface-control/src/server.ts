@@ -537,6 +537,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     });
   };
   const views = new PersonViews();
+  /*
+   * What the person says that may change what an act waiting inside its call
+   * may do (W5-708): a take-back, a deny, an answer, a switch turned Off, a
+   * stop. Each wakes the wait, and the act is decided again then.
+   */
+  const ACCESS_CHANGES: ReadonlySet<string> = new Set(["access.decided", "access.revoked", "access.stopped"]);
+  const accessChanged = (wake: () => void): (() => void) => views.hear((kind) => (ACCESS_CHANGES.has(kind) ? wake() : undefined));
   const requests = new AccessRequests({
     stateDir,
     ...(options.now === undefined ? {} : { now: options.now }),
@@ -2609,7 +2616,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         try {
           answer = await Promise.race([
             // With the batch decided again after a wait inside the call, so what the person says then holds before it is sent (W5-566).
-            run({ ...context, signal: call.signal, ...allowed, ...(admitted.decideAgain === undefined ? {} : { decideAgain: admitted.decideAgain }) }, needsAdapterInfo ? withAdapterInfo(args, connection) : args),
+            // Woken by what the person says during a wait, so a take-back ends it at once (W5-708).
+            run({ ...context, signal: call.signal, accessChanged, ...allowed, ...(admitted.decideAgain === undefined ? {} : { decideAgain: admitted.decideAgain }) }, needsAdapterInfo ? withAdapterInfo(args, connection) : args),
             cancelled,
           ]);
         } finally {

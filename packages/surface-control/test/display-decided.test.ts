@@ -1965,6 +1965,80 @@ describe("what an agent reads of its own request", () => {
       expect(waitingRow((await accessBroker(me(), "GET", "/access/grants")).body as Listed, before)).toBeUndefined();
     });
 
+    /*
+     * A take-back ends the wait at once (W5-708; p2d+1's run 4): the act was
+     * decided again only when the hands' wait ended, up to 3 s after the
+     * person took it back, and meanwhile the chip and the banner said
+     * "Allowed: goes ahead once your hands are off" under a footer that said
+     * "Taken back". Here the hands' wait never ends by itself (the test's
+     * `handWaits`, never let go), so an answer at all is the take-back's.
+     */
+    const within = async <T,>(answer: Promise<T>, ms: number): Promise<T | "still waiting"> =>
+      await Promise.race([answer, new Promise<"still waiting">((done) => setTimeout(() => done("still waiting"), ms))]);
+    const endedAtOnce = async (held: Promise<Answer>, request: string): Promise<Answer & { error?: { retryable?: boolean; details?: { kind?: string } } }> => {
+      const answer = await within(held, 1_000);
+      expect(answer, "the act still waited for the person's hands after it was taken back").not.toBe("still waiting");
+      const told = answer as Answer & { error?: { retryable?: boolean; details?: { kind?: string } } };
+      expect(told.status, JSON.stringify(told)).toBe("refused");
+      expect(told.error?.message).toBe("Your access changed while this waited. Nothing was sent.");
+      expect(told.error?.details?.kind).toBe("access-changed");
+      // The views hear it did not run, while the hands' wait has not ended: the row's notRun, with no `allowed`.
+      await vi.waitFor(() => expect(rows.find((one) => one["kind"] === "display.person" && (one["notRun"] as { why?: string } | undefined)?.why === "access-changed")).toBeDefined());
+      const row = rows.find((one) => one["kind"] === "display.person" && one["notRun"] !== undefined)!;
+      expect(row["notRun"]).toMatchObject({ request, said: "The act you allowed did not run: your access changed while it waited. Nothing was sent." });
+      expect(row["allowed"]).toBeUndefined();
+      expect(handWaits).toHaveLength(1);
+      expect(finished).toEqual([]);
+      expect(reached("input")).toHaveLength(1);
+      return told;
+    };
+
+    it("ends the wait at once, sending nothing, when the person takes back the Allow once during it (W5-708)", async () => {
+      const { held, request, before } = await askedWholeClick();
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      const row = waitingRow((await accessBroker(me(), "GET", "/access")).body as Listed, before);
+      expect(row).toBeDefined();
+      expect((await accessBroker(me(), "DELETE", `/access/grants/${row!.id}`)).status).toBe(200);
+      const told = await endedAtOnce(held, request);
+      expect(told.error?.code).toBe("PERMISSION_REQUIRED");
+      expect(told.error?.retryable).toBe(true);
+    });
+
+    it("ends the wait at once, sending nothing, when the person turns the pointer's switch Off during it (W5-708)", async () => {
+      const { held, request } = await askedClick();
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      try {
+        expect((await accessBroker(me(), "POST", "/access/controls/switches", { capability: "pointer", state: "off" })).status).toBe(200);
+        const told = await endedAtOnce(held, request);
+        expect(told.error?.next?.kind).toBe("do-not-retry");
+        expect(told.error?.retryable).toBe(false);
+      } finally {
+        await accessBroker(me(), "POST", "/access/controls/switches", { capability: "pointer", state: "ask" });
+      }
+    });
+
+    it("waits on, and runs once, when what the person changes during the wait leaves the act allowed (W5-708)", async () => {
+      const { held, request, batch } = await askedClick();
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      // Something else allowed meanwhile: the act is decided again, still allowed, and waits on for the same hands.
+      await grant({ permission: "screen.view", scope: ["xterm"], agent: "*" });
+      expect(await within(held, 200)).toBe("still waiting");
+      expect(handWaits).toHaveLength(1);
+      personUntil = 0;
+      handWaits[0]!.done();
+      const answer = await held;
+      expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+      expect(finished).toEqual([batch]);
+      // Sent twice in all: refused for the hand, and once more as it ran — not again for the change.
+      expect(reached("input")).toHaveLength(2);
+    });
+
     it("sends nothing of a queued act when the person takes back its Allow once while it waits its turn, and the other act runs (W5-420, W5-610)", async () => {
       if (stream === undefined) await listen();
       clock += 5 * 60_000;

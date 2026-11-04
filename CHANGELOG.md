@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Take back ends an allowed act's wait at once (W5-708).** An act the
+  person allowed waits for their hands to be off the keyboard and mouse, or
+  for a notification to go. Taken back meanwhile, it was decided again only
+  when that wait ended, up to 3 s later; until then the chip and the banner
+  said "Allowed: goes ahead once your hands are off" while the footer said
+  "Taken back. The agent can no longer do that." Now a take-back, a deny or
+  a switch turned Off reaches the waiting act at once: it is decided again
+  then, the agent is told "Your access changed while this waited. Nothing
+  was sent.", and the views get the session's person row saying it did not
+  run. A change that leaves the act allowed lets it wait on.
+
 - **An agent that leaves while its allowed act waits is not told a person
   stopped it (W5-709).** An act waits for the person's hands, or for a
   notification to go, inside its call. An agent leaving, or its caller going

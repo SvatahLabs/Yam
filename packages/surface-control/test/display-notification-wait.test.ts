@@ -515,6 +515,44 @@ describe("what the person does while an act waits for a notification (W5-566)", 
   });
 
   /*
+   * A take-back ends the wait at once (W5-708): the act was decided again
+   * only as each look ended. Here the look the person takes it back in does
+   * not end until the test lets it go, so an answer at all is the take-back's.
+   */
+  it("ends the wait at once, sending nothing, when the grant that allowed it is taken back during a look (W5-708)", async () => {
+    await revokeAll();
+    const done = await watching();
+    let letGo: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (letGo = resolve));
+    try {
+      await everything();
+      const agent = agentClient();
+      const session = await connected(agent);
+      const revokePointer = async (): Promise<void> => {
+        const listed = (await accessBroker(me(), "GET", "/access/grants")).body as { grants: Array<{ id: string; origin: string; permission: string }> };
+        for (const one of listed.grants.filter((g) => g.origin === "policy" && g.permission === "input.pointer")) expect((await accessBroker(me(), "DELETE", `/access/grants/${one.id}`)).status).toBe(200);
+      };
+      fresh({ comesAfterPlans: 1, duringLook: once(async () => {
+        await revokePointer();
+        await held;
+      }) });
+      const call = callBroker(agent, "input", { session, events: [{ type: "click", at: UNDER }] }) as Promise<Answer & { error?: { retryable?: boolean; details?: { kind?: string } } }>;
+      const answer = await Promise.race([call, new Promise<"still waiting">((later) => setTimeout(() => later("still waiting"), 1_000))]);
+      expect(answer, "the act still waited for the look to end after it was taken back").not.toBe("still waiting");
+      const told = answer as Exclude<typeof answer, "still waiting">;
+      expect(told.status, JSON.stringify(told)).toBe("refused");
+      expect(told.error?.message).toBe("Your access changed while this waited. Nothing was sent.");
+      expect(told.error?.details?.kind).toBe("access-changed");
+      expect(looks).toBe(0);
+      expect(sent).toEqual([]);
+    } finally {
+      letGo();
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
    * Only the person's stop is a stop (W5-709): the agent leaving, or its
    * caller going away, ends the wait too, and was answered "Agents were
    * stopped by a person while this waited…".

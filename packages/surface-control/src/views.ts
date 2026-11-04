@@ -84,6 +84,8 @@ export interface PersonView {
 
 export class PersonViews {
   private readonly streams = new Map<ServerResponse, PersonView>();
+  /** What hears every event as it is told, with views live or not (W5-708): a call waiting inside itself, woken by what the person says. */
+  private readonly hearers = new Set<(kind: AccessEventKind) => void>();
   private next = 1;
   private readonly heartbeat: ReturnType<typeof setInterval>;
 
@@ -134,9 +136,16 @@ export class PersonViews {
     };
   }
 
-  /** Every live view sees it, at once. */
+  /** Every live view sees it, at once — and so does what listens in the broker (`hear`). */
   broadcast(kind: AccessEventKind, data: Record<string, unknown>): void {
     for (const stream of this.streams.keys()) this.write(stream, kind, data);
+    for (const hearer of [...this.hearers]) hearer(kind);
+  }
+
+  /** Hear each event's kind as it is broadcast, until the answer is called (W5-708). */
+  hear(hearer: (kind: AccessEventKind) => void): () => void {
+    this.hearers.add(hearer);
+    return () => void this.hearers.delete(hearer);
   }
 
   private write(stream: ServerResponse, kind: AccessEventKind, data: Record<string, unknown>): void {
