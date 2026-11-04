@@ -12,7 +12,7 @@
 import { Box as InkBox, Text } from "ink";
 import { isSplit, place, solve, type Box, type Placed, type Region } from "./regions.js";
 import { paneModel, type PaneContent, type PaneModel } from "./rows.js";
-import { Frame, rowsOf, type FrameDrawn } from "./widgets.js";
+import { drawnWhere, Frame, rowsOf, type FrameDrawn } from "./widgets.js";
 import { actionById, type ScreenId, type ScreenParams, type ScreenStateBase } from "@svatah/yam-screens";
 import { keysFor } from "./keys.js";
 import { CHROME, ink } from "./theme.js";
@@ -273,9 +273,16 @@ function fitted(tree: Region, view: View, columns: number, short: boolean): Regi
  * screen can be drawn behind a request, which W2-41 and W2U-51 answer with the
  * screen whole or with a line that says it is behind.
  */
-export function regionsLayout(view: View, columns: number, rows: number, focus: string, tailMayLeave = true): RegionsLayout {
+/** The view as it is drawn where these panes have no room: what is said for them only there (W5-712). */
+function drawnView(view: View, hidden: readonly string[]): View {
+  return { ...view, panes: Object.fromEntries(Object.entries(view.panes).map(([id, content]) => [id, drawnWhere(content, hidden).content])) };
+}
+
+export function regionsLayout(given: View, columns: number, rows: number, focus: string, tailMayLeave = true): RegionsLayout {
   /* What left the row, at this width, before anything is drawn. */
-  const { collapsed } = solve(view.tree, columns, rows);
+  const { collapsed } = solve(given.tree, columns, rows);
+  /* Measured as drawn: a note for a pane with no room is a row only where it has none (W5-712). */
+  const view = drawnView(given, collapsed);
   const showsCollapsed = collapsed.includes(focus);
   /*
    * A collapsed region is drawn where there is room, and the rows it takes come
@@ -402,11 +409,12 @@ function everyShows(view: View, boxes: ReadonlyMap<string, Box>): boolean {
  */
 export function regionsShowContent(view: View, columns: number, rows: number, focus: string): boolean {
   const layout = regionsLayout(view, columns, rows, focus, false);
+  const drawn = drawnView(view, layout.collapsed);
   // The tree's own floor of three rows can take more than there is.
   if (layout.bodyRows + layout.openHeight + layout.noticeRows > rows) return false;
   // A zero state is shown whole or not at all (W2U-53): cut, it lost its next action.
   const roomFor = (id: string, width: number, height: number): boolean => {
-    const content = view.panes[id];
+    const content = drawn.panes[id];
     return content === undefined || height >= rowsWanted(content, width, view.screen);
   };
   if (layout.showsCollapsed && !roomFor(focus, columns, layout.openHeight)) return false;
@@ -506,6 +514,7 @@ export function Regions(props: RegionsProps): React.JSX.Element {
         content={content}
         cursor={props.cursor[region.id] ?? 0}
         scroll={readInto(region.id)}
+        hidden={collapsed}
         onDrawn={(drawn) => props.onDrawn?.(region.id, drawn)}
       />
     );
@@ -536,6 +545,7 @@ export function Regions(props: RegionsProps): React.JSX.Element {
           content={props.view.panes[props.focus] ?? { title: "", lines: [], empty: "" }}
           cursor={props.cursor[props.focus] ?? 0}
           scroll={readInto(props.focus)}
+          hidden={collapsed}
           onDrawn={(drawn) => props.onDrawn?.(props.focus, drawn)}
         />
       ) : null}

@@ -184,6 +184,17 @@ export function scrollbar(start: number, shown: number, total: number, height: n
 }
 
 /**
+ * The lines a pane draws at this size (W5-712): a note said for a pane that has
+ * no room is left out where that pane is drawn, and the cursor stays on its
+ * own line among the rest.
+ */
+export function drawnWhere(content: PaneContent, hidden: readonly string[], cursor = 0): { content: PaneContent; at: number } {
+  const left = (line: Line): boolean => line.whereHidden !== undefined && !hidden.includes(line.whereHidden);
+  if (!content.lines.some(left)) return { content, at: cursor };
+  return { content: { ...content, lines: content.lines.filter((line) => !left(line)) }, at: cursor - content.lines.slice(0, cursor).filter(left).length };
+}
+
+/**
  * The lines a pane draws, less the notes that yield (W5-65), where leaving
  * them out is what keeps the notice at the list's top in view with the
  * cursor's line whole. One agent's two requests each say under their row what
@@ -231,6 +242,8 @@ export interface FrameProps {
   readonly showCursor?: boolean;
   /** Rows read into the cursor's line, where it is taller than the list (found fixing W3A-88). */
   readonly scroll?: number;
+  /** The panes with no room at this size, whose notes this one says (W5-712). */
+  readonly hidden?: readonly string[];
   /** Told what this frame drew, each time it draws (W2U-47). */
   readonly onDrawn?: (drawn: FrameDrawn) => void;
 }
@@ -250,7 +263,9 @@ export function Frame(props: FrameProps): React.JSX.Element {
   const footerRows = props.content.footer === undefined ? 0 : 1;
   const rows = Math.max(1, box.height - 2 - footerRows);
   // The notes a short pane leaves out to keep its notice in view (W5-65), and the line the cursor is on among what is left.
-  const { content, at: kept } = yielded(props.content, cursorLine(props.content.lines, props.cursor), inner - 2, Math.max(1, rows - 1));
+  // What is said for a pane with no room, only where it has none (W5-712).
+  const here = drawnWhere(props.content, props.hidden ?? [], cursorLine(props.content.lines, props.cursor));
+  const { content, at: kept } = yielded(here.content, here.at, inner - 2, Math.max(1, rows - 1));
   // Drawn on the line it is on, never on a notice it passes over (W3B-106).
   const cursor = cursorLine(content.lines, kept);
 

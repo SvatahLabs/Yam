@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit says why a click asks to type, where the request pane has no
+  room (W5-712).** A click's request asks for the whole app, so it asks to
+  type there too, and the request pane says why: "Yam asks for the whole app,
+  so allowing this lets it type there too." At 111x33 and narrower that pane
+  is hidden, and the waiting row said what it asks and what it would do but
+  not why; the line under the panes only said "press 3 to show it". Now,
+  where the pane is hidden, the waiting row says it short, "allowing this
+  lets it type anywhere in gedit"; where the pane is drawn, it says it there,
+  once.
+
 - **`yam access revoke`, `approve` and `deny` with no id say an id is
   needed (W5-706).** With none, the command sent the route as it was and
   answered "There is no grant :id.", exit 1. Now it says which id it needs

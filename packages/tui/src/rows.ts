@@ -158,6 +158,13 @@ export interface Line {
    */
   readonly yields?: true;
   /**
+   * A note drawn only where this pane has no room at the terminal's size
+   * (W5-712): what the pane would say, said short under the row it is about.
+   * At 111 columns the request pane is hidden, and with it why a click asks
+   * to type too; where the pane is drawn, it says that itself, once.
+   */
+  readonly whereHidden?: string;
+  /**
    * A heading over the rows under it (W5-293): "WHAT YAM MAY CONTROL",
    * "KNOWN PROGRAMS", Settings' "PROJECT". Always `inert` too: the cursor
    * passes over it and it is never marked ▌, and it is drawn with the row under
@@ -166,6 +173,23 @@ export interface Line {
    * pane's notices goes over a heading, never between it and its rows.
    */
   readonly heading?: true;
+}
+
+/**
+ * Why a batch's request asks for more than it would do, in a few words, for
+ * its row where the request pane is hidden (W5-712): "allowing this lets it
+ * type anywhere in gedit", for the pane's "Yam asks for the whole app, so
+ * allowing this lets it type there too." The pane's sentence whole where its
+ * words cannot be told.
+ */
+export function shortWhy(request: { readonly alsoAsked?: string; readonly said: ReadonlyArray<{ readonly scope: string }> }): string | undefined {
+  if (request.alsoAsked === undefined) return undefined;
+  const verbs = /lets it (.+) there too\.$/.exec(request.alsoAsked)?.[1];
+  // Each character a person could not see drawn as its mark (W2U-35), as the row's asks are.
+  const apps = [...new Set(request.said.map((one) => visibleScope(one.scope)).filter((one) => one !== ""))];
+  if (verbs === undefined || apps.length === 0) return request.alsoAsked;
+  const and = apps.length === 1 ? apps[0]! : `${apps.slice(0, -1).join(", ")} and ${apps.at(-1)!}`;
+  return `allowing this lets it ${verbs} anywhere in ${and}`;
 }
 
 /** The line the cursor is on: `at`, or the next line after it that is not a notice, or the last one before it that is not (W3B-106). */
@@ -1663,6 +1687,14 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
           ...(one.would === undefined || one.would.length === 0
             ? []
             : [{ ...kv("", `it would ${one.would.map(visibleScope).join("; ")}`, undefined, askers), key: `request-would:${requestKey(one)}`, wrap: true as const, yields: true as const, ...NOTE }]),
+          /*
+           * Why a click asks to type as well (W5-428), short, where the request
+           * pane that says it has no room (W5-712): at 111x33 the row said what
+           * it asks and what it would do, and the why was in a hidden pane.
+           */
+          ...(shortWhy(one) === undefined
+            ? []
+            : [{ ...kv("", shortWhy(one) ?? "", undefined, askers), key: `request-why:${requestKey(one)}`, wrap: true as const, whereHidden: "inspector", ...NOTE }]),
         ]),
         // Under a waiting request, and only over rows (W5-158): "WHAT AGENTS MAY DO · 0" stood over nothing.
         ...((state.requests.length === 0 && acts.length === 0) || lasting.length === 0 ? [] : [heading(`what agents may do · ${lasting.length}`)]),
