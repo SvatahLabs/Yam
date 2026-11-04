@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **With Yam's service stopped, the chip's Stop is greyed and says why (W5-943).** The chip said
+  "Agents not known" beside a red Stop, though the chip's Stop goes through the service and could
+  reach no agent. It is now greyed, not red, and its hover says "Yam's service stopped, so Stop
+  cannot reach any agent now. Press Start Yam's service again, at the bottom of the window, then
+  Stop." "Let agents act again" is greyed the same way. Both are live again once the service is back.
+
 - **The chip says whose request waits before another agent's work (W5-942).** While cursor's
   request waited, the top bar's chip said "Claude Code is using TextEdit", and a person reading the
   chip and then the card could take the request for Claude Code's. It now says "Cursor's request
