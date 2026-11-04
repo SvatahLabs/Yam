@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record's header says what failed after a failed bind, and Playwright's own text is behind Details (W5-1004).** A
+  Bind targets session that failed at once, with the project's base URL down, had Record's header say "Recording
+  stopped" for a session that recorded nothing and that nobody stopped. It now says "Binding targets failed" (or
+  "Recording failed"), and "Recording stopped" only for a stop. A failure whose message is Playwright's raw text (an
+  API's name, a net::ERR_ code, its call log) says the page did not answer, or its first line, in the panel, with the
+  whole text behind a Details disclosure.
 - **The mark across the top of the screen says an allowed act waits for your hands while it waits (W5-1046).** An act
   a person had just allowed, waiting out their hands (W5-419), had the mark say "claude-code (not paired) is using this
   screen" while the chip said "claude-code: waits for your hands". The mark now says "claude-code (not paired) waits

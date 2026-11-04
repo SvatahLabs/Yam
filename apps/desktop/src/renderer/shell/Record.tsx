@@ -59,6 +59,33 @@ export function adviseOnFailure(message: string, gateway: GatewayChoice): string
 }
 
 /** Record's one Stop, named for the session it ends (W5-700): a capture records, a bind binds. */
+/**
+ * What failed, for the header, when a session failed and nobody stopped it
+ * (W5-1004): "Recording stopped" stood over a bind that recorded nothing and
+ * that nobody stopped. From how the service said it ended, else from whether
+ * it recorded what the person did.
+ */
+export function failedWhat(record: Pick<RecordLoad, "failure" | "stopped" | "endedSaid" | "sentences" | "captured">): string | undefined {
+  if (record.failure === undefined || record.stopped === true) return undefined;
+  const capture = record.endedSaid === undefined ? (record.sentences?.length ?? 0) > 0 || record.captured !== undefined : record.endedSaid.startsWith("Recording");
+  return capture ? "Recording failed" : "Binding targets failed";
+}
+
+/**
+ * A failure's message as the panel says it (W5-1004): Playwright's own text —
+ * an API's name, net::ERR_ codes, its call log — goes behind Details, never
+ * in the panel's words. A page that did not answer is said so; anything else
+ * keeps its first line. A message in a person's words is left whole.
+ */
+export function failureSaid(message: string): { said: string; details?: string } {
+  const log = message.search(/\s*\bCall log:/);
+  const raw = log >= 0 || /^[a-z]+\.[a-zA-Z]+: /.test(message) || /net::ERR_[A-Z_]+/.test(message);
+  if (!raw) return { said: message };
+  const url = /net::ERR_[A-Z_]+ at (\S+)/.exec(message)?.[1];
+  const first = (log >= 0 ? message.slice(0, log) : message).split("\n")[0]?.replace(/^[a-z]+\.[a-zA-Z]+: /, "").trim() ?? "";
+  return { said: url !== undefined ? `The page at ${url} did not answer.` : first.endsWith(".") ? first : `${first}.`, details: message };
+}
+
 export function stopLabel(state: Pick<RecordLoad, "capturing">): string {
   return state.capturing ? "Stop recording" : "Stop binding targets";
 }
@@ -120,6 +147,7 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
   const capture = state.capturing || state.sentences.length > 0 || state.captured !== undefined;
   // How the session ended, said in its failure's box when it failed (W5-944), not in a box of its own.
   const endedHere = state.failure !== undefined && state.ended === true && state.endedSaid !== undefined;
+  const failed = failureSaid(state.failure?.message ?? "");
   const gateway = noProject ? null : (
     <Chooser
       id="record-gateway"
@@ -179,13 +207,19 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
                 <b id="record-ended" role="status">
                   {state.endedSaid}
                 </b>{" "}
-                {state.failure.message}
+                {failed.said}
               </>
             ) : (
-              <b>{state.failure.message}</b>
+              <b>{failed.said}</b>
             )}{" "}
             {state.failure.advice}
           </span>
+          {failed.details === undefined ? null : (
+            <details className="sv-disclosure" id="record-failed-details">
+              <summary>Details</summary>
+              <pre className="sv-block">{failed.details}</pre>
+            </details>
+          )}
         </Alert>
       )}
 
