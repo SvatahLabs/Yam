@@ -653,6 +653,33 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   keeps `drop: "unknown"` beside the event, and `yam access log` reads
   "dragged in chrome (sent; whether anything took the drop is not known)".
 
+- **The cockpit says "offline · ^r" beside a long chip at 80 columns
+  (W5-801).** The status line gave up the stream's state before the chip's
+  words, whatever that state was: at 80x24 "Paused while you use the keyboard
+  or mouse · ^x stop" pushed off "live" (W5-660), and in the same way
+  "offline · ^r" and "reconnecting…", so nothing said that what the cockpit
+  showed, the chip among it, was no longer current. Now a stream in trouble
+  stays, and the chip says itself in its own fewer words, "Paused: computer
+  in use · ^x stop  offline · ^r  80×24". "live" gives way as before, to the
+  pause's whole sentence.
+
+- **The cockpit keeps "once" with the act's words (W5-800).** An act you
+  allowed once and that is not sent yet heads Waiting, "Claude Code will move
+  and click your pointer in TextEdit", with "once" in a column of its own. At
+  80x24 and 120x40 that column folded onto a line by itself under the act's
+  words, and at 111x33 it sat at the pane's far edge. Now the words end
+  "…your pointer in TextEdit once" at every size.
+
+- **The cockpit says why a click asks to type, where the request pane has no
+  room (W5-712).** A click's request asks for the whole app, so it asks to
+  type there too, and the request pane says why: "Yam asks for the whole app,
+  so allowing this lets it type there too." At 111x33 and narrower that pane
+  is hidden, and the waiting row said what it asks and what it would do but
+  not why; the line under the panes only said "press 3 to show it". Now,
+  where the pane is hidden, the waiting row says it short, "allowing this
+  lets it type anywhere in gedit"; where the pane is drawn, it says it there,
+  once.
+
 - **`yam access revoke`, `approve` and `deny` with no id say an id is
   needed (W5-706).** With none, the command sent the route as it was and
   answered "There is no grant :id.", exit 1. Now it says which id it needs

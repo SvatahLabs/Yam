@@ -12,7 +12,7 @@
 │                              │┃                it would press super in     ░ ┃
 │                              │┃                xterm; press keys your      ░ ┃
 │                              │┃                computer keeps for itself   ░ ┃
-│                              │┃ WHAT AGENTS MAY DO · 1                     ░ ┃
+│                              │┃                allowing this lets it see   ░ ┃
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │

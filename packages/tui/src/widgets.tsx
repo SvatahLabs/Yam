@@ -184,6 +184,17 @@ export function scrollbar(start: number, shown: number, total: number, height: n
 }
 
 /**
+ * The lines a pane draws at this size (W5-712): a note said for a pane that has
+ * no room is left out where that pane is drawn, and the cursor stays on its
+ * own line among the rest.
+ */
+export function drawnWhere(content: PaneContent, hidden: readonly string[], cursor = 0): { content: PaneContent; at: number } {
+  const left = (line: Line): boolean => line.whereHidden !== undefined && !hidden.includes(line.whereHidden);
+  if (!content.lines.some(left)) return { content, at: cursor };
+  return { content: { ...content, lines: content.lines.filter((line) => !left(line)) }, at: cursor - content.lines.slice(0, cursor).filter(left).length };
+}
+
+/**
  * The lines a pane draws, less the notes that yield (W5-65), where leaving
  * them out is what keeps the notice at the list's top in view with the
  * cursor's line whole. One agent's two requests each say under their row what
@@ -231,6 +242,8 @@ export interface FrameProps {
   readonly showCursor?: boolean;
   /** Rows read into the cursor's line, where it is taller than the list (found fixing W3A-88). */
   readonly scroll?: number;
+  /** The panes with no room at this size, whose notes this one says (W5-712). */
+  readonly hidden?: readonly string[];
   /** Told what this frame drew, each time it draws (W2U-47). */
   readonly onDrawn?: (drawn: FrameDrawn) => void;
 }
@@ -250,7 +263,9 @@ export function Frame(props: FrameProps): React.JSX.Element {
   const footerRows = props.content.footer === undefined ? 0 : 1;
   const rows = Math.max(1, box.height - 2 - footerRows);
   // The notes a short pane leaves out to keep its notice in view (W5-65), and the line the cursor is on among what is left.
-  const { content, at: kept } = yielded(props.content, cursorLine(props.content.lines, props.cursor), inner - 2, Math.max(1, rows - 1));
+  // What is said for a pane with no room, only where it has none (W5-712).
+  const here = drawnWhere(props.content, props.hidden ?? [], cursorLine(props.content.lines, props.cursor));
+  const { content, at: kept } = yielded(here.content, here.at, inner - 2, Math.max(1, rows - 1));
   // Drawn on the line it is on, never on a notice it passes over (W3B-106).
   const cursor = cursorLine(content.lines, kept);
 
@@ -504,6 +519,8 @@ export function StatusBar(props: {
    * never in this list.
    */
   readonly drop?: readonly string[];
+  /** The item of `drop` that gives way only after the chip has said itself in fewer words (W5-801): a stream in trouble. */
+  readonly before?: string;
   /**
    * Words inside one right-hand item that may be shortened, first to last,
    * when dropping was not enough (W2U-52): the agent's own name in the chip,
@@ -532,8 +549,31 @@ export function StatusBar(props: {
    */
   const title = columnsOf(props.left[1] ?? "");
   const over = (): number => columnsOf(items.join("  ")) + columnsOf(name) + title + 5 - props.width;
+  /* The chip as it is said now: in fewer words, where a stream in trouble needs their room (W5-801). */
+  let chipNow = props.shorten?.item;
+  const putChip = (words: string): void => {
+    items = items.map((one) => (one === chipNow ? words : one));
+    chipNow = words;
+  };
   for (const one of props.drop ?? []) {
     if (over() <= 0) break;
+    /*
+     * A stream in trouble is kept over the chip's longest words (W5-801): at
+     * 80 columns "Paused while you use the keyboard or mouse" pushed
+     * "offline · ^r" off the line, as it pushed "live" (W5-660), so nothing
+     * said that what the cockpit showed was no longer current. The chip says
+     * itself in its own fewer words first; where even those leave no room,
+     * its longest come back and the item gives way, as before.
+     */
+    if (one === props.before && chipNow !== undefined) {
+      const longest = chipNow;
+      for (const words of props.shorten?.instead ?? []) {
+        if (over() <= 0) break;
+        putChip(words);
+      }
+      if (over() <= 0) break;
+      putChip(longest);
+    }
     const at = items.indexOf(one);
     if (at !== -1) items = [...items.slice(0, at), ...items.slice(at + 1)];
   }
@@ -550,7 +590,7 @@ export function StatusBar(props: {
   const shortenedFor = (title: number): string[] => {
     let fitted = [...items];
     const over = (): number => columnsOf(fitted.join("  ")) + columnsOf(name) + title + 5 - props.width;
-    const chipAt = props.shorten === undefined ? -1 : fitted.indexOf(props.shorten.item);
+    const chipAt = chipNow === undefined ? -1 : fitted.indexOf(chipNow);
     // Each part is looked for after the one before it: an agent may be named after what it uses.
     let from = 0;
     for (const part of chipAt === -1 ? [] : (props.shorten?.parts ?? [])) {
@@ -590,7 +630,7 @@ export function StatusBar(props: {
   }
   // Still wider than the terminal with no title at all: the item says itself in fewer words, whole (W4-61).
   const fits = (): boolean => columnsOf(name) + (shown === "" ? 0 : columnsOf(shown) + 1) + columnsOf(right) + 3 <= props.width;
-  let current = props.shorten?.item;
+  let current = chipNow;
   const instead = props.shorten?.instead ?? [];
   const put = (words: string): void => {
     items = items.map((one) => (one === current ? words : one));

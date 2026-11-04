@@ -1605,6 +1605,8 @@ export function App(props: AppProps): React.JSX.Element {
                 offered.filter((one) => forSelected(one.action)).length,
               );
 
+  /* Whether what the cockpit shows is current: its stream's state, said on the status line. */
+  const streamWords = stream === "live" ? "live" : stream === "reconnecting" ? "reconnecting…" : "offline · ^r";
   return (
     <Box flexDirection="column" width={ui.layout.columns} height={drawnRows}>
       <StatusBar
@@ -1628,7 +1630,14 @@ export function App(props: AppProps): React.JSX.Element {
          * the subtitle, then who holds the target, then the stream's state —
          * never the chip, never the size (T10.4).
          */
-        drop={[subtitle, ...(holder === undefined ? [] : [holder]), stream === "live" ? "live" : stream === "reconnecting" ? "reconnecting…" : "offline · ^r"]}
+        drop={[subtitle, ...(holder === undefined ? [] : [holder]), streamWords]}
+        /*
+         * A stream in trouble only after the chip has said itself in fewer
+         * words (W5-801): "offline · ^r" says what is shown is not current,
+         * and the chip may be what is stale. "live" gives way as before, to
+         * the pause's whole sentence at 80 columns (W5-424; W5-660).
+         */
+        before={stream === "live" ? undefined : streamWords}
         right={[
           /*
            * Who holds the target, on every screen (TV-13). An agent taking a
@@ -1638,7 +1647,7 @@ export function App(props: AppProps): React.JSX.Element {
           ...(chipText === undefined ? [] : [chipText]),
           ...(holder === undefined ? [] : [holder]),
           subtitle,
-          stream === "live" ? "live" : stream === "reconnecting" ? "reconnecting…" : "offline · ^r",
+          streamWords,
           sizeOf(ui.layout),
         ]}
         /*
