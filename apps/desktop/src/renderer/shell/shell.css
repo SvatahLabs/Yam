@@ -1878,6 +1878,12 @@ body {
   flex: none;
   white-space: nowrap;
 }
+/* A service that stopped is said in the foot's own words, and may wrap where the foot is narrow (W5-730). */
+.sv-statusbar-service[data-service="gone"] {
+  color: var(--fg);
+  flex: 0 1 auto;
+  white-space: normal;
+}
 
 /*
  * A tree line is its words and its reference, in two columns of their own. It

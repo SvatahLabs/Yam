@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The foot says when Yam's service is gone (W5-730).** The foot's "Yam is
+  running" was fixed text: it stayed green after `yam serve` was killed. When
+  the service's event stream ends the chip says "Reconnecting to Yam's
+  service…"; when the service does not answer either, "Yam's service
+  stopped: quit and reopen Yam", in red, with how to start it by hand a
+  hover away; once the stream opens again, "Yam is running".
+
 - **At 200 %, Connect with no browser offers Install the browser once, in
   view (W5-707).** The line pinned at the window's foot said the browser was
   not installed, with Install the browser and Details, and the page's red

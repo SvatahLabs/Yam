@@ -305,6 +305,12 @@ export function Shell(props: ShellProps): React.JSX.Element {
   /** What went wrong, in words, with its action and the raw text for Details (CA-X05, EX-05). */
   const [failure, setFailure] = useState<FailureWords | undefined>(undefined);
   /**
+   * Whether Yam's service is there, for the foot's chip (W5-730): "Yam is
+   * running" was fixed text, green five seconds after `yam serve` was killed.
+   * Its event stream ending is all the window hears of that (W5-700).
+   */
+  const [service, setService] = useState<"running" | "reconnecting" | "gone">("running");
+  /**
    * An action's answer on the status line: its sentence when it worked, the
    * catalogue's when it did not — told the code the refusal came with and the
    * action that raised it, so it says what the failure is (W2U-58).
@@ -536,6 +542,14 @@ export function Shell(props: ShellProps): React.JSX.Element {
      * that answers with a refusal could not be asked, and changes nothing.
      */
     const onError = (): void => {
+      // The chip (W5-730): reconnecting at once; stopped when the service does not answer either.
+      setService((was) => (was === "gone" ? was : "reconnecting"));
+      void props.client.getProject().then(
+        () => undefined,
+        (cause: unknown) => {
+          if (typeof (cause as { status?: unknown } | null)?.status !== "number") setService("gone");
+        },
+      );
       const before = stateRef.current;
       if (before?.screen !== "session" || (before as SessionState).record.sessionId === undefined || (before as SessionState).record.ended === true) return;
       void props.client
@@ -551,7 +565,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
           if (gone !== undefined) onEvent(gone);
         });
     };
-    return props.client.subscribe(onEvent, { onError });
+    return props.client.subscribe(onEvent, { onError, onOpen: () => setService("running") });
   }, [followAccess, load, props.client]);
 
   /* ── the failing step's screenshot ─────────────────────────────────────── */
@@ -1500,10 +1514,24 @@ export function Shell(props: ShellProps): React.JSX.Element {
             ? {}
             : { action: { id: "status-fix", label: failure.action.label, onPress: () => fix(failure.action!) } })}
         />
-        {/* Whether Yam's service answers; its address is a hover away (EX-04). */}
-        <span className="sv-statusbar-service" id="service-chip" title={props.serviceUrl}>
-          <span className="sv-dot sv-tone-pass" aria-hidden="true" />
-          Yam is running
+        {/*
+          Whether Yam's service answers; its address is a hover away (EX-04).
+          Said as it is (W5-730): reconnecting while its stream is down, and
+          stopped, with what to do, when the service does not answer either.
+        */}
+        <span
+          className="sv-statusbar-service"
+          id="service-chip"
+          data-service={service}
+          role="status"
+          title={
+            service === "gone"
+              ? `${props.serviceUrl} does not answer. Quitting and reopening Yam starts it again; or start it by hand: yam serve ${props.project}`
+              : props.serviceUrl
+          }
+        >
+          <span className={`sv-dot ${service === "running" ? "sv-tone-pass" : service === "gone" ? "sv-tone-fail" : "sv-tone-abort"}`} aria-hidden="true" />
+          {service === "running" ? "Yam is running" : service === "gone" ? "Yam's service stopped: quit and reopen Yam" : "Reconnecting to Yam's service…"}
         </span>
         <span className="sv-statusbar-keys">
           <span>
