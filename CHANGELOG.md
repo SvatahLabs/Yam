@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access log` says a refusal once, and why (W5-1076).** A refused batch read "typed 288 characters (refused:
+  Yam refused it). Refused: it was not allowed.": the refusal twice, and never the reason. The broker now records
+  why with the entry, from the agent's answer: what you allowed changed while it waited, the keyboard went to a
+  window no agent may use, someone was using the keyboard or mouse, a notification was in the way. The log says it
+  once: "typed 152 characters (refused). Refused: what you allowed changed while it waited, so nothing was sent." An
+  entry from before has its event's own code in words ("it would have reached a window no agent may use"), never
+  "Yam refused it".
 - **An allowed act that types says the keyboard went to Yam's window, not that the application is forbidden
   (W5-1078).** A person who allowed an agent to type into gedit by clicking Allow in Yam's window gave that window the
   keyboard. After their hands, the act was sent and refused with "That window belongs to an application no agent may

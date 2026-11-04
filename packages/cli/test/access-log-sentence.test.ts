@@ -96,7 +96,7 @@ describe("a batch on the screen, in words (W3B-38)", () => {
     expect(said).toContain("5 entries. The chain is intact");
     expect(said).toContain("17 October 2026, 14:22:07 UTC");
     expect(said).toContain("Claude Code, in session s_19ab: clicked in gedit; typed 14 characters in gedit; pressed 3 keys that type characters, a secret it declared, in gedit; pressed ctrl+s in gedit. It went through.");
-    expect(said).toContain("clicked (refused: it was not allowed); typed 6 characters (not run). Refused: it was not allowed.");
+    expect(said).toContain("clicked (refused); typed 6 characters (not run). Refused: it was not allowed.");
   });
 
   it("says what allowed or refused it, and the screenshot its points were in", () => {

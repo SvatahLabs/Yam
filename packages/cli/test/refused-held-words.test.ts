@@ -22,7 +22,7 @@ describe("yam access log, of a click another program claimed (W5-411)", () => {
       outcome: "refused HELD_BY_ANOTHER_PROGRAM",
     };
     const said = accessSentence("log", 200, { verified: true, entries: [entry] });
-    expect(said).toContain("clicked (refused: another program holds that input there, so it would not reach the application). Refused: another program holds that input there, so it would not reach the application.");
+    expect(said).toContain("clicked (refused). Refused: another program holds that input there, so it would not reach the application.");
     expect(said).not.toContain("not allowed");
   });
 });

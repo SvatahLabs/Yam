@@ -1862,7 +1862,7 @@ describe("what an agent reads of its own request", () => {
     it("says the keyboard went to Yam's window, where the person answered, and sends nothing of a batch that only types (W5-1078)", async () => {
       // The app's own connection teaches the broker Yam's executable (§3.3).
       await callBroker(PRINCIPALS["the person on the app"](), "sessions", {});
-      const { held, request } = await askedClick([], [{ type: "type", text: "hello" }]);
+      const { held, request, session } = await askedClick([], [{ type: "type", text: "hello" }]);
       personUntil = Date.now() + 3_000;
       await approve(request);
       await waitsFor(1);
@@ -1884,6 +1884,15 @@ describe("what an agent reads of its own request", () => {
         await vi.waitFor(() => expect(rows.find((one) => one["kind"] === "display.person" && (one["notRun"] as { why?: string } | undefined)?.why === "keyboard-moved")).toBeDefined());
         const told = rows.find((one) => one["kind"] === "display.person" && one["notRun"] !== undefined)!;
         expect(told["notRun"]).toMatchObject({ request, said: "The act you allowed did not run: the keyboard went to Yam's window, where you answered, before it was typed. Nothing was typed into gedit." });
+        // And the log keeps why it was refused, for `yam access log` to say once (W5-1076).
+        type Logged = { kind: string; operation?: { session?: string; why?: string }; outcome?: string };
+        let logged: Logged | undefined;
+        for (let tries = 0; tries < 100 && logged === undefined; tries += 1) {
+          logged = ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Logged[] }).entries.find((one) => one.kind === "input" && one.operation?.session === session);
+          if (logged === undefined) await new Promise((wake) => setTimeout(wake, 20));
+        }
+        expect(logged?.outcome, JSON.stringify(logged)).toBe("refused PERMISSION_REQUIRED");
+        expect(logged?.operation?.why).toBe("keyboard-moved");
       } finally {
         right = TERMINAL;
         keyboardAt = 0;
