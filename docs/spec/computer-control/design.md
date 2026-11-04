@@ -174,7 +174,7 @@ Every operation names the permissions it needs, and every permission is a row in
 | `input.pointer` | applications | `ask` | high | Move and click your pointer in these applications. |
 | `input.keyboard` | applications | `ask` | high | Type and press keys in these applications. |
 | `input.system` | — | `ask` | high | Press shortcuts your operating system keeps for itself, such as opening a launcher. |
-| `clipboard.read` | — | `ask` | high | Read or paste what you last copied. |
+| `clipboard.read` | — | `ask` | high | Read or paste what is on your clipboard. |
 | `clipboard.write` | — | `ask` | medium | Copy into or replace what is on your clipboard. |
 | `window.manage` | applications | `ask` | medium | Move, resize, minimise and close these windows. |
 

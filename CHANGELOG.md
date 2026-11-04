@@ -754,7 +754,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   is on your clipboard", so a person read two clipboard lines and could not tell they were one permission. The
   batch now says "paste what is on your clipboard" and "replace what is on your clipboard", and the read ask "read
   what is on your clipboard" ("It reads or pastes what is on your clipboard."), as the broker's own words for it
-  already did. The screens still match a batch's older lines to their permission.
+  already did. The screens still match a batch's older lines to their permission. The permission's own sentence,
+  which every view shows, says "Read or paste what is on your clipboard." too.
 - **At a page's end, the status line is drawn whole beside the rail (W5-987).** Where the window is a page that
   scrolls (200 %, or under 600 px high), the rail is pinned down to the window's foot, and the status bar, the page's
   last row, ran under it from the window's left edge: on Access at 1280x800 at 200 %, scrolled to Recent, the rail
