@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The watch says a stop in the app's words, and keeps its keys (W5-705).**
+  With every agent stopped, `yam access watch` ended on "To let them act
+  again, press R." and printed no key line, where the app's button and the
+  cockpit's key say "Let agents act again". It now says "… lasting ones are
+  paused until you let agents act again." and, under it, the keys that work:
+  "[R] let agents act again  [q] leave".
+
 - **Bind targets refused during a recording names no id (W5-703).** The
   refusal said "Yam is already recording what you do (session
   00mw1cllx1ubjzv0), …", an id nothing on screen shows or takes. It now says
