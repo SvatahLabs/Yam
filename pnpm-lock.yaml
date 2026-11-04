@@ -216,6 +216,9 @@ importers:
       '@svatah/yam':
         specifier: workspace:*
         version: link:../../packages/cli
+      '@svatah/yam-adapter-display':
+        specifier: workspace:*
+        version: link:../../packages/adapter-display
       '@svatah/yam-service':
         specifier: workspace:*
         version: link:../../packages/service

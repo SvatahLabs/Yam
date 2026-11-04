@@ -20,7 +20,22 @@
  * reads the file on every call. Nothing here needs Electron, so it is tested
  * as it runs, with a fake broker in a registry of the test's own.
  */
+import { endHelpersStillHolding, macEndHelpersStillHolding } from "@svatah/yam-adapter-display";
 import { accessBroker, brokerStateDir, readStop, registeredBrokers, registryDir, signalHelpers, writeStop } from "@svatah/yam-surface-control";
+
+/** How a helper that was signalled and still holds a key is ended (design §8; W3A-30, W3A-31). */
+export type EndHelpers = (stateDir: string) => Promise<{ ended: number[]; released: Array<{ pid: number; names: string[] }> }>;
+
+/**
+ * `yam stop`'s ending for the platform (W5-1043): a screen helper that was
+ * signalled and still holds a key or a button — hung, or stopped with
+ * SIGSTOP, which no other signal reaches — is ended by its pid and start,
+ * and what it noted pressed is let go of by a helper started for nothing
+ * else. It needs no broker: one whose loop is blocked cannot end its helper.
+ */
+export function endHelpersFor(platform: NodeJS.Platform = process.platform): EndHelpers {
+  return platform === "darwin" ? macEndHelpersStillHolding : endHelpersStillHolding;
+}
 
 /** Which of the app's ways the person stopped with (W5-200): its chord, its tray, its small window, or Yam's window. */
 export type StopFrom = "keys" | "tray" | "small-window" | "app";
@@ -73,6 +88,8 @@ export interface WrittenStop {
   readonly failed: ReadonlyArray<{ readonly stateDir: string; readonly reason: string }>;
   readonly registry: string;
   readonly agent?: string;
+  /** Each written state's helpers still holding a key, being ended (W5-1043): what was ended, once done. */
+  readonly ending: Promise<{ readonly ended: number[]; readonly released: string[] }>;
 }
 
 /**
@@ -83,7 +100,7 @@ export interface WrittenStop {
  * service's own route would use (`YAM_STOP_REGISTRY`, a suite's); otherwise
  * the account's, which `YAM_TEST_REGISTRY` moves into a test's broker state.
  */
-export async function writeStopFirst(options: { readonly from: StopFrom; readonly agent?: string; readonly registry?: string; readonly platform?: NodeJS.Platform }): Promise<WrittenStop> {
+export async function writeStopFirst(options: { readonly from: StopFrom; readonly agent?: string; readonly registry?: string; readonly platform?: NodeJS.Platform; readonly endHelpers?: EndHelpers }): Promise<WrittenStop> {
   const by = stopBy(options.from, options.platform);
   const registry = options.registry ?? registryDir();
   const failed: Array<{ stateDir: string; reason: string }> = [];
@@ -117,7 +134,17 @@ export async function writeStopFirst(options: { readonly from: StopFrom; readonl
     failed.push({ stateDir: registry, reason: `the list of brokers there could not be read (${error instanceof Error ? error.message : String(error)})` });
   }
   await Promise.all(signalling);
-  return { at, wroteAt, registered, failed, registry, ...(options.agent === undefined ? {} : { agent: options.agent }) };
+  /*
+   * A helper that was signalled and still holds a key is ended (W5-1043), as
+   * `yam stop` ends it, after every state's stop is written, alongside
+   * telling the service or the brokers; the stop answers once it is done.
+   */
+  const end = options.endHelpers ?? endHelpersFor(options.platform);
+  const ending = Promise.all([...wroteAt.keys()].map(async (dir) => await end(dir).catch(() => ({ ended: [], released: [] })))).then((all) => ({
+    ended: all.flatMap((one) => one.ended),
+    released: all.flatMap((one) => one.released.flatMap((each) => each.names)),
+  }));
+  return { at, wroteAt, registered, failed, registry, ending, ...(options.agent === undefined ? {} : { agent: options.agent }) };
 }
 
 /**
@@ -150,9 +177,12 @@ export function directStop(written: WrittenStop, told: number): DirectStop {
  * service: written first, then each broker told.
  */
 export async function stopWithoutService(
-  options: { readonly from: StopFrom; readonly agent?: string; readonly registry?: string; readonly tellWithin?: number; readonly platform?: NodeJS.Platform } = { from: "app" },
+  options: { readonly from: StopFrom; readonly agent?: string; readonly registry?: string; readonly tellWithin?: number; readonly platform?: NodeJS.Platform; readonly endHelpers?: EndHelpers } = { from: "app" },
 ): Promise<DirectStop> {
-  return await tellBrokers(await writeStopFirst(options), options.tellWithin);
+  const written = await writeStopFirst(options);
+  const done = await tellBrokers(written, options.tellWithin);
+  await written.ending;
+  return done;
 }
 
 /** `yam stop`'s words, or fewer: what was stopped, on how many brokers, and where the stop could not be written. */

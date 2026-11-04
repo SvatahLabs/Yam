@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The app's own stop ends a screen helper that still holds a key (W5-1043).** With Yam's service gone, the stop
+  keys, the tray and the window wrote the stop and signalled each state's helpers, but a helper that was signalled and
+  still held a key or a button (hung, or stopped with SIGSTOP) was left as it was, so a key could stay down until a
+  broker or `yam stop` ended it. Every trigger now ends such a helper by its pid and start, and lets go of what it
+  noted pressed, as `yam stop` does (adapter-display's `endHelpersStillHolding`, on macOS
+  `macEndHelpersStillHolding`), before the stop answers.
+
 - **The stop is written first, and a service that does not answer never holds it (W5-1044).** With Yam's service up
   but not answering (busy, or its loop blocked), the stop keys, the tray's Stop every agent and every Stop in the
   window waited on the service, with no limit, before anything was written. Every trigger now writes the stop into

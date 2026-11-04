@@ -13,7 +13,7 @@
  * the event stream, and the rules. `index.ts` wires them to `globalShortcut`,
  * `Tray`, `Notification` and the windows.
  */
-import { directStop, tellBrokers, writeStopFirst, type StopFrom } from "./stop-direct.js";
+import { directStop, tellBrokers, writeStopFirst, type EndHelpers, type StopFrom } from "./stop-direct.js";
 
 /** The default stop chord (design §8): `Ctrl+Alt+Shift+Esc`, Control-Option-Shift-Escape on a Mac. */
 export const STOP_CHORD = "Control+Alt+Shift+Escape";
@@ -104,17 +104,19 @@ export async function stopEveryAgent(
   door: ServiceDoor | undefined,
   from: StopFrom,
   fetchImpl: Fetch = fetch,
-  options: { readonly agent?: string; readonly serviceWithin?: number } = {},
-): Promise<{ ok: boolean; ms: number; at?: string; said?: string; registry?: string; stopped?: string; brokers?: number; told?: number }> {
+  options: { readonly agent?: string; readonly serviceWithin?: number; readonly endHelpers?: EndHelpers } = {},
+): Promise<{ ok: boolean; ms: number; at?: string; said?: string; registry?: string; stopped?: string; brokers?: number; told?: number; ended?: number[] }> {
   const started = performance.now();
   const written = await writeStopFirst({
     from,
+    ...(options.endHelpers === undefined ? {} : { endHelpers: options.endHelpers }),
     ...(options.agent === undefined ? {} : { agent: options.agent }),
     ...(process.env["YAM_STOP_REGISTRY"] === undefined ? {} : { registry: process.env["YAM_STOP_REGISTRY"] }),
   });
-  const direct = async (): Promise<{ ok: boolean; ms: number; at: string; said: string; registry: string; stopped: string; brokers: number; told: number }> => {
+  const direct = async (): Promise<{ ok: boolean; ms: number; at: string; said: string; registry: string; stopped: string; brokers: number; told: number; ended: number[] }> => {
     const done = await tellBrokers(written);
-    return { ok: done.ok, ms: performance.now() - started, at: done.at, said: done.said, registry: done.registry, stopped: done.stopped, brokers: done.brokers, told: done.told };
+    const { ended } = await written.ending;
+    return { ok: done.ok, ms: performance.now() - started, at: done.at, said: done.said, registry: done.registry, stopped: done.stopped, brokers: done.brokers, told: done.told, ended };
   };
   if (door === undefined) return await direct();
   const limit = new AbortController();
@@ -136,7 +138,9 @@ export async function stopEveryAgent(
   if (answer === undefined) return await direct();
   const told = answer.body as { brokers?: unknown; told?: unknown } | null;
   const done = directStop(written, typeof told?.told === "number" ? told.told : 0);
+  const { ended } = await written.ending;
   return {
+    ended,
     ok: answer.status === 200,
     ms: performance.now() - started,
     at: written.at,
