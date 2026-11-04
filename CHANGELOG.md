@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A chosen session's inspector says its state is not known once Yam's service stops (W5-916).**
+  The session's row said "not known", but its inspector still showed the last State, "ready",
+  "In use by You control" and a live Take control; at 1280x800 at 200 % the row was below the
+  fold, so nothing in sight said it. Now the inspector says State and In use by "not known",
+  that whether the session is still open is not known until the service starts again, and offers
+  no control; Session's subtitle reads "Yam's service stopped · 1 session, its state not known".
+
 - **With Yam's service stopped, nothing that needs it is offered live, and the greyed Stop stays
   in sight (W5-950).** At 1100x732 and at 200 %, Access's greyed "Stop every agent" was put behind
   "3 more in Ctrl+K", while "Allow an agent to do something", which needs the service too, stayed

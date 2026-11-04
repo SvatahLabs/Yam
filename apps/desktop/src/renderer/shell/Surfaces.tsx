@@ -546,6 +546,10 @@ const SERVICE_GONE_CONNECT = "Nothing can be connected until Yam's service start
  * row said "in use by you · State ready" beside "Yam's service stopped".
  */
 const SERVICE_GONE_SESSIONS = "Whether these sessions are still open is not known until Yam's service starts again.";
+const SERVICE_GONE_SESSION = "Whether this session is still open, and who holds it, is not known until Yam's service starts again.";
+/** What Session's subtitle adds with the service gone and sessions listed (W5-916): at 200 % the rows' "not known" was below the fold. */
+export const sessionsNotKnown = (count: number): string | undefined =>
+  count === 0 ? undefined : count === 1 ? "1 session, its state not known" : `${String(count)} sessions, their state not known`;
 const notKnown = (row: SurfaceLoad["sessions"][number]): SurfaceLoad["sessions"][number] => {
   const { controller: _held, controllerSaid: _said, ...rest } = row;
   return { ...rest, heldByYou: false, pill: { tone: "neutral", label: "not known" } };
@@ -930,7 +934,10 @@ function LastResult(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element | n
 
 export function SurfacesInspector(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
   const { state } = props;
-  const session = state.sessions.find((one) => one.selected);
+  // With Yam's service gone, the chosen session's state and holder are not known, as its row says (W5-916).
+  const chosen = state.sessions.find((one) => one.selected);
+  const gone = props.serviceGone !== undefined;
+  const session = chosen === undefined || !gone ? chosen : { ...notKnown(chosen), control: "not known" };
 
   /*
    * The form's values are the window's, not screen parameters: what is typed
@@ -1025,6 +1032,11 @@ export function SurfacesInspector(props: ScreenProps<DrawnSurfaceLoad>): React.J
             },
           ]}
         />
+        {gone ? (
+          <p className="sv-hint" id="inspector-session-not-known">
+            {SERVICE_GONE_SESSION}
+          </p>
+        ) : (
         <div className="sv-inspector-actions">
           {session.heldByYou ? (
             <Button
@@ -1040,6 +1052,7 @@ export function SurfacesInspector(props: ScreenProps<DrawnSurfaceLoad>): React.J
             />
           )}
         </div>
+        )}
         <p className="sv-card">
           One session, whoever opened it — a person here or an agent over MCP. While a target is
           held, an action from anyone else is refused and told who has it.
