@@ -1976,6 +1976,20 @@ body {
 #surfaces-sessions-pane > .sv-section-pad {
   padding-inline: 1px 16px;
 }
+/*
+ * Session's not-known lines, with Yam's service gone, inset as the lines of
+ * their column are (W5-983). At GNOME's 1214x550 at 200 % the inspector's
+ * "Whether this session is still open, and who holds it, is not known…" ran
+ * flush to the inspector's edges, and the list's "Whether these sessions are
+ * still open…" began 1 px from the list's edge, under "Open sessions" at 14.
+ */
+#inspector-session-not-known {
+  margin: 0;
+  padding: 10px 18px 14px;
+}
+#surfaces-sessions-pane > #surfaces-sessions-not-known {
+  padding-inline: 14px 16px;
+}
 .sv-statusbar-service {
   display: inline-flex;
   align-items: center;

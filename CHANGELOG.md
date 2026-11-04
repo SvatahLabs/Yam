@@ -640,6 +640,33 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **"Take back a shared session" is greyed when no session is shared, and says why (W5-951).** With Yam's service
+  up and nothing shared, the palette offered it as live, and choosing it asked for a session and an agent there were
+  none of. It says "Nothing to take back: you have not shared a session with an agent.", as Take back a permission
+  does with nothing given.
+
+- **With Yam's service stopped, Session's "not known" lines keep their column's margins (W5-983).** At 1214x550 at
+  200 % the inspector's "Whether this session is still open, and who holds it, is not known…" ran flush to both of
+  the inspector's edges, and the list's "Whether these sessions are still open…" began at the list's edge. Both are
+  inset as the lines around them are.
+
+- **Before the window has read Access, the palette no longer says your view is not a person's (W5-952).** Over
+  any screen but Access, until the window's copy of Access loaded, Take back a permission and the other things only
+  a person decides were greyed with "Only a person decides, and this view is not a person's: open Yam, or run yam ui
+  in a terminal of your own." They say "Yam has not read Access yet: open Access, then try again." A view that is
+  not a person's is still told so once Access says it.
+
+- **The window's palette says the action's words first, the command apart, and the key last (W5-937).** A row ran
+  the area, the words, the command and the key together, the area in monospace in front as if it began the
+  sentence: "record Bind targets yam record --flow <file> B". The words lead now; the command is a quieter line
+  under them that says what it is, "in a terminal: yam record --flow <file>"; the area is a small tag after the
+  words, in the window's own type, before the key. Where the window is narrow the command is still not drawn.
+
+- **The app's Recent says once that an agent is not paired (W5-994).** Every line about an agent nobody paired
+  ended with the mark: "You refused what cursor asked · cursor is not paired — this is the name it gives itself",
+  then the same mark again on "You shared a session with cursor". It is said once now, on the newest line the agent
+  itself did or else the newest line about it, as the cockpit says it.
+
 - **`yam access log` says which ended a wait: the agent, its caller or its session (W5-960).** An act that ended
   while it waited for your hands to be off the keyboard and mouse, or for a notification to go, read "Nothing was
   sent: the agent or its caller went, or its session closed, before it began." Now it says which, and which wait,

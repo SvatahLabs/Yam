@@ -649,7 +649,9 @@ describe("what was given to an agent nobody paired says so (W2U-33)", () => {
     expect(screen.querySelector("#access-shares")?.textContent).toContain(MARK);
     cleanup();
     const recent = [...render(<AccessInspector state={state} {...shared} />).container.querySelectorAll("#access-recent li")].map((one) => one.textContent ?? "");
-    expect(recent.filter((one) => one.includes(`cursor is ${MARK}`))).toHaveLength(2);
+    // Said once, on the newest line about the agent, as the cockpit says it (W5-835, W5-994): it was on both of cursor's lines.
+    expect(recent.filter((one) => one.includes("not paired")), recent.join("\n")).toHaveLength(1);
+    expect(recent.find((one) => one.includes("cursor"))).toContain(`cursor is ${MARK}`);
     expect(recent.find((one) => one.includes("Claude Code"))).not.toContain("not paired");
   });
 });

@@ -875,7 +875,8 @@
 
 .sv-palette-row {
   display: flex;
-  align-items: center;
+  /* The tag and the key sit on the words' first line, whatever is under the words (W5-937). */
+  align-items: baseline;
   gap: 10px;
   width: 100%;
   padding: 7px 14px;
@@ -905,10 +906,19 @@
   color: var(--muted);
 }
 
+/*
+ * The area the action belongs to (W5-937). It was a column of monospace in
+ * front of the words, and read as their first word: "record Bind targets". It
+ * is a small tag after them now, in the window's own type, before the key.
+ */
 .sv-palette-area {
-  color: var(--dim);
-  width: 64px;
   flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--line2);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 16px;
 }
 
 /*
@@ -929,11 +939,20 @@
   font-size: 12px;
 }
 
+/*
+ * The command, apart from the words (W5-937): its own quieter line under
+ * them, said as what it is, "in a terminal: yam record --flow <file>". It ran
+ * on with them, "Bind targets yam record --flow <file>", and took the row.
+ */
 .sv-palette-cli {
-  flex: 0 1 auto;
-  min-width: 0;
-  text-align: right;
-  color: var(--dim);
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.sv-palette-cli-command {
+  font-family: var(--mono);
 }
 
 .sv-palette-cli-word {
