@@ -66,7 +66,7 @@ export function paused(): Record<string, unknown> {
 }
 
 /** What the cockpit drew last, as text, into a pseudo-terminal of this size, with `keys` pressed one by one after its first frames. */
-export function drawnInPty(responses: unknown, size: { columns: number; rows: number }, options: { screen?: string; keys?: string; captureMs?: number } = {}): string {
+export function drawnInPty(responses: unknown, size: { columns: number; rows: number }, options: { screen?: string; keys?: string; captureMs?: number; broker?: boolean } = {}): string {
   const folder = mkdtempSync(join(tmpdir(), "yam-tui-pty-"));
   try {
     const answers = join(folder, "answers.json");
@@ -74,7 +74,8 @@ export function drawnInPty(responses: unknown, size: { columns: number; rows: nu
     const quote = (one: string): string => `'${one.replace(/'/g, "'\\''")}'`;
     const keys = options.keys ?? "";
     const capture = options.captureMs ?? (keys === "" ? 2_500 : 3_000 + keys.length * 300);
-    const command = [process.execPath, CHILD, answers, options.screen ?? "access", String(capture), keys, "1500"].map(quote).join(" ");
+    // With `broker`, a take-back is answered as a broker answers it (c70's three events; W5-886).
+    const command = [process.execPath, options.broker === true ? join(HERE, "cockpit-broker-in-pty.mjs") : CHILD, answers, options.screen ?? "access", String(capture), keys, "1500"].map(quote).join(" ");
     const inside = `stty cols ${size.columns} rows ${size.rows}; ${command}`;
     // macOS's `script` is BSD's; Linux's is util-linux's, which takes the command with -c and the log file last.
     const args = process.platform === "darwin" ? ["-q", "/dev/null", "/bin/sh", "-c", inside] : ["-q", "-e", "-c", inside, "/dev/null"];
