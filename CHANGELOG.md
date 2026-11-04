@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **At 200 %, Session's request card gives what it asks room to be read
+  (W5-704).** At 1280x800 zoomed to 200 %, four asks sat in a box 74 px tall
+  holding 337: who asks, "asks you" on a line of its own, the two-line "Read
+  the whole request" note and the guard were kept outside what scrolls, and
+  Allow waited for that box to be scrolled four times over. In a window that
+  short the card is laid out as the small window lays it out: who asks and
+  the guard scroll with what is asked, a shade at the box's foot says more is
+  below, and why Allow waits is one line ("Read the rest to allow it: 3 more
+  asks and 4 more lines below."). The box is now 177 px of the 400.
+
 - **`yam access watch` names one agent one way from its request to its
   take-back (W5-741).** An agent its copy did not list yet asked as "An agent
   (not paired — this is the name it gives itself)", was allowed as "an
