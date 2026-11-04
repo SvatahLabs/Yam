@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's tab strip and two agents of one name can be told apart
+  (W5-839).** When the strip had scrolled, its "‹" sat on the first key ("‹p
+  API", "‹f Flows"), and two agents with one name and no folder were two
+  rows reading "Claude Code · controlling". The mark now has a space after
+  it ("‹ p API"), and each of two such agents says since when it is
+  connected, by this computer's clock ("Claude Code, since 14:02").
+
 - **The cockpit's chip names the agent whole at 80 columns (W5-880).** With
   an act waiting, the status line read "yam Acce… ● Clau… goes ahead in
   Text… once your hands are off · ^x stop": the agent's name beside Stop,

@@ -1,5 +1,5 @@
  yam Data  yam-fixtures                                          8 values · 3 secrets, redacted · 3 unset  live  120×40
-‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+‹ f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Keys · 8                  │┃ 2 data.yaml                                ┃│ 3 user.email                            │
 │ ▸ user.email                │┃▌user.email               … string          ┃│ kind          string                    │

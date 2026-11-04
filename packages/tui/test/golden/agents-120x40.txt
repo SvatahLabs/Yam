@@ -1,5 +1,5 @@
  yam Agents and tools  yam-fixtures                                 0 exposed · 0 refused · 0 invocations  live  120×40
-‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+‹ f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Tools · 0                 │┃ 2 Invocations                              ┃│ 3 Tool                                  │
 │ no story is exposed as a    │┃ no agent has called a tool yet · run yam   ┃│ no tool selected · press ↑↓ to choose   │

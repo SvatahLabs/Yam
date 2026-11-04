@@ -1,5 +1,5 @@
  yam Access  yam-fixtures                               ● Claude Code is using the whole screen · ^x stop  live  120×40
-‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+‹ f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 2 connected      │┃ 2 What agents may do · 0                   ┃│ 3 You                                   │
 │ Claude Code     controlling │┃ Not detectable here: Yam does not have     ┃│ who answers   you, in Yam               │

@@ -746,8 +746,9 @@ export function RailStrip(props: {
 }): React.JSX.Element {
   return (
     <Text>
+      {/* The mark and a space (W5-839): "‹p API" read as one word. railRow keeps two columns for it. */}
       {props.more.left ? (
-        <Text {...ink(CHROME.dim)}>‹</Text>
+        <Text {...ink(CHROME.dim)}>‹ </Text>
       ) : (
         " "
       )}

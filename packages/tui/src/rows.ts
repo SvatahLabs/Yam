@@ -1594,7 +1594,22 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
   /* Agents' status as wide as the widest of them, and under a name that does not fit beside it (W5-290). */
   const statusWidth = Math.max(4, ...state.agents.map((one) => columnsOf(one.pill.label)));
   /* Under every name where one does not fit, so the states stay in one column (W5-323). */
-  const agentName = (one: AccessState["agents"][number]): string => (one.folder === undefined ? one.name : `${one.name} in ${one.folder}`);
+  const nameOf = (one: AccessState["agents"][number]): string => (one.folder === undefined ? one.name : `${one.name} in ${one.folder}`);
+  /*
+   * Two agents of one name and no folder to tell them apart (W5-839): each
+   * says since when it is connected, by this computer's clock, and a number
+   * where even that is the same. The pane drew "Claude Code · controlling"
+   * twice, and r or Enter on either could have been on the other. A clock
+   * time, not "5 min ago": it does not change under the person as they read.
+   */
+  const names = state.agents.map(nameOf);
+  const since = (one: AccessState["agents"][number]): string | undefined => {
+    const at = new Date(one.since ?? one.connections?.find((each) => each.since !== undefined)?.since ?? Number.NaN);
+    return Number.isNaN(at.getTime()) ? undefined : `since ${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+  };
+  const told = state.agents.map((one, at) => (names.filter((name) => name === names[at]).length < 2 || since(one) === undefined ? names[at]! : `${names[at]!}, ${since(one)!}`));
+  const agentNames = told.map((name, at) => (told.filter((one) => one === name).length < 2 ? name : `${name} (${told.slice(0, at + 1).filter((one) => one === name).length})`));
+  const agentName = (one: AccessState["agents"][number]): string => agentNames[state.agents.indexOf(one)] ?? nameOf(one);
   const widestAgent = Math.max(0, ...state.agents.map((one) => columnsOf(agentName(one))));
   /* In a person's words, as the app says them (CA-X04): names, asks as sentences, times relative to now. */
   return {

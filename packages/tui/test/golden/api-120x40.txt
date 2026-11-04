@@ -1,5 +1,5 @@
  yam API  yam-fixtures                                                       1 named request · api/*.yaml  live  120×40
-‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+‹ f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Requests · 1              │┃ 2 GET active count                         ┃│ 3 Response                              │
 │ GET     ▸ active count      │┃▌url           {data.baseUrl}/api/active-c… ┃│ press Enter to send it                  │

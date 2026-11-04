@@ -119,3 +119,18 @@ export function paneRows(frame: string, title: string): string[] {
   const bottom = lines.findIndex((line, at) => at > top && /[└┗]/.test(line.split(/[│┃]/)[column] ?? "└"));
   return lines.slice(top, bottom < 0 ? undefined : bottom).map((line) => line.split(/[│┃]/)[column] ?? "");
 }
+
+/*
+ * Two agents of one name and no folder (W5-839; c77): actWaiting's, and a
+ * second Claude Code that connected four minutes after the first.
+ */
+export function twoOfOneName(): Record<string, unknown> {
+  const now = Date.now();
+  const responses = actWaiting() as { access: { agents: { agents: Array<Record<string, unknown>> } } };
+  const at = (minutes: number): string => new Date(now - minutes * 60_000).toISOString();
+  const first = responses.access.agents.agents.map((one) => (String(one["id"]).endsWith("_claude") ? { ...one, since: at(5) } : one));
+  const second = first
+    .filter((one) => String(one["id"]).endsWith("_claude"))
+    .map((one) => ({ ...one, id: `${String(one["id"])}2`, agent: "a_claude2", configuration: "cfg_claude2", since: at(1) }));
+  return { ...responses, access: { ...responses.access, agents: { ...responses.access.agents, agents: [...first, ...second] } } };
+}

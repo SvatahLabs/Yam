@@ -209,7 +209,7 @@ describe("the cockpit's access (CA-U05)", () => {
       expect.soft(lines.length, `${columns}: the frame is the terminal`).toBe(24);
       for (const one of lines) expect.soft(one.length, `${columns}: a line wider than the terminal`).toBeLessThanOrEqual(columns);
       // The rail is the second row, and nothing of the status line ran onto it.
-      expect.soft(lines[1] ?? "", `${columns}: the rail's row`).toMatch(/^[ ‹][a-z] /);
+      expect.soft(lines[1] ?? "", `${columns}: the rail's row`).toMatch(/^(?: |‹ )[a-z] /);
       expect.soft(lines[1] ?? "", `${columns}: the status line ran onto the rail's row`).not.toMatch(/\d\s*$/);
     }
   });
