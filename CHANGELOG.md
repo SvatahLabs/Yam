@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Session's zero state is one line at 80 columns (W5-832).** "no session
+  open · press c to connect something" left "something" alone on the next
+  line of a pane 45 columns wide inside. It now says "no session open · press
+  c to connect".
+
 - **The cockpit's pane 2 keeps its name when the act it showed is taken back
   (W5-831).** With an act waiting it read "Waiting for you · 1 not sent yet";
   just after r it was renamed "What agents may do · 0" under the person, over

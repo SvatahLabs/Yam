@@ -1345,8 +1345,12 @@ function surfaces(state: SurfaceView, recording?: number, capture?: string): Pan
     main: {
       /* Recording, where the app draws it: beside what is being recorded (owner's UAT, 2026-10-18). */
       title: session === undefined ? (capture === undefined ? "Sessions" : "● Recording what you do") : recording === undefined ? session.name : `● Recording · ${session.name}`,
-      /* What this list is, not what the status bar already said (`EX-05`). */
-      empty: "no session open · press c to connect something",
+      /*
+       * What this list is, not what the status bar already said (`EX-05`). In
+       * as few words as one line of the pane at 80 columns holds (W5-832):
+       * "… press c to connect something" left "something" alone on a line.
+       */
+      empty: "no session open · press c to connect",
       lines: [
         /*
          * The state as wide as its widest word, and "in use by" only where a
