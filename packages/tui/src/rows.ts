@@ -70,6 +70,8 @@ export interface Cell {
    * Such a cell is never broken onto rows. Otherwise it is cut at its end.
    */
   readonly cut?: "middle";
+  /** This cell's text in fewer columns, by rank, for a row whose `foldNarrower` tries them (W5-902). */
+  readonly narrower?: readonly string[];
 }
 
 export interface Line {
@@ -101,6 +103,13 @@ export interface Line {
    * "p2b-agent-screens-2" folded "stopped" under it, two states in two columns.
    */
   readonly foldBelow?: number;
+  /**
+   * Narrower forms of the row's growing cell, tried in order before it folds,
+   * each with the columns its table's widest form of that rank needs (W5-902):
+   * so every row of the table takes the same form, as `foldBelow` keeps them
+   * folding alike. A cell's forms are its `narrower`.
+   */
+  readonly foldNarrower?: readonly number[];
   /**
    * A folded line its region need not give every row (W5-291): where it is
    * taller than its pane it is read a row at a time with `j` (W3A-88), as a
@@ -1662,6 +1671,22 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
   const agentNames = told.map((name, at) => (told.filter((one) => one === name).length < 2 ? name : `${name} (${told.slice(0, at + 1).filter((one) => one === name).length})`));
   const agentName = (one: AccessState["agents"][number]): string => agentNames[state.agents.indexOf(one)] ?? nameOf(one);
   const widestAgent = Math.max(0, ...state.agents.map((one) => columnsOf(agentName(one))));
+  /*
+   * One row each where "Claude Code, since 23:07" and its state do not fit
+   * (W5-902): at 80x24, 111x33 and 120x40 each state went under its name and
+   * three agents took six rows. Narrower, the time without "since"; narrower
+   * still, "#1" and "#2" in the order they are listed.
+   */
+  const shorter = (one: AccessState["agents"][number]): readonly string[] | undefined => {
+    const at = state.agents.indexOf(one);
+    if (agentNames[at] === names[at]) return undefined;
+    const nth = names.slice(0, at + 1).filter((name) => name === names[at]).length;
+    const clock = since(one)?.replace(/^since /, "");
+    return [...(clock === undefined || told.filter((name) => name === told[at]).length > 1 ? [] : [`${names[at]!} ${clock}`]), `${names[at]!} #${String(nth)}`];
+  };
+  const forms = state.agents.map(shorter);
+  const ranks = Math.max(0, ...forms.map((one) => one?.length ?? 0));
+  const foldNarrower = Array.from({ length: ranks }, (_, rank) => Math.max(0, ...state.agents.map((one, at) => columnsOf(forms[at]?.[Math.min(rank, (forms[at]?.length ?? 1) - 1)] ?? agentName(one)))));
   /* In a person's words, as the app says them (CA-X04): names, asks as sentences, times relative to now. */
   return {
     tree: {
@@ -1677,7 +1702,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
         key: `agent:${one.id}`,
         fold: true,
         foldBelow: widestAgent,
-        cells: [text(agentName(one), { grow: true, cut: "middle" }), pill(one.pill, statusWidth)],
+        ...(ranks === 0 ? {} : { foldNarrower }),
+        cells: [text(agentName(one), { grow: true, cut: "middle", ...(forms[state.agents.indexOf(one)] === undefined ? {} : { narrower: forms[state.agents.indexOf(one)]! }) }), pill(one.pill, statusWidth)],
       })),
     },
     main: {

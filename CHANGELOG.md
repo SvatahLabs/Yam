@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Two agents of one name keep one row each in the cockpit's Agents pane
+  (W5-902).** Told apart by "Claude Code, since 23:07" (W5-839), each
+  agent's state went under its name at 80x24, 111x33 and 120x40, so three
+  agents took six rows. Where the time and the state do not fit on one row
+  the pane says "Claude Code 23:07", and narrower still "Claude Code #1" and
+  "Claude Code #2", in the order listed.
+
 - **The cockpit's empty Recent says the command for the whole record as a
   command (W5-903).** It said "…appear here; run yam access log for the full
   record.", which at 80x24 broke as "run yam" on one row and "access log" on
