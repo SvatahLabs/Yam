@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The mark across the top of the screen says an allowed act waits for your hands while it waits (W5-1046).** An act
+  a person had just allowed, waiting out their hands (W5-419), had the mark say "claude-code (not paired) is using this
+  screen" while the chip said "claude-code: waits for your hands". The mark now says "claude-code (not paired) waits
+  for your hands" (or, for another program's input, that it waits until the keyboard and mouse are left alone) for as
+  long as the pause lasts, "is using this screen" once the pause ends or the input is sent, and comes down when the
+  waiting act ran out or was taken back, nothing sent.
 - **The app's own stop ends a screen helper that still holds a key (W5-1043).** With Yam's service gone, the stop
   keys, the tray and the window wrote the stop and signalled each state's helpers, but a helper that was signalled and
   still held a key or a button (hung, or stopped with SIGSTOP) was left as it was, so a key could stay down until a

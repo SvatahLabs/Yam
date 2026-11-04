@@ -191,8 +191,70 @@ export function markChord(platform: NodeJS.Platform): string {
 }
 
 /** What the mark says. */
-export function overlayWords(agent: string): string {
-  return `${agent} ${agent === "You" ? "are" : "is"} using this screen. ${markChord(process.platform)} stops it.`;
+export function overlayWords(agent: string, waits?: MarkWaits): string {
+  const stops = `${markChord(process.platform)} stops it.`;
+  // An act that waits is not using the screen yet (W5-1046): it says what it waits for, in the chip's words.
+  if (waits === "hands") return `${agent} waits for your hands. ${stops}`;
+  if (waits === "program") return `${agent} waits until the keyboard and mouse are left alone. ${stops}`;
+  return `${agent} ${agent === "You" ? "are" : "is"} using this screen. ${stops}`;
+}
+
+/** What an act the mark names waits for before it goes ahead: the person's hands, or another program's input (W5-419, W4-51). */
+export type MarkWaits = "hands" | "program";
+/** What the mark says: who, and whether it waits; or that it comes down, since the act it waited for sent nothing. */
+export type MarkSays = { readonly agent: string; readonly waits?: MarkWaits } | "hide";
+
+/**
+ * What the mark says as the broker's events come (W5-1046). An act a person
+ * allowed waits out their hands (W5-419): the chip said "claude-code: waits
+ * for your hands" while the mark said "claude-code (not paired) is using this
+ * screen". It says the act waits from the session's pause — a batch that
+ * starts while the session is paused, or the row that says an allowed act
+ * waits — for as long as the pause lasts, and "is using this screen" once the
+ * pause ends or the input is sent. A waiting act that ran out, or that the
+ * person took back, sent nothing: the mark comes down. Undefined: the mark is
+ * left as it is.
+ */
+export function markTracker(now: () => number = Date.now): { see(event: { readonly kind: string; readonly [key: string]: unknown }): MarkSays | undefined } {
+  const paused = new Map<string, { until: number; waits: MarkWaits }>();
+  let current: { session: string | undefined; agent: string; waits: MarkWaits | undefined } | undefined;
+  const pauseOf = (session: string | undefined): MarkWaits | undefined => {
+    const pause = session === undefined ? undefined : paused.get(session);
+    return pause !== undefined && pause.until > now() ? pause.waits : undefined;
+  };
+  const says = (): MarkSays => (current?.waits === undefined ? { agent: current?.agent ?? "An agent" } : { agent: current.agent, waits: current.waits });
+  return {
+    see(event) {
+      const session = typeof event["session"] === "string" ? event["session"] : undefined;
+      if (event.kind === "access.stopped") {
+        paused.clear();
+        current = undefined;
+        return undefined;
+      }
+      const agent = overlayAgent(event);
+      if (agent !== undefined) {
+        current = { session, agent, waits: event.kind === "input.starting" && agent !== "You" ? pauseOf(session) : undefined };
+        return says();
+      }
+      if (event.kind !== "display.person" || session === undefined) return undefined;
+      const until = typeof event["pausedUntil"] === "string" ? Date.parse(event["pausedUntil"]) : Number.NaN;
+      const waits: MarkWaits = event["by"] === "another-program" ? "program" : "hands";
+      if (Number.isNaN(until)) paused.delete(session);
+      else paused.set(session, { until, waits });
+      const allowed = event["allowed"];
+      if (allowed !== null && typeof allowed === "object" && pauseOf(session) !== undefined) {
+        current = { session, agent: overlayAgent({ ...(allowed as Record<string, unknown>), kind: "input.starting" }) ?? "An agent", waits: pauseOf(session) };
+        return says();
+      }
+      if (current === undefined || current.session !== session || current.waits === undefined) return undefined;
+      if (event["notRun"] !== undefined) {
+        current = undefined;
+        return "hide";
+      }
+      current = { ...current, waits: pauseOf(session) };
+      return says();
+    },
+  };
 }
 
 /** What showing the mark needs of its window: Electron's BrowserWindow, or a stand-in in a test. */
