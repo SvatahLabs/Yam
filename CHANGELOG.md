@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The chip keeps "Unpaired" and what the agent is using at every width, and
+  a nameless agent has a noun (W5-660).** At 520 px the top bar's chip cut
+  "Unpaired Claude Code in gedit" to "Unpa… in gedit", and an agent that
+  gives no name read "Unpaired in underapp". An unpaired agent's chip now
+  falls back to "Unpaired agent in gedit", whole, and takes a row of its own
+  where even that does not fit beside the bar's others (at 520 px it is now
+  drawn whole there); a nameless agent is "An unpaired agent is using
+  underapp".
+
 - **The request's notification says who and what first, and is not sent over
   Yam in front (W5-426).** GNOME's banner draws a notification's title and
   about one line of its body, and cut "… Open Yam to answer; nothing is
