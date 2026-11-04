@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A drag's answer no longer sends the agent to a screenshot masked whole (W5-911).** After a
+  drag, the computer tools and `surface_input` said "Look at the screenshot this returns to see
+  what it did." even when Yam had painted all of that screenshot over. Now such an answer says the
+  screenshot shows nothing of the screen, why, and to ask the person whether anything took the
+  drop; a screenshot masked in part is offered as before.
+
 - **The palette's Take back a permission says when there is nothing to take back (W5-915).**
   With no permission given, Ctrl+K listed "Take back a permission" as live, Enter left the palette
   open with the query, and nothing said there was nothing to take back. Now the row is greyed, with
