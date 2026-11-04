@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **With Yam's service stopped, Access's own Stop is greyed and says why (W5-980).** Access's
+  "Stop every agent", each agent's Stop and the stop keys in the window go through the service,
+  and were still offered, red and live, while it was gone. Now Stop every agent (and Let agents
+  act again) and each agent's Stop are greyed with "Yam's service stopped, so Stop cannot reach
+  any agent now. Press Start Yam's service again, at the bottom of the window, then Stop.", the
+  stop keys say that in the status line instead of asking the service, and all of it is live
+  again once the service is back. The tray's Stop every agent is unchanged.
+
 - **Session no longer says a session the stopped service took is ready (W5-916).** As Yam's
   service stopped, Session still listed the open page "in use by you · State ready", and
   "Disconnect the page" was live beside "Yam's service stopped". Now the row's state reads "not
