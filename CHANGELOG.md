@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **With Yam's service stopped, Session's "not known" lines keep their column's margins (W5-983).** At 1214x550 at
+  200 % the inspector's "Whether this session is still open, and who holds it, is not known…" ran flush to both of
+  the inspector's edges, and the list's "Whether these sessions are still open…" began at the list's edge. Both are
+  inset as the lines around them are.
+
 - **Before the window has read Access, the palette no longer says your view is not a person's (W5-952).** Over
   any screen but Access, until the window's copy of Access loaded, Take back a permission and the other things only
   a person decides were greyed with "Only a person decides, and this view is not a person's: open Yam, or run yam ui
