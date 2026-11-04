@@ -566,3 +566,22 @@ describe("a pause the cockpit hears before its own key (W5-842)", () => {
     expect(one.frame(), one.frame()).toContain(PERSON_WORDS);
   });
 });
+
+/*
+ * W5-844: on Access the request box takes d as deny, as n (W5-421), but its
+ * legend showed only "n deny" (g4, g4-box-111-open-c.png). It shows both.
+ */
+describe("the request box shows the keys that work (W5-844)", () => {
+  for (const size of [
+    { columns: 80, rows: 24 },
+    { columns: 111, rows: 33 },
+  ]) {
+    it(`at ${size.columns}x${size.rows} on Access: "n or d deny"`, async () => {
+      const one = await cockpit("access", { ...QUIET, requests: [ASKED] }, size);
+      await one.press("\u000f");
+      await settle(100);
+      expect(one.frame(), one.frame()).toContain("v view  esc");
+      expect(one.frame(), one.frame()).toContain("n or d deny");
+    });
+  }
+});

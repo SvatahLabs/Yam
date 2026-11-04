@@ -640,6 +640,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's request box shows "n or d deny" on Access (W5-844).** The
+  box took d as deny, as n, but its legend showed "n deny" alone.
+
 - **A key typed into the cockpit no longer flashes "Paused while you use the
   keyboard or mouse" (W5-842).** On GNOME the broker hears a key before the
   terminal hands it to the cockpit, so the first key's pause was drawn for

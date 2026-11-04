@@ -1510,14 +1510,16 @@ export function App(props: AppProps): React.JSX.Element {
    * waiting call cut them to "… n deny  v vie…".
    */
   const overlayWidth = ui.layout.columns - 4;
+  /* On Access d denies too, as n does (W5-421), and the legend says so (W5-844): it showed "n deny" alone. */
+  const deny = ui.screen === "access" ? "n or d deny" : "n deny";
   const keyGroups =
     request === undefined
       ? []
       : access?.you.channel === "none"
         ? ["v view  esc"]
         : access?.you.decides === false
-          ? ["n deny", "v view  esc"]
-          : [...(request.allowOnce ? ["o once"] : []), "t until it disconnects", ...(request.paired ? ["A always"] : []), "n deny", "v view  esc"];
+          ? [deny, "v view  esc"]
+          : [...(request.allowOnce ? ["o once"] : []), "t until it disconnects", ...(request.paired ? ["A always"] : []), deny, "v view  esc"];
   const keyRows: string[] = [];
   for (const group of keyGroups) {
     const last = keyRows.at(-1);
