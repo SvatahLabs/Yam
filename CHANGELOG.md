@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **bind()'s banner covers nothing of the page (W5-1007).** In record mode the banner that asks a person to click
+  was laid over the page's top: in headless Chromium it took the top 32 px, and a "Sign in" heading at 8 px was 24 of
+  its 37 px under it. The page now moves down by the banner's height while the banner is shown, and is given back as
+  it was before the pick is described; where a page fixes its own header at the top, the banner steps to the bottom
+  while the pointer is there. The "about:blank" selected in the test browser's address bar is Chromium's, for a page
+  filled with `setContent`, which never navigates; a test that opens its page with `page.goto` shows the address.
 - **A page that does not answer is said in a sentence, not Playwright's call log (W5-1004).** After a bind failed
   with the base URL down, Flows and Record said "page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:4199/
   Call log: - navigating to …, waiting until "load"". The Playwright adapter now says "The page at
