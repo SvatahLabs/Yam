@@ -362,3 +362,25 @@ describe("a sequence whose keys type characters and a named key, in the audit (P
     expect(inputAuditEvents({ events: [{ type: "key", keys: "ctrl+a Delete Return" }] }, [{ index: 0, status: "succeeded" }])[0]?.["keys"]).toBe("ctrl+a Delete Return");
   });
 });
+
+/*
+ * A drag in the audit (W5-710): the outcome is what was sent, and the entry
+ * says whether anything took the drop is not known. It said `succeeded` and
+ * nothing more, for a drag whose drop Chromium never made (W5-417).
+ */
+describe("a drag in the audit (W5-710)", () => {
+  it("keeps that the drop is not known beside the drag and the up that let go of one", () => {
+    const events = inputAuditEvents(
+      { events: [{ type: "drag", from: { x: 10, y: 10 }, to: { x: 200, y: 120 } }, { type: "down", at: { x: 5, y: 5 } }, { type: "move", at: { x: 50, y: 50 } }, { type: "up" }, { type: "click", at: { x: 60, y: 60 } }] },
+      [
+        { index: 0, status: "succeeded", application: "chrome", drop: "unknown" },
+        { index: 1, status: "succeeded", application: "chrome" },
+        { index: 2, status: "succeeded" },
+        { index: 3, status: "succeeded", application: "chrome", drop: "unknown" },
+        { index: 4, status: "succeeded", application: "chrome" },
+      ],
+    );
+    expect(events[0]).toEqual({ type: "drag", at: [10, 10], to: [200, 120], app: "chrome", outcome: "succeeded", drop: "unknown" });
+    expect(events.map((one) => one["drop"])).toEqual(["unknown", undefined, undefined, "unknown", undefined]);
+  });
+});

@@ -44,7 +44,7 @@ import { TrajectoryWriter } from "@svatah/yam-trajectory";
 
 import type { ElementDescription, ReadKind, Ref } from "@svatah/yam-schema";
 import { CLIPBOARD_TEXT_MAX, INPUT_EVENTS_MAX, SURFACE_ACTIONS, WINDOW_ACTIONS, displayPointSchema, inputEventSchema } from "@svatah/yam-schema";
-import { registerComputerTools } from "./computer.js";
+import { dropWords, registerComputerTools } from "./computer.js";
 import { formatDiagnostic } from "@svatah/yam-spec";
 import {
   boolOption,
@@ -1805,6 +1805,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           "Keys go to the window that has the keyboard: where nothing gives a new window the keyboard, click it first. " +
           "Where the desktop brings a window forward on a click, it may pass the click on a moment later, to whatever window is under the point then; " +
           "look at the screen again before your next click. " +
+          "A drag that succeeded, and an up that let go of one, say drop: \"unknown\": the press, the moves and the release were sent, " +
+          "and whether anything took the drop is not known; look at a screenshot after it (screenshot: true). " +
           "When the person allows a batch with a key or a click, it waits until their hands have been off the keyboard and mouse for 3 seconds, then runs; " +
           "a wait that outlasts the call's deadline is refused CONTROL_BUSY (next: wait-for-release, details.request naming the request) with nothing sent, " +
           "and a stop meanwhile ends it ACCESS_STOPPED, the session closing SESSION_CLOSED, nothing sent either.",
@@ -1828,8 +1830,12 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           holder: holderName(),
         });
         const path = (result["result"] as { path?: unknown } | undefined)?.path;
-        const answered = text(result);
-        if (typeof path !== "string" || !existsSync(path)) return answered;
+        const shown = typeof path === "string" && existsSync(path);
+        const plain = text(result);
+        // A drag that was sent says what was sent, and that the drop is not known (W5-710).
+        const drop = dropWords(result, shown);
+        const answered = drop === undefined ? plain : { ...plain, content: [...plain.content, { type: "text" as const, text: drop }] };
+        if (!shown) return answered;
         const bytes = readFileSync(path);
         rmSync(path, { force: true });
         return { ...answered, content: [...answered.content, { type: "image" as const, data: bytes.toString("base64"), mimeType: "image/png" }] };

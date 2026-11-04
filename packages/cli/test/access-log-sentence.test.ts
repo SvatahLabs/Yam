@@ -212,3 +212,42 @@ describe("a batch's words, with what an agent wrote in it (W3B-38)", () => {
     expect(said["controls"]).toContain("\n    Your settings say Allow for it");
   });
 });
+
+/*
+ * A drag, as `yam access log` reads it (W5-710): what was sent, and that
+ * whether anything took the drop is not known. It read "dragged in chrome"
+ * and "It went through." for a drag whose drop Chromium never made (W5-417).
+ */
+describe("a drag in the log's sentence (W5-710)", () => {
+  const agent = { id: "p_7c1e", kind: "agent", label: "Claude Code (MCP) · ~/proj", verified: true };
+  const dragged = {
+    seq: 50,
+    at: "2026-11-03T19:27:23.000Z",
+    kind: "input",
+    principal: agent,
+    operation: {
+      name: "input",
+      session: "s_19ab",
+      events: [
+        { type: "drag", at: [236, 319], to: [776, 359], app: "chrome", outcome: "succeeded", drop: "unknown" },
+        { type: "down", at: [236, 319], app: "chrome", outcome: "succeeded" },
+        { type: "move", at: [776, 359], outcome: "succeeded" },
+        { type: "up", app: "chrome", outcome: "succeeded", drop: "unknown" },
+        { type: "click", at: [226, 569], app: "chrome", outcome: "succeeded" },
+      ],
+    },
+    outcome: "succeeded",
+  };
+  const said = accessSentence("log", 200, { verified: true, entries: [dragged] });
+
+  it("says the drag and the up that let go of one were sent, and that whether anything took the drop is not known", () => {
+    expect(said).toContain(
+      "Claude Code, in session s_19ab: dragged in chrome (sent; whether anything took the drop is not known); pressed a button in chrome; moved the pointer; let go of a button in chrome (sent; whether anything took the drop is not known); clicked in chrome.",
+    );
+  });
+
+  it("says it in a person's words", () => {
+    const rules = WORDS_RULES.filter((one) => one.id !== "id-as-label");
+    expect(said.split("\n").flatMap((line) => wordsFindings(line, {}, rules))).toEqual([]);
+  });
+});

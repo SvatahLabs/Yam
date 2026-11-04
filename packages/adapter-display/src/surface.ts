@@ -61,7 +61,7 @@ import { MacDriver, holderOf } from "./drivers/macos.js";
 import { X11Driver } from "./drivers/x11.js";
 import { WindowsDriver } from "./drivers/windows.js";
 import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, monitorCalled, toDisplay, toFrame, windowAt, windowMeant, type FrameRecord } from "./frames.js";
-import { EventRate, asFramed, lookThrough, movedWhileHeld, placePoint, planBatch, runInput } from "./resolve.js";
+import { EventRate, asFramed, dropsIn, lookThrough, movedWhileHeld, placePoint, planBatch, runInput } from "./resolve.js";
 import { NOTHING, covers, revealable, type Refusal } from "./scope.js";
 import { stopRegistryDir } from "./stop-registry.js";
 import type { Box, DisplayPoint, Monitor, ProcessIdentity, WindowInfo } from "./types.js";
@@ -644,9 +644,19 @@ export class DisplaySurface implements AgentSurface {
     const heldBefore = driver.held() !== undefined;
     const run = await runInput(driver, request.events, { monitors: this.ownMonitors(monitors), ...(this.monitor === undefined ? {} : { holds: this.monitor }), ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS, ...(options.person === true ? { person: true } : {}) }, options.signal);
     // The helper's own refusal for a person, mid-batch or in the grace (CC-16): what to do next, and until when, as the surface's says.
-    const ran = run.outcomes.some((one) => one.code === OUTCOME_CODES.person)
+    const forPerson = run.outcomes.some((one) => one.code === OUTCOME_CODES.person)
       ? { ...run, outcomes: run.outcomes.map((one) => (one.code === OUTCOME_CODES.person ? { ...this.forPerson(), ...one, reason: one.reason ?? (this.lastBy === "another-program" ? PROGRAM_WORDS : PERSON_WORDS) } : one)) }
       : run;
+    /*
+     * A drag that was sent is the press, the moves and the release, and no
+     * more (W5-710): every driver says `succeeded` once those went, and none
+     * can tell whether the window under the end point took the drop — on
+     * GNOME, Chromium ended a drag with no drop while it said succeeded
+     * (W5-417). One decision, here above the drivers: each event that let go
+     * of a drag says `drop: "unknown"`.
+     */
+    const drops = dropsIn(request.events, heldBefore ? this.heldMoved : undefined);
+    const ran = drops.size === 0 ? forPerson : { ...forPerson, outcomes: forPerson.outcomes.map((one) => (one.status === "succeeded" && drops.has(one.index) ? { ...one, drop: "unknown" as const } : one)) };
     /*
      * A refusal or a failure lets go of a held button at its origin before
      * the surface answers, the driver's own or one it never saw — the rate,

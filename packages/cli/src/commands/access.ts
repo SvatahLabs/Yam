@@ -218,7 +218,9 @@ function eventWords(event: Record<string, unknown>): string {
   };
   const app = typeof event["app"] === "string" && event["app"] !== "" ? ` in ${event["app"]}` : "";
   const [status = "", code] = String(event["outcome"] ?? "").split(" ");
-  const came = status === "succeeded" ? "" : status === "refused" ? ` (refused: ${refusedWords(code)})` : status === "not-run" ? " (not run)" : status === "failed" ? " (it failed)" : " (what came of it is not known)";
+  // A drag that was sent is the press, the moves and the release, and no more (W5-710).
+  const sent = event["drop"] === "unknown" ? " (sent; whether anything took the drop is not known)" : "";
+  const came = status === "succeeded" ? sent : status === "refused" ? ` (refused: ${refusedWords(code)})` : status === "not-run" ? " (not run)" : status === "failed" ? " (it failed)" : " (what came of it is not known)";
   return `${what[String(event["type"])] ?? "did something Yam has no words for"}${app}${came}`;
 }
 

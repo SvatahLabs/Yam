@@ -640,6 +640,19 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A drag says what was sent, and that whether anything took the drop is
+  not known (W5-710).** Every driver answered a drag `succeeded` once the
+  button went down, the pointer moved and the button came up, and nothing
+  beside it: on GNOME, Chromium ended a drag with no drop while the outcome
+  said succeeded (W5-417). The display surface now marks a `drag`, and an
+  `up` that lets go of a drag made in steps (in one call or across calls),
+  `drop: "unknown"`, for X11, macOS, Windows and the fake driver alike. The
+  agent reads "The press, the moves and the release were sent. Whether
+  anything took the drop is not known…", with the screenshot to look at; the
+  drag tools and `surface_input` say so before they are called; the audit
+  keeps `drop: "unknown"` beside the event, and `yam access log` reads
+  "dragged in chrome (sent; whether anything took the drop is not known)".
+
 - **`yam access revoke`, `approve` and `deny` with no id say an id is
   needed (W5-706).** With none, the command sent the route as it was and
   answered "There is no grant :id.", exit 1. Now it says which id it needs

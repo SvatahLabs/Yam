@@ -158,6 +158,10 @@
                 "additionalProperties": {},
                 "type": "object"
               },
+              "drop": {
+                "const": "unknown",
+                "type": "string"
+              },
               "index": {
                 "minimum": 0,
                 "type": "integer"

@@ -62,6 +62,10 @@ describe("what the display tools tell an agent (W5-512)", () => {
     expect(input).toMatch(/SESSION_CLOSED/);
   });
 
+  it("says a drag that succeeded was sent, and that whether anything took the drop is not known (W5-710)", () => {
+    expect(said.get("surface_input")!.description).toMatch(/the press, the moves and the release were sent, and whether anything took the drop is not known; look at a screenshot after it/);
+  });
+
   it("says a one-monitor session's screenshot and snapshot are that monitor's", () => {
     expect(said.get("surface_screenshot")!.description).toMatch(/A display session for one monitor takes that monitor's screenshots/);
     expect(said.get("surface_snapshot")!.description).toMatch(/A display session for one monitor lists that monitor and the windows that show on it/);
