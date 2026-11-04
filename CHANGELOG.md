@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **With Yam's service stopped, the status line no longer says a connection is open (W5-1003).** It kept Connect's
+  answer, "Connected to 127.0.0.1:4199/, without a window.", beside "Yam's service stopped", when no session can be
+  reached. What an action said before the service went is no longer said after it; the chip says what is so.
+
 - **One press of "Start Yam's service again" starts one service (W5-1001).** Two presses 180 ms apart (or a click and
   a second click on its label) started two `yam serve` for one project, and the app kept only the last, so the first
   ran on with nothing holding it. A press while the project's service is starting now waits for that start.

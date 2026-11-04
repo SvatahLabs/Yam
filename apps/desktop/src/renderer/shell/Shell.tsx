@@ -428,6 +428,19 @@ export function Shell(props: ShellProps): React.JSX.Element {
     setMessage(undefined);
   }, [screen, service, failure]);
 
+  /*
+   * What an action said it did is not said once the service is gone (W5-1003):
+   * Connect's "Connected to 127.0.0.1:4199/, without a window." stayed beside
+   * "Yam's service stopped", and no session is reachable then. The chip says
+   * what is so. What is said after it went — a stop the main process wrote
+   * (W5-1000) — is said.
+   */
+  useEffect(() => {
+    if (service !== "gone" || answerRef.current?.ok !== true) return;
+    answerRef.current = undefined;
+    setMessage(undefined);
+  }, [service]);
+
   /* ── load ──────────────────────────────────────────────────────────────── */
 
   const load = useCallback(
