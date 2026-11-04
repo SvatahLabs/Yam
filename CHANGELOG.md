@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A bind that fails closes the browser it opened (W5-970).** When a bind failed because its
+  base URL did not answer, the service had already launched its headless browser, and nothing
+  closed it: four processes kept running until the service ended, one more set for every bind
+  that failed. Every failure after the launch now closes the session, for a bind, for bindings
+  verify and for heal, which open their sessions the same way.
+
 - **Record says who chooses in a person's words (W5-901).** Where you pick who chooses each
   element, the app's Record said "human — you click each element", "anthropic — the service's
   credential" and "fake — committed answers, no model", the service's ids. Each now leads with the

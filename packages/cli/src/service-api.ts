@@ -57,14 +57,25 @@ async function open(
     run: { ...loaded.config.run, headless: options.headed !== true },
   };
   const surface = await createSurface(config);
-  await surface.open({
-    ...(config.app.baseUrl === undefined ? {} : { baseUrl: config.app.baseUrl }),
-    ...(config.app.storageState === undefined ? {} : { storageState: config.app.storageState }),
-  });
-  // The flow-start navigation the executor and the recorder both perform
-  // (LLD §8, Draft 2.4): a session is not a page.
-  if (config.app.baseUrl !== undefined && surface.kind === "web") {
-    await surface.act("navigate", undefined, { url: config.app.baseUrl });
+  try {
+    await surface.open({
+      ...(config.app.baseUrl === undefined ? {} : { baseUrl: config.app.baseUrl }),
+      ...(config.app.storageState === undefined ? {} : { storageState: config.app.storageState }),
+    });
+    // The flow-start navigation the executor and the recorder both perform
+    // (LLD §8, Draft 2.4): a session is not a page.
+    if (config.app.baseUrl !== undefined && surface.kind === "web") {
+      await surface.act("navigate", undefined, { url: config.app.baseUrl });
+    }
+  } catch (error) {
+    /*
+     * A session that failed to start is closed here, because no caller holds
+     * it (W5-970). A bind whose base URL did not answer launched its browser,
+     * failed the navigation and dropped the surface: the browser ran for as
+     * long as the service did, one more for every bind that failed.
+     */
+    await surface.close().catch(() => undefined);
+    throw error;
   }
   return { surface, config };
 }
@@ -156,18 +167,20 @@ export async function serviceRecord(
   const { surface, config } = await open(loaded, {
     ...(gateway.name === "human" ? { headed: true } : options.headed === undefined ? {} : { headed: options.headed }),
   });
-  options.onSurface?.(surface);
-
-  const screenshotDir = resolve(loaded.root, ".yam", "record");
-  mkdirSync(screenshotDir, { recursive: true });
-  let shot = 0;
-
-  const { api, custom } = projectRunners(loaded, {
-    ...(config.app.baseUrl === undefined ? {} : { baseUrl: config.app.baseUrl }),
-    cwd: loaded.root,
-  });
-
   try {
+    // Inside the try, so that nothing between the open and the record can
+    // leave the browser running (W5-970).
+    options.onSurface?.(surface);
+
+    const screenshotDir = resolve(loaded.root, ".yam", "record");
+    mkdirSync(screenshotDir, { recursive: true });
+    let shot = 0;
+
+    const { api, custom } = projectRunners(loaded, {
+      ...(config.app.baseUrl === undefined ? {} : { baseUrl: config.app.baseUrl }),
+      cwd: loaded.root,
+    });
+
     return await record({
       plan: compiled.plan,
       surface,
