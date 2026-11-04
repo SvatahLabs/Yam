@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **"Take back a shared session" is greyed when no session is shared, and says why (W5-951).** With Yam's service
+  up and nothing shared, the palette offered it as live, and choosing it asked for a session and an agent there were
+  none of. It says "Nothing to take back: you have not shared a session with an agent.", as Take back a permission
+  does with nothing given.
+
 - **With Yam's service stopped, Session's "not known" lines keep their column's margins (W5-983).** At 1214x550 at
   200 % the inspector's "Whether this session is still open, and who holds it, is not known…" ran flush to both of
   the inspector's edges, and the list's "Whether these sessions are still open…" began at the list's edge. Both are

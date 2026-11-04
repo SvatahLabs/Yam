@@ -1694,6 +1694,18 @@ const takeBackable = (state: ScreenStateBase): string | undefined => {
 };
 
 /**
+ * Taking back a shared session: a person's, and only while one is shared
+ * (W5-951). With none shared the palette offered it as live, as Take back a
+ * permission was with nothing given (W5-915).
+ */
+const unshareable = (state: ScreenStateBase): string | undefined => {
+  const notAPerson = personOnly(state);
+  if (notAPerson !== undefined) return notAPerson;
+  const shares = ((state as { shares?: unknown }).shares ?? []) as readonly unknown[];
+  return shares.length === 0 ? "Nothing to take back: you have not shared a session with an agent." : undefined;
+};
+
+/**
  * Letting agents act again: raising, and only while an agent is stopped
  * (W5-162). Gated by `raising` alone, the palette and the app's Access toolbar
  * offered "Let agents act again" with nothing stopped, and it changed nothing.
@@ -1968,7 +1980,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
         return await accessCall(() => service.deleteAccessSharesBySessionByAgent(session, agent), `Took back ${session} from ${agent}.`);
       },
     },
-    personOnly,
+    unshareable,
   ),
   accessAction(
     {
