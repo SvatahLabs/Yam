@@ -5,9 +5,8 @@
  * row and the window's own stop keys go through the service's stop route. With
  * the service gone they were greyed, while Access said "Stopping every agent
  * still works, without that check." Every trigger writes the stop to disk and
- * signals the driver helpers directly (PA-08), so here a stop the service
- * cannot take goes to the main process, which writes it as `yam stop` does.
- * A service that answers, even to refuse, is not passed over.
+ * signals the driver helpers directly (PA-08), so here every stop goes to the
+ * main process, which writes it as `yam stop` does before it tells anyone.
  */
 import type { ServiceClient } from "./client.js";
 
@@ -24,21 +23,16 @@ export interface StopAnswer {
 
 export type StopWithoutService = (body: { readonly agent?: string; readonly from?: string }) => Promise<StopAnswer>;
 
-/** A fetch that never reached the service: what a stopped service is to the window. */
-const unreached = (error: unknown): boolean => error instanceof TypeError;
-
-/** The client, with its stop going to the main process when the service is gone or does not answer. */
-export function stoppingWithoutService(client: ServiceClient, gone: () => boolean, stop: StopWithoutService): ServiceClient {
+/**
+ * The client, with its stop going to the main process every time (W5-1044):
+ * the main process writes the stop first, then tells the service under a
+ * limit. The window asked the service itself while it was up, so a service
+ * that was up but did not answer held the window's Stop with no limit.
+ */
+export function stoppingWithoutService(client: ServiceClient, stop: StopWithoutService): ServiceClient {
   const wrapped = Object.create(client) as ServiceClient;
   wrapped.postAccessStop = async (body?: unknown) => {
     const asked = (typeof body === "object" && body !== null ? body : {}) as { agent?: string; from?: string };
-    if (!gone()) {
-      try {
-        return await client.postAccessStop(body as Parameters<ServiceClient["postAccessStop"]>[0]);
-      } catch (error) {
-        if (!unreached(error)) throw error;
-      }
-    }
     const done = await stop({ ...(asked.agent === undefined ? {} : { agent: asked.agent }), ...(asked.from === undefined ? {} : { from: asked.from }) });
     if (!done.ok) throw new Error(done.said);
     return done as unknown as Awaited<ReturnType<ServiceClient["postAccessStop"]>>;

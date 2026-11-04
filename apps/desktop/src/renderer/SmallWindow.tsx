@@ -52,7 +52,7 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
    */
   const here = useMemo(() => {
     // And with the service gone, written by the main process as `yam stop` writes it, as this window's (PA-08; W5-1000).
-    const reaching = stoppingWithoutService(props.client, () => false, (body) => bridge().stopWithoutService(body));
+    const reaching = stoppingWithoutService(props.client, (body) => bridge().stopWithoutService(body));
     const client = Object.create(reaching) as ServiceClient;
     client.postAccessStop = async (body?: unknown) => await reaching.postAccessStop({ ...(typeof body === "object" && body !== null ? body : {}), from: "small-window" });
     return client;

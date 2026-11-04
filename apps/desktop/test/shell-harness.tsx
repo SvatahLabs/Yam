@@ -69,10 +69,22 @@ export const AGENTS = { agents: [{ id: "p_one", label: "one (MCP)", connected: t
 export const access = (change: Raw = {}): AccessAnswers => ({ status: status(change), agents: AGENTS, os: { rows: [] } });
 
 /** The preload bridge, as much of it as the shell calls. */
-/** What the main process answers a stop with the service gone (W5-1000), unless a test gives its own. */
-const NO_DIRECT_STOP: StopWithoutService = async () => ({ ok: true, stopped: "every agent", at: new Date().toISOString(), brokers: 1, told: 0, said: "Stopped every agent." });
+/**
+ * What the main process does with the window's stop, unless a test gives its
+ * own (W5-1000, W5-1044): it writes the stop, then tells the service — here
+ * the fake one, which answers or refuses as the test says.
+ */
+const thenTheService = (fake: { postAccessStop: (body?: unknown) => Promise<unknown> }): StopWithoutService => async (body) => {
+  // A service that cannot be reached is passed over: the brokers are told, and the stop is said (W5-1000).
+  const answer = (await fake.postAccessStop(body).catch((error: unknown) => {
+    if (error instanceof TypeError) return undefined;
+    throw error;
+  })) as Record<string, unknown> | undefined;
+  const stopped = body.agent ?? "every agent";
+  return { ok: true, stopped, at: new Date().toISOString(), brokers: 1, told: 1, said: stopped === "every agent" ? "Stopped every agent." : `Stopped ${stopped}.`, ...(typeof answer === "object" && answer !== null ? answer : {}) };
+};
 
-function installBridge(stopWithoutService: StopWithoutService = NO_DIRECT_STOP): void {
+function installBridge(stopWithoutService: StopWithoutService): void {
   Object.defineProperty(window, "yam", {
     configurable: true,
     value: {
@@ -143,9 +155,9 @@ interface MountOptions {
  * request in them, as `access()`'s do.
  */
 export async function mountShell(answers: AccessAnswers, options: MountOptions = {}): Promise<Mounted> {
-  installBridge(options.stopWithoutService);
   const responses = { ...FIXTURES, ...(options.surface === undefined ? {} : { surface: options.surface }), access: answers } as FakeResponses & { access: AccessAnswers };
   const fake = fakeService(responses);
+  installBridge(options.stopWithoutService ?? thenTheService(fake as unknown as { postAccessStop: (body?: unknown) => Promise<unknown> }));
   const view = render(
     <Shell
       client={fake as unknown as ServiceClient}
@@ -162,9 +174,9 @@ export async function mountShell(answers: AccessAnswers, options: MountOptions =
 
 /** The small window (`?small=1`, a desktop with no tray), once its Access has loaded. */
 export async function mountSmall(answers: AccessAnswers, options: MountOptions = {}): Promise<Mounted> {
-  installBridge(options.stopWithoutService);
   const responses = { ...FIXTURES, access: answers } as FakeResponses & { access: AccessAnswers };
   const fake = fakeService(responses);
+  installBridge(options.stopWithoutService ?? thenTheService(fake as unknown as { postAccessStop: (body?: unknown) => Promise<unknown> }));
   const view = render(<SmallWindow client={fake as unknown as ServiceClient} />);
   if (options.answered !== false) await waitFor(() => expect(view.container.querySelector("#access-chip")?.getAttribute("aria-label") ?? "").not.toMatch(UNANSWERED));
   return mounted(view, fake, responses);

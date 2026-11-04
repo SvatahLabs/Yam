@@ -5,9 +5,11 @@
  * The rules are decided here and wired in `main/index.ts`, which the last case
  * reads: a rule nobody calls is a rule that does nothing.
  */
-import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { brokerStateDir, readStop, registryDir } from "@svatah/yam-surface-control";
 import {
   STOP_CHORD,
   attendedControlLive,
@@ -135,6 +137,23 @@ describe("the notification says what matters in what GNOME shows, and is not sen
 
 describe("the calls go to the service as the app (design §3.3)", () => {
   it("stops through the service's stop route with this launch's secret, and reports the chord", async () => {
+    /*
+     * The stop is written first, before the service is told (W5-1044): into a
+     * state and a registry of this test's own, never the account's.
+     */
+    const root = mkdtempSync(join(tmpdir(), "yam-residency-stop-"));
+    const saved = { state: process.env["YAM_BROKER_STATE_DIR"], registry: process.env["YAM_TEST_REGISTRY"] };
+    process.env["YAM_BROKER_STATE_DIR"] = join(root, "own");
+    process.env["YAM_TEST_REGISTRY"] = "1";
+    onTestFinished(() => {
+      rmSync(root, { recursive: true, force: true });
+      for (const [name, value] of [["YAM_BROKER_STATE_DIR", saved.state], ["YAM_TEST_REGISTRY", saved.registry]] as const) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    });
+    expect(brokerStateDir().startsWith(`${root}/`)).toBe(true);
+    expect(registryDir().startsWith(`${root}/`)).toBe(true);
     const seen: Array<{ url: string; init?: RequestInit }> = [];
     const fake = async (url: string, init?: RequestInit): Promise<Response> => {
       seen.push({ url, ...(init === undefined ? {} : { init }) });
@@ -149,6 +168,7 @@ describe("the calls go to the service as the app (design §3.3)", () => {
     expect(JSON.parse(String(seen[0]!.init?.body))).toEqual({ from: "keys" });
     await stopEveryAgent(door, "tray", fake);
     expect(JSON.parse(String(seen[2]!.init?.body))).toEqual({ from: "tray" });
+    expect(readStop(join(root, "own"))).toMatchObject({ global: true, by: "You (Yam's tray)" });
   });
 
   /*

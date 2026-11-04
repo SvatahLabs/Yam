@@ -20,14 +20,13 @@ import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { readStop, registerBroker, registryDir } from "@svatah/yam-surface-control";
 import { stopWithoutService } from "../src/main/stop-direct.js";
 import type { StopWithoutService } from "../src/renderer/stop-without-service.js";
-import { access, mountShell, mountSmall, settle, type Mounted } from "./shell-harness.js";
+import { access, mountShell, mountSmall, type Mounted } from "./shell-harness.js";
 
 const BUDGET_MS = 200;
 const RESUME_WHY = "Yam's service stopped, so agents cannot be let act again from here now. Press Start Yam's service again, at the bottom of the window, first.";
 const text = (shell: Mounted, sel: string): string => (shell.container.querySelector(sel)?.textContent ?? "").replace(/\s+/g, " ").trim();
 const stop = (shell: Mounted): HTMLButtonElement | null => shell.container.querySelector<HTMLButtonElement>("#action-access-stop");
 const agentStops = (shell: Mounted): HTMLButtonElement[] => [...shell.container.querySelectorAll<HTMLButtonElement>("[id^='access-stop-agent']")];
-const stops = (shell: Mounted): number => shell.fake.calls.filter((one) => one.method === "postAccessStop").length;
 
 let root: string;
 let broker: string;
@@ -142,17 +141,23 @@ describe("with Yam's service gone, every Stop in the window still stops (W5-1000
     expect(asked[0]?.from).toBe("small-window");
   });
 
-  it("back: the stop keys stop through the service again, and the main process is not asked", async () => {
+  /*
+   * With the service back, the stop keys still go to the main process, which
+   * writes the stop first and only then tells the service (W5-1044, PA-08):
+   * the window asked the service itself while it was up, so one that was up
+   * and did not answer held the window's Stop.
+   */
+  it("back: the stop keys are still written by the main process first, the service told after", async () => {
     const shell = await onAccess();
     const live = (shell.fake as unknown as Record<string, unknown>)["postAccessStop"];
     await killed(shell);
     (shell.fake as unknown as Record<string, unknown>)["postAccessStop"] = live;
     shell.reopenStream();
     await waitFor(() => expect(text(shell, "#service-chip")).toBe("Yam is running"));
-    const before = stops(shell);
+    const started = Date.now();
     fireEvent.keyDown(window, { key: "Escape", ctrlKey: true, altKey: true, shiftKey: true });
-    await settle(100);
-    expect(stops(shell)).toBe(before + 1);
-    expect(asked).toEqual([]);
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(asked[0]?.from).toBe("keys");
+    expect(Date.parse(readStop(join(root, "own")).at ?? "") - started).toBeLessThanOrEqual(BUDGET_MS);
   });
 });

@@ -640,6 +640,20 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The app's own stop ends a screen helper that still holds a key (W5-1043).** With Yam's service gone, the stop
+  keys, the tray and the window wrote the stop and signalled each state's helpers, but a helper that was signalled and
+  still held a key or a button (hung, or stopped with SIGSTOP) was left as it was, so a key could stay down until a
+  broker or `yam stop` ended it. Every trigger now ends such a helper by its pid and start, and lets go of what it
+  noted pressed, as `yam stop` does (adapter-display's `endHelpersStillHolding`, on macOS
+  `macEndHelpersStillHolding`), before the stop answers.
+
+- **The stop is written first, and a service that does not answer never holds it (W5-1044).** With Yam's service up
+  but not answering (busy, or its loop blocked), the stop keys, the tray's Stop every agent and every Stop in the
+  window waited on the service, with no limit, before anything was written. Every trigger now writes the stop into
+  the app's state and every state the registry names, each one's helpers signalled, before it tells anyone (PA-08);
+  then the service is told within a second so it records who stopped and from where, and when it does not answer the
+  app tells the brokers itself. The service's own write of the same stop keeps it one stop, made by the same trigger.
+
 - **A click on blank page is "the page", not the page's whole text (W5-1008).** During `yam record`, a click below
   the form was recorded as "Click the g4 shopg4 shopyour name send", bound `home.g4-shopg4-shopyour-name-send`: the
   body's text, run together. A container of more than four words (body, main, a form, a large div) is now named by
