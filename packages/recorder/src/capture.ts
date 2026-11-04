@@ -216,10 +216,27 @@ export async function capture(options: CaptureOptions): Promise<CaptureOutcome> 
   let lastActionAt = Date.now();
   let lastUrl = options.startUrl;
 
+  /*
+   * What binding an element said, held until the step that uses it is said
+   * (W5-1055). bindNow wrote "home.send: bound from what you did" as soon as
+   * the binding was written, before the sentence reached onStep, so the
+   * terminal printed it above "Click the send", the step it belongs to.
+   */
+  const held = new Map<Ref, string[]>();
+  const hold = (ref: Ref, line: string): void => {
+    held.set(ref, [...(held.get(ref) ?? []), line]);
+  };
+  const release = (ref: Ref): void => {
+    const lines = held.get(ref);
+    held.delete(ref);
+    for (const line of lines ?? []) options.log?.(line);
+  };
+
   const say = (kind: ObservedEvent["kind"], text: Promise<string | undefined>, ref?: Ref): void => {
     slots.push({ ...(ref === undefined ? {} : { ref }), kind, text });
     void text.then((one) => {
       if (one !== undefined) options.onStep?.(one);
+      if (ref !== undefined) release(ref);
     });
   };
   const now = (text: string): Promise<string> => Promise.resolve(text);
@@ -259,10 +276,10 @@ export async function capture(options: CaptureOptions): Promise<CaptureOutcome> 
         });
         store.put(id, entry, phrase);
         bound.push(id);
-        options.log?.(`${id}: bound from what you did`);
+        hold(ref, `${id}: bound from what you did`);
       } catch (error) {
         unbound.push(phrase);
-        options.log?.(`${id}: not bound — ${error instanceof Error ? error.message : String(error)} Bind it later with yam record --flow.`);
+        hold(ref, `${id}: not bound — ${error instanceof Error ? error.message : String(error)} Bind it later with yam record --flow.`);
       }
     }
     return phrase;
@@ -324,6 +341,8 @@ export async function capture(options: CaptureOptions): Promise<CaptureOutcome> 
   if (lastUrl !== undefined) say("navigate", now(`The URL should contain ${quote(pathOf(lastUrl))}`));
 
   const texts = await Promise.all(slots.map((one) => one.text));
+  // Nothing is held past the end: a line whose step was never said is still said.
+  for (const ref of [...held.keys()]) release(ref);
   const steps: string[] = [];
   for (const [i, text] of texts.entries()) {
     if (text === undefined) continue;

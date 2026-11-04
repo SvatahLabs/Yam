@@ -654,6 +654,28 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   then the service is told within a second so it records who stopped and from where, and when it does not answer the
   app tells the brokers itself. The service's own write of the same stop keeps it one stop, made by the same trigger.
 
+- **The cockpit's Flows says what lint found in words (W5-1056).** It showed the check's code first ("W_SECRET_UNSET
+  user.password reads ${YAM_SAMPLE_PASSWORD}"), which at 80x24 took 22 columns and cut the words off. The rows and the
+  footer say the words ("user.password reads ${YAM_SAMPLE_PASSWORD}, which is not set. …"); `yam lint` gives the code.
+- **The cockpit says an unpaired agent's note once (W5-1048).** At 120x40, "What agents may do" said "not paired —
+  this is the name it gives itself" under each of claude-code's rows. It is said once per agent, under its first
+  permission; another agent keeps its own.
+- **`yam record` says each step before the binding it made (W5-1055).** A click on the Send paragraph printed
+  "home.send: bound from what you did" above "Click the send", the step it belongs to: the binding was said as soon
+  as it was written, before its sentence. The line, and "… not bound — …", is now said after its step.
+- **A failed bind names the button that is there, and says once what to check (W5-1004).** With the base URL down,
+  Record's red panel said what to check twice, the adapter's "Check that the application is running at that address,
+  then try again." and its own "Check that the application is running at the project's base URL, then press Bind
+  targets on Flows again.", while a "Bind targets of g5-shop.flow" button was on the same panel. It now says the
+  adapter's check once and ends with that button: "Check that the application is running at that address, then press
+  Bind targets of g5-shop.flow." ("Record a new flow" after a recording). That nothing was written is said once, in how
+  the session ended. The cockpit, whose Record draws no ways in, still says "on Flows".
+- **'A page' says the fix that is needed (W5-1006).** With the browser Yam drives not installed, Session's 'A page'
+  said "Needs a browser started with remote control turned on.", beside a panel that said the browser Yam drives was
+  not installed: a person was pointed at the wrong fix. The broker lists the browser with remote control before Yam's
+  own, and the kind took the first that was not ready. A kind now gives the reason of its own first way, in its own
+  order: "Needs the browser Yam drives, which is not installed." The line, the greyed kind's tooltip and the line
+  under the kinds say the same.
 - **A click on blank page is "the page", not the page's whole text (W5-1008).** During `yam record`, a click below
   the form was recorded as "Click the g4 shopg4 shopyour name send", bound `home.g4-shopg4-shopyour-name-send`: the
   body's text, run together. A container of more than four words (body, main, a form, a large div) is now named by

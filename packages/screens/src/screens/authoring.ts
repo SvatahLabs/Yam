@@ -587,7 +587,7 @@ export interface RecordView {
     readonly unbound: readonly string[];
   };
   /** A session that ended badly: the alert the artboard shows (Draft 2.7). */
-  readonly failure?: { message: string; advice: string };
+  readonly failure?: { message: string; advice: string; fromFlows?: string };
   /**
    * Whether this session has ended: finished, stopped or failed (W5-336).
    *
@@ -677,7 +677,7 @@ export async function loadRecord(
     const credential = project.gateway?.credential === true;
     const display = project.gateway?.display === true;
     const file = params.file ?? project.flows?.[0];
-    const ended = params.sessionId === undefined ? undefined : endedFrom(project, params.sessionId);
+    const ended = params.sessionId === undefined ? undefined : endedFrom(project, params.sessionId, file);
     /*
      * A recording open in the service, however it started, is this screen's
      * (W5-563): a capture begun over the API was "recording · 0" on Session
@@ -774,13 +774,38 @@ function pageOf(url: unknown): string | undefined {
   }
 }
 
-/** What Record advises when a session failed: written for the screen, never a CLI flag (REQ-ADE-4, Draft 2.7). */
-const BIND_FAILED_ADVICE =
-  "Nothing was written to the bindings store. Check that the application is " +
-  "running at the project's base URL, then press Bind targets on Flows again.";
-const CAPTURE_FAILED_ADVICE =
-  "Nothing was written. Check that the application is running at the project's " +
-  "base URL, then press Record on Flows again.";
+/** The adapter's own advice, at the end of its sentence (W5-1004): "Check that …, then try again." */
+const OWN_ADVICE = /\s*(Check (?:that|the) [^.]*?), then try again\.\s*$/;
+
+/**
+ * What Record says when a session failed: written for the screen, never a CLI flag (REQ-ADE-4, Draft 2.7).
+ *
+ * The button that is there, said once (W5-1004). Record draws the ways in again under its red panel, and the
+ * advice said "press Bind targets on Flows again" beside a "Bind targets of g5-shop.flow" button. It names that
+ * button now ("Record a new flow" after a recording). And it says once what to check: the adapter's sentence ends
+ * with its own advice ("Check that the application is running at that address, then try again."), and the panel
+ * said it again in its own words. That one is taken off the message and said here, ending with the button. That
+ * nothing was written is said once too: where how the session ended says so (W5-932), not again here.
+ * `fromFlows` is the same advice for a Record that draws no ways in (the cockpit's), which are on Flows.
+ */
+function failedAdvice(
+  kind: "bind" | "capture",
+  message: string,
+  options: { readonly file?: string | undefined; readonly said?: string | undefined } = {},
+): { readonly message: string; readonly advice: string; readonly fromFlows: string } {
+  const own = OWN_ADVICE.exec(message);
+  const why = own === null ? message : message.slice(0, own.index).trimEnd();
+  const check = own?.[1] ?? "Check that the application is running at the project's base URL";
+  const written = kind === "capture" ? "Nothing was written. " : "Nothing was written to the bindings store. ";
+  const name = options.file?.split("/").pop();
+  const here = kind === "capture" ? "Record a new flow" : name === undefined || name === "" ? "Bind targets" : `Bind targets of ${name}`;
+  const there = kind === "capture" ? "Record on Flows" : "Bind targets on Flows";
+  return {
+    message: why === "" ? message : why,
+    advice: `${/nothing was written/i.test(options.said ?? "") ? "" : written}${check}, then press ${here}.`,
+    fromFlows: `${written}${check}, then press ${there} again.`,
+  };
+}
 
 /**
  * The session Record was opened on, when it is no longer open (W5-406).
@@ -796,6 +821,7 @@ const CAPTURE_FAILED_ADVICE =
 function endedFrom(
   project: ProjectResponse,
   sessionId: string,
+  file?: string,
 ): Pick<RecordView, "ended" | "endedSaid" | "failure" | "stopped"> | undefined {
   const recording = (project as { recording?: { open?: unknown; ended?: unknown } }).recording;
   if (recording === undefined || !Array.isArray(recording.open) || !Array.isArray(recording.ended)) return undefined;
@@ -812,10 +838,11 @@ function endedFrom(
     ...(typeof one.said === "string" ? { endedSaid: one.said } : {}),
     ...(one.outcome === "failed"
       ? {
-          failure: {
-            message: typeof one.message === "string" ? one.message : "The recording session stopped.",
-            advice: one.kind === "capture" ? CAPTURE_FAILED_ADVICE : BIND_FAILED_ADVICE,
-          },
+          failure: failedAdvice(
+            one.kind === "capture" ? "capture" : "bind",
+            typeof one.message === "string" ? one.message : "The recording session stopped.",
+            { file, ...(typeof one.said === "string" ? { said: one.said } : {}) },
+          ),
         }
       : {}),
   };
@@ -1029,10 +1056,10 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
       capturing: false,
       ended: true,
       ...(typeof event["said"] === "string" ? { endedSaid: event["said"] } : {}),
-      failure: {
-        message: String(event["message"] ?? "The recording stopped."),
-        advice: CAPTURE_FAILED_ADVICE,
-      },
+      failure: failedAdvice("capture", String(event["message"] ?? "The recording stopped."), {
+        file: state.file,
+        said: typeof event["said"] === "string" ? event["said"] : undefined,
+      }),
     };
   }
 
@@ -1056,15 +1083,19 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
       decision: undefined,
       ended: true,
       ...(typeof event["said"] === "string" ? { endedSaid: event["said"] } : {}),
-      failure: {
-        message: String(event["message"] ?? "The recording session stopped."),
-        /*
-         * Advice written for the screen, never a CLI flag (REQ-ADE-4,
-         * Draft 2.7). Whoever is looking at this pressed a button; telling them
-         * to pass `--rebind` is telling them to leave.
-         */
-        advice: String(event["advice"] ?? BIND_FAILED_ADVICE),
-      },
+      /*
+       * Advice written for the screen, never a CLI flag (REQ-ADE-4,
+       * Draft 2.7). Whoever is looking at this pressed a button; telling them
+       * to pass `--rebind` is telling them to leave. The service's own advice,
+       * when it gives one, is said as it is.
+       */
+      failure:
+        typeof event["advice"] === "string"
+          ? { message: String(event["message"] ?? "The recording session stopped."), advice: event["advice"] }
+          : failedAdvice("bind", String(event["message"] ?? "The recording session stopped."), {
+              file: state.file,
+              said: typeof event["said"] === "string" ? event["said"] : undefined,
+            }),
     };
   }
 
@@ -1075,7 +1106,7 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
    */
   if (event.kind === "record.gone") {
     if (state.ended === true || state.sessionId === undefined) return state;
-    const known = event["ended"] === undefined ? undefined : endedFrom({ recording: { open: [], ended: [event["ended"]] } } as never, state.sessionId);
+    const known = event["ended"] === undefined ? undefined : endedFrom({ recording: { open: [], ended: [event["ended"]] } } as never, state.sessionId, state.file);
     if (known !== undefined) return { ...state, capturing: false, decision: undefined, ...known };
     const capture = state.capturing;
     /*

@@ -40,6 +40,7 @@ import {
   agentTestView,
   connectArgs,
   failureWords,
+  kindNotReadyWords,
   NEEDS_PROJECT,
   notReadyWords,
   plural,
@@ -100,10 +101,12 @@ const AUTOMATIC = "auto";
  * reason of the first way to reach it that is not ready. "A page — not here"
  * stood with the kind's own sentence beside it, and its reason only inside the
  * closed "Not ready on this computer" disclosure, worded for an adapter.
+ * The first way in the kind's own order, not the broker's (W5-1006): taken in
+ * the broker's, 'A page' said bidi's reason beside a panel that said the
+ * browser Yam drives was not installed.
  */
 function kindWhyNot(kind: (typeof CONNECT_KINDS)[number], adapters: readonly SurfaceAdapterRow[]): string {
-  const row = adapters.find((one) => kind.adapters.includes(one.adapter) && !one.available);
-  return row === undefined ? "Not ready on this computer." : notReadyWords(row);
+  return kindNotReadyWords(kind, adapters);
 }
 
 export function SurfacesScreen(

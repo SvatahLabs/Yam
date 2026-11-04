@@ -13,12 +13,12 @@
 │                          │┃   9   //   * a failing story runs its compensa…░ ┃
 │                          │┃  10   //     scope, and the run ends `aborted`…░ ┃
 │                          │┃  11                                            ░ ┃
-│                          │┃ lint: 3 — W_SECRET_UNSET user.password reads ${… ┃
+│                          │┃ lint: 3 — user.password reads ${YAM_SAMPLE_PASS… ┃
 └──────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Lint                                                                       │
-│       W_SECRET_UNSET         user.password reads ${YAM_SAMPLE_PASSWORD}, w…▓ │
-│       W_SECRET_UNSET         card.number reads ${YAM_SAMPLE_CARD_NUMBER}, …░ │
+│       user.password reads ${YAM_SAMPLE_PASSWORD}, which is not set. Compil…▓ │
+│       card.number reads ${YAM_SAMPLE_CARD_NUMBER}, which is not set. Compi…░ │
 └──────────────────────────────────────────────────────────────────────────────┘
  The step you choose is hidden at this width · press 3 to show it
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

@@ -413,7 +413,8 @@ function flows(state: FlowsState, now: number): PaneModel {
         ? {}
         : {
             footer: {
-              text: `lint: ${state.lint.length} — ${state.lint[0]?.code ?? ""} ${unmarked(state.lint[0]?.message ?? "")}`,
+              // In words, not the check's code (W5-1056): `yam lint` gives the code.
+              text: `lint: ${state.lint.length} — ${unmarked(state.lint[0]?.message ?? "")}`,
               tone: "abort" as const,
             },
           }),
@@ -462,7 +463,11 @@ function flows(state: FlowsState, now: number): PaneModel {
         cells: [
           // Line 0 is the whole file: there is no line to name (W2U-81).
           dim(one.line === undefined || one.line < 1 ? "" : String(one.line), { width: 5 }),
-          dim(one.code ?? "", { width: 22 }),
+          /*
+           * What is wrong in words, not the check's code first (W5-1056): at
+           * 80x24 "W_SECRET_UNSET" took 22 columns and the words were cut to
+           * "user.password reads ${YAM_SAMPLE_PASSWORD}". `yam lint` gives it.
+           */
           {
             // A terminal has no code type: the key the check marks is drawn plain.
             text: unmarked(one.message ?? ""),
@@ -784,7 +789,7 @@ function record(state: RecordView): PaneModel {
         lines:
           state.failure === undefined
             ? []
-            : [{ key: "failure", cells: [text(`${state.failure.message} ${state.failure.advice}`, { grow: true, tone: "fail" as const })], wrap: true as const }],
+            : [{ key: "failure", cells: [text(`${state.failure.message} ${state.failure.fromFlows ?? state.failure.advice}`, { grow: true, tone: "fail" as const })], wrap: true as const }],
       },
     };
   }
@@ -867,7 +872,7 @@ function record(state: RecordView): PaneModel {
           : [
               {
                 key: "advice",
-                cells: [{ text: state.failure.advice, grow: true, tone: "abort" as const }],
+                cells: [{ text: state.failure.fromFlows ?? state.failure.advice, grow: true, tone: "abort" as const }],
               },
             ]),
       ],
@@ -1635,6 +1640,14 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
   const actGrants = new Set(acts.flatMap((one) => one.grants));
   const lasting = state.grants.filter((one) => !actGrants.has(one.id));
   /*
+   * An unpaired agent's note, once per agent (W5-1048): under its first
+   * permission, not under each. At 120x40 claude-code's two rows each said
+   * "not paired — this is the name it gives itself".
+   */
+  const unpairedSaidAt = new Set(
+    lasting.filter((one, at) => one.unpaired !== undefined && lasting.findIndex((other) => other.name === one.name && other.unpaired === one.unpaired) === at).map((one) => one.id),
+  );
+  /*
    * Panel 2 is Waiting while something waits, and while it says what became
    * of an act that waited (W5-831): just after r it was renamed "What agents
    * may do · 0" under the person, over "The act you allowed did not run…".
@@ -1858,7 +1871,7 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
             select: { selected: one.id },
           },
           // Given to an agent nobody paired: said under it, as under a request (W2U-33).
-          ...(one.unpaired === undefined ? [] : [{ ...kv("", one.unpaired, "abort", askers), key: `grant-unpaired:${one.id}`, wrap: true, ...NOTE }]),
+          ...(one.unpaired === undefined || !unpairedSaidAt.has(one.id) ? [] : [{ ...kv("", one.unpaired, "abort", askers), key: `grant-unpaired:${one.id}`, wrap: true, ...NOTE }]),
           // A rule whose exe: names no program stops nothing: said under it, as `yam access grants` says it (W5-78; W5-160).
           ...(one.stopsNothing === undefined ? [] : [{ ...kv("", one.stopsNothing, "abort", askers), key: `grant-stops-nothing:${one.id}`, wrap: true, ...NOTE }]),
         ]),

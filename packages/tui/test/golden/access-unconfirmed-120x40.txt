@@ -11,25 +11,25 @@
 │                             │┃ a configured agent  type and press keys  ▓ ┃│               desktop's accessibility   │
 │                             │┃                     in gedit             ▓ ┃│               features. Run Yam inside  │
 │                             │┃                     C confirms it        ▓ ┃│               your desktop session,     │
-│                             │┃                     not paired — this is ▓ ┃│               and if it already is,     │
-│                             │┃                     the name it gives    ▓ ┃│               yam surface doctor says   │
-│                             │┃                     itself               ▓ ┃│               what is missing.          │
-│                             │┃ cursor 9            see everything on    ▓ ┃│ The screen    allowed                   │
-│                             │┃                     the screen named :99 ▓ ┃│ Mouse, keys   allowed                   │
-│                             │┃                     until it disconnects ▓ ┃│ App windows   allowed                   │
-│                             │┃                     not paired — this is ░ ┃│ Screen helper allowed                   │
-│                             │┃                     the name it gives    ░ ┃│ c Check this computer's permissions     │
-│                             │┃                     itself               ░ ┃│   again                                 │
-│                             │┃ a configured agent  see everything on    ░ ┃│                                         │
-│                             │┃                     the screen named :99 ░ ┃│                                         │
-│                             │┃                     until it disconnects ░ ┃│                                         │
-│                             │┃                     not paired — this is ░ ┃│                                         │
-│                             │┃                     the name it gives    ░ ┃│                                         │
-│                             │┃                     itself               ░ ┃│                                         │
+│                             │┃ cursor 9            see everything on    ▓ ┃│               and if it already is,     │
+│                             │┃                     the screen named :99 ▓ ┃│               yam surface doctor says   │
+│                             │┃                     until it disconnects ▓ ┃│               what is missing.          │
+│                             │┃                     not paired — this is ▓ ┃│ The screen    allowed                   │
+│                             │┃                     the name it gives    ▓ ┃│ Mouse, keys   allowed                   │
+│                             │┃                     itself               ▓ ┃│ App windows   allowed                   │
+│                             │┃ a configured agent  see everything on    ▓ ┃│ Screen helper allowed                   │
+│                             │┃                     the screen named :99 ▓ ┃│ c Check this computer's permissions     │
+│                             │┃                     until it disconnects ░ ┃│   again                                 │
 │                             │┃ WHAT YAM MAY CONTROL · NOTHING OFF       ░ ┃│                                         │
 │                             │┃ The screen          Ask                  ░ ┃│                                         │
 │                             │┃   See the windows on your screen.        ░ ┃│                                         │
 │                             │┃ The pointer         Ask                  ░ ┃│                                         │
+│                             │┃   Move and click your pointer.           ░ ┃│                                         │
+│                             │┃ The keyboard        Ask                  ░ ┃│                                         │
+│                             │┃   Type, press keys, and press the        ░ ┃│                                         │
+│                             │┃   shortcuts your computer keeps for      ░ ┃│                                         │
+│                             │┃   itself.                                ░ ┃│                                         │
+│                             │┃ The clipboard       Ask                  ░ ┃│                                         │
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │

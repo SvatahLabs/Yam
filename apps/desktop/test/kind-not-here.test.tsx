@@ -72,3 +72,32 @@ describe("a kind that is not here says why (W5-89)", () => {
     expect(container.querySelector("#connect-kind-explain")?.textContent, "the chosen kind is not here, and the line under the kinds does not say why").toContain(why);
   });
 });
+
+/*
+ * W5-1006: 'A page' gives the reason of its own way. With the browser Yam
+ * drives not installed and no browser started with remote control, the broker
+ * lists bidi before playwright. 'A page' took the first not-ready row in that
+ * order and said bidi's "Needs a browser started with remote control turned
+ * on.", beside a red panel that said the browser Yam drives was not installed.
+ */
+describe("'A page' says why in its own order (W5-1006)", () => {
+  async function bidiFirst(): Promise<SessionState> {
+    const state = await noPage();
+    const rows = state.surface.groups.flatMap((group) => group.adapters);
+    const bidi = rows.find((one) => one.adapter === "bidi") ?? { ...rows.find((one) => one.adapter === "playwright")!, adapter: "bidi" };
+    const playwright = rows.find((one) => one.adapter === "playwright")!;
+    const others = state.surface.groups.map((group) => ({ ...group, adapters: group.adapters.filter((one) => one.adapter !== "bidi" && one.adapter !== "playwright") }));
+    const web = { family: "web", targets: [], adapters: [{ ...bidi, reason: "no browser with remote debugging" }, { ...playwright, reason: "chromium is not installed" }] };
+    return { ...state, surface: { ...state.surface, groups: [web, ...others] } } as SessionState;
+  }
+  const own = "Needs the browser Yam drives, which is not installed.";
+
+  it("says the browser Yam drives is not installed, not bidi's reason", async () => {
+    const container = draw(await bidiFirst());
+    const line = container.querySelector("#surfaces-ready-page")?.textContent ?? "";
+    expect(line, "'A page' gave bidi's reason before its own").toContain(own);
+    expect(line).not.toContain("remote control turned on");
+    expect(container.querySelector<HTMLButtonElement>("#connect-kind-page")?.title).toContain(own);
+    expect(container.querySelector("#connect-kind-explain")?.textContent).toContain(own);
+  });
+});
