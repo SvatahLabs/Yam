@@ -975,7 +975,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
           group: action.group,
           area: action.id.split(".")[0]!,
           ...(acceleratorFor(action.id) === undefined ? {} : { key: acceleratorFor(action.id)! }),
-          // A person's words and the key, not the command line (W5-937): "record … yam record --flow <file> B" cut Bind targets to "…".
+          ...(action.cli === undefined ? {} : { cli: action.cli }),
           available,
           /*
            * Why it is grey (W5-164; TV-08: listed, greyed, with why): the

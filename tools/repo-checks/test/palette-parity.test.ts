@@ -99,10 +99,10 @@ describe("both palettes are the one registry (T9.4)", () => {
     expect(TUI).toMatch(/available/);
   });
 
-  it("the cockpit shows the CLI command beside a CLI-backed row; the window shows a person's words and the key, not the command (W5-937)", () => {
+  it("shows the CLI command beside a CLI-backed row, in both", () => {
     // "each row showing the action's key and, for CLI-backed actions, the CLI
     // command" (§13.7). It is what makes the palette teach the command line.
-    expect(APP_DIR).not.toMatch(/cli: action\.cli/);
+    expect(APP_DIR).toMatch(/cli: action\.cli/);
     expect(TUI).toMatch(/cli: action\.cli/);
   });
 

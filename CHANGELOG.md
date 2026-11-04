@@ -640,11 +640,6 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
-- **The window's palette shows a person's words and the key, not command lines (W5-937).** Its row
-  for Bind targets read "record … yam record --flow <file> B": the command took the row and cut the
-  action's own words to "…". The window's palette rows are now the action's words, its area and its
-  key; the command stays where a terminal is, in the cockpit and `yam help`.
-
 - **Session's list ends above the foot's fade (W5-938).** At GNOME's 1214x550 at 200 %, with
   Yam's service stopped, the list's explanation ("Whether these sessions are still open is not
   known…") was the last thing in it and was read through the foot's fade however far the page was
