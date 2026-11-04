@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The row over the cockpit's request box is the panes' again (W5-882).**
+  With the box open at 111x33 the row between the panes and the box was
+  blank: the line that names a hidden pane is not said while the box holds
+  the keys (W5-843), and its row was kept for nothing. The panes over the
+  box now take it.
+
 - **The cockpit's Session names its hidden pane by what it holds (W5-881).**
   At 80x24 the line under Session's panes said "“Selected” is hidden at this
   width · press 3 to show it" with nothing selected. It now says "The
