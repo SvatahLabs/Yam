@@ -640,6 +640,48 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Yam's service gone is said one way, with its one remedy in the foot
+  (W5-822).** The foot said "Yam's service stopped: quit and reopen Yam"
+  while a failure on the same screen offered "Start Yam's service again", and
+  Session said the long sentence three times; at 1280x800 at 200 % the Connect
+  hint was cut under the foot's fade. The foot now says "Yam's service
+  stopped" with a "Start Yam's service again" button (it reopens what was
+  open, as the failure's button does); Session's subtitle says "Yam's service
+  stopped", and beside Connect "Nothing can be connected until Yam's service
+  starts again."
+
+- **Take back a permission with none chosen says where they are (W5-874).**
+  From the palette it said "Choose a permission to take back first." It now
+  says "Choose the permission to take back: each is on Access, under What
+  agents may do, with its own Take back."
+
+- **Stop with nothing recording names the Yam app, not "Yam.app"
+  (W5-873).** It said "A recording started in Yam.app is stopped on the app's
+  Record", a Mac bundle's name, on Linux too. It now says "A recording started
+  in the Yam app is stopped on its Record".
+
+- **A program is named once in what an agent may do, not beside its name cut
+  short (W5-838).** On GNOME a grant read "see the windows of
+  gnome-terminal-server, gnome-terminal-, gedit": the grant holds an
+  application's executable and its process name, the executable cut to 15
+  characters. Every view now says "gnome-terminal-server, gedit"; the grant
+  still holds both.
+
+- **`bind()`'s picker asks for the step's words, not the element id
+  (W5-853).** Module (a)'s record mode gave the picker the id only, so its
+  banner said "Click “login.submit” on this page…". It now names the
+  step's words, "Click “the Sign in button” on this page…", and the id only
+  where the test gave no words.
+
+- **An act that runs out of time behind its agent's call that waits for a
+  person says what that call waits for (W5-852).** A later act refused in line
+  behind an earlier one still being asked, or allowed and waiting out the
+  person's hands, was told "Your previous call on this target is still running
+  past its time". It now says "Your previous call on this target has not run
+  yet: it waits for the person, for their answer or for their hands to be off
+  the keyboard and mouse. Nothing of this call was sent; call again once that
+  one is answered." It is still refused CONTROL_BUSY, and nothing is sent.
+
 - **The bind browser says what a bind asks of you, in the step's words
   (W5-851).** During Bind targets the browser's banner said "Yam is
   recording — click the element for “shiny-thing” (Esc to cancel)": a bind

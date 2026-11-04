@@ -48,7 +48,9 @@ describe("one state for Yam's service gone, in every place (W5-715)", () => {
     (shell.fake as { getProject: () => Promise<unknown> }).getProject = () => Promise.reject(new TypeError("fetch failed"));
     shell.dropStream(new TypeError("network error"));
     await waitFor(() => expect(text(shell, "#service-chip")).toContain("Yam's service stopped"));
-    expect(text(shell, "#workspace")).toContain("Yam's service stopped: quit and reopen Yam");
+    expect(text(shell, "#workspace")).toContain("Yam's service stopped");
+    // Said one way (W5-822): the failures' "Start Yam's service again", never "quit and reopen Yam".
+    expect(text(shell, "#workspace")).not.toContain("quit and reopen");
     expect(text(shell, "#status-context")).not.toMatch(/press Connect|Nothing is connected yet/);
     const record = shell.container.querySelector<HTMLButtonElement>("#record-new-flow");
     if (record !== null) expect(record.disabled).toBe(true);

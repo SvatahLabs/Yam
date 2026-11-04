@@ -91,6 +91,20 @@ export function said(permission: string, scope: readonly string[], place?: strin
 /** The places a person says they are on, not in: the desktop, and the bars along its edges. */
 const ON_PLACE = /^(the |your )?(desktop|top bar|menu bar|dock|panel|taskbar)\b/i;
 
+/** How long a process's /proc/<pid>/comm name is at most: its executable's name, cut (surface-control decide.ts). */
+const COMM_LENGTH = 15;
+
+/**
+ * A scope's names, each program once (W5-838): a grant holds an
+ * application's executable and its comm name, the executable cut to 15
+ * characters, and every view read "gnome-terminal-server, gnome-terminal-,
+ * gedit". A name of 15 characters that starts a longer name in the same
+ * scope is that name, cut, and is left out; the grant still holds both.
+ */
+function wholeNames(names: readonly string[]): string[] {
+  return names.filter((one) => !([...one].length === COMM_LENGTH && names.some((other) => [...other].length > COMM_LENGTH && other.startsWith(one))));
+}
+
 function saidAs(permission: string, scope: readonly string[]): SaidAsk {
   /*
    * The whole screen, as the broker names it in a request: `display:<id>`.
@@ -122,7 +136,7 @@ function saidAs(permission: string, scope: readonly string[]): SaidAsk {
     if (ids.every((one) => one === "primary" || one === "")) return { verb: `${words.verb} every app on your screen`, scope: "" };
     return { verb: `${words.verb} every app on the screen named`, scope: ids.join(", ") };
   }
-  const joined = scope.filter((one) => one !== "" && one !== "*").join(", ");
+  const joined = wholeNames(scope.filter((one) => one !== "" && one !== "*")).join(", ");
   if (words === undefined) return { verb: "do something Yam has no words for, with", scope: joined || "anything" };
   if (scope.includes("*")) return { verb: words.verb, scope: joined === "" ? "anything" : `${joined}, and anything else` };
   if (joined === "") return { verb: words.whole ?? words.verb, scope: "" };

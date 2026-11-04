@@ -175,7 +175,7 @@ const ok = (message: string, extra: Partial<ActionOutcome> = {}): ActionOutcome 
 /** A refusal, in its own words, with the code it came with when it came with one (W2U-58). */
 /** Stop with nothing recording in this window's service (W5-701): why, and where a recording begun elsewhere stops. */
 const NOTHING_TO_STOP =
-  "Nothing is recording here, so there is nothing to stop. A recording started in Yam.app is stopped on the app's Record, " +
+  "Nothing is recording here, so there is nothing to stop. A recording started in the Yam app is stopped on its Record, " +
   "and one started with yam record by Enter in its terminal.";
 
 /** What Stop recording says as a capture ends: the flow is written on the way out. */
@@ -1885,7 +1885,8 @@ const ACCESS_ACTIONS: readonly Action[] = [
       cli: "yam access revoke <grant>",
       async run(service, args) {
         const id = argText(args, "grant", "selected");
-        if (id === undefined) return refused("Choose a permission to take back first.");
+        // Where, as the cockpit now says it (W5-874; W5-836): the palette runs this with nothing chosen.
+        if (id === undefined) return refused("Choose the permission to take back: each is on Access, under What agents may do, with its own Take back.");
         return await accessCall(() => service.deleteAccessGrantsById(id), "Taken back. The agent can no longer do that.");
       },
     },

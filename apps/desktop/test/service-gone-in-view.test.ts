@@ -59,7 +59,14 @@ describe("Yam's service gone is said in view (W5-790)", () => {
             const chip = document.querySelector<HTMLElement>("#service-chip")!;
             const r = chip.getBoundingClientRect();
             const words = (chip.textContent ?? "").replace(/\s+/g, " ").trim();
-            if (!/stopped/.test(words) || !/reopen Yam/.test(words)) return [`the chip says "${words}"`];
+            if (!/stopped/.test(words)) return [`the chip says "${words}"`];
+            // What to do is the foot's one button beside it (W5-822), in the window and on top.
+            const again = document.querySelector<HTMLElement>("#service-start-again");
+            if (again === null || again.textContent !== "Start Yam's service again") return [`no Start Yam's service again beside "${words}"`];
+            const a = again.getBoundingClientRect();
+            if (a.top < -0.5 || a.bottom > innerHeight + 0.5 || a.right > innerWidth + 0.5 || a.height === 0) return [`Start Yam's service again is at y ${Math.round(a.top)}..${Math.round(a.bottom)}, x ..${Math.round(a.right)} of ${innerWidth}x${innerHeight}`];
+            const on = document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2);
+            if (on === null || !again.contains(on)) return [`Start Yam's service again is under ${on === null ? "nothing" : on.tagName.toLowerCase()}`];
             if (r.top < -0.5 || r.bottom > innerHeight + 0.5 || r.height === 0) return [`"${words}" is at y ${Math.round(r.top)}..${Math.round(r.bottom)} of a ${innerHeight} px window`];
             const hit = document.elementFromPoint(r.left + Math.min(r.width / 2, 40), r.top + r.height / 2);
             return hit !== null && chip.contains(hit) ? [] : [`"${words}" is under ${hit === null ? "nothing" : `${hit.tagName.toLowerCase()}.${String(hit.className)}`}`];

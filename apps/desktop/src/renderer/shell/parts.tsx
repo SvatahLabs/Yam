@@ -16,7 +16,15 @@ import type { Action, ScreenStateBase } from "@svatah/yam-screens";
 import { acceleratorFor, namedKey, type KeyPlatform } from "./keys.js";
 
 /** What the foot's chip says when Yam's service does not answer (W5-730), and what waits on it says too (W5-791). */
-export const SERVICE_STOPPED = "Yam's service stopped: quit and reopen Yam";
+export const SERVICE_STOPPED = "Yam's service stopped";
+
+/**
+ * The one remedy, said once, as the foot's button beside SERVICE_STOPPED
+ * (W5-822): the label screens' failures give it (APP_FIXES.reopen), which
+ * reopens what was open and so starts the service. The foot said "quit and
+ * reopen Yam" while a failure on the same screen said this.
+ */
+export const START_SERVICE_AGAIN = "Start Yam's service again";
 
 /** `run.stop` → `action-run-stop`: the id a desktop adapter binds to. */
 export const actionId = (id: string): string => `action-${id.replace(/[^a-zA-Z0-9]+/g, "-")}`;

@@ -40,11 +40,12 @@ describe("with Yam's service gone, Session does not say what can be connected (W
     expect(shell.container.querySelector("#surfaces-ready")).toBeNull();
     const instead = text(shell, "#surfaces-discovery");
     expect(instead).toContain("not known");
-    expect(instead).toContain("quit and reopen Yam");
+    // The remedy once, in the foot (W5-822): here, short, and no "quit and reopen".
+    expect(instead).not.toContain("quit and reopen");
     const why = text(shell, "#connect-service-gone");
-    expect(why).toContain("Yam's service stopped");
-    expect(why).toContain("quit and reopen Yam");
-    expect(connect(shell).title).toContain("Yam's service stopped");
+    expect(why).toBe("Nothing can be connected until Yam's service starts again.");
+    expect(text(shell, "#service-start-again")).toBe("Start Yam's service again");
+    expect(connect(shell).title).toBe("Nothing can be connected until Yam's service starts again.");
   });
 
   it("back: the list and Connect are as they were", async () => {

@@ -315,8 +315,17 @@ async function beginMutation(
   const queued = place?.queued === true;
   const turn = place === undefined ? () => undefined : await place.wait(until);
   if (turn === undefined) {
+    /*
+     * What the earlier call is doing (W5-852): with no lease it has not been
+     * dispatched, so it is in its admission — asked about, or allowed and
+     * waiting out the person's hands — not "still running past its time".
+     */
+    const words =
+      left === undefined
+        ? "Your previous call on this target has not run yet: it waits for the person, for their answer or for their hands to be off the keyboard and mouse. Nothing of this call was sent; call again once that one is answered."
+        : "Your previous call on this target is still running past its time. Wait for it, then call again.";
     return {
-      refusal: refusedEnvelope(requestId, input.session, "CONTROL_BUSY", "Your previous call on this target is still running past its time. Wait for it, then call again.", { holder: me }),
+      refusal: refusedEnvelope(requestId, input.session, "CONTROL_BUSY", words, { holder: me }),
     };
   }
   const lease = coordination.acquireLease(input.session, targetKey, me, input.deadlineMs);

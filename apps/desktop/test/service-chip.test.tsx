@@ -30,7 +30,10 @@ describe("the foot's chip says whether Yam's service is there (W5-730)", () => {
     shell.dropStream(new TypeError("network error"));
     await waitFor(() => expect(said(shell)).toContain("Yam's service stopped"));
     expect(said(shell)).not.toContain("Yam is running");
-    expect(said(shell)).toContain("quit and reopen Yam");
+    // One state, one remedy (W5-822): the foot offers what the app can do, as its failures do; nothing says quit.
+    expect(said(shell)).not.toContain("quit and reopen");
+    const again = shell.container.querySelector<HTMLButtonElement>("#service-start-again");
+    expect(again?.textContent).toBe("Start Yam's service again");
     expect(chip(shell).querySelector(".sv-dot")?.className).toContain("sv-tone-fail");
     expect(chip(shell).getAttribute("title")).toContain("yam serve");
   });
