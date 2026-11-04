@@ -271,6 +271,36 @@ describe("the Linux builds' folder and executable (W5-51)", () => {
   });
 });
 
+/*
+ * W5-1058: on GNOME (g7, scale 2) Yam had a generic gear in the dock. A Linux
+ * window has no icon unless it is given one, and the Debian package's desktop
+ * entry named no window class, so the shell could not match Yam's windows to
+ * the entry and its icon. Electron names a window's class after the product
+ * ("Yam", "Yam Test").
+ */
+describe("Yam's icon on Linux (W5-1058)", () => {
+  it("carries the app icon into a Linux package, as the file the window reads", async () => {
+    const linux = await configWith({ YAM_APP_TEST_BUILD: "1" }, "linux");
+    const extra = (linux.packagerConfig["extraResource"] ?? []) as string[];
+    const icon = extra.find((one) => one.endsWith("/app-icon.png"));
+    expect(icon, "no app-icon.png among the extra resources").toBeDefined();
+    expect(existsSync(icon!)).toBe(true);
+    const mac = await configWith({}, "darwin");
+    expect((mac.packagerConfig["extraResource"] ?? []) as string[]).toEqual([".stage/yam"]);
+  });
+
+  it("names the window's class in the Debian package's desktop entry", async () => {
+    for (const [env, product] of [[{ YAM_APP_TEST_BUILD: "1" }, "Yam Test"], [{}, "Yam"]] as const) {
+      const deb = maker(await configWith(env, "linux"), "deb").configOrConfigFetcher["options"] as Record<string, unknown>;
+      expect(deb["productName"]).toBe(product);
+      const template = readFileSync(String(deb["desktopTemplate"]), "utf8");
+      expect(template).toMatch(/StartupWMClass=<%= productName %>$/m);
+      // Everything the maker's own entry said is still said.
+      for (const line of ["Name=<%= productName %>", "Exec=<%= name %> %U", "Icon=<%= name %>", "Type=Application", "MimeType=<%= mimeType.join(';') %>;"]) expect(template).toContain(line);
+    }
+  });
+});
+
 describe("the macOS makers", () => {
   it("make a DMG on macOS and keep the ZIP an updater downloads", async () => {
     const config = await configWith({});

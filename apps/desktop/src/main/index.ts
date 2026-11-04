@@ -38,6 +38,7 @@ import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
 import { linkInArguments, oneCopy, requestOfLink } from "./links.js";
 import { trayIcon } from "./tray-icon.js";
+import { windowIcon } from "./app-icon.js";
 import { stopOnDisk, stopSaid, type StopFrom } from "./stop-direct.js";
 import { oneOpenPerDirectory } from "./one-open.js";
 import { trayMenuFor, type ShownTrayMenu } from "./tray.js";
@@ -399,6 +400,11 @@ async function openTray(): Promise<void> {
   void refreshTray();
 }
 
+function iconOption(): { icon?: string } {
+  const icon = windowIcon(process.platform, app.isPackaged, process.resourcesPath, app.getAppPath());
+  return icon === undefined ? {} : { icon };
+}
+
 /** Where the desktop has no tray, Yam stays as a small window (design §8). */
 function openSmallWindow(): void {
   if (small !== undefined && !small.isDestroyed()) {
@@ -410,6 +416,7 @@ function openSmallWindow(): void {
     height: 300,
     title: SMALL_WINDOW_TITLE,
     alwaysOnTop: true,
+    ...iconOption(),
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#111613" : "#fafbf9",
     webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
   });
@@ -598,6 +605,8 @@ function createWindow(): void {
     width: preferences.window.width,
     height: preferences.window.height,
     title: "Yam",
+    // Linux's windows carry no icon unless given one (W5-1058).
+    ...iconOption(),
     /*
      * What is painted before the first frame (`EX-01`, `EX-02`).
      *

@@ -170,7 +170,7 @@ export const PERMISSIONS = [
     scope: "none",
     defaultForAgents: "ask",
     risk: "high",
-    sentence: "Read or paste what you last copied.",
+    sentence: "Read or paste what is on your clipboard.",
     computerControl: true,
   },
   {

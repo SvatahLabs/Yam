@@ -24,7 +24,7 @@ const FIRST = {
     { permission: "input.pointer", scope: ["xterm"] },
     { permission: "input.keyboard", scope: ["xterm"] },
   ],
-  preview: ["click in xterm", "paste what you last copied"],
+  preview: ["click in xterm", "paste what is on your clipboard"],
   risk: "high",
   reason: { text: "finish the form", by: "agent" },
   status: "pending",
@@ -38,7 +38,7 @@ describe("Access's rows for one agent's two batches (W5-65)", () => {
     fireEvent.click(shell.container.querySelector("#rail-access")!);
     await waitFor(() => expect(shell.container.querySelectorAll("#access-requests tbody tr").length).toBe(2));
     const rows = [...shell.container.querySelectorAll("#access-requests tbody tr")].map((row) => (row.textContent ?? "").replace(/\s+/g, " "));
-    expect(rows[0]).toContain("It would click in xterm; paste what you last copied");
+    expect(rows[0]).toContain("It would click in xterm; paste what is on your clipboard");
     expect(rows[1]).toContain("It would click in xterm; type into xterm: “y”");
     expect(rows[0]).not.toBe(rows[1]);
   });
