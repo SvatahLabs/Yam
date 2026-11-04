@@ -88,3 +88,23 @@ describe("Bind targets when Yam's service goes away (W5-700)", () => {
     expect(shell.container.querySelector("#record-failed")).toBeNull();
   });
 });
+
+/**
+ * The one remedy, and where Bind targets is (W5-931). g5 on GNOME (R/g5/out/
+ * c2e and c2f, the b1 crops): Record said "Nothing was written. Quit Yam and
+ * open it again to start its service, then press Bind targets on Flows
+ * again." while the foot offered "Start Yam's service again", and Bind
+ * targets is on Record itself (and in the palette), not on Flows.
+ */
+describe("a bind the stopped service took with it says the foot's remedy, and Bind targets where it is (W5-931)", () => {
+  it("no quit and reopen, no Flows", async () => {
+    const shell = await binding();
+    kill(shell);
+    await waitFor(() => expect(shell.container.querySelector("#record-failed")).not.toBeNull());
+    const failed = shell.container.querySelector("#record-failed")?.textContent ?? "";
+    expect(failed).not.toMatch(/Quit Yam|open it again/);
+    expect(failed).not.toContain("on Flows");
+    expect(failed).toContain("Once Yam's service is started again, press Bind targets again.");
+    expect(shell.container.querySelector("#record-bind-flow")?.textContent).toContain("Bind targets");
+  });
+});

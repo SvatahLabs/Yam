@@ -1077,7 +1077,12 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
     const known = event["ended"] === undefined ? undefined : endedFrom({ recording: { open: [], ended: [event["ended"]] } } as never, state.sessionId);
     if (known !== undefined) return { ...state, capturing: false, decision: undefined, ...known };
     const capture = state.capturing;
-    const again = capture ? "start recording" : "press Bind targets on Flows";
+    /*
+     * Bind targets where it is (W5-931): on Record, under this, and in the
+     * palette, not on Flows. And the remedy the window offers in its foot and
+     * the cockpit as its own (`yam ui`), not "Quit Yam and open it again".
+     */
+    const again = capture ? "start recording" : "press Bind targets";
     return {
       ...state,
       capturing: false,
@@ -1089,7 +1094,7 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
         advice:
           event["answered"] === true
             ? `Nothing was written. Yam's service has started again since, and that session went with the one before; ${again} again.`
-            : `Nothing was written. Quit Yam and open it again to start its service, then ${again} again.`,
+            : `Nothing was written. Once Yam's service is started again, ${again} again.`,
       },
     };
   }

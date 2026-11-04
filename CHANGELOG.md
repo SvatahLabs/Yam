@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A bind the stopped service took with it says the one remedy (W5-931).**
+  Record said "Quit Yam and open it again to start its service, then press
+  Bind targets on Flows again." while the foot offered "Start Yam's service
+  again", and Bind targets is on Record itself. It now says "Once Yam's
+  service is started again, press Bind targets again."
+
 - **The top bar's chip says agents are not known while Yam's service is
   stopped (W5-936).** It went on saying "No agents", or "1 agent connected",
   from the service's last answer, though nothing about agents is known then.
