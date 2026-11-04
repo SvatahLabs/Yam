@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The rail stays beside a page that scrolls (W5-934).** At 1280x800 at 200 % and at GNOME's
+  1214x550 at scale 2, with Access scrolled to its gone agents, the rail went up with the page and
+  its column was empty. In a short window the rail is now pinned under the top bar, scrolls in
+  itself where it is taller than the window leaves it, and keeps the open screen in its view.
+
 - **With Yam's service stopped, the chip's Stop is greyed and says why (W5-943).** The chip said
   "Agents not known" beside a red Stop, though the chip's Stop goes through the service and could
   reach no agent. It is now greyed, not red, and its hover says "Yam's service stopped, so Stop
