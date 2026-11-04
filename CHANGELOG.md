@@ -640,6 +640,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam record` says each step before the binding it made (W5-1055).** A click on the Send paragraph printed
+  "home.send: bound from what you did" above "Click the send", the step it belongs to: the binding was said as soon
+  as it was written, before its sentence. The line, and "… not bound — …", is now said after its step.
 - **A failed bind names the button that is there, and says once what to check (W5-1004).** With the base URL down,
   Record's red panel said what to check twice, the adapter's "Check that the application is running at that address,
   then try again." and its own "Check that the application is running at the project's base URL, then press Bind
