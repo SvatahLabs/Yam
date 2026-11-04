@@ -675,6 +675,23 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   known until Yam's service starts again.", and the toolbar offers nothing that goes through the
   service (Record stays, greyed). Once the service is back, the row and Disconnect are as they were.
 
+- **An ask is said with one verb (W5-990).** The cockpit's request pane and its card said
+  "wants to type and press keys in TextEdit" beside panel 2's "Claude Code #2 asks to type and press
+  keys in TextEdit". Both now say "asks to".
+
+- **Recent says a refusal as you would, and who is not paired once (W5-917).** In the cockpit's
+  Recent, a request you refused read "claude-code was refused what it asked · by you"; it now reads
+  "You refused claude-code's request to …", with what it asked. And "claude-code: not paired — this
+  is the name it gives itself" was a row of its own under the line, naming the agent a second time;
+  it is now said once, on the newest line that names the agent: "…; it is not paired — this is the
+  name it gives itself".
+
+- **A bind that fails closes the browser it opened (W5-970).** When a bind failed because its
+  base URL did not answer, the service had already launched its headless browser, and nothing
+  closed it: four processes kept running until the service ended, one more set for every bind
+  that failed. Every failure after the launch now closes the session, for a bind, for bindings
+  verify and for heal, which open their sessions the same way.
+
 - **Record says who chooses in a person's words (W5-901).** Where you pick who chooses each
   element, the app's Record said "human — you click each element", "anthropic — the service's
   credential" and "fake — committed answers, no model", the service's ids. Each now leads with the

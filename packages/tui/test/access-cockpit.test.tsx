@@ -116,7 +116,7 @@ describe("the cockpit's access (CA-U05)", () => {
     one.service.emit({ kind: "access.requested", request: REQUEST });
     await settle(120);
     expect(one.frame()).toContain("Request from cursor");
-    expect(one.frame()).toContain("wants to start bash");
+    expect(one.frame()).toContain("asks to start bash");
     expect(one.frame()).toContain("allowing it allows everything you can do");
     expect(one.frame()).toContain("o once  t until it disconnects  n deny");
     // And on the status line, the chip.
@@ -1609,12 +1609,12 @@ describe("an ask's command wraps only between its arguments (W2U-15)", () => {
       const overlay = overlayOf(one.frame()).map((line) => line.trimEnd());
       for (let row = 0; row < 12; row += 1) await one.press("j");
       const read = [...overlay, ...overlayOf(one.frame()).map((line) => line.trimEnd())];
-      // The asks' rows: from "wants to" to the first row that is not hung under it, each ask begun by its mark.
-      const begin = read.findIndex((line) => line.startsWith("wants to"));
+      // The asks' rows: from "asks to" to the first row that is not hung under it, each ask begun by its mark.
+      const begin = read.findIndex((line) => line.startsWith("asks to"));
       const asks: string[][] = [];
       for (const line of read.slice(begin)) {
         if (asks.length > 0 && !line.startsWith(" ")) break;
-        const body = line.replace(/^wants to /, "").replace(/^ +/, "");
+        const body = line.replace(/^asks to /, "").replace(/^ +/, "");
         if (body.startsWith("· ")) asks.push([body.slice(2)]);
         else if (asks.length > 0 && !asks.at(-1)!.includes(body)) asks.at(-1)!.push(body);
       }
@@ -1871,8 +1871,9 @@ describe("Access marks what was given to an agent nobody paired (W2U-33)", () =>
     const shared = main.findIndex((line) => line.includes("shared with cursor"));
     expect(main[shared + 1], main.join("\n")).toContain(MARK);
     const audit = model.audit.lines.map((line) => line.cells.map((cell) => cell.text).join(" ")).join("\n");
-    // Once, under the newest line about it (W5-835): under each, it was said again and again.
-    expect(audit.split(`cursor: ${MARK}`)).toHaveLength(2);
+    // Once (W5-835): under each, it was said again and again. On a line about it, not a row naming it again (W5-917).
+    expect(audit.split(MARK), audit).toHaveLength(2);
+    expect(audit).not.toContain(`cursor: ${MARK}`);
   });
 });
 
@@ -2060,7 +2061,7 @@ describe("what was read is kept by the copy of Yam and the id (W3A-28)", () => {
     const status = { ...QUIET, requests: [{ ...REQUEST, id: "ar_same" }, other] };
     const one = await cockpit("session", status, { columns: 80, rows: 24 });
     await one.press(String.fromCharCode(15));
-    expect(overlayOf(one.frame()).join("\n")).toContain("wants to start bash");
+    expect(overlayOf(one.frame()).join("\n")).toContain("asks to start bash");
     await settle(800);
     // Answered here: this copy lists it no more, and the other copy's takes its place.
     status.requests = [other];

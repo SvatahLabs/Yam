@@ -24,8 +24,8 @@ describe("Recent says an agent is not paired once (W5-835)", () => {
     const notes = said.filter((one) => one.includes("not paired — this is the name it gives itself"));
     expect(said.filter((one) => one.includes("cursor")).length, said.join("\n")).toBeGreaterThan(2);
     expect(notes, said.join("\n")).toHaveLength(1);
-    // Under the newest line about cursor: the first, as Recent is newest first.
-    const first = lines.findIndex((line) => line.cells.some((cell) => cell.text.includes("cursor")));
-    expect(said[first + 1], said.join("\n")).toContain("not paired");
+    // On a line about cursor, never a row of its own under one (W5-917).
+    expect(notes[0], said.join("\n")).toContain("cursor");
+    expect(lines.filter((line) => line.note === true), said.join("\n")).toHaveLength(0);
   });
 });

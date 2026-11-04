@@ -28,9 +28,9 @@
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ Request from Claude Code · high risk                                                                                 │
-│ wants to · read what you last copied                                                                                 │
-│          · move, resize and close the windows of TextEdit                                                            │
-│          · press shortcuts your computer keeps for itself                                                            │
+│ asks to · read what you last copied                                                                                  │
+│         · move, resize and close the windows of TextEdit                                                             │
+│         · press shortcuts your computer keeps for itself                                                             │
 │ it would · read what is on your clipboard                                                                            │
 │          · move, resize, minimise or close windows of TextEdit                                                       │
 │          · press shortcuts your operating system keeps for itself, such as opening a launcher                        │

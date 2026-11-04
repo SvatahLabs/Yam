@@ -1664,8 +1664,39 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
    */
   const askers = nameColumn([...state.requests.map((one) => one.name), ...state.grants.map((one) => one.name)]);
   const controlled = nameColumn([...state.switches.map((one) => one.name), ...state.known.map((one) => one.who)]);
-  const actors = nameColumn(state.recent.map((one) => one.agent));
-  const outcomes = Math.min(30, Math.max(0, ...state.recent.map((one) => columnsOf(one.outcome))));
+  /*
+   * Recent's lines as drawn, newest first (W5-240).
+   *
+   * A request you refused is said as you would say it (W5-917): "You refused
+   * cursor's request to move and click your pointer in gedit", not "cursor
+   * was refused what it asked · by you". What it asked is the words of the
+   * line that asked it.
+   *
+   * The agent a line is about, when nobody paired it (W2U-33), is said once
+   * (W5-835), on the newest line that has its name in the names' column
+   * (W5-917): "cursor  asked to …; it is not paired — this is the name it
+   * gives itself". It was a row of its own under that line, "cursor: not
+   * paired — …", naming the agent a second time. Where no line has its name
+   * there, the newest line about it says "…; cursor is not paired — …".
+   */
+  type Drawn = { at: string; who: string; said: string; outcome: string; unpaired?: string };
+  const recentDrawn: Drawn[] = [...state.recent].reverse().map((one) => {
+    const unpaired = one.unpaired === undefined ? {} : { unpaired: one.unpaired };
+    if (one.summary !== "was refused what it asked" || one.outcome !== "by you") return { at: one.at, who: one.agent, said: summaryOf(one), outcome: one.outcome, ...unpaired };
+    const asking = one.request === undefined ? undefined : state.recent.find((each) => each !== one && each.request === one.request && summaryOf(each).startsWith("asked to "));
+    const said = asking === undefined ? `refused what ${one.agent} asked` : `refused ${one.agent}'s request to ${summaryOf(asking).slice("asked to ".length)}`;
+    return { at: one.at, who: "You", said, outcome: "", ...unpaired };
+  });
+  for (const unpaired of new Set(recentDrawn.flatMap((one) => (one.unpaired === undefined ? [] : [one.unpaired])))) {
+    // Screens says it "cursor: not paired — …": the name, then the mark.
+    const split = unpaired.indexOf(": ");
+    const name = split < 0 ? "" : unpaired.slice(0, split);
+    const mark = split < 0 ? unpaired : unpaired.slice(split + 2);
+    const line = recentDrawn.find((one) => one.unpaired === unpaired && one.who === name) ?? recentDrawn.find((one) => one.unpaired === unpaired)!;
+    line.said = !/^not paired\b/.test(mark) ? `${line.said}; ${unpaired}` : `${line.said}; ${line.who === name ? "it" : name} is ${mark}`;
+  }
+  const actors = nameColumn(recentDrawn.map((one) => one.who));
+  const outcomes = Math.min(30, Math.max(0, ...recentDrawn.map((one) => columnsOf(one.outcome))));
   /* Agents' status as wide as the widest of them, and under a name that does not fit beside it (W5-290). */
   const statusWidth = Math.max(4, ...state.agents.map((one) => columnsOf(one.pill.label)));
   /* Under every name where one does not fit, so the states stay in one column (W5-323). */
@@ -1946,7 +1977,7 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
               ...(request.elsewhere === true ? [{ ...kv("waits on", "another copy of Yam on this computer"), wrap: true as const }] : []),
               // Beside its name, an unpaired asker's: the name is only what it calls itself (W2-13), and whose it is when a paired agent's (W2U-32).
               ...(request.unpaired === undefined ? [] : [{ ...kv("", request.unpaired, "abort"), key: "unpaired", wrap: true, ...NOTE }]),
-              ...request.said.map((one, at) => ({ ...kv(at === 0 ? "wants to" : "", ask(one)), key: `wants-${String(at)}`, wrap: "arguments" as const, ask: { request: requestKey(request), at } })),
+              ...request.said.map((one, at) => ({ ...kv(at === 0 ? "asks to" : "", ask(one)), key: `wants-${String(at)}`, wrap: "arguments" as const, ask: { request: requestKey(request), at } })),
               // A batch on the screen: what it would do, every line whole, read before Allow like an ask (CA-K05) — broken between its words, as an ask's arguments are (W2U-15, W3A-19).
               ...(request.would ?? []).map((line, at) => ({
                 ...kv(at === 0 ? "it would" : "", visibleScope(line)),
@@ -1989,22 +2020,12 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
        * side by side. In a column of 22, "press and let go of e…" was cut at
        * every width.
        */
-      lines: [...state.recent].reverse().flatMap((one, at, newestFirst) => [
-        {
-          key: `recent-${at}`,
-          cells: [dim(relative(one.at, now) ?? "", { width: 15 }), named(one.agent, actors), text(summaryOf(one), { grow: true }), ...(one.outcome === "" ? [] : [dim(one.outcome, { width: outcomes })])],
-          fold: true,
-          readByRow: true,
-        },
-        /*
-         * The agent the line is about, when nobody paired it (W2U-33): once,
-         * under the newest line about it (W5-835). Under every line it said the
-         * same sentence again and again.
-         */
-        ...(one.unpaired === undefined || newestFirst.slice(0, at).some((before) => before.unpaired === one.unpaired)
-          ? []
-          : [{ key: `recent-${at}-unpaired`, cells: [dim("", { width: 15 }), text(one.unpaired, { grow: true, tone: "abort" as const })], wrap: true, ...NOTE }]),
-      ]),
+      lines: recentDrawn.map((one, at) => ({
+        key: `recent-${at}`,
+        cells: [dim(relative(one.at, now) ?? "", { width: 15 }), named(one.who, actors), text(one.said, { grow: true }), ...(one.outcome === "" ? [] : [dim(one.outcome, { width: outcomes })])],
+        fold: true,
+        readByRow: true,
+      })),
     },
   };
 }
