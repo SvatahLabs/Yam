@@ -13,7 +13,7 @@
  * where the person is. Measured in the real renderer.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { chromium, type Browser } from "@playwright/test";
+import { chromium, type Browser, type Page } from "@playwright/test";
 import { bridgeScript, buildRenderer, settle, startHost } from "./see/host.js";
 import { open } from "./see/run.js";
 import { SEE_NOW, SEE_STATES, SURFACE_EMPTY, type SeeSize, type SeeState } from "./see/states.js";
@@ -47,7 +47,7 @@ function openSession(): SeeState {
 }
 
 /** Where the page comes to rest, the window and every scroll view: two reads 150 ms apart that agree. */
-async function rest(page: import("@playwright/test").Page): Promise<number> {
+async function rest(page: Page): Promise<number> {
   let last = -1;
   for (let tries = 0; tries < 20; tries += 1) {
     const now = await page.evaluate(() => Math.round(scrollY + [...document.querySelectorAll("*")].reduce((sum, one) => sum + one.scrollTop, 0)));
