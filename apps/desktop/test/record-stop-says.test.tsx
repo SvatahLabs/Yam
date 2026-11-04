@@ -70,7 +70,7 @@ describe("Record's bar follows a capture begun at a terminal (W5-331)", () => {
   const subtitle = (root: HTMLElement): string => root.querySelector(".sv-toolbar-sub")?.textContent?.trim() ?? "";
   it("says the capture's session records, then that its flow is written, as the mode row does", async () => {
     const shell = await recordShowing(false);
-    expect(subtitle(shell.container)).toBe("Nothing connected yet · ready to record");
+    expect(subtitle(shell.container)).toBe("Nothing recording here · ready to record");
     shell.fire({ kind: "capture.started", sessionId: "cap-1" });
     // Record's own panel says what records (W5-607), and the mode row's chip no longer says it again over it.
     await waitFor(() => expect(shell.container.querySelector("#record-sentences")?.textContent).toContain("No step yet"));

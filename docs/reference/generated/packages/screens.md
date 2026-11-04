@@ -167,6 +167,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `RAIL` | variable | `RAIL: ReadonlyArray<` |  |
 | `readFailure` | function | `export function readFailure(failure: string \| Failure): FailureRead` | A failure's text, taken apart into what was said, its code and its status. |
 | `RecordDecision` | interface | `export interface RecordDecision` | One grounding waiting on a reviewer (REQ-ADE-4, the `record.decision` event). |
+| `recordGone` | function | `export function recordGone(project: unknown, record: RecordView): ServiceEventLike \| undefined` | The session Record follows, gone with its service (W5-700), as an event to fold. |
 | `RecordLoad` | typealias | `export type RecordLoad = RecordView & Omit<ScreenStateBase, "screen">;` | The view, plus the provenance the loader collected for it. |
 | `RecordView` | interface | `export interface RecordView` | What the **record** mode of Session is about (TV-M04). |
 | `refAt` | function | `export function refAt(` | The control under a point of the picture: the smallest box that contains it. |

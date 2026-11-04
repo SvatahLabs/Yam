@@ -680,6 +680,44 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   and a chosen permission's "r take back the permission" is shown where it
   fits.
 
+- **The watch says a stop in the app's words, and keeps its keys (W5-705).**
+  With every agent stopped, `yam access watch` ended on "To let them act
+  again, press R." and printed no key line, where the app's button and the
+  cockpit's key say "Let agents act again". It now says "… lasting ones are
+  paused until you let agents act again." and, under it, the keys that work:
+  "[R] let agents act again  [q] leave".
+
+- **Bind targets refused during a recording names no id (W5-703).** The
+  refusal said "Yam is already recording what you do (session
+  00mw1cllx1ubjzv0), …", an id nothing on screen shows or takes. It now says
+  what runs and the Stop on Record that ends it, by the name it has there:
+  "Yam is already recording what you do, and it records one thing at a time.
+  Stop recording on Record ends it; then press Bind targets again." (for a
+  bind, "binding targets" and "Stop binding targets").
+
+- **The cockpit's Record says what it follows, and `s` says why it stops
+  nothing (W5-701).** `yam ui --screen session --mode record` said "Nothing
+  connected yet" while Yam.app's capture recorded, and `s` did nothing,
+  silently. The cockpit runs a service of its own, and a recording Yam.app
+  started is the app's service's (REQ-REC-13), which the cockpit cannot reach
+  without the app's secret. Record mode now says "Nothing recording here"
+  rather than "Nothing connected yet", its pane says a recording begun in
+  Yam.app shows and stops there, and `s` with nothing to stop says "Nothing is
+  recording here, so there is nothing to stop. A recording started in Yam.app
+  is stopped on the app's Record, and one started with yam record by Enter in
+  its terminal."
+
+- **A bind whose service goes away says it failed, and its Stop is named for
+  a bind (W5-700).** With Yam's service killed during Bind targets, Record
+  kept "Binding targets" and "The session is running", the status bar kept
+  "Binding the targets in the project's flows.", and the button read "Stop
+  recording". A killed service sends no end for its session, so the window
+  now asks the service when its event stream drops: no answer, or a service
+  started since that has no word of the session, is the session lost. Record
+  and the bar say "Binding targets failed, so nothing was written." with why
+  ("Yam's service stopped while it was binding the targets.") and what to do,
+  and Stop is gone. The bind's button reads "Stop binding targets".
+
 - **A pause says it is your keys, and moves no row (W5-424, W5-425).** The
   cockpit put "Paused: someone is using this computer…" at the top of Waiting
   as the person's hand moved, and took it away again, so the rows under it

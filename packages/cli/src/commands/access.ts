@@ -878,6 +878,9 @@ export function answeredLine(key: string, name: string, request: { readonly prev
 
 /** The watch's key for an allowed act that waits for the person's hands (W5-671), and what it says once pressed. */
 export const TAKE_BACK_KEY = "[b] takes it back.";
+
+/** The watch's keys while every agent is stopped (W5-705), named as the app's button and the cockpit's key name the resume. */
+export const STOPPED_KEYS = "  [R] let agents act again  [q] leave";
 export const TAKEN_BACK_WAITING = "Taken back: it will not run.";
 
 export function approveLine(request: string, columns: number | undefined): string[] {
@@ -1173,7 +1176,15 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
     if (stop?.global !== true || stoppedOn.has(url)) return;
     const by = typeof stop.by === "string" && stop.by !== "" ? stop.by : undefined;
     stoppedOn.set(url, by);
-    if (stoppedOn.size === 1) for (const line of fitLine(stoppedSentence(by === undefined ? {} : { by }, { resume: "press R", platform: process.platform }), watchColumns())) human.out(line);
+    if (stoppedOn.size !== 1) return;
+    /*
+     * In the words the app and the cockpit use (W5-705), with the key on a
+     * key line: "To let them act again, press R." stood alone where every
+     * other state of the watch ends on its keys, and the app's button and
+     * the cockpit's key both say "Let agents act again".
+     */
+    for (const line of fitLine(stoppedSentence(by === undefined ? {} : { by }, { platform: process.platform }), watchColumns())) human.out(line);
+    for (const line of fitKeys(STOPPED_KEYS, watchColumns())) human.out(line);
   };
   const sayResumed = (url: string, by: string | undefined): void => {
     if (!stoppedOn.delete(url) || stoppedOn.size > 0) return;

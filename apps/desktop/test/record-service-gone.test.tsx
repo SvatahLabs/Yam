@@ -1,0 +1,90 @@
+// @vitest-environment jsdom
+/**
+ * A bind whose service goes away says it failed, and its button is named for a bind (W5-700).
+ *
+ * On the macOS guest (p2d's L51-2) `yam serve` was killed during Bind targets.
+ * Record kept "Binding targets" and "The session is running", the status bar
+ * kept "Binding the targets in the project's flows.", and the one button was
+ * "Stop recording", for a bind, which records nothing. The service's own end
+ * words never came: a service that is killed sends no `record.failed`. All the
+ * window heard was its event stream ending, and it opened it again, quietly.
+ *
+ * Now, when the stream drops while a session runs on Record, the window asks
+ * the service whether that session is still open. No answer, or an answer that
+ * has no word of it, is the session lost with the service: Record says
+ * "Binding targets failed, so nothing was written." and why, and takes Stop away.
+ * A stream that drops while the service still has the session changes nothing.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { access, mountShell, settle, type Mounted } from "./shell-harness.js";
+
+afterEach(cleanup);
+
+const stop = (root: HTMLElement): HTMLButtonElement | null => root.querySelector<HTMLButtonElement>("#action-capture-stop");
+const workspace = (root: HTMLElement): string => root.querySelector("#workspace")?.textContent ?? "";
+const bar = (root: HTMLElement): string => root.querySelector("#status-context")?.textContent ?? "";
+
+/** Flows' Bind targets, on a service that has the session open. */
+async function binding(): Promise<Mounted> {
+  const shell = await mountShell(access());
+  shell.responses.project = { ...(shell.responses.project as object), recording: { open: [{ sessionId: "rec-1", kind: "record" }], ended: [] } } as never;
+  fireEvent.click(shell.container.querySelector("#rail-flows")!);
+  await waitFor(() => expect(shell.container.querySelector<HTMLButtonElement>("#action-record-start")?.disabled).toBe(false));
+  fireEvent.click(shell.container.querySelector("#action-record-start")!);
+  await waitFor(() => expect(workspace(shell.container)).toContain("The session is running"));
+  return shell;
+}
+
+/** The service killed: nothing answers any more, and the stream it served ends. */
+function kill(shell: Mounted): void {
+  (shell.fake as { getProject: () => Promise<unknown> }).getProject = () => Promise.reject(new TypeError("fetch failed"));
+  shell.dropStream(new TypeError("network error"));
+}
+
+describe("Bind targets when Yam's service goes away (W5-700)", () => {
+  it("names the bind's button for a bind, not a recording", async () => {
+    const shell = await binding();
+    expect(stop(shell.container)?.textContent).toContain("Stop binding targets");
+    expect(stop(shell.container)?.textContent).not.toContain("Stop recording");
+  });
+
+  it("says the bind failed and nothing was written, in Record and the bar, and offers no Stop", async () => {
+    const shell = await binding();
+    kill(shell);
+    await waitFor(() => expect(shell.container.querySelector("#record-ended")?.textContent).toBe("Binding targets failed, so nothing was written."));
+    expect(shell.container.querySelector("#record-failed")?.textContent).toContain("Yam's service stopped while it was binding the targets.");
+    expect(workspace(shell.container)).not.toContain("The session is running");
+    expect(bar(shell.container)).toContain("Binding targets failed, so nothing was written.");
+    expect(bar(shell.container)).not.toContain("Binding the targets in");
+    const left = stop(shell.container);
+    expect(left === null || left.disabled, "Stop was still offered for a session the service took with it").toBe(true);
+  });
+
+  it("says a service that came back without the session lost it", async () => {
+    const shell = await binding();
+    // Another service on the same project, started since: it has never heard of rec-1.
+    shell.responses.project = { ...(shell.responses.project as object), recording: { open: [], ended: [] } } as never;
+    shell.dropStream(new TypeError("network error"));
+    await waitFor(() => expect(shell.container.querySelector("#record-ended")?.textContent).toBe("Binding targets failed, so nothing was written."));
+  });
+
+  it("changes nothing when the stream drops and the service still has the session", async () => {
+    const shell = await binding();
+    shell.dropStream(new TypeError("network error"));
+    await settle(60);
+    expect(workspace(shell.container)).toContain("The session is running");
+    expect(shell.container.querySelector("#record-ended")).toBeNull();
+    expect(stop(shell.container)?.disabled).toBe(false);
+  });
+
+  it("keeps an end that arrives in words before the stream drops (W5-406)", async () => {
+    const shell = await binding();
+    shell.fire({ kind: "record.finished", sessionId: "rec-1", said: "Binding targets finished: it bound 2 targets." });
+    await waitFor(() => expect(shell.container.querySelector("#record-ended")?.textContent).toBe("Binding targets finished: it bound 2 targets."));
+    kill(shell);
+    await settle(60);
+    expect(shell.container.querySelector("#record-ended")?.textContent).toBe("Binding targets finished: it bound 2 targets.");
+    expect(shell.container.querySelector("#record-failed")).toBeNull();
+  });
+});

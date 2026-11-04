@@ -173,6 +173,11 @@ const ok = (message: string, extra: Partial<ActionOutcome> = {}): ActionOutcome 
 });
 
 /** A refusal, in its own words, with the code it came with when it came with one (W2U-58). */
+/** Stop with nothing recording in this window's service (W5-701): why, and where a recording begun elsewhere stops. */
+const NOTHING_TO_STOP =
+  "Nothing is recording here, so there is nothing to stop. A recording started in Yam.app is stopped on the app's Record, " +
+  "and one started with yam record by Enter in its terminal.";
+
 /** What Stop recording says as a capture ends: the flow is written on the way out. */
 const CAPTURE_STOPPING = "Stopping; the flow and its bindings are being written.";
 
@@ -1213,6 +1218,15 @@ const ACTIONS_ONLY: readonly Action[] = [
     // Not once that session has ended (W5-336): there is nothing left to stop.
     availableWhen: both(inMode("record"), (state) => hasIn("record", "sessionId")(state) && half(state, "record")["ended"] !== true),
     /*
+     * Why, where it stops nothing (W5-701): the cockpit's `s` over Yam.app's
+     * capture did nothing and said nothing. A window's Record follows its own
+     * service, and a recording another one started is stopped there.
+     */
+    unavailable: (state) =>
+      half(state, "record")["ended"] === true
+        ? "That session has ended, so there is nothing left to stop."
+        : NOTHING_TO_STOP,
+    /*
      * The session Record shows, and whether it is a capture (W5-374): the
      * state the button was offered from, which a capture's `capture.started`
      * sets, and not only the parameters the screen was opened with.
@@ -1256,10 +1270,16 @@ const ACTIONS_ONLY: readonly Action[] = [
          * that showed or stopped that session.
          */
         const what = open.kind === "capture" ? "recording what you do" : "binding targets";
+        /*
+         * With no id (W5-703): "(session 00mw1cllx1ubjzv0)" named a session
+         * by a key nothing on screen shows or takes. What runs, and the Stop
+         * on Record that ends it, by the name it has there (W5-700).
+         */
+        const stop = open.kind === "capture" ? "Stop recording" : "Stop binding targets";
         return {
           ok: false,
           code: "already-recording",
-          message: `Yam is already ${what} (session ${open.sessionId}), and it records one thing at a time. Stop recording on Record ends it; then press Bind targets again.`,
+          message: `Yam is already ${what}, and it records one thing at a time. ${stop} on Record ends it; then press Bind targets again.`,
           goTo: "session",
           params: { mode: "record", sessionId: open.sessionId, ...(open.kind === "capture" ? { capturing: true } : {}) },
         };

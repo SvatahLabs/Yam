@@ -21,6 +21,7 @@ import {
   type ServiceConnection,
   type ServiceEndpoint,
 } from "./client.generated.js";
+import type { StreamCallbacks } from "@svatah/yam-screens";
 
 export { ENDPOINTS, ServiceError, type ServiceConnection, type ServiceEndpoint };
 
@@ -45,7 +46,7 @@ export class ServiceClient extends GeneratedServiceClient {
    * why this is a `fetch` and not `new EventSource(url)` — that API cannot send
    * one, and a token in a query string is a token in a log.
    */
-  subscribe(onEvent: (event: StreamedEvent) => void): () => void {
+  subscribe(onEvent: (event: StreamedEvent) => void, options: StreamCallbacks = {}): () => void {
     const controller = new AbortController();
 
     /*
@@ -59,8 +60,14 @@ export class ServiceClient extends GeneratedServiceClient {
     void (async () => {
       let wait = STREAM_RETRY_MS;
       while (!controller.signal.aborted) {
-        if (await this.readStream(onEvent, controller.signal)) wait = STREAM_RETRY_MS;
+        if (await this.readStream(onEvent, controller.signal, options.onOpen)) wait = STREAM_RETRY_MS;
         else wait = Math.min(wait * 2, STREAM_RETRY_MAX_MS);
+        /*
+         * And said (W5-700): a service that is killed sends no end for the
+         * session it was running, so the stream ending is all the window
+         * hears. Record kept "Binding targets" over a service that was gone.
+         */
+        if (!controller.signal.aborted) options.onError?.(new Error("The service's event stream ended."));
         await new Promise<void>((done) => {
           const timer = setTimeout(done, wait);
           controller.signal.addEventListener("abort", () => (clearTimeout(timer), done()), { once: true });
@@ -72,7 +79,7 @@ export class ServiceClient extends GeneratedServiceClient {
   }
 
   /** One read of the event stream, to its end; whether it opened. */
-  private async readStream(onEvent: (event: StreamedEvent) => void, signal: AbortSignal): Promise<boolean> {
+  private async readStream(onEvent: (event: StreamedEvent) => void, signal: AbortSignal, onOpen?: () => void): Promise<boolean> {
     let opened = false;
     try {
       const response = await fetch(`${this.connection.url}/events/sse`, {
@@ -82,6 +89,7 @@ export class ServiceClient extends GeneratedServiceClient {
       const body = response.body;
       if (!response.ok || body === null) return false;
       opened = true;
+      onOpen?.();
 
       const reader = body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = "";

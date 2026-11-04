@@ -59,4 +59,22 @@ describe("the window's event stream (W3B-80)", () => {
     await new Promise((done) => setTimeout(done, 2_500));
     expect(opens, "the stream was opened again after the window let go of it").toBe(after);
   });
+
+  it("says when a stream ends or cannot be opened, so the window can ask what the service still has (W5-700)", async () => {
+    let opens = 0;
+    vi.stubGlobal("fetch", () => {
+      opens += 1;
+      return opens === 1 ? Promise.resolve(ended([{ kind: "record.step", n: 1 }])) : Promise.reject(new TypeError("fetch failed"));
+    });
+    const said: string[] = [];
+    const stop = new ServiceClient({ url: "http://127.0.0.1:1", token: "t" }).subscribe(() => undefined, {
+      onOpen: () => said.push("open"),
+      onError: () => said.push("ended"),
+    });
+    try {
+      await vi.waitFor(() => expect(said.slice(0, 3), "a stream that ended said nothing").toEqual(["open", "ended", "ended"]), { timeout: 5_000 });
+    } finally {
+      stop();
+    }
+  });
 });

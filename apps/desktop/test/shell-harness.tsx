@@ -89,6 +89,8 @@ export interface Mounted extends RenderResult {
   readonly responses: FakeResponses & { access: AccessAnswers };
   /** One of the broker's events, as the service streams it to the window. */
   fire(event: Raw & { kind: string }): void;
+  /** The event stream ending, as it does when the service is killed (W5-700). */
+  dropStream(error?: Error): void;
   /** The service methods called so far, by name. */
   called(): string[];
   /** The requests an approval was sent for, in order. */
@@ -101,6 +103,7 @@ function mounted(view: RenderResult, fake: FakeService, responses: FakeResponses
     fake,
     responses,
     fire: (event) => act(() => fake.emit(event as never)),
+    dropStream: (error) => act(() => fake.drop(error)),
     called: () => fake.calls.map((one) => one.method),
     approved: () => fake.calls.filter((one) => one.method === "postAccessRequestsByIdApprove").map((one) => String(one.args[0])),
   };

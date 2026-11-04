@@ -58,6 +58,11 @@ export function adviseOnFailure(message: string, gateway: GatewayChoice): string
   return message;
 }
 
+/** Record's one Stop, named for the session it ends (W5-700): a capture records, a bind binds. */
+export function stopLabel(state: Pick<RecordLoad, "capturing">): string {
+  return state.capturing ? "Stop recording" : "Stop binding targets";
+}
+
 export interface RecordProps {
   readonly state: DrawnRecordLoad;
   readonly params: ScreenParams;
@@ -138,6 +143,11 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
         */
         primary={state.capturing || state.decision === undefined ? "capture.stop" : "record.accept"}
         danger={state.capturing ? undefined : "record.reject"}
+        /*
+          Named for what it stops (W5-700): Bind targets records nothing, and
+          its one button read "Stop recording".
+        */
+        labelFor={(one) => (one.id === "capture.stop" ? stopLabel(state) : undefined)}
       >
         {/*
           A capture has no gateway to choose: nothing is grounded by a model,

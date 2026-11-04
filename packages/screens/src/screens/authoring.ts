@@ -811,6 +811,30 @@ function endedFrom(
   };
 }
 
+/**
+ * The session Record follows, gone with its service (W5-700), as an event to fold.
+ *
+ * A service that is killed sends no `record.failed`: p2d's L51-2 killed
+ * `yam serve` during Bind targets, and Record kept "Binding targets", the bar
+ * "Binding the targets in the project's flows." and Stop. All the window hears
+ * is its event stream ending, so it asks `GET /project` then, and this reads
+ * the answer: `project` is undefined when nothing answered. A service that
+ * still has the session open, or that says nothing of recordings, leaves it
+ * running; one that ended it while the stream was down says how; and none, or
+ * one started since that has no word of it, lost it.
+ */
+export function recordGone(project: unknown, record: RecordView): ServiceEventLike | undefined {
+  const sessionId = record.sessionId;
+  if (sessionId === undefined || record.ended === true) return undefined;
+  if (project === undefined) return { kind: "record.gone", sessionId, answered: false };
+  const recording = (project as { recording?: { open?: unknown; ended?: unknown } } | null)?.recording;
+  if (recording === undefined || !Array.isArray(recording.open) || !Array.isArray(recording.ended)) return undefined;
+  const named = (one: unknown): boolean => (one as { sessionId?: unknown } | null)?.sessionId === sessionId;
+  if (recording.open.some(named)) return undefined;
+  const ended: unknown = recording.ended.find(named);
+  return { kind: "record.gone", sessionId, answered: true, ...(ended === undefined ? {} : { ended }) };
+}
+
 /** The events a session sends while it runs: the ones that can be the next session's first (W5-336). */
 const SESSION_GOING: ReadonlySet<string> = new Set(["capture.started", "capture.step", "record.decision", "record.step"]);
 
@@ -998,6 +1022,33 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
          * to pass `--rebind` is telling them to leave.
          */
         advice: String(event["advice"] ?? BIND_FAILED_ADVICE),
+      },
+    };
+  }
+
+  /*
+   * The session gone with its service (W5-700): how it ended, when the
+   * service that answered says; otherwise lost, in the service's own words for
+   * a session that failed, and why.
+   */
+  if (event.kind === "record.gone") {
+    if (state.ended === true || state.sessionId === undefined) return state;
+    const known = event["ended"] === undefined ? undefined : endedFrom({ recording: { open: [], ended: [event["ended"]] } } as never, state.sessionId);
+    if (known !== undefined) return { ...state, capturing: false, decision: undefined, ...known };
+    const capture = state.capturing;
+    const again = capture ? "start recording" : "press Bind targets on Flows";
+    return {
+      ...state,
+      capturing: false,
+      decision: undefined,
+      ended: true,
+      endedSaid: capture ? "Recording failed, so nothing was written." : "Binding targets failed, so nothing was written.",
+      failure: {
+        message: capture ? "Yam's service stopped while it was recording what you do." : "Yam's service stopped while it was binding the targets.",
+        advice:
+          event["answered"] === true
+            ? `Nothing was written. Yam's service has started again since, and that session went with the one before; ${again} again.`
+            : `Nothing was written. Quit Yam and open it again to start its service, then ${again} again.`,
       },
     };
   }

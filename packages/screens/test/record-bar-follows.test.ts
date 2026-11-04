@@ -26,7 +26,7 @@ describe("Record's bar follows a capture begun at a terminal (W5-331)", () => {
   it("loads saying it is ready, with no session", async () => {
     const state = await emptyRecord();
     expect(state.record.sessionId).toBeUndefined();
-    expect(state.subtitle).toBe("Nothing connected yet · ready to record");
+    expect(state.subtitle).toBe("Nothing recording here · ready to record");
   });
 
   it("says it is recording once the capture starts, and while its steps arrive", async () => {

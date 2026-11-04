@@ -211,8 +211,14 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
     if (record.ended === true) return "Binding finished";
     return "Binding targets";
   }
+  /*
+   * Record follows this window's service (W5-701): the cockpit said "Nothing
+   * connected yet" over Yam.app's capture, which is the app's service's. What
+   * it can say is that nothing records here.
+   */
   const where =
-    selected ?? (surface.sessions.length === 0 ? "Nothing connected yet" : `${plural(surface.sessions.length, "session")} open`);
+    selected ??
+    (surface.sessions.length === 0 ? (mode === "record" ? "Nothing recording here" : "Nothing connected yet") : `${plural(surface.sessions.length, "session")} open`);
   switch (mode) {
     /* The mode in words where it changes what Yam does (REQ-ADE-14); "· do" said nothing, so Do says only what is connected. */
     /* "ready to record" with no project open was not true (W2U-91). */
@@ -296,7 +302,8 @@ function statusFor(mode: SessionMode, surface: SurfaceView, record: RecordView, 
 
 /** Where a recording is, for the status line (W5-523): recording or not, on which page (W5-550), and how many steps it has written down. */
 function recordingStatus(record: RecordView): string {
-  if (!record.capturing) return "Not recording.";
+  // How the last session ended, while Record says it (W5-700): "Not recording." stood under "Binding targets failed".
+  if (!record.capturing) return record.ended === true && record.endedSaid !== undefined ? record.endedSaid : "Not recording.";
   const count = record.sentences.length;
   const on = record.page === undefined ? "Recording." : `Recording on ${record.page}.`;
   return count === 0 ? `${on} No step written down yet.` : `${on} ${count === 1 ? "1 step" : `${String(count)} steps`} written down.`;
