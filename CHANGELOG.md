@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **After r on an act that waits, the cockpit says the take-back once
+  (W5-904).** Panel 2 said "The act you allowed did not run: your access
+  changed while it waited. Nothing was sent." and the message row under the
+  panes said "✓ Taken back. The agent can no longer do that." as well. While
+  panel 2 says what became of the act, the row is not drawn; a take-back of
+  anything else still answers on it.
+
 - **Two agents of one name keep one row each in the cockpit's Agents pane
   (W5-902).** Told apart by "Claude Code, since 23:07" (W5-839), each
   agent's state went under its name at 80x24, 111x33 and 120x40, so three

@@ -34,6 +34,7 @@ import {
   folderOf,
   isProject,
   modeFrom,
+  notRunSentence,
   screenById,
   sessionListReadAgain,
   visibleScope,
@@ -1473,8 +1474,16 @@ export function App(props: AppProps): React.JSX.Element {
    * than being cut at the edge, and only past three is it cut.
    */
   const messageTone: StatusTone = busy ? "info" : (ui.messageTone ?? "neutral");
+  /*
+   * A take-back's "✓ Taken back. The agent can no longer do that." is not
+   * drawn while panel 2 says what became of the act it ended (W5-904): "The
+   * act you allowed did not run: … Nothing was sent." is the answer to r, in
+   * the pane r was pressed in, and the row said it a second time. The message
+   * is still the action's answer (--json, the history); only its row goes.
+   */
+  const saidInPanel2 = !busy && ui.answeredBy === "access.revoke" && ui.messageTone === "pass" && ui.screen === "access" && notRunSentence(ui.state as AccessState) !== undefined;
   const messageLines =
-    ui.message === undefined && !busy
+    (ui.message === undefined && !busy) || saidInPanel2
       ? []
       : wrap(busy ? "working…" : unmarked(ui.message ?? ""), ui.layout.columns - 2).map((line, at) => `${at === 0 ? `${STATUS[messageTone].glyph} ` : "  "}${line}`);
   const messageShown = messageLines.length <= 3 ? messageLines : [...messageLines.slice(0, 2), messageLines.slice(2).join(" ")];
