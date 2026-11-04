@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **At 380 px, what you just allowed is a sentence, not a column of words
+  (W5-660).** In a window 380 px wide, the row that sums up what was just
+  allowed, "You just allowed Claude Code 4 things.", was four lines of two
+  words beside its Show them. Now the sentence takes the row first, at most
+  two lines, and Show them goes under it where the two do not fit side by
+  side.
+
 - **Why Allow waits is said beside it (W5-793).** On a request with more to
   read than its box shows, at 1280x800 zoomed to 200 %, Allow until it
   disconnects and Allow once were greyed, and why ("Read the rest to allow it:

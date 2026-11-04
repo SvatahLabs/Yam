@@ -2241,6 +2241,19 @@ body {
 @media (max-width: 820px), (max-height: 600px) {
   .sv-request-dock #request-receipt > .sv-receipt-summary {
     display: flex;
+    flex-wrap: wrap;
+  }
+  /*
+   * The sentence takes the row before its button does (W5-660): at 380 px,
+   * beside Show them, "You just allowed Claude Code 4 things." was four lines
+   * of two words. Where the two do not fit side by side, Show them goes
+   * under the sentence.
+   */
+  .sv-request-dock #request-receipt > .sv-receipt-summary > span:first-child {
+    flex: 1 1 15em;
+  }
+  .sv-request-dock #request-receipt > .sv-receipt-summary > .sv-spacer {
+    display: none;
   }
   .sv-request-dock #request-receipt[data-folded="true"] > .sv-request-top:not(.sv-receipt-summary) {
     display: none;
