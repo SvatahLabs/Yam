@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The last answer's line names the agent and goes when a new request waits (W5-1086).** After an answer, the foot said
+  "Allowed. The agent may go ahead." while the chip said "Paused for you · 1 request" (the act waited for the person's
+  hands), kept "Denied. The agent was told no." while a new request waited, and never said which agent. The app and the
+  cockpit now say "You allowed what Claude Code asked." and "You refused what Claude Code asked." (Recent's words; "the
+  request" when the agent is not listed), promise nothing the act may still wait for, and drop the line when a new
+  request waits.
 - **The cockpit says "Binding targets failed" after a bind that failed, with why and what to do whole (W5-1079).** After
   a bind that failed (its page down) and that nobody stopped, the cockpit's header said "Recording stopped" and Record's
   pane was titled "Ready to record", while the app says "Binding targets failed"; at 80x24 the reason and the advice

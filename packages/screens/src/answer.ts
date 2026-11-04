@@ -35,6 +35,9 @@ const OWN: Readonly<Record<string, readonly string[]>> = {
  * The events that say an action's work is over (W5-408): "Healing run <id>."
  * stood on the status line after the healer had finished.
  */
+/** A person's answer to a request, whose line a new request ends (W5-1086). */
+const ANSWERS: readonly string[] = ["access.approve", "access.deny"];
+
 const FINISHES: Readonly<Record<string, readonly string[]>> = {
   "heal.summary": ["heal.run"],
   "heal.finished": ["heal.run"],
@@ -42,6 +45,8 @@ const FINISHES: Readonly<Record<string, readonly string[]>> = {
 
 /** Whether `event`, which folded the screen in view from `before` to `after`, ends `answer`. */
 export function endsAnswer(answer: Answer, event: { readonly kind: string }, before?: ScreenStateBase, after?: ScreenStateBase): boolean {
+  // An answer's line goes when a new request waits (W5-1086): "You refused what cursor asked." stood beside the next request.
+  if (event.kind === "access.requested" && answer.from !== undefined && ANSWERS.includes(answer.from)) return true;
   if (answer.from !== undefined && FINISHES[event.kind]?.includes(answer.from) === true) return true;
   const own = OWN[event.kind];
   if (own !== undefined) return !(answer.ok && answer.from !== undefined && own.includes(answer.from));
