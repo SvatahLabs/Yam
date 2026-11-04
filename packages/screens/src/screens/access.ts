@@ -2074,6 +2074,32 @@ export const INPUT_SHOWN_MS = 10_000;
 
 export type ChipKind = "none" | "agents" | "requests" | "controlling" | "stopped" | "unchecked" | "held" | "paused";
 
+type Chip = { kind: ChipKind; words: string; count: number; agent?: string; target?: string; until?: number; shorter?: readonly string[] };
+
+/**
+ * Whose request waits, said before another agent's work (W5-942): with
+ * cursor's request waiting, the chip said "Claude Code is using TextEdit",
+ * and a person reading the chip and then the card could take the request for
+ * Claude Code's. The asker leads, the work comes second, and the fewest words
+ * still say a request waits, never only the other agent. Its kind stays
+ * *controlling*, so Stop stays. Nothing changes when the agent at work is the
+ * one that asks, which the chip names rightly, or when the agents could not
+ * be listed, so that who asks cannot be told from who is at work.
+ */
+function askerFirst(state: AccessState, at: { readonly id: string; readonly connections?: readonly { readonly id: string }[] } | undefined, chip: Chip): Chip {
+  // Only where the agents are listed: with them unread, who asks cannot be told from who is at work.
+  if (at === undefined) return chip;
+  const others = state.requests.filter((one) => at.id !== one.principal && at.connections?.some((each) => each.id === one.principal) !== true);
+  if (others.length === 0) return chip;
+  const askers = [...new Set(others.map((one) => one.name))];
+  const count = others.length === 1 ? "1 request waiting" : `${others.length} requests waiting`;
+  const lead = askers.length !== 1 ? count : others.length === 1 ? `${askers[0]}'s request waits` : `${askers[0]}'s ${others.length} requests wait`;
+  const work = [chip.words, ...(chip.agent !== undefined && chip.target !== undefined ? [`${chip.agent} in ${chip.target}`] : []), ...(chip.shorter ?? [])];
+  const shorter = [...new Set([...work.slice(1).map((one) => `${lead} · ${one}`), lead, count])].filter((one) => one !== `${lead} · ${chip.words}`);
+  // `agent` and `target` stay the agent at work and what it uses, for a view that shortens them.
+  return { ...chip, words: `${lead} · ${chip.words}`, shorter };
+}
+
 /**
  * Which state the chip is in. "Controlling" is an agent holding a target: the
  * design's chip says it while input was sent in the last ten seconds
@@ -2187,7 +2213,7 @@ export function chipOf(
     const named = who?.paired === true || unchecked ? agent : unpairedName(agent);
     const nameless = named === unpairedName("an agent");
     const words = unchecked ? `${agent} ${PAIRING_UNCHECKED} in ${target}` : named === agent || nameless ? `${named} is using ${target}` : `${named} in ${target}`;
-    return { kind: "controlling", words, count: connected.length, agent: named, target, until: sent + INPUT_SHOWN_MS, ...unpairedShorter(named !== agent || nameless, target) };
+    return askerFirst(state, who, { kind: "controlling", words, count: connected.length, agent: named, target, until: sent + INPUT_SHOWN_MS, ...unpairedShorter(named !== agent || nameless, target) });
   }
   const controlling = state.agents.find((one) => one.connected && one.holds.length > 0);
   if (controlling !== undefined) {
@@ -2207,7 +2233,7 @@ export function chipOf(
      */
     const named = controlling.paired ? controlling.name : unpairedName(controlling.name);
     const words = controlling.paired ? `${named} is using ${target}` : `${named} in ${target}`;
-    return { kind: "controlling", words, count: connected.length, agent: named, target, ...unpairedShorter(!controlling.paired, target) };
+    return askerFirst(state, controlling, { kind: "controlling", words, count: connected.length, agent: named, target, ...unpairedShorter(!controlling.paired, target) });
   }
   // With the agents not listed, who holds what is still the status's own to say (W3A-56).
   const held = state.agentsNote === undefined ? undefined : state.holds[0];
