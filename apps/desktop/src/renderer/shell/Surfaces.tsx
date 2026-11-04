@@ -52,6 +52,7 @@ import {
   type SurfaceAdapterRow,
   type SurfaceActionOffer,
   type SurfaceTreeLine,
+  bindRunning,
 } from "@svatah/yam-screens";
 import { Breakable, Toolbar, EmptyInspector, actionId } from "./parts.js";
 import type { ScreenProps } from "./Secondary.js";
@@ -209,7 +210,9 @@ export function SurfacesScreen(
   // Record and Stop recording are one control that changes: the one that cannot be pressed now is not drawn.
   /* A capture the service has open is recording too, however it started (W5-563): its Stop is this one. */
   const capture = (state as { record?: { capturing?: boolean; ended?: boolean } }).record;
-  const recording = (state as { recording?: number }).recording !== undefined || (capture?.capturing === true && capture.ended !== true);
+  /* And Bind targets' session (W5-717): its Stop in Do is this one, named as Record names it. */
+  const bind = capture !== undefined && bindRunning(capture as never);
+  const recording = (state as { recording?: number }).recording !== undefined || (capture?.capturing === true && capture.ended !== true) || bind;
   const notNow = recording ? "surface.record-start" : "surface.record-stop";
   const toolbarActions = props.actions.filter((one) => !PLACED_BY_THE_SCREEN.has(one.id) && one.id !== notNow);
   const doConnect = (): void =>
@@ -257,7 +260,9 @@ export function SurfacesScreen(
         actions={toolbarActions}
         onAction={props.onAction}
         // Which session Disconnect ends, where none is chosen and one is open (W5-332): "Disconnect the screen".
-        labelFor={(one) => (one.id === "surface.disconnect" ? disconnectLabel(state) : undefined)}
+        labelFor={(one) =>
+          one.id === "surface.disconnect" ? disconnectLabel(state) : one.id === "surface.record-stop" && bind ? "Stop binding targets" : undefined
+        }
         /*
           Record, or Stop recording while it runs, is the one button never shed
           (owner's UAT, 2026-10-18): as the last of five secondaries, Record was

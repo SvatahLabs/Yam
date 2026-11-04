@@ -19,7 +19,7 @@
  */
 import { useRef, useState } from "react";
 import { Alert, Button, Field, InspectorSection, KeyValues, Pill, Table, useGhostLineStarts } from "@svatah/yam-ui";
-import { NEEDS_PROJECT, SHOWN_SESSION_MODES, SESSION_MODE_WORDS, modeExplain, type SessionMode, type SessionState } from "@svatah/yam-screens";
+import { NEEDS_PROJECT, SHOWN_SESSION_MODES, SESSION_MODE_WORDS, bindingChip, bindRunning, modeExplain, type SessionMode, type SessionState } from "@svatah/yam-screens";
 import { RecordInspector, RecordScreen, stepsSaid, type DrawnRecordLoad } from "./Record.js";
 import { SurfacesInspector, SurfacesScreen, type DrawnSurfaceLoad } from "./Surfaces.js";
 import type { ScreenProps } from "./Secondary.js";
@@ -78,6 +78,8 @@ export function ModeStrip(props: {
   readonly project?: boolean;
   /** Do is recording (owner's UAT, 2026-10-18): said beside the screen's name, as a capture is. */
   readonly recording?: boolean;
+  /** Bind targets running, and what it waits for (W5-717): said beside the screen's name in Do, with a way to Record. */
+  readonly binding?: string;
 }): React.JSX.Element {
   /*
    * Tabs only where there is a choice (owner's UAT, 2026-10-18). Do is the one
@@ -157,6 +159,20 @@ export function ModeStrip(props: {
           {`Recording${props.page === undefined ? "" : ` on ${props.page}`} · ${stepsSaid(props.sentences ?? 0)}`}
         </span>
       ) : null}
+      {/*
+        A bind, in Do (W5-717): while Bind targets waited for the person's
+        click, Do said "Nothing connected yet", with no Stop and no way back
+        to Record. Its Stop is the toolbar's; Record has its steps and asks.
+      */}
+      {props.mode === "do" && props.binding !== undefined ? (
+        <>
+          <span className="sv-mode-live" id="session-binding" role="status">
+            <span className="sv-mode-dot" aria-hidden="true" />
+            {props.binding}
+          </span>
+          <Button id="session-open-record" label="Show it on Record" variant="ghost" onPress={() => props.onMode("record")} />
+        </>
+      ) : null}
       {props.mode === "do" && props.recording === true ? (
         <span className="sv-mode-live sv-recording" id="session-do-recording" role="status">
           <span className="sv-mode-dot" aria-hidden="true" />
@@ -197,6 +213,7 @@ export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Eleme
       connected={surface.session !== undefined || surface.sessions.length > 0}
       project={state.project}
       recording={state.recording !== undefined}
+      {...(bindRunning(state.record) ? { binding: bindingChip(state.record) } : {})}
     />
   );
   /*

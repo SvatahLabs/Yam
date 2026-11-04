@@ -65,11 +65,14 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `base64` | function | `export function base64(bytes: Uint8Array): string` | Bytes as base64, without `Buffer` or `btoa`: the model runs in a renderer and in Node. |
 | `BIND_SENTENCE` | variable | `BIND_SENTENCE = "Yam runs the flow and binds each step to the control it means, asking you first where it is unsure."` | What Bind targets' session does, in the status bar (W5-283): it runs the flow and binds each step, so "Yam writes down what you do" — the capture's sentence — said what it does not. |
 | `BindingCandidate` | interface | `export interface BindingCandidate` |  |
+| `bindingChip` | function | `export function bindingChip(record: RecordView): string` | What a running bind waits for, as the chip beside Session's name says it (W5-717). |
 | `BindingFileResponse` | interface | `export interface BindingFileResponse` | `GET /bindings/:id`, parsed: the YAML `yam bindings show` prints. |
 | `BindingInspector` | interface | `export interface BindingInspector` | What the inspector shows about the selected binding (the `Bindings` artboard). |
 | `BindingListRow` | interface | `export interface BindingListRow` | `GET /bindings` — the list, which is ids and file paths and nothing else. |
 | `BindingRow` | interface | `export interface BindingRow` |  |
+| `bindingSaid` | function | `export function bindingSaid(record: RecordView): string` | What Yam is doing while Bind targets runs, as Do's status line says it (W5-717): that it binds, what it waits for, and the Stop that ends it. |
 | `BindingsState` | interface | `export interface BindingsState extends ScreenStateBase` |  |
+| `bindRunning` | function | `export function bindRunning(record: RecordView): boolean` | Whether Bind targets' session is open and running, in any mode (W5-717). |
 | `capturingSaid` | function | `export function capturingSaid(record: RecordView): string` | What Yam is doing while a capture records, as Do's status line and the cockpit's Do say it (W5-550): that it records what the person does, on which page, and how many steps so far. |
 | `ChipKind` | typealias | `export type ChipKind = "none" \| "agents" \| "requests" \| "controlling" \| "stopped" \| "unchecked" \| "held" \| "paused";` |  |
 | `chipOf` | function | `export function chipOf(` | Which state the chip is in. |

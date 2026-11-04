@@ -566,6 +566,12 @@ export interface RecordView {
   /** The sentences a capture has written, in order (`capture.step`). */
   readonly sentences: readonly string[];
   /**
+   * A bind a person stopped before it finished (W5-820): nothing was written.
+   * Record's bar said "Binding finished" over "Binding targets stopped before
+   * every step passed, so nothing was written."
+   */
+  readonly stopped?: boolean;
+  /**
    * The page a capture records on, as a person says it (W5-550): the
    * project's base URL without its scheme, "127.0.0.1:4173", which the
    * capture's browser opens. Session said "Nothing is connected yet" while a
@@ -680,6 +686,8 @@ export async function loadRecord(
      */
     const open = params.sessionId === undefined ? openFrom(project) : undefined;
     const sessionId = params.sessionId ?? open?.sessionId;
+    /* Its steps so far, the service's count (W5-713): a load began at zero, so Record said "No step yet" over Session's "1 step". */
+    const sofar = (open ?? (params.sessionId === undefined ? undefined : openFrom(project, params.sessionId)))?.steps ?? [];
     const capturing = params.capturing === true || open?.kind === "capture";
     return {
       ...sources.envelope(
@@ -747,7 +755,7 @@ export async function loadRecord(
       decisions: [],
       steps: [],
       capturing: capturing && ended === undefined,
-      sentences: [],
+      sentences: capturing && ended === undefined ? sofar : [],
       ...(pageOf(project.config?.app?.baseUrl) === undefined ? {} : { page: pageOf(project.config?.app?.baseUrl)! }),
       // A service that did not answer is not one that said there is none.
       projectOpen: project === UNANSWERED || isProject(project),
@@ -787,18 +795,19 @@ const CAPTURE_FAILED_ADVICE =
 function endedFrom(
   project: ProjectResponse,
   sessionId: string,
-): Pick<RecordView, "ended" | "endedSaid" | "failure"> | undefined {
+): Pick<RecordView, "ended" | "endedSaid" | "failure" | "stopped"> | undefined {
   const recording = (project as { recording?: { open?: unknown; ended?: unknown } }).recording;
   if (recording === undefined || !Array.isArray(recording.open) || !Array.isArray(recording.ended)) return undefined;
   const named = (one: unknown): boolean => (one as { sessionId?: unknown } | null)?.sessionId === sessionId;
   if (recording.open.some(named)) return undefined;
   const one = recording.ended.find(named) as
-    | { kind?: unknown; outcome?: unknown; said?: unknown; message?: unknown }
+    | { kind?: unknown; outcome?: unknown; said?: unknown; message?: unknown; stopped?: unknown }
     | undefined;
   // One it has no word of — a service started again since, or an end long ago — is left as it was: a stop says so in words.
   if (one === undefined) return undefined;
   return {
     ended: true,
+    ...(one.stopped === true ? { stopped: true } : {}),
     ...(typeof one.said === "string" ? { endedSaid: one.said } : {}),
     ...(one.outcome === "failed"
       ? {
@@ -836,7 +845,7 @@ export function recordGone(project: unknown, record: RecordView): ServiceEventLi
 }
 
 /** The events a session sends while it runs: the ones that can be the next session's first (W5-336). */
-const SESSION_GOING: ReadonlySet<string> = new Set(["capture.started", "capture.step", "record.decision", "record.step"]);
+const SESSION_GOING: ReadonlySet<string> = new Set(["capture.started", "capture.step", "record.started", "record.decision", "record.step"]);
 
 /**
  * Fold one event into the Record screen's state (LLD §13.5's stream).
@@ -871,8 +880,29 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
         failure: undefined,
         ended: false,
         endedSaid: undefined,
+        stopped: undefined,
       };
     }
+  }
+
+  /*
+   * A bind begun while this screen was open (W5-717): Session in Do said
+   * "Nothing connected yet" while Bind targets waited for the person's click,
+   * since nothing folded its start. It is this screen's session from here, as
+   * a capture's start is.
+   */
+  if (event.kind === "record.started" && typeof event["sessionId"] === "string") {
+    if (state.sessionId === event["sessionId"] && state.ended !== true) return state;
+    return {
+      ...state,
+      sessionId: event["sessionId"],
+      capturing: false,
+      captured: undefined,
+      failure: undefined,
+      ended: false,
+      endedSaid: undefined,
+      stopped: undefined,
+    };
   }
 
   if (event.kind === "record.decision") {
@@ -958,7 +988,18 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
   }
 
   if (event.kind === "capture.step") {
-    return { ...state, capturing: true, sentences: [...state.sentences, String(event["sentence"] ?? "")] };
+    const sentence = String(event["sentence"] ?? "");
+    const at = event["at"];
+    /*
+     * Where the service numbers it (W5-713), in its place: a step the load
+     * already read is not counted again, so every window has one count.
+     */
+    if (typeof at === "number" && Number.isInteger(at) && at >= 0 && at < state.sentences.length) {
+      const sentences = [...state.sentences];
+      sentences[at] = sentence;
+      return { ...state, capturing: true, sentences };
+    }
+    return { ...state, capturing: true, sentences: [...state.sentences, sentence] };
   }
 
   if (event.kind === "capture.finished") {
@@ -1054,7 +1095,15 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
   }
 
   if (event.kind === "record.stopped" || event.kind === "record.finished") {
-    return { ...state, decision: undefined, ended: true, ...(typeof event["said"] === "string" ? { endedSaid: event["said"] } : {}) };
+    // Stopped before it finished (W5-820): the recorder writes nothing then.
+    const stopped = event.kind === "record.stopped" || (event["report"] as { complete?: unknown } | undefined)?.complete === false;
+    return {
+      ...state,
+      decision: undefined,
+      ended: true,
+      ...(stopped ? { stopped: true } : {}),
+      ...(typeof event["said"] === "string" ? { endedSaid: event["said"] } : {}),
+    };
   }
 
   return state;

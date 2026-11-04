@@ -678,6 +678,44 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   meanwhile refuses it and nothing is changed. Past its own time it is
   refused `CONTROL_BUSY`, saying the earlier call is still running.
 
+- **Access holds still as your hand pauses agents (W5-718).** As the hand
+  moved and rested, the app's Access put "Paused while you use the keyboard
+  or mouse…" above Waiting and took it away again, and Waiting's rows moved
+  62 px under the pointer. The pause's sentence now sits under Waiting, and
+  the chip at the top says the pause, as the cockpit does (W5-424): the
+  waiting request's row stays where it is, paused or not.
+
+- **A bind you stopped says it was stopped, and that nothing was written
+  (W5-820).** After a person's Stop binding targets, Record's bar said
+  "Binding finished" over "Binding targets stopped before every step passed,
+  so nothing was written." It now says "Binding stopped · nothing written",
+  also when Record is loaded after the stop: `GET /project`'s ended list marks
+  such a bind `stopped`.
+
+- **A bind that wrote nothing says why (W5-716).** Bind targets of a flow
+  with a story and no `test:` ran no step and said "Binding targets finished:
+  every target was bound already, so it wrote nothing." It now says "no step
+  ran, so nothing was bound or written." where no step ran, "no step needed a
+  target" where the steps that ran needed none, and that every target was
+  bound already only where the report says targets were reused.
+
+- **One capture has one step count, in every window (W5-713).** Session's
+  chip read "Recording on 127.0.0.1:4199 · 1 step" while Record read "No step
+  yet", and after a bind the bar read "1 step written down" over Session's
+  "No step yet": each load counted the steps it had heard, from zero. The
+  service now says the open capture's steps in `GET /project`'s
+  `recording.open`, and numbers each `capture.step` (`at`), so a window that
+  loads mid-capture counts what came before it and never counts a step twice.
+
+- **Session says a bind that waits for your click, with its Stop (W5-717).**
+  While Bind targets waited for the person's click in the browser it opened,
+  Session in Do said "Nothing connected yet", with no Stop and no way back to
+  Record. Do now says "Binding targets" in the bar, a chip beside the name
+  says what it waits for ("waits for your click in the browser it opened", or
+  "waits for your answer on Record"), Show it on Record goes back, and the
+  toolbar's Stop binding targets ends it. A bind begun elsewhere while Do is
+  open is followed from its `record.started`.
+
 - **`yam access watch` says a person's pause on one line (W5-719).** Each
   time the hand moved and rested, the watch printed "Paused while you use the
   keyboard or mouse…" and "Agents may use the screen again…" on lines of

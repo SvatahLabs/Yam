@@ -103,6 +103,8 @@ interface EndedSession {
   readonly stopSaid: string;
   /** What the recorder said when it failed: Record's alert, word for word. */
   readonly message?: string;
+  /** A bind stopped before every step passed (W5-820): nothing was written. */
+  readonly stopped?: true;
 }
 
 /** What `GET /project` and a late stop's answer show of an ended session: everything but the stop's own sentence. */
@@ -113,15 +115,31 @@ function endedView(one: EndedSession): Omit<EndedSession, "stopSaid"> {
 
 const plural = (count: number, noun: string): string => `${String(count)} ${noun}${count === 1 ? "" : "s"}`;
 
+/**
+ * Why a complete bind wrote nothing (W5-716), from its report's totals: no
+ * step ran, every target it met was bound already, or no step needed one.
+ * "every target was bound already" stood for a flow with no `test:`, where
+ * no step ran at all. A report with no totals says only that it wrote nothing.
+ */
+function nothingWrittenWhy(read: { totals?: unknown; steps?: unknown }): string {
+  const totals = (read.totals ?? {}) as { steps?: unknown; reused?: unknown };
+  const steps = typeof totals.steps === "number" ? totals.steps : Array.isArray(read.steps) && read.steps.length > 0 ? read.steps.length : undefined;
+  if (steps === undefined) return "it wrote nothing.";
+  if (steps === 0) return "no step ran, so nothing was bound or written.";
+  const reused = typeof totals.reused === "number" ? totals.reused : undefined;
+  if (reused === 0) return "no step needed a target, so it wrote nothing.";
+  return "every target was bound already, so it wrote nothing.";
+}
+
 /** A bind that ended with a report: what it bound, or why it wrote nothing (W5-406). */
 function recordEndedWords(report: unknown): { said: string; stopSaid: string } {
-  const read = (report ?? {}) as { complete?: unknown; written?: unknown };
+  const read = (report ?? {}) as { complete?: unknown; written?: unknown; totals?: unknown; steps?: unknown };
   const written = Array.isArray(read.written) ? read.written.length : 0;
   if (read.complete === false) {
     const what = "stopped before every step passed, so nothing was written.";
     return { said: `Binding targets ${what}`, stopSaid: `That recording had already ${what}` };
   }
-  const what = written === 0 ? "every target was bound already, so it wrote nothing." : `it bound ${plural(written, "target")}.`;
+  const what = written === 0 ? nothingWrittenWhy(read) : `it bound ${plural(written, "target")}.`;
   return { said: `Binding targets finished: ${what}`, stopSaid: `That recording had already finished: ${what}` };
 }
 
@@ -281,7 +299,7 @@ export async function createService(options: ServeOptions): Promise<RunningServi
        * this answer, and a session is the project's, open in its browser.
        */
       recording: {
-        open: [...recording].map(([sessionId, one]) => ({ sessionId, kind: one.kind })),
+        open: [...recording].map(([sessionId, one]) => ({ sessionId, kind: one.kind, ...(one.steps === undefined ? {} : { steps: [...one.steps] }) })),
         ended: [...ended.values()].reverse().map(endedView),
       },
     };
@@ -775,6 +793,13 @@ export async function createService(options: ServeOptions): Promise<RunningServi
         readonly deadline: ReturnType<typeof setTimeout>;
       };
       surface?: { snapshot(options?: unknown): Promise<unknown> };
+      /**
+       * A capture's sentences so far (W5-713): what `GET /project` says of it,
+       * so a window that loads Record mid-capture counts what was taken before
+       * it, as every other window does. Each window counted the steps it had
+       * heard, from zero: Session said "1 step" while Record said "No step yet".
+       */
+      steps?: string[];
     }
   >();
 
@@ -920,7 +945,8 @@ export async function createService(options: ServeOptions): Promise<RunningServi
             }),
         });
         const said = recordEndedWords(report);
-        remember({ sessionId, kind: "record", outcome: "finished", at: new Date().toISOString(), ...said });
+        const stopped = (report as { complete?: unknown } | undefined)?.complete === false;
+        remember({ sessionId, kind: "record", outcome: "finished", at: new Date().toISOString(), ...said, ...(stopped ? { stopped: true as const } : {}) });
         events.emit({ kind: "record.finished", sessionId, report, said: said.said });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -997,7 +1023,8 @@ export async function createService(options: ServeOptions): Promise<RunningServi
 
     const sessionId = api.newRunId();
     const abort = new AbortController();
-    recording.set(sessionId, { abort, kind: "capture" });
+    const steps: string[] = [];
+    recording.set(sessionId, { abort, kind: "capture", steps });
 
     void (async () => {
       try {
@@ -1005,7 +1032,11 @@ export async function createService(options: ServeOptions): Promise<RunningServi
         const captured = await api.capture!(await load(), {
           ...(request.body?.name === undefined ? {} : { name: request.body.name }),
           signal: abort.signal,
-          onStep: (sentence) => events.emit({ kind: "capture.step", sessionId, sentence }),
+          // Numbered (W5-713): a window that read the steps so far puts each where it belongs, and counts none twice.
+          onStep: (sentence) => {
+            steps.push(sentence);
+            events.emit({ kind: "capture.step", sessionId, sentence, at: steps.length - 1 });
+          },
           log: (message) =>
             events.emit({ kind: "log", at: new Date().toISOString(), level: "info", message }),
         });

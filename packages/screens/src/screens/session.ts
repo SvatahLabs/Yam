@@ -196,6 +196,8 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
   const running = mode === "record" && record.sessionId !== undefined;
   /* And in Do (W5-550): a capture open with nothing connected said "Nothing connected yet". */
   if (selected === undefined && mode === "do" && record.capturing) return "Recording what you do";
+  /* And a bind, in Do (W5-717): Bind targets waited for the person's click under "Nothing connected yet". */
+  if (selected === undefined && mode === "do" && bindRunning(record)) return "Binding targets";
   /*
    * Named as a person knows it, never by its id (W5-333): "Session cap-1 ·
    * recording" put the broker's id where a person reads what Record is doing.
@@ -208,7 +210,8 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
     if (record.captured !== undefined) return "Recording finished · flow written";
     if (record.failure !== undefined) return "Recording stopped";
     // Its end said (W5-336): "Binding targets" stood after Bind targets' session finished.
-    if (record.ended === true) return "Binding finished";
+    // And a person's stop as a stop (W5-820): "Binding finished" stood over "stopped before every step passed".
+    if (record.ended === true) return record.stopped === true ? "Binding stopped · nothing written" : "Binding finished";
     return "Binding targets";
   }
   /*
@@ -231,7 +234,7 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
           : record.failure !== undefined
             ? `${where} · recording stopped`
             : running && record.ended === true
-              ? `${where} · binding finished`
+              ? `${where} · ${record.stopped === true ? "binding stopped, nothing written" : "binding finished"}`
             : running
               ? `${where} · recording`
               : record.projectOpen
@@ -264,7 +267,35 @@ export const BIND_SENTENCE = "Yam runs the flow and binds each step to the contr
  * finished (W5-336).
  */
 function binding(mode: SessionMode, record: RecordView): boolean {
-  return mode === "record" && record.sessionId !== undefined && !record.capturing && record.captured === undefined && record.failure === undefined && record.ended !== true;
+  return mode === "record" && bindRunning(record);
+}
+
+/** Whether Bind targets' session is open and running, in any mode (W5-717). */
+export function bindRunning(record: RecordView): boolean {
+  return record.sessionId !== undefined && !record.capturing && record.captured === undefined && record.failure === undefined && record.ended !== true;
+}
+
+/** What a running bind waits for, as the chip beside Session's name says it (W5-717). */
+export function bindingChip(record: RecordView): string {
+  if (record.decision !== undefined) return "Binding targets · waits for your answer on Record";
+  if (record.gateway === "human") return "Binding targets · waits for your click in the browser it opened";
+  return "Binding targets in the browser it opened";
+}
+
+/**
+ * What Yam is doing while Bind targets runs, as Do's status line says it
+ * (W5-717): that it binds, what it waits for, and the Stop that ends it.
+ * Session in Do said "Nothing connected yet" while the bind waited for the
+ * person's click in its browser, and offered no Stop.
+ */
+export function bindingSaid(record: RecordView): string {
+  if (record.decision !== undefined) {
+    return "Yam is binding the targets, and waits for your answer on Record: which control a step means. Stop binding targets ends it.";
+  }
+  if (record.gateway === "human") {
+    return "Yam is binding the targets. It waits for your click: in the browser it opened, click the element it names. Stop binding targets ends it.";
+  }
+  return "Yam is binding the targets, in the browser it opened. Stop binding targets ends it.";
 }
 
 /**
@@ -282,7 +313,7 @@ function statusFor(mode: SessionMode, surface: SurfaceView, record: RecordView, 
    * "Nothing is connected yet. Choose a page, … and press Connect." under a
    * capture, and only a small "recording · 1" said anything recorded.
    */
-  if (mode === "do") return record.capturing ? capturingSaid(record) : said;
+  if (mode === "do") return record.capturing ? capturingSaid(record) : bindRunning(record) ? bindingSaid(record) : said;
   /*
    * The project first (W2U-91): connecting is no way in to a recording with no
    * project to write it into, and that is the loop the owner went round.
@@ -339,6 +370,7 @@ export function statusSaysNow(state: ScreenStateBase): boolean {
   if (state.screen !== "session") return false;
   const session = state as SessionState;
   if (session.record.capturing) return true;
+  if (session.mode === "do" && bindRunning(session.record)) return true;
   return session.mode === "do" && session.status === capturedSaid(session.record);
 }
 
@@ -374,9 +406,11 @@ export function applySessionEvent(state: SessionState, event: ServiceEventLike):
       ? { status: statusFor(state.mode, state.surface, record, state.status) }
       : record.capturing
         ? { status: capturingSaid(record) }
-        : state.record.capturing
-          ? { status: capturedSaid(record) }
-          : {}),
+        : bindRunning(record)
+          ? { status: bindingSaid(record) }
+          : state.record.capturing || bindRunning(state.record)
+            ? { status: capturedSaid(record) }
+            : {}),
   };
 }
 
