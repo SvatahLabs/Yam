@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **At a page's end, the status line is drawn whole beside the rail (W5-987).** Where the window is a page that
+  scrolls (200 %, or under 600 px high), the rail is pinned down to the window's foot, and the status bar, the page's
+  last row, ran under it from the window's left edge: on Access at 1280x800 at 200 %, scrolled to Recent, the rail
+  covered the bar's first 150 px and the line read "sions, your agents…" and "rl+K". Nothing scrolled sideways. The
+  bar now starts beside the rail; what is pinned at the foot keeps the window's width.
 - **Paused, with a request waiting, the chip says both at 200 % (W5-985).** At 1280x800 at 200 % the chip said
   "Claude Code's request waits" and nothing of the pause: its shorter forms dropped the pause first, and the chip is
   where the pause lives (W5-424). Its fewer words now keep both, and why while they can: "Paused for you · 1
