@@ -171,6 +171,8 @@ export interface RequestEvent {
   readonly label?: string;
   /** What the call the request waits on declared secret, to withhold from the event and the audit (W1B-22). */
   readonly secrets?: readonly string[];
+  /** How long an answer gave the act for, the grant's `lifetime.kind`, whenever it made a grant (W5-992). */
+  readonly lifetime?: Grant["lifetime"]["kind"];
 }
 
 export interface RequestsOptions {
@@ -296,13 +298,19 @@ export class AccessRequests {
     this.approvals = this.approvals.filter((one) => one.lifetime.kind !== "until" || Date.parse(one.lifetime.until) > at);
   }
 
-  private settle(kept: Kept, status: AccessRequest["status"], by?: string): void {
+  private settle(kept: Kept, status: AccessRequest["status"], by?: string, lifetime?: Grant["lifetime"]["kind"]): void {
     kept.request = { ...kept.request, status };
     if (by !== undefined) kept.by = by;
     this.save(kept);
     for (const waiter of kept.waiters) waiter(kept.request);
     kept.waiters.clear();
-    this.onEvent?.({ kind: "access.decided", request: kept.request, ...(by === undefined ? {} : { by }), ...(kept.secrets === undefined ? {} : { secrets: kept.secrets }) });
+    this.onEvent?.({
+      kind: "access.decided",
+      request: kept.request,
+      ...(by === undefined ? {} : { by }),
+      ...(kept.secrets === undefined ? {} : { secrets: kept.secrets }),
+      ...(lifetime === undefined ? {} : { lifetime }),
+    });
   }
 
   /** Every request, or one agent configuration's; newest last. */
@@ -545,7 +553,8 @@ export class AccessRequests {
     }));
     // Always is the person's policy, which the caller writes; everything else lives here.
     if (lifetime.kind !== "always") this.approvals.push(...grants);
-    this.settle(kept, "approved", by);
+    // The decided line says how long the answer gave the act for: Recent says "once" from it (W5-992).
+    this.settle(kept, "approved", by, lifetime.kind);
     return { request: kept.request, grants };
   }
 

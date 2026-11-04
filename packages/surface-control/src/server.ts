@@ -593,7 +593,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
        */
       const request = secrets.length === 0 ? event.request : { ...event.request, asks };
       // With who asks, as a person reads it: a notification names the agent (W2-36). Views are the person's (design §16.4).
-      views.broadcast(event.kind, { request, ...(event.label === undefined ? {} : { label: event.label }), ...(event.by === undefined ? {} : { by: event.by }) });
+      // An answer that made a grant says how long for, the grant's lifetime kind: "once" is one act (W5-992).
+      const lifetime = event.lifetime === undefined ? {} : { lifetime: event.lifetime };
+      views.broadcast(event.kind, { request, ...(event.label === undefined ? {} : { label: event.label }), ...(event.by === undefined ? {} : { by: event.by }), ...lifetime });
       record("access", {
         event: event.kind,
         request: event.request.id,
@@ -601,6 +603,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         status: event.request.status,
         asks,
         ...(event.by === undefined ? {} : { by: event.by }),
+        ...lifetime,
       });
     },
   });
