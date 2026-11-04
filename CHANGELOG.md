@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The request's notification says who and what first, and is not sent over
+  Yam in front (W5-426).** GNOME's banner draws a notification's title and
+  about one line of its body, and cut "… Open Yam to answer; nothing is
+  allowed unti…". The title now says who and what, "Claude Code wants to
+  click in gedit, and 1 more" ("Unpaired cursor wants to …" for an agent
+  nobody paired), and the body begins "Nothing is allowed until you answer in
+  Yam.", with why a name or a line is not all it seems after it. No
+  notification is sent while a Yam window has the focus, where the request
+  is already drawn; the app cannot tell a terminal's watch is in front, and
+  the banner's words fit for it.
+
 - **A permission chosen under waiting requests keeps the request in view
   (W5-429).** In the cockpit's Access, the cursor moved onto a permission
   under three waiting requests centred the list on it, and the request the
