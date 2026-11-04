@@ -57,6 +57,14 @@ export function actWaiting(): Record<string, unknown> {
   return { ...fixture("fixtures-project.json"), access: { status: { ...waits.status, grants: [grant], presence }, agents: waits.agents, os: waits.os } };
 }
 
+/* A person's pause that is current (W5-660): their hand on the keyboard just now, agents waiting until it has been off for 3 seconds. */
+export function paused(): Record<string, unknown> {
+  const now = Date.now();
+  const person = fixture<{ status: Record<string, unknown>; agents: unknown; os: unknown }>("access-person.json");
+  const presence = [{ session: "s_1", detectable: true, lastAt: new Date(now).toISOString(), pausedUntil: new Date(now + 600_000).toISOString() }];
+  return { ...fixture("fixtures-project.json"), access: { status: { ...person.status, requests: [], holds: [], presence }, agents: person.agents, os: person.os } };
+}
+
 /** What the cockpit drew last, as text, into a pseudo-terminal of this size, with `keys` pressed one by one after its first frames. */
 export function drawnInPty(responses: unknown, size: { columns: number; rows: number }, options: { screen?: string; keys?: string; captureMs?: number } = {}): string {
   const folder = mkdtempSync(join(tmpdir(), "yam-tui-pty-"));

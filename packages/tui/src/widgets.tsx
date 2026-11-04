@@ -519,6 +519,8 @@ export function StatusBar(props: {
    * never in this list.
    */
   readonly drop?: readonly string[];
+  /** The item of `drop` that gives way only after the chip has said itself in fewer words (W5-801): a stream in trouble. */
+  readonly before?: string;
   /**
    * Words inside one right-hand item that may be shortened, first to last,
    * when dropping was not enough (W2U-52): the agent's own name in the chip,
@@ -547,8 +549,31 @@ export function StatusBar(props: {
    */
   const title = columnsOf(props.left[1] ?? "");
   const over = (): number => columnsOf(items.join("  ")) + columnsOf(name) + title + 5 - props.width;
+  /* The chip as it is said now: in fewer words, where a stream in trouble needs their room (W5-801). */
+  let chipNow = props.shorten?.item;
+  const putChip = (words: string): void => {
+    items = items.map((one) => (one === chipNow ? words : one));
+    chipNow = words;
+  };
   for (const one of props.drop ?? []) {
     if (over() <= 0) break;
+    /*
+     * A stream in trouble is kept over the chip's longest words (W5-801): at
+     * 80 columns "Paused while you use the keyboard or mouse" pushed
+     * "offline · ^r" off the line, as it pushed "live" (W5-660), so nothing
+     * said that what the cockpit showed was no longer current. The chip says
+     * itself in its own fewer words first; where even those leave no room,
+     * its longest come back and the item gives way, as before.
+     */
+    if (one === props.before && chipNow !== undefined) {
+      const longest = chipNow;
+      for (const words of props.shorten?.instead ?? []) {
+        if (over() <= 0) break;
+        putChip(words);
+      }
+      if (over() <= 0) break;
+      putChip(longest);
+    }
     const at = items.indexOf(one);
     if (at !== -1) items = [...items.slice(0, at), ...items.slice(at + 1)];
   }
@@ -565,7 +590,7 @@ export function StatusBar(props: {
   const shortenedFor = (title: number): string[] => {
     let fitted = [...items];
     const over = (): number => columnsOf(fitted.join("  ")) + columnsOf(name) + title + 5 - props.width;
-    const chipAt = props.shorten === undefined ? -1 : fitted.indexOf(props.shorten.item);
+    const chipAt = chipNow === undefined ? -1 : fitted.indexOf(chipNow);
     // Each part is looked for after the one before it: an agent may be named after what it uses.
     let from = 0;
     for (const part of chipAt === -1 ? [] : (props.shorten?.parts ?? [])) {
@@ -605,7 +630,7 @@ export function StatusBar(props: {
   }
   // Still wider than the terminal with no title at all: the item says itself in fewer words, whole (W4-61).
   const fits = (): boolean => columnsOf(name) + (shown === "" ? 0 : columnsOf(shown) + 1) + columnsOf(right) + 3 <= props.width;
-  let current = props.shorten?.item;
+  let current = chipNow;
   const instead = props.shorten?.instead ?? [];
   const put = (words: string): void => {
     items = items.map((one) => (one === current ? words : one));

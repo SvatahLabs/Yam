@@ -640,6 +640,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit says "offline · ^r" beside a long chip at 80 columns
+  (W5-801).** The status line gave up the stream's state before the chip's
+  words, whatever that state was: at 80x24 "Paused while you use the keyboard
+  or mouse · ^x stop" pushed off "live" (W5-660), and in the same way
+  "offline · ^r" and "reconnecting…", so nothing said that what the cockpit
+  showed, the chip among it, was no longer current. Now a stream in trouble
+  stays, and the chip says itself in its own fewer words, "Paused: computer
+  in use · ^x stop  offline · ^r  80×24". "live" gives way as before, to the
+  pause's whole sentence.
+
 - **The cockpit keeps "once" with the act's words (W5-800).** An act you
   allowed once and that is not sent yet heads Waiting, "Claude Code will move
   and click your pointer in TextEdit", with "once" in a column of its own. At
