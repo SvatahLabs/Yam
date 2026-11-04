@@ -251,3 +251,44 @@ describe("a drag in the log's sentence (W5-710)", () => {
     expect(said.split("\n").flatMap((line) => wordsFindings(line, {}, rules))).toEqual([]);
   });
 });
+
+/*
+ * An act whose caller went while it waited for the person's hands, as `yam
+ * access log` reads it (W5-865). L70-2 on GNOME: nothing was dispatched, the
+ * entry's outcome is "failed SESSION_CLOSED" and its click's own "unknown",
+ * and the log read "clicked (what came of it is not known). It did not run to
+ * the end." An input batch ends SESSION_CLOSED only before its first event:
+ * its session was not open, or the agent, its caller or the session went
+ * while it waited (W5-709). So nothing of it was sent, and the log says so.
+ */
+describe("an act that ended before it began, in the log's sentence (W5-865)", () => {
+  const agent = { id: "p_7c8b_WpJPVLa", kind: "agent", label: "g5-gone (MCP) · ~/yam", verified: true };
+  const ended = (outcome: string) => ({
+    seq: 8,
+    at: "2026-11-04T06:46:23.528Z",
+    kind: "input",
+    principal: agent,
+    operation: { name: "input", session: "s_c9f975ec4d00", frame: "f_d6e6deda0d7419fd", events: [{ type: "click", at: [1010, 544], button: "left", count: 1, outcome }] },
+    decisions: [{ permission: "input.pointer", target: "gedit", effect: "allow", source: "g_Ks4_5ADWqzAI", scope: ["gedit"], origin: "approval", request: "ar_cf1ebb03d34e738a1d8b24f5", answer: "approved" }],
+    outcome: "failed SESSION_CLOSED",
+  });
+
+  for (const [recorded, outcome] of [
+    ["as L70-2 recorded its click", "unknown"],
+    ["as a broker that keeps each event's outcome records it", "not-run"],
+  ] as const) {
+    it(`says nothing was sent, and why, ${recorded}`, () => {
+      const said = accessSentence("log", 200, { verified: true, entries: [ended(outcome)] });
+      expect(said).toContain("g5-gone, in session s_c9f975ec4d00: clicked (not sent). Nothing was sent: the agent or its caller went, or its session closed, before it began.");
+      expect(said).not.toContain("not known");
+      expect(said).not.toContain("did not run to the end");
+      const rules = WORDS_RULES.filter((one) => one.id !== "id-as-label");
+      expect(said.split("\n").flatMap((line) => wordsFindings(line, {}, rules))).toEqual([]);
+    });
+  }
+
+  it("still says a batch that failed part-way did not run to the end", () => {
+    const partWay = { ...ended("succeeded"), outcome: "failed OUTCOME_UNKNOWN" };
+    expect(accessSentence("log", 200, { verified: true, entries: [partWay] })).toContain("clicked. It did not run to the end.");
+  });
+});

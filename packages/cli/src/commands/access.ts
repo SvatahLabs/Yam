@@ -220,7 +220,7 @@ function eventWords(event: Record<string, unknown>): string {
   const [status = "", code] = String(event["outcome"] ?? "").split(" ");
   // A drag that was sent is the press, the moves and the release, and no more (W5-710).
   const sent = event["drop"] === "unknown" ? " (sent; whether anything took the drop is not known)" : "";
-  const came = status === "succeeded" ? sent : status === "refused" ? ` (refused: ${refusedWords(code)})` : status === "not-run" ? " (not run)" : status === "failed" ? " (it failed)" : " (what came of it is not known)";
+  const came = status === "succeeded" ? sent : status === "refused" ? ` (refused: ${refusedWords(code)})` : status === "not-run" ? " (not run)" : status === "not-sent" ? " (not sent)" : status === "failed" ? " (it failed)" : " (what came of it is not known)";
   return `${what[String(event["type"])] ?? "did something Yam has no words for"}${app}${came}`;
 }
 
@@ -273,9 +273,28 @@ function batchWords(entry: AuditedBatch): string[] {
   const who = principal.kind === "person" ? "You" : principal.kind === "unattributed" ? "An unnamed program" : agentName(principal.label ?? "an agent").name;
   const operation = entry.operation ?? {};
   const session = operation.session === undefined ? "" : `, in session ${operation.session}`;
-  const events = (operation.events ?? []).map(eventWords).join("; ");
   const [status = "", code] = String(entry.outcome ?? "").split(" ");
-  const came = status === "succeeded" ? "It went through." : status === "refused" ? `Refused: ${refusedWords(code)}.` : status === "failed" ? "It did not run to the end." : "What came of it is not known.";
+  /*
+   * An input batch ends SESSION_CLOSED only before its first event (W5-865):
+   * its session was not open, or the agent, its caller or the session went
+   * while it waited for the person's hands or a notification (W5-709). Its
+   * events' own outcome is "unknown" there, as nothing answered for them, and
+   * the log read "clicked (what came of it is not known). It did not run to
+   * the end." for a click nothing sent.
+   */
+  const unsent = (one: Record<string, unknown>): boolean => ["unknown", "not-run"].includes(String(one["outcome"] ?? "unknown").split(" ")[0] ?? "");
+  const neverBegan = status === "failed" && code === "SESSION_CLOSED" && (operation.events ?? []).every(unsent);
+  const events = (operation.events ?? []).map((one) => eventWords(neverBegan ? { ...one, outcome: "not-sent" } : one)).join("; ");
+  const came =
+    status === "succeeded"
+      ? "It went through."
+      : status === "refused"
+        ? `Refused: ${refusedWords(code)}.`
+        : neverBegan
+          ? "Nothing was sent: the agent or its caller went, or its session closed, before it began."
+          : status === "failed"
+            ? "It did not run to the end."
+            : "What came of it is not known.";
   const decided = (entry.decisions ?? []).map(decisionWords);
   const frame = operation.frame === undefined ? [] : [`Its points are in screenshot ${operation.frame}.`];
   return [`  ${whenWords(entry.at)} · ${who}${session}: ${events === "" ? "no events" : events}. ${came}`, ...[...decided, ...frame].map((line) => `    ${line}`)].map(drawn);

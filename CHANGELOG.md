@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access log` says nothing was sent for an act that ended before it
+  began (W5-865).** An act whose caller went while it waited for the
+  person's hands read "clicked (what came of it is not known). It did not run
+  to the end.", though nothing was sent (L70-2 on GNOME: none dispatched). An
+  input batch is recorded as ended because its session closed only before its
+  first event, so the log now reads "clicked (not sent). Nothing was sent:
+  the agent or its caller went, or its session closed, before it began." A
+  batch that failed part-way still says it did not run to the end.
+
 - **`yam access watch` says a pause and its end as they happen, whatever an
   earlier screen session left (W5-863).** A session that went away while a
   person's pause was on never said its end, and the watch counted that pause
