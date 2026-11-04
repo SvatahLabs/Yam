@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Session says a bind that waits for your click, with its Stop (W5-717).**
+  While Bind targets waited for the person's click in the browser it opened,
+  Session in Do said "Nothing connected yet", with no Stop and no way back to
+  Record. Do now says "Binding targets" in the bar, a chip beside the name
+  says what it waits for ("waits for your click in the browser it opened", or
+  "waits for your answer on Record"), Show it on Record goes back, and the
+  toolbar's Stop binding targets ends it. A bind begun elsewhere while Do is
+  open is followed from its `record.started`.
+
 - **`yam access watch` says a person's pause on one line (W5-719).** Each
   time the hand moved and rested, the watch printed "Paused while you use the
   keyboard or mouse…" and "Agents may use the screen again…" on lines of

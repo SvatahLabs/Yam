@@ -188,6 +188,19 @@ const capturingIn = (state: ScreenStateBase): string | undefined => {
   return typeof record["sessionId"] === "string" && record["capturing"] === true && record["ended"] !== true ? record["sessionId"] : undefined;
 };
 
+/** Bind targets' session Session shows, while it runs (W5-717): Do's Stop ends it too. */
+const bindingIn = (state: ScreenStateBase): string | undefined => {
+  if (state.screen !== "session") return undefined;
+  const record = half(state, "record");
+  const running =
+    typeof record["sessionId"] === "string" &&
+    record["capturing"] !== true &&
+    record["captured"] === undefined &&
+    record["failure"] === undefined &&
+    record["ended"] !== true;
+  return running ? (record["sessionId"] as string) : undefined;
+};
+
 /** The service's 409 for a second recording: `already-recording`, whatever client carried it. */
 const isAlreadyRecording = (cause: unknown): boolean => {
   const error = cause as { status?: unknown; body?: unknown; code?: unknown } | null;
@@ -873,10 +886,17 @@ const ACTIONS_ONLY: readonly Action[] = [
      * was Record mode's and Record was reached only through Bind targets. One
      * Stop recording in Do (W5-342), for whichever recording is running.
      */
-    availableWhen: (state) => (state as unknown as { recording?: number }).recording !== undefined || capturingIn(state) !== undefined,
+    /*
+     * And Bind targets' session (W5-717): while it waited for the person's
+     * click, Do offered no Stop, and only Record, which Do no longer showed,
+     * had one.
+     */
+    availableWhen: (state) =>
+      (state as unknown as { recording?: number }).recording !== undefined || capturingIn(state) !== undefined || bindingIn(state) !== undefined,
     shown(state): ActionArgs {
       const capture = capturingIn(state);
-      return capture === undefined ? {} : { capture };
+      const bind = bindingIn(state);
+      return capture !== undefined ? { capture } : bind !== undefined ? { bind } : {};
     },
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
@@ -886,6 +906,11 @@ const ACTIONS_ONLY: readonly Action[] = [
         // The flow is written on the way out, so this is how a capture finishes.
         const value = await service.postCaptureByIdStop(args["capture"]);
         return ok(CAPTURE_STOPPING, { value });
+      }
+      if ((session === undefined || from === undefined) && typeof args["bind"] === "string") {
+        // A bind's stop answers the grounding it waits on, as Record's Stop binding targets does.
+        const value = await service.postRecordByIdStop(args["bind"]);
+        return ok("Stopped the recording session.", { value });
       }
       if (session === undefined || from === undefined) return ok("Nothing was recording.", stopped);
       const done = await finishRecording(service, session, from);

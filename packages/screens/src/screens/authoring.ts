@@ -836,7 +836,7 @@ export function recordGone(project: unknown, record: RecordView): ServiceEventLi
 }
 
 /** The events a session sends while it runs: the ones that can be the next session's first (W5-336). */
-const SESSION_GOING: ReadonlySet<string> = new Set(["capture.started", "capture.step", "record.decision", "record.step"]);
+const SESSION_GOING: ReadonlySet<string> = new Set(["capture.started", "capture.step", "record.started", "record.decision", "record.step"]);
 
 /**
  * Fold one event into the Record screen's state (LLD §13.5's stream).
@@ -873,6 +873,25 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
         endedSaid: undefined,
       };
     }
+  }
+
+  /*
+   * A bind begun while this screen was open (W5-717): Session in Do said
+   * "Nothing connected yet" while Bind targets waited for the person's click,
+   * since nothing folded its start. It is this screen's session from here, as
+   * a capture's start is.
+   */
+  if (event.kind === "record.started" && typeof event["sessionId"] === "string") {
+    if (state.sessionId === event["sessionId"] && state.ended !== true) return state;
+    return {
+      ...state,
+      sessionId: event["sessionId"],
+      capturing: false,
+      captured: undefined,
+      failure: undefined,
+      ended: false,
+      endedSaid: undefined,
+    };
   }
 
   if (event.kind === "record.decision") {
