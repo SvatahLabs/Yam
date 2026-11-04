@@ -270,6 +270,19 @@ const NOTE = { inert: true, note: true } as const;
 /** A heading inside a pane: the artboards' small upper-case section labels, never a row to choose (W5-293). */
 const heading = (one: string): Line => ({ key: `heading:${one}`, inert: true, heading: true, cells: [dim(one.toUpperCase())] });
 
+/**
+ * Who chooses the element a step means, in a person's words (W5-901): the
+ * pane listed the service's gateway ids, "human", "anthropic", "▸ fake". An
+ * id this copy does not know is said as screens' label says it, before its
+ * dash. Screens' labels still lead with the id (R/c82/screens-change.md).
+ */
+const CHOOSERS: Readonly<Record<string, string>> = {
+  human: "You, in the browser",
+  anthropic: "Claude, Anthropic's model",
+  fake: "A stand-in for tests",
+};
+const chooser = (gateway: { readonly id: string; readonly label: string }): string => CHOOSERS[gateway.id] ?? (gateway.label.split(" — ")[0] || gateway.id);
+
 /** Record's pane 3, where it is hidden (W5-900): "“Decision” is hidden at this width" with no decision waiting. */
 const DECIDES = { says: "What Yam asks you to decide", are: false } as const;
 
@@ -779,7 +792,7 @@ function record(state: RecordView): PaneModel {
         ...state.gateways.map((one) => ({
           key: one.id,
           cells: [
-            text(one.id === state.gateway ? `▸ ${one.id}` : `  ${one.id}`, {
+            text(one.id === state.gateway ? `▸ ${chooser(one)}` : `  ${chooser(one)}`, {
               grow: true,
               ...(one.available ? {} : { dim: true }),
             }),

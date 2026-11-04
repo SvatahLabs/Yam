@@ -494,6 +494,19 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
     }
   });
 
+  /*
+   * W5-901: Record's first pane, "Who chooses each element", listed the
+   * service's gateway ids: "human", "anthropic", "▸ fake" (c80's
+   * cockpit-record-80x24). It says who chooses, in a person's words.
+   */
+  it("says who chooses each element in a person's words, not the gateway ids (W5-901)", async () => {
+    for (const [columns, rows] of [[80, 24], [120, 40]] as const) {
+      const frame = await frameOf("session", columns, rows, FIXTURES, undefined, CONNECTION, { mode: "record" });
+      for (const who of ["You, in the browser", "Claude, Anthropic's model", "A stand-in for tests"]) expect(frame, frame).toContain(who);
+      expect(frame, frame).not.toMatch(/[│┃] (▸ | {2})(human|anthropic|fake) /);
+    }
+  });
+
   it("keeps no golden a case here no longer draws", () => {
     const drawnHere = new Set([
       ...SCREEN_IDS.flatMap((screen) => SIZES.map(([columns, rows]) => `${screen}-${columns}x${rows}.txt`)),
