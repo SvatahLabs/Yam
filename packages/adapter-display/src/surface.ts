@@ -306,13 +306,27 @@ export class DisplaySurface implements AgentSurface {
     const changed = by !== this.lastBy;
     this.lastBy = by;
     void this.letGo("person");
+    this.armPauseEnd();
+    if (!was || changed) this.onPresence?.(this.presence());
+  }
+
+  /**
+   * The views are told once, at the pause's end (W5-862): the clock is set by
+   * the end `presence()` judges, lastPhysical + PHYSICAL_GRACE_MS, which may be
+   * later than now (the helper's stamp is kept when it is ahead), and one that
+   * runs out before that end waits out the rest. Set to the grace from now, it
+   * ran out a millisecond early on GNOME, and the end was said as a pause, and
+   * no end came until the next pause began (L75-1).
+   */
+  private armPauseEnd(): void {
     clearTimeout(this.pauseClock);
+    const until = (this.lastPhysical ?? this.now()) + PHYSICAL_GRACE_MS;
     this.pauseClock = setTimeout(() => {
       this.pauseClock = undefined;
-      this.onPresence?.(this.presence());
-    }, PHYSICAL_GRACE_MS);
+      if (this.presence().pausedUntil !== undefined) this.armPauseEnd();
+      else this.onPresence?.(this.presence());
+    }, Math.max(1, until - this.now()));
     this.pauseClock.unref?.();
-    if (!was || changed) this.onPresence?.(this.presence());
   }
 
   /** Whether this session's helper holds the stop chord, and why not when it does not (design §8; W3B-84 F6); nothing where the driver has none. */
