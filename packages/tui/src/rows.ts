@@ -1895,15 +1895,19 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
        * side by side. In a column of 22, "press and let go of e…" was cut at
        * every width.
        */
-      lines: [...state.recent].reverse().flatMap((one, at) => [
+      lines: [...state.recent].reverse().flatMap((one, at, newestFirst) => [
         {
           key: `recent-${at}`,
           cells: [dim(relative(one.at, now) ?? "", { width: 15 }), named(one.agent, actors), text(one.summary, { grow: true }), ...(one.outcome === "" ? [] : [dim(one.outcome, { width: outcomes })])],
           fold: true,
           readByRow: true,
         },
-        // The agent the line is about, when nobody paired it (W2U-33).
-        ...(one.unpaired === undefined
+        /*
+         * The agent the line is about, when nobody paired it (W2U-33): once,
+         * under the newest line about it (W5-835). Under every line it said the
+         * same sentence again and again.
+         */
+        ...(one.unpaired === undefined || newestFirst.slice(0, at).some((before) => before.unpaired === one.unpaired)
           ? []
           : [{ key: `recent-${at}-unpaired`, cells: [dim("", { width: 15 }), text(one.unpaired, { grow: true, tone: "abort" as const })], wrap: true, ...NOTE }]),
       ]),

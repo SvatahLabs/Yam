@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's Recent says an agent is not paired once (W5-835).** It said
+  "not paired — this is the name it gives itself" under every line about an
+  agent nobody paired; it is said once, under the newest of them.
+
 - **The cockpit says what "never Allow" means for the person (W5-834).**
   Under a program known only by the name an agent gives itself it said
   "never Allow: it is only the name it gives itself", which reads as an order.

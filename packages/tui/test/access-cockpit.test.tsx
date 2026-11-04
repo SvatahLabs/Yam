@@ -1867,7 +1867,8 @@ describe("Access marks what was given to an agent nobody paired (W2U-33)", () =>
     const shared = main.findIndex((line) => line.includes("shared with cursor"));
     expect(main[shared + 1], main.join("\n")).toContain(MARK);
     const audit = model.audit.lines.map((line) => line.cells.map((cell) => cell.text).join(" ")).join("\n");
-    expect(audit.split(`cursor: ${MARK}`)).toHaveLength(3);
+    // Once, under the newest line about it (W5-835): under each, it was said again and again.
+    expect(audit.split(`cursor: ${MARK}`)).toHaveLength(2);
   });
 });
 
