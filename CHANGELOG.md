@@ -640,6 +640,32 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access watch` names one agent one way from its request to its
+  take-back (W5-741).** An agent its copy did not list yet asked as "An agent
+  (not paired — this is the name it gives itself)", was allowed as "an
+  agent", and waited as "Claude Code". The request is said by the name the
+  broker sends with it, as the app and the cockpit say it, and every line
+  after it, the waiting line's too, names the agent as the request did.
+
+- **A paired agent's name is whole on the chip at 520 px (W5-660's rest).**
+  The chip read "Clau… is using gedit" beside Stop: the least of its words
+  that kept it on the top bar's row was the sentence's first twelve
+  characters, so it stayed beside the crumb and the name gave way. The least
+  is the agent's name whole (a long one to its first words) with what it uses
+  begun; where that does not fit beside the rest, the chip takes a row of its
+  own and reads "Claude Code is using gedit".
+
+- **An act you allowed once that is about to be sent is at the top of
+  Access, with Take back (W5-740).** With an agent's click allowed and waiting
+  for your hands, Access opened on "Waiting for you · nothing" and "Nothing is
+  waiting for you."; the act's Take back was under What agents may do, below
+  the fold at 1100×732 and at 1280×800 at 200 %. Its row is now the first in
+  Waiting for you, in the app and the cockpit: "Claude Code will move and
+  click your pointer in TextEdit", "Allowed once, not sent yet: it waits until
+  your hands have been off the keyboard and mouse for 3 seconds.", and Take
+  back (r in the cockpit). Waiting's title counts it ("1 not sent yet"), and
+  it is drawn once, not again under What agents may do.
+
 - **A click's request says why it asks to type as well in one sentence
   (c65's leftover of W5-428).** "Typing is asked as well: Yam asks to use an
   app as a whole, so allowing this lets it type there too." said the ask

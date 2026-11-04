@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { actionsForScreen, applyAccessEvent, chipOf, everythingSentence, fakeService, pausedSentence, pausedUntil, screenById, stillHeldSentence, viewRefusedSentence, wordsFindings, type AccessState, type FakeResponses } from "../src/index.js";
+import { actionsForScreen, allowedActs, allowedSentence, allowedWaitsNotice, applyAccessEvent, chipOf, everythingSentence, fakeService, pausedSentence, pausedUntil, screenById, stillHeldSentence, viewRefusedSentence, wordsFindings, type AccessState, type FakeResponses } from "../src/index.js";
 
 const FIXTURE = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "access-person.json"), "utf8"),
@@ -2004,5 +2004,41 @@ describe("a waiting act's Allow once in Access (W5-671)", () => {
     expect(row?.takeBack).toBeUndefined();
     const after = applyAccessEvent(before, { kind: "access.revoked", ended: ["g_waiting"], by: "an agent" });
     expect(after.grants.find((one) => one.id === "g_waiting")).toBeUndefined();
+  });
+});
+
+/*
+ * W5-740: an act the person allowed once, waiting to be sent, had its Take
+ * back under What agents may do, below the fold at 1100x732 and at 1280x800
+ * at 200 %; Access opened on "Waiting for you · nothing". Every view now draws
+ * it at the top of Waiting from one model: what it will do, why it waits, and
+ * the ids Take back sends.
+ */
+describe("an allowed act that waits, at the top of Waiting (W5-740)", () => {
+  const WAITS = (JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "access-allowed-waits.json"), "utf8")) as Record<string, Record<string, unknown>>)["macAllowedWaits"]!;
+  const once = (id: string, permission: string): Record<string, unknown> => ({ id, principal: "p_claude", permission, scope: ["TextEdit"], effect: "allow", lifetime: { kind: "once", batch: "sha256:click" }, attendance: "attended", origin: "approval", createdBy: "You (app)", createdAt: "2026-09-09T18:44:58.000Z" });
+  const lasting = { id: "g_lasting", principal: "p_claude", permission: "screen.view", scope: ["TextEdit"], effect: "allow", lifetime: { kind: "disconnect" }, attendance: "attended", origin: "approval", createdBy: "You (app)" };
+  const now = Date.parse("2026-09-09T18:45:00.000Z");
+  const loaded = (grants: unknown[]): Promise<AccessState> => load({ status: { ...(WAITS["status"] as Record<string, unknown>), grants }, agents: WAITS["agents"], os: WAITS["os"] } as FakeResponses["access"]);
+  it("is one row an act, by the agent's name, with what it will do, why it waits, and what Take back sends", async () => {
+    const state = await loaded([once("g_click", "input.pointer"), once("g_type", "input.keyboard"), lasting]);
+    expect(allowedActs(state, now)).toEqual([
+      expect.objectContaining({
+        grants: ["g_click", "g_type"],
+        name: "Claude Code",
+        what: "Claude Code will move and click your pointer in TextEdit; type and press keys in TextEdit",
+        why: "Allowed once, not sent yet: it waits until your hands have been off the keyboard and mouse for 3 seconds.",
+      }),
+    ]);
+    // The notice over Waiting said the wait apart from the row; the row says it now, once.
+    expect(allowedSentence(state, now)).toBeDefined();
+    expect(allowedWaitsNotice(state, now)).toBeUndefined();
+    // Its pause over, it is still not sent: said without a reason it no longer has.
+    expect(allowedActs(state, now + 10_000)[0]?.why).toBe("Allowed once, not sent yet.");
+  });
+  it("is none for a permission that lasts, and the notice stays for an act with no Allow once", async () => {
+    const state = await loaded([lasting]);
+    expect(allowedActs(state, now)).toEqual([]);
+    expect(allowedWaitsNotice(state, now)).toBe(allowedSentence(state, now));
   });
 });

@@ -231,6 +231,12 @@ export interface AccessState extends ScreenStateBase {
     readonly confirm?: string;
     readonly effect: string;
     readonly lifetime: string;
+    /**
+     * For an answer's *Allow once*, the batch of the one act it allows (W5-740):
+     * what tells that act's permissions apart from another's, to say them as
+     * one act at the top of Waiting until it has been sent.
+     */
+    readonly once?: string;
     readonly attendance: string;
     readonly origin: string;
     readonly suspended: boolean;
@@ -1226,6 +1232,7 @@ const accessScreen: Screen<AccessState> = {
       ...(one["origin"] === "launch" ? { takeBack: `Change it where ${agentName(label(text(one["principal"])), allLabels).name} is configured` } : {}),
       effect: text(one["effect"]),
       lifetime: lifetimeOf(one["lifetime"]),
+      ...(((one["lifetime"] ?? {}) as Raw)["kind"] === "once" ? { once: text(((one["lifetime"] ?? {}) as Raw)["batch"]) } : {}),
       attendance: typeof one["attendance"] === "string" ? one["attendance"] : "unattended",
       origin: text(one["origin"]),
       // A persistent grant is suspended while its agent, or everyone, is stopped (design §8 step 4).
@@ -1544,6 +1551,81 @@ export function allowedSentence(state: AccessState | undefined, now: number = Da
   const names = [...new Set(waiting.map(({ allowed }) => state?.agents.find((agent) => agent.id === allowed?.agent)?.name ?? (allowed?.by === "" ? "" : agentName(allowed?.by ?? "").name)))];
   const name = names.length === 1 && names[0] !== "" ? names[0] : undefined;
   return allowedWaitsSentence(name, waiting.every((one) => one.by === "another-program") ? "another-program" : undefined);
+}
+
+/**
+ * An act the person allowed once that has not been sent (W5-740): what its
+ * answer's *Allow once* gave, listed while the act waits (W5-671) — for the
+ * person's hands, another program, or its turn. Every view says it at the top
+ * of Waiting, with what it will do, why it waits, and Take back: its row stood
+ * under What agents may do, below the fold at 1100×732 and at 1280×800 at
+ * 200 %, and Access opened on "Waiting for you · nothing".
+ *
+ * One row an act: an answer may have given it more than one permission
+ * (pointing and typing), and taking back any of them takes back the act
+ * (W5-420). `grants` are all of them; Take back sends the first.
+ */
+export interface AllowedAct {
+  readonly key: string;
+  readonly grants: readonly string[];
+  /** The agent's name, as the grant's row says it. */
+  readonly name: string;
+  readonly agent: string;
+  readonly unpaired?: string;
+  readonly said: readonly SaidAsk[];
+  /** "Claude Code will move and click your pointer in TextEdit". */
+  readonly what: string;
+  /** "Allowed once, not sent yet: it waits until your hands have been off …". */
+  readonly why: string;
+}
+
+/** What an allowed act that waits is, before why: the person allowed it, and it has not happened. */
+export const ACT_NOT_SENT = "Allowed once, not sent yet";
+
+/** Why an allowed act waits, where a view can tell (W5-740): a pause holds every agent's clicks and keys. */
+export function allowedActWhy(state: AccessState | undefined, now: number = Date.now()): string {
+  const by = pausedBy(state, now);
+  if (by === "another-program") return `${ACT_NOT_SENT}: it waits until another program has sent no keys or clicks for 3 seconds.`;
+  if (by === "person") return `${ACT_NOT_SENT}: it waits until your hands have been off the keyboard and mouse for 3 seconds.`;
+  return `${ACT_NOT_SENT}.`;
+}
+
+/** The acts the person allowed once that wait to be sent, one row an act, in the order they were allowed (W5-740). */
+export function allowedActs(state: AccessState | undefined, now: number = Date.now()): AllowedAct[] {
+  if (state === undefined) return [];
+  const acts = new Map<string, Omit<AllowedAct, "what" | "why">>();
+  for (const one of state.grants) {
+    if (one.once === undefined || one.effect !== "allow") continue;
+    const key = `${one.principal}\u0000${one.once}`;
+    const seen = acts.get(key);
+    acts.set(
+      key,
+      seen === undefined
+        ? { key, grants: [one.id], name: one.name, agent: one.agent, ...(one.unpaired === undefined ? {} : { unpaired: one.unpaired }), said: [one.said] }
+        : { ...seen, grants: [...seen.grants, one.id], said: [...seen.said, one.said] },
+    );
+  }
+  const why = allowedActWhy(state, now);
+  const words = (one: SaidAsk): string => (one.scope === "" ? one.verb : `${one.verb} ${visibleScope(one.scope)}`);
+  return [...acts.values()].map((one) => ({ ...one, what: `${one.name} will ${one.said.map(words).join("; ")}`, why }));
+}
+
+/**
+ * The notice over Waiting that an allowed act waits for the person's hands
+ * (W5-520), where no act's row says it (W5-740): an *Allow once* is said on
+ * its row with why, and the notice beside it said it twice. An act allowed
+ * for longer has no row, and keeps the notice.
+ */
+export function allowedWaitsNotice(state: AccessState | undefined, now: number = Date.now()): string | undefined {
+  return allowedActs(state, now).length > 0 ? undefined : allowedSentence(state, now);
+}
+
+/** What Waiting's title says beside it (W5-740): the requests, and the acts allowed that are not sent yet; "nothing" with neither. */
+export function waitingNote(state: AccessState, now: number = Date.now()): string {
+  const acts = allowedActs(state, now).length;
+  const allowed = acts === 0 ? undefined : `${acts} not sent yet`;
+  if (state.requests.length === 0) return allowed ?? "nothing";
+  return allowed === undefined ? `${state.requests.length}` : `${state.requests.length} · ${allowed}`;
 }
 
 /** What a view says while agents wait (CC-16; W4-51): the person's sentence or another program's; undefined when none waits. */

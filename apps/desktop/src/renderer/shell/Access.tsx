@@ -39,7 +39,9 @@ import {
   visibleScope,
   whileStopped,
   pausedUntil,
-  allowedSentence,
+  allowedActs,
+  allowedWaitsNotice,
+  waitingNote,
   notRunSentence,
   pausedSentence,
   stoppedSentence,
@@ -917,6 +919,27 @@ function widthIn(font: string): ((text: string) => number) | undefined {
 
 /** How much of the chip's words, where the model gives no fewer, the top bar's row must have room for before the chip takes a row of its own (W5-285). */
 const LEAST_CHIP_WORDS = 12;
+/** How much of what an agent uses the least of its chip's words begins (W5-660). */
+const LEAST_TARGET = 4;
+
+/**
+ * The least of the chip's words that keeps it on the top bar's row (W5-285):
+ * the model's fewest; for an agent using something, its name whole and what
+ * it uses begun (W5-660), a long name to its first words. The sentence's first twelve characters kept a paired
+ * agent's chip beside the crumb at 520 px, where its name then gave way, "Clau…
+ * is using gedit", beside Stop. Where the name whole does not fit there, the
+ * chip takes a row of its own, as for fewer words.
+ */
+export function leastChipWords(chip: { readonly words: string; readonly agent?: string; readonly target?: string; readonly shorter?: readonly string[] }): string {
+  const fewest = chip.shorter?.at(-1);
+  if (fewest !== undefined) return fewest;
+  const { agent, target } = chip;
+  if (agent === undefined || target === undefined || !chip.words.startsWith(agent) || !chip.words.endsWith(target)) return chip.words.slice(0, LEAST_CHIP_WORDS);
+  const begun = target.length <= LEAST_TARGET + 1 ? target : `${target.slice(0, LEAST_TARGET)}…`;
+  // A long name to its first words, as the order the words give way in keeps it (W3A-47); a short one whole.
+  const name = agent.length <= NAME_KEPT ? agent : shortenUntil(agent, () => false, NAME_KEPT);
+  return `${name}${chip.words.slice(agent.length, chip.words.length - target.length)}${begun}`;
+}
 
 /**
  * What the rest of the top bar takes of the chip's row (W5-285): each other
@@ -979,8 +1002,7 @@ function useFitted(chip: ReturnType<typeof chipOf>, chipRef: React.RefObject<HTM
       // A pixel or two to spare: a canvas and a page round a run of text apart.
       const within = (room: number) => (text: string): boolean => width(text) <= room - others - 2;
       const row = bar ? whole - besideChip(parent, element) : whole;
-      const fewest = chip.shorter?.at(-1) ?? chip.words.slice(0, LEAST_CHIP_WORDS);
-      setShown(fitChipWords(chip, within(within(row)(fewest) ? row : whole)));
+      setShown(fitChipWords(chip, within(within(row)(leastChipWords(chip)) ? row : whole)));
     };
     fit();
     /*
@@ -1397,6 +1419,10 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
    * pinned top bar's height is the page's scroll padding.
    */
   const stopped = state.stop.global;
+  // An act the person allowed once, not sent yet (W5-740): at the top of Waiting, and not a second time under What agents may do.
+  const acts = allowedActs(state);
+  const actGrants = new Set(acts.flatMap((one) => one.grants));
+  const grants = state.grants.filter((one) => !actGrants.has(one.id));
   const stopShown = useRef<boolean | undefined>(undefined);
   useLayoutEffect(() => {
     const before = stopShown.current;
@@ -1444,17 +1470,18 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
         {/*
          * An act the person has just allowed waits out their hand (W5-419; W5-520): said in place of the pause, by
          * the agent, until the broker says the wait is over — the person had allowed it and saw nothing happen.
+         * An Allow once says it on its row in Waiting, with Take back (W5-740): not here as well.
          */}
-        {allowedSentence(state) !== undefined ? (
+        {allowedWaitsNotice(state) !== undefined ? (
           <div className="sv-access-warn" id="access-allowed-waits" role="status">
-            {allowedSentence(state)}
+            {allowedWaitsNotice(state)}
           </div>
         ) : notRunSentence(state) !== undefined ? (
           /* An act the person allowed that did not run (W5-524): the broker's words, once, where Allowed was. */
           <div className="sv-access-warn" id="access-not-run" role="status">
             {notRunSentence(state)}
           </div>
-        ) : pausedUntil(state) === undefined ? null : (
+        ) : pausedUntil(state) === undefined || acts.length > 0 ? /* An act's row says why it waits (W5-740): the pause over it said it twice. */ null : (
           <div className="sv-access-warn" id="access-person-paused" role="status">
             {pausedSentence(state)}
           </div>
@@ -1467,7 +1494,34 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             </div>
           ))}
 
-        <Section id="access-requests-section" title="Waiting for you" note={state.requests.length === 0 ? "nothing" : `${state.requests.length}`}>
+        <Section id="access-requests-section" title="Waiting for you" note={waitingNote(state)}>
+          {/*
+           * An act the person allowed once that is about to be sent (W5-740): first, in view as Access opens, with
+           * what it will do, why it waits, and the one way to stop it. Its row was under What agents may do, below
+           * the fold at 1100×732 and at 1280×800 at 200 %, under "Waiting for you · nothing".
+           */}
+          {acts.length === 0 ? null : (
+            <ul className="sv-access-acts" id="access-acts" aria-label="Allowed, not sent yet">
+              {acts.map((act) => (
+                <li key={act.key} className="sv-access-act" id={rowId("access-act", act.grants[0]!)}>
+                  <div className="sv-access-act-words">
+                    <p className="sv-access-act-what">
+                      <Who name={act.name} label={act.agent} {...(act.unpaired === undefined ? {} : { unpaired: act.unpaired })} />
+                      {act.what.slice(act.name.length)}
+                    </p>
+                    <p className="sv-muted sv-access-act-why">{act.why}</p>
+                  </div>
+                  <Button
+                    id={rowId("access-act-take-back", act.grants[0]!)}
+                    label="Take back"
+                    title={`Take back what you allowed ${act.name} to do once, before it is sent`}
+                    disabled={!lowering("access.revoke")}
+                    onPress={() => props.onAction("access.revoke", { grant: act.grants[0]! })}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
           {/* A copy of Yam this view could not read, said rather than passed over (W2U-09): where and why are a hover away. */}
           {state.unreached === undefined ? null : (
             <div className="sv-access-warn" id="access-unreached" role="note" title={state.unreached.copies.map((one) => `${one.place}: ${one.why}`).join("\n")}>
@@ -1493,7 +1547,13 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
               const row = state.requests.find((one) => requestKey(one) === key);
               if (row !== undefined) choose(row);
             }}
-            empty={state.unreached === undefined ? "Nothing is waiting for you." : "Nothing is waiting on the copies of Yam this view could reach."}
+            empty={
+              state.unreached !== undefined
+                ? "Nothing is waiting on the copies of Yam this view could reach."
+                : acts.length > 0
+                  ? "No request is waiting for your answer."
+                  : "Nothing is waiting for you."
+            }
             columns={[
               {
                 key: "agent",
@@ -1608,12 +1668,12 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
 
         <ControlsSections state={state} onAction={props.onAction} />
 
-        <Section id="access-grants-section" title="What agents may do" note={`${state.grants.length}`}>
+        <Section id="access-grants-section" title="What agents may do" note={`${grants.length}`}>
           <Table<AccessState["grants"][number]>
             id="access-grants"
             stack
             label="Permissions"
-            rows={[...state.grants]}
+            rows={grants}
             rowKey={(row) => row.id}
             // A view that decides nothing has no Allow to choose: it is greyed, and a narrow bar puts it away (W2U-18).
             /*

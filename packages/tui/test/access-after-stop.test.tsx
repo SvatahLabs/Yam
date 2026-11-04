@@ -448,3 +448,38 @@ describe("a pause from the cockpit's own key (W5-425)", () => {
     expect(pauseIsOwnKeys(undefined, NOW)).toBe(false);
   });
 });
+
+/*
+ * W5-740: with an act the person allowed once waiting for their hands, the
+ * app opened on "Waiting for you · nothing" and the act's Take back was below
+ * the fold; the cockpit put it among What agents may do, under the notice.
+ * It is the first row of Waiting now, with what it will do and why it waits,
+ * and r on it takes it back.
+ */
+describe("the cockpit's Access puts an allowed act that waits at the top of Waiting (W5-740)", () => {
+  const WAITS = (JSON.parse(readFileSync(join(SCREENS, "access-allowed-waits.json"), "utf8")) as Record<string, { status: Record<string, unknown>; agents: unknown; os: unknown }>)["macAllowedWaits"]!;
+  const grant = { id: "g_waiting", principal: "p_claude", permission: "input.pointer", scope: ["TextEdit"], effect: "allow", lifetime: { kind: "once", batch: "sha256:click" }, attendance: "attended", origin: "approval", createdBy: "You (app)", createdAt: new Date(NOW).toISOString() };
+  const presence = [{ session: "s_display", detectable: true, lastAt: new Date(NOW).toISOString(), pausedUntil: new Date(NOW + 600_000).toISOString(), allowed: { request: "ar_allowed", by: "Claude Code (MCP)", agent: "p_claude", paired: true } }];
+  for (const size of [
+    { columns: 80, rows: 24 },
+    { columns: 120, rows: 40 },
+  ]) {
+    it(`at ${size.columns}x${size.rows}: the act and why it waits under Waiting's title, said once, and r takes it back`, async () => {
+      const one = await cockpit("access", undefined, size, { status: { ...WAITS.status, grants: [grant], presence }, agents: WAITS.agents, os: WAITS.os } as FakeResponses["access"]);
+      const lines = one.frame().split("\n");
+      const title = lines.findIndex((line) => line.includes("Waiting for you · 1 not sent yet"));
+      expect(title, one.frame()).toBeGreaterThan(-1);
+      expect(lines[title + 1], one.frame()).toContain("Claude Code");
+      expect(lines[title + 1], one.frame()).toContain("will move and click your");
+      // Panel 2 alone, between its heavy borders: at 120x40 the panes beside it share its lines.
+      const pane = lines.slice(title, title + 12).map((line) => line.split("┃")[1] ?? "").join(" ").replace(/\s+/g, " ");
+      expect(pane, pane).toContain("Allowed once, not sent yet: it waits until your hands have been off the keyboard and mouse for 3 seconds.");
+      // Said once: the row says the wait, not a notice over it as well.
+      expect(one.frame()).not.toContain("Allowed. Claude Code goes ahead");
+      await one.press("2");
+      await one.press("r");
+      await settle(200);
+      expect(one.service.calls.filter((call) => call.method === "deleteAccessGrantsById").map((call) => call.args[0]), one.frame()).toEqual(["g_waiting"]);
+    });
+  }
+});

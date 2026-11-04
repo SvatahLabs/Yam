@@ -198,3 +198,47 @@ describe("the order the chip's words give way in (W3A-47), counted in characters
     for (const room of [90, 60, 40, 20, 12]) expect(fitChipWords(held, within(room)).length).toBeLessThanOrEqual(room);
   });
 });
+
+/*
+ * W5-660's rest (c67's frames): a paired agent's chip at 520 px read "Clau… is
+ * using gedit", its name cut beside Stop. The least of its words that kept
+ * the chip on the top bar's row was the sentence's first twelve characters,
+ * so the chip stayed beside the crumb and the name gave way. The least is the
+ * name whole now; where that does not fit beside the rest, the chip takes a
+ * row of its own, as it did for fewer words.
+ */
+describe("a paired agent's name is whole on the chip at every width (W5-660)", () => {
+  it("never cuts the name where a person decides on Stop, at 380, 520 and 1100 px", async () => {
+    const state = SEE_STATES.find((one) => one.name === "session-controlling")!;
+    const access = JSON.parse(JSON.stringify(state.responses.access)) as { agents: { agents: Array<Record<string, unknown>> } };
+    for (const agent of access.agents.agents) agent["paired"] = true;
+    const paired = { ...state, name: "chip-fit-paired", responses: { ...state.responses, access } as typeof state.responses };
+    const faults: string[] = [];
+    for (const system of SYSTEMS) {
+      for (const width of [380, 520, 1100]) {
+        const context = await browser.newContext({ viewport: { width, height: 700 }, colorScheme: "light", reducedMotion: "reduce", userAgent: AGENT[system] });
+        await context.addInitScript(bridgeScript());
+        const page = await context.newPage();
+        try {
+          await page.clock.setFixedTime(new Date(SEE_NOW));
+          await open(page, host, paired, "light");
+          const words = (await page.locator(".sv-access-chip-words").first().textContent()) ?? "";
+          if (!/^Claude Code is using /.test(words)) faults.push(`${system} at ${String(width)} px: "${words}"`);
+        } finally {
+          await context.close();
+        }
+      }
+    }
+    expect(faults).toEqual([]);
+  }, 240_000);
+});
+
+describe("the least of the chip's words that keeps it on the bar's row (W5-660)", () => {
+  it("is an agent's name whole with what it uses begun, and the model's fewest where it gives them", async () => {
+    const { leastChipWords } = await import("../src/renderer/shell/Access.js");
+    expect(leastChipWords({ words: "Claude Code is using gedit", agent: "Claude Code", target: "gedit" })).toBe("Claude Code is using gedit");
+    expect(leastChipWords({ words: "Claude Code is using TextEdit", agent: "Claude Code", target: "TextEdit" })).toBe("Claude Code is using Text…");
+    expect(leastChipWords({ words: "Unpaired Claude Code in gedit", agent: "Unpaired Claude Code", target: "gedit", shorter: ["Unpaired agent in gedit"] })).toBe("Unpaired agent in gedit");
+    expect(leastChipWords({ words: "1 request waiting" })).toBe("1 request wa");
+  });
+});
