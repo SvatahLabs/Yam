@@ -45,6 +45,8 @@ import {
   dispatchTargets,
   type DispatchContext,
   type HandsWait,
+  CallEnded,
+  callEndedBy,
 } from "./dispatcher.js";
 import type { DisplayNamed } from "@svatah/yam-surface";
 import type { AdapterFactoryFn } from "./adapter-factory.js";
@@ -535,6 +537,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     });
   };
   const views = new PersonViews();
+  /*
+   * What the person says that may change what an act waiting inside its call
+   * may do (W5-708): a take-back, a deny, an answer, a switch turned Off, a
+   * stop. Each wakes the wait, and the act is decided again then.
+   */
+  const ACCESS_CHANGES: ReadonlySet<string> = new Set(["access.decided", "access.revoked", "access.stopped"]);
+  const accessChanged = (wake: () => void): (() => void) => views.hear((kind) => (ACCESS_CHANGES.has(kind) ? wake() : undefined));
   const requests = new AccessRequests({
     stateDir,
     ...(options.now === undefined ? {} : { now: options.now }),
@@ -575,7 +584,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
        * the session closes its helper's standard input, and the helper lets
        * go of everything before it ends.
        */
-      for (const call of running.get(agent) ?? []) call.abort();
+      for (const call of running.get(agent) ?? []) call.abort(new CallEnded("agent-left"));
       for (const row of sessions.list()) {
         const entry = sessions.get(row.sessionId);
         if (entry?.owner?.id !== agent || !isDisplaySession(entry)) continue;
@@ -720,7 +729,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     };
     for (const [owner, calls] of running) {
       if (agent !== undefined && !stopsOne(owner)) continue;
-      for (const call of calls) call.abort();
+      for (const call of calls) call.abort(new CallEnded("stop"));
     }
     // Approvals for a while are its configuration's, so each connection's configuration is revoked with it.
     const stoppedAgents =
@@ -2408,7 +2417,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
          */
         const call = new AbortController();
         response.once("close", () => {
-          if (!response.writableEnded) call.abort();
+          if (!response.writableEnded) call.abort(new CallEnded("caller-gone"));
         });
         /*
          * A caller that asks for it (`accept: application/x-ndjson`) is told
@@ -2502,25 +2511,25 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
          * arrived, above.
          */
         /*
-         * A stop, unlike a caller gone, waits a moment for the call's own
-         * answer (W3B-84 F8): a helper says event by event what ran before the
-         * stop, what it refused and what never ran, about 10 ms after it, and
-         * an answer at the abort itself put "unknown" in place of that.
+         * A stop waits a moment for the call's own answer (W3B-84 F8): a
+         * helper says event by event what ran before the stop, what it refused
+         * and what never ran, about 10 ms after it, and an answer at the abort
+         * itself put "unknown" in place of that. So do an agent leaving and a
+         * caller gone (W5-709): a wait inside the call ends at once, saying
+         * what ended it and that nothing was sent, and the log keeps that, not
+         * "unknown" — nor a stop nobody made.
          */
         const cancelled = new Promise<Record<string, unknown>>((done) =>
           call.signal.addEventListener("abort", () => {
-            const gone = response.destroyed;
-            const unknown = (): void =>
-              done(
-                failedEnvelope(
-                  makeRequestId(),
-                  typeof args["session"] === "string" ? args["session"] : undefined,
-                  "OUTCOME_UNKNOWN",
-                  gone ? "The caller went away while this was running; whether it took effect is unknown." : "Agents were stopped while this was running; whether it took effect is unknown.",
-                ),
-              );
-            if (gone) unknown();
-            else setTimeout(unknown, STOPPED_ANSWER_WAIT_MS).unref();
+            const by = callEndedBy(call.signal);
+            const words =
+              by === "stop"
+                ? "Agents were stopped while this was running; whether it took effect is unknown."
+                : by === "agent-left"
+                  ? "The agent left while this was running; whether it took effect is unknown."
+                  : "The caller went away while this was running; whether it took effect is unknown.";
+            const unknown = (): void => done(failedEnvelope(makeRequestId(), typeof args["session"] === "string" ? args["session"] : undefined, "OUTCOME_UNKNOWN", words));
+            setTimeout(unknown, STOPPED_ANSWER_WAIT_MS).unref();
           }),
         );
         /*
@@ -2607,7 +2616,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         try {
           answer = await Promise.race([
             // With the batch decided again after a wait inside the call, so what the person says then holds before it is sent (W5-566).
-            run({ ...context, signal: call.signal, ...allowed, ...(admitted.decideAgain === undefined ? {} : { decideAgain: admitted.decideAgain }) }, needsAdapterInfo ? withAdapterInfo(args, connection) : args),
+            // Woken by what the person says during a wait, so a take-back ends it at once (W5-708).
+            run({ ...context, signal: call.signal, accessChanged, ...allowed, ...(admitted.decideAgain === undefined ? {} : { decideAgain: admitted.decideAgain }) }, needsAdapterInfo ? withAdapterInfo(args, connection) : args),
             cancelled,
           ]);
         } finally {

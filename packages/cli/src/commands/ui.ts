@@ -7,17 +7,21 @@
  *
  * > `yam ui` is a full authoring cockpit in the terminal: a standalone Ink
  * > application over the local service rendering the same screen model as the
- * > APP_DIR […] It opens or adopts a service exactly as the app does.
+ * > APP_DIR […]
  *
- * ## "Exactly as the app does"
+ * ## Its own service
  *
- * The app, on project open: look for a service already serving this directory,
- * and connect to it if there is one; otherwise spawn `yam serve --port 0`,
- * read the url and token off its stdout, and stop it on quit (LLD §13.6). This
- * does the same three things, with one difference that is the terminal's: a
- * `--url`/`--token` pair, or `YAM_SERVICE_URL`/`YAM_SERVICE_TOKEN`, skips
- * the search — which is how an agent points the cockpit at a service it already
- * has, and what `tools/repo-checks/test/tui-pty.test.ts` uses.
+ * The LLD (§13.7) says the cockpit "opens or adopts a service exactly as the
+ * app does". It does not adopt one (W5-731; c68 found it for W5-701): it
+ * looks for no service already serving this directory. Unless it is given
+ * one, it spawns its own `yam serve <dir> --port 0` (`openService`), reads
+ * the url and token off its stdout, and stops it on quit (LLD §13.6). A
+ * `--url`/`--token` pair, or `YAM_SERVICE_URL`/`YAM_SERVICE_TOKEN`, is the
+ * one way to put it on a service that already runs — how an agent points the
+ * cockpit at the service it has, and what
+ * `tools/repo-checks/test/tui-pty.test.ts` uses. So the app's service and the
+ * cockpit's are two: what the app records lives in the app's, and the
+ * cockpit's Record follows its own (W5-701).
  *
  * The service is spawned rather than mounted in-process on purpose. `yam
  * serve` prints a handshake line and owns a port; a cockpit that had *become*

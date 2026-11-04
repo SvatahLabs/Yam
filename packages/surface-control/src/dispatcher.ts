@@ -69,7 +69,11 @@ export interface DispatchContext {
   promotion?: PromotionStore;
   /** The only place screenshots are written (PA-20, design §11.5). */
   screenshots?: ScreenshotStore;
-  /** This call's cancellation: a stop aborts an agent's call at its next cancellation point (design §8). */
+  /**
+   * This call's cancellation: a stop aborts an agent's call at its next
+   * cancellation point (design §8), and so do its agent leaving and its
+   * caller going away — each with a `CallEnded` that says which (W5-709).
+   */
   signal?: AbortSignal;
   /**
    * What a display session is opened with (computer-control design §6, §8):
@@ -116,6 +120,12 @@ export interface DispatchContext {
    * act: it was sent seconds later with the guard made before the wait.
    */
   decideAgain?: () => Promise<DecidedAgain>;
+  /**
+   * What wakes a wait inside the call when what the person says may have
+   * changed (W5-708): a take-back, a deny, a switch turned Off. The wait is
+   * subscribed for as long as it lasts, and the answer unsubscribes it.
+   */
+  accessChanged?: (wake: () => void) => () => void;
   /** How a wait for a person's hands is slept (W5-419): until `until`; a stop ends it at once whatever this does. A test hands in its own. */
   waitOutHands?: (until: number, signal: AbortSignal | undefined) => Promise<void>;
   /** How an act a notification is in the way of sleeps between its looks (W5-571): for the time given; a stop ends it at once whatever this does. A test hands in its own. */
@@ -1435,6 +1445,30 @@ const HANDS_GRACE_MS = 3_000;
 /** A call's own deadline when nothing holds a lease on its target (coordination's default). */
 const CALL_DEADLINE_MS = 30_000;
 
+/** What ended a call before its answer (W5-709): a person's stop, its agent leaving, or its caller going away. Only the first is a stop. */
+export type CallEndedBy = "stop" | "agent-left" | "caller-gone";
+
+/**
+ * What a call's signal is aborted with (W5-709), so a wait inside the call
+ * answers for what really ended it. An agent leaving, or its caller going
+ * away, aborted it with no reason, as a stop does, and both waits read any
+ * abort as a stop: the leaving agent was told "Agents were stopped by a
+ * person while this waited…" though nobody stopped anything. Named as an
+ * abort is, for what tells one by its name.
+ */
+export class CallEnded extends Error {
+  override readonly name = "AbortError";
+  constructor(readonly by: CallEndedBy) {
+    super(by === "stop" ? "Agents were stopped." : by === "agent-left" ? "The agent left." : "The caller went away.");
+  }
+}
+
+/** What ended the call, by its signal's reason: an abort that does not say is the call's end, never a stop (W5-709). */
+export function callEndedBy(signal: AbortSignal): CallEndedBy | "ended" {
+  const reason: unknown = signal.reason;
+  return reason instanceof CallEnded ? reason.by : "ended";
+}
+
 /** What an agent stopped while its allowed act waited is told (W5-419; design §8): nothing was sent, and the stop's own next. */
 const STOPPED_WHILE_WAITING = "Agents were stopped by a person while this waited for their hands to be off the keyboard and mouse. Nothing was sent.";
 /** What an agent stopped while its act waited for a notification to go is told (W5-571). */
@@ -1443,6 +1477,23 @@ const STOPPED_WHILE_A_NOTIFICATION = "Agents were stopped by a person while this
 const ENDED_WHILE_A_NOTIFICATION = "The session ended while this waited for a notification to go. Nothing was sent.";
 /** A session that ended while its allowed act waited (W5-419). */
 const ENDED_WHILE_WAITING = "The session ended while this waited for the person's hands to be off the keyboard and mouse. Nothing was sent.";
+/**
+ * What ended a wait, other than a stop, in words of its own (W5-709): the
+ * agent that left is told it left, where its answer can still be read, and a
+ * caller gone is answered for the log alone — nobody is there to read it.
+ */
+const ENDED_WORDS: Readonly<Record<"hands" | "notification", Readonly<Record<Exclude<CallEndedBy, "stop"> | "ended", string>>>> = {
+  hands: {
+    "agent-left": "The agent left while this waited for the person's hands to be off the keyboard and mouse. Nothing was sent.",
+    "caller-gone": "The caller went away while this waited for the person's hands to be off the keyboard and mouse. Nothing was sent.",
+    ended: ENDED_WHILE_WAITING,
+  },
+  notification: {
+    "agent-left": "The agent left while this waited for a notification to go. Nothing was sent.",
+    "caller-gone": "The caller went away while this waited for a notification to go. Nothing was sent.",
+    ended: ENDED_WHILE_A_NOTIFICATION,
+  },
+};
 /** What an agent is told when the person's hand outlasts the call's deadline (W5-419): what it waited for, and that nothing was sent. */
 function ranOutWords(request: string, by: HandsWait["by"]): string {
   const whose = by === "another-program" ? "another program's input to stop" : "their hands to be off the keyboard and mouse for 3 seconds";
@@ -1464,22 +1515,66 @@ function handBeforeAnything(outcomes: InputRun["outcomes"]): HandsWait | undefin
   return { until: Number.isFinite(until) ? until : Date.now() + HANDS_GRACE_MS, by: details.kind === "another-program" ? "another-program" : "person" };
 }
 
-/** Sleep until `until`, or until the signal aborts, whichever is first: "stopped" when it aborted. */
-async function waitOutHands(ctx: DispatchContext, until: number): Promise<"waited" | "stopped"> {
+/** How a wait inside a call ended: it waited its time, what ended the call did (W5-709), or the person changed what it may do (W5-708). */
+type WaitEnd = "waited" | CallEndedBy | "ended" | { readonly changed: InputRun };
+
+/**
+ * Wait for `slept`, ending at once for what ends the call, by why its signal
+ * aborted (W5-709), and for what the person says meanwhile (W5-708). A
+ * take-back, a deny or a switch turned Off wakes it, and the act is decided
+ * again then (`decide`), not when the hands' grace or the look ends — up to
+ * 3 s later, while the views said it would go ahead under a footer that said
+ * it was taken back. One no longer allowed ends the wait with that refusal;
+ * one still allowed waits on for the same end.
+ */
+async function waitOut(ctx: DispatchContext, slept: Promise<void>, decide: () => Promise<InputRun | undefined>): Promise<WaitEnd> {
   const signal = ctx.signal;
-  if (signal?.aborted === true) return "stopped";
-  let timer: NodeJS.Timeout | undefined;
+  // Read afresh each time: the call may end during any await below.
+  const endedNow = (): CallEndedBy | "ended" | undefined => (signal?.aborted === true ? callEndedBy(signal) : undefined);
   let onAbort: (() => void) | undefined;
-  const slept = ctx.waitOutHands?.(until, signal) ?? new Promise<void>((done) => (timer = setTimeout(done, Math.max(0, until - Date.now()))));
-  const stopped = new Promise<"stopped">((done) => {
-    onAbort = () => done("stopped");
+  const ended = new Promise<"aborted">((done) => {
+    onAbort = () => done("aborted");
     signal?.addEventListener("abort", onAbort, { once: true });
   });
+  const waited = slept.then(() => "waited" as const);
+  let changed = false;
+  let wake: (() => void) | undefined;
+  const unhear = ctx.accessChanged?.(() => {
+    changed = true;
+    wake?.();
+  });
   try {
-    return await Promise.race([slept.then(() => "waited" as const), stopped]);
+    for (;;) {
+      const before = endedNow();
+      if (before !== undefined) return before;
+      if (changed) {
+        changed = false;
+        const refused = await decide();
+        const during = endedNow();
+        if (during !== undefined) return during;
+        if (refused !== undefined) return { changed: refused };
+        continue;
+      }
+      const woken = new Promise<"woken">((done) => (wake = () => done("woken")));
+      const first = await Promise.race([waited, ended, woken]);
+      wake = undefined;
+      if (first === "waited") return endedNow() ?? "waited";
+    }
+  } finally {
+    unhear?.();
+    if (onAbort !== undefined) signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+/** Sleep until `until`, or until the call ends or the person changes what it may do, whichever is first (W5-419, W5-708, W5-709). */
+async function waitOutHands(ctx: DispatchContext, until: number, decide: () => Promise<InputRun | undefined>): Promise<WaitEnd> {
+  if (ctx.signal?.aborted === true) return callEndedBy(ctx.signal);
+  let timer: NodeJS.Timeout | undefined;
+  const slept = ctx.waitOutHands?.(until, ctx.signal) ?? new Promise<void>((done) => (timer = setTimeout(done, Math.max(0, until - Date.now()))));
+  try {
+    return await waitOut(ctx, slept, decide);
   } finally {
     clearTimeout(timer);
-    if (onAbort !== undefined) signal?.removeEventListener("abort", onAbort);
   }
 }
 
@@ -1496,9 +1591,16 @@ function refusedBeforeAnything(outcomes: InputRun["outcomes"]): boolean {
   return rest.every((one) => one.status === "not-run");
 }
 
-/** Sleep for `ms`, or until the signal aborts, whichever is first: "stopped" when it aborted (W5-571). */
-async function waitOutNotification(ctx: DispatchContext, ms: number): Promise<"waited" | "stopped"> {
-  return await waitOutHands({ ...ctx, waitOutHands: async () => await (ctx.waitOutNotification ?? (async (wait: number) => await new Promise<void>((done) => setTimeout(done, wait))))(ms) }, Date.now() + ms);
+/** Sleep for `ms`, or until the call ends or the person changes what it may do, whichever is first (W5-571, W5-708, W5-709). */
+async function waitOutNotification(ctx: DispatchContext, ms: number, decide: () => Promise<InputRun | undefined>): Promise<WaitEnd> {
+  if (ctx.signal?.aborted === true) return callEndedBy(ctx.signal);
+  let timer: NodeJS.Timeout | undefined;
+  const slept = ctx.waitOutNotification?.(ms) ?? new Promise<void>((done) => (timer = setTimeout(done, ms)));
+  try {
+    return await waitOut(ctx, slept, decide);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The batch's outcomes with its first event's refusal replaced, the rest not run: nothing of it was sent. */
@@ -1601,9 +1703,21 @@ export async function dispatchInput(
           break;
         }
         allowed.onWaiting?.(hand);
-        if ((await waitOutHands(ctx, hand.until)) === "stopped") {
+        const waited = await waitOutHands(ctx, hand.until, changedMeanwhile);
+        if (waited === "stop") {
           run = nothingSent(input.events, { code: "ACCESS_STOPPED", reason: STOPPED_WHILE_WAITING, next: { kind: "do-not-retry" } });
           break;
+        }
+        // Taken back, denied or switched Off while it waited: decided again then, nothing sent (W5-708).
+        if (typeof waited === "object") {
+          run = waited.changed;
+          allowed.onChanged?.();
+          break;
+        }
+        // Its agent gone, or its caller: no person stopped anything, and nothing was sent (W5-709).
+        if (waited !== "waited") {
+          mutation.end("failed");
+          return failedEnvelope(requestId, input.session, "SESSION_CLOSED", ENDED_WORDS.hands[waited]);
         }
         if (ctx.sessions.get(input.session) === undefined) {
           mutation.end("failed");
@@ -1650,9 +1764,19 @@ export async function dispatchInput(
           });
           break;
         }
-        if ((await waitOutNotification(ctx, NOTIFICATION_LOOK_MS)) === "stopped") {
+        const looked = await waitOutNotification(ctx, NOTIFICATION_LOOK_MS, changedMeanwhile);
+        if (looked === "stop") {
           run = nothingSent(input.events, { code: "ACCESS_STOPPED", reason: STOPPED_WHILE_A_NOTIFICATION, next: { kind: "do-not-retry" } });
           break;
+        }
+        if (typeof looked === "object") {
+          run = looked.changed;
+          allowed?.onChanged?.();
+          break;
+        }
+        if (looked !== "waited") {
+          mutation.end("failed");
+          return failedEnvelope(requestId, input.session, "SESSION_CLOSED", ENDED_WORDS.notification[looked]);
         }
         if (ctx.sessions.get(input.session) === undefined) {
           mutation.end("failed");
@@ -1661,6 +1785,8 @@ export async function dispatchInput(
         const changed = await changedMeanwhile();
         if (changed !== undefined) {
           run = changed;
+          // The views hear it did not run, as for the hands' wait (W5-566, W5-708).
+          allowed?.onChanged?.();
           break;
         }
         inTheWay = await replan();

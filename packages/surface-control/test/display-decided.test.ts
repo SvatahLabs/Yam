@@ -26,6 +26,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { request as httpRequest } from "node:http";
 import { join } from "node:path";
 import { holdView } from "./fixtures/hold-view.js";
 import type { AgentSurface, DisplayGuardSet, InputPlan } from "@svatah/yam-surface";
@@ -37,6 +38,7 @@ import { readStop,
   createAdapterFactory,
   displayTarget,
   generateToken,
+  goodbyeBroker,
   helloBroker,
   openAccessEvents,
   reachesTheDisplay,
@@ -1719,6 +1721,70 @@ describe("what an agent reads of its own request", () => {
     });
 
     /*
+     * Only the person's stop is a stop (W5-709; p2d+1's run 5, l64-5): an
+     * agent leaving, or its caller going away, ends the wait as well, and the
+     * wait read any end as a stop, so the agent was told "Agents were stopped
+     * by a person while this waited…" though nobody stopped anything.
+     */
+    it("ends SESSION_CLOSED in words of its own, sending nothing, when the agent leaves during the wait: nobody stopped it (W5-709)", async () => {
+      const { held, request, agent } = await askedClick();
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      // Its MCP session closes while the act waits out the person's hand; the test does not end the wait.
+      await goodbyeBroker(agent);
+      const answer = await held;
+      expect(answer.error?.code, JSON.stringify(answer)).toBe("SESSION_CLOSED");
+      expect(answer.error?.message).toBe("The agent left while this waited for the person's hands to be off the keyboard and mouse. Nothing was sent.");
+      personUntil = 0;
+      handWaits[0]!.done();
+      await new Promise((wake) => setTimeout(wake, 50));
+      expect(finished).toEqual([]);
+      expect(reached("input")).toHaveLength(1);
+    });
+
+    it("records SESSION_CLOSED, not a stop or an unknown outcome, when the caller goes away during the wait, and sends nothing (W5-709)", async () => {
+      if (stream === undefined) await listen();
+      clock += 5 * 60_000;
+      await revokeAll();
+      const agent = PRINCIPALS["an agent"]();
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      finished.length = 0;
+      handWaits.length = 0;
+      const { connection } = await helloBroker(agent);
+      // On a connection of its own, so its going is its socket closed, as a host killed closes it.
+      const call = httpRequest(`${agent.url}/op`, { method: "POST", agent: false, headers: { authorization: `Bearer ${agent.token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection } });
+      call.on("error", () => undefined);
+      call.end(JSON.stringify({ operation: "input", args: { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] } }));
+      let pending: Asked[] = [];
+      for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
+        pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests;
+        if (pending.length === 0) await new Promise((wake) => setTimeout(wake, 20));
+      }
+      expect(pending).toHaveLength(1);
+      personUntil = Date.now() + 3_000;
+      await approve(pending[0]!.id);
+      await waitsFor(1);
+      // The caller goes away while the act waits; nobody reads its answer, and the log says what ended it.
+      call.destroy();
+      type Logged = { kind: string; outcome?: string; operation?: { name?: string; session?: string } };
+      let logged: Logged | undefined;
+      for (let tries = 0; tries < 100 && logged === undefined; tries += 1) {
+        logged = ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Logged[] }).entries.find((one) => one.kind === "input" && one.operation?.session === opened.sessionId);
+        if (logged === undefined) await new Promise((wake) => setTimeout(wake, 20));
+      }
+      expect(logged?.outcome, JSON.stringify(logged)).toBe("failed SESSION_CLOSED");
+      personUntil = 0;
+      handWaits[0]!.done();
+      await new Promise((wake) => setTimeout(wake, 50));
+      expect(finished).toEqual([]);
+      expect(reached("input")).toHaveLength(1);
+    });
+
+    /*
      * What the person says during the wait holds when it ends (W5-566): the
      * act was decided before it, and was sent after it with the guard made
      * then, so a grant they revoked meanwhile, or the agent they set to Deny,
@@ -1897,6 +1963,80 @@ describe("what an agent reads of its own request", () => {
       await takenBackRefused(held, request);
       // Taken back, it is not listed again.
       expect(waitingRow((await accessBroker(me(), "GET", "/access/grants")).body as Listed, before)).toBeUndefined();
+    });
+
+    /*
+     * A take-back ends the wait at once (W5-708; p2d+1's run 4): the act was
+     * decided again only when the hands' wait ended, up to 3 s after the
+     * person took it back, and meanwhile the chip and the banner said
+     * "Allowed: goes ahead once your hands are off" under a footer that said
+     * "Taken back". Here the hands' wait never ends by itself (the test's
+     * `handWaits`, never let go), so an answer at all is the take-back's.
+     */
+    const within = async <T,>(answer: Promise<T>, ms: number): Promise<T | "still waiting"> =>
+      await Promise.race([answer, new Promise<"still waiting">((done) => setTimeout(() => done("still waiting"), ms))]);
+    const endedAtOnce = async (held: Promise<Answer>, request: string): Promise<Answer & { error?: { retryable?: boolean; details?: { kind?: string } } }> => {
+      const answer = await within(held, 1_000);
+      expect(answer, "the act still waited for the person's hands after it was taken back").not.toBe("still waiting");
+      const told = answer as Answer & { error?: { retryable?: boolean; details?: { kind?: string } } };
+      expect(told.status, JSON.stringify(told)).toBe("refused");
+      expect(told.error?.message).toBe("Your access changed while this waited. Nothing was sent.");
+      expect(told.error?.details?.kind).toBe("access-changed");
+      // The views hear it did not run, while the hands' wait has not ended: the row's notRun, with no `allowed`.
+      await vi.waitFor(() => expect(rows.find((one) => one["kind"] === "display.person" && (one["notRun"] as { why?: string } | undefined)?.why === "access-changed")).toBeDefined());
+      const row = rows.find((one) => one["kind"] === "display.person" && one["notRun"] !== undefined)!;
+      expect(row["notRun"]).toMatchObject({ request, said: "The act you allowed did not run: your access changed while it waited. Nothing was sent." });
+      expect(row["allowed"]).toBeUndefined();
+      expect(handWaits).toHaveLength(1);
+      expect(finished).toEqual([]);
+      expect(reached("input")).toHaveLength(1);
+      return told;
+    };
+
+    it("ends the wait at once, sending nothing, when the person takes back the Allow once during it (W5-708)", async () => {
+      const { held, request, before } = await askedWholeClick();
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      const row = waitingRow((await accessBroker(me(), "GET", "/access")).body as Listed, before);
+      expect(row).toBeDefined();
+      expect((await accessBroker(me(), "DELETE", `/access/grants/${row!.id}`)).status).toBe(200);
+      const told = await endedAtOnce(held, request);
+      expect(told.error?.code).toBe("PERMISSION_REQUIRED");
+      expect(told.error?.retryable).toBe(true);
+    });
+
+    it("ends the wait at once, sending nothing, when the person turns the pointer's switch Off during it (W5-708)", async () => {
+      const { held, request } = await askedClick();
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      try {
+        expect((await accessBroker(me(), "POST", "/access/controls/switches", { capability: "pointer", state: "off" })).status).toBe(200);
+        const told = await endedAtOnce(held, request);
+        expect(told.error?.next?.kind).toBe("do-not-retry");
+        expect(told.error?.retryable).toBe(false);
+      } finally {
+        await accessBroker(me(), "POST", "/access/controls/switches", { capability: "pointer", state: "ask" });
+      }
+    });
+
+    it("waits on, and runs once, when what the person changes during the wait leaves the act allowed (W5-708)", async () => {
+      const { held, request, batch } = await askedClick();
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      // Something else allowed meanwhile: the act is decided again, still allowed, and waits on for the same hands.
+      await grant({ permission: "screen.view", scope: ["xterm"], agent: "*" });
+      expect(await within(held, 200)).toBe("still waiting");
+      expect(handWaits).toHaveLength(1);
+      personUntil = 0;
+      handWaits[0]!.done();
+      const answer = await held;
+      expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+      expect(finished).toEqual([batch]);
+      // Sent twice in all: refused for the hand, and once more as it ran — not again for the change.
+      expect(reached("input")).toHaveLength(2);
     });
 
     it("sends nothing of a queued act when the person takes back its Allow once while it waits its turn, and the other act runs (W5-420, W5-610)", async () => {
