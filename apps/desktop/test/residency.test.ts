@@ -18,6 +18,8 @@ import {
   notificationFor,
   notificationToShow,
   onLastWindowClosed,
+  gnomeShortcutsOnChord,
+  readGnomeShortcuts,
   reportChord,
   resumeEveryAgent,
   stopChordShown,
@@ -172,6 +174,53 @@ describe("the calls go to the service as the app (design §3.3)", () => {
   });
 
   /*
+   * W5-1061 (design §8): on GNOME on X11 the stop keys stopped nothing after the
+   * keyboard changed hands. GNOME's own hidden shortcut "Switch directly to
+   * previous system control" (cycle-panels-backward) is Ctrl+Alt+Shift+Esc;
+   * mutter grabs it again whenever another keyboard is used, and the newer grab
+   * takes the keys from the app's. The app said the keys were set up.
+   */
+  it("says the stop keys are GNOME's too when a GNOME shortcut uses them (W5-1061)", async () => {
+    const listing = [
+      "org.gnome.desktop.wm.keybindings cycle-panels ['<Control><Alt>Escape']",
+      "org.gnome.desktop.wm.keybindings cycle-panels-backward ['<Shift><Control><Alt>Escape']",
+      "org.gnome.desktop.wm.keybindings cycle-windows-backward ['<Shift><Alt>Escape']",
+      "org.gnome.shell.keybindings other ['<Primary><Alt><Shift>escape', '<Super>x']",
+      "org.gnome.shell.keybindings none @as []",
+    ].join("\n");
+    expect(gnomeShortcutsOnChord(listing)).toEqual([
+      { schema: "org.gnome.desktop.wm.keybindings", key: "cycle-panels-backward", rest: [] },
+      { schema: "org.gnome.shell.keybindings", key: "other", rest: ["<Super>x"] },
+    ]);
+    const asked: string[][] = [];
+    const found = await readGnomeShortcuts("linux", async (args) => {
+      asked.push(args);
+      return args[1] === "org.gnome.desktop.wm.keybindings" ? listing.split("\n").slice(0, 3).join("\n") : "";
+    });
+    expect(asked.every((args) => args[0] === "list-recursively")).toBe(true);
+    expect(found).toEqual([{ schema: "org.gnome.desktop.wm.keybindings", key: "cycle-panels-backward", rest: [] }]);
+    expect(await readGnomeShortcuts("darwin", async () => listing)).toEqual([]);
+    expect(await readGnomeShortcuts("linux", async () => { throw new Error("no gsettings"); })).toEqual([]);
+    const seen: Array<{ url: string; init?: RequestInit }> = [];
+    const fake = async (url: string, init?: RequestInit): Promise<Response> => {
+      seen.push({ url, ...(init === undefined ? {} : { init }) });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    };
+    await reportChord(door, true, fake, "linux", found);
+    const body = JSON.parse(String(seen[0]!.init?.body)) as { registered: boolean; reason: string };
+    expect(body.registered).toBe(false);
+    expect(body.reason).toMatch(/^GNOME uses these keys too/);
+    expect(body.reason).toContain("the other ways to stop always work");
+    expect(body.reason).toContain(`gsettings set org.gnome.desktop.wm.keybindings cycle-panels-backward "[]"`);
+    await reportChord(door, true, fake, "linux", [{ schema: "org.gnome.shell.keybindings", key: "other", rest: ["<Super>x"] }]);
+    expect(JSON.parse(String(seen[1]!.init?.body)).reason).toContain(`gsettings set org.gnome.shell.keybindings other "['<Super>x']"`);
+    await reportChord(door, true, fake, "linux", []);
+    const plain = JSON.parse(String(seen[2]!.init?.body)) as Record<string, unknown>;
+    expect(plain).toMatchObject({ registered: true });
+    expect(plain).not.toHaveProperty("reason");
+  });
+
+  /*
    * W5-392: the tray's resume posted `{}` to the service and read nothing of
    * the answer, then drew the menu again. The service now names the stop on
    * disk as the resume reaches it, so a stop the person makes after choosing
@@ -226,7 +275,9 @@ describe("the main process uses them (CA-U04)", () => {
   });
   it("registers the chord for the desktop and reports whether it could", () => {
     expect(main).toMatch(/globalShortcut\.register\(STOP_CHORD/);
-    expect(main).toMatch(/reportChord\(reached, registered\)/);
+    expect(main).toMatch(/reportChord\(reached, registered\b/);
+    // Beside GNOME's own shortcuts on the same keys, read first (W5-1061).
+    expect(main).toMatch(/readGnomeShortcuts\(process\.platform, gsettings\)[\s\S]{0,200}reportChord\(reached, registered, fetch, process\.platform, gnome\)/);
     expect(main).toContain("globalShortcut.unregisterAll()");
   });
   /*

@@ -175,7 +175,74 @@ export async function resumeEveryAgent(door: ServiceDoor, fetchImpl: Fetch = fet
  * agents: it was blamed on "another application" (W3B-84 F6). Which program
  * holds a grab is not something X says, so both are named.
  */
-export async function reportChord(door: ServiceDoor, registered: boolean, fetchImpl: Fetch = fetch, platform: NodeJS.Platform = process.platform): Promise<void> {
+/** A GNOME shortcut bound to the stop chord, and the accelerators it keeps besides (W5-1061). */
+export interface GnomeShortcut {
+  readonly schema: string;
+  readonly key: string;
+  readonly rest: readonly string[];
+}
+
+/** The GNOME settings that hold the desktop's own shortcuts, which mutter grabs on X11. */
+export const GNOME_SHORTCUT_SCHEMAS = [
+  "org.gnome.desktop.wm.keybindings",
+  "org.gnome.mutter.keybindings",
+  "org.gnome.shell.keybindings",
+  "org.gnome.settings-daemon.plugins.media-keys",
+] as const;
+
+/** Whether a GNOME accelerator ("<Shift><Control><Alt>Escape", in any order, "<Primary>" for Control) is the stop chord. */
+function isStopChord(accelerator: string): boolean {
+  const mods = [...accelerator.matchAll(/<([^>]+)>/g)].map((m) => m[1]!.toLowerCase().replace(/^(primary|ctrl|ctl)$/, "control"));
+  const key = accelerator.replace(/<[^>]+>/g, "").trim().toLowerCase();
+  return key === "escape" && mods.length === 3 && ["shift", "control", "alt"].every((one) => mods.includes(one));
+}
+
+/**
+ * GNOME's own shortcuts that are the stop chord (W5-1061), from `gsettings
+ * list-recursively`: Ubuntu's GNOME binds Ctrl+Alt+Shift+Esc to its hidden
+ * "Switch directly to previous system control" (cycle-panels-backward).
+ */
+export function gnomeShortcutsOnChord(listing: string): GnomeShortcut[] {
+  const found: GnomeShortcut[] = [];
+  for (const line of listing.split("\n")) {
+    const m = /^(\S+)\s+(\S+)\s+(.*)$/.exec(line.trim());
+    if (m === null) continue;
+    const accelerators = (m[3]!.match(/'[^']*'/g) ?? []).map((one) => one.slice(1, -1));
+    if (!accelerators.some(isStopChord)) continue;
+    found.push({ schema: m[1]!, key: m[2]!, rest: accelerators.filter((one) => !isStopChord(one)) });
+  }
+  return found;
+}
+
+/** Run `gsettings` with these arguments and give its output. */
+export type Gsettings = (args: string[]) => Promise<string>;
+
+/** GNOME's shortcuts on the stop chord, on Linux; none where gsettings or GNOME is not there. */
+export async function readGnomeShortcuts(platform: NodeJS.Platform, run: Gsettings): Promise<GnomeShortcut[]> {
+  if (platform !== "linux") return [];
+  const listings = await Promise.all(GNOME_SHORTCUT_SCHEMAS.map((schema) => run(["list-recursively", schema]).catch(() => "")));
+  return gnomeShortcutsOnChord(listings.join("\n"));
+}
+
+/**
+ * The words for GNOME's shortcut on the same keys (W5-1061). Mutter grabs its
+ * shortcuts again whenever another keyboard is used — the person's after an
+ * agent's typing — and the newer grab gets the keys: they did nothing for Yam
+ * while the app said they were set up. GNOME's Settings does not show this
+ * shortcut, so the words give the command that frees the keys.
+ */
+function sharedWithGnome(found: readonly GnomeShortcut[]): string {
+  const freeing = found.map((one) => `gsettings set ${one.schema} ${one.key} "[${one.rest.map((a) => `'${a}'`).join(", ")}]"`).join("; ");
+  return `GNOME uses these keys too, for one of its own shortcuts, and takes them from Yam once another keyboard is used, so they may not stop agents; the other ways to stop always work. To keep the keys for Yam, run: ${freeing}`;
+}
+
+export async function reportChord(
+  door: ServiceDoor,
+  registered: boolean,
+  fetchImpl: Fetch = fetch,
+  platform: NodeJS.Platform = process.platform,
+  gnome: readonly GnomeShortcut[] = [],
+): Promise<void> {
   const taken =
     platform === "linux"
       ? "another program, or Yam's own screen helper while an agent uses the screen, already uses it; if it is Yam's helper, the keys still stop agents, and the other ways to stop always work"
@@ -186,8 +253,8 @@ export async function reportChord(door: ServiceDoor, registered: boolean, fetchI
     "/access/chord",
     {
       keys: STOP_CHORD_SHOWN,
-      registered,
-      ...(registered ? {} : { reason: taken }),
+      registered: registered && gnome.length === 0,
+      ...(registered && gnome.length > 0 ? { reason: sharedWithGnome(gnome) } : registered ? {} : { reason: taken }),
     },
     fetchImpl,
   );

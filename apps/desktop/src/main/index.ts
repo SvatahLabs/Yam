@@ -26,7 +26,7 @@
  * accessibility tree exposes almost nothing to either.
  */
 import { app, nativeTheme, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, screen, shell } from "electron";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DEFAULT_PREFERENCES, personsProjects, preferencesPath, readPreferences, type Preferences, withRecentProject, writePreferences } from "./preferences.js";
@@ -51,6 +51,7 @@ import {
   notificationToShow,
   type NotificationState,
   onLastWindowClosed,
+  readGnomeShortcuts,
   reportChord,
   resumeEveryAgent,
   stopEveryAgent,
@@ -544,6 +545,10 @@ function drawMark(agent: string, point: { x: number; y: number } | undefined, mo
   overlayTimer = setTimeout(() => overlay?.hide(), OVERLAY_SHOWN_MS);
 }
 
+/** `gsettings`, for GNOME's shortcuts on the stop chord (W5-1061): its output, under a short limit. */
+const gsettings = (args: string[]): Promise<string> =>
+  new Promise((done, failed) => execFile("gsettings", args, { timeout: 2_000, encoding: "utf8" }, (error, out) => (error ? failed(error) : done(out))));
+
 /** Once a service is open: the chord, the tray, and the stream that drives notifications (CA-U04). */
 function startAccess(): void {
   const reached = door();
@@ -555,7 +560,11 @@ function startAccess(): void {
    */
   const registered = globalShortcut.isRegistered(STOP_CHORD) || globalShortcut.register(STOP_CHORD, () => onNodeLoop(() => void stopAll("chord")));
   debug("access.chord", { registered });
-  void reportChord(reached, registered).catch(() => undefined);
+  // Beside GNOME's own shortcuts on the same keys, which take them from the app's grab (W5-1061).
+  void readGnomeShortcuts(process.platform, gsettings)
+    .catch(() => [])
+    .then((gnome) => reportChord(reached, registered, fetch, process.platform, gnome))
+    .catch(() => undefined);
   if (tray === undefined && hasTray(process.platform)) trayOpening ??= openTray().finally(() => (trayOpening = undefined));
   void refreshTray();
   following?.abort();
