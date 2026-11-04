@@ -1536,15 +1536,25 @@ function takenBackIn(state: AccessState, grant: string, now: number): AccessStat
   return { ...state, presence, takenBack: [...kept, ...requests.map((request) => ({ request, at: now }))] };
 }
 
+/**
+ * A row of an act taken back, said as taken back (W5-708): still waiting, as a
+ * read the broker answered before it re-decided has it, or not run, as the
+ * broker then says (c70: "The act you allowed did not run: your access
+ * changed …"). The person took it back; every line says so in one way.
+ */
+function takenBackSaid<Row extends NonNullable<AccessState["presence"]>[number]>(state: Pick<AccessState, "takenBack">, row: Row): Row {
+  const request = row.allowed?.request ?? row.notRun?.request;
+  const taken = request === undefined ? undefined : (state.takenBack ?? []).find((one) => one.request === request);
+  if (taken === undefined) return row;
+  if (row.allowed !== undefined) return asTakenBack(row, taken.at);
+  return row.notRun === undefined || row.notRun.said === TAKEN_BACK_SAID ? row : { ...row, notRun: { ...row.notRun, said: TAKEN_BACK_SAID, heard: taken.at } };
+}
+
 /** A read that still has the wait of an act taken back (W5-708): said as taken back, not as allowed. */
 function keptTakenBack(before: AccessState | undefined, loaded: AccessState, now: number = Date.now()): AccessState {
   const taken = (before?.takenBack ?? []).filter((one) => now - one.at < NOT_RUN_SHOWN_MS);
   if (taken.length === 0) return loaded;
-  const at = new Map(taken.map((one) => [one.request, one.at]));
-  const presence = (loaded.presence ?? []).map((one) => {
-    const when = one.allowed === undefined ? undefined : at.get(one.allowed.request);
-    return when === undefined ? one : asTakenBack(one, when);
-  });
+  const presence = (loaded.presence ?? []).map((one) => takenBackSaid({ takenBack: taken }, one));
   return { ...loaded, presence, takenBack: taken };
 }
 
@@ -1558,7 +1568,7 @@ function withPresence(state: AccessState, raw: Raw): AccessState {
    * the newer news.
    */
   const before = (state.presence ?? []).find((one) => one.session === fresh.session)?.notRun;
-  const row = before === undefined || fresh.allowed !== undefined || fresh.notRun !== undefined ? fresh : { ...fresh, notRun: before };
+  const row = takenBackSaid(state, before === undefined || fresh.allowed !== undefined || fresh.notRun !== undefined ? fresh : { ...fresh, notRun: before });
   return { ...state, presence: [...(state.presence ?? []).filter((one) => one.session !== row.session), row] };
 }
 

@@ -57,6 +57,32 @@ describe("Take back on an act that waits for the hands is said at once (W5-708)"
     expect(notRunSentence(state, NOW)).toBe(TAKEN_BACK_SAID);
   });
 
+  it("the events a take-back sends (c70), in order, say Taken back throughout and never Allowed", async () => {
+    let state = await waiting();
+    const said: string[] = [];
+    const look = (): void => {
+      expect(allowedSentence(state, NOW)).toBeUndefined();
+      said.push(`${notRunSentence(state, NOW) ?? ""} | ${chipOf(state, NOW).words}`);
+    };
+    state = applyAccessEvent(state, { kind: "access.revoked", grant: "g_waiting", by: "You (app)" });
+    look();
+    // At once, the broker's row: no allowed, and why it did not run.
+    state = applyAccessEvent(state, {
+      kind: "display.person",
+      session: "s_display",
+      detectable: true,
+      lastAt: "2026-09-09T18:44:59.000Z",
+      pausedUntil: "2026-09-09T18:45:02.000Z",
+      notRun: { request: "ar_allowed", by: "Claude Code (MCP)", agent: "p_claude", paired: true, why: "access-changed", said: "The act you allowed did not run: your access changed while it waited. Nothing was sent." },
+    });
+    look();
+    // At the call's end, what was kept.
+    state = applyAccessEvent(state, { kind: "access.revoked", ended: ["g_waiting"], by: "Yam" });
+    look();
+    expect(new Set(said)).toEqual(new Set([`${TAKEN_BACK_SAID} | Taken back: it will not run`]));
+    expect(allowedActs(state, NOW)).toEqual([]);
+  });
+
   it("a grant that is not an act's leaves the wait as it is", async () => {
     const before = await waiting();
     const other = before.grants.find((one) => one.id !== "g_waiting");
