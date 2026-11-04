@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A click on blank page is "the page", not the page's whole text (W5-1008).** During `yam record`, a click below
+  the form was recorded as "Click the g4 shopg4 shopyour name send", bound `home.g4-shopg4-shopyour-name-send`: the
+  body's text, run together. A container of more than four words (body, main, a form, a large div) is now named by
+  its own name or test id where it has one, else by its landmark or the nearest one it is in ("the form", "the
+  header"), else "the page". Text nodes that ran together get their space back ("Your nameSend" is "your name send").
 - **bind()'s banner covers nothing of the page (W5-1007).** In record mode the banner that asks a person to click
   was laid over the page's top: in headless Chromium it took the top 32 px, and a "Sign in" heading at 8 px was 24 of
   its 37 px under it. The page now moves down by the banner's height while the banner is shown, and is given back as
