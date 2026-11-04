@@ -29,8 +29,9 @@ describe.runIf(hasScript)("the tab strip and two agents of one name, in a real t
         const at = new Date(responses.access.agents.agents.find((one) => one.id === id)!.since);
         return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
       };
-      expect(agents, frame).toContain(`Claude Code, since ${clock("a_claude")}`);
-      expect(agents, frame).toContain(`Claude Code, since ${clock("a_claude2")}`);
+      // Where "since 23:07" and the state do not fit on one row, a number in the order listed (W5-902): one row each.
+      expect(agents, frame).toMatch(new RegExp(`Claude Code (${clock("a_claude")}|#1) +controlling`));
+      expect(agents, frame).toMatch(new RegExp(`Claude Code (${clock("a_claude2")}|#2) +controlling`));
       expect(agents, frame).not.toContain("…");
     });
   }

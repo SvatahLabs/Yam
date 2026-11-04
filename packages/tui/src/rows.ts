@@ -70,6 +70,8 @@ export interface Cell {
    * Such a cell is never broken onto rows. Otherwise it is cut at its end.
    */
   readonly cut?: "middle";
+  /** This cell's text in fewer columns, by rank, for a row whose `foldNarrower` tries them (W5-902). */
+  readonly narrower?: readonly string[];
 }
 
 export interface Line {
@@ -101,6 +103,13 @@ export interface Line {
    * "p2b-agent-screens-2" folded "stopped" under it, two states in two columns.
    */
   readonly foldBelow?: number;
+  /**
+   * Narrower forms of the row's growing cell, tried in order before it folds,
+   * each with the columns its table's widest form of that rank needs (W5-902):
+   * so every row of the table takes the same form, as `foldBelow` keeps them
+   * folding alike. A cell's forms are its `narrower`.
+   */
+  readonly foldNarrower?: readonly number[];
   /**
    * A folded line its region need not give every row (W5-291): where it is
    * taller than its pane it is read a row at a time with `j` (W3A-88), as a
@@ -270,6 +279,31 @@ const NOTE = { inert: true, note: true } as const;
 /** A heading inside a pane: the artboards' small upper-case section labels, never a row to choose (W5-293). */
 const heading = (one: string): Line => ({ key: `heading:${one}`, inert: true, heading: true, cells: [dim(one.toUpperCase())] });
 
+/**
+ * Who chooses the element a step means, in a person's words (W5-901): the
+ * pane listed the service's gateway ids, "human", "anthropic", "▸ fake". An
+ * id this copy does not know is said as screens' label says it, before its
+ * dash. Screens' labels still lead with the id (R/c82/screens-change.md).
+ */
+const CHOOSERS: Readonly<Record<string, string>> = {
+  human: "You, in the browser",
+  // Whole in pane 1 at 80x24 (W5-905): "Claude, Anthropic's model" was cut to "Claude, Anthropic's mod…".
+  anthropic: "Claude, a model",
+  fake: "A stand-in for tests",
+};
+const chooser = (gateway: { readonly id: string; readonly label: string }): string => CHOOSERS[gateway.id] ?? (gateway.label.split(" — ")[0] || gateway.id);
+
+/** Record's pane 3, where it is hidden (W5-900): "“Decision” is hidden at this width" with no decision waiting. */
+const DECIDES = { says: "What Yam asks you to decide", are: false } as const;
+
+/**
+ * What pane 3 holds, for the line that says it is hidden, where its title is
+ * a placeholder (W5-900; W5-830's rule): "“Decision” is hidden at this width"
+ * with no decision waiting, "“Inspect”" (a verb), "“Response”" before any.
+ */
+const chosenHolds = (what: string): PaneContent["holds"] => ({ says: `The ${what} you choose`, are: false });
+const holding = (holds: PaneContent["holds"] | undefined): { holds?: NonNullable<PaneContent["holds"]> } => (holds === undefined ? {} : { holds });
+
 /** Access's panel 2 with no permission given: what its pane says when it holds nothing else. */
 /*
  * In a person's words, and the cockpit's own way to allow one (W5-885): "Run
@@ -385,6 +419,7 @@ function flows(state: FlowsState, now: number): PaneModel {
     },
     inspector: {
       title: state.inspector === undefined ? "Inspect" : `Step ${state.inspector.line}`,
+      ...holding(state.inspector === undefined ? chosenHolds("step") : undefined),
       empty: "no step selected · press ↑↓ to choose one",
       lines:
         state.inspector === undefined
@@ -475,6 +510,7 @@ function runScreen(state: RunState): PaneModel {
     },
     inspector: {
       title: state.inspector?.title ?? "Inspect",
+      ...holding(state.inspector === undefined ? chosenHolds("step") : undefined),
       empty: "no step selected · press ↑↓ to choose one",
       lines:
         state.inspector === undefined
@@ -578,6 +614,7 @@ function runs(state: RunsState, now: number): PaneModel {
     },
     inspector: {
       title: inspector === undefined ? "Inspect" : `Run ${inspector.runId}`,
+      ...holding(inspector === undefined ? chosenHolds("run") : undefined),
       empty: "no run selected · press ↑↓ to choose one",
       lines:
         inspector === undefined
@@ -659,6 +696,7 @@ function bindings(state: BindingsState): PaneModel {
     },
     inspector: {
       title: inspector?.elementId ?? "Inspect",
+      ...holding(inspector === undefined ? chosenHolds("binding") : undefined),
       empty: "no binding selected · press ↑↓ to choose one",
       lines:
         inspector === undefined
@@ -738,7 +776,7 @@ function record(state: RecordView): PaneModel {
         ],
       },
       main: recordMain(state, decision, noProject),
-      inspector: { title: "Decision", empty: "nothing to decide · each element is bound as you use it", lines: [] },
+      inspector: { title: "Decision", holds: DECIDES, empty: "nothing to decide · each element is bound as you use it", lines: [] },
       audit: {
         title: "Decisions",
         empty: "a capture asks for none · press s to stop recording",
@@ -764,7 +802,7 @@ function record(state: RecordView): PaneModel {
         ...state.gateways.map((one) => ({
           key: one.id,
           cells: [
-            text(one.id === state.gateway ? `▸ ${one.id}` : `  ${one.id}`, {
+            text(one.id === state.gateway ? `▸ ${chooser(one)}` : `  ${chooser(one)}`, {
               grow: true,
               ...(one.available ? {} : { dim: true }),
             }),
@@ -782,6 +820,7 @@ function record(state: RecordView): PaneModel {
     main: recordMain(state, decision, noProject),
     inspector: {
       title: decision === undefined ? "Decision" : decision.target,
+      holds: DECIDES,
       empty:
         state.sessionId === undefined
           ? "no session"
@@ -960,6 +999,7 @@ function heal(state: HealState, now: number): PaneModel {
     },
     inspector: {
       title: proposal?.elementId ?? "Proposal",
+      holds: { says: "The repair Yam proposes", are: false },
       empty: "no proposal yet · press h to heal the selected run",
       lines:
         proposal === undefined
@@ -1050,6 +1090,7 @@ function agents(state: AgentsState): PaneModel {
     },
     inspector: {
       title: chosen?.name ?? "Tool",
+      ...holding(chosen === undefined ? chosenHolds("tool") : undefined),
       empty: "no tool selected · press ↑↓ to choose one",
       lines:
         chosen === undefined
@@ -1117,6 +1158,8 @@ function api(state: ApiState): PaneModel {
     },
     inspector: {
       title: response === undefined ? "Response" : `${response.status}`,
+      // "“200” is hidden" said no more than "“Response”" did (W5-900).
+      holds: { says: "The answer to your request", are: false },
       empty: "press Enter to send it",
       lines:
         response === undefined
@@ -1193,6 +1236,7 @@ function data(state: DataState): PaneModel {
     },
     inspector: {
       title: chosen?.path ?? "Value",
+      ...holding(chosen === undefined ? chosenHolds("key") : undefined),
       empty: "no key selected · press ↑↓ to choose one",
       lines:
         chosen === undefined
@@ -1628,6 +1672,22 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
   const agentNames = told.map((name, at) => (told.filter((one) => one === name).length < 2 ? name : `${name} (${told.slice(0, at + 1).filter((one) => one === name).length})`));
   const agentName = (one: AccessState["agents"][number]): string => agentNames[state.agents.indexOf(one)] ?? nameOf(one);
   const widestAgent = Math.max(0, ...state.agents.map((one) => columnsOf(agentName(one))));
+  /*
+   * One row each where "Claude Code, since 23:07" and its state do not fit
+   * (W5-902): at 80x24, 111x33 and 120x40 each state went under its name and
+   * three agents took six rows. Narrower, the time without "since"; narrower
+   * still, "#1" and "#2" in the order they are listed.
+   */
+  const shorter = (one: AccessState["agents"][number]): readonly string[] | undefined => {
+    const at = state.agents.indexOf(one);
+    if (agentNames[at] === names[at]) return undefined;
+    const nth = names.slice(0, at + 1).filter((name) => name === names[at]).length;
+    const clock = since(one)?.replace(/^since /, "");
+    return [...(clock === undefined || told.filter((name) => name === told[at]).length > 1 ? [] : [`${names[at]!} ${clock}`]), `${names[at]!} #${String(nth)}`];
+  };
+  const forms = state.agents.map(shorter);
+  const ranks = Math.max(0, ...forms.map((one) => one?.length ?? 0));
+  const foldNarrower = Array.from({ length: ranks }, (_, rank) => Math.max(0, ...state.agents.map((one, at) => columnsOf(forms[at]?.[Math.min(rank, (forms[at]?.length ?? 1) - 1)] ?? agentName(one)))));
   /* In a person's words, as the app says them (CA-X04): names, asks as sentences, times relative to now. */
   return {
     tree: {
@@ -1643,7 +1703,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
         key: `agent:${one.id}`,
         fold: true,
         foldBelow: widestAgent,
-        cells: [text(agentName(one), { grow: true, cut: "middle" }), pill(one.pill, statusWidth)],
+        ...(ranks === 0 ? {} : { foldNarrower }),
+        cells: [text(agentName(one), { grow: true, cut: "middle", ...(forms[state.agents.indexOf(one)] === undefined ? {} : { narrower: forms[state.agents.indexOf(one)]! }) }), pill(one.pill, statusWidth)],
       })),
     },
     main: {
@@ -1914,7 +1975,12 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
     },
     audit: {
       title: "Recent",
-      empty: "Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.",
+      /*
+       * The command whole on one row (W5-903): no row breaks inside it. At
+       * 80x24 it broke as "run yam │ access log", which read as no command.
+       * The cockpit has no view of the whole record of its own to name.
+       */
+      empty: "Nothing has been decided yet. Requests and your answers appear here; for the full record, run\u00a0yam\u00a0access\u00a0log.",
       /*
        * Newest first, and each line whole (W5-240): the pane is three or four
        * rows, and drawn oldest first, what had just happened was below it,

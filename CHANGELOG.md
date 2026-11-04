@@ -684,6 +684,42 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   1280x800 at 200 %, where the panel is below the window, the pinned line says
   it instead, as before.
 
+- **After r on an act that waits, the cockpit says the take-back once
+  (W5-904).** Panel 2 said "The act you allowed did not run: your access
+  changed while it waited. Nothing was sent." and the message row under the
+  panes said "✓ Taken back. The agent can no longer do that." as well. While
+  panel 2 says what became of the act, the row is not drawn; a take-back of
+  anything else still answers on it.
+
+- **Two agents of one name keep one row each in the cockpit's Agents pane
+  (W5-902).** Told apart by "Claude Code, since 23:07" (W5-839), each
+  agent's state went under its name at 80x24, 111x33 and 120x40, so three
+  agents took six rows. Where the time and the state do not fit on one row
+  the pane says "Claude Code 23:07", and narrower still "Claude Code #1" and
+  "Claude Code #2", in the order listed.
+
+- **The cockpit's empty Recent says the command for the whole record as a
+  command (W5-903).** It said "…appear here; run yam access log for the full
+  record.", which at 80x24 broke as "run yam" on one row and "access log" on
+  the next. It now says "Nothing has been decided yet. Requests and your
+  answers appear here; for the full record, run yam access log.", and no
+  row breaks inside the command.
+
+- **Record's first pane says who chooses each element in a person's words
+  (W5-901).** The cockpit's "Who chooses each element" listed the service's
+  gateway ids, "human", "anthropic" and "▸ fake". It now lists "You, in the
+  browser", "Claude, a model" and "A stand-in for tests", each whole at
+  80x24 (W5-905: "Claude, Anthropic's model" was cut there).
+
+- **The cockpit names what a hidden pane holds on every screen (W5-900).**
+  At 80x24 the line under the panes still quoted pane 3's placeholder title
+  where W5-830 and W5-881 had not reached: Record said "“Decision” is
+  hidden at this width" with no decision waiting, and Heal, API, Flows,
+  Runs, Bindings, Tools and Data said "“Proposal”", "“Response”",
+  "“Inspect”", "“Tool”" or "“Value”". They now say "What Yam asks you to
+  decide is hidden", "The repair Yam proposes", "The answer to your
+  request", and "The step (run, binding, tool, key) you choose".
+
 - **Yam's service gone is said one way, with its one remedy in the foot
   (W5-822).** The foot said "Yam's service stopped: quit and reopen Yam"
   while a failure on the same screen offered "Start Yam's service again", and

@@ -469,6 +469,46 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
    * failed. So every golden here is one this file still draws (the colour
    * frame is golden-colour.test.tsx's).
    */
+  /*
+   * W5-900 (W5-830's fault, where it was left): at 80x24 the line under the
+   * panes quoted pane 3's placeholder title — Record's "“Decision” is hidden
+   * at this width" with no decision waiting (c80's cockpit-record-80x24), and
+   * Heal's "“Proposal”", API's "“Response”", Flows' "“Inspect”" and Tools'
+   * "“Tool”" alike: a verb, or a thing that is not there. Each now says what
+   * pane 3 holds.
+   */
+  it("names what a hidden pane 3 holds, never a placeholder title, at 80x24 (W5-900)", async () => {
+    const hidden = async (screen: ScreenId, fixtures: FakeResponses = FIXTURES, params: Record<string, string> = PARAMS[screen] ?? {}): Promise<string> =>
+      ((await frameOf(screen, 80, 24, fixtures, undefined, CONNECTION, params)).split("\n").find((row) => row.includes("press 3 to show")) ?? "").trim();
+    const cases: ReadonlyArray<readonly [string, ScreenId, FakeResponses?, Record<string, string>?]> = [
+      ["What Yam asks you to decide is hidden at this width · press 3 to show it", "session", NOT_A_PROJECT, { mode: "record" }],
+      ["The repair Yam proposes is hidden at this width · press 3 to show it", "heal"],
+      ["The answer to your request is hidden at this width · press 3 to show it", "api"],
+      ["The step you choose is hidden at this width · press 3 to show it", "flows"],
+      ["The tool you choose is hidden at this width · press 3 to show it", "agents"],
+    ];
+    for (const [says, screen, fixtures, params] of cases) {
+      const drawn = await hidden(screen, fixtures, params);
+      expect(drawn, screen).toBe(says);
+      expect(drawn).not.toMatch(/“(Decision|Proposal|Response|Inspect|Tool|Value)”/);
+    }
+  });
+
+  /*
+   * W5-901: Record's first pane, "Who chooses each element", listed the
+   * service's gateway ids: "human", "anthropic", "▸ fake" (c80's
+   * cockpit-record-80x24). It says who chooses, in a person's words.
+   */
+  it("says who chooses each element in a person's words, not the gateway ids (W5-901)", async () => {
+    for (const [columns, rows] of [[80, 24], [120, 40]] as const) {
+      const frame = await frameOf("session", columns, rows, FIXTURES, undefined, CONNECTION, { mode: "record" });
+      for (const who of ["You, in the browser", "Claude, a model", "A stand-in for tests"]) expect(frame, frame).toContain(who);
+      // Whole (W5-905): at 80x24 "Claude, Anthropic's model" was cut in pane 1.
+      expect(frame.split("\n").filter((row) => /You, in the browser|Claude, |A stand-in/.test(row)).join("\n")).not.toContain("…");
+      expect(frame, frame).not.toMatch(/[│┃] (▸ | {2})(human|anthropic|fake) /);
+    }
+  });
+
   it("keeps no golden a case here no longer draws", () => {
     const drawnHere = new Set([
       ...SCREEN_IDS.flatMap((screen) => SIZES.map(([columns, rows]) => `${screen}-${columns}x${rows}.txt`)),

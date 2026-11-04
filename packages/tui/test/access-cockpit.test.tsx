@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { render } from "ink";
 import { fakeService, type FakeResponses, type FakeService } from "@svatah/yam-screens";
 import { App } from "../src/app.js";
+import { twoOfOneName } from "./pty/in-pty.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCREENS = join(HERE, "..", "..", "screens", "test", "fixtures");
@@ -1133,7 +1134,8 @@ describe("Access's zero states and why it cannot decide are read whole (W2-25)",
   const ZERO = {
     "1 Agents": "No agent is connected. Choose Connect an agent in Yam to set one up, or run yam access agents.",
     "2 What agents may do": "No agent may do more than Yam allows on its own. When one asks for more, ^o opens its request here.",
-    "4 Recent": "Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.",
+    // The command whole on one row (W5-903): "run yam │ access log" read as no command.
+    "4 Recent": "Nothing has been decided yet. Requests and your answers appear here; for the full record, run yam access log.",
   };
   const WHY = "This view is not a person's, so it shows only what is about itself and decides nothing. Open Yam, or run yam ui in a terminal of your own.";
   for (const [columns, rows] of [
@@ -1147,6 +1149,8 @@ describe("Access's zero states and why it cannot decide are read whole (W2-25)",
         const pane = paneOf(one.frame(), title);
         expect.soft(squash(pane.join(" ")), `${title} at ${columns}×${rows}:\n${pane.join("\n")}`).toContain(squash(said));
       }
+      const recent = paneOf(one.frame(), "4 Recent");
+      expect.soft(recent.some((row) => /run\syam\saccess\slog\./.test(row)), `4 Recent at ${columns}×${rows}:\n${recent.join("\n")}`).toBe(true);
       // The inspector is a column from 120 on; narrower, its number opens it below.
       if (columns < 120) await one.press("3");
       const you = paneOf(one.frame(), "3 You");
@@ -2954,4 +2958,26 @@ describe("the key line leads with the keys for what is selected (W5-403)", () =>
     expect(footer, plain(one.frame())).toContain("a allow the request");
     expect(footer, plain(one.frame())).toContain("d deny the request");
   });
+});
+
+/*
+ * W5-902: two agents of one name, told apart by since when (W5-839), took two
+ * rows each in pane 1 at 80x24, 111x33 and 120x40: "Claude Code, since 23:07"
+ * and its state under it, so three agents took six rows (c80's
+ * cockpit-agents-two-*). Each agent is one row: the time where it fits beside
+ * the state, and a number where even that does not.
+ */
+describe("two agents of one name keep one row each in Agents (W5-902)", () => {
+  for (const [columns, rows] of [[80, 24], [111, 33], [120, 40]] as const) {
+    it(`at ${columns}×${rows}`, async () => {
+      const one = await cockpit("access", undefined, { columns, rows }, (twoOfOneName() as FakeResponses).access);
+      const pane = paneOf(one.frame(), "1 Agents").slice(1).map((row) => row.replace(/^[▌ ]/, "").trimEnd()).filter((row) => row.trim() !== "");
+      const claude = pane.filter((row) => row.startsWith("Claude Code"));
+      expect(pane, pane.join("\n")).toHaveLength(3);
+      expect(claude, pane.join("\n")).toHaveLength(2);
+      for (const row of claude) expect(row, pane.join("\n")).toMatch(/^Claude Code\S*( \S+)* +controlling$/);
+      expect(new Set(claude.map((row) => row.replace(/ +controlling$/, ""))).size, pane.join("\n")).toBe(2);
+      expect(pane.join("\n")).not.toContain("…");
+    });
+  }
 });

@@ -2,9 +2,9 @@
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌───────────────────────────────────┐
 │ 1 Who chooses each element   │┃ 2 Record · nothing recording here               ┃│ 3 Decision                        │
-│   human                      │┃ nothing is recording here · a recording begun   ┃│ no session                        │
-│   anthropic                  │┃ in the Yam app shows and stops there · m goes   ┃│                                   │
-│ ▸ fake                       │┃ back to connect and act, where R records a flow ┃│                                   │
+│   You, in the browser        │┃ nothing is recording here · a recording begun   ┃│ no session                        │
+│   Claude, a model            │┃ in the Yam app shows and stops there · m goes   ┃│                                   │
+│ ▸ A stand-in for tests       │┃ back to connect and act, where R records a flow ┃│                                   │
 │ FLOWS                        │┃ from what you do                                ┃│                                   │
 │ ▸ booking-compensation.flow  │┃                                                 ┃│                                   │
 │   booking-workflow.flow      │┃                                                 ┃│                                   │

@@ -136,6 +136,13 @@ function folded(line: Line, width: number): readonly Line[] {
   // As wide as its table's widest needs, or every row of it does not fold alike (W5-323).
   const roomy = (sizes[at] ?? 0) >= (line.foldBelow ?? 0);
   if (roomy && line.cells.every((cell, index) => (cell.cut === "middle" && index !== at) || columnsOf(cell.text) <= (sizes[index] ?? 0))) return [plain];
+  // Its narrower forms, each as its table's rows take it, before it folds (W5-902).
+  for (const [rank, below] of (line.foldNarrower ?? []).entries()) {
+    const { foldNarrower: _forms, ...rest } = line;
+    const narrower: Line = { ...rest, foldBelow: below, cells: line.cells.map((cell) => (cell.narrower === undefined ? cell : { ...cell, text: cell.narrower[Math.min(rank, cell.narrower.length - 1)]! })) };
+    const one = folded(narrower, width);
+    if (one.length === 1) return one;
+  }
   const before = at === 0 ? [{ text: "", width: 1 }] : line.cells.slice(0, at).map((cell) => ({ ...cell, text: "" }));
   const head = rowsOf({ ...plain, cells: line.cells.slice(0, at + 1), wrap: true }, width);
   const under = line.cells
