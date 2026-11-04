@@ -291,4 +291,19 @@ describe("an act that ended before it began, in the log's sentence (W5-865)", ()
     const partWay = { ...ended("succeeded"), outcome: "failed OUTCOME_UNKNOWN" };
     expect(accessSentence("log", 200, { verified: true, entries: [partWay] })).toContain("clicked. It did not run to the end.");
   });
+
+  it("says which of the three ended the wait, and which wait, when the log keeps it (W5-960)", () => {
+    for (const [by, waited, words] of [
+      ["caller-gone", "hands", "Nothing was sent: its caller went away while it waited for your hands to be off the keyboard and mouse."],
+      ["agent-left", "notification", "Nothing was sent: the agent left while it waited for a notification to go."],
+      ["session-ended", "hands", "Nothing was sent: its session closed while it waited for your hands to be off the keyboard and mouse."],
+    ] as const) {
+      const entry = ended("not-run");
+      const kept = { ...entry, operation: { ...entry.operation, ended: by, waited, nothingSent: true } };
+      const said = accessSentence("log", 200, { verified: true, entries: [kept] });
+      expect(said).toContain(`clicked (not sent). ${words}`);
+      const rules = WORDS_RULES.filter((one) => one.id !== "id-as-label");
+      expect(said.split("\n").flatMap((line) => wordsFindings(line, {}, rules))).toEqual([]);
+    }
+  });
 });
