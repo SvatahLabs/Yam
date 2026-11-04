@@ -74,9 +74,27 @@ describe("an open recording on Session, with its Stop (W5-563)", () => {
     });
     const outcome = await actionById("record.start")!.run(fake, { file: "flows/checkout.flow" });
     expect(outcome.ok).toBe(false);
-    expect(outcome.message).toBe("Yam is already recording what you do (session cap-9), and it records one thing at a time. Stop recording on Record ends it; then press Bind targets again.");
+    // Said with no id a person cannot use (W5-703): "(session 00mw1cllx1ubjzv0)" stood in the sentence.
+    expect(outcome.message).toBe("Yam is already recording what you do, and it records one thing at a time. Stop recording on Record ends it; then press Bind targets again.");
+    expect(outcome.message).not.toContain("cap-9");
     expect(outcome.goTo).toBe("session");
     expect(outcome.params).toMatchObject({ mode: "record", sessionId: "cap-9", capturing: true });
+  });
+
+  it("Bind targets refused while a bind is open says so by the bind's Stop, with no id (W5-703)", async () => {
+    const fake = fakeService(withOpen({ sessionId: "rec-7", kind: "record" }));
+    Object.assign(fake, {
+      postRecord: async () => {
+        throw Object.assign(new Error(`/record answered 409: {"error":"already-recording"}`), {
+          status: 409,
+          body: JSON.stringify({ error: "already-recording", message: "A recording session is already open. Stop it before starting another." }),
+        });
+      },
+    });
+    const outcome = await actionById("record.start")!.run(fake, { file: "flows/checkout.flow" });
+    expect(outcome.message).toBe("Yam is already binding targets, and it records one thing at a time. Stop binding targets on Record ends it; then press Bind targets again.");
+    expect(outcome.message).not.toContain("rec-7");
+    expect(outcome.params).toMatchObject({ mode: "record", sessionId: "rec-7" });
   });
 });
 

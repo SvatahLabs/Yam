@@ -1270,10 +1270,16 @@ const ACTIONS_ONLY: readonly Action[] = [
          * that showed or stopped that session.
          */
         const what = open.kind === "capture" ? "recording what you do" : "binding targets";
+        /*
+         * With no id (W5-703): "(session 00mw1cllx1ubjzv0)" named a session
+         * by a key nothing on screen shows or takes. What runs, and the Stop
+         * on Record that ends it, by the name it has there (W5-700).
+         */
+        const stop = open.kind === "capture" ? "Stop recording" : "Stop binding targets";
         return {
           ok: false,
           code: "already-recording",
-          message: `Yam is already ${what} (session ${open.sessionId}), and it records one thing at a time. Stop recording on Record ends it; then press Bind targets again.`,
+          message: `Yam is already ${what}, and it records one thing at a time. ${stop} on Record ends it; then press Bind targets again.`,
           goTo: "session",
           params: { mode: "record", sessionId: open.sessionId, ...(open.kind === "capture" ? { capturing: true } : {}) },
         };

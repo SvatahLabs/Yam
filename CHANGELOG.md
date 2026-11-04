@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Bind targets refused during a recording names no id (W5-703).** The
+  refusal said "Yam is already recording what you do (session
+  00mw1cllx1ubjzv0), …", an id nothing on screen shows or takes. It now says
+  what runs and the Stop on Record that ends it, by the name it has there:
+  "Yam is already recording what you do, and it records one thing at a time.
+  Stop recording on Record ends it; then press Bind targets again." (for a
+  bind, "binding targets" and "Stop binding targets").
+
 - **The cockpit's Record says what it follows, and `s` says why it stops
   nothing (W5-701).** `yam ui --screen session --mode record` said "Nothing
   connected yet" while Yam.app's capture recorded, and `s` did nothing,
