@@ -196,3 +196,41 @@ describe("a session that ended says so (W5-406)", () => {
     expect(stop.body).toEqual({ error: "no-session", message: "Yam has no recording by that id: it may have ended before the service last started." });
   });
 });
+
+/**
+ * A bind that wrote nothing says why (W5-716; g4+1 on GNOME, R/g4/out/rec4).
+ * Bind targets of a flow with a story and no `test:` ran no step, and said
+ * "Binding targets finished: every target was bound already, so it wrote
+ * nothing.": a complete report with nothing written read as everything bound.
+ */
+describe("a bind that wrote nothing says why (W5-716)", () => {
+  const totals = (steps: number, reused: number): Record<string, unknown> => ({
+    steps,
+    grounded: 0,
+    reused,
+    failed: 0,
+    modelCalls: 0,
+    cacheHits: 0,
+    tokensIn: 0,
+    tokensOut: 0,
+    costUsd: 0,
+  });
+  const said = async (done: Record<string, unknown>): Promise<unknown> => {
+    await start({ record: async () => done as never });
+    const finished = next("record.finished");
+    await call("POST", "/record", {});
+    return (await finished)["said"];
+  };
+
+  it("no step ran: it says so, and not that every target was bound", async () => {
+    expect(await said({ ...report([]), totals: totals(0, 0) })).toBe("Binding targets finished: no step ran, so nothing was bound or written.");
+  });
+
+  it("every target was bound already: it says that", async () => {
+    expect(await said({ ...report([]), totals: totals(2, 2) })).toBe("Binding targets finished: every target was bound already, so it wrote nothing.");
+  });
+
+  it("steps ran and none needed a target: it says that", async () => {
+    expect(await said({ ...report([]), totals: totals(1, 0) })).toBe("Binding targets finished: no step needed a target, so it wrote nothing.");
+  });
+});

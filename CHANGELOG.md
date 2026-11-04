@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A bind that wrote nothing says why (W5-716).** Bind targets of a flow
+  with a story and no `test:` ran no step and said "Binding targets finished:
+  every target was bound already, so it wrote nothing." It now says "no step
+  ran, so nothing was bound or written." where no step ran, "no step needed a
+  target" where the steps that ran needed none, and that every target was
+  bound already only where the report says targets were reused.
+
 - **One capture has one step count, in every window (W5-713).** Session's
   chip read "Recording on 127.0.0.1:4199 · 1 step" while Record read "No step
   yet", and after a bind the bar read "1 step written down" over Session's

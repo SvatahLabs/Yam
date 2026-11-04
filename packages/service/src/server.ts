@@ -113,15 +113,31 @@ function endedView(one: EndedSession): Omit<EndedSession, "stopSaid"> {
 
 const plural = (count: number, noun: string): string => `${String(count)} ${noun}${count === 1 ? "" : "s"}`;
 
+/**
+ * Why a complete bind wrote nothing (W5-716), from its report's totals: no
+ * step ran, every target it met was bound already, or no step needed one.
+ * "every target was bound already" stood for a flow with no `test:`, where
+ * no step ran at all. A report with no totals says only that it wrote nothing.
+ */
+function nothingWrittenWhy(read: { totals?: unknown; steps?: unknown }): string {
+  const totals = (read.totals ?? {}) as { steps?: unknown; reused?: unknown };
+  const steps = typeof totals.steps === "number" ? totals.steps : Array.isArray(read.steps) && read.steps.length > 0 ? read.steps.length : undefined;
+  if (steps === undefined) return "it wrote nothing.";
+  if (steps === 0) return "no step ran, so nothing was bound or written.";
+  const reused = typeof totals.reused === "number" ? totals.reused : undefined;
+  if (reused === 0) return "no step needed a target, so it wrote nothing.";
+  return "every target was bound already, so it wrote nothing.";
+}
+
 /** A bind that ended with a report: what it bound, or why it wrote nothing (W5-406). */
 function recordEndedWords(report: unknown): { said: string; stopSaid: string } {
-  const read = (report ?? {}) as { complete?: unknown; written?: unknown };
+  const read = (report ?? {}) as { complete?: unknown; written?: unknown; totals?: unknown; steps?: unknown };
   const written = Array.isArray(read.written) ? read.written.length : 0;
   if (read.complete === false) {
     const what = "stopped before every step passed, so nothing was written.";
     return { said: `Binding targets ${what}`, stopSaid: `That recording had already ${what}` };
   }
-  const what = written === 0 ? "every target was bound already, so it wrote nothing." : `it bound ${plural(written, "target")}.`;
+  const what = written === 0 ? nothingWrittenWhy(read) : `it bound ${plural(written, "target")}.`;
   return { said: `Binding targets finished: ${what}`, stopSaid: `That recording had already finished: ${what}` };
 }
 
