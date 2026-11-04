@@ -109,6 +109,24 @@ describe("Session's request card gives four asks the room to be read at 200 % (W
             }
             const deny = covered("#request-panel-deny");
             if (deny !== undefined) faults.push(`Deny: ${deny}`);
+            /*
+             * Why Allow waits, beside it (W5-793): at 200 % "Read the rest to
+             * allow it" was under More answers, a row below the greyed buttons.
+             */
+            const allow = document.querySelector<HTMLButtonElement>('#request-panel button[id^="request-panel-allow"]');
+            const why = document.querySelector<HTMLElement>("#request-panel-unread");
+            if (allow !== null && why !== null && allow.disabled) {
+              const a = allow.getBoundingClientRect();
+              const w = why.getBoundingClientRect();
+              const under = w.top >= a.bottom - 0.5;
+              const gap = under ? w.top - a.bottom : a.top - w.bottom;
+              const between = Array.from(document.querySelectorAll<HTMLElement>("#request-panel button")).filter((one) => {
+                const r = one.getBoundingClientRect();
+                return r.height > 0 && one !== allow && (under ? r.top >= a.bottom - 0.5 && r.bottom <= w.top + 0.5 : r.top >= w.bottom - 0.5 && r.bottom <= a.top + 0.5);
+              });
+              // Beside: nothing between, and less than a button's height apart.
+              if (gap > 20 || between.length > 0) faults.push(`why Allow waits is ${Math.round(gap)} px ${under ? "below" : "above"} it, with ${between.map((one) => `"${(one.textContent ?? "").trim()}"`).join(", ") || "nothing"} between`);
+            }
             return faults;
           });
           for (const one of opened) faults.push(`${size.name}: ${one}`);

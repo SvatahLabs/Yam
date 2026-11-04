@@ -704,6 +704,78 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   lets it type anywhere in gedit"; where the pane is drawn, it says it there,
   once.
 
+- **While an act waits for your hands, the chip says who and where (W5-792).**
+  With an act allowed once and waiting until the keyboard and mouse had been
+  left alone, the chip beside Stop said "Allowed: goes ahead once your hands
+  are off", in the app and in the cockpit, naming no agent and nothing it
+  would use. Now it says, for example, "Claude Code goes ahead in TextEdit
+  once your hands are off", and in less room "Claude Code in TextEdit: waits
+  for your hands", then "Claude Code: waits for your hands". A wait for a
+  program, not a person, is said as before.
+
+- **One state for Yam's service gone, in every place (W5-715).** After `yam
+  serve` died, the page said "Yam's service has stopped, so nothing new can be
+  shown." while the foot kept "Yam is running" and "Nothing is connected yet.
+  Choose a page, … and press Connect.", and Record's header said "Recording
+  stopped" with Record a new flow and Bind targets offered. The foot's chip
+  listened only to the service's event stream, which the window can hear end
+  after a page's read has failed. Now a read or an action the service does not
+  answer is the service gone too: the chip says "Yam's service stopped: quit
+  and reopen Yam", the foot no longer says to press Connect, Session's header
+  says what the chip says, and Record a new flow and Bind targets are greyed
+  with that reason. A record's own failure is still said in the foot.
+
+- **At 380 px, what you just allowed is a sentence, not a column of words
+  (W5-660).** In a window 380 px wide, the row that sums up what was just
+  allowed, "You just allowed Claude Code 4 things.", was four lines of two
+  words beside its Show them. Now the sentence takes the row first, at most
+  two lines, and Show them goes under it where the two do not fit side by
+  side.
+
+- **Why Allow waits is said beside it (W5-793).** On a request with more to
+  read than its box shows, at 1280x800 zoomed to 200 %, Allow until it
+  disconnects and Allow once were greyed, and why ("Read the rest to allow it:
+  3 more lines below.") was under More answers, a row away. Now it is directly
+  over the answers it holds, and under what is left to read, in the app's
+  request card. In the small window itself, 254 px tall, it stays under them,
+  so Deny and More answers stay in sight.
+
+- **At 200 %, nothing of the page shows as a sliver above the pinned foot
+  (W5-761).** After Connect failed at 1280x800 zoomed to 200 %, the grey top
+  edge of the Advanced box showed 4 px above the foot pinned at the window's
+  foot, and the rail's "Import prototype database" was cut through its second
+  word. Now what goes under the pinned foot fades into it over 24 px, so no
+  edge of a box and no part of a word is drawn against it. The fade takes no
+  clicks, and the foot's pinning is as it was.
+
+- **Take back on an act is said once, with who and what (W5-792).** After Take
+  back on an act waiting to be sent, the chip said "Taken back: it will not
+  run" beside its Stop, naming no agent; the banner said "Taken back: it will
+  not run."; and the foot said "Taken back. The agent can no longer do that."
+  Now the banner over Waiting, where the act's row was, says it once with who
+  and what, for example "Taken back: Claude Code will not move and click your
+  pointer in TextEdit.", even where no wait was heard for it; the chip goes on
+  saying who is connected and what it is using; and the foot does not say it
+  again. Taking back a permission that is not an act's is still answered in
+  the foot.
+
+- **With Yam's service gone, Session no longer says what can be connected
+  (W5-791).** Under the foot's "Yam's service stopped: quit and reopen Yam",
+  Session still said each kind was "ready", from the service's last answer,
+  and Connect was green though it could only fail. Now Session says what you
+  can connect to is not known while the service is stopped, Connect and Check
+  again are greyed, and beside Connect it says "Yam's service stopped, so
+  nothing can be connected now: quit and reopen Yam." When the service is
+  back, the list and Connect are as they were.
+
+- **At 200 %, the window says when Yam's service is gone (W5-790).** At
+  1280x800 zoomed to 200 % the foot, with its "Yam's service stopped: quit and
+  reopen Yam", was the page's last row, below the window, so Session looked as
+  if all was well. Now, in a window that scrolls as a page, the service's chip
+  is pinned at the window's foot while the service is gone, in the place of
+  the line about now, and says it stopped and what to do. At 1100x732 the foot
+  is the window's last row, as before.
+
 - **`yam access revoke`, `approve` and `deny` with no id say an id is
   needed (W5-706).** With none, the command sent the route as it was and
   answered "There is no grant :id.", exit 1. Now it says which id it needs

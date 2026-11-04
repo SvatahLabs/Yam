@@ -317,10 +317,21 @@ export function SurfacesScreen(
               label="Connect"
               variant={connectFailure?.action !== undefined && props.onFix !== undefined ? "default" : "primary"}
               {...(connect === undefined || acceleratorFor(connect.id) === undefined ? {} : { accelerator: acceleratorFor(connect.id)! })}
-              disabled={connect === undefined ? false : !connect.availableWhen(state as never)}
+              {...(props.serviceGone === undefined ? {} : { title: SERVICE_GONE_CONNECT })}
+              disabled={props.serviceGone !== undefined || (connect === undefined ? false : !connect.availableWhen(state as never))}
               onPress={doConnect}
             />
           </FieldRow>
+          {/*
+            Connect with Yam's service gone could only fail (W5-791): it was
+            green under "Yam's service stopped". Greyed, with why and what to
+            do beside it.
+          */}
+          {props.serviceGone === undefined ? null : (
+            <p className="sv-hint" id="connect-service-gone" role="status">
+              {SERVICE_GONE_CONNECT}
+            </p>
+          )}
           {/*
             A connect that did not work, said where the person pressed Connect
             (CA-X07's look at the sheet): it was only on the status line, at the
@@ -488,6 +499,10 @@ export function SurfacesScreen(
  * it is the command that would actually work rather than a description of the
  * condition.
  */
+/** What Session says, with Yam's service gone, of Connect and of what can be connected (W5-791). */
+const SERVICE_GONE_CONNECT = "Yam's service stopped, so nothing can be connected now: quit and reopen Yam.";
+const SERVICE_GONE_KINDS = "What you can connect to is not known while Yam's service is stopped: quit and reopen Yam.";
+
 function Discovery(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
   const { state } = props;
   const discover = props.actions.find((one) => one.id === "surface.discover");
@@ -505,13 +520,21 @@ function Discovery(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
             id={actionId(discover.id)}
             label={discover.label}
             variant="ghost"
-            disabled={!discover.availableWhen(state as never)}
+            disabled={props.serviceGone !== undefined || !discover.availableWhen(state as never)}
             onPress={() => props.onAction(discover.id)}
           />
         )}
       </div>
 
-      {all.length === 0 ? (
+      {props.serviceGone !== undefined ? (
+        /*
+         * The list is the service's last answer (W5-791): with the service
+         * gone, "ready" beside each kind said what nobody knows.
+         */
+        <p className="sv-empty" id="surfaces-discovery-unknown">
+          {SERVICE_GONE_KINDS}
+        </p>
+      ) : all.length === 0 ? (
         <p className="sv-empty" id="surfaces-discovery-empty">
           {state.discoveryEmpty}
         </p>
@@ -549,7 +572,7 @@ function Discovery(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
         </ul>
       )}
 
-      {rest.length === 0 ? null : (
+      {rest.length === 0 || props.serviceGone !== undefined ? null : (
         <details className="sv-disclosure" id="surfaces-other-ways">
           {/* The summary is the control a person presses, so it is what carries an id (REQ-SURF-3). */}
           <summary id="surfaces-other-ways-summary">Not ready on this computer ({rest.length})</summary>
