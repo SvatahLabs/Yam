@@ -640,6 +640,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access watch` says a person's pause on one line (W5-719).** Each
+  time the hand moved and rested, the watch printed "Paused while you use the
+  keyboard or mouse…" and "Agents may use the screen again…" on lines of
+  their own: six lines in about 30 s on GNOME, which pushed the request
+  waiting for the person off the top. On a terminal the watch now says the
+  pause, in the same words, on one line that the end of the pause, and the
+  next pause, rewrite in place while nothing else was said after it, as the
+  cockpit's and the app's chip say it without moving anything (W5-424). A
+  line said meanwhile, such as a request, is never written over. Piped to a
+  file, each pause and its end stay lines of their own.
+
 - **A drag inside a web page says what was sent, and that whether the page
   took the drop is not known (W5-780).** On a page session, `input` runs
   through the page's own mouse, and its drag answered `succeeded` with
