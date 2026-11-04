@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A program is named once in what an agent may do, not beside its name cut
+  short (W5-838).** On GNOME a grant read "see the windows of
+  gnome-terminal-server, gnome-terminal-, gedit": the grant holds an
+  application's executable and its process name, the executable cut to 15
+  characters. Every view now says "gnome-terminal-server, gedit"; the grant
+  still holds both.
+
 - **`bind()`'s picker asks for the step's words, not the element id
   (W5-853).** Module (a)'s record mode gave the picker the id only, so its
   banner said "Click “login.submit” on this page…". It now names the
