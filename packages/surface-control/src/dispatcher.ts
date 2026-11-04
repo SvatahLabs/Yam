@@ -1552,6 +1552,30 @@ const ENDED_WORDS: Readonly<Record<"hands" | "notification", Readonly<Record<Exc
     ended: ENDED_WHILE_A_NOTIFICATION,
   },
 };
+/**
+ * What ended a wait, kept for the log (W5-960): which of the three — the agent
+ * left, its caller went, or its session closed — and which wait. The answer
+ * says it in words ("The caller went away while this waited … Nothing was
+ * sent."), and the log kept only "failed SESSION_CLOSED" with each event
+ * "unknown". Under a symbol, so the answer as it is sent is unchanged and a
+ * copy of it (the server adds what the person decided) still carries it.
+ */
+export const WAIT_ENDED: unique symbol = Symbol("yam.waitEnded");
+
+/** What `WAIT_ENDED` holds: nothing of the batch was sent. */
+export interface WaitEnded {
+  readonly by: "agent-left" | "caller-gone" | "session-ended";
+  readonly waited: "hands" | "notification";
+}
+
+/** The answer of a batch whose wait ended with its agent, its caller or its session (W5-709), with what ended it for the log (W5-960). */
+function endedWhileWaiting(requestId: string, session: string, waited: WaitEnded["waited"], by: Exclude<CallEndedBy, "stop"> | "ended"): Record<string, unknown> {
+  const envelope: Record<string | symbol, unknown> = failedEnvelope(requestId, session, "SESSION_CLOSED", ENDED_WORDS[waited][by]);
+  const ended: WaitEnded = { by: by === "ended" ? "session-ended" : by, waited };
+  envelope[WAIT_ENDED] = ended;
+  return envelope as Record<string, unknown>;
+}
+
 /** What an agent is told when the person's hand outlasts the call's deadline (W5-419): what it waited for, and that nothing was sent. */
 function ranOutWords(request: string, by: HandsWait["by"]): string {
   const whose = by === "another-program" ? "another program's input to stop" : "their hands to be off the keyboard and mouse for 3 seconds";
@@ -1775,11 +1799,11 @@ export async function dispatchInput(
         // Its agent gone, or its caller: no person stopped anything, and nothing was sent (W5-709).
         if (waited !== "waited") {
           mutation.end("failed");
-          return failedEnvelope(requestId, input.session, "SESSION_CLOSED", ENDED_WORDS.hands[waited]);
+          return endedWhileWaiting(requestId, input.session, "hands", waited);
         }
         if (ctx.sessions.get(input.session) === undefined) {
           mutation.end("failed");
-          return failedEnvelope(requestId, input.session, "SESSION_CLOSED", ENDED_WHILE_WAITING);
+          return endedWhileWaiting(requestId, input.session, "hands", "ended");
         }
         const changed = await changedMeanwhile();
         if (changed !== undefined) {
@@ -1834,11 +1858,11 @@ export async function dispatchInput(
         }
         if (looked !== "waited") {
           mutation.end("failed");
-          return failedEnvelope(requestId, input.session, "SESSION_CLOSED", ENDED_WORDS.notification[looked]);
+          return endedWhileWaiting(requestId, input.session, "notification", looked);
         }
         if (ctx.sessions.get(input.session) === undefined) {
           mutation.end("failed");
-          return failedEnvelope(requestId, input.session, "SESSION_CLOSED", ENDED_WHILE_A_NOTIFICATION);
+          return endedWhileWaiting(requestId, input.session, "notification", "ended");
         }
         const changed = await changedMeanwhile();
         if (changed !== undefined) {

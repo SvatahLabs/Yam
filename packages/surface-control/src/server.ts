@@ -50,6 +50,8 @@ import {
   lineKey,
   takePlace,
   type Place,
+  WAIT_ENDED,
+  type WaitEnded,
 } from "./dispatcher.js";
 import type { DisplayNamed } from "@svatah/yam-surface";
 import type { AdapterFactoryFn } from "./adapter-factory.js";
@@ -513,7 +515,19 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
      * frame it was judged against — the latest, when the caller named none.
      */
     if (operation === "input") {
-      const outcomes = Array.isArray(envelope.result?.outcomes) ? (envelope.result.outcomes as Array<{ index: number; status: string; application?: string; code?: string; typed?: number; drop?: string }>) : [];
+      /*
+       * A wait the agent, its caller or its session ended (W5-960): which of
+       * them, which wait, and that nothing was sent, each event not run — not
+       * "unknown", which is what an event nothing answered for reads.
+       */
+      const ended = (answer as { [WAIT_ENDED]?: WaitEnded } | undefined)?.[WAIT_ENDED];
+      const asked = Array.isArray(args["events"]) ? args["events"].length : 0;
+      const outcomes =
+        ended !== undefined
+          ? Array.from({ length: asked }, (_, index) => ({ index, status: "not-run" }))
+          : Array.isArray(envelope.result?.outcomes)
+            ? (envelope.result.outcomes as Array<{ index: number; status: string; application?: string; code?: string; typed?: number; drop?: string }>)
+            : [];
       audit.append({
         kind: "input",
         principal: auditPrincipal(connection),
@@ -523,6 +537,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           ...(envelope.requestId === undefined ? {} : { requestId: envelope.requestId }),
           ...(decided?.frame !== undefined ? { frame: decided.frame } : typeof args["frame"] === "string" ? { frame: args["frame"] } : {}),
           events: inputAuditEvents(args, outcomes, { typedText }),
+          ...(ended === undefined ? {} : { ended: ended.by, waited: ended.waited, nothingSent: true }),
         },
         ...(decided?.decisions === undefined ? {} : { decisions: decided.decisions }),
         outcome: `${envelope.status ?? "unknown"}${envelope.error?.code === undefined ? "" : ` ${envelope.error.code}`}`,

@@ -13,10 +13,12 @@ import { type Route, chromium, firefox, webkit } from "playwright";
 import type {
   Browser,
   BrowserContext,
+  BrowserContextOptions,
   BrowserType,
   Dialog,
   ElementHandle,
   Frame,
+  LaunchOptions,
   Locator,
   Page,
 } from "playwright";
@@ -78,6 +80,80 @@ export type BrowserName = "chromium" | "firefox" | "webkit";
 
 const BROWSERS: Record<BrowserName, BrowserType> = { chromium, firefox, webkit };
 
+/** What a browser this adapter launches is started with (W5-918). */
+export interface LaunchPlan {
+  readonly launch: LaunchOptions;
+  /** The context's viewport: Playwright's own when it is not named, none at all for a headed window. */
+  readonly context: Pick<BrowserContextOptions, "viewport">;
+  /** Bring the page to the front as it opens, and again on its first page. */
+  readonly front: boolean;
+}
+
+/**
+ * The launch of a browser for a person to see (W5-918; design §13.2).
+ *
+ * A headless launch is as it always was. A headed one is the window a person
+ * is told to click in — the bind's You pick, `yam record`, `yam run --headed`
+ * — and on GNOME at scale 2 it came up 2492x1610 px on a 2560x1600 screen,
+ * behind Yam's window, with the address bar selected, grouped under Yam's
+ * icon. So, headed:
+ *
+ * - Maximized, so the window manager fits it to the work area at any scale,
+ *   and no viewport, so the page fills the window. Playwright's default
+ *   1280x720 viewport resized the window to it plus the browser's bars,
+ *   whatever the screen. A viewport the project names is kept: it was asked
+ *   for. `--start-maximized` is Chromium's; macOS's Chromium does not
+ *   maximize on it, and its own first size is within the screen.
+ * - Without CHROME_DESKTOP. Electron sets it to the app's desktop file
+ *   (`yam-test.desktop` for the test build, W5-51), the service the app
+ *   spawns passes it on, and Chromium on Linux names its windows by it: its
+ *   WM_CLASS was "Yam-test", and GNOME took the browser for Yam.
+ * - Brought to the front (`front`), which also gives the page the keys, so
+ *   the address bar a blank page focuses is not left selected.
+ */
+export function launchPlan(
+  options: Pick<PlaywrightAdapterOptions, "browser" | "headless" | "viewport">,
+  env: NodeJS.ProcessEnv = process.env,
+): LaunchPlan {
+  const viewport = options.viewport;
+  const sized = viewport === undefined ? undefined : { width: viewport[0], height: viewport[1] };
+  if (options.headless ?? true) {
+    return { launch: { headless: true }, context: sized === undefined ? {} : { viewport: sized }, front: false };
+  }
+  const { CHROME_DESKTOP: _app, ...own } = env;
+  const passed = Object.fromEntries(Object.entries(own).filter((one): one is [string, string] => one[1] !== undefined));
+  return {
+    launch: {
+      headless: false,
+      ...((options.browser ?? "chromium") === "chromium" ? { args: ["--start-maximized"] } : {}),
+      env: passed,
+    },
+    context: { viewport: sized ?? null },
+    front: true,
+  };
+}
+
+/**
+ * A headed window brought to the front, now and on its first page (W5-918).
+ *
+ * Mutter's focus-stealing prevention maps a window that comes with no user
+ * time behind the one the person last used, which is Yam's; `bringToFront`
+ * asks for it with the time of the asking, which is later than the press.
+ * Its CDP call focuses the page too, so the keys are the page's and not the
+ * address bar's. Again once the page is shown, as the session's first
+ * navigation lands on it. Best effort: a refusal leaves the window where the
+ * window manager put it.
+ */
+function inFront(page: Page): void {
+  void page.bringToFront().catch(() => undefined);
+  const shown = (frame: Frame): void => {
+    if (frame !== page.mainFrame() || frame.url() === "about:blank") return;
+    page.off("framenavigated", shown);
+    void page.bringToFront().catch(() => undefined);
+  };
+  page.on("framenavigated", shown);
+}
+
 /** Everything the adapter needs that is not in `SessionInit`. */
 export interface PlaywrightAdapterOptions {
   browser?: BrowserName;
@@ -102,6 +178,12 @@ export interface PlaywrightAdapterOptions {
   outputDir?: string;
   /** Force a snapshot mechanism; otherwise `YAM_PW_SNAPSHOT`, otherwise auto. */
   snapshotMechanism?: SnapshotMechanism | "auto";
+  /**
+   * How a browser is launched with `launchPlan`'s options (W5-918). The
+   * browser type's own `launch` unless given; a test gives one to read what a
+   * headed launch is asked for, and launches it headless.
+   */
+  launcher?: (type: BrowserType, options: LaunchOptions) => Promise<Browser>;
   /** Drive an existing context instead of launching a browser (the Playwright Test host). */
   context?: BrowserContext;
   /**
@@ -522,6 +604,8 @@ export class PlaywrightSurface implements AgentSurface {
      * an environment variable is somebody who does.
      */
     const cdpUrl = session.attach?.cdpUrl ?? fromEnvironment ?? this.options.cdpUrl;
+    // What a browser launched here was started with: none for one borrowed or attached to.
+    let plan: LaunchPlan | undefined;
 
     if (this.options.page !== undefined) {
       this.context = this.options.page.context();
@@ -571,8 +655,9 @@ export class PlaywrightSurface implements AgentSurface {
       if (type === undefined) {
         throw new SessionError(`Unknown browser "${name}".`, { adapter: "playwright" });
       }
+      plan = launchPlan({ browser: name, ...this.options });
       try {
-        this.browser = await type.launch({ headless: this.options.headless ?? true });
+        this.browser = await (this.options.launcher ?? ((one, launch) => one.launch(launch)))(type, plan.launch);
       } catch (cause) {
         /*
          * The line that says what went wrong. Playwright puts its own call name
@@ -597,9 +682,8 @@ export class PlaywrightSurface implements AgentSurface {
           { cause, adapter: "playwright" },
         );
       }
-      const viewport = this.options.viewport;
       this.context = await this.browser.newContext({
-        ...(viewport === undefined ? {} : { viewport: { width: viewport[0], height: viewport[1] } }),
+        ...plan.context,
         ...(session.storageState === undefined ? {} : { storageState: session.storageState }),
         ...(session.baseUrl === undefined ? {} : { baseURL: session.baseUrl }),
       });
@@ -609,6 +693,7 @@ export class PlaywrightSurface implements AgentSurface {
     this.context.on("page", (page) => this.trackPage(page));
     for (const page of this.context.pages()) this.trackPage(page);
     if (this.pages.length === 0) this.trackPage(await this.context.newPage());
+    if (plan?.front === true) inFront(this.pages[0]!);
 
     // An adopted page is the active one, whatever order the context reports.
     this.activePage =

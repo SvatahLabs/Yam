@@ -30,6 +30,8 @@ Default web adapter: AgentSurface on Playwright
 | `InstallableBrowser` | typealias | `export type InstallableBrowser = "chromium" \| "firefox" \| "webkit";` |  |
 | `installBrowser` | function | `export async function installBrowser(browser: InstallableBrowser = "chromium", run: InstallRunner = runInstaller): Promise<BrowserInstall>` | Install one browser; answers whether it worked and what the installer said. |
 | `InstallRunner` | typealias | `export type InstallRunner = (program: string, args: readonly string[]) => Promise<{ code: number; output: string }>;` | How the installer is run; a test passes its own and nothing is downloaded. |
+| `launchPlan` | function | `export function launchPlan(` | The launch of a browser for a person to see (W5-918; design §13.2). |
+| `LaunchPlan` | interface | `export interface LaunchPlan` | What a browser this adapter launches is started with (W5-918). |
 | `lengthBucket` | function | `declare function lengthBucket(value: string \| undefined): string;` | Names collapse to a length bucket: `0`, `1-8`, `9-32`, `33+` (LLD §6.2). |
 | `literalValue` | function | `export function literalValue(ref: ValueRef): string` |  |
 | `locatorFor` | function | `export function locatorFor(` | Build the locator a candidate names, or `null` when the candidate is one the surface answers without a locator (`webmcp`). |

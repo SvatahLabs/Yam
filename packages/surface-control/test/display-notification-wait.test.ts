@@ -585,7 +585,7 @@ describe("what the person does while an act waits for a notification (W5-566)", 
       const session = await connected(agent);
       const { connection } = await helloBroker(agent);
       const going: { call?: ClientRequest } = {};
-      type Logged = { kind: string; outcome?: string; operation?: { session?: string } };
+      type Logged = { kind: string; outcome?: string; operation?: { session?: string; ended?: string; waited?: string; nothingSent?: boolean; events?: Array<{ outcome?: string }> } };
       let logged: Logged | undefined;
       // The caller goes away during the look, and the look lasts until the log says what ended the wait: only the caller's going can end it.
       fresh({
@@ -601,6 +601,8 @@ describe("what the person does while an act waits for a notification (W5-566)", 
       going.call = callThatGoes(agent, connection, "input", { session, events: [{ type: "click", at: UNDER }] });
       for (let tries = 0; tries < 200 && logged === undefined; tries += 1) await new Promise((later) => setTimeout(later, 20));
       expect(logged?.outcome, JSON.stringify(logged)).toBe("failed SESSION_CLOSED");
+      // Which of the three ended it, and that nothing was sent: the answer's words, kept (W5-960).
+      expect(logged?.operation).toMatchObject({ ended: "caller-gone", waited: "notification", nothingSent: true, events: [{ outcome: "not-run" }] });
       expect(sent).toEqual([]);
     } finally {
       done();

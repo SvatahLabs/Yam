@@ -1736,6 +1736,11 @@ describe("what an agent reads of its own request", () => {
       const answer = await held;
       expect(answer.error?.code, JSON.stringify(answer)).toBe("SESSION_CLOSED");
       expect(answer.error?.message).toBe("The agent left while this waited for the person's hands to be off the keyboard and mouse. Nothing was sent.");
+      // The log keeps what ended the wait and that nothing was sent, as the answer says (W5-960).
+      type Kept = { kind: string; outcome?: string; operation?: { session?: string; ended?: string; waited?: string; nothingSent?: boolean; events?: Array<{ outcome?: string }> } };
+      const kept = ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Kept[] }).entries.filter((one) => one.kind === "input" && one.operation?.ended !== undefined).at(-1);
+      expect(kept?.outcome, JSON.stringify(kept)).toBe("failed SESSION_CLOSED");
+      expect(kept?.operation).toMatchObject({ ended: "agent-left", waited: "hands", nothingSent: true, events: [{ outcome: "not-run" }] });
       personUntil = 0;
       handWaits[0]!.done();
       await new Promise((wake) => setTimeout(wake, 50));
@@ -1770,13 +1775,15 @@ describe("what an agent reads of its own request", () => {
       await waitsFor(1);
       // The caller goes away while the act waits; nobody reads its answer, and the log says what ended it.
       call.destroy();
-      type Logged = { kind: string; outcome?: string; operation?: { name?: string; session?: string } };
+      type Logged = { kind: string; outcome?: string; operation?: { name?: string; session?: string; ended?: string; waited?: string; nothingSent?: boolean; events?: Array<{ outcome?: string }> } };
       let logged: Logged | undefined;
       for (let tries = 0; tries < 100 && logged === undefined; tries += 1) {
         logged = ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Logged[] }).entries.find((one) => one.kind === "input" && one.operation?.session === opened.sessionId);
         if (logged === undefined) await new Promise((wake) => setTimeout(wake, 20));
       }
       expect(logged?.outcome, JSON.stringify(logged)).toBe("failed SESSION_CLOSED");
+      // Which of the three ended it, and that nothing was sent: the answer's words, kept (W5-960).
+      expect(logged?.operation).toMatchObject({ ended: "caller-gone", waited: "hands", nothingSent: true, events: [{ outcome: "not-run" }] });
       personUntil = 0;
       handWaits[0]!.done();
       await new Promise((wake) => setTimeout(wake, 50));
