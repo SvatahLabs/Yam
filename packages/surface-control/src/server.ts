@@ -1826,8 +1826,14 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       }
       if (fromPolicy !== undefined) writePolicy(stateDir, policy.filter((one) => one.id !== id));
       else requests.revokeGrant(id);
-      views.broadcast("access.revoked", { grant: id, by: connection.principal.label });
-      record("access", { event: "access.revoked", grant: id }, connection);
+      /*
+       * Whose permission, what and where, as the grant route's own line says
+       * them: a grant given by answering a request has no access.granted line,
+       * so its take-back read "You took back a permission" (W5-953).
+       */
+      const taken = { principal: found.principal, permission: found.permission, scope: found.scope };
+      views.broadcast("access.revoked", { grant: id, ...taken, by: connection.principal.label });
+      record("access", { event: "access.revoked", grant: id, ...taken }, connection);
       return [200, { ok: true, revoked: id }];
     },
 

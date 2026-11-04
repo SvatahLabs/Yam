@@ -7,6 +7,7 @@
  * long the answer gave the act for, so Recent could not say "once" (c88's
  * frames, c92's check). The decided line and its live event now carry
  * `lifetime`, the grant's `lifetime.kind`, whenever the decision made a grant.
+ * And a take-back says whose permission it took, what and where (W5-953).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -124,6 +125,29 @@ describe("what the record says of an answer, in a broker", () => {
     expect(line["status"]).toBe("denied");
     expect(line).not.toHaveProperty("lifetime");
     expect(event).not.toHaveProperty("lifetime");
+  });
+
+  /*
+   * A take-back names what it took (W5-953): access.revoked carried only the
+   * grant's id, and a grant given by answering a request has no
+   * access.granted line to read whose and what from, so Recent said "You took
+   * back a permission".
+   */
+  it("names whose permission, what and where, on the take-back's line and its live event, for a grant an answer made", async () => {
+    const request = await asked("/usr/bin/tool-taken-back");
+    const approved = await accessBroker(person(), "POST", `/access/requests/${request}/approve`, { until: "disconnect" });
+    expect(approved.status).toBe(200);
+    const given = (approved.body as { grants: Array<{ id: string; principal: string; permission: string; scope: string[] }> }).grants[0]!;
+    expect((await accessBroker(person(), "DELETE", `/access/grants/${given.id}`)).status).toBe(200);
+    const line = (await entries()).map((one) => one.detail ?? {}).find((one) => one["event"] === "access.revoked" && one["grant"] === given.id);
+    expect(line).toMatchObject({ grant: given.id, principal: given.principal, permission: "program.start", scope: ["/usr/bin/tool-taken-back"] });
+    await vi.waitFor(() => expect(rows.find((one) => one["kind"] === "access.revoked" && one["grant"] === given.id)).toBeDefined());
+    expect(rows.find((one) => one["kind"] === "access.revoked" && one["grant"] === given.id)).toMatchObject({
+      grant: given.id,
+      principal: given.principal,
+      permission: "program.start",
+      scope: ["/usr/bin/tool-taken-back"],
+    });
   });
 });
 

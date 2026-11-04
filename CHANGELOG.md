@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Taking back a permission given by answering a request says whose and what (W5-953).** Recent's take-back
+  read the grant's own "allowed" line for whose permission and what, and a grant given by answering a request has
+  none, so taking it back still read "You took back a permission". The take-back's line in the record, and its live
+  event, now name the agent, the permission and where it applies, whichever way the grant was given.
+
 - **The record says how long an answer allowed an act for (W5-992).** Answering a request wrote two lines, "asked
   to …" and "was allowed what it asked", and neither said whether the act was allowed once, until the agent
   disconnects or for a time, so Recent could not say "once". The decided line, and the live event every view reads,
