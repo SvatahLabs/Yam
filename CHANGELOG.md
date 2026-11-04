@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The app packages again (W5-1060).** `package:test` failed before it packaged anything: Rollup could not resolve
+  "kerberos" (on Linux; fsevents.node on macOS) from playwright-core, which the main process's bundle had taken in
+  through the stop that is written with the service gone. The main process drives no browser, so its bundle now leaves
+  the browser adapter's probe import outside it, and a test builds that bundle as Forge does and fails on an unresolved
+  import or a browser driver in it.
 - **Yam has its own icon in GNOME's dock (W5-1058).** On GNOME, Yam's windows had a generic gear in the dock: a
   Linux window carries no icon unless it is given one, and the Debian package's desktop entry named no window class
   for the shell to match Yam's windows to. Yam's windows on Linux now carry the app icon, which a Linux package
