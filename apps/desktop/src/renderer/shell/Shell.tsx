@@ -82,7 +82,7 @@ import {
   type SessionState,
 } from "@svatah/yam-screens";
 import { APP_KEYS, acceleratorFor, bindingFor, keyInMode, keyShown, keysFor as appKeysFor, namedKey } from "./keys.js";
-import { SessionInspector, SessionScreen } from "./Session.js";
+import { SessionInspector, SessionScreen, footSaid } from "./Session.js";
 import { AccessChecking, AccessCheckingInspector, AccessChip, AccessInspector, AccessScreen, AccessUncheckedBar, RequestPanel, SERVICE_GONE_STOP, isRequestKey } from "./Access.js";
 import { ACCESS_CHECKING, refusal, useAccess } from "./access-state.js";
 import { longWaitHere, useLongWait } from "./long-wait.js";
@@ -1618,7 +1618,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
            * written as one where it is made, in the screens' model.
            */
           // With the service gone, a screen's description ("… and press Connect") is not drawn: the chip says what is so (W5-715).
-          message={message ?? (service === "gone" && !saysWhatHappened(state) ? "" : (state?.status ?? ""))}
+          message={message ?? (service === "gone" && !saysWhatHappened(state) ? "" : ((state?.screen === "session" ? footSaid(state as SessionState) : undefined) ?? state?.status ?? ""))}
           {...(failure === undefined ? {} : { tone: "fail" as const })}
           {...(failure === undefined || failure.details === failure.sentence ? {} : { details: failure.details })}
           {...(failure?.action === undefined

@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **During a bind, Session's foot no longer says the chip's sentence again (W5-890).** In Do, the
+  chip beside Session's name said "Binding targets · waits for your click in the browser it
+  opened", and the foot said it again whole, on two rows at 200 %: "Yam is binding the targets. It
+  waits for your click: in the browser it opened, click the element it names. Stop binding targets
+  ends it." The foot now says "Yam is binding the targets.", on one row; the chip says what it
+  waits for. The cockpit's bind sentence is unchanged.
+
 - **A drag's answer no longer sends the agent to a screenshot masked whole (W5-911).** After a
   drag, the computer tools and `surface_input` said "Look at the screenshot this returns to see
   what it did." even when Yam had painted all of that screenshot over. Now such an answer says the
