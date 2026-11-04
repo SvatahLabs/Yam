@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Recent's take-back says what was taken back, and whose (W5-991).** After Take back, Recent
+  said "You took back a permission", neither what nor whose. Now it says "You took back Claude
+  Code's permission to move and click your pointer in TextEdit", from the grant's own line in the
+  record (or the take-back line, where it carries them). A permission the record no longer lists is
+  still "a permission". The desktop's Recent and the cockpit's read the same line.
+
 - **What scrolls under the pinned top bar fades into it, and is no longer cut through by its edge
   (W5-981).** At 1214x550 at 200 %, with Access scrolled to its gone agents, "Stop Claude Code"
   was cut by the bar's edge, its lower half drawn below it. Where the window scrolls (below 600

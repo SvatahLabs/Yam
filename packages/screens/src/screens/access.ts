@@ -861,8 +861,9 @@ function recentRow(
   label: (id: string) => string,
   markOf: (principal: string) => string | undefined = () => undefined,
   platform?: string,
+  given: ReadonlyMap<string, Raw> = new Map(),
 ): { at: string; agent: string; summary: string; outcome: string; unpaired?: string; request?: string; ended?: string; stretch?: string } {
-  const row = recentWords(raw, label, platform);
+  const row = recentWords(raw, label, platform, given);
   /*
    * The agent a line is about, when it is not paired: its name and its mark
    * (W2U-33). A person reviewing what they gave away read "You shared a
@@ -881,6 +882,10 @@ function recentRow(
   return mark === undefined ? asked : { ...asked, unpaired: `${agentName(label(about)).name}: ${mark}` };
 }
 
+/** Each grant the record says was given, by its id: whose, and what (W5-991). */
+const givenOf = (recent: ReadonlyArray<Raw>): ReadonlyMap<string, Raw> =>
+  new Map(recent.map((one) => (one["detail"] ?? {}) as Raw).filter((one) => one["event"] === "access.granted" && typeof one["grant"] === "string").map((one) => [text(one["grant"]), one] as const));
+
 /** An agent's stretch of tries at the window where you answer Yam, by the agent and when it began (W5-203). */
 const stretchOf = (agent: string, since: unknown): string => `${agent}\u0000${text(since)}`;
 
@@ -888,7 +893,7 @@ const stretchOf = (agent: string, since: unknown): string => `${agent}\u0000${te
 const triesOf = (count: unknown): number => (typeof count === "number" && Number.isInteger(count) && count > 1 ? count : 1);
 
 /** One audit entry's words: who, and what happened — a stop in the names of the system the broker runs on (`platform`). */
-function recentWords(raw: Raw, label: (id: string) => string, platform?: string): { at: string; agent: string; summary: string; outcome: string } {
+function recentWords(raw: Raw, label: (id: string) => string, platform?: string, given: ReadonlyMap<string, Raw> = new Map()): { at: string; agent: string; summary: string; outcome: string } {
   const detail = (raw["detail"] ?? {}) as Raw;
   const event = text(detail["event"]);
   const who = text(raw["who"]);
@@ -927,8 +932,17 @@ function recentWords(raw: Raw, label: (id: string) => string, platform?: string)
       const parts = said(text(detail["permission"]), strings(detail["scope"]));
       return { at, agent: short(who || "a person"), summary: `allowed ${short(label(text(detail["principal"])))} to ${parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`}`, outcome: "" };
     }
-    case "access.revoked":
-      return { at, agent: short(who || "a person"), summary: "took back a permission", outcome: "" };
+    /*
+     * What was taken back, and whose (W5-991): "You took back a permission"
+     * said neither. The broker's line names the grant only; its own
+     * `access.granted` line says whose and what. A line that carries them is read first.
+     */
+    case "access.revoked": {
+      const grant = typeof detail["permission"] === "string" ? detail : given.get(text(detail["grant"]));
+      if (grant === undefined || text(grant["permission"]) === "" || text(grant["principal"]) === "") return { at, agent: short(who || "a person"), summary: "took back a permission", outcome: "" };
+      const parts = said(text(grant["permission"]), strings(grant["scope"]));
+      return { at, agent: short(who || "a person"), summary: `took back ${short(label(text(grant["principal"])))}'s permission to ${parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`}`, outcome: "" };
+    }
     case "access.denied-always":
       return { at, agent, summary: "was refused for good", outcome: "" };
     case "access.shared":
@@ -1423,7 +1437,7 @@ const accessScreen: Screen<AccessState> = {
       ...(agentsNote === undefined ? {} : { agentsNote }),
       recent: askedOutcomes(
         // A stop said in the names of the system the broker runs on, its tray's and its keys' (W5-220).
-        list(status["recent"]).map((one) => recentRow(one, label, markOf, typeof osAnswer["platform"] === "string" ? osAnswer["platform"] : undefined)),
+        list(status["recent"]).map((one) => recentRow(one, label, markOf, typeof osAnswer["platform"] === "string" ? osAnswer["platform"] : undefined, givenOf(list(status["recent"])))),
         new Set(list(status["requests"]).filter((one) => one["status"] === undefined || one["status"] === "pending").map((one) => text(one["id"]))),
       ),
       yamDrivers,
