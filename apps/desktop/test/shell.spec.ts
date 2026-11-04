@@ -2591,7 +2591,7 @@ test("a broker that stops is said in words, and Yam starts it again (CA-X05)", a
   test.info().annotations.push({ type: "what the person saw", description: noticed ? "the notice, then Start it again" : "the screen again: a broker was started when Yam next asked" });
   if (noticed) {
     for (const mark of raw) expect(await shownNow()).not.toMatch(mark);
-    await expect(page.locator("#screen-error-fix")).toHaveText("Start it again");
+    await expect(page.locator("#screen-error-fix")).toHaveText("Start Yam's service again");
     await page.locator("#screen-error-fix").click();
   }
   await expect(page.locator("#screen-error")).toHaveCount(0, { timeout: 45_000 });

@@ -640,6 +640,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **With Yam's service gone, Access's red panel and the foot name their act the same way (W5-1065).** The panel offered
+  "Start it again" while the foot offered "Start Yam's service again" on the same screen. The panel's button is now
+  "Start Yam's service again" too.
 - **The last answer's line names the agent and goes when a new request waits (W5-1086).** After an answer, the foot said
   "Allowed. The agent may go ahead." while the chip said "Paused for you · 1 request" (the act waited for the person's
   hands), kept "Denied. The agent was told no." while a new request waited, and never said which agent. The app and the
