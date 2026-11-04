@@ -97,6 +97,14 @@ export const inputOutcomeSchema = z
     application: z.string().optional(),
     /** Characters typed before a `type` stopped part-way. */
     typed: z.number().int().nonnegative().optional(),
+    /**
+     * A drop (W5-710), on a `drag` and on an `up` that let go after the
+     * pointer moved with the button down: always `unknown`. `succeeded` there
+     * says the press, the moves and the release were sent. Whether the window
+     * under the end point took the drop is its application's to decide, and no
+     * platform tells Yam; a screenshot after it shows what came of it.
+     */
+    drop: z.literal("unknown").optional(),
     code: z.string().optional(),
     /** Why it did not succeed, in a person's words. */
     reason: z.string().optional(),

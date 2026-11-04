@@ -59,6 +59,28 @@ const PASSED_ON = (what: "click" | "press"): string =>
 /** How long a button held across calls waits for the next call (CA-K11; the broker's `HELD_IDLE_MS`). */
 const HELD_IDLE_SECONDS = 10;
 
+/**
+ * What a drag that was sent is (W5-710): the press, the moves and the
+ * release, and no more. The application under the end point takes the drop
+ * or not, and no platform tells Yam which.
+ */
+const DROP_NOT_KNOWN = "whether anything took the drop is not known";
+
+/**
+ * What an answer says of a drag it let go of (W5-710): what was sent, that the
+ * drop is not known, and how to see — the screenshot the call returns, or one
+ * to take. Said where the display surface marked an event `drop: "unknown"`.
+ */
+export function dropWords(envelope: Record<string, unknown>, shown: boolean): string | undefined {
+  const outcomes = (envelope["result"] as { outcomes?: unknown } | undefined)?.outcomes;
+  const dropped = Array.isArray(outcomes) && outcomes.some((one) => (one as { status?: unknown }).status === "succeeded" && (one as { drop?: unknown }).drop === "unknown");
+  if (!dropped) return undefined;
+  return (
+    `The press, the moves and the release were sent. Whether anything took the drop is not known: the application under the end point decides, and tells Yam nothing. ` +
+    (shown ? "Look at the screenshot this returns to see what it did." : "Take a screenshot to see what it did.")
+  );
+}
+
 /** What an answer says of a button the call left down (CA-K11): what may come next, and when it is let go. */
 function heldWords(held: { button?: string; letGoAfterMs?: number } | undefined): string | undefined {
   if (held === undefined) return undefined;
@@ -81,13 +103,17 @@ const DESCRIPTIONS: Readonly<Record<string, string>> = {
   computer_middle_click: `Middle-click at a coordinate in the last screenshot, or where the pointer is. A middle click pastes in some applications, which needs permission to read the clipboard. ${PASSED_ON("click")}`,
   computer_double_click: `Double-click at a coordinate in the last screenshot, or where the pointer is. ${PASSED_ON("click")}`,
   computer_triple_click: `Triple-click at a coordinate in the last screenshot, or where the pointer is. ${PASSED_ON("click")}`,
-  computer_left_click_drag: `Press at start_coordinate, move to coordinate and let go there. A drag refused part-way is cancelled where it began, and drops nothing. ${PASSED_ON("press")}`,
+  computer_left_click_drag:
+    `Press at start_coordinate, move to coordinate and let go there. An answer of succeeded says the press, the moves and the release were sent; ${DROP_NOT_KNOWN}, so look at the screenshot it returns. ` +
+    `A drag refused part-way is cancelled where it began, and drops nothing. ${PASSED_ON("press")}`,
   computer_mouse_move: "Move the pointer to a coordinate in the last screenshot. With the left mouse button held down, this drags.",
   computer_left_mouse_down:
     "Press the left mouse button where the pointer is and keep it down into your next calls, to drag in steps: computer_mouse_move, then computer_left_mouse_up where it should drop. " +
     `While it is down only moving, waiting, screenshots and letting go can come; anything else, a refusal, a stop, or ${String(HELD_IDLE_SECONDS)} seconds with no call lets go of it where it was pressed, so nothing is dropped. ` +
     `For a drag in one call, use computer_left_click_drag. ${PASSED_ON("press")}`,
-  computer_left_mouse_up: "Let go of the left mouse button where the pointer is, after computer_left_mouse_down. If the button is not down, nothing is sent.",
+  computer_left_mouse_up:
+    `Let go of the left mouse button where the pointer is, after computer_left_mouse_down. After a move that is a drop, and ${DROP_NOT_KNOWN}: look at the screenshot it returns. ` +
+    "If the button is not down, nothing is sent.",
   computer_cursor_position: "Where the pointer is, in the last full screenshot's pixels.",
   computer_scroll: "Scroll at a coordinate, or where the pointer is: scroll_direction up, down, left or right, scroll_amount notches.",
   computer_type:
@@ -198,10 +224,12 @@ export function registerComputerTools(server: McpServer, deps: ComputerDeps): vo
     const words = maskedWords(frame);
     // Only a call that succeeded leaves a button down: any refusal let go of it first (W4-02).
     const down = envelope["status"] === "succeeded" ? heldWords((envelope["result"] as { held?: { button?: string; letGoAfterMs?: number } } | undefined)?.held) : undefined;
+    const drop = dropWords(envelope, image !== undefined);
     return {
       ...result,
       content: [
         ...result.content,
+        ...(drop === undefined ? [] : [{ type: "text" as const, text: drop }]),
         ...(down === undefined ? [] : [{ type: "text" as const, text: down }]),
         ...(words === undefined ? [] : [{ type: "text" as const, text: words }]),
         ...(image === undefined ? [] : [image]),

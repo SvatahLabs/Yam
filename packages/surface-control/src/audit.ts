@@ -151,15 +151,17 @@ export function auditArgs(operation: string, args: Record<string, unknown>, opti
 /**
  * One input batch's events, as the audit keeps them (design §9; PA-13): each
  * event's type, the point it was aimed at, the application that received it
- * and its outcome; typed text and printable keys as their length — a secret
- * typed key by key would otherwise be kept one key at a time (W1B-12) — and
- * named keys and chords by name, unless they would type a declared secret.
+ * and its outcome — beside a drag, and an up that let go of one, that whether
+ * anything took the drop is not known (W5-710); typed text and printable keys
+ * as their length — a secret typed key by key would otherwise be kept one key
+ * at a time (W1B-12) — and named keys and chords by name, unless they would
+ * type a declared secret.
  * The text itself only when the person turned typed text on, and never when
  * the call declared a secret.
  */
 export function inputAuditEvents(
   args: Record<string, unknown>,
-  outcomes: ReadonlyArray<{ readonly index: number; readonly status: string; readonly application?: string; readonly code?: string; readonly typed?: number }>,
+  outcomes: ReadonlyArray<{ readonly index: number; readonly status: string; readonly application?: string; readonly code?: string; readonly typed?: number; readonly drop?: string }>,
   options: { typedText?: boolean } = {},
 ): Array<Record<string, unknown>> {
   const secrets = Array.isArray(args["secrets"]) ? (args["secrets"] as unknown[]).filter((one): one is string => typeof one === "string" && one !== "") : [];
@@ -204,6 +206,8 @@ export function inputAuditEvents(
       ...(outcome?.application === undefined ? {} : { app: outcome.application }),
       outcome: outcome === undefined ? "unknown" : `${outcome.status}${outcome.code === undefined ? "" : ` ${outcome.code}`}`,
       ...(outcome?.typed === undefined ? {} : { typed: outcome.typed }),
+      // A drag that was sent is the press, the moves and the release: whether anything took the drop is not known (W5-710).
+      ...(outcome?.drop === undefined ? {} : { drop: outcome.drop }),
     };
   });
 }

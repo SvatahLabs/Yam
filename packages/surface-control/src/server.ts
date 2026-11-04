@@ -495,7 +495,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
      * frame it was judged against — the latest, when the caller named none.
      */
     if (operation === "input") {
-      const outcomes = Array.isArray(envelope.result?.outcomes) ? (envelope.result.outcomes as Array<{ index: number; status: string; application?: string; code?: string; typed?: number }>) : [];
+      const outcomes = Array.isArray(envelope.result?.outcomes) ? (envelope.result.outcomes as Array<{ index: number; status: string; application?: string; code?: string; typed?: number; drop?: string }>) : [];
       audit.append({
         kind: "input",
         principal: auditPrincipal(connection),
