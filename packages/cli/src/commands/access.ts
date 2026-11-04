@@ -1082,18 +1082,28 @@ export function watchLines(
   return lines;
 }
 
+/**
+ * Who asks, as every line of this watch names it (W5-741): the agent as its
+ * copy lists it; one not listed yet by the name the broker sends with its
+ * request, as the app and the cockpit name it (W2-36), and paired when the
+ * request carries its record (W2-13). "An agent" asked, and the line that said
+ * its act waits named it by the name the wait carries: one agent, two names.
+ */
 function askerOf(
   agents: ReadonlyMap<string, { readonly label: string; readonly paired: boolean; readonly configuration?: string }>,
   principal: string,
+  told?: string,
+  record?: string,
 ): { who: string; others: string[]; paired: boolean; mark: string; configuration?: string } {
-  const known = agents.get(principal);
+  const known = agents.get(principal) ?? (record === undefined || record === "" ? undefined : agents.get(record));
   const pairedNames = [...agents.values()].filter((one) => one.paired).map((one) => agentName(one.label).name);
+  const label = known?.label ?? (told === undefined || told === "" ? undefined : told);
   return {
-    who: known?.label ?? "an agent",
+    who: label ?? "an agent",
     // Every agent's label on that copy: a name two of them share is told apart by its folder (W5-156).
     others: [...agents.values()].map((one) => one.label),
-    paired: known?.paired === true,
-    mark: unpairedMark(agentName(known?.label ?? "").name, pairedNames),
+    paired: known?.paired === true || (known === undefined && record !== undefined && record !== ""),
+    mark: unpairedMark(agentName(label ?? "").name, pairedNames),
     ...(known?.configuration === undefined ? {} : { configuration: known.configuration }),
   };
 }
@@ -1136,6 +1146,8 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
    * guard below saw no replacement, and the person's key answered that broker.
    */
   const waiting = new Map<string, { request: Waiting; broker: BrokerAddress; who: string; others: string[]; paired: boolean; mark: string; configuration?: string }>();
+  // The name each request was said by (W5-741): what the lines after it, its wait's too, name its agent by.
+  const namedAs = new Map<string, string>();
   /* The requests this watch's keys allowed, by copy and id (W5-423). */
   const answeredHere = new Set<string>();
   /*
@@ -1659,9 +1671,12 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
             const request = event.allowed?.request;
             if (request !== undefined && !allowedSaid.has(`${broker.url}\u0000${request}`)) {
               allowedSaid.add(`${broker.url}\u0000${request}`);
-              const listed = event.allowed?.agent === undefined ? undefined : (await agentsOn(broker)).get(event.allowed.agent);
+              // By the name its request was said by, where this watch said it (W5-741); else as its copy lists it.
+              const asked = namedAs.get(waitingKey(broker.url, request));
+              const listed = asked !== undefined || event.allowed?.agent === undefined ? undefined : (await agentsOn(broker)).get(event.allowed.agent);
               const label = listed?.label ?? event.allowed?.by ?? "";
-              const waits = allowedWaitsSentence(label === "" ? undefined : agentName(label).name, event.by === "another-program" ? "another-program" : undefined);
+              const name = asked !== undefined ? (asked === "an agent" ? undefined : asked) : label === "" ? undefined : agentName(label).name;
+              const waits = allowedWaitsSentence(name, event.by === "another-program" ? "another-program" : undefined);
               // And the key that takes it back while it waits (W5-671).
               const grants = event.allowed?.grants ?? [];
               waitingAct = grants.length === 0 ? undefined : { broker, grants };
@@ -1689,11 +1704,17 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
         // Whether a paired agent asked is read as the request arrives, before it is shown (W2-30).
         if (event.kind === "access.snapshot") {
           const agents = await agentsOn(broker);
-          for (const one of event.requests ?? []) waiting.set(waitingKey(broker.url, one.id), { request: one, broker, ...askerOf(agents, one.principal) });
+          for (const one of event.requests ?? []) {
+            const asker = askerOf(agents, one.principal, undefined, one.agent);
+            waiting.set(waitingKey(broker.url, one.id), { request: one, broker, ...asker });
+            namedAs.set(waitingKey(broker.url, one.id), agentName(asker.who, asker.others).name);
+          }
         }
         if (event.kind === "access.requested" && event.request !== undefined) {
           const agents = await agentsOn(broker);
-          waiting.set(waitingKey(broker.url, event.request.id), { request: event.request, broker, ...askerOf(agents, event.request.principal) });
+          const asker = askerOf(agents, event.request.principal, event.label, event.request.agent);
+          waiting.set(waitingKey(broker.url, event.request.id), { request: event.request, broker, ...asker });
+          namedAs.set(waitingKey(broker.url, event.request.id), agentName(asker.who, asker.others).name);
         }
         if (event.kind === "access.decided" && event.request !== undefined) waiting.delete(waitingKey(broker.url, event.request.id));
         // Whether its keys that allow are off, read as a request arrives, before it is shown (W3B-56).

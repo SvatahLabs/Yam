@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access watch` names one agent one way from its request to its
+  take-back (W5-741).** An agent its copy did not list yet asked as "An agent
+  (not paired — this is the name it gives itself)", was allowed as "an
+  agent", and waited as "Claude Code". The request is said by the name the
+  broker sends with it, as the app and the cockpit say it, and every line
+  after it, the waiting line's too, names the agent as the request did.
+
 - **A paired agent's name is whole on the chip at 520 px (W5-660's rest).**
   The chip read "Clau… is using gedit" beside Stop: the least of its words
   that kept it on the top bar's row was the sentence's first twelve

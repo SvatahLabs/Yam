@@ -242,7 +242,8 @@ describe("yam access watch takes back an allowed act that waits, with b (W5-671)
     const allowed = { request: "ar_w671", by: "Claude Code (MCP)", agent: "p_claude", paired: true, grants: ["g_spent"] };
     const row = { kind: "display.person", session: "s_1", detectable: true, lastAt: new Date(now).toISOString() };
     const asked: string[] = [];
-    const copy = await copyWithPerson([{ kind: "access.requested", request }, { kind: "pause-for-key" }, { ...row, pausedUntil: new Date(now + 600_000).toISOString(), allowed }], asked);
+    // With the name the broker sends with a request (requests.ts), which the waiting line names the agent by too (W5-741).
+    const copy = await copyWithPerson([{ kind: "access.requested", request, label: "Claude Code (MCP)" }, { kind: "pause-for-key" }, { ...row, pausedUntil: new Date(now + 600_000).toISOString(), allowed }], asked);
     const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-copy-w671", stateDir: join(root, "copy-w671"), startedAt: new Date().toISOString() }, registry);
     try {
       const view = await watching();
@@ -257,6 +258,40 @@ describe("yam access watch takes back an allowed act that waits, with b (W5-671)
       view.press("b");
       await view.seen("Taken back: it will not run.", at);
       expect(asked).toContain("DELETE /access/grants/g_spent");
+    } finally {
+      unregister();
+      await copy.close();
+    }
+  }, 120_000);
+});
+
+/*
+ * W5-741 (c67's watch-allow-and-take-back.txt): the watch named one agent two
+ * ways. Its request read "An agent (not paired — this is the name it gives
+ * itself) wants to: …", and the line that says the act waits read "Claude
+ * Code goes ahead …". The request's name came from the agents listed, and an
+ * agent not listed yet was "an agent", though the broker sends its name with
+ * the request (the app and the cockpit say it, W2-36); the waiting line's came
+ * from the name the wait carries. One agent has one name from its request to
+ * its take-back, the name the request was said by.
+ */
+describe("yam access watch names one agent one way, from its request to its take-back (W5-741)", () => {
+  it.runIf(process.platform !== "win32")("says the request by the name the broker sends with it, and the waiting line by that name", async () => {
+    const now = Date.now();
+    const request = { id: "ar_w741", principal: "c_7f3a", batch: "sha256:click", asks: [{ permission: "input.pointer", scope: ["gedit"] }], preview: ["click in gedit"], risk: "low", status: "pending", expiresAt: new Date(now + 600_000).toISOString() };
+    const allowed = { request: "ar_w741", by: "Claude Code (MCP)", agent: "c_7f3a", grants: ["g_spent"] };
+    const row = { kind: "display.person", session: "s_1", detectable: true, lastAt: new Date(now).toISOString() };
+    const copy = await copyWithPerson([{ kind: "access.requested", request, label: "Claude Code (MCP)" }, { kind: "pause-for-key" }, { ...row, pausedUntil: new Date(now + 600_000).toISOString(), allowed }]);
+    const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-copy-w741", stateDir: join(root, "copy-w741"), startedAt: new Date().toISOString() }, registry);
+    try {
+      const view = await watching();
+      await view.seen("[o]");
+      view.press("o");
+      await view.seen("[b] takes it back.");
+      const said = view.output();
+      expect(said, said).toContain("Claude Code (not paired — this is the name it gives itself) wants to: move and click your pointer in gedit");
+      expect(said, said).toContain("Claude Code goes ahead once your hands have been off the keyboard and mouse for 3 seconds. [b] takes it back.");
+      expect(said, said).not.toMatch(/An agent (\(|wants)|an agent may/);
     } finally {
       unregister();
       await copy.close();
