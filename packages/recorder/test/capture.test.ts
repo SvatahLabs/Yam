@@ -36,6 +36,24 @@ describe("the phrase for an element", () => {
     expect(phraseFor(element({ role: "button" }))).toBe("the button");
     expect(phraseFor(element({ role: "button", name: "one two three four five six seven eight" }))).toBe("the one two three four five six button");
   });
+  /*
+   * A role a person would not say is not a name (W5-850): a click on a plain
+   * <p> reading "Send" was "Click the send generic", bound as
+   * home.send-generic (g4's record on GNOME, R/g4/out/rec2).
+   */
+  it("says no role a person would not say: the element's text alone, or what the element is", () => {
+    for (const role of ["generic", "none", "presentation"]) {
+      expect(phraseFor(element({ role, tag: "p", text: "Send" })), role).toBe("the send");
+      expect(phraseFor(element({ role, tag: "span", attrs: { "aria-label": "Close" } })), role).toBe("the close");
+    }
+    expect(phraseFor(element({ role: "generic", tag: "p" }))).toBe("the paragraph");
+    expect(phraseFor(element({ role: "generic", tag: "li" }))).toBe("the item");
+    expect(phraseFor(element({ role: "generic", tag: "div" }))).toBe("the area");
+    expect(phraseFor(element({ role: "none", tag: "custom-thing" }))).toBe("the area");
+    // A role a person does say is said as before, and one of its own reads as its words.
+    expect(phraseFor(element({ role: "heading", tag: "h2", text: "Plans" }))).toBe("the plans heading");
+    expect(phraseFor(element({ role: "dialog", tag: "div", name: "Settings" }))).toBe("the settings dialog");
+  });
 });
 
 describe("names and segments", () => {

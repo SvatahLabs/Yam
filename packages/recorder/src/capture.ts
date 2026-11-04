@@ -71,9 +71,20 @@ const NOUN: Readonly<Record<string, string>> = {
   img: "image",
 };
 
+/**
+ * Roles no person says (W5-850): ARIA's for an element with no role of its
+ * own. A click on a plain <p> reading "Send" was "Click the send generic",
+ * bound as home.send-generic.
+ */
+const UNSAID_ROLES: ReadonlySet<string> = new Set(["generic", "none", "presentation"]);
+/** What such an element is called when it has no words of its own: "the paragraph". */
+const TAG_NOUN: Readonly<Record<string, string>> = { p: "paragraph", span: "text", li: "item", td: "cell", th: "cell", label: "label", section: "section", article: "article" };
+
 /** The target phrase for an element, as a person would say it. */
 export function phraseFor(description: ElementDescription): string {
-  const noun = NOUN[description.role] ?? (description.role.replace(/[^A-Za-z]+/g, " ").trim().toLowerCase() || description.tag.toLowerCase());
+  const unsaid = UNSAID_ROLES.has(description.role);
+  // Its words alone, or, with none, what the element is.
+  const noun = unsaid ? "" : (NOUN[description.role] ?? (description.role.replace(/[^A-Za-z]+/g, " ").trim().toLowerCase() || description.tag.toLowerCase()));
   const raw =
     description.name?.trim() ||
     description.attrs["placeholder"] ||
@@ -90,6 +101,7 @@ export function phraseFor(description: ElementDescription): string {
     .split(/\s+/)
     .filter((one) => one !== "")
     .slice(0, 6);
+  if (unsaid) return words.length === 0 ? `the ${TAG_NOUN[description.tag.toLowerCase()] ?? "area"}` : `the ${words.join(" ")}`;
   const nounWords = noun.split(" ");
   if (words.length >= nounWords.length && nounWords.every((one, i) => words[words.length - nounWords.length + i] === one)) {
     words.splice(words.length - nounWords.length, nounWords.length);

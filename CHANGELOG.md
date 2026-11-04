@@ -640,6 +640,44 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The bind browser says what a bind asks of you, in the step's words
+  (W5-851).** During Bind targets the browser's banner said "Yam is
+  recording — click the element for “shiny-thing” (Esc to cancel)": a bind
+  records nothing, and "shiny-thing" was the element's id, not words the
+  person wrote. It now says "Click “the shiny thing” on this page, so Yam
+  knows which part of it the step means. Esc stops without choosing."
+
+- **A recorded step names a plain element by its words, not "generic"
+  (W5-850).** A click on a `<p>` reading "Send" was recorded as "Click the
+  send generic" and bound as `home.send-generic`: the recorder put the
+  element's ARIA role after its words, and an element with no role of its
+  own has the role "generic". A role a person would not say ("generic",
+  "none", "presentation") is now left out: the step reads "Click the send"
+  and is bound as `home.send`; with no words, it names what the element is
+  ("the paragraph", "the item", "the area").
+
+- **The tray's menu is no longer replaced as the desktop opens it (W5-840).**
+  On GNOME 46 (Ubuntu's appindicator extension) neither a left nor a right
+  click on Yam's icon drew its menu, though the menu's five items were on
+  D-Bus, so "Stop every agent" could not be reached from the tray. The app
+  made a new menu on each of the tray's clicks — on Linux the shell's
+  activation, which comes as it opens the menu — and on every access or agent
+  event, whatever it said. The tray is now made with its menu on it, the menu
+  is replaced only when what it says changed, and on Linux a click replaces
+  nothing. On macOS and Windows a click still reads the status again and
+  changes the menu only if it changed.
+
+- **An agent's acts run in the order it sent them (W5-841).** A call took
+  its place in its agent's line on a target only once it was dispatched, so a
+  click still being decided — held on its request while the person had yet
+  to answer — was in no line. The same agent's minimize, sent after it and
+  allowed by a grant, ran in 99 ms on GNOME and hid the window the click was
+  for. A call now takes its place as it arrives: a later act of the same
+  agent waits behind the earlier one, whether that one waits on the person's
+  answer or for their hands, and is decided again at its turn, so a stop
+  meanwhile refuses it and nothing is changed. Past its own time it is
+  refused `CONTROL_BUSY`, saying the earlier call is still running.
+
 - **`yam access watch` says a person's pause on one line (W5-719).** Each
   time the hand moved and rested, the watch printed "Paused while you use the
   keyboard or mouse…" and "Agents may use the screen again…" on lines of

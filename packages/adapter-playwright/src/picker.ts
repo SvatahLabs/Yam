@@ -4,8 +4,14 @@
  * `data-yam-picked`. Module (a)'s `bind()` record mode and the recorder's human
  * gateway both use it, from here, so a person's click is one thing.
  */
-/** The in-page picker: highlight what the pointer is over, resolve on click. */
-export const PICKER_SCRIPT = `(id) => {
+/**
+ * The in-page picker: highlight what the pointer is over, resolve on click.
+ * Called with the stamp and the step's words. Its banner says what a bind
+ * does and what the person is asked, in the step's words (W5-851): it said
+ * "Yam is recording — click the element for “shiny-thing”", which is neither
+ * what a bind is nor words a person wrote. Without words, the stamp is said.
+ */
+export const PICKER_SCRIPT = `(id, phrase) => {
   const previous = window.__yamPicker__;
   if (previous) previous.cancel();
 
@@ -27,7 +33,8 @@ export const PICKER_SCRIPT = `(id) => {
     font: "13px system-ui, sans-serif", background: "#14161a", color: "#fff",
     pointerEvents: "none", zIndex: "2147483647",
   });
-  label.textContent = "Yam is recording \\u2014 click the element for \\u201c" + id + "\\u201d (Esc to cancel)";
+  label.setAttribute("data-yam-picker", "banner");
+  label.textContent = "Click \\u201c" + (phrase || id) + "\\u201d on this page, so Yam knows which part of it the step means. Esc stops without choosing.";
 
   overlay.appendChild(box);
   document.documentElement.appendChild(overlay);

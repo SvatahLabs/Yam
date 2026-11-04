@@ -38,6 +38,7 @@ import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
 import { linkInArguments, oneCopy, requestOfLink } from "./links.js";
 import { trayIcon } from "./tray-icon.js";
+import { trayMenuFor, type ShownTrayMenu } from "./tray.js";
 import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShower, monitorInDips, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, placeNewMark, overlayHow, overlayMonitor, overlayMonitors, overlayPoint, overlayWords, type MarkBounds, type OverlayHow } from "./overlay.js";
 import {
   STOP_CHORD,
@@ -52,6 +53,7 @@ import {
   stopEveryAgent,
   trayMenu,
   type ServiceDoor,
+  type TrayLine,
 } from "./residency.js";
 import {
   describeRuntime,
@@ -332,27 +334,49 @@ function showMainWindow(): void {
   }
 }
 
-async function refreshTray(): Promise<void> {
-  if (tray === undefined) return;
-  const status = await accessStatus();
-  const lines = trayMenu(status, traySaid);
-  tray.setToolTip(`Yam · ${lines[0]?.label ?? ""}`);
-  tray.setContextMenu(
-    Menu.buildFromTemplate(
-      lines.map((line) => ({
-        id: line.id,
-        label: line.label,
-        enabled: line.enabled,
-        ...(line.accelerator === undefined ? {} : { accelerator: line.accelerator, registerAccelerator: false }),
-        click: () => {
-          if (line.id === "open") showMainWindow();
-          else if (line.id === "stop") onNodeLoop(() => void stopAll("tray"));
-          else if (line.id === "resume") onNodeLoop(() => void resumeAll());
-          else if (line.id === "quit") app.quit();
-        },
-      })),
-    ),
+/** The tray's menu as the tray shows it: replaced only when what it says changed (W5-840). */
+let trayShown: ShownTrayMenu | undefined;
+
+/** The platform's menu for the tray's lines, each item's action on Node's event loop. */
+function buildTrayMenu(lines: readonly TrayLine[]): Menu {
+  return Menu.buildFromTemplate(
+    lines.map((line) => ({
+      id: line.id,
+      label: line.label,
+      enabled: line.enabled,
+      ...(line.accelerator === undefined ? {} : { accelerator: line.accelerator, registerAccelerator: false }),
+      click: () => {
+        if (line.id === "open") showMainWindow();
+        else if (line.id === "stop") onNodeLoop(() => void stopAll("tray"));
+        else if (line.id === "resume") onNodeLoop(() => void resumeAll());
+        else if (line.id === "quit") app.quit();
+      },
+    })),
   );
+}
+
+async function refreshTray(): Promise<void> {
+  if (trayShown === undefined) return;
+  const status = await accessStatus();
+  trayShown?.show(trayMenu(status, traySaid));
+}
+
+/**
+ * Make the tray with its menu already on it (W5-840): the status is read
+ * first, so the shell never reads an icon with no menu, and the menu it reads
+ * is not replaced on its click.
+ */
+let trayOpening: Promise<void> | undefined;
+async function openTray(): Promise<void> {
+  const status = await accessStatus();
+  if (tray !== undefined) return;
+  const { dataUrl, template } = trayIcon(process.platform);
+  const icon = nativeImage.createFromDataURL(dataUrl).resize({ width: 16, height: 16 });
+  if (template) icon.setTemplateImage(true);
+  tray = new Tray(icon);
+  trayShown = trayMenuFor(tray, { platform: process.platform, build: buildTrayMenu, refresh: () => void refreshTray(), lines: trayMenu(status, traySaid) });
+  // What changed while it was made: read again, and replaced only if it did.
+  void refreshTray();
 }
 
 /** Where the desktop has no tray, Yam stays as a small window (design §8). */
@@ -503,13 +527,7 @@ function startAccess(): void {
   const registered = globalShortcut.isRegistered(STOP_CHORD) || globalShortcut.register(STOP_CHORD, () => onNodeLoop(() => void stopAll("chord")));
   debug("access.chord", { registered });
   void reportChord(reached, registered).catch(() => undefined);
-  if (tray === undefined && hasTray(process.platform)) {
-    const { dataUrl, template } = trayIcon(process.platform);
-    const icon = nativeImage.createFromDataURL(dataUrl).resize({ width: 16, height: 16 });
-    if (template) icon.setTemplateImage(true);
-    tray = new Tray(icon);
-    tray.on("click", () => void refreshTray());
-  }
+  if (tray === undefined && hasTray(process.platform)) trayOpening ??= openTray().finally(() => (trayOpening = undefined));
   void refreshTray();
   following?.abort();
   following = new AbortController();
