@@ -33,8 +33,8 @@
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │
-│ Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.         │
+│ Nothing has been decided yet. Requests and your answers appear here.                                                 │
 │                                                                                                                      │
-│                                                                                                                      │
+│ yam access log shows the full record                                                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  G allow an agent to do something  q quit
