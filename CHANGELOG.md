@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **At 200 %, the window says when Yam's service is gone (W5-790).** At
+  1280x800 zoomed to 200 % the foot, with its "Yam's service stopped: quit and
+  reopen Yam", was the page's last row, below the window, so Session looked as
+  if all was well. Now, in a window that scrolls as a page, the service's chip
+  is pinned at the window's foot while the service is gone, in the place of
+  the line about now, and says it stopped and what to do. At 1100x732 the foot
+  is the window's last row, as before.
+
 - **`yam access revoke`, `approve` and `deny` with no id say an id is
   needed (W5-706).** With none, the command sent the route as it was and
   answered "There is no grant :id.", exit 1. Now it says which id it needs

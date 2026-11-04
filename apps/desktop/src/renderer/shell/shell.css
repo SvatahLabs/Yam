@@ -1617,6 +1617,21 @@ body {
     border-top: 1px solid var(--line);
     background: var(--bg1);
   }
+  /*
+   * And Yam's service gone (W5-790): its chip is pinned in the line's place
+   * (Shell.tsx then pins no line), so the window says the service stopped and
+   * what to do. It was the page's last row, below the window at 200 %.
+   */
+  .sv-statusbar > .sv-statusbar-service[data-service="gone"] {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 3;
+    min-height: var(--statusbar-h);
+    box-sizing: border-box;
+    padding: 4px 18px;
+    border-top: 1px solid var(--line);
+    background: var(--bg1);
+  }
   .sv-app {
     padding-bottom: var(--statusbar-now, 0px);
   }

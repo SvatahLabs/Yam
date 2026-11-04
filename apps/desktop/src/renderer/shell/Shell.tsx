@@ -1175,7 +1175,15 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * stay the page's last row. Pinned whole (W5-602), the line took two or three
    * of the 400 rows at 200 %, and on Access covered a waiting request's answer.
    */
-  const now = message !== undefined || (state !== undefined && statusSaysNow(state));
+  const saysNow = message !== undefined || (state !== undefined && statusSaysNow(state));
+  /*
+   * And Yam's service gone (W5-790): at 1280×800 at 200 % the foot was the
+   * page's last row, below the window, so nothing in view said the service had
+   * stopped. Gone, the foot's chip is what is pinned, in the line's place: one
+   * row, and the sentence every action's failure comes back to, with what to
+   * do. The line is then the page's last row, as a description is.
+   */
+  const now = saysNow && service !== "gone";
   const footRef = useRef<HTMLElement>(null);
   /*
    * What is pinned there costs the page what it measures, as the top bar does:
@@ -1183,18 +1191,19 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * the page's scroll padding at the foot and what a docked request gives it.
    */
   useLayoutEffect(() => {
-    const line = footRef.current?.querySelector<HTMLElement>(".sv-status-line");
-    if (line === null || line === undefined || typeof ResizeObserver === "undefined") return undefined;
+    const rows = Array.from(footRef.current?.querySelectorAll<HTMLElement>(".sv-status-line, .sv-statusbar-service") ?? []);
+    if (rows.length === 0 || typeof ResizeObserver === "undefined") return undefined;
     const page = document.documentElement;
-    const set = (): void => page.style.setProperty("--statusbar-now", `${String(getComputedStyle(line).position === "fixed" ? line.offsetHeight : 0)}px`);
+    const pinned = (): number => rows.filter((one) => getComputedStyle(one).position === "fixed").reduce((sum, one) => sum + one.offsetHeight, 0);
+    const set = (): void => page.style.setProperty("--statusbar-now", `${String(pinned())}px`);
     set();
     const observer = new ResizeObserver(set);
-    observer.observe(line);
+    for (const one of rows) observer.observe(one);
     return () => {
       observer.disconnect();
       page.style.removeProperty("--statusbar-now");
     };
-  }, [now]);
+  }, [now, service]);
 
   /*
    * Light, dark or follow the machine (`EX-02`), on Settings (CA-X02).
