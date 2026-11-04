@@ -142,9 +142,23 @@ interface AuditedBatch {
   readonly at?: string;
   readonly principal?: { readonly kind?: string; readonly label?: string };
   readonly decisions?: ReadonlyArray<Record<string, unknown>>;
-  readonly operation?: { readonly session?: string; readonly frame?: string; readonly events?: ReadonlyArray<Record<string, unknown>> };
+  readonly operation?: {
+    readonly session?: string;
+    readonly frame?: string;
+    readonly events?: ReadonlyArray<Record<string, unknown>>;
+    /** What ended a wait before anything was sent (W5-960). */
+    readonly ended?: string;
+    readonly waited?: string;
+  };
   readonly outcome?: string;
 }
+
+/** Who ended a wait, as the log says it (W5-960). */
+const ENDED_LOG: Readonly<Record<string, string>> = {
+  "agent-left": "the agent left",
+  "caller-gone": "its caller went away",
+  "session-ended": "its session closed",
+};
 
 /** Why Yam refused, in words, by the refusal's code. */
 const REFUSED_WORDS: Readonly<Record<string, string>> = {
@@ -285,13 +299,18 @@ function batchWords(entry: AuditedBatch): string[] {
   const unsent = (one: Record<string, unknown>): boolean => ["unknown", "not-run"].includes(String(one["outcome"] ?? "unknown").split(" ")[0] ?? "");
   const neverBegan = status === "failed" && code === "SESSION_CLOSED" && (operation.events ?? []).every(unsent);
   const events = (operation.events ?? []).map((one) => eventWords(neverBegan ? { ...one, outcome: "not-sent" } : one)).join("; ");
+  // Which of the three ended the wait, and which wait, where the log keeps it: the agent's answer says which (W5-960).
+  const endedBy = operation.ended === undefined ? undefined : ENDED_LOG[operation.ended];
+  const waitedFor = operation.waited === "notification" ? "for a notification to go" : "for your hands to be off the keyboard and mouse";
   const came =
     status === "succeeded"
       ? "It went through."
       : status === "refused"
         ? `Refused: ${refusedWords(code)}.`
         : neverBegan
-          ? "Nothing was sent: the agent or its caller went, or its session closed, before it began."
+          ? endedBy !== undefined
+            ? `Nothing was sent: ${endedBy} while it waited ${waitedFor}.`
+            : "Nothing was sent: the agent or its caller went, or its session closed, before it began."
           : status === "failed"
             ? "It did not run to the end."
             : "What came of it is not known.";

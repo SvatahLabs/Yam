@@ -593,7 +593,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
        */
       const request = secrets.length === 0 ? event.request : { ...event.request, asks };
       // With who asks, as a person reads it: a notification names the agent (W2-36). Views are the person's (design §16.4).
-      views.broadcast(event.kind, { request, ...(event.label === undefined ? {} : { label: event.label }), ...(event.by === undefined ? {} : { by: event.by }) });
+      // An answer that made a grant says how long for, the grant's lifetime kind: "once" is one act (W5-992).
+      const lifetime = event.lifetime === undefined ? {} : { lifetime: event.lifetime };
+      views.broadcast(event.kind, { request, ...(event.label === undefined ? {} : { label: event.label }), ...(event.by === undefined ? {} : { by: event.by }), ...lifetime });
       record("access", {
         event: event.kind,
         request: event.request.id,
@@ -601,6 +603,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         status: event.request.status,
         asks,
         ...(event.by === undefined ? {} : { by: event.by }),
+        ...lifetime,
       });
     },
   });
@@ -1823,8 +1826,14 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       }
       if (fromPolicy !== undefined) writePolicy(stateDir, policy.filter((one) => one.id !== id));
       else requests.revokeGrant(id);
-      views.broadcast("access.revoked", { grant: id, by: connection.principal.label });
-      record("access", { event: "access.revoked", grant: id }, connection);
+      /*
+       * Whose permission, what and where, as the grant route's own line says
+       * them: a grant given by answering a request has no access.granted line,
+       * so its take-back read "You took back a permission" (W5-953).
+       */
+      const taken = { principal: found.principal, permission: found.permission, scope: found.scope };
+      views.broadcast("access.revoked", { grant: id, ...taken, by: connection.principal.label });
+      record("access", { event: "access.revoked", grant: id, ...taken }, connection);
       return [200, { ok: true, revoked: id }];
     },
 

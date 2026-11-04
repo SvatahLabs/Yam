@@ -640,6 +640,23 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access log` says which ended a wait: the agent, its caller or its session (W5-960).** An act that ended
+  while it waited for your hands to be off the keyboard and mouse, or for a notification to go, read "Nothing was
+  sent: the agent or its caller went, or its session closed, before it began." Now it says which, and which wait,
+  as the agent was told: "Nothing was sent: its caller went away while it waited for your hands to be off the
+  keyboard and mouse." An older entry that does not keep it reads as before.
+
+- **Taking back a permission given by answering a request says whose and what (W5-953).** Recent's take-back
+  read the grant's own "allowed" line for whose permission and what, and a grant given by answering a request has
+  none, so taking it back still read "You took back a permission". The take-back's line in the record, and its live
+  event, now name the agent, the permission and where it applies, whichever way the grant was given.
+
+- **The record says how long an answer allowed an act for (W5-992).** Answering a request wrote two lines, "asked
+  to …" and "was allowed what it asked", and neither said whether the act was allowed once, until the agent
+  disconnects or for a time, so Recent could not say "once". The decided line, and the live event every view reads,
+  now carry `lifetime` (`once`, `disconnect`, `until` or `always`) whenever the answer made a grant. A denial, an
+  expiry or a withdrawal carries none.
+
 - **Recent's take-back says what was taken back, and whose (W5-991).** After Take back, Recent
   said "You took back a permission", neither what nor whose. Now it says "You took back Claude
   Code's permission to move and click your pointer in TextEdit", from the grant's own line in the
