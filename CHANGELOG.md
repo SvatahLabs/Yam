@@ -640,6 +640,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The app's Flows lint says what is wrong in words, without the check's code (W5-1087).** Each diagnostic in the
+  app's Flows began with its code, "W_SECRET_UNSET", in red before the sentence, after the cockpit's had been put in
+  words (W5-1056). The app now draws the line and the sentence only; `yam lint` gives the code.
 - **A request's "It would" heads the first thing it would do, on its line (W5-1090).** On Session's card and in
   Access's inspector, "It would" was a line of its own above the list of what a batch would do, so at GNOME's
   1214x550 at 200 % it sat alone on its line. It now begins the first line, "It would type into gedit: …", and what

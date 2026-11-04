@@ -187,10 +187,10 @@ export function FlowsScreen(props: FlowsProps): React.JSX.Element {
               <li className="sv-empty">Nothing to report.</li>
             ) : (
               state.lint.slice(0, 8).map((one, at) => (
-                <li key={`${one.code ?? ""}-${one.line ?? at}`}>
+                <li key={`${one.code ?? ""}-${one.line ?? 0}-${at}`}>
                   {/* Line 0 is the whole file: there is no line to name (W2U-81). */}
                   <span className="sv-mono sv-lint-line">{one.line === undefined || one.line < 1 ? "" : one.line}</span>
-                  <span className="sv-lint-code">{one.code ?? ""}</span>
+                  {/* What is wrong in words, not the check's code first (W5-1087, as the cockpit since W5-1056): `yam lint` gives it. */}
                   <span>
                     <LintMessage text={one.message ?? ""} />
                   </span>
