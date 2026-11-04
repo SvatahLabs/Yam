@@ -84,6 +84,17 @@ function exitFor(status: number, body: unknown): ExitCode {
   return EXIT.failed;
 }
 
+/**
+ * What a command that acts on one request or grant says when none is named
+ * (W5-706): `yam access revoke` with no id sent DELETE /access/grants/:id,
+ * and the person read "There is no grant :id.". Said before anything is sent.
+ */
+const NEEDS_AN_ID: Readonly<Record<string, string>> = {
+  approve: "Say which request to allow: yam access approve <request id>. yam access status lists the requests waiting, with their ids.",
+  deny: "Say which request to deny: yam access deny <request id>. yam access status lists the requests waiting, with their ids.",
+  revoke: "Say which grant to take back: yam access revoke <grant id>. yam access status lists the grants, with their ids.",
+};
+
 /** The route for an operation, with `:id` and the like filled from the flags, and its query or body. */
 function requestFor(operation: AccessOperationDescriptor, args: ParsedArgs): { path: string; body?: Record<string, unknown> } {
   const values: Record<string, unknown> = {};
@@ -549,6 +560,12 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
   const operation = name === "stop" ? ACCESS_OPERATIONS.find((one) => one.name === "stop") : ACCESS_SUBCOMMANDS.get(name)?.name === undefined ? undefined : ACCESS_SUBCOMMANDS.get(name);
   if (operation === undefined) {
     io.err(`yam access takes one of: ${[...ACCESS_SUBCOMMANDS.keys()].join(", ")}.`);
+    return EXIT.usage;
+  }
+  // An id it needs and was not given: said before a broker is looked for, and nothing sent (W5-706).
+  const needs = NEEDS_AN_ID[operation.name];
+  if (needs !== undefined && requestFor(operation, args).path.includes(":id")) {
+    io.err(needs);
     return EXIT.usage;
   }
   if (operation.name === "stop") return await stop(stringOption(args, "agent"), json, io);

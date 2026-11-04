@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access revoke`, `approve` and `deny` with no id say an id is
+  needed (W5-706).** With none, the command sent the route as it was and
+  answered "There is no grant :id.", exit 1. Now it says which id it needs
+  and where to find one, "Say which grant to take back: yam access revoke
+  <grant id>. yam access status lists the grants, with their ids.", sends
+  nothing, and exits as a usage error.
+
 - **Take back ends an allowed act's wait at once (W5-708).** An act the
   person allowed waits for their hands to be off the keyboard and mouse, or
   for a notification to go. Taken back meanwhile, it was decided again only
