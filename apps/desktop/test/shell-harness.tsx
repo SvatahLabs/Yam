@@ -22,6 +22,7 @@ import { fakeService, type FakeResponses, type FakeService } from "@svatah/yam-s
 import { Shell } from "../src/renderer/shell/Shell.js";
 import { SmallWindow } from "../src/renderer/SmallWindow.js";
 import type { ServiceClient } from "../src/renderer/client.js";
+import type { StopWithoutService } from "../src/renderer/stop-without-service.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = JSON.parse(
@@ -68,10 +69,14 @@ export const AGENTS = { agents: [{ id: "p_one", label: "one (MCP)", connected: t
 export const access = (change: Raw = {}): AccessAnswers => ({ status: status(change), agents: AGENTS, os: { rows: [] } });
 
 /** The preload bridge, as much of it as the shell calls. */
-function installBridge(): void {
+/** What the main process answers a stop with the service gone (W5-1000), unless a test gives its own. */
+const NO_DIRECT_STOP: StopWithoutService = async () => ({ ok: true, stopped: "every agent", at: new Date().toISOString(), brokers: 1, told: 0, said: "Stopped every agent." });
+
+function installBridge(stopWithoutService: StopWithoutService = NO_DIRECT_STOP): void {
   Object.defineProperty(window, "yam", {
     configurable: true,
     value: {
+      stopWithoutService,
       openProject: async () => ({ url: "http://127.0.0.1:1", token: "t", project: "/tmp/yam-shell-harness", adopted: false }),
       serviceInfo: async () => null,
       pickFile: async () => null,
@@ -128,6 +133,8 @@ interface MountOptions {
   readonly project?: string;
   readonly projectless?: boolean;
   readonly onOpenProject?: (directory: string) => void;
+  /** The main process's stop with the service gone (W5-1000). */
+  readonly stopWithoutService?: StopWithoutService;
 }
 
 /**
@@ -136,7 +143,7 @@ interface MountOptions {
  * request in them, as `access()`'s do.
  */
 export async function mountShell(answers: AccessAnswers, options: MountOptions = {}): Promise<Mounted> {
-  installBridge();
+  installBridge(options.stopWithoutService);
   const responses = { ...FIXTURES, ...(options.surface === undefined ? {} : { surface: options.surface }), access: answers } as FakeResponses & { access: AccessAnswers };
   const fake = fakeService(responses);
   const view = render(
@@ -155,6 +162,7 @@ export async function mountShell(answers: AccessAnswers, options: MountOptions =
 
 /** The small window (`?small=1`, a desktop with no tray), once its Access has loaded. */
 export async function mountSmall(answers: AccessAnswers, options: MountOptions = {}): Promise<Mounted> {
+  installBridge(options.stopWithoutService);
   const responses = { ...FIXTURES, access: answers } as FakeResponses & { access: AccessAnswers };
   const fake = fakeService(responses);
   const view = render(<SmallWindow client={fake as unknown as ServiceClient} />);

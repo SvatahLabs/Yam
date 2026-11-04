@@ -67,6 +67,12 @@ export interface AppBridge {
    * launch is what the stored preference did for nothing.
    */
   onTheme(listener: (theme: "light" | "dark") => void): () => void;
+  /**
+   * Stop every agent, or one, with Yam's service gone (PA-08; W5-1000): written
+   * by the main process as `yam stop` writes it. A stop only lowers access, so
+   * this call can widen nothing.
+   */
+  stopWithoutService(body: { readonly agent?: string; readonly from?: string }): Promise<{ ok: boolean; stopped: string; at: string; brokers: number; told: number; said: string }>;
   /** Lines the service wrote to stderr while starting. */
   onServiceLog(listener: (line: string) => void): () => void;
   /**
@@ -91,6 +97,7 @@ const bridge: AppBridge = {
   serviceInfo: () => ipcRenderer.invoke("app:serviceInfo") as Promise<ServiceInfo | null>,
   pickFile: (kind) => ipcRenderer.invoke("app:pickFile", kind) as Promise<string | null>,
   preferences: (next) => ipcRenderer.invoke("app:preferences", next ?? null) as Promise<Preferences>,
+  stopWithoutService: (body) => ipcRenderer.invoke("access:stop", body) as Promise<{ ok: boolean; stopped: string; at: string; brokers: number; told: number; said: string }>,
   onTheme: (listener) => {
     const on = (_event: unknown, theme: "light" | "dark"): void => listener(theme);
     ipcRenderer.on("app:theme", on);

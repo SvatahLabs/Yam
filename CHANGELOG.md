@@ -665,6 +665,23 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   <url> did not open, so none of the 30 bindings was checked.", why, and to start the application there, then exits 1
   within seconds. A page that answers with a status is still checked. While it checks, it says how many bindings and
   where ("Checking 30 bindings at …", "On 127.0.0.1:4173/login:"), and each result as it comes.
+
+- **With Yam's service stopped, the status line no longer says a connection is open (W5-1003).** It kept Connect's
+  answer, "Connected to 127.0.0.1:4199/, without a window.", beside "Yam's service stopped", when no session can be
+  reached. What an action said before the service went is no longer said after it; the chip says what is so.
+
+- **One press of "Start Yam's service again" starts one service (W5-1001).** Two presses 180 ms apart (or a click and
+  a second click on its label) started two `yam serve` for one project, and the app kept only the last, so the first
+  ran on with nothing holding it. A press while the project's service is starting now waits for that start.
+
+- **With Yam's service stopped, every Stop still stops every agent (W5-1000).** The stop keys
+  (Ctrl+Alt+Shift+Esc), the tray's Stop every agent, the small window's Stop and Access's Stops went through the
+  service only: with it stopped, the keys and the tray did nothing and said nothing, and the window greyed its Stops
+  while Access said "Stopping every agent still works, without that check." Each now takes `yam stop`'s path when the
+  service cannot be reached (PA-08): the stop is written into the app's broker state and every registered broker's,
+  their screen helpers are signalled, then each broker is told. The window's Stops stay live and say "Stopped every
+  agent."; the tray's first line says what was stopped. Let agents act again stays greyed with its reason.
+
 - **At a page's end, the status line is drawn whole beside the rail (W5-987).** Where the window is a page that
   scrolls (200 %, or under 600 px high), the rail is pinned down to the window's foot, and the status bar, the page's
   last row, ran under it from the window's left edge: on Access at 1280x800 at 200 %, scrolled to Recent, the rail

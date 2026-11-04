@@ -64,8 +64,8 @@ describe("with Yam's service gone, Access says not known for what only the servi
     expect(text(shell, "#access-requests-section")).toContain("Yam's service stopped, so what is waiting is not known.");
     expect(text(shell, "#inspector-request")).not.toContain("Nothing is waiting");
     expect(text(shell, "#inspector-request")).toContain("Yam's service stopped, so what is waiting is not known.");
-    // W5-950's bar: Stop every agent keeps its place, greyed.
-    expect(stop(shell)?.disabled).toBe(true);
+    // W5-950's bar: Stop every agent keeps its place, live (W5-1000).
+    expect(stop(shell)?.disabled).toBe(false);
     shell.reopenStream();
     await waitFor(() => expect(text(shell, "#service-chip")).toBe("Yam is running"));
     await waitFor(() => expect(sub(shell)).toBe(before));

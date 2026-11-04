@@ -6,6 +6,8 @@
  * from a module that imports `electron` — a bundler that followed that edge
  * would pull the main process's world into a browser.
  */
+import type { StopWithoutService } from "./stop-without-service.js";
+
 export interface ServiceInfo {
   readonly url: string;
   readonly token: string;
@@ -35,6 +37,8 @@ export interface AppBridge {
   serviceInfo(): Promise<ServiceInfo | null>;
   pickFile(kind: "directory" | "file"): Promise<string | null>;
   preferences(next?: Partial<Preferences>): Promise<Preferences>;
+  /** Stop with Yam's service gone, as `yam stop` does (PA-08; W5-1000). */
+  stopWithoutService: StopWithoutService;
   onServiceLog(listener: (line: string) => void): () => void;
   /** The appearance to draw in, now and whenever the OS changes it (TV-18). */
   onTheme(listener: (theme: "light" | "dark") => void): () => void;

@@ -83,7 +83,11 @@ import {
 } from "@svatah/yam-screens";
 import { APP_KEYS, acceleratorFor, bindingFor, keyInMode, keyShown, keysFor as appKeysFor, namedKey } from "./keys.js";
 import { SessionInspector, SessionScreen, footSaid } from "./Session.js";
-import { AccessChecking, AccessCheckingInspector, AccessChip, AccessInspector, AccessScreen, AccessUncheckedBar, RequestPanel, SERVICE_GONE_PALETTE, SERVICE_GONE_STOP, isRequestKey, serviceGoneRowWhy } from "./Access.js";
+import { AccessChecking, AccessCheckingInspector, AccessChip, AccessInspector, AccessScreen, AccessUncheckedBar, RequestPanel, SERVICE_GONE_PALETTE, isRequestKey, serviceGoneRowWhy } from "./Access.js";
+import { stoppingWithoutService } from "../stop-without-service.js";
+
+/** The stops, which go on with the service gone (PA-08; W5-1000). */
+const STOPS = new Set(["access.stop", "access.stop-agent"]);
 import { ACCESS_CHECKING, refusal, useAccess } from "./access-state.js";
 import { longWaitHere, useLongWait } from "./long-wait.js";
 import type { ServiceClient } from "../client.js";
@@ -326,6 +330,14 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * Its event stream ending is all the window hears of that (W5-700).
    */
   const [service, setService] = useState<"running" | "reconnecting" | "gone">("running");
+  /*
+   * The client actions run with: its stop goes to the main process when the
+   * service is gone or does not answer, which writes it as `yam stop` does
+   * (PA-08; W5-1000). Every Stop in the window stays live then.
+   */
+  const serviceNow = useRef(service);
+  serviceNow.current = service;
+  const acting = useMemo(() => stoppingWithoutService(props.client, () => serviceNow.current === "gone", (body) => bridge().stopWithoutService(body)), [props.client]);
   /**
    * An action's answer on the status line: its sentence when it worked, the
    * catalogue's when it did not — told the code the refusal came with and the
@@ -415,6 +427,19 @@ export function Shell(props: ShellProps): React.JSX.Element {
     setFailure(undefined);
     setMessage(undefined);
   }, [screen, service, failure]);
+
+  /*
+   * What an action said it did is not said once the service is gone (W5-1003):
+   * Connect's "Connected to 127.0.0.1:4199/, without a window." stayed beside
+   * "Yam's service stopped", and no session is reachable then. The chip says
+   * what is so. What is said after it went — a stop the main process wrote
+   * (W5-1000) — is said.
+   */
+  useEffect(() => {
+    if (service !== "gone" || answerRef.current?.ok !== true) return;
+    answerRef.current = undefined;
+    setMessage(undefined);
+  }, [service]);
 
   /* ── load ──────────────────────────────────────────────────────────────── */
 
@@ -717,7 +742,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
          * what a screen re-loads with — so the screen passes it here and every
          * other action is unaffected.
          */
-        const outcome = await action.run(props.client, {
+        const outcome = await action.run(acting, {
           ...given,
           // Whether the service is on the app's private workspace rather than
           // a project (T14, T17): an action that writes into a project needs
@@ -765,7 +790,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         setLastOutcome({ id, ok: false, value: undefined, message: said });
       }
     },
-    [access, load, loadAccess, params, props.client, say, screen, state],
+    [access, acting, load, loadAccess, params, props.client, say, screen, state],
   );
 
   /** Why an action may not run from this window now: what a screen draws on its button, and what `runAction` holds to (W2U-44). */
@@ -865,10 +890,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
        */
       if (event.ctrlKey && event.altKey && event.shiftKey && event.key === "Escape") {
         event.preventDefault();
-        // With the service gone a stop reaches no one, so the keys say so, as Stop does greyed (W5-980).
-        // Said as the line, not as a failure: with the service gone a failure is not kept (W5-930), and the chip says the remedy.
-        if (service === "gone") setMessage(SERVICE_GONE_STOP);
-        else void runAction("access.stop", { from: "keys" });
+        // With the service gone too: the main process writes the stop as `yam stop` does (PA-08; W5-1000).
+        void runAction("access.stop", { from: "keys" });
         return;
       }
       /*
@@ -943,10 +966,6 @@ export function Shell(props: ShellProps): React.JSX.Element {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [keysOpen, paletteOpen, runAction, screen, service, state]);
-  // What the stop keys said with the service gone ends when the service is back (W5-980).
-  useEffect(() => {
-    if (service !== "gone") setMessage((was) => (was === SERVICE_GONE_STOP ? undefined : was));
-  }, [service]);
 
   /*
    * The appearance is the document root's (TV-18, TV-A06), set by `useThemeRoot`
@@ -967,7 +986,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
         // An Access action over another screen is judged by what Access holds (W5-450): "Nothing is stopped." greyed the resume under "Agents stopped".
         const over = state === undefined ? undefined : stateFor(action, state, access);
         // With Yam's service gone, what goes through it is greyed with why (W5-950); only Go to stays live.
-        const gone = service === "gone" && action.group !== "Go to";
+        // Stop goes on without the service (PA-08; W5-1000): the main process writes it.
+        const gone = service === "gone" && action.group !== "Go to" && !STOPS.has(action.id);
         const available = !gone && (over === undefined ? action.group === "Go to" : action.availableWhen(over));
         return {
           id: action.id,

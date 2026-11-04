@@ -126,23 +126,23 @@ describe("with Yam's service gone, the top bar's chip does not say who is connec
 });
 
 /*
- * A Stop that can reach no one is not offered as if it could (W5-943). With
- * the service stopped, the chip said "Agents not known" and kept its red Stop
- * (final-c83-session-opened-after-stop-*, final-c83-record-bind-gone-*): the
- * chip's Stop goes through the service, and no agent can be stopped through a
- * service that is gone. It is greyed, and says why and what to do.
+ * The chip's Stop with the service stopped (W5-943, then W5-1000). W5-943
+ * greyed it, since it went through the service. PA-08 says every trigger
+ * writes the stop to disk itself, so it stays live and red: a press with the
+ * service gone is written by the main process, as `yam stop` writes it
+ * (access-stop-service-gone.test.tsx presses it).
  */
-describe("with Yam's service gone, the chip's Stop is greyed and says why (W5-943)", () => {
-  it("live before, greyed with its reason while the service is gone, live again once it is back", async () => {
+describe("with Yam's service gone, the chip's Stop stays live (W5-943, W5-1000)", () => {
+  it("live before, live while the service is gone, live once it is back", async () => {
     const shell = await mountShell(access());
     const stop = (): HTMLButtonElement | null => shell.container.querySelector<HTMLButtonElement>("#access-chip-stop");
     await waitFor(() => expect(stop()).not.toBeNull());
     expect(stop()!.disabled).toBe(false);
     await killed(shell);
-    await waitFor(() => expect(stop()?.disabled).toBe(true));
-    expect(stop()!.title).toBe("Yam's service stopped, so Stop cannot reach any agent now. Press Start Yam's service again, at the bottom of the window, then Stop.");
+    expect(stop()?.disabled).toBe(false);
+    expect(stop()!.title).not.toContain("cannot reach any agent");
     shell.reopenStream();
     await waitFor(() => expect(text(shell, "#service-chip")).toBe("Yam is running"));
-    await waitFor(() => expect(stop()?.disabled).toBe(false));
+    expect(stop()?.disabled).toBe(false);
   });
 });

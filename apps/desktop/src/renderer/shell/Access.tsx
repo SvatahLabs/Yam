@@ -1150,7 +1150,6 @@ function stopTitle(state: AccessState | undefined): string {
  * (W5-943): both go through the service, and the chip kept a red Stop beside
  * "Agents not known" that could reach no one.
  */
-export const SERVICE_GONE_STOP = `Yam's service stopped, so Stop cannot reach any agent now. Press ${START_SERVICE_AGAIN}, at the bottom of the window, then Stop.`;
 const SERVICE_GONE_RESUME = `Yam's service stopped, so agents cannot be let act again from here now. Press ${START_SERVICE_AGAIN}, at the bottom of the window, first.`;
 /**
  * What the palette says once above its rows with Yam's service gone (W5-984):
@@ -1158,11 +1157,10 @@ const SERVICE_GONE_RESUME = `Yam's service stopped, so agents cannot be let act 
  * Press Start Yam's service again, at the bottom of the window, first." under
  * its words, and at 1280x800 at 200 % three rows were in sight (W5-950's). Only Go to goes on without it.
  */
-export const SERVICE_GONE_PALETTE = `Yam's service stopped, so only Go to works now. Press ${START_SERVICE_AGAIN}, at the bottom of the window, for the rest.`;
+export const SERVICE_GONE_PALETTE = `Yam's service stopped, so only Go to and Stop work now. Press ${START_SERVICE_AGAIN}, at the bottom of the window, for the rest.`;
 
 /** What a greyed palette row says of its own under SERVICE_GONE_PALETTE (W5-984): Stop's and Let agents act again's particular, any other nothing. */
-export const serviceGoneRowWhy = (id: string): string | undefined =>
-  id === "access.stop" ? "Stop cannot reach any agent now." : id === "access.resume" ? "Agents cannot be let act again from here now." : undefined;
+export const serviceGoneRowWhy = (id: string): string | undefined => (id === "access.resume" ? "Agents cannot be let act again from here now." : undefined);
 
 /** What Waiting and the inspector say with Yam's service gone (W5-954): not "Nothing is waiting for you". */
 export const WAITING_NOT_KNOWN = `${SERVICE_STOPPED}, so what is waiting is not known.`;
@@ -1262,7 +1260,8 @@ export function AccessChip(props: {
          * ⌃⌥⇧⎋, which read "^⌥⇧⊘" at that size, and the chord's words do not
          * fit beside the chip. Access says it too, where it says how to stop.
          */
-        <Button id="access-chip-stop" label="Stop" variant="danger" disabled={unreached} title={unreached ? SERVICE_GONE_STOP : stopTitle(props.state)} data={{ "in-view": "true" }} onPress={pressed("access.stop")} />
+        // Live with the service gone too: the main process writes the stop as `yam stop` does (PA-08; W5-1000).
+        <Button id="access-chip-stop" label="Stop" variant="danger" title={stopTitle(props.state)} data={{ "in-view": "true" }} onPress={pressed("access.stop")} />
       )}
     </span>
   );
@@ -1280,7 +1279,7 @@ export function AccessChip(props: {
  * (W5-980): the chip's words (W5-943), since they go through the service too.
  */
 const greyedWhenGone = (gone: unknown) => (one: Action): string | undefined =>
-  gone === undefined || gone === false ? undefined : one.id === "access.stop" ? SERVICE_GONE_STOP : one.id === "access.resume" ? SERVICE_GONE_RESUME : undefined;
+  gone === undefined || gone === false ? undefined : one.id === "access.resume" ? SERVICE_GONE_RESUME : undefined;
 
 export function AccessUncheckedBar(props: Pick<ScreenProps<AccessState>, "state" | "actions" | "onAction" | "serviceGone">): React.JSX.Element {
   return <Toolbar state={props.state} actions={props.actions.filter((one) => one.id === "access.stop")} danger="access.stop" onAction={props.onAction} greyedFor={greyedWhenGone(props.serviceGone)} />;
@@ -1539,9 +1538,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
           <Button
             id={rowId("access-stop-agent", row.id)}
             label={stopLabel(row.name)}
-            {...(props.serviceGone === undefined
-              ? stopLabel(row.name) === `Stop ${row.name}` ? {} : { title: `Stop ${row.name}` }
-              : { title: SERVICE_GONE_STOP, disabled: true })}
+            {...(stopLabel(row.name) === `Stop ${row.name}` ? {} : { title: `Stop ${row.name}` })}
             onPress={() => props.onAction("access.stop-agent", { agent: row.id })}
           />
         ) : null,

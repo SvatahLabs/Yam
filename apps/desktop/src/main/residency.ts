@@ -13,6 +13,7 @@
  * the event stream, and the rules. `index.ts` wires them to `globalShortcut`,
  * `Tray`, `Notification` and the windows.
  */
+import { stopWithoutService } from "./stop-direct.js";
 
 /** The default stop chord (design §8): `Ctrl+Alt+Shift+Esc`, Control-Option-Shift-Escape on a Mac. */
 export const STOP_CHORD = "Control+Alt+Shift+Escape";
@@ -81,11 +82,31 @@ export async function callService(
  * Through the service's stop route, which — like `yam stop` — writes the stop
  * into every broker's state on the account and signals their helpers before it
  * tells any broker, so a busy broker cannot delay it.
+ *
+ * And with the service gone, as `yam stop` does it (W5-1000): every trigger
+ * writes the stop and signals the helpers itself (PA-08). With no service open
+ * this returned before it stopped anything, and with one that had died the
+ * call failed, so the stop keys and the tray's Stop did nothing and said
+ * nothing. A service that answers, even to refuse, is not passed over.
  */
-export async function stopEveryAgent(door: ServiceDoor, from: "keys" | "tray", fetchImpl: Fetch = fetch): Promise<{ ok: boolean; ms: number }> {
+export async function stopEveryAgent(
+  door: ServiceDoor | undefined,
+  from: "keys" | "tray",
+  fetchImpl: Fetch = fetch,
+): Promise<{ ok: boolean; ms: number; at?: string; said?: string; registry?: string }> {
   const started = performance.now();
-  // Which of them it was (W5-200): the stop records it, so every view says "with the stop keys" or "from Yam's icon in the tray".
-  const answer = await callService(door, "POST", "/access/stop", { from }, fetchImpl);
+  const direct = async (): Promise<{ ok: boolean; ms: number; at: string; said: string; registry: string }> => {
+    const done = await stopWithoutService({ from, ...(process.env["YAM_STOP_REGISTRY"] === undefined ? {} : { registry: process.env["YAM_STOP_REGISTRY"] }) });
+    return { ok: done.ok, ms: performance.now() - started, at: done.at, said: done.said, registry: done.registry };
+  };
+  if (door === undefined) return await direct();
+  let answer: { status: number };
+  try {
+    // Which of them it was (W5-200): the stop records it, so every view says "with the stop keys" or "from Yam's icon in the tray".
+    answer = await callService(door, "POST", "/access/stop", { from }, fetchImpl);
+  } catch {
+    return await direct();
+  }
   return { ok: answer.status === 200, ms: performance.now() - started };
 }
 

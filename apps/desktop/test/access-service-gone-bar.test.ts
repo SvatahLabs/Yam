@@ -1,6 +1,7 @@
 /**
  * With Yam's service gone, Access's bar greys what needs it, with why, and
- * keeps the greyed Stop in sight (W5-950).
+ * keeps Stop in sight (W5-950) — live, since the main process writes a stop
+ * with the service gone as `yam stop` does (PA-08; W5-1000).
  *
  * c89's frames (R/c89/evidence/frames, final-c89-access-service-gone-*): at
  * 1100x732 and at 1280x800 at 200 %, the greyed "Stop every agent" was put
@@ -37,7 +38,7 @@ afterAll(async () => {
 
 describe("with Yam's service gone, Access's bar (W5-950)", () => {
   for (const system of ["darwin", "linux"] as const) {
-    it(`on ${system}: greys what needs the service, with why, and keeps the greyed Stop in sight`, async () => {
+    it(`on ${system}: greys what needs the service, with why, and keeps Stop live and in sight`, async () => {
       const faults: string[] = [];
       for (const size of SIZES) {
         // Its own host, closed under the window: the service gone.
@@ -51,7 +52,7 @@ describe("with Yam's service gone, Access's bar (W5-950)", () => {
           await settle(page);
           await alone.close();
           await page.locator("#service-chip", { hasText: "stopped" }).waitFor({ state: "attached", timeout: 20_000 });
-          await page.locator("#action-access-stop[disabled]").waitFor({ state: "attached", timeout: 5000 });
+          await page.locator("#action-access-stop").waitFor({ state: "attached", timeout: 5000 });
           await page.waitForTimeout(300);
           const bar = await page.evaluate(() =>
             [...document.querySelectorAll<HTMLButtonElement>(".sv-toolbar [data-toolbar-action]")].map((one) => ({
@@ -61,9 +62,13 @@ describe("with Yam's service gone, Access's bar (W5-950)", () => {
               shown: !one.hidden && one.getBoundingClientRect().width > 0,
             })),
           );
-          for (const one of bar) if (!one.disabled || !one.title.includes("Yam's service stopped")) faults.push(`${size.name}: ${one.id} is offered live, or greyed without why ("${one.title}")`);
+          for (const one of bar) {
+            if (one.id === "access.stop") {
+              if (one.disabled) faults.push(`${size.name}: Stop every agent is greyed ("${one.title}")`);
+            } else if (!one.disabled || !one.title.includes("Yam's service stopped")) faults.push(`${size.name}: ${one.id} is offered live, or greyed without why ("${one.title}")`);
+          }
           const stop = bar.find((one) => one.id === "access.stop");
-          if (stop === undefined || !stop.shown) faults.push(`${size.name}: the greyed Stop every agent is out of sight (behind the palette)`);
+          if (stop === undefined || !stop.shown) faults.push(`${size.name}: Stop every agent is out of sight (behind the palette)`);
         } finally {
           await context.close();
           await alone.close().catch(() => undefined);
