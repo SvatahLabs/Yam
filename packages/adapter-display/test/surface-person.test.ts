@@ -153,6 +153,36 @@ describe("a person's hand wins (CC-16; CA-D04)", () => {
     vi.useRealTimers();
   });
 
+  it("says the pause again, with its new end, when the hand goes on past the end it said (W5-910)", async () => {
+    const clock = { t: 1_000_000 };
+    const driver = new WatchingDriver(new FakeScreen());
+    const { told } = await open(driver, clock);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // L84-2 on GNOME: the mouse moved for 1.7 s. The start said "until the first move + 3 s" and nothing came until the end,
+    // so the app's chip left "Paused" 1.4 s after the last move while agents' clicks waited 3 s.
+    for (let ms = 0; ms <= 1700; ms += 100) {
+      driver.hand!({ kind: "motion", at: clock.t });
+      clock.t += 100;
+      vi.advanceTimersByTime(100);
+    }
+    expect(told).toHaveLength(2);
+    expect(told[1]?.pausedUntil).toBe(1_000_000 + PHYSICAL_GRACE_MS);
+    // At the end it said, the pause still runs: it is said again, with the end it has now.
+    clock.t = 1_000_000 + PHYSICAL_GRACE_MS;
+    vi.advanceTimersByTime(PHYSICAL_GRACE_MS - 1800);
+    expect(told).toHaveLength(3);
+    expect(told[2]).toMatchObject({ detectable: true, pausedUntil: 1_001_700 + PHYSICAL_GRACE_MS });
+    // Then its end, once, 3 s after the last move.
+    clock.t = 1_001_700 + PHYSICAL_GRACE_MS;
+    vi.advanceTimersByTime(1700);
+    expect(told).toHaveLength(4);
+    expect(told[3]).toMatchObject({ detectable: true, lastAt: 1_001_700 });
+    expect(told[3]?.pausedUntil).toBeUndefined();
+    vi.advanceTimersByTime(PHYSICAL_GRACE_MS * 2);
+    expect(told).toHaveLength(4);
+    vi.useRealTimers();
+  });
+
   it("says a person's input is not detectable here, and why, where the driver cannot tell — and the session still opens", async () => {
     const clock = { t: 1_000_000 };
     // A driver with no way to watch: X11 without XInput 2's raw events, an older helper.

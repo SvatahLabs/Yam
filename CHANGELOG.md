@@ -645,6 +645,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   touched the keyboard or mouse again: the broker's end of the pause came a millisecond early and was
   said as the pause again. The end now comes when the pause is over, and is said once.
 
+- **"Paused" stays until the pause is over, when you keep moving (W5-910).** A pause for your hands
+  was said once, with the end it had at your first move. Moving on for more than a moment, the app's
+  chip went back to "1 agent connected" before the 3 seconds after your last move, while agents' clicks
+  still waited. A pause that goes on past the end it said is now said again, with its new end.
+
 - **A click under a GNOME notification says so, and no longer loops the agent (W5-866).** With a
   notification's banner over the point, a click was refused "Something else is at that point than in
   the screenshot. Take a new screenshot…", and a new screenshot, which showed the banner, was refused

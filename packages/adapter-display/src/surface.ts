@@ -306,8 +306,17 @@ export class DisplaySurface implements AgentSurface {
     const changed = by !== this.lastBy;
     this.lastBy = by;
     void this.letGo("person");
+    if (!was || changed) this.tellPresence();
     this.armPauseEnd();
-    if (!was || changed) this.onPresence?.(this.presence());
+  }
+
+  /** The end the views were last told a pause runs to (W5-910), kept so a pause that runs on past it is said again. */
+  private toldUntil: number | undefined;
+
+  private tellPresence(): void {
+    const now = this.presence();
+    this.toldUntil = now.pausedUntil;
+    this.onPresence?.(now);
   }
 
   /**
@@ -317,15 +326,26 @@ export class DisplaySurface implements AgentSurface {
    * runs out before that end waits out the rest. Set to the grace from now, it
    * ran out a millisecond early on GNOME, and the end was said as a pause, and
    * no end came until the next pause began (L75-1).
+   *
+   * A pause the hand keeps going past the end the views were told is said
+   * again at that end, with the end it has now (W5-910): the start says the
+   * first move + PHYSICAL_GRACE_MS, and the app's chip left "Paused" there,
+   * 1.4 s after the last move, while agents' clicks still waited (L84-2).
    */
   private armPauseEnd(): void {
     clearTimeout(this.pauseClock);
     const until = (this.lastPhysical ?? this.now()) + PHYSICAL_GRACE_MS;
+    const wake = this.toldUntil !== undefined && this.toldUntil < until ? this.toldUntil : until;
     this.pauseClock = setTimeout(() => {
       this.pauseClock = undefined;
-      if (this.presence().pausedUntil !== undefined) this.armPauseEnd();
-      else this.onPresence?.(this.presence());
-    }, Math.max(1, until - this.now()));
+      const now = this.presence().pausedUntil;
+      if (now === undefined) {
+        this.tellPresence();
+        return;
+      }
+      if (this.toldUntil !== undefined && now > this.toldUntil && this.now() >= this.toldUntil) this.tellPresence();
+      this.armPauseEnd();
+    }, Math.max(1, wake - this.now()));
     this.pauseClock.unref?.();
   }
 
