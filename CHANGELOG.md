@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's pane 2 keeps its name when the act it showed is taken back
+  (W5-831).** With an act waiting it read "Waiting for you · 1 not sent yet";
+  just after r it was renamed "What agents may do · 0" under the person, over
+  "The act you allowed did not run…". It now reads "Waiting for you ·
+  nothing" while it says what became of the act, and what agents may do
+  follows as before.
+
 - **The cockpit names what a narrow terminal hides, and says nothing of it
   over the request box (W5-830, W5-843).** At 80 columns the line under the
   panes said "“You” is hidden at this width · press 3 to show it", which

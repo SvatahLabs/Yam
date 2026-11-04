@@ -483,3 +483,54 @@ describe("the cockpit's Access puts an allowed act that waits at the top of Wait
     });
   }
 });
+
+/*
+ * W5-831: with an act waiting, pane 2 read "2 Waiting for you · 1 not sent
+ * yet"; just after 2 then r it read "2 What agents may do · 0", with the
+ * take-back sentence under it (c74's cockpit-act-taken-back-80x24). The pane
+ * the person was in changed its name under them. It keeps its name, says
+ * "nothing", says the sentence, and what agents may do follows as before.
+ */
+describe("pane 2 keeps its name when the act it showed is taken back (W5-831)", () => {
+  const WAITS = (JSON.parse(readFileSync(join(SCREENS, "access-allowed-waits.json"), "utf8")) as Record<string, { status: Record<string, unknown>; agents: unknown; os: unknown }>)["macAllowedWaits"]!;
+  const DID_NOT_RUN = "The act you allowed did not run: your access changed while it waited. Nothing was sent.";
+  for (const size of [
+    { columns: 80, rows: 24 },
+    { columns: 120, rows: 40 },
+  ]) {
+    it(`at ${size.columns}x${size.rows}: "Waiting for you · nothing", the sentence, and then what agents may do`, async () => {
+      const now = Date.now();
+      const grant = { id: "g_waiting", principal: "p_claude", permission: "input.pointer", scope: ["TextEdit"], effect: "allow", lifetime: { kind: "once", batch: "sha256:click" }, attendance: "attended", origin: "approval", createdBy: "You (app)", createdAt: new Date(now).toISOString() };
+      const allowed = { request: "ar_allowed", by: "Claude Code (MCP)", agent: "p_claude", paired: true };
+      const status: Record<string, unknown> = { ...WAITS.status, grants: [grant], presence: [{ session: "s_display", detectable: true, lastAt: new Date(now).toISOString(), pausedUntil: new Date(now + 600_000).toISOString(), allowed }] };
+      const one = await cockpit("access", undefined, size, { status, agents: WAITS.agents, os: WAITS.os } as FakeResponses["access"]);
+      expect(one.frame(), one.frame()).toContain("Waiting for you · 1 not sent yet");
+      // A take-back answered as a broker answers it (c70's three events, in order).
+      const service = one.service as FakeService & { emit: (event: Record<string, unknown>) => void; deleteAccessGrantsById: (id: string) => Promise<unknown> };
+      const remove = service.deleteAccessGrantsById.bind(service);
+      service.deleteAccessGrantsById = async (id: string) => {
+        const answer = await remove(id);
+        status["grants"] = [];
+        const row = { session: "s_display", detectable: true, lastAt: new Date(now).toISOString(), notRun: { ...allowed, why: "access-changed", said: DID_NOT_RUN } };
+        status["presence"] = [row];
+        setTimeout(() => {
+          service.emit({ kind: "access.revoked", grant: id, by: "You (terminal)" });
+          service.emit({ kind: "display.person", ...row });
+          service.emit({ kind: "access.revoked", ended: [id], by: "Yam" });
+        }, 20);
+        return answer;
+      };
+      await one.press("2");
+      await one.press("r");
+      await settle(400);
+      const frame = one.frame();
+      expect(frame, frame).toContain("2 Waiting for you · nothing");
+      expect(frame, frame).not.toContain("What agents may do · 0");
+      const lines = frame.split("\n");
+      const title = lines.findIndex((line) => line.includes("Waiting for you · nothing"));
+      const pane = lines.slice(title, title + 12).map((line) => line.split("┃")[1] ?? "").join(" ").replace(/\s+/g, " ");
+      expect(pane, frame).toContain(DID_NOT_RUN);
+      expect(pane, frame).toContain("No agent may do anything beyond what Yam allows by itself.");
+    });
+  }
+});

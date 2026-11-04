@@ -1554,6 +1554,12 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
   const acts = allowedActs(state, now);
   const actGrants = new Set(acts.flatMap((one) => one.grants));
   const lasting = state.grants.filter((one) => !actGrants.has(one.id));
+  /*
+   * Panel 2 is Waiting while something waits, and while it says what became
+   * of an act that waited (W5-831): just after r it was renamed "What agents
+   * may do · 0" under the person, over "The act you allowed did not run…".
+   */
+  const waiting = state.requests.length > 0 || acts.length > 0 || notRunSentence(state, now) !== undefined;
   const risk = (level: string): string => (level === "high" ? "high risk" : level === "medium" ? "some risk" : "low risk");
   const views = [
     ...(state.views.app ? ["Yam's window"] : []),
@@ -1605,7 +1611,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
     },
     main: {
       // An act allowed once, not sent yet, is waiting too (W5-740): its own rows at the top, and not again among what agents may do.
-      title: state.requests.length === 0 && acts.length === 0 ? `What agents may do · ${lasting.length}` : `Waiting for you · ${waitingNote(state, now)}`,
+      title: waiting ? `Waiting for you · ${waitingNote(state, now)}` : `What agents may do · ${lasting.length}`,
       empty: NO_GRANTS,
       /*
        * Its zero state under its notices, and over what else it holds (W5-261;
@@ -1704,7 +1710,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
             : [{ ...kv("", shortWhy(one) ?? "", undefined, askers), key: `request-why:${requestKey(one)}`, wrap: true as const, whereHidden: "inspector", ...NOTE }]),
         ]),
         // Under a waiting request, and only over rows (W5-158): "WHAT AGENTS MAY DO · 0" stood over nothing.
-        ...((state.requests.length === 0 && acts.length === 0) || lasting.length === 0 ? [] : [heading(`what agents may do · ${lasting.length}`)]),
+        ...(!waiting || lasting.length === 0 ? [] : [heading(`what agents may do · ${lasting.length}`)]),
         ...lasting.flatMap((one) => [
           {
             key: `grant:${one.id}`,
