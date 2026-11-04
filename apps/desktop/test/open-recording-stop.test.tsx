@@ -75,7 +75,9 @@ describe("an open recording, in the app (W5-563)", () => {
     await waitFor(() => expect(title(shell)).toBe("Flows"));
     fireEvent.click(await waitFor(() => shell.container.querySelector<HTMLButtonElement>("#action-record-start")!));
     await waitFor(() => expect(shell.container.querySelector("#action-capture-stop"), "Record, with its Stop").not.toBeNull());
-    expect(shell.container.textContent).toContain("Yam is already recording what you do (session cap-9)");
+    // The refusal names what runs, with no session id (W5-703).
+    expect(shell.container.textContent).toContain("Yam is already recording what you do, and it records one thing at a time.");
+    expect(shell.container.textContent).not.toContain("cap-9");
     fireEvent.click(shell.container.querySelector("#action-capture-stop")!);
     await waitFor(() => expect(shell.fake.calls.filter((one) => one.method === "postCaptureByIdStop").map((one) => one.args[0])).toEqual(["cap-9"]));
   });
