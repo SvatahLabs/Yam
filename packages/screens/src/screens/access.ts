@@ -596,8 +596,8 @@ export function alsoAsked(asks: ReadonlyArray<{ readonly permission: string }>, 
   const extra = BUNDLE_DOES.filter(([permission]) => asked.has(permission) && !done.has(permission));
   if (extra.length === 0) return undefined;
   const and = (words: readonly string[]): string => (words.length === 1 ? words[0]! : `${words.slice(0, -1).join(", ")} and ${words.at(-1)!}`);
-  const nouns = and(extra.map(([, noun], at) => (at === 0 ? noun : noun.toLowerCase())));
-  return `${nouns} ${extra.length === 1 ? "is" : "are"} asked as well: Yam asks to use an app as a whole, so allowing this lets it ${and(extra.map(([, , verb]) => verb))} there too.`;
+  // One sentence (c65's leftover): "Typing is asked as well: Yam asks to use an app as a whole, so …" said the ask twice, on two rows at 80 columns.
+  return `Yam asks for the whole app, so allowing this lets it ${and(extra.map(([, , verb]) => verb))} there too.`;
 }
 
 /**

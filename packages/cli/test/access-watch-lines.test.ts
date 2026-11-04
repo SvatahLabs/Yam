@@ -141,7 +141,7 @@ describe("the watch says why a click's request asks to type as well (W5-428)", (
     preview: ["click in gedit"],
     risk: "high",
   };
-  const WHY = "Typing is asked as well: Yam asks to use an app as a whole, so allowing this lets it type there too.";
+  const WHY = "Yam asks for the whole app, so allowing this lets it type there too.";
 
   it("says it once, after what it would do, whole at 80 columns", () => {
     const lines = watchLines(CLICK, ASKER, { columns: 80 });

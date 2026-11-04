@@ -1607,9 +1607,9 @@ describe("a batch's request says why it asks for more of an app than it would do
         { id: "ar_typed", asks: [ask("input.pointer", "gedit"), ask("input.keyboard", "gedit")], preview: ["type into gedit: “hello”"] },
       ]),
     ).toEqual([
-      ["ar_click", "Typing is asked as well: Yam asks to use an app as a whole, so allowing this lets it type there too."],
-      ["ar_whole", "Seeing and typing are asked as well: Yam asks to use an app as a whole, so allowing this lets it see and type there too."],
-      ["ar_typed", "Clicking is asked as well: Yam asks to use an app as a whole, so allowing this lets it click there too."],
+      ["ar_click", "Yam asks for the whole app, so allowing this lets it type there too."],
+      ["ar_whole", "Yam asks for the whole app, so allowing this lets it see and type there too."],
+      ["ar_typed", "Yam asks for the whole app, so allowing this lets it click there too."],
     ]);
   });
 

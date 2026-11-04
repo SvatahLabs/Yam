@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A click's request says why it asks to type as well in one sentence
+  (c65's leftover of W5-428).** "Typing is asked as well: Yam asks to use an
+  app as a whole, so allowing this lets it type there too." said the ask
+  twice and took two rows of the cockpit's request box at 80x24. It is now
+  "Yam asks for the whole app, so allowing this lets it type there too.", in
+  the app, the cockpit and the watch, and the box at 80x24 is a row shorter.
+
 - **The chip keeps "Unpaired" and what the agent is using at every width, and
   a nameless agent has a noun (W5-660).** At 520 px the top bar's chip cut
   "Unpaired Claude Code in gedit" to "Unpa… in gedit", and an agent that
