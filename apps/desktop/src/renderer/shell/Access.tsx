@@ -348,6 +348,8 @@ function Decisions(props: {
    * answers out of sight (W3B-49).
    */
   readonly noteUnder?: boolean;
+  /** Brings the next of what is left to read into the box that scrolls (W5-822), where the line says how much is left. */
+  readonly onShowRest?: () => void;
 }): React.JSX.Element {
   const [more, setMore] = useState(false);
   const { request, state } = props;
@@ -399,6 +401,17 @@ function Decisions(props: {
     unreadWhy === undefined || why !== undefined ? null : (
       <p className="sv-request-inert" id={`${props.prefix}-unread`} role="note" {...(unreadLine === undefined ? {} : { title: unreadWhy })}>
         {unreadLine ?? unreadWhy}
+        {/*
+          How to read it, offered (W5-822): at 1280x800 at 200 % "It would"
+          showed one line over this one, and nothing said the box scrolls; at
+          1100x732 one line too, over "Scroll what it asks to its end."
+        */}
+        {props.onShowRest === undefined ? null : (
+          <>
+            {" "}
+            <Button id={`${props.prefix}-read-rest`} label="Show the rest" onPress={props.onShowRest} />
+          </>
+        )}
       </p>
     );
   return (
@@ -777,10 +790,40 @@ export function RequestPanel(props: {
         <RequestBody request={request} idPrefix="request-panel" listRef={listRef} {...(compact ? { small: true, afterAsks: smallAfter } : {})} />
         {compact ? guard : null}
       </div>
-      <Decisions prefix="request-panel" state={props.state} request={request} onAction={props.onAction} inView unread={unread} {...(compact ? { small: true } : {})} {...(props.small === true ? { noteUnder: true } : {})} />
+      <Decisions
+        prefix="request-panel"
+        state={props.state}
+        request={request}
+        onAction={props.onAction}
+        inView
+        unread={unread}
+        {...(compact ? { small: true } : {})}
+        {...(props.small === true ? { noteUnder: true } : {})}
+        // Not in the small window, 380 px wide, where the line is one line of its own (W3B-49).
+        {...(props.small === true ? {} : { onShowRest: () => showRest(bodyRef.current) })}
+      />
       {compact ? null : guard}
     </div>
   );
+}
+
+/**
+ * The next of what is left to read, brought to the top of the box that
+ * scrolls (W5-822): the first line not wholly in it, with the rest of its
+ * list and the list's heading ("It would") where they fit in the box, so what
+ * it would do is read whole. Past the last, its end.
+ */
+function showRest(body: HTMLElement | null): void {
+  if (body === null) return;
+  const box = body.getBoundingClientRect();
+  const next = Array.from(body.querySelectorAll<HTMLElement>("[data-ask]")).find((one) => one.getBoundingClientRect().bottom > box.bottom + 0.5);
+  if (next === undefined) {
+    body.scrollTop = body.scrollHeight;
+    return;
+  }
+  const list = next.closest<HTMLElement>(".sv-request-wants");
+  const from = list !== null && list.getBoundingClientRect().height <= box.height ? list : next;
+  body.scrollTop += from.getBoundingClientRect().top - box.top;
 }
 
 /** How long an approval stays on the screen it was made on, to be taken back there. */

@@ -1969,6 +1969,13 @@ body {
 .sv-request-inert + .sv-request-acts {
   margin-top: 6px;
 }
+/* Show the rest, in the line that says how much is left (W5-822): as tall as the line, so the box that scrolls keeps its room (W5-704). */
+.sv-request-inert .sv-btn {
+  height: 20px;
+  padding: 0 8px;
+  font-size: 12px;
+  vertical-align: bottom;
+}
 
 /* A button in a narrow column says all of itself on two lines rather than running past the edge. */
 .sv-inspector .sv-btn,

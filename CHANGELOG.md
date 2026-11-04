@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A request with four asks offers to show what it would do (W5-822).** On
+  Session, at 1280x800 at 200 % and at 1100x732, "It would" showed one line
+  over "Read the rest to allow it: 3 more lines below.", and nothing said the
+  box scrolls. That line now has a "Show the rest" button: it brings what the
+  act would do into the box, whole, and Allow is then enabled and in view.
+
 - **Access lists the agents connected now first, and folds the gone ones
   (W5-824).** "2 connected" sat over six rows, four of them "gone", in the
   order the broker gave them. The table now holds the connected agents; the
