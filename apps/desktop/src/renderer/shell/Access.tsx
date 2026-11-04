@@ -1152,6 +1152,17 @@ function stopTitle(state: AccessState | undefined): string {
  */
 export const SERVICE_GONE_STOP = `Yam's service stopped, so Stop cannot reach any agent now. Press ${START_SERVICE_AGAIN}, at the bottom of the window, then Stop.`;
 const SERVICE_GONE_RESUME = `Yam's service stopped, so agents cannot be let act again from here now. Press ${START_SERVICE_AGAIN}, at the bottom of the window, first.`;
+/** What any other action that goes through the service says with it gone (W5-950). */
+const SERVICE_GONE_ACTION = `Yam's service stopped, so this cannot be done now. Press ${START_SERVICE_AGAIN}, at the bottom of the window, first.`;
+
+/**
+ * Why an action cannot run with Yam's service gone (W5-950): Stop and Let
+ * agents act again in the chip's words (W5-943), any other in the same form.
+ * Every action but Go to goes through the service; the palette greys them
+ * with this, as the bar does.
+ */
+export const serviceGoneWhy = (id: string): string =>
+  id === "access.stop" ? SERVICE_GONE_STOP : id === "access.resume" ? SERVICE_GONE_RESUME : SERVICE_GONE_ACTION;
 
 /** What the chip says from the service's last answer, which is not known once the service is gone (W5-936). */
 const UNKNOWN_WHEN_GONE: ReadonlySet<ChipKind> = new Set<ChipKind>(["none", "agents", "requests", "controlling"]);
@@ -1469,7 +1480,17 @@ function ControlsSections(props: { readonly state: AccessState; readonly onActio
 export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element {
   const { state } = props;
   const [asking, setAsking] = useState<string | undefined>(undefined);
-  const toolbar = props.actions.filter((one: Action) => TOOLBAR.has(one.id));
+  /*
+   * With Yam's service gone, what goes through it is not offered live (W5-950):
+   * "Allow an agent to do something" stayed live beside the greyed Stop every
+   * agent, and its width put that Stop behind "3 more in Ctrl+K". Stop and Let
+   * agents act again keep their places, greyed with why (W5-980); the rest
+   * leave the bar as any secondary that cannot be pressed does (W5-601), and
+   * the palette lists them greyed with why.
+   */
+  const toolbar = props.actions
+    .filter((one: Action) => TOOLBAR.has(one.id))
+    .map((one) => (props.serviceGone === undefined || one.id === "access.stop" || one.id === "access.resume" ? one : { ...one, availableWhen: () => false }));
   const action = (id: string): Action | undefined => props.actions.find((one) => one.id === id);
   const lowering = (id: string): boolean => action(id)?.availableWhen(state) === true;
   const others = state.brokers.length > 1;

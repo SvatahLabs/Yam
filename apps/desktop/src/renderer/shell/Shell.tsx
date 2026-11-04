@@ -83,7 +83,7 @@ import {
 } from "@svatah/yam-screens";
 import { APP_KEYS, acceleratorFor, bindingFor, keyInMode, keyShown, keysFor as appKeysFor, namedKey } from "./keys.js";
 import { SessionInspector, SessionScreen, footSaid } from "./Session.js";
-import { AccessChecking, AccessCheckingInspector, AccessChip, AccessInspector, AccessScreen, AccessUncheckedBar, RequestPanel, SERVICE_GONE_STOP, isRequestKey } from "./Access.js";
+import { AccessChecking, AccessCheckingInspector, AccessChip, AccessInspector, AccessScreen, AccessUncheckedBar, RequestPanel, SERVICE_GONE_STOP, isRequestKey, serviceGoneWhy } from "./Access.js";
 import { ACCESS_CHECKING, refusal, useAccess } from "./access-state.js";
 import { longWaitHere, useLongWait } from "./long-wait.js";
 import type { ServiceClient } from "../client.js";
@@ -966,7 +966,9 @@ export function Shell(props: ShellProps): React.JSX.Element {
       ACTIONS.map((action: Action) => {
         // An Access action over another screen is judged by what Access holds (W5-450): "Nothing is stopped." greyed the resume under "Agents stopped".
         const over = state === undefined ? undefined : stateFor(action, state, access);
-        const available = over === undefined ? action.group === "Go to" : action.availableWhen(over);
+        // With Yam's service gone, what goes through it is greyed with why (W5-950); only Go to stays live.
+        const gone = service === "gone" && action.group !== "Go to";
+        const available = !gone && (over === undefined ? action.group === "Go to" : action.availableWhen(over));
         return {
           id: action.id,
           label: action.label,
@@ -983,12 +985,12 @@ export function Shell(props: ShellProps): React.JSX.Element {
            * Session's own actions on Session. The rows were greyed and said
            * nothing.
            */
-          ...(available ? {} : { detail: (over === undefined ? undefined : action.unavailable?.(over)) ?? "Not available now." }),
+          ...(available ? {} : { detail: gone ? serviceGoneWhy(action.id) : ((over === undefined ? undefined : action.unavailable?.(over)) ?? "Not available now.") }),
           // Which run it opens (p2c+1): "Go to Run" sat beside "Go to Runs" and said nothing of it.
           ...(available && action.id === "go.run" ? { detail: "the newest run" } : {}),
         };
       }).sort((a, b) => Number(actionById(b.id)?.screen === showing) - Number(actionById(a.id)?.screen === showing)),
-    [state, showing],
+    [state, showing, service],
   );
 
   const goTo = useCallback(

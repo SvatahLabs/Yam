@@ -640,6 +640,36 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Recent's take-back says what was taken back, and whose (W5-991).** After Take back, Recent
+  said "You took back a permission", neither what nor whose. Now it says "You took back Claude
+  Code's permission to move and click your pointer in TextEdit", from the grant's own line in the
+  record (or the take-back line, where it carries them). A permission the record no longer lists is
+  still "a permission". The desktop's Recent and the cockpit's read the same line.
+
+- **What scrolls under the pinned top bar fades into it, and is no longer cut through by its edge
+  (W5-981).** At 1214x550 at 200 %, with Access scrolled to its gone agents, "Stop Claude Code"
+  was cut by the bar's edge, its lower half drawn below it. Where the window scrolls (below 600
+  px high or 820 across), the bar now has a fade under it while the page is scrolled, its first
+  third the bar's own colour, as the pinned foot has (W5-761); at the page's top it is not drawn.
+  The cuts c89 measured at 1100x732 ("Stop Cursor") and in the rail at 200 % ("Bindings") were
+  inside scroll views that clip below the bar, so nothing of them was drawn under it.
+
+- **A chosen session's inspector says its state is not known once Yam's service stops (W5-916).**
+  The session's row said "not known", but its inspector still showed the last State, "ready",
+  "In use by You control" and a live Take control; at 1280x800 at 200 % the row was below the
+  fold, so nothing in sight said it. Now the inspector says State and In use by "not known",
+  that whether the session is still open is not known until the service starts again, and offers
+  no control; Session's subtitle reads "Yam's service stopped · 1 session, its state not known".
+
+- **With Yam's service stopped, nothing that needs it is offered live, and the greyed Stop stays
+  in sight (W5-950).** At 1100x732 and at 200 %, Access's greyed "Stop every agent" was put behind
+  "3 more in Ctrl+K", while "Allow an agent to do something", which needs the service too, stayed
+  live; Ctrl+K offered both as live. Now Access's bar keeps Stop every agent (and Let agents act
+  again) greyed with why in its place, and leaves the rest to the palette, which greys every
+  action but Go to with "Yam's service stopped, so this cannot be done now. Press Start Yam's
+  service again, at the bottom of the window, first." (Stop with its own words). All of it is live
+  again once the service is back.
+
 - **During a bind, Session's foot no longer says the chip's sentence again (W5-890).** In Do, the
   chip beside Session's name said "Binding targets · waits for your click in the browser it
   opened", and the foot said it again whole, on two rows at 200 %: "Yam is binding the targets. It
