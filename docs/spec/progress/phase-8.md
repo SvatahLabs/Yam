@@ -563,7 +563,8 @@ something equivalent.
 no call for the renderer to await, and the answer — a connection, or the message
 the Project screen shows as its alert — has to reach a screen that did not ask
 for it. It is one-way, has no handler on the other end, and can start nothing
-and read nothing.
+and read nothing. (Since computer-control W5-1000 there are five callable functions:
+`stopWithoutService`, the window's stop, which only stops; LLD §13.6.)
 
 **D4 — the desktop gate launches the ADE through `open` on macOS.** A GUI
 application forked from a process outside the user's Aqua session never attaches
