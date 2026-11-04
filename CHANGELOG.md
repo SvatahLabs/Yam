@@ -674,6 +674,34 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   pinned "Cursor asks you to": the scroll left room for the pinned line but not for the gap painted
   below it or the box's padding. What it brings in now starts whole below who asks, at every press.
 
+- **Record's flow names are whole (W5-907).** At 80 columns the cockpit's
+  Record cut them at the end, "booking-compensation.fl…" and
+  "natural_language_login.…". Under FLOWS each is now said without ".flow",
+  unless that would make two read the same, and whole at 80, 111 and 120
+  columns.
+
+- **The cockpit's chip says whose request waits, and keeps where an act
+  waits (W5-945).** With two Claude Codes, at 80 columns the chip dropped "in
+  TextEdit" for "#1" with room to spare; and with #2 asking, it named #1's
+  waiting act while #2's request was what panel 2 offered to allow. The chip
+  now says "Claude Code #2's request waits" first, as the app does, and #1's
+  act second where it fits ("· Claude Code #1 in TextEdit: waits for your
+  hands"); with nothing asked, "Claude Code #1 in TextEdit: waits for your
+  hands" at 80 columns.
+
+- **The cockpit's waiting request says that it asks, and two agents of one
+  name are listed by number (W5-947).** Panel 2's row read "Claude Code #2
+  type and press keys in TextEdit", with no word saying it asks, under
+  "Claude Code #1 will move and click…"; Agents listed #2 above #1. The row
+  now reads "Claude Code #2 asks to type and press keys in TextEdit", as the
+  app's request row does, and Agents lists #1 before #2.
+
+- **Recent says what an agent asked (W5-946).** A line of the cockpit's
+  Recent about an ask whose record carried nothing of it read "Claude Code #2
+  asked to … waiting", ending at the verb. It now says what was asked, from
+  the request the cockpit lists, "asked to type and press keys in TextEdit",
+  folded under itself where it does not fit, at every width.
+
 - **The end of a pause for your hands is said, at its end (W5-862).** On GNOME the watch and the
   status chip sometimes kept saying "Paused" after your hands had been off for 3 seconds, until you
   touched the keyboard or mouse again: the broker's end of the pause came a millisecond early and was

@@ -2,10 +2,10 @@
 ‹ p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 1 connected       │┃ 2 Waiting for you · 1                        ┃
-│ cursor 9           connected │┃▌cursor 9       see the windows of xterm;   ▓ ┃
-│                              │┃▌               move and click your pointer ▓ ┃
-│                              │┃▌               in xterm; type and press    ▓ ┃
-│                              │┃▌               keys in xterm; press        ░ ┃
+│ cursor 9           connected │┃▌cursor 9       asks to see the windows of  ▓ ┃
+│                              │┃▌               xterm; move and click your  ▓ ┃
+│                              │┃▌               pointer in xterm; type and  ▓ ┃
+│                              │┃▌               press keys in xterm; press  ░ ┃
 │                              │┃▌               shortcuts your computer     ░ ┃
 │                              │┃▌               keeps for itself            ░ ┃
 │                              │┃▌               high risk                   ░ ┃

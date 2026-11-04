@@ -813,7 +813,7 @@ function record(state: RecordView): PaneModel {
         heading("flows"),
         ...state.flows.map((one) => ({
           key: one,
-          cells: [text(one === state.file ? `▸ ${one.split("/").pop()}` : `  ${one.split("/").pop()}`, { grow: true })],
+          cells: [text(one === state.file ? `▸ ${flowShown(one, state.flows)}` : `  ${flowShown(one, state.flows)}`, { grow: true })],
           select: { file: one },
         })),
       ],
@@ -1619,6 +1619,17 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
   const now = Date.now();
   // Each character a person could not see drawn as its mark where it is (W2U-35).
   const ask = (one: SaidAsk): string => (one.scope === "" ? one.verb : `${one.verb} ${visibleScope(one.scope)}`);
+  /*
+   * What was asked, on a line of Recent about an ask (W5-946): screens' words
+   * end at the verb, "asked to", when the record of the ask carries nothing of
+   * it (an older broker's record, or one cut to fit), and the line read "Claude
+   * Code #2  asked to  waiting". The request listed by the same id says it.
+   */
+  const summaryOf = (one: AccessState["recent"][number]): string => {
+    if (one.request === undefined || one.summary.trim() !== "asked to") return one.summary;
+    const asked = state.requests.find((each) => each.id === one.request);
+    return asked === undefined || asked.said.length === 0 ? "asked for more access" : `asked to ${asked.said.map(ask).join("; ")}`;
+  };
   // What the person allowed once and is not sent yet (W5-740), and what agents may do besides.
   const acts = allowedActs(state, now);
   const actGrants = new Set(acts.flatMap((one) => one.grants));
@@ -1762,7 +1773,12 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
             key: `request:${requestKey(one)}`,
             // Whole, never cut (W5-291): what it asks wrapped, and its risk under it where both do not fit — "move and cli…" was cut at 80 columns.
             fold: true,
-            cells: [named(one.name, askers), text(one.said.map(ask).join("; "), { grow: true }), pill({ tone: one.risk === "high" ? "fail" : one.risk === "medium" ? "abort" : "neutral", label: risk(one.risk) }, 11)],
+            /*
+             * Who asks for what (W5-947): "Claude Code #2  type and press keys
+             * in TextEdit" said no word that it asks, under "Claude Code #1
+             * will move and click…". As the desktop's request row says it.
+             */
+            cells: [named(one.name, askers), text(one.said.length === 0 ? "" : `asks to ${one.said.map(ask).join("; ")}`, { grow: true }), pill({ tone: one.risk === "high" ? "fail" : one.risk === "medium" ? "abort" : "neutral", label: risk(one.risk) }, 11)],
             select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) },
           },
           ...(one.elsewhere === true ? [{ ...kv("", "on another copy of Yam", undefined, askers), key: `request-elsewhere:${requestKey(one)}`, select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) } }] : []),
@@ -1976,7 +1992,7 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
       lines: [...state.recent].reverse().flatMap((one, at, newestFirst) => [
         {
           key: `recent-${at}`,
-          cells: [dim(relative(one.at, now) ?? "", { width: 15 }), named(one.agent, actors), text(one.summary, { grow: true }), ...(one.outcome === "" ? [] : [dim(one.outcome, { width: outcomes })])],
+          cells: [dim(relative(one.at, now) ?? "", { width: 15 }), named(one.agent, actors), text(summaryOf(one), { grow: true }), ...(one.outcome === "" ? [] : [dim(one.outcome, { width: outcomes })])],
           fold: true,
           readByRow: true,
         },
@@ -1991,6 +2007,18 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
       ]),
     },
   };
+}
+
+/*
+ * A flow's name under FLOWS (W5-907): without ".flow", which every name there
+ * has, where no other listed name would read the same. At 80x24 the column cut
+ * that end first, "booking-compensation.fl…", "natural_language_login.f…",
+ * and a longer name lost what tells it from the next.
+ */
+function flowShown(file: string, files: readonly string[]): string {
+  const name = file.split("/").pop() ?? file;
+  const stem = name.replace(/\.flow$/, "");
+  return stem === name || stem === "" || files.some((other) => other !== file && (other.split("/").pop() ?? other).replace(/\.flow$/, "") === stem) ? name : stem;
 }
 
 function settings(state: SettingsState): PaneModel {

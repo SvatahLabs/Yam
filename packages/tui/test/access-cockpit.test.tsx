@@ -3005,8 +3005,8 @@ describe("two agents of one name are told apart one way everywhere they are name
     it(`at ${columns}×${rows}`, async () => {
       const one = await cockpit("access", undefined, { columns, rows }, twoAsking());
       const frame = plain(one.frame());
-      // The chip names the one whose act waits: it connected first.
-      expect(frame.split("\n")[0], frame).toContain("Claude Code #1");
+      // The chip names whose request waits first, #2's, and #1's waiting act second where it fits (W5-945).
+      expect(frame.split("\n")[0], frame).toContain("Claude Code #2's request waits");
       // Every place that names one of the two says which (no bare "Claude Code").
       expect(frame.match(/Claude Code(?! #[12])/g) ?? [], frame).toEqual([]);
       const agents = paneOf(one.frame(), "1 Agents").join("\n");

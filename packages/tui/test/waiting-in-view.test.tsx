@@ -236,7 +236,7 @@ describe("a permission chosen under waiting requests: the request stays in view,
       const pane = waitingPane(one.frame());
       // Where every request fits with the permission, every one is drawn; where not, the last is, whole from its first row.
       if (size.rows >= 40) for (const program of ["gedit", "GNOME", "Firefox"]) expect(pane, `the request in ${program} in view`).toContain(`pointer in ${program}`);
-      else expect(pane, "a request in view").toMatch(/Claude Code +move and click your/);
+      else expect(pane, "a request in view").toMatch(/Claude Code +asks to move and click your/);
       const footer = one.frame().split("\n").at(-1)!;
       expect(footer, "the footer keeps a and d").toMatch(/a allow.*d deny/);
       // And r, for the permission chosen, where it fits: at 80 columns it is one column over, and ? lists it.

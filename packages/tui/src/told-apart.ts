@@ -23,7 +23,7 @@ const connectedAt = (one: Agent): number => {
 };
 
 /** Each agent's name, and the name it is told apart by, under every id it is known by: its own and its connections'. */
-function tags(state: AccessState): ReadonlyMap<string, { readonly name: string; readonly told: string }> {
+function tags(state: AccessState): ReadonlyMap<string, { readonly name: string; readonly told: string; readonly group: string }> {
   const groups = new Map<string, Agent[]>();
   /*
    * Among those connected now: one that is gone is no longer asked about, and
@@ -33,14 +33,14 @@ function tags(state: AccessState): ReadonlyMap<string, { readonly name: string; 
     const key = `${one.paired ? "" : "unpaired:"}${nameOf(one)}`;
     groups.set(key, [...(groups.get(key) ?? []), one]);
   }
-  const told = new Map<string, { name: string; told: string }>();
-  for (const group of groups.values()) {
+  const told = new Map<string, { name: string; told: string; group: string }>();
+  for (const [key, group] of groups) {
     if (group.length < 2) continue;
     // Stable: two with no time keep the list's order, after those with one.
     [...group]
       .sort((a, b) => connectedAt(a) - connectedAt(b))
       .forEach((one, at) => {
-        const tag = { name: one.name, told: `${one.name} #${String(at + 1)}` };
+        const tag = { name: one.name, told: `${one.name} #${String(at + 1)}`, group: key };
         for (const id of [one.id, ...(one.connections ?? []).map((each) => each.id)]) told.set(id, tag);
       });
   }
@@ -65,9 +65,25 @@ export function toldApart(state: AccessState | undefined): AccessState | undefin
   const asker = new Map<string, ReadonlyArray<string | undefined>>();
   for (const one of state.requests) asker.set(one.id, [one.agent, one.principal]);
   for (const one of state.presence ?? []) for (const act of [one.allowed, one.notRun]) if (act?.agent !== undefined) asker.set(act.request, [act.agent]);
+  /*
+   * Listed in the order of their numbers (W5-947): the broker listed #2 above
+   * #1, and the list read against what it says. Each group's rows keep the
+   * places the group had in the list, and fill them by number.
+   */
+  const renamed = state.agents.map((one) => (told.has(one.id) ? { ...one, name: told.get(one.id)!.told, label: labelled(one.label, one.id) } : one));
+  const numberOf = (one: Agent): number => Number(/ #(\d+)$/.exec(told.get(one.id)?.told ?? "")?.[1] ?? Number.NaN);
+  const groupOf = (one: Agent): string | undefined => told.get(one.id)?.group;
+  const agents = renamed.map((one, at) => {
+    const group = groupOf(state.agents[at]!);
+    if (group === undefined) return one;
+    const members = renamed.filter((each, where) => groupOf(state.agents[where]!) === group && told.get(each.id) !== undefined);
+    const places = renamed.map((_, where) => where).filter((where) => groupOf(state.agents[where]!) === group);
+    const sorted = [...members].sort((a, b) => numberOf(a) - numberOf(b));
+    return sorted[places.indexOf(at)] ?? one;
+  });
   return {
     ...state,
-    agents: state.agents.map((one) => (told.has(one.id) ? { ...one, name: told.get(one.id)!.told, label: labelled(one.label, one.id) } : one)),
+    agents,
     requests: state.requests.map((one) => ({ ...one, name: named(one.name, one.agent, one.principal) })),
     grants: state.grants.map((one) => ({ ...one, name: named(one.name, one.agent, one.principal) })),
     shares: state.shares.map((one) => ({ ...one, name: named(one.name, one.agent) })),

@@ -28,7 +28,7 @@ describe.runIf(hasScript)("the cockpit says why a click asks to type, at every s
     expect(frame, frame).toContain("111×33");
     expect(frame, frame).toContain("“Request from Claude Code” is hidden at this width");
     const pane = paneWords(frame, "Waiting for you");
-    expect(pane, frame).toContain("Claude Code move and click your pointer in gedit; type and press keys in gedit");
+    expect(pane, frame).toContain("Claude Code asks to move and click your pointer in gedit; type and press keys in gedit");
     expect(pane, frame).toContain("it would click in gedit");
     expect(pane, frame).toContain("allowing this lets it type anywhere in gedit");
   });
