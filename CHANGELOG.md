@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A take-back is said once, in panel 2, until your next key (W5-868).**
+  After Take back on an act that waited, panel 2 said "The act you allowed
+  did not run: … Nothing was sent." for 30 s, the top bar said "The act you
+  allowed did not run" beside it, and once the 30 s were over the foot said
+  "✓ Taken back. The agent can no longer do that." under the panes. Panel 2
+  now keeps its sentence until your next key, the foot does not repeat it,
+  and the top bar goes on saying who is connected, or, while your hands are
+  busy, the pause.
+
 - **The cockpit says which of two agents of one name asks (W5-906).** With two
   Claude Codes connected, the chip said "Claude Code in TextEdit: waits for
   your hands", panel 2 "Claude Code will move and click…", pane 3 "Request
