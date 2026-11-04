@@ -1505,12 +1505,19 @@ export function Shell(props: ShellProps): React.JSX.Element {
         * generic section with a label, which is a region and not the main one.
         * Found by the accessibility oracle over the packaged window in T18.
         */}
+      {/*
+        Session whose read failed because the service stopped is drawn as
+        Session (W5-869): its load answers every half, empty, and its Connect
+        and Record say the service is gone (W5-791, W5-715) — as when it was
+        open as the service stopped. It was the failure page, with no Connect
+        and no Record tab: one state read two ways, by the way in.
+      */}
       <main className="sv-workspace" id="workspace" aria-label="Workspace">
         {state === undefined ? (
           <p className="sv-empty" id="workspace-loading" role="status">
             {waitedLong ? longWaitHere().sentence : "Loading…"}
           </p>
-        ) : state.error !== undefined ? (
+        ) : state.error !== undefined && !(state.screen === "session" && failureWords(state.error).kind === "service-gone") ? (
           <>
             {/*
               Access that could not be checked keeps Stop every agent above its

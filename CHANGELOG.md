@@ -640,6 +640,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Session opened after Yam's service stopped is the Session it was as it
+  stopped (W5-869).** Opened after the stop, Session showed only "Yam's
+  service has stopped, so nothing new can be shown." with Start Yam's
+  service again and Details, and no Connect; opened before the stop, it
+  showed Connect greyed with its reason. Now both ways in draw Session with
+  the same controls, Connect greyed with "Nothing can be connected until
+  Yam's service starts again.", and the foot's one remedy.
+
 - **Who asks stays in view wherever Allow can be pressed (W5-933).** After
   "Show the rest", Session's request card at 1280x800 at 200 % scrolled
   "Cursor asks you to" above its box while Allow was live, and the only agent
