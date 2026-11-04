@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The access log keeps why a wait ended and that nothing was sent (W5-960).** When an agent left, its caller went
+  away, or its session closed while its act waited for your hands to be off the keyboard and mouse or for a
+  notification to go, the log kept only "failed SESSION_CLOSED", with each event "unknown", though the agent was told
+  "… Nothing was sent.". The entry now says which of the three ended it, which wait it was, and that nothing was
+  sent, with each event not run. The agent's answer is unchanged.
+
 - **The browser a bind opens for you comes up in front, fits the screen, and is its own window (W5-918).** With You
   pick, Bind targets opened a headed Chromium that on GNOME came up behind Yam's window, 2492x1610 px on a 2560x1600
   screen at scale 2 (Playwright's 1280x720 page plus the browser's bars, whatever the screen), with the address bar
