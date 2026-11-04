@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The top bar's chip says agents are not known while Yam's service is
+  stopped (W5-936).** It went on saying "No agents", or "1 agent connected",
+  from the service's last answer, though nothing about agents is known then.
+  It now says "Agents not known", with Stop; a stop, a hold and a person's
+  pause are still said as they were, and the count comes back with the
+  service.
+
 - **A Connect's failure stays on Session, while it is so (W5-930).** "The
   address did not answer… Details" stayed in the foot after the person left
   Session: on Flows and Access, and beside "Yam's service stopped", where at

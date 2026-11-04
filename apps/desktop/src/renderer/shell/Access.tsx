@@ -1136,10 +1136,15 @@ function stopTitle(state: AccessState | undefined): string {
   return chord?.registered === true ? `Stop every agent. ${chord.keys} stops them from anywhere.` : "Stop every agent.";
 }
 
+/** What the chip says from the service's last answer, which is not known once the service is gone (W5-936). */
+const UNKNOWN_WHEN_GONE: ReadonlySet<ChipKind> = new Set<ChipKind>(["none", "agents", "requests", "controlling"]);
+
 export function AccessChip(props: {
   readonly state: AccessState | undefined;
   readonly onOpen: () => void;
   readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
+  /** Yam's service does not answer (W5-936): who is connected is not known then. */
+  readonly serviceGone?: boolean;
 }): React.JSX.Element {
   /*
    * Unanswered past the bound, the chip says what holds it (W4-133): a keychain
@@ -1147,7 +1152,14 @@ export function AccessChip(props: {
    */
   const waitedLong = useLongWait(props.state === undefined);
   const waiting = waitedLong ? longWaitHere() : undefined;
-  const checked = chipOf(props.state);
+  /*
+   * Said as known (W5-936): with the service gone the chip went on saying "No
+   * agents", or "1 agent connected", from the last answer, though the broker
+   * may have agents the window cannot hear of. A stop, a hold and a person's
+   * pause are kept: they are the broker's, and Stop is kept with them all.
+   */
+  const counted = chipOf(props.state);
+  const checked = props.serviceGone === true && UNKNOWN_WHEN_GONE.has(counted.kind) ? { kind: "unchecked" as const, words: "Agents not known", count: 0, shorter: ["Not known"] } : counted;
   const chip = waiting === undefined ? checked : { ...checked, words: waiting.short };
   /* "Controlling" for ten seconds after input (CA-K05): drawn again when that ends, with nothing else arriving. */
   const [, redraw] = useState(0);

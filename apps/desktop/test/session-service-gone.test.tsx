@@ -100,3 +100,24 @@ describe("Session opened after Yam's service stopped is the Session it was as it
     expect(after).toEqual(controls(open));
   });
 });
+
+/**
+ * The top bar's chip says what is known (W5-936). g5 on GNOME
+ * (R/g5/out/c2b/crops/g5-s1-1-session-open-when-stopped.png): it stayed "No
+ * agents" on Session after the service stopped, though nothing about agents
+ * is known then; with one connected before, it went on saying so.
+ */
+describe("with Yam's service gone, the top bar's chip does not say who is connected (W5-936)", () => {
+  it("before, the agents as Access counted them; gone, not known, with Stop; back, counted again", async () => {
+    const shell = await mountShell(access());
+    const chip = (): string => shell.container.querySelector("#access-chip")?.getAttribute("aria-label") ?? "";
+    const before = chip();
+    expect(before).toMatch(/connected|No agents/);
+    await killed(shell);
+    await waitFor(() => expect(chip()).toBe("Access: Agents not known"));
+    expect(shell.container.querySelector("#access-chip-stop")).not.toBeNull();
+    shell.reopenStream();
+    await waitFor(() => expect(text(shell, "#service-chip")).toBe("Yam is running"));
+    await waitFor(() => expect(chip()).toBe(before));
+  });
+});

@@ -1394,6 +1394,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
             setShowing("access");
           }}
           onAction={(id, args) => void runAction(id, args)}
+          {...(service === "gone" ? { serviceGone: true } : {})}
         />
       </header>
 
