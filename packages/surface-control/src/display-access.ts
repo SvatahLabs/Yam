@@ -621,7 +621,7 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
         lines.push(said(`${event.type === "down" ? "press the mouse button" : event.type === "up" ? "let go of the mouse button" : "click"} ${placeOf(wherePointer(event))}`));
     }
     for (const need of event.needs) {
-      lines.push(said(need === "input.system" ? "press keys your computer keeps for itself" : need === "clipboard.read" ? "paste what you last copied" : "change what is on your clipboard"));
+      lines.push(said(need === "input.system" ? "press keys your computer keeps for itself" : need === "clipboard.read" ? "paste what is on your clipboard" : "replace what is on your clipboard"));
     }
   }
   return lines;

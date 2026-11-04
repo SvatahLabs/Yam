@@ -24,11 +24,11 @@
 │ asks to · see the windows of TextEdit                                                                                │
 │         · move and click your pointer in TextEdit                                                                    │
 │         · type and press keys in TextEdit                                                                            │
-│         · read what you last copied                                                                                  │
+│         · read what is on your clipboard                                                                             │
 │         · press shortcuts your computer keeps for itself                                                             │
 │ it would · click in TextEdit                                                                                         │
 │          · press cmd+v in TextEdit                                                                                   │
-│          · paste what you last copied                                                                                │
+│          · paste what is on your clipboard                                                                           │
 │          · press cmd+space in TextEdit                                                                               │
 │          · press keys your computer keeps for itself                                                                 │
 │          · type into TextEdit: “Meeting notes”                                                                       │

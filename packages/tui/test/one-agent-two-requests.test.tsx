@@ -6,7 +6,7 @@
  * and click your… high risk", twice. The answer box (the overlay, opened by
  * the second request as it arrived) said "it would · type into xterm: “y”"
  * while the inspector beside the list, and the row drawn as chosen, were the
- * first request: "it would · click in xterm · paste what you last copied". A
+ * first request: "it would · click in xterm · paste what is on your clipboard". A
  * person who read the inspector and pressed `t` in the box allowed the request
  * they had not read.
  *
@@ -102,7 +102,7 @@ const FIRST = {
     { permission: "input.pointer", scope: ["xterm"] },
     { permission: "input.keyboard", scope: ["xterm"] },
   ],
-  preview: ["click in xterm", "paste what you last copied"],
+  preview: ["click in xterm", "paste what is on your clipboard"],
   risk: "high",
   reason: { text: "finish the form", by: "agent" },
   status: "pending",
@@ -187,7 +187,7 @@ for (const size of [
       await one.press("\u000f");
       await until(() => expect(overlayOf(one.frame()), "^o opened the first request over the second, chosen").toContain("type into xterm"));
       const box = overlayOf(one.frame());
-      expect(box).not.toContain("paste what you last copied");
+      expect(box).not.toContain("paste what is on your clipboard");
       expect(chosen(one.ui())).toBe("ar_type");
     });
 
@@ -237,12 +237,12 @@ for (const size of [
       const { paneModel } = await import("../src/rows.js");
       const lines = paneModel(one.ui().state, undefined, one.ui().params).main.lines;
       const said = (id: string): string => lines.filter((line) => line.key.endsWith(`\u0000${id}`)).map((line) => line.cells.map((cell) => cell.text).join(" ")).join(" / ");
-      expect(said("ar_paste")).toContain("it would click in xterm; paste what you last copied");
+      expect(said("ar_paste")).toContain("it would click in xterm; paste what is on your clipboard");
       expect(said("ar_type")).toContain("it would click in xterm; type into xterm: “y”");
       expect(said("ar_paste")).not.toBe(said("ar_type"));
       // Drawn in panel 2: the first whole; the second whole where the pane has the rows (at 80x24 it is six rows tall, and the list scrolls).
       const pane = squash(paneOf(one.frame(), "2 Waiting for you").join("\n"));
-      expect(pane).toContain(squash("it would click in xterm; paste what you last copied"));
+      expect(pane).toContain(squash("it would click in xterm; paste what is on your clipboard"));
       expect(pane).toContain(squash(size.rows >= 40 ? "it would click in xterm; type into xterm: “y”" : "it would click in xterm;"));
     });
   });

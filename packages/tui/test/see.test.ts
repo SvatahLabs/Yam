@@ -1000,8 +1000,8 @@ describe("the cockpit draws what wave 4 added (W4-39)", () => {
       { what: "a person's hand not detectable on Xvfb", frame: `access-x11-xvfb-${size}`, says: "Not detectable here" },
       // At 80 columns the chip counts what is held, whole, rather than cut naming it (W4-61).
       { what: "the chip while a button may be held", frame: `chip-held-${size}`, says: "may be held down: press and let go" },
-      { what: "the clipboard, window and system-shortcut asks", frame: `request-asks-wave-4-${size}`, says: "read what you last copied" },
-      { what: "a batch that pastes and opens a launcher", frame: `request-batch-macos-${size}`, says: "paste what you last copied" },
+      { what: "the clipboard, window and system-shortcut asks", frame: `request-asks-wave-4-${size}`, says: "read what is on your clipboard" },
+      { what: "a batch that pastes and opens a launcher", frame: `request-batch-macos-${size}`, says: "paste what is on your clipboard" },
     ]),
     { what: "macOS's readiness rows", frame: "access-macos-ready-120x40", says: "Input Monitoring" },
     { what: "macOS's rows held by a terminal, and how to move under the app", frame: "access-macos-not-yam-120x40", says: "Terminal" },
