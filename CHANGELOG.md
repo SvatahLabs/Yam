@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Take back a permission with none chosen says where they are (W5-874).**
+  From the palette it said "Choose a permission to take back first." It now
+  says "Choose the permission to take back: each is on Access, under What
+  agents may do, with its own Take back."
+
 - **Stop with nothing recording names the Yam app, not "Yam.app"
   (W5-873).** It said "A recording started in Yam.app is stopped on the app's
   Record", a Mac bundle's name, on Linux too. It now says "A recording started

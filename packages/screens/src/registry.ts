@@ -1885,7 +1885,8 @@ const ACCESS_ACTIONS: readonly Action[] = [
       cli: "yam access revoke <grant>",
       async run(service, args) {
         const id = argText(args, "grant", "selected");
-        if (id === undefined) return refused("Choose a permission to take back first.");
+        // Where, as the cockpit now says it (W5-874; W5-836): the palette runs this with nothing chosen.
+        if (id === undefined) return refused("Choose the permission to take back: each is on Access, under What agents may do, with its own Take back.");
         return await accessCall(() => service.deleteAccessGrantsById(id), "Taken back. The agent can no longer do that.");
       },
     },
