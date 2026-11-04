@@ -73,6 +73,13 @@ export interface ScreenProps<S> {
    * automation writes into a project and Do's own state does not know.
    */
   readonly projectOpen?: boolean;
+  /**
+   * What the foot's chip says while Yam's service does not answer (W5-730),
+   * for a screen whose list is the service's last answer and whose buttons
+   * can only fail then (W5-791): Session said every kind was "ready", with
+   * Connect green, under "Yam's service stopped".
+   */
+  readonly serviceGone?: string;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **With Yam's service gone, Session no longer says what can be connected
+  (W5-791).** Under the foot's "Yam's service stopped: quit and reopen Yam",
+  Session still said each kind was "ready", from the service's last answer,
+  and Connect was green though it could only fail. Now Session says what you
+  can connect to is not known while the service is stopped, Connect and Check
+  again are greyed, and beside Connect it says "Yam's service stopped, so
+  nothing can be connected now: quit and reopen Yam." When the service is
+  back, the list and Connect are as they were.
+
 - **At 200 %, the window says when Yam's service is gone (W5-790).** At
   1280x800 zoomed to 200 % the foot, with its "Yam's service stopped: quit and
   reopen Yam", was the page's last row, below the window, so Session looked as

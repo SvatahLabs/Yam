@@ -15,6 +15,9 @@ import { Button, Chip, InspectorSection, ShedBar } from "@svatah/yam-ui";
 import type { Action, ScreenStateBase } from "@svatah/yam-screens";
 import { acceleratorFor, namedKey, type KeyPlatform } from "./keys.js";
 
+/** What the foot's chip says when Yam's service does not answer (W5-730), and what waits on it says too (W5-791). */
+export const SERVICE_STOPPED = "Yam's service stopped: quit and reopen Yam";
+
 /** `run.stop` → `action-run-stop`: the id a desktop adapter binds to. */
 export const actionId = (id: string): string => `action-${id.replace(/[^a-zA-Z0-9]+/g, "-")}`;
 

@@ -21,6 +21,7 @@
  * registry. A shell that formatted a duration would be a shell that formats it
  * differently from `yam ui`.
  */
+import { SERVICE_STOPPED } from "./parts.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ACTIONS,
@@ -1045,6 +1046,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
       // The way in, for a screen that says it needs a project (W2U-91).
       onOpenProject: inviteProject,
       ...(lastOutcome === undefined ? {} : { lastOutcome }),
+      // What waits on the service says it is gone, and what to do (W5-791).
+      ...(service === "gone" ? { serviceGone: SERVICE_STOPPED } : {}),
     } as const;
     const evidenceProp = evidence === undefined ? {} : { evidence };
 
@@ -1131,6 +1134,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
       // The way in, for a screen that says it needs a project (W2U-91).
       onOpenProject: inviteProject,
       ...(lastOutcome === undefined ? {} : { lastOutcome }),
+      // What waits on the service says it is gone, and what to do (W5-791).
+      ...(service === "gone" ? { serviceGone: SERVICE_STOPPED } : {}),
     } as const;
     const evidenceProp = evidence === undefined ? {} : { evidence };
 
@@ -1546,7 +1551,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
           }
         >
           <span className={`sv-dot ${service === "running" ? "sv-tone-pass" : service === "gone" ? "sv-tone-fail" : "sv-tone-abort"}`} aria-hidden="true" />
-          {service === "running" ? "Yam is running" : service === "gone" ? "Yam's service stopped: quit and reopen Yam" : "Reconnecting to Yam's service…"}
+          {service === "running" ? "Yam is running" : service === "gone" ? SERVICE_STOPPED : "Reconnecting to Yam's service…"}
         </span>
         <span className="sv-statusbar-keys">
           <span>
