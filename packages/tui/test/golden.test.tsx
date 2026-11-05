@@ -345,6 +345,8 @@ const GIVES_BACK = asPerson({
     { id: "ar_back", principal: "p_claude", agent: "a_claude", batch: "sha256:back", asks: [{ permission: "input.keyboard", scope: ["gedit"] }], preview: ["Yam puts the keyboard back in gedit, then types", "type into gedit: “g9 banner typed”"], risk: "medium", status: "pending", createdAt: "2026-09-09T18:41:30.000Z", expiresAt: "2026-09-09T18:51:30.000Z" },
   ],
 });
+/* A grant to the callers no agent is named for (the broker's "unattributed"; W5-1136): "programs y…ot agents" at 120x40. */
+const NOT_AGENTS_GRANT = asPerson({ ...PERSON.status, grants: (PERSON.status["grants"] as Array<Record<string, unknown>>).map((one, at) => (at === 0 ? { ...one, principal: "unattributed" } : one)) });
 const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readonly [number, number]; fixtures: FakeResponses; event?: ServiceEventLike; connection?: { url: string; project: string }; params?: Record<string, string>; now?: string }> = [
   ...SIZES.map(([columns, rows]) => ({ name: `access-person-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(PERSON.status) })),
   ...CHIPS.map(([kind, fixtures]) => ({ name: `chip-${kind}-120x40`, screen: "session" as ScreenId, size: [120, 40] as const, fixtures })),
@@ -378,6 +380,8 @@ const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readon
     ([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `${name}-${columns}x${rows}`, screen, size: [columns, rows] as const, fixtures, ...(event === undefined ? {} : { event }), now: "2026-09-09T18:41:00.000Z" })),
   ),
   ...([[80, 24], [120, 40], [200, 50]] as const).map(([columns, rows]) => ({ name: `session-ways-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: { ...FIXTURES, surface: { ...(FIXTURES as { surface?: object }).surface, targets: TARGETS_DARWIN } } as FakeResponses })),
+  // A grant to programs that are not agents, its who in whole words (W5-1136).
+  ...([[111, 33], [120, 40]] as const).map(([columns, rows]) => ({ name: `access-not-agents-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: NOT_AGENTS_GRANT, now: "2026-09-09T18:41:40.000Z" })),
   // What Yam does itself, its own sentence after what the agent would do (W5-1133).
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `access-gives-back-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: GIVES_BACK, now: "2026-09-09T18:41:40.000Z" })),
   // An agent that connected and went nine times, one line for it (W5-1116).

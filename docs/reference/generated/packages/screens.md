@@ -236,6 +236,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `sessionsUnderStop` | function | `export function sessionsUnderStop<T extends { readonly sessions: readonly SurfaceSessionRow[] }>(surface: T, stopped: boolean): T` | The open sessions under a stop, or after it (W5-332): each one's pill said again from its status, as the broker's `access.stopped` and `access.resumed` change it, with no reload. |
 | `SettingsState` | interface | `export interface SettingsState extends ScreenStateBase` |  |
 | `shellWord` | function | `export function shellWord(value: string): string` | One shell word, single-quoted when it needs to be. |
+| `shortWho` | function | `export function shortWho(name: string): string` | A who in whole words where a column is narrower than it (W5-1136): the cockpit's name column cuts a name in its middle, which tells "p2b-agent-screens" from "p2b-agent-screens-2", and cut these words into "programs y…ot agents". |
 | `SHOWN_SESSION_MODES` | variable | `SHOWN_SESSION_MODES: readonly SessionMode[] = ["do"]` |  |
 | `Sources` | class | `export class Sources` | Collects the endpoints a load touched and the first thing that went wrong. |
 | `stamp` | function | `export function stamp(at: string \| undefined, startedAt: string \| undefined): string` | `2026-09-05T09:13:42.896Z` and the run's start → `08.451`, the mockup's stamp. |

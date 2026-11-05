@@ -1188,6 +1188,16 @@ const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text
  */
 const NOT_AGENTS = "programs you run that are not agents";
 
+/**
+ * A who in whole words where a column is narrower than it (W5-1136): the
+ * cockpit's name column cuts a name in its middle, which tells
+ * "p2b-agent-screens" from "p2b-agent-screens-2", and cut these words into
+ * "programs y…ot agents". Any other name is itself.
+ */
+export function shortWho(name: string): string {
+  return name === NOT_AGENTS ? "non-agent programs" : name;
+}
+
 /** Who a list of drivers names, in a sentence: "a, b and c", the broker's "every script" in a person's words (W5-1068). */
 const whoOf = (names: readonly string[]): string => {
   const said = names.map((one) => (one === "every script" || one === "unattributed" ? NOT_AGENTS : agentName(one).name));

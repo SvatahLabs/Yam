@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's grant to programs that are not agents names them in whole words (W5-1136).** At 120x40 and 111x33
+  the "What agents may do" row read "programs y…ot agents": the name column cuts a name in its middle, which tells two
+  agents' names apart and cut these words in two. Where the column is narrower than the words, it reads "non-agent
+  programs" (`shortWho` in `@svatah/yam-screens`).
 - **A request that gives the keyboard back says what the agent would do first, and what Yam does as its own sentence
   (W5-1133).** A request to type into gedit read "It would Yam puts the keyboard back in gedit, then types; type into
   gedit: …" in the cockpit's Waiting card, its inspector and its answer box: the line that says what Yam does itself

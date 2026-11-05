@@ -56,6 +56,7 @@ import {
   type SessionState,
   type SurfaceView,
   capturingSaid,
+  shortWho,
 } from "@svatah/yam-screens";
 
 /** One column of a line. `grow` takes whatever width is left over. */
@@ -1681,7 +1682,7 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
    * the row's own words, after the name's column (W5-350): a column narrower,
    * as it was at 14, it sat a column left of them.
    */
-  const askers = nameColumn([...state.requests.map((one) => one.name), ...state.grants.map((one) => one.name)]);
+  const askers = nameColumn([...state.requests.map((one) => one.name), ...state.grants.map((one) => shortWho(one.name))]);
   const controlled = nameColumn([...state.switches.map((one) => one.name), ...state.known.map((one) => one.who)]);
   /*
    * Recent's lines as drawn, newest first (W5-240), in screens' words: a
@@ -1901,7 +1902,8 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
             // Whole, never cut (W3B-96): on one row where it fits, how long it lasts under the permission where it does not.
             fold: true,
             cells: [
-              named(one.name, askers),
+              // In whole words where the column is narrower than it (W5-1136): "programs y…ot agents" was cut in its middle.
+              named(columnsOf(one.name) < askers ? one.name : shortWho(one.name), askers),
               // Held until its configuration is confirmed (D10): what it would allow, beside "C confirms it" — not a refusal, whether or not the configuration can be named just now.
               text(`${one.effect === "allow" || one.confirm !== undefined || (one.origin === "launch" && one.effect === "ask") ? "" : "not "}${ask(one.said)}`, { grow: true }),
               // What a configuration allows says so, as the app's row does (PA-06; W2U-74); `r` on it says where it is changed.

@@ -1,0 +1,40 @@
+ yam Access  yam-fixtures                                       ● Claude Code is using TextEdit · ^x stop  live  120×40
+‹ f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
+│ 1 Agents · 2 connected      │┃ 2 Waiting for you · 1                      ┃│ 3 Request from Claude Code              │
+│ Claude Code     controlling │┃▌Claude Code         asks to start bash -c  ┃│ who           Claude Code               │
+│ cursor          connected   │┃▌                    npm run build          ┃│ asks to       start bash -c npm run     │
+│                             │┃▌                    high risk              ┃│               build                     │
+│                             │┃ WHAT AGENTS MAY DO · 3                     ┃│ why           high risk: A program      │
+│                             │┃ non-agent programs  use the app TextEdit   ┃│               runs as you. A program    │
+│                             │┃                     until it disconnects   ┃│               that runs other programs  │
+│                             │┃ Claude Code         start git              ┃│               runs anything.            │
+│                             │┃                     its configuration      ┃│ in its words  "run the build to check   │
+│                             │┃ cursor              open                   ┃│               it"                       │
+│                             │┃                     https://               ┃│ goes away     in 10 minutes             │
+│                             │┃                     docs.example.com       ┃│                                         │
+│                             │┃                     for 1 hour more        ┃│                                         │
+│                             │┃                     not paired — this is   ┃│                                         │
+│                             │┃                     the name it gives      ┃│                                         │
+│                             │┃                     itself                 ┃│                                         │
+│                             │┃ SESSIONS YOU SHARED                        ┃│                                         │
+│                             │┃ a session     shared with cursor           ┃│                                         │
+│                             │┃               not paired — this is the     ┃│                                         │
+│                             │┃               name it gives itself         ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                                                             │
+│ just now        You            allowed what Claude Code asked                                                      ▓ │
+│ 2 minutes ago   You            refused what cursor asked; cursor is not paired — this is the name it gives itself  ▓ │
+│ 30 minutes ago  You            shared a session with cursor                                                        ░ │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  a allow the request  d deny the request  q quit
