@@ -652,6 +652,27 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   connected now" counted connections for two agents. The gone ones are now listed under the agents connected now, one
   line for each, its latest connection's, with "connected 9 times" under its name; the count says agents. The rule is
   screens' `foldGone`, for the app's Access to use too.
+
+- **The broker says "programs you run that are not agents", not "every script" (W5-1161).** Its own name for a grant
+  to unattributed callers reached `yam access status`, `yam access log` and its refusal sentences as "every script",
+  which read as every script an agent writes, while Access already said "programs you run that are not agents". The
+  broker now says Access's words, and its sentence for a terminal view's answers joins the names "a, b and c", as
+  Access's banner does.
+- **"A page" no longer says ready while Connect says the browser is missing (W5-1088's cause).** The service's
+  readiness probe asked the Playwright that surface-control resolves where its browser is, while the playwright adapter
+  launches with the one it resolves itself; two installs or two versions give two browser paths, so the probe found one
+  that exists and the launch looked for another. The playwright adapter now registers how it answers readiness, from
+  the Playwright it launches with, and the probe asks it; a process that never registered the adapter asks its own, as
+  before.
+- **Yam gives the keyboard back after an Allow in `yam access watch` too (W5-1126; the owner, 2026-11-04: "Cover the
+  watch too").** Answering in the watch left the keyboard in the terminal it runs in, where no agent may type, so an
+  act that only typed into gedit was refused ("The keyboard went to the program where the person answers Yam …").
+  Now, when the watch's own process sent the Allow and the window with the keyboard belongs to a process that watch
+  runs under (X11's `_NET_WM_PID`, macOS's frontmost application; never a title), Yam gives the keyboard back to the
+  window the agent asked to type into, as after an Allow in Yam's window, on the same conditions. Another terminal,
+  a watch over SSH or inside tmux whose chain reaches no window's process, or an answer from `yam access approve`:
+  refused as before. `yam access log` says "Yam put the keyboard back in gedit, where you answered in yam access
+  watch, before it typed."
 - **With Yam's service gone, the red panel's "Start Yam's service again" starts it (W5-1065).** It had the foot's name
   but loaded the screen again, which fails while the service is gone; it now does what the foot's button does.
 - **An agent's own Stop says the agent's name, "Stopped claude-code." (W5-1064).** The window passed only the agent's

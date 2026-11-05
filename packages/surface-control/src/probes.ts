@@ -231,6 +231,24 @@ async function runProbe(adapter: string): Promise<AdapterProbe> {
        */
       const missingPlaywright = driverMissing("playwright");
       if (missingPlaywright !== undefined) return missingPlaywright;
+      /*
+       * Where the browser is, asked of the playwright the adapter launches
+       * with (W5-1088's cause): this package's own may be another install or
+       * another version, whose browser is another path — the probe found one
+       * that exists, and the launch looked for another ("Executable doesn't
+       * exist at …"), so "A page" said ready while Connect said the browser
+       * was missing. The adapter registered how it answers; a process that
+       * never registered it asks its own, as before.
+       */
+      const own = adapterProbe("playwright");
+      if (own !== undefined) {
+        const answer = await own();
+        return {
+          present: answer.present,
+          ...(answer.version === undefined ? {} : { version: answer.version }),
+          ...(answer.reason === undefined ? {} : { reason: answer.reason }),
+        };
+      }
       const require_ = createRequire(import.meta.url);
       let version: string;
       try {

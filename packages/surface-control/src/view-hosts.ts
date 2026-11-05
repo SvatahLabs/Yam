@@ -268,6 +268,21 @@ export class ViewHosts {
   }
 
   /**
+   * The processes one view runs under, as far as its chain is read
+   * (W5-1126): its own chain, carried on over the links the table cannot
+   * read (W5-172), and nothing else — no multiplexer's clients, and no
+   * terminal it cannot tell. Asked whether the window with the keyboard is
+   * one this view runs in: over SSH, or inside tmux, it is not.
+   */
+  async chainOf(pid: number): Promise<number[]> {
+    const out = new Set<number>();
+    const read = await ancestry(this.options.table, pid, CHAIN).catch(() => [] as ProcessFacts[]);
+    for (const one of read) if (one.pid > 1) out.add(one.pid);
+    if (read.length > 0) await this.over(read, out);
+    return [...out];
+  }
+
+  /**
    * The chain carried on over the processes the table cannot read (W5-172).
    * Terminal and iTerm2 start the shell through `/usr/bin/login`, which runs
    * as root, and macOS reads another user's process only by its parent: the
