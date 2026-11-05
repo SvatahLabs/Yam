@@ -681,6 +681,28 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   kind: "A page" says "not here" and "Needs the browser Yam drives, which is not installed.", until the next action
   (installing the browser, Look again) gives the list back to the service. The kind stays choosable, so Connect can
   be tried again after a browser installed in a terminal.
+
+- **The cockpit draws a sentence its pane's edge would cut whole, or not at all (W5-1089).** At 120x40 Access's
+  Known programs note ended "Ask or Deny only: any program can call / itself this; pair the agent to allow" over
+  the pane's border, and a person read half an instruction. A line other than the chosen one that the pane's top or
+  bottom edge would cut is left blank; the scrollbar says there is more, and moving down brings it in whole.
+- **Access says "programs you run that are not agents", and its banner starts with a capital (W5-1089, W5-1068).**
+  Programs that connect with no agent named were "every script" in Access's labels, the Known programs form and
+  the banner, which read "every agent, every script can use Yam right now, …" in lower case. They are "programs you
+  run that are not agents" now, the broker's "every script" is said that way too, and the banner's names are
+  joined with "and" and start with a capital.
+- **The clipboard switch says "what is on your clipboard", as its permissions do (W5-1075).** Access's clipboard
+  switch said "Read what you copied, and copy over it." while the requests under it said "Read or paste what is on
+  your clipboard." and "Copy into or replace what is on your clipboard.": two names for one thing. It now says
+  "Read, paste or replace what is on your clipboard."
+- **With Yam's service gone, the chip says "Yam's service stopped", as the foot does (W5-1077).** It read "Access
+  not checked" next to Stop, which said neither why nor what to do. Access's load kept only that its status read
+  failed; it now keeps why (`notChecked`), so a service that never answered is told from a broker that answered
+  with a failure, which still reads "Access not checked". The short form is "Service stopped".
+- **A failed bind's model keeps the adapter's own text for Details (W5-1107, the screens half).** The service's
+  `record.failed` carries `details` (Playwright's "page.goto: net::ERR_CONNECTION_REFUSED … Call log: …"), and
+  Record's model dropped it. `failure.details` now keeps it for the app's Details; the panel and the cockpit still
+  say only the person's words.
 - **A failed recording passes on the adapter's own text, for Record's Details (W5-1107).** When Bind targets failed
   because the page did not open, the service passed on only the error's message (the person's words), and dropped
   the adapter's `details` (Playwright's own "page.goto: net::ERR_CONNECTION_REFUSED … Call log: …"). `record.failed`

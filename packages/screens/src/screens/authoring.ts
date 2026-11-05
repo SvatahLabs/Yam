@@ -588,7 +588,12 @@ export interface RecordView {
   };
   /** A session that ended badly: the alert the artboard shows (Draft 2.7). */
   /** `of`: which session failed, a bind or a capture (W5-1079), for what the header says. */
-  readonly failure?: { message: string; advice: string; fromFlows?: string; of?: "bind" | "capture" };
+  /**
+   * `details`: the adapter's own text, when the service sent it (W5-1107):
+   * Playwright's "page.goto: net::ERR_CONNECTION_REFUSED … Call log: …", for
+   * Record's Details and never the panel, which says `message` and `advice`.
+   */
+  readonly failure?: { message: string; advice: string; fromFlows?: string; of?: "bind" | "capture"; details?: string };
   /**
    * Whether this session has ended: finished, stopped or failed (W5-336).
    *
@@ -1110,13 +1115,16 @@ export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceE
        * to pass `--rebind` is telling them to leave. The service's own advice,
        * when it gives one, is said as it is.
        */
-      failure:
-        typeof event["advice"] === "string"
+      failure: {
+        ...(typeof event["advice"] === "string"
           ? { message: String(event["message"] ?? "The recording session stopped."), advice: event["advice"] }
           : failedAdvice("bind", String(event["message"] ?? "The recording session stopped."), {
               file: state.file,
               said: typeof event["said"] === "string" ? event["said"] : undefined,
-            }),
+            })),
+        // The adapter's own text, for Details (W5-1107): it was dropped here.
+        ...(typeof event["details"] === "string" && event["details"] !== "" ? { details: event["details"] } : {}),
+      },
     };
   }
 

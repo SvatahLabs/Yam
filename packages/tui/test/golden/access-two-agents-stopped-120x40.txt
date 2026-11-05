@@ -14,8 +14,8 @@
 │                             │┃   shortcuts your computer keeps for      ▓ ┃│   again                                 │
 │                             │┃   itself.                                ▓ ┃│                                         │
 │                             │┃ The clipboard        Ask                 ▓ ┃│                                         │
-│                             │┃   Read what you copied, and copy over    ▓ ┃│                                         │
-│                             │┃   it.                                    ▓ ┃│                                         │
+│                             │┃   Read, paste or replace what is on your ▓ ┃│                                         │
+│                             │┃   clipboard.                             ▓ ┃│                                         │
 │                             │┃ Windows              Ask                 ▓ ┃│                                         │
 │                             │┃   Move, resize, minimise and close       ▓ ┃│                                         │
 │                             │┃   windows.                               ▓ ┃│                                         │
@@ -28,8 +28,8 @@
 │                             │┃ KNOWN PROGRAMS · 4                       ░ ┃│                                         │
 │                             │┃ p2b-agent-screens    Ask                 ░ ┃│                                         │
 │                             │┃   known by only the name it gives itself ░ ┃│                                         │
-│                             │┃   Ask or Deny only: any program can call ░ ┃│                                         │
-│                             │┃   itself this; pair the agent to allow   ░ ┃│                                         │
+│                             │┃                                          ░ ┃│                                         │
+│                             │┃                                          ░ ┃│                                         │
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │

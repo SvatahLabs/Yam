@@ -1947,7 +1947,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
       label: "Allow an agent to do something",
       cli: "yam access grant <permission> <scope> --agent <agent> --until <until>",
       needs: [
-        { name: "agent", label: "Which agent, by its name; or scripts, for every script you run", placeholder: "Claude Code" },
+        { name: "agent", label: "Which agent, by its name; or scripts, for programs you run that are not agents", placeholder: "Claude Code" },
         { name: "permission", label: "Which permission", placeholder: "app.drive" },
         { name: "scope", label: "On what, comma-separated", placeholder: "TextEdit" },
         { name: "until", label: "For how long: disconnect, or a time such as 2h", placeholder: "2h" },

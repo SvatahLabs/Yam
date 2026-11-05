@@ -68,3 +68,37 @@ describe("a failed bind's advice (W5-1004)", () => {
     );
   });
 });
+
+/*
+ * W5-1107 (screens half, R/c111/c109-c110-note.md): the service's
+ * record.failed carries the adapter's own text in `details` (Playwright's
+ * "page.goto: net::ERR_CONNECTION_REFUSED … Call log: …"), and the reducer
+ * dropped it, so Record's Details had none of it. The failure keeps it for
+ * Details; the panel's words stay the person's.
+ */
+describe("a failed bind keeps the adapter's own text for Details (W5-1107)", () => {
+  const DETAILS = "page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:4199/\nCall log:\n  - navigating to \"http://127.0.0.1:4199/\", waiting until \"load\"";
+
+  it("keeps details beside the message and the advice, and says none of it in the panel", () => {
+    const state = applyRecordEvent(binding("flows/g5-shop.flow"), {
+      kind: "record.failed",
+      sessionId: "rec-1",
+      said: "Binding targets failed, so nothing was written.",
+      message: SENTENCE,
+      details: DETAILS,
+    });
+    expect(state.failure?.details).toBe(DETAILS);
+    expect(state.failure?.message).toContain("did not answer: nothing is listening there");
+    expect(panel(state)).not.toMatch(/page\.goto|Call log|ERR_CONNECTION_REFUSED/);
+  });
+
+  it("keeps the service's details when the service gave its own advice too", () => {
+    const state = applyRecordEvent(binding(), { kind: "record.failed", sessionId: "rec-1", message: SENTENCE, advice: "Start the page, then try again.", details: DETAILS });
+    expect(state.failure).toMatchObject({ message: SENTENCE, advice: "Start the page, then try again.", details: DETAILS });
+  });
+
+  it("has no details when the service sent none", () => {
+    const state = applyRecordEvent(binding(), { kind: "record.failed", sessionId: "rec-1", message: SENTENCE });
+    expect(state.failure !== undefined && "details" in state.failure).toBe(false);
+  });
+});

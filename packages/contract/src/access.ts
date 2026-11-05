@@ -1003,7 +1003,7 @@ export const CAPABILITY_WORDS: Readonly<Record<Capability, { readonly name: stri
   screen: { name: "The screen", covers: "See the windows on your screen." },
   pointer: { name: "The pointer", covers: "Move and click your pointer." },
   keyboard: { name: "The keyboard", covers: "Type, press keys, and press the shortcuts your computer keeps for itself." },
-  clipboard: { name: "The clipboard", covers: "Read what you copied, and copy over it." },
+  clipboard: { name: "The clipboard", covers: "Read, paste or replace what is on your clipboard." },
   windows: { name: "Windows", covers: "Move, resize, minimise and close windows." },
   programs: { name: "Programs", covers: "Start programs as you." },
   apps: { name: "Apps", covers: "Use applications that are already open, and join a browser that is already running." },

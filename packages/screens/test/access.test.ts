@@ -98,7 +98,7 @@ describe("the Access screen (CA-U02)", () => {
     const state = await load({ status: { ...FIXTURE.status, yamDrivers: ["yam-on-yam (MCP)"] }, agents: FIXTURE.agents, os: FIXTURE.os });
     expect(state.you.channel).toBe("app");
     expect(state.you.decides).toBe(false);
-    expect(state.you.reason).toContain("yam-on-yam can use Yam right now");
+    expect(state.you.reason).toContain("Yam-on-yam can use Yam right now");
     expect(state.you.reason).toContain("from a terminal");
     for (const id of RAISING) {
       expect(action(id).availableWhen(state), id).toBe(false);
@@ -119,7 +119,7 @@ describe("the Access screen (CA-U02)", () => {
     const state = applyAccessEvent(before, { kind: "access.confirmed", configuration: "cfg_0123456789abcdef0123", by: "You (terminal)", yamDrivers: ["yam-on-yam (MCP)"] });
     expect(state.yamDrivers).toEqual(["yam-on-yam (MCP)"]);
     expect(state.you.decides).toBe(false);
-    expect(state.you.reason).toContain("yam-on-yam can use Yam right now");
+    expect(state.you.reason).toContain("Yam-on-yam can use Yam right now");
     for (const id of RAISING) expect(action(id).availableWhen(state), id).toBe(false);
     for (const id of LOWERING) expect(action(id).availableWhen(state), id).toBe(true);
     // Another copy's confirmation adds its drivers to this one's: the app answers through every copy.
@@ -964,11 +964,37 @@ describe("Access that could not be checked keeps Stop (W2U-24)", () => {
   it("is a chip state of its own, not the quiet one, and says stopping still works", async () => {
     const unreachable = new TypeError("fetch failed");
     const state = await load({ status: unreachable, agents: unreachable, os: unreachable });
-    expect(chipOf(state)).toMatchObject({ kind: "unchecked", words: "Access not checked" });
+    // Its words are the service's when the service never answered (W5-1077, below).
+    expect(chipOf(state)).toMatchObject({ kind: "unchecked", words: "Yam's service stopped" });
     expect(state.error).toContain("Stopping every agent still works");
     expect(state.error).not.toMatch(/\byam stop\b/);
     // Anyone may stop, and a view that could not check may too.
     expect(action("access.stop").availableWhen(state)).toBe(true);
+  });
+});
+
+/*
+ * W5-1077: with Yam's service gone, the chip read "Access not checked" next
+ * to Stop, while the foot said "Yam's service stopped". Access's load kept
+ * only that its status read failed, not why, so a service that never
+ * answered could not be told from a broker that answered with a failure.
+ * The load keeps why, and the chip says what the foot says, short form short.
+ */
+describe("the chip with Yam's service gone (W5-1077)", () => {
+  it("says Yam's service stopped, in the foot's words, when the service never answered", async () => {
+    const gone = new TypeError("fetch failed");
+    const state = await load({ status: gone, agents: gone, os: gone });
+    expect(state.notChecked).toEqual({ why: "fetch failed", serviceStopped: true });
+    expect(chipOf(state)).toMatchObject({ kind: "unchecked", words: "Yam's service stopped", shorter: ["Service stopped"] });
+    // Still a view that could not check: Stop stays.
+    expect(action("access.stop").availableWhen(state)).toBe(true);
+  });
+
+  it("still says Access not checked when the service answered with a failure", async () => {
+    const failed = Object.assign(new Error("/access answered 502: the broker did not answer"), { status: 502 });
+    const state = await load({ status: failed, agents: failed, os: failed });
+    expect(state.notChecked).toEqual({ why: "/access answered 502: the broker did not answer", serviceStopped: false });
+    expect(chipOf(state)).toMatchObject({ kind: "unchecked", words: "Access not checked", shorter: ["Not checked"] });
   });
 });
 

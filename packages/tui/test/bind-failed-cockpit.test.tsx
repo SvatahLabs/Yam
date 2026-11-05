@@ -38,3 +38,23 @@ describe("the cockpit after a bind that failed (W5-1079)", () => {
     });
   }
 });
+
+/*
+ * W5-1107 (screens half): record.failed now carries the adapter's own text
+ * in `details`, which the model keeps for Record's Details in the app. The
+ * cockpit has no Details: it says the person's words, and none of
+ * Playwright's raw text.
+ */
+describe("the cockpit after a bind that failed with the adapter's details (W5-1107)", () => {
+  const DETAILS = "page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:4199/\nCall log:\n  - navigating to \"http://127.0.0.1:4199/\", waiting until \"load\"";
+  for (const size of SIZES) {
+    it(`says the plain words and no raw text at ${size.columns}x${size.rows}`, async () => {
+      const view = await cockpit(FIXTURES, size, "session", { mode: "record", sessionId: "rec-1" });
+      view.service.emit({ kind: "record.failed", sessionId: "rec-1", message: SENTENCE, details: DETAILS } as never);
+      await settle();
+      const frame = view.frame();
+      expect(said(paneOf(frame, "2 Binding targets failed").join("\n"))).toContain(WHY);
+      expect(frame).not.toMatch(/page\.goto|Call log|ERR_CONNECTION_REFUSED|navigating to/);
+    });
+  }
+});

@@ -1881,10 +1881,23 @@ describe("Access marks what was given to an agent nobody paired (W2U-33)", () =>
 
 describe("the status line while access could not be checked (W2U-24)", () => {
   it("says it was not checked, and keeps ^x stop beside it", async () => {
-    const unreachable = new TypeError("fetch failed");
+    const unreachable = Object.assign(new Error("/access answered 502: the broker did not answer"), { status: 502 });
     const one = await cockpit("session", undefined, undefined, { status: unreachable, agents: unreachable, os: unreachable });
     await settle(150);
     expect(plain(one.frame()).split("\n")[0]).toContain("Access not checked · ^x stop");
+  });
+
+  /*
+   * W5-1077: with Yam's service gone, the chip said "Access not checked",
+   * which says neither why nor what to do. It says what the app's foot says.
+   */
+  it("says Yam's service stopped when the service never answered, and keeps ^x stop (W5-1077)", async () => {
+    const gone = new TypeError("fetch failed");
+    const one = await cockpit("session", undefined, undefined, { status: gone, agents: gone, os: gone });
+    await settle(150);
+    const top = plain(one.frame()).split("\n")[0];
+    expect(top).toContain("Yam's service stopped · ^x stop");
+    expect(top).not.toContain("Access not checked");
   });
 });
 

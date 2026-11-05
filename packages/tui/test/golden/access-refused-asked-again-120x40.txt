@@ -28,8 +28,8 @@
 │                             │┃   Type, press keys, and press the        ░ ┃│               you: allowing it allows   │
 │                             │┃   shortcuts your computer keeps for      ░ ┃│               everything you can do.    │
 │                             │┃   itself.                                ░ ┃│ goes away     in 10 minutes             │
-│                             │┃ The clipboard  Ask                       ░ ┃│                                         │
-│                             │┃   Read what you copied, and copy over    ░ ┃│                                         │
+│                             │┃                                          ░ ┃│                                         │
+│                             │┃                                          ░ ┃│                                         │
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │

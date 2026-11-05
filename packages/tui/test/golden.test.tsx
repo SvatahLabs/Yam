@@ -122,7 +122,10 @@ const PERSON = JSON.parse(readFileSync(join(HERE, "..", "..", "screens", "test",
 const asPerson = (status: Record<string, unknown>): FakeResponses => ({ ...FIXTURES, access: { status, agents: PERSON.agents, os: PERSON.os } });
 const QUIET = { ...PERSON.status, requests: [], holds: [] };
 /* Access that could not be checked: its chip state of its own, with ^x stop (W2U-24). */
-const UNREACHABLE = new TypeError("fetch failed");
+// A broker that answered with a failure: access was not checked (W2U-24).
+const UNREACHABLE = Object.assign(new Error("/access answered 502: the broker did not answer"), { status: 502 });
+// Yam's service gone: no answer at all, in the runtime's words (W5-1077).
+const GONE = new TypeError("fetch failed");
 const CHIPS: ReadonlyArray<[string, FakeResponses]> = [
   ["none", FIXTURES],
   ["agents", asPerson(QUIET)],
@@ -130,6 +133,7 @@ const CHIPS: ReadonlyArray<[string, FakeResponses]> = [
   ["controlling", asPerson(PERSON.status)],
   ["stopped", asPerson({ ...QUIET, stop: { global: true, agents: [], by: "You (Yam)" } })],
   ["unchecked", { ...FIXTURES, access: { status: UNREACHABLE, agents: UNREACHABLE, os: UNREACHABLE } }],
+  ["service-stopped", { ...FIXTURES, access: { status: GONE, agents: GONE, os: GONE } }],
 ];
 /*
  * A request raised while the person is on Session, as the overlay draws it
@@ -458,6 +462,27 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
       expect(drawn, `${extra.name} is not the frame that was reviewed`).toBe(readFileSync(file, "utf8").replace(/\n$/, ""));
     });
   }
+
+  /*
+   * W5-1089: a sentence the pane's bottom edge cut was drawn in part. At
+   * 120x40 the Known programs row ended "Ask or Deny only: any program can
+   * call / itself this; pair the agent to allow" over the border (g8, s5a's
+   * frame ended "Ask or Deny only: any"). A line other than the cursor's is
+   * drawn whole, or not at all, and the scrollbar says there is more.
+   */
+  it("draws a sentence the pane's edge would cut whole or not at all (W5-1089)", async () => {
+    for (const [columns, rows] of [[120, 40], [111, 33]] as const) {
+      const drawn = await frameOf("access", columns, rows, TWO_AGENTS_STOPPED);
+      // The middle pane's text, row after row: between its ┃ borders, less the scrollbar's column.
+      const pane = drawn
+        .split("\n")
+        .map((line) => line.split("┃")[1] ?? "")
+        .map((cells) => cells.replace(/[▓░]\s*$/, ""))
+        .join(" ")
+        .replace(/\s+/g, " ");
+      if (pane.includes("Ask or Deny only")) expect(pane, `${columns}x${rows}`).toContain("Ask or Deny only: any program can call itself this; pair the agent to allow it");
+    }
+  });
 
   /*
    * W4-61: at 80x24 the status line drew "● A key and the left mouse button
