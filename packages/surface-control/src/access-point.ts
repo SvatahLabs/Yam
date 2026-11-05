@@ -98,6 +98,12 @@ export interface AccessPointContext {
   readonly launchedForSessions?: () => Promise<Array<{ pid: number; start?: string }>>;
   /** The processes no agent may reach as hosts of a person's view: the terminals a live cockpit or `yam access watch` runs in (§10.2). */
   readonly viewHosts?: () => Promise<number[]>;
+  /**
+   * Where a request was answered in a live `yam access watch` (W5-1126; the
+   * owner, 2026-11-04: "Cover the watch too"): the processes that watch runs
+   * under, by its chain, or undefined when no watch's own process answered it.
+   */
+  readonly answeredInWatch?: (request: string) => Promise<readonly number[] | undefined>;
   /** How an executable's code signature is read on macOS (D12): the system's own, or a test's. */
   readonly signerOf?: SignerOf;
   /** Whose applications the guard names; this computer's by default. */
@@ -615,7 +621,7 @@ export interface BatchAudit {
   readonly frame?: string;
   readonly decisions?: ReadonlyArray<Record<string, unknown>>;
   /** The keyboard given back to the window the batch was asked about in, set just before it is sent (W5-1106): to which application, and whether it took. */
-  keyboardBack?: { readonly application: string; readonly taken: boolean; readonly why?: string };
+  keyboardBack?: { readonly application: string; readonly taken: boolean; readonly why?: string; readonly answeredIn?: "watch" };
 }
 
 /** Where one pointer event of a batch lands, placed on the display, and the monitor that holds it by the driver's bounds (PA-19; W4-69, W5-60). */
@@ -1944,6 +1950,23 @@ async function admitDisplay(
    */
   const keyboardWindow = (plan as KeyboardPlan).keyboardWindow;
   const surface = entry.surface as AgentSurface & Partial<GivesKeyboard>;
+  /*
+   * And where the person answered in `yam access watch` (W5-1126; the owner,
+   * 2026-11-04: "Cover the watch too"): its key left the keyboard in the
+   * terminal that watch runs in. That terminal is known by process identity,
+   * never by a title: the window with the keyboard is owned by a process the
+   * answering watch runs under (X11's `_NET_WM_PID`, macOS's frontmost
+   * application). Any other terminal, a watch over SSH or inside tmux whose
+   * chain reaches no window's process, or an answer from a command line, is
+   * refused as W5-1078 says it.
+   */
+  let watchChain: Promise<readonly number[] | undefined> | undefined;
+  const answeredHere = async (pid: number | undefined): Promise<boolean> => {
+    const request = decided.access?.request.id;
+    if (pid === undefined || request === undefined || ctx.answeredInWatch === undefined) return false;
+    watchChain ??= ctx.answeredInWatch(request).catch(() => undefined);
+    return (await watchChain)?.includes(pid) === true;
+  };
   const keyboardMoved = async (giveBack = true): Promise<DecidedAgain | undefined> => {
     const now = await resolve(parsed.data).catch(() => undefined);
     if (now === undefined || now.refused !== undefined) return undefined;
@@ -1954,9 +1977,11 @@ async function admitDisplay(
       const planned = plan.events.find((one) => one.index === event.index)?.keyboard;
       const was = typeof planned === "number" ? apps[planned] : undefined;
       if (went?.excluded === undefined || was === undefined || was.excluded !== undefined) continue;
-      if (giveBack && went.excluded === "yam" && keyboardWindow !== undefined && typeof surface.giveKeyboard === "function" && keysFromFocus(plan, event.index)) {
+      const inWatch = went.excluded === "view" && (await answeredHere(now.applications[event.keyboard]?.pid));
+      if (giveBack && (went.excluded === "yam" || inWatch) && keyboardWindow !== undefined && typeof surface.giveKeyboard === "function" && keysFromFocus(plan, event.index)) {
         const given = await surface.giveKeyboard(keyboardWindow, { guard: await guarded(), withinMs: KEYBOARD_BACK_MS }).catch(() => ({ taken: false as const, why: "failed" }));
-        audit.keyboardBack = given.taken ? { application: was.name, taken: true } : { application: was.name, taken: false, why: given.why };
+        const from = inWatch ? { answeredIn: "watch" as const } : {};
+        audit.keyboardBack = given.taken ? { application: was.name, taken: true, ...from } : { application: was.name, taken: false, why: given.why, ...from };
         // Taken: planned again, and sent as planned, or refused as it is now.
         if (given.taken) return await keyboardMoved(false);
         if (given.why === "not-taken") return keyboardMovedRefusal(went.excluded, was.name, true);

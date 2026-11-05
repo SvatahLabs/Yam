@@ -134,6 +134,21 @@ describe("the terminals that show a person's view (W3B-101)", () => {
     expect(failedSafe).toBe(0);
   });
 
+  /*
+   * W5-1126 (the owner, 2026-11-04: "Cover the watch too"): the terminal a
+   * watch that answered runs in is told by its chain alone — Terminal.app
+   * over its root login on macOS — and never by every terminal: where the
+   * chain is not read whole, the window is not this watch's.
+   */
+  it("says one view's own chain, over the login the table cannot read, and no terminal it cannot tell (W5-1126)", async () => {
+    const rows = [...TREE, proc(900, 650, "/usr/local/bin/node")];
+    const parents = new Map(rows.map((one) => [one.pid, one.parent]));
+    const hosts = new ViewHosts({ table: { ...tableOf(rows.filter((one) => one.pid !== 640)), parentOf: async (pid) => parents.get(pid) }, terminals: () => EVERY_TERMINAL, now: () => 0 });
+    expect((await hosts.chainOf(900)).sort((a, b) => a - b)).toEqual([600, 640, 650, 900]);
+    const blind = new ViewHosts({ table: tableOf(rows.filter((one) => one.pid !== 640)), terminals: () => EVERY_TERMINAL, now: () => 0 });
+    expect((await blind.chainOf(900)).sort((a, b) => a - b)).toEqual([650, 900]);
+  });
+
   it("fails safe — every terminal — where a link it cannot read hides whose the view is, and nothing says its parent (W5-172)", async () => {
     const rows = [...TREE, proc(900, 650, "/usr/local/bin/node")];
     let failedSafe = 0;

@@ -2022,6 +2022,124 @@ describe("what an agent reads of its own request", () => {
     });
 
     /*
+     * The owner, 2026-11-04: "Cover the watch too" (W5-1126). An Allow
+     * answered in `yam access watch` leaves the keyboard in the terminal that
+     * watch runs in, which no agent may type into (§10.2): the broker gives
+     * the keyboard back to the window the agent asked to type into, as after
+     * an Allow in Yam's window — only where the window with the keyboard is
+     * owned by a process the answering watch runs under (X11's
+     * `_NET_WM_PID`, macOS's frontmost application), never by a title. A
+     * terminal the watch does not run in, or a watch whose chain reaches no
+     * window's process (over SSH), is refused as before.
+     */
+    describe("gives the keyboard back after an Allow answered in yam access watch, from the terminal that watch runs in (W5-1126)", () => {
+      /** GNOME Terminal (7) runs the watch that answers (31) and a `yam access approve` (34); xterm (8) runs another watch (32); a watch over SSH (33) runs under sshd (9). */
+      const WINDOWED = [
+        proc(7, 1, { executable: "/usr/libexec/gnome-terminal-server", session: 7, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+        proc(11, 7, { executable: "/bin/bash", session: 11 }),
+        proc(31, 11, { session: 11, group: 31, foreground: 31 }),
+        proc(34, 11, { session: 11, group: 34, foreground: 34 }),
+        proc(8, 1, { executable: "/usr/bin/xterm", session: 8, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+        proc(12, 8, { executable: "/bin/bash", session: 12 }),
+        proc(32, 12, { session: 12, group: 32, foreground: 32 }),
+        proc(9, 1, { executable: "/usr/sbin/sshd", session: 9, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+        proc(13, 9, { executable: "/bin/bash", session: 13 }),
+        proc(33, 13, { session: 13, group: 33, foreground: 33 }),
+      ];
+      const GNOME_TERMINAL = { pid: 7, start: "t7", executable: "/usr/libexec/gnome-terminal-server", name: "gnome-terminal-server", ancestors: ["7@t7", "1@t1"] };
+      const XTERM = { pid: 8, start: "t8", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["8@t8", "1@t1"] };
+      const personAt = (pid: number) => ({ url: broker.url, token, instance: `watch-${pid}-${(n += 1)}`, hello: { kind: "person" as const, channel: "terminal" as const, transport: "cli" as const, pid } });
+      const stops: Array<() => void> = [];
+      /** A live `yam access watch` in the process given: its stream is its registration. */
+      const watchIn = async (pid: number): Promise<ReturnType<typeof personAt>> => {
+        const watch = personAt(pid);
+        const stop = new AbortController();
+        const response = await openAccessEvents(watch, stop.signal, "watch");
+        expect(response.status).toBe(200);
+        holdView(response);
+        stops.push(() => stop.abort());
+        return watch;
+      };
+      beforeAll(() => {
+        for (const one of WINDOWED) byPid.set(one.pid, one);
+      });
+      afterAll(() => {
+        for (const one of WINDOWED) byPid.delete(one.pid);
+      });
+      afterEach(() => {
+        for (const stop of stops.splice(0)) stop();
+        right = TERMINAL;
+        keyboardAt = 0;
+        givesBack = undefined;
+      });
+      /** A batch that only types, asked about with gedit's window keeping the keyboard, allowed by the person given, and its hands' wait over with the keyboard in the terminal given. */
+      const allowedBy = async (answering: ReturnType<typeof personAt>, keyboardIn: InputPlan["applications"][number]): Promise<{ answer: Answer & { error?: { message?: string; details?: { kind?: string } } }; preview: string[]; session: string }> => {
+        const { held, request, session } = await askedClick([], [{ type: "type", text: "hello" }]);
+        const asked = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests.find((one) => one.id === request)!;
+        personUntil = Date.now() + 3_000;
+        const answered = await accessBroker(answering, "POST", `/access/requests/${request}/approve`, { until: "once" });
+        expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+        await waitsFor(1);
+        // The answer's o was typed in its terminal, which has the keyboard now.
+        right = keyboardIn;
+        keyboardAt = 1;
+        personUntil = 0;
+        handWaits[0]!.done();
+        return { answer: (await held) as Answer & { error?: { message?: string; details?: { kind?: string } } }, preview: asked.preview, session };
+      };
+      const VIEW_REFUSED = "The keyboard went to the program where the person answers Yam before this was typed, and no agent may type there. Nothing was typed into gedit. Click in gedit first, then type.";
+
+      it("gives gedit's window the keyboard from GNOME Terminal, where the answering watch runs, plans again and types; the request and the log say so", async () => {
+        givesBack = "takes";
+        const watch = await watchIn(31);
+        const { answer, preview, session } = await allowedBy(watch, GNOME_TERMINAL);
+        expect(preview).toEqual(["Yam puts the keyboard back in gedit, then types", "type into gedit: “hello”"]);
+        expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+        expect(reached("giveKeyboard").map((one) => [one.window, one.withinMs])).toEqual([["0x1", 1_000]]);
+        expect(finished).toEqual([JSON.stringify([{ type: "type", text: "hello" }])]);
+        type Logged = { kind: string; operation?: { session?: string; keyboardBack?: unknown } };
+        let logged: Logged | undefined;
+        for (let tries = 0; tries < 100 && logged === undefined; tries += 1) {
+          logged = ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Logged[] }).entries.find((one) => one.kind === "input" && one.operation?.session === session);
+          if (logged === undefined) await new Promise((wake) => setTimeout(wake, 20));
+        }
+        expect(logged?.operation?.keyboardBack).toEqual({ application: "gedit", taken: true, answeredIn: "watch" });
+      });
+
+      it("refuses as before, nothing typed, when the keyboard is in a terminal the answering watch does not run in", async () => {
+        givesBack = "takes";
+        const watch = await watchIn(31);
+        await watchIn(32);
+        const { answer } = await allowedBy(watch, XTERM);
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        expect(answer.error?.message).toBe(VIEW_REFUSED);
+        expect(answer.error?.details?.kind).toBe("keyboard-moved");
+        expect(reached("giveKeyboard")).toEqual([]);
+        expect(finished).toEqual([]);
+      });
+
+      it("refuses as before, nothing typed, when the answering watch runs over SSH and its chain reaches no window's process", async () => {
+        givesBack = "takes";
+        await watchIn(31);
+        const overSsh = await watchIn(33);
+        const { answer } = await allowedBy(overSsh, GNOME_TERMINAL);
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        expect(answer.error?.message).toBe(VIEW_REFUSED);
+        expect(reached("giveKeyboard")).toEqual([]);
+        expect(finished).toEqual([]);
+      });
+
+      it("refuses as before when the person answered with yam access approve in that terminal, not in a live watch", async () => {
+        givesBack = "takes";
+        await watchIn(31);
+        const { answer } = await allowedBy(personAt(34), GNOME_TERMINAL);
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        expect(answer.error?.message).toBe(VIEW_REFUSED);
+        expect(reached("giveKeyboard")).toEqual([]);
+      });
+    });
+
+    /*
      * An *Allow once* taken back while its act waits (W5-420; p1d+1 on
      * GNOME). The answer grants what the request asked — pointing and typing
      * in gedit, once, bound to the click — and the click spent the pointer's

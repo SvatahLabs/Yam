@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Yam gives the keyboard back after an Allow in `yam access watch` too (W5-1126; the owner, 2026-11-04: "Cover the
+  watch too").** Answering in the watch left the keyboard in the terminal it runs in, where no agent may type, so an
+  act that only typed into gedit was refused ("The keyboard went to the program where the person answers Yam …").
+  Now, when the watch's own process sent the Allow and the window with the keyboard belongs to a process that watch
+  runs under (X11's `_NET_WM_PID`, macOS's frontmost application; never a title), Yam gives the keyboard back to the
+  window the agent asked to type into, as after an Allow in Yam's window, on the same conditions. Another terminal,
+  a watch over SSH or inside tmux whose chain reaches no window's process, or an answer from `yam access approve`:
+  refused as before. `yam access log` says "Yam put the keyboard back in gedit, where you answered in yam access
+  watch, before it typed."
 - **With Yam's service gone, the red panel's "Start Yam's service again" starts it (W5-1065).** It had the foot's name
   but loaded the screen again, which fails while the service is gone; it now does what the foot's button does.
 - **An agent's own Stop says the agent's name, "Stopped claude-code." (W5-1064).** The window passed only the agent's

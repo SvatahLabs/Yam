@@ -712,11 +712,23 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   const viewHostsOf = new ViewHosts({ table });
   const viewHosts = async (): Promise<number[]> =>
     await viewHostsOf.hosts(views.list().flatMap((view) => (view.pid === undefined || view.kind === "app" ? [] : [view.pid])));
+  /*
+   * The requests a live `yam access watch` answered, by the watch's own
+   * process (W5-1126): an Allow there leaves the keyboard in the terminal it
+   * runs in, which is given back only from a window that watch runs under.
+   * The newest are kept; an act waits on its answer for minutes at most.
+   */
+  const watchAnswers = new Map<string, number>();
+  const answeredInWatch = async (request: string): Promise<readonly number[] | undefined> => {
+    const pid = watchAnswers.get(request);
+    return pid === undefined ? undefined : await viewHostsOf.chainOf(pid);
+  };
   const access: AccessPointContext = {
     principals,
     yam,
     launchedForSessions,
     viewHosts,
+    answeredInWatch,
     ...(options.signerOf === undefined ? {} : { signerOf: options.signerOf }),
     ...(options.platform === undefined ? {} : { platform: options.platform }),
     ...(options.waitOutNotification === undefined ? {} : { waitOutNotification: options.waitOutNotification }),
@@ -1614,6 +1626,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const answered = requests.approve(id, connection.principal.label, until);
       if ("refused" in answered) {
         return [requests.get(id) === undefined ? 404 : 409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", answered.refused)];
+      }
+      // Answered by a live watch's own process (W5-1126): which one, for the keyboard it leaves in its terminal.
+      const watch = connection.principal.channel === "terminal" ? connection.principal.process?.pid : undefined;
+      if (watch !== undefined && views.list().some((view) => view.kind === "watch" && view.pid === watch)) {
+        watchAnswers.set(id, watch);
+        for (const old of watchAnswers.keys()) if (watchAnswers.size > 64) watchAnswers.delete(old);
       }
       // Always is the person's policy, for a paired agent (PA-16): kept on disk, so it outlives the broker.
       const kept = answered.grants.filter((one) => one.lifetime.kind === "always");
