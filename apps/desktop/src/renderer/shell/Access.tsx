@@ -46,9 +46,12 @@ import {
   pausedSentence,
   stoppedSentence,
   stopKeysWords,
+  foldGone,
+  goneTimes,
   type AccessRequestRow,
   type AccessState,
   type AccessSwitch,
+  type GoneAgent,
   type KnownRow,
   type Action,
   type ChipKind,
@@ -1495,33 +1498,6 @@ function ControlsSections(props: { readonly state: AccessState; readonly onActio
   );
 }
 
-/** A gone agent, drawn once for all the times it connected and went (W5-1116). */
-type GoneAgent = AccessState["agents"][number] & { readonly times: number };
-
-/**
- * An agent's gone connections as one line with a count (W5-1116). g8 (s1h):
- * the list piled up nine rows of the same names, one for each time claude-code
- * had connected and gone, and the fold said "9 agents not connected now" for
- * two. One line for each agent as a person tells them apart: its name, its
- * folder where two share a name, and whether it is paired (a name an agent only
- * gives itself is not the paired one's). The line is its latest connection's;
- * the order is the broker's, by where each agent first appears.
- */
-export function foldGone(rows: readonly AccessState["agents"][number][]): GoneAgent[] {
-  const groups = new Map<string, GoneAgent>();
-  for (const one of rows) {
-    const key = `${one.name}\u0000${one.folder ?? ""}\u0000${String(one.paired)}`;
-    const seen = groups.get(key);
-    if (seen === undefined) {
-      groups.set(key, { ...one, times: 1 });
-      continue;
-    }
-    const later = (one.since ?? "") > (seen.since ?? "");
-    groups.set(key, { ...(later ? one : seen), times: seen.times + 1 });
-  }
-  return [...groups.values()];
-}
-
 export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element {
   const state = props.serviceGone === undefined ? props.state : lastKnown(props.state);
   const [asking, setAsking] = useState<string | undefined>(undefined);
@@ -1887,7 +1863,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                         cell: (row: GoneAgent) => (
                           <>
                             {column.cell(row)}
-                            {row.times > 1 ? <span className="sv-muted sv-agent-times">{` connected ${String(row.times)} times`}</span> : null}
+                            {goneTimes(row) === "" ? null : <span className="sv-muted sv-agent-times">{goneTimes(row)}</span>}
                           </>
                         ),
                       },
