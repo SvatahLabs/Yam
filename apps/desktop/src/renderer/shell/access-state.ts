@@ -27,8 +27,9 @@
  *
  * And what the window may not do while the state says so (W2U-44): `refusal`.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { accessLoaded, applyAccessEvent, type AccessState, type Action, type ScreenStateBase } from "@svatah/yam-screens";
+import { toldApart } from "./told-apart.js";
 
 type AccessEvent = Parameters<typeof applyAccessEvent>[1];
 
@@ -95,7 +96,14 @@ export function useAccess(load: () => Promise<AccessState>): {
     const timer = setInterval(() => void reload(), 15_000);
     return () => clearInterval(timer);
   }, [reload]);
-  return { access, reload, apply, follow };
+  /*
+   * Two connected agents of one name, each called by the order it connected
+   * in wherever the window names it, as the cockpit calls them (W5-1181,
+   * W5-906): the Agents list drew two identical "claude-code" rows, each with
+   * a Stop, and a person could not tell which Stop stopped which.
+   */
+  const told = useMemo(() => toldApart(access), [access]);
+  return { access: told, reload, apply, follow };
 }
 
 /** What a window knows about Access before the broker's first answer: nothing yet. */

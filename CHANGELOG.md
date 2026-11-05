@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The app numbers two connected agents of one name, as the cockpit does (W5-1181).** Two agents that both called
+  themselves "claude-code" were two identical rows in Access's Agents list, each with its own Stop, while the cockpit
+  beside them said "claude-code #1" and "#2". A person could not tell which Stop stopped which, nor which of the two
+  had asked. The app now names each by the order it connected in, "claude-code #1" for the first, wherever it names
+  one: the Agents list and its Stops, the request and its inspector, the chip and Recent.
 - **"A page" stops saying ready once Connect has found its browser missing (W5-1172).** The broker believed a probe
   that found the browser for as long as it ran: with the browser uninstalled, or a Playwright whose build is not
   installed, Connect said "Executable doesn't exist" while "A page" kept saying ready until the broker restarted. A
