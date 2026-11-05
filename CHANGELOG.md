@@ -640,6 +640,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The palette lists what can run first (W5-1184).** After typing "b" in the app's palette, six "Not available now"
+  rows came before Bind targets, the one that could run. With a query, the rows that can run now come first in each
+  group, in their usual order, and the others follow, still shown greyed with why. The full list keeps its order.
 - **Nothing shows as a strip under the inspector's pinned request heading (W5-1183).** At GNOME's 1214x550 at scale 2,
   after Read and allow, the line the page stopped across the edge of the pinned "Request from claude-code" drew its
   lower part there: a dashed strip of fragments under the heading. What scrolls under the heading now fades into it,
