@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **On GNOME, Access and the cockpit name GNOME's shortcut on the stop keys and give the command again (W5-1111).**
+  Main's chord report says "… To free them, run: gsettings set …" since its reason was shortened to fit the service,
+  and the stop keys' words looked for the first wording, "To keep the keys for Yam, run: ", and a reason starting
+  "GNOME ". Merged, both views said "taken by another app" and gave nothing to do. The words read both.
 - **A failed recording passes on the adapter's own text, for Record's Details (W5-1107).** When Bind targets failed
   because the page did not open, the service passed on only the error's message (the person's words), and dropped
   the adapter's `details` (Playwright's own "page.goto: net::ERR_CONNECTION_REFUSED … Call log: …"). `record.failed`

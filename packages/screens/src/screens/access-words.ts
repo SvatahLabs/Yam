@@ -383,8 +383,14 @@ export interface StopKeysWords {
   readonly stops: string;
 }
 
-/** The words before the command in the chord report's reason (apps/desktop residency.ts sharedWithGnome). */
-const FREEING = "To keep the keys for Yam, run: ";
+/**
+ * The words before the command in the chord report's reason (apps/desktop
+ * residency.ts sharedWithGnome): "To free them, run: " since c108 shortened
+ * the reason to fit the service's 200 characters, and ec2d07ef's first
+ * wording. Reading only the first, Access and the cockpit said "taken by
+ * another app" for main's own report (W5-1111).
+ */
+const FREEING = /To (?:free them|keep the keys for Yam), run: /;
 
 /**
  * The stop keys in words, from the app's chord report (W5-1071; W5-1061).
@@ -399,8 +405,9 @@ export function stopKeysWords(chord: ChordReport | undefined): StopKeysWords {
   if (chord === undefined) return { line: "with Stop on the chip; this window has no key for it", stops: "Stop on the chip stops it." };
   if (chord.registered) return { line: `with ${chord.keys}, from anywhere`, stops: `${chord.keys} stops it.` };
   const reason = chord.reason ?? "";
-  const at = reason.indexOf(FREEING);
-  const command = at >= 0 && reason.startsWith("GNOME ") ? reason.slice(at + FREEING.length).trim() : "";
+  const freeing = FREEING.exec(reason);
+  // "GNOME's own shortcut …" (main's) or "GNOME uses …" (the first).
+  const command = freeing !== null && reason.startsWith("GNOME") ? reason.slice(freeing.index + freeing[0].length).trim() : "";
   const shortcuts = [...command.matchAll(/gsettings set \S+ (\S+)/g)].map((one) => `"${one[1]!.replace(/-/g, " ")}"`);
   if (command === "" || shortcuts.length === 0) return { line: `with Stop on the chip: ${chord.keys} is taken by another app`, stops: "Stop on the chip stops it." };
   const held = `GNOME's own ${shortcuts.length === 1 ? "shortcut" : "shortcuts"} for ${shortcuts.join(" and ")} ${shortcuts.length === 1 ? "holds" : "hold"} ${chord.keys}`;
