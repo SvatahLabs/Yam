@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A Connect that failed says why beside Connect in a small window too (W5-1182).** At GNOME's 1214x550 at scale 2,
+  Connect to a page with the browser not installed said "… so the page could not open." only in the line pinned at
+  the window's foot, which took 60 of the window's 275 points with its Install the browser and Details and was drawn
+  over the address and the Connect just pressed. Where the window is a page that scrolls, the reason, its Install the
+  browser and Details are now said once, in the panel under Connect, brought into sight as before, and the pinned
+  line does not say it again or cover anything.
 - **The app numbers two connected agents of one name, as the cockpit does (W5-1181).** Two agents that both called
   themselves "claude-code" were two identical rows in Access's Agents list, each with its own Stop, while the cockpit
   beside them said "claude-code #1" and "#2". A person could not tell which Stop stopped which, nor which of the two

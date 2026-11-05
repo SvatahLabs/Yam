@@ -14,10 +14,11 @@
  *
  * Measured in the real renderer, after Connect, as the page then stands: at
  * both sizes the failure is said once and one Install the browser is drawn,
- * in the window and under nothing (beside Connect at 1100×732, CA-X05; in the
- * pinned line at 200 %); no part of the page's panel is cut by the pinned
- * line; and at the page's end the rail's last entry is above the line, so
- * nothing is only under it.
+ * in the window and under nothing (beside Connect, CA-X05; at 200 % too since
+ * W5-1182, where the pinned line said it over the Connect just pressed, and
+ * the line is then not drawn); no part of the page's panel is cut by a pinned
+ * line; and at the page's end the rail's last entry is above any such line,
+ * so nothing is only under it.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser } from "@playwright/test";
@@ -66,9 +67,9 @@ describe("Connect with no browser offers its fix once, in view (W5-707)", () => 
             const faults: string[] = [];
             const drawn = (one: HTMLElement): boolean => one.getClientRects().length > 0 && getComputedStyle(one).visibility !== "hidden";
             const line = document.querySelector<HTMLElement>(".sv-statusbar > .sv-status-line");
-            const foot = line !== null && getComputedStyle(line).position === "fixed" ? line.getBoundingClientRect().top : innerHeight;
+            const foot = line !== null && line.getClientRects().length > 0 && getComputedStyle(line).position === "fixed" ? line.getBoundingClientRect().top : innerHeight;
             const fixes = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).filter((one) => drawn(one) && /Install the browser/.test(one.textContent ?? ""));
-            // Said once at both sizes (W5-870): beside Connect where it is in view, else in the pinned line.
+            // Said once at both sizes (W5-870), beside Connect (W5-1182).
             const said = [line, document.querySelector<HTMLElement>("#connect-failure")].filter((one): one is HTMLElement => one !== null && drawn(one) && /not installed/.test(one.textContent ?? ""));
             if (said.length !== 1) faults.push(`the failure is said ${said.length} times: ${said.map((one) => (one.id === "" ? one.className : `#${one.id}`)).join(", ")}`);
             if (fixes.length !== 1) faults.push(`Install the browser is offered ${fixes.length} times: ${fixes.map((one) => `#${one.id} at y ${Math.round(one.getBoundingClientRect().top)}`).join(", ")}`);
@@ -90,7 +91,7 @@ describe("Connect with no browser offers its fix once, in view (W5-707)", () => 
           await page.waitForTimeout(200);
           const end = await page.evaluate(() => {
             const line = document.querySelector<HTMLElement>(".sv-statusbar > .sv-status-line");
-            const foot = line !== null && getComputedStyle(line).position === "fixed" ? line.getBoundingClientRect().top : innerHeight;
+            const foot = line !== null && line.getClientRects().length > 0 && getComputedStyle(line).position === "fixed" ? line.getBoundingClientRect().top : innerHeight;
             // A rail taller than what the window leaves it scrolls in itself (W5-934): scrolled to its end, as a person would.
             const column = document.querySelector<HTMLElement>(".sv-rail");
             if (column !== null) column.scrollTop = column.scrollHeight;
