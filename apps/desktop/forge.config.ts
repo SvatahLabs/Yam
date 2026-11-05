@@ -66,6 +66,14 @@ const productName = testBuild ? TEST_PRODUCT_NAME : "Yam";
  */
 const packaged = packagerName(testBuild, process.platform);
 const here = dirname(fileURLToPath(import.meta.url));
+/**
+ * The .deb's Maintainer (W5-1139): dpkg warned "missing 'Maintainer' field"
+ * for every installed build. The maker takes it from package.json's author,
+ * which Yam has none of; Yam is named by its homepage until the owner gives a
+ * contact address.
+ */
+const DEB_MAINTAINER = "Yam <https://yam.svatah.com>";
+
 /** `app-icon.icns`, `.ico` and `.png` — see `packages/ui/brand/README.md`. */
 const appIcon = resolve(here, "..", "..", "packages", "ui", "brand", "app-icon");
 
@@ -398,6 +406,7 @@ const config: ForgeConfig = {
           name: linuxPackageName(testBuild),
           productName,
           bin: packaged,
+          maintainer: DEB_MAINTAINER,
           icon: `${appIcon}.png`,
           /*
            * The maker's own entry, with the window's class added (W5-1058):

@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The Linux .deb names its maintainer, so dpkg no longer warns about it (W5-1139).** Once Yam's .deb was installed,
+  `dpkg -l` and `dpkg -L` warned "missing 'Maintainer' field": the maker takes it from package.json's author, which
+  Yam has none of. forge.config.ts now gives it ("Yam <https://yam.svatah.com>", until the owner names a contact).
+
 - **The tray's "Let agents act again" with Yam's service gone asks through Yam's own `yam`, and never shows an
   agent's sentence (W5-1134).** The resume connected from the app's main process as the app, and the registered broker
   refused it PERSON_ONLY: a broker proves the app's channel by the connecting process's parent being Yam's, true of the
