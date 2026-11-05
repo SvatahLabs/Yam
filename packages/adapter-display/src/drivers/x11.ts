@@ -539,6 +539,14 @@ export class X11Driver implements DisplayDriver {
     return { sent: false, code: String(answer["code"] ?? OUTCOME_CODES.failed), reason: String(answer["reason"] ?? "The change was not sent.") };
   }
 
+  /** The keyboard given back to one window (W5-1106): `_NET_ACTIVE_WINDOW` with the server's time, in the helper. Read back by the caller. */
+  async giveKeyboard(id: string, guard: GuardSet): Promise<WindowChanged> {
+    if (!/^0x[0-9a-f]+$/i.test(id)) return { sent: false, code: "INVALID_ARGUMENT", reason: "That is not a window id. Nothing was sent." };
+    const answer = await this.ask({ op: "giveKeyboard", window: id, guard });
+    if (answer["sent"] === true) return { sent: true };
+    return { sent: false, code: String(answer["code"] ?? OUTCOME_CODES.failed), reason: String(answer["reason"] ?? "The keyboard was not given back.") };
+  }
+
   /** The element at a point (design §15; CA-D06): AT-SPI's accessible there, asked through `gdbus` where the bus is. */
   async elementAt(point: DisplayPoint, window: WindowInfo): Promise<{ readonly element?: HitElement; readonly actionable?: HitElement; readonly unavailable?: string }> {
     return await atspiElementAt(point, window);

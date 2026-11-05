@@ -2567,15 +2567,20 @@ class XSelectionClearEvent(ctypes.Structure):
 class XClientMessageEvent(ctypes.Structure):
     _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int), ("display", c_void_p), ("window", Window),
                 ("message_type", Atom), ("format", c_int), ("l", ctypes.c_long * 5)]
+class XPropertyEvent(ctypes.Structure):
+    _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int), ("display", c_void_p), ("window", Window),
+                ("atom", Atom), ("time", c_ulong), ("state", c_int)]
 class XAnyEvent(ctypes.Union):
     _fields_ = [("type", c_int), ("xselectionrequest", XSelectionRequestEvent), ("xselection", XSelectionEvent),
-                ("xselectionclear", XSelectionClearEvent), ("xclient", XClientMessageEvent), ("pad", ctypes.c_long * 24)]
+                ("xselectionclear", XSelectionClearEvent), ("xclient", XClientMessageEvent), ("xproperty", XPropertyEvent),
+                ("pad", ctypes.c_long * 24)]
 
 proto(x11.XCreateWindow, Window, c_void_p, Window, c_int, c_int, c_uint, c_uint, c_uint, c_int, c_uint, c_void_p, c_ulong, c_void_p)
 proto(x11.XSetSelectionOwner, c_int, c_void_p, Atom, Window, c_ulong)
 proto(x11.XGetSelectionOwner, Window, c_void_p, Atom)
 proto(x11.XConvertSelection, c_int, c_void_p, Atom, Atom, Atom, Window, c_ulong)
 proto(x11.XChangeProperty, c_int, c_void_p, Window, Atom, Atom, c_int, c_int, c_void_p, c_int)
+proto(x11.XCheckTypedWindowEvent, c_int, c_void_p, Window, c_int, c_void_p)
 proto(x11.XDeleteProperty, c_int, c_void_p, Window, Atom)
 proto(x11.XSendEvent, c_int, c_void_p, Window, c_int, ctypes.c_long, c_void_p)
 proto(x11.XMoveWindow, c_int, c_void_p, Window, c_int, c_int)
@@ -2595,6 +2600,8 @@ A_ATOM = 4  # XA_ATOM
 A_INCR = atom("INCR")
 A_YAM_CLIP = atom("_YAM_CLIPBOARD")
 A_NET_ACTIVE = atom("_NET_ACTIVE_WINDOW")
+A_YAM_TIME = atom("_YAM_TIME")
+PROPERTY_NOTIFY = 28
 A_NET_STATE = atom("_NET_WM_STATE")
 A_MAX_V = atom("_NET_WM_STATE_MAXIMIZED_VERT")
 A_MAX_H = atom("_NET_WM_STATE_MAXIMIZED_HORZ")
@@ -2829,6 +2836,63 @@ NO_WM = ("There is no window manager on this screen, and minimising, maximising 
          "manager does. Nothing was sent.")
 NO_CLOSE = ("That window does not offer to be closed (it does not take WM_DELETE_WINDOW), and Yam does not force a "
             "program off the screen. Nothing was sent.")
+
+TIME = {"window": None}
+
+def time_window():
+    """The helper's own window for the server's time (W5-1106): InputOnly and never mapped, so no window table lists it
+    and no point reaches it; made the first time the keyboard is given back."""
+    if TIME["window"] is None:
+        TIME["window"] = x11.XCreateWindow(dpy, root, -10, -10, 1, 1, 0, 0, 2, None, 0, None)  # InputOnly, CopyFromParent
+        x11.XSelectInput(dpy, TIME["window"], 1 << 22)  # PropertyChangeMask
+        x11.XSync(dpy, 0)
+    return TIME["window"]
+
+def server_time():
+    """The X server's time now (ICCCM 2.1): nothing appended to a property of the helper's own window, whose
+    PropertyNotify carries the time. CurrentTime (0) when none comes within 200 ms."""
+    window = time_window()
+    x11.XChangeProperty(dpy, window, A_YAM_TIME, A_YAM_TIME, 8, 2, None, 0)  # PropModeAppend, nothing appended
+    x11.XSync(dpy, 0)
+    event = XAnyEvent()
+    for _ in range(20):
+        if x11.XCheckTypedWindowEvent(dpy, window, PROPERTY_NOTIFY, byref(event)):
+            return event.xproperty.time
+        time.sleep(0.01)
+    return 0
+
+def give_keyboard(request):
+    """The keyboard given back to one window an agent asked to type into (W5-1106; the owner, 2026-11-04: "Give the
+    keyboard back"), after the person answered Yam in its own window, which took it. With a window manager,
+    _NET_ACTIVE_WINDOW from a tool acting for a person, with the server's time now; without one, the window raised and
+    given the input focus at that time. Its owner is checked against the guard's windows, which name its application
+    alone. Nothing is typed; whether it took is read back by the caller."""
+    try:
+        window = int(str(request.get("window")), 16)
+    except ValueError:
+        return {"ok": True, "sent": False, "code": "INVALID_ARGUMENT", "reason": "That is not a window id. Nothing was sent."}
+    guard = request.get("guard") or {}
+    when = server_time()
+    with Grabbed():
+        attrs = attributes(window)
+        if attrs is None or top_of(window) is None:
+            return {"ok": True, "sent": False, "code": "STALE_REFERENCE", "reason": "That window is not there any more. Nothing was sent."}
+        row = window_row(window)
+        if row is None:
+            return {"ok": True, "sent": False, "code": "OUT_OF_SCOPE", "reason": "That id is part of a window, not an application's window as the window list names it. Nothing was sent."}
+        refused = covers(row, guard.get("windows") or {}, guard.get("excluded") or {}, guard.get("sensitive"))
+        if refused is not None:
+            code, reason = WHY[refused]
+            return {"ok": True, "sent": False, "code": code, "reason": reason + " Nothing was sent."}
+        if wm_client(Owners()) is not None:
+            to_wm(window, A_NET_ACTIVE, [2, when, 0])
+        elif attrs.map_state != 2:
+            return {"ok": True, "sent": False, "code": "NOT_TAKEN", "reason": "That window is not shown, so it cannot have the keyboard. Nothing was sent."}
+        else:
+            x11.XRaiseWindow(dpy, window)
+            x11.XSetInputFocus(dpy, window, 2, when)  # RevertToParent, at the server's time
+        x11.XSync(dpy, 0)
+    return {"ok": True, "sent": True}
 
 def change_window(request):
     """One change to a window (CA-D06), its owner checked against the guard set's windows inside one XGrabServer, as an
@@ -3687,6 +3751,8 @@ def answer(request):
             result = window_status(int(str(request.get("window")), 16))
         elif op == "changeWindow":
             result = change_window(request)
+        elif op == "giveKeyboard":
+            result = give_keyboard(request)
         else:
             result = {"ok": False, "error": "unknown-op", "message": "There is no operation called %s." % plain(op)}
     except Exception as error:

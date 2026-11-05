@@ -540,6 +540,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           ...(ended === undefined ? {} : { ended: ended.by, waited: ended.waited, nothingSent: true }),
           // Why it was refused, as the agent's answer says it (W5-1076): access changed while it waited, the keyboard went elsewhere, a person's hands.
           ...(envelope.status === "refused" && typeof envelope.error?.details?.kind === "string" ? { why: envelope.error.details.kind } : {}),
+          // The keyboard Yam gave back before it typed (W5-1106): to which application, and whether it took.
+          ...(decided?.keyboardBack === undefined ? {} : { keyboardBack: decided.keyboardBack }),
         },
         ...(decided?.decisions === undefined ? {} : { decisions: decided.decisions }),
         outcome: `${envelope.status ?? "unknown"}${envelope.error?.code === undefined ? "" : ` ${envelope.error.code}`}`,

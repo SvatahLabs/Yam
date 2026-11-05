@@ -57,7 +57,7 @@ import {
   type WindowPlan,
 } from "@svatah/yam-surface";
 import { FrameRefused, takeFrame } from "./capture.js";
-import { OUTCOME_CODES, PHYSICAL_GRACE_MS, type DisplayDriver, type PhysicalInput, type PhysicalWatch, type StopChord, type WindowChange, type WindowStatus } from "./driver.js";
+import { OUTCOME_CODES, PHYSICAL_GRACE_MS, type DisplayDriver, type PhysicalInput, type PhysicalWatch, type StopChord, type WindowChange, type WindowChanged, type WindowStatus } from "./driver.js";
 import { MacDriver, holderOf } from "./drivers/macos.js";
 import { X11Driver } from "./drivers/x11.js";
 import { WindowsDriver } from "./drivers/windows.js";
@@ -132,6 +132,9 @@ export interface DisplaySurfaceOptions {
 }
 
 /** Why agent input was refused while a person used this computer (CC-16; CA-D04): said to the agent, to pass on. */
+/** How often the window with the keyboard is read back after the keyboard is given back (W5-1106). */
+const KEYBOARD_LOOK_MS = 25;
+
 export const PERSON_WORDS = "Someone at this computer is using its keyboard or mouse. Nothing was sent; try again once they have stopped for 3 seconds.";
 /** What an agent paused for another program's injected input is told (W4-51): another program, never a person. */
 export const PROGRAM_WORDS = "Another program on this computer is sending keys or clicks. Nothing was sent; try again once it has stopped for 3 seconds.";
@@ -575,7 +578,7 @@ export class DisplaySurface implements AgentSurface {
    * the one with the keyboard, what each event needs, and the text it types —
    * for the decision point to decide on and ask about. Nothing is sent.
    */
-  async resolveInput(request: InputRequest): Promise<InputPlan> {
+  async resolveInput(request: InputRequest): Promise<InputPlan & { readonly keyboardWindow?: string }> {
     const driver = this.ready();
     const monitors = await this.monitorsOf(driver);
     const frame = this.frameFor(request.frame, monitors);
@@ -584,14 +587,12 @@ export class DisplaySurface implements AgentSurface {
     const own = { monitors: this.ownMonitors(monitors), ...(this.monitor === undefined ? {} : { holds: this.monitor }) };
     // Where the table cannot say a window takes no input, what the platform's own hit test looks through (W5-20).
     const through = await lookThrough(request.events, { ...own, ...(frame.record === undefined ? {} : { frame: frame.record }) }, driver);
+    const focused = await driver.focused().catch(() => undefined);
     const plan = await planBatch(request.events, {
       ...own,
       ...(frame.record === undefined ? {} : { frame: frame.record }),
       ...(through === undefined ? {} : { through }),
-      ...(await driver.focused().then(
-        (focused) => (focused === undefined ? {} : { focused }),
-        () => ({}),
-      )),
+      ...(focused === undefined ? {} : { focused }),
       under: async (point) => (await driver.hitTest(point).catch(() => ({ window: undefined as WindowInfo | undefined }))).window,
       pointer: async () => await driver.pointer(),
       // The window table now: a first point into an old frame is refused as stale before anything is asked (W5-492), read as the frame reads it (W5-570).
@@ -611,7 +612,32 @@ export class DisplaySurface implements AgentSurface {
       return on === undefined ? one : { ...one, monitor: { x: on.bounds.x, y: on.bounds.y, width: on.bounds.width, height: on.bounds.height } };
     });
     // And every monitor, so the mark's corner keeps its input pixel and its border off each (W5-67).
-    return { ...plan, events, display: this.displayName()!, monitors: monitors.map(({ bounds }) => ({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height })) };
+    // And the window with the keyboard now, where the driver can give it back to it (W5-1106): X11's and macOS's, not Windows'.
+    const back = focused === undefined || driver.giveKeyboard === undefined ? {} : { keyboardWindow: focused.id };
+    return { ...plan, events, display: this.displayName()!, monitors: monitors.map(({ bounds }) => ({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height })), ...back };
+  }
+
+  /**
+   * The keyboard given back to one window (W5-1106; the owner, 2026-11-04:
+   * "Give the keyboard back"): the window the agent asked to type into, after
+   * the person answered Yam in its own window. A driver act on that window
+   * alone — its application is the only one the guard set's `windows` names
+   * for it — then read back through the window with the keyboard until it is
+   * that window, or `withinMs` ran out. Nothing is typed.
+   */
+  async giveKeyboard(window: string, options: { readonly guard: DisplayGuardSet; readonly withinMs: number; readonly signal?: AbortSignal }): Promise<{ readonly taken: true; readonly ms: number } | { readonly taken: false; readonly why: "unsupported" | "gone" | "refused" | "not-taken" }> {
+    const driver = this.ready();
+    if (driver.giveKeyboard === undefined) return { taken: false, why: "unsupported" };
+    const owner = (await driver.windows().catch(() => [] as WindowInfo[])).find((one) => one.id === window)?.owner;
+    if (owner === undefined) return { taken: false, why: "gone" };
+    const sent = await driver.giveKeyboard(window, { ...options.guard, windows: { pids: [owner.pid] } }).catch((): WindowChanged => ({ sent: false, code: OUTCOME_CODES.failed, reason: "The driver failed." }));
+    if (!sent.sent) return { taken: false, why: sent.code === OUTCOME_CODES.stale ? "gone" : "refused" };
+    const started = Date.now();
+    for (;;) {
+      if ((await driver.focused().catch(() => undefined))?.id === window) return { taken: true, ms: Date.now() - started };
+      if (Date.now() - started >= options.withinMs || options.signal?.aborted === true) return { taken: false, why: "not-taken" };
+      await new Promise((wake) => setTimeout(wake, KEYBOARD_LOOK_MS));
+    }
   }
 
   /**

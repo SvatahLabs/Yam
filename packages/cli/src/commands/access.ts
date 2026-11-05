@@ -151,6 +151,8 @@ interface AuditedBatch {
     readonly waited?: string;
     /** Why it was refused, as the agent's answer said (W5-1076). */
     readonly why?: string;
+    /** The keyboard Yam gave back before it typed (W5-1106): to which application, and whether it took. */
+    readonly keyboardBack?: { readonly application?: string; readonly taken?: boolean; readonly why?: string };
   };
   readonly outcome?: string;
 }
@@ -344,7 +346,17 @@ function batchWords(entry: AuditedBatch): string[] {
             : "What came of it is not known.";
   const decided = (entry.decisions ?? []).map(decisionWords);
   const frame = operation.frame === undefined ? [] : [`Its points are in screenshot ${operation.frame}.`];
-  return [`  ${whenWords(entry.at)} · ${who}${session}: ${events === "" ? "no events" : events}. ${came}`, ...[...decided, ...frame].map((line) => `    ${line}`)].map(drawn);
+  // The keyboard Yam gave back, after the person answered in its window (W5-1106; the owner, 2026-11-04).
+  const given = operation.keyboardBack;
+  const back =
+    given?.application === undefined
+      ? []
+      : given.taken === true
+        ? [`Yam put the keyboard back in ${given.application}, where you answered in Yam's window, before it typed.`]
+        : given.why === "not-taken"
+          ? [`Yam gave the keyboard back to ${given.application}, and ${given.application} did not take it within 1 s.`]
+          : [`Yam could not give the keyboard back to ${given.application}.`];
+  return [`  ${whenWords(entry.at)} · ${who}${session}: ${events === "" ? "no events" : events}. ${came}`, ...[...back, ...decided, ...frame].map((line) => `    ${line}`)].map(drawn);
 }
 
 /**

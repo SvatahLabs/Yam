@@ -482,6 +482,11 @@ export class MacDriver implements DisplayDriver {
     return { sent: false, code: String(answer["code"] ?? OUTCOME_CODES.notTaken), reason: String(answer["reason"] ?? "macOS did not take the change. Nothing was changed.") };
   }
 
+  /** The keyboard given back to one window (W5-1106): the helper's focus — AXRaise, its application activated — on that window alone. Read back by the caller. */
+  async giveKeyboard(id: string, guard: GuardSet): Promise<WindowChanged> {
+    return await this.changeWindow(id, { action: "focus" }, guard);
+  }
+
   /** The element at a point (CA-D06), named only when it belongs to the window's own application. */
   async elementAt(point: DisplayPoint, window: WindowInfo): Promise<{ readonly element?: HitElement; readonly actionable?: HitElement; readonly unavailable?: string }> {
     if (window.owner === undefined) return { unavailable: "Yam cannot tell which application that window belongs to, so it names nothing there." };
