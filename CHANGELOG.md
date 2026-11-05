@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **"A page" no longer says ready while Connect says the browser is missing (W5-1088's cause).** The service's
+  readiness probe asked the Playwright that surface-control resolves where its browser is, while the playwright adapter
+  launches with the one it resolves itself; two installs or two versions give two browser paths, so the probe found one
+  that exists and the launch looked for another. The playwright adapter now registers how it answers readiness, from
+  the Playwright it launches with, and the probe asks it; a process that never registered the adapter asks its own, as
+  before.
 - **Yam gives the keyboard back after an Allow in `yam access watch` too (W5-1126; the owner, 2026-11-04: "Cover the
   watch too").** Answering in the watch left the keyboard in the terminal it runs in, where no agent may type, so an
   act that only typed into gedit was refused ("The keyboard went to the program where the person answers Yam …").

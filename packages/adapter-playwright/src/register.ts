@@ -1,4 +1,5 @@
-import { registerAdapter, hasAdapter } from "@svatah/yam-surface";
+import { registerAdapter, registerAdapterProbe, hasAdapter } from "@svatah/yam-surface";
+import { probePlaywright } from "./probe.js";
 import { createRequire } from "node:module";
 
 /**
@@ -59,4 +60,6 @@ export function registerPlaywrightAdapter(): void {
     },
     { name: "playwright", resolved: resolved(), install: "npm i playwright && npx playwright install chromium" },
   );
+  // Readiness, asked of the playwright this adapter launches with (W5-1088's cause), not of the prober's own.
+  registerAdapterProbe(PLAYWRIGHT_ADAPTER_NAME, async () => await probePlaywright());
 }
