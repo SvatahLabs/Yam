@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam bindings verify` says a drifted binding at once with the page up (W5-1070).** Each candidate that matched
+  nothing was looked for until just short of 2 s, so a binding of four or five candidates took about 9 s to fail, and
+  thirty ran past 250 s with nothing said. Now each page has one stated wait of 2 s from when it opens, and each
+  binding's candidates are looked for once, at once: a binding not there is looked for again every 100 ms until the
+  page's wait ends, so one that is merely slow to appear is found, not called drifted, and every one after it on
+  that page is looked for once. Thirty drifted bindings take about 4 s here, the browser's start included (53.6 s
+  before).
 - **Yam gives the keyboard back to the window an allowed act types into (W5-1106; the owner, 2026-11-04: "Give the
   keyboard back").** Clicking Allow in Yam's window gave that window the keyboard, so an act that only typed into
   gedit was refused ("The keyboard went to Yam's window …") and never ran. Now, just before it is sent, if the
