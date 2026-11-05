@@ -58,18 +58,11 @@ export function adviseOnFailure(message: string, gateway: GatewayChoice): string
   return message;
 }
 
-/** Record's one Stop, named for the session it ends (W5-700): a capture records, a bind binds. */
-/**
- * What failed, for the header, when a session failed and nobody stopped it
- * (W5-1004): "Recording stopped" stood over a bind that recorded nothing and
- * that nobody stopped. From how the service said it ended, else from whether
- * it recorded what the person did.
+/*
+ * What failed, for the header, is screens' `failedWhat` (W5-1079): the model's
+ * subtitle says "Binding targets failed" or "Recording failed" itself, as the
+ * cockpit does, so Record keeps no rule of its own beside it.
  */
-export function failedWhat(record: Pick<RecordLoad, "failure" | "stopped" | "endedSaid" | "sentences" | "captured">): string | undefined {
-  if (record.failure === undefined || record.stopped === true) return undefined;
-  const capture = record.endedSaid === undefined ? (record.sentences?.length ?? 0) > 0 || record.captured !== undefined : record.endedSaid.startsWith("Recording");
-  return capture ? "Recording failed" : "Binding targets failed";
-}
 
 /**
  * A failure's message as the panel says it (W5-1004): Playwright's own text —
@@ -102,6 +95,7 @@ export function failureShown(failure: { readonly message: string; readonly detai
   return details === undefined ? { said: read.said } : { said: read.said, details };
 }
 
+/** Record's one Stop, named for the session it ends (W5-700): a capture records, a bind binds. */
 export function stopLabel(state: Pick<RecordLoad, "capturing">): string {
   return state.capturing ? "Stop recording" : "Stop binding targets";
 }
