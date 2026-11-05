@@ -132,7 +132,6 @@ export function leavesBelow(tree: Region, id: string): number | undefined {
   return undefined;
 }
 
-/** The regions this screen is, and what is in them. */
 /** The request a line of Access's list belongs to: its row and the notes under it share the request's key. */
 const requestOfLine = (key: string | undefined): string | undefined => /^request(?:-[a-z]+)?:(.*)$/s.exec(key ?? "")?.[1];
 
@@ -166,6 +165,7 @@ export function cursorAfter(before: ScreenStateBase, after: ScreenStateBase, cur
   return next === undefined ? cursor : rowOf(next);
 }
 
+/** The regions this screen is, and what is in them. */
 export function viewFor(state: ScreenStateBase, now?: number, params: ScreenParams = {}): View {
   const model: PaneModel = paneModel(state, now, params);
   const tree = treeFor(state.screen);
