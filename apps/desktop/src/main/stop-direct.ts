@@ -20,8 +20,9 @@
  * reads the file on every call. Nothing here needs Electron, so it is tested
  * as it runs, with a fake broker in a registry of the test's own.
  */
+import { resolve } from "node:path";
 import { endHelpersStillHolding, macEndHelpersStillHolding } from "@svatah/yam-adapter-display";
-import { accessBroker, brokerStateDir, readStop, registeredBrokers, registryDir, signalHelpers, writeStop } from "@svatah/yam-surface-control";
+import { accessBroker, brokerStateDir, readStop, registeredBrokers, registryDir, signalHelpers, writeResume, writeStop } from "@svatah/yam-surface-control";
 
 /** How a helper that was signalled and still holds a key is ended (design §8; W3A-30, W3A-31). */
 export type EndHelpers = (stateDir: string) => Promise<{ ended: number[]; released: Array<{ pid: number; names: string[] }> }>;
@@ -202,11 +203,92 @@ export function stopSaid(done: Pick<DirectStop, "ok" | "stopped" | "brokers" | "
   return `${done.brokers === 0 ? "Nothing was stopped" : `${what}${where}`}. The stop could not be written into ${first?.stateDir ?? "a broker's state"}: ${first?.reason ?? "no reason was given"}`;
 }
 
-/** The stop this app's broker state holds, shaped as a status's: what the tray says with no service to ask (W5-1000). */
-export function stopOnDisk(): { readonly stop: { readonly global: boolean } } {
+/**
+ * The stop this app's broker state holds, shaped as a status's: what the tray
+ * says with no service to ask (W5-1000), and that it was read with the service
+ * gone, so the tray offers its resume (W5-1073).
+ */
+export function stopOnDisk(): { readonly stop: { readonly global: boolean }; readonly service: "gone" } {
   try {
-    return { stop: { global: readStop(brokerStateDir()).global } };
+    return { stop: { global: readStop(brokerStateDir()).global }, service: "gone" };
   } catch {
-    return { stop: { global: false } };
+    return { stop: { global: false }, service: "gone" };
   }
+}
+
+/** What the tray's resume with the service gone came to (W5-1073). */
+export interface DirectResume {
+  readonly ok: boolean;
+  /** The states the stop was lifted from: this app's own, on disk, and each broker's that answered that it was. */
+  readonly resumed: number;
+  /** The brokers that did not answer in two seconds: the resume is on its way to each. */
+  readonly waiting: number;
+  readonly registry: string;
+  /** What the tray says when agents stay stopped somewhere; nothing when they may act again everywhere. */
+  readonly said?: string;
+}
+
+/**
+ * Let every agent act again with Yam's service gone, from the tray's own item
+ * alone (PA-08, PA-21; W5-1073): as `yam access resume` does, in the stop's
+ * order (`writeStopFirst`).
+ *
+ * This app's own broker state first. The service's broker served it, and with
+ * the service gone none does, so nothing could judge a resume there and the
+ * tray greyed its item: the stop the tray made with the service gone stayed
+ * until a terminal undid it. It is lifted on disk here, as that broker's route
+ * lifts it (`writeResume`), but only while no registered broker serves it; one
+ * that does is told instead. Then each broker the registry names is told as
+ * the app (the person's channel, which each proves for itself from this
+ * process's executable), naming the stop on its own disk, so one stopped again
+ * after this keeps that stop and says so (W5-390). One that does not answer in
+ * two seconds has the resume on its way, in this process, which stays.
+ *
+ * Its one caller is the tray item's click (index.ts `resumeAll`, through
+ * residency.ts's `resumeEveryAgent`): no IPC channel, service route, command
+ * line or link reaches it, and an agent cannot press it, being stopped.
+ */
+export async function resumeWithoutService(options: { readonly registry?: string; readonly tellWithin?: number } = {}): Promise<DirectResume> {
+  const registry = options.registry ?? registryDir();
+  const own = resolve(brokerStateDir());
+  let registered: Array<{ readonly url: string; readonly token: string; readonly stateDir: string }> = [];
+  let unread: string | undefined;
+  try {
+    registered = [...registeredBrokers(registry, (_record, why) => (unread ??= `A broker's record could not be read, so the broker it names was not told (${why}).`))];
+  } catch (error) {
+    unread = `The list of brokers in ${registry} could not be read (${error instanceof Error ? error.message : String(error)}).`;
+  }
+  let resumed = 0;
+  let refused: string | undefined;
+  if (!registered.some((one) => resolve(one.stateDir) === own)) {
+    try {
+      const held = readStop(own);
+      if (held.global || held.agents.length > 0) writeResume(own, {});
+      resumed += 1;
+    } catch (error) {
+      refused = `The stop could not be lifted in ${own}: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  }
+  const answers = await Promise.all(
+    registered.map(async (one) => {
+      const at = readStop(one.stateDir).at;
+      return await briefly(accessBroker({ url: one.url, token: one.token, hello: AS_APP }, "POST", "/access/resume", at === undefined ? {} : { at }), options.tellWithin ?? 2_000);
+    }),
+  );
+  let waiting = 0;
+  for (const answer of answers) {
+    if (answer === undefined) waiting += 1;
+    else if (answer.status === 200) resumed += 1;
+    else refused ??= refusedSaid(answer.body);
+  }
+  const ok = refused === undefined && waiting === 0 && unread === undefined;
+  const late = waiting === 0 ? undefined : `Your resume is on its way: ${waiting === 1 ? "a broker has" : `${String(waiting)} brokers have`} not answered within two seconds, so agents stay stopped there until it does.`;
+  const said = refused ?? late ?? unread;
+  return { ok, resumed, waiting, registry, ...(said === undefined ? {} : { said }) };
+}
+
+/** A broker's refusal, in its own words. */
+function refusedSaid(body: unknown): string {
+  const message = (body as { error?: { message?: unknown } } | null)?.error?.message;
+  return typeof message === "string" ? message : "A broker refused the resume.";
 }
