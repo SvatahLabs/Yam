@@ -29,7 +29,7 @@
 │                             │┃   shortcuts your computer keeps for      ░ ┃│               everything you can do.    │
 │                             │┃   itself.                                ░ ┃│ goes away     in 10 minutes             │
 │                             │┃ The clipboard  Ask                       ░ ┃│                                         │
-│                             │┃   Read what you copied, and copy over    ░ ┃│                                         │
+│                             │┃   Read, paste or replace what is on your ░ ┃│                                         │
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │

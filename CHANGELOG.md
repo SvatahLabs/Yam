@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The clipboard switch says "what is on your clipboard", as its permissions do (W5-1075).** Access's clipboard
+  switch said "Read what you copied, and copy over it." while the requests under it said "Read or paste what is on
+  your clipboard." and "Copy into or replace what is on your clipboard.": two names for one thing. It now says
+  "Read, paste or replace what is on your clipboard."
 - **With Yam's service gone, the chip says "Yam's service stopped", as the foot does (W5-1077).** It read "Access
   not checked" next to Stop, which said neither why nor what to do. Access's load kept only that its status read
   failed; it now keeps why (`notChecked`), so a service that never answered is told from a broker that answered

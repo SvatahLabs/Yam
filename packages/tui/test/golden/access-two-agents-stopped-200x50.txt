@@ -7,7 +7,7 @@
 │                                │┃▌The screen           Off       See the windows on your screen.                                                       ┃│ THIS COMPUTER'S PERMISSIONS                │
 │                                │┃ The pointer          Allowed   Move and click your pointer.                                                          ┃│ Accessibility    allowed, for Yam          │
 │                                │┃ The keyboard         Ask       Type, press keys, and press the shortcuts your computer keeps for itself.             ┃│ Screen Recording not allowed, for Yam      │
-│                                │┃ The clipboard        Ask       Read what you copied, and copy over it.                                               ┃│                  Turn on Screen Recording  │
+│                                │┃ The clipboard        Ask       Read, paste or replace what is on your clipboard.                                     ┃│                  Turn on Screen Recording  │
 │                                │┃ Windows              Ask       Move, resize, minimise and close windows.                                             ┃│                  for Yam in System         │
 │                                │┃ Programs             Ask       Start programs as you.                                                                ┃│                  Settings.                 │
 │                                │┃ Apps                 Ask       Use applications that are already open, and join a browser that is already running.   ┃│ c Check this computer's permissions again  │

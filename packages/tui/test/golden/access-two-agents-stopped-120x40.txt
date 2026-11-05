@@ -14,8 +14,8 @@
 │                             │┃   shortcuts your computer keeps for      ▓ ┃│   again                                 │
 │                             │┃   itself.                                ▓ ┃│                                         │
 │                             │┃ The clipboard        Ask                 ▓ ┃│                                         │
-│                             │┃   Read what you copied, and copy over    ▓ ┃│                                         │
-│                             │┃   it.                                    ▓ ┃│                                         │
+│                             │┃   Read, paste or replace what is on your ▓ ┃│                                         │
+│                             │┃   clipboard.                             ▓ ┃│                                         │
 │                             │┃ Windows              Ask                 ▓ ┃│                                         │
 │                             │┃   Move, resize, minimise and close       ▓ ┃│                                         │
 │                             │┃   windows.                               ▓ ┃│                                         │
