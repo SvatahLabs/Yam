@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A request's card in the cockpit keeps its asker's name in view while Down reads through it (W5-1137).** At 80x24
+  with two requests waiting, a card taller than the Waiting pane was read a row at a time, and its first row, who asks,
+  went above the pane while the foot still offered "a allow". The card's first row now stays at the top of the pane
+  while the rows under it scroll.
 - **The banner that says who can use Yam reads as English (W5-1186).** It read "Every agent and programs you run that
   are not agents can use Yam right now", one and many mixed. It now reads "Every agent, and every program you run that
   is not an agent, can use Yam right now", and "Every program you run that is not an agent can use Yam right now" when

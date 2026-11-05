@@ -369,9 +369,18 @@ export function Frame(props: FrameProps): React.JSX.Element {
   if (start > 0 && start < end && visual[start]!.line === visual[start - 1]!.line && notCursors(start)) {
     for (let at = start; at < end && visual[at]!.line === visual[start - 1]!.line; at += 1) blank.add(at);
   }
-  const shown = visual
+  const drawnRows = visual
     .slice(start, start + listRows)
     .map((one, at) => (blank.has(start + at) ? { ...one, row: { ...one.row, cells: one.row.cells.map((cell) => ({ ...cell, text: "" })) } } : one));
+  /*
+   * A request's card read a row at a time keeps its first row, the asker's
+   * name, at the top of the pane (W5-1137; PA rule W5-933): at 80x24 with two
+   * requests waiting, Down read on through a card taller than the pane and
+   * dropped the name while the foot still offered "a allow". The rows under it
+   * go on scrolling, so `j` still reaches the card's last row.
+   */
+  const pinned = cursorRow >= 0 && start > cursorRow && listRows > 1 && content.lines[cursor]?.key.startsWith("request:") === true;
+  const shown = pinned ? [visual[cursorRow]!, ...drawnRows.slice(1)] : drawnRows;
   const bar = scrollbar(start, listRows, total, listRows);
   const gutter = total > listRows;
   const body = Math.max(1, inner - (gutter ? 1 : 0));
