@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **While GNOME holds the stop keys, the app says so and promises only Stop on the chip (W5-1071).** Access's "Stop
+  every agent" said "… is taken by another app" and dropped the chord report's reason; it now names GNOME's shortcut
+  and gives the command that frees the keys, whole, as code. The mark on the screen said "Ctrl+Alt+Shift+Esc stops
+  it." while those keys stopped nothing; while they are not Yam's it says "Stop on the chip stops it."
 - **On GNOME, Access and the cockpit name GNOME's shortcut on the stop keys and give the command again (W5-1111).**
   Main's chord report says "… To free them, run: gsettings set …" since its reason was shortened to fit the service,
   and the stop keys' words looked for the first wording, "To keep the keys for Yam, run: ", and a reason starting

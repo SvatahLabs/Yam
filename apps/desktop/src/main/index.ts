@@ -507,7 +507,7 @@ function markDisplay(point: { x: number; y: number } | undefined, monitor: MarkB
   return markDisplayFor(dip, displays, markOn, on) ?? primary;
 }
 function drawMark(agent: string, point: { x: number; y: number } | undefined, monitor: MarkBounds | undefined, monitors: readonly MarkBounds[] | undefined, waits?: MarkWaits): void {
-  const words = overlayWords(agent, waits);
+  const words = overlayWords(agent, waits, keysYams);
   markOn = markDisplay(point, monitor);
   if (point !== undefined) markAround = (monitors ?? []).map(inDips);
   const placed = markBounds(markOn, process.platform, screen.getAllDisplays().map((one) => one.bounds), markAround);
@@ -552,6 +552,9 @@ function drawMark(agent: string, point: { x: number; y: number } | undefined, mo
   overlayTimer = setTimeout(() => overlay?.hide(), OVERLAY_SHOWN_MS);
 }
 
+/** Whether the stop keys are Yam's: registered, and no GNOME shortcut on them (W5-1061), for the mark's promise (W5-1071). */
+let keysYams = true;
+
 /** `gsettings`, for GNOME's shortcuts on the stop chord (W5-1061): its output, under a short limit. */
 const gsettings = (args: string[]): Promise<string> =>
   new Promise((done, failed) => execFile("gsettings", args, { timeout: 2_000, encoding: "utf8" }, (error, out) => (error ? failed(error) : done(out))));
@@ -570,7 +573,10 @@ function startAccess(): void {
   // Beside GNOME's own shortcuts on the same keys, which take them from the app's grab (W5-1061).
   void readGnomeShortcuts(process.platform, gsettings)
     .catch(() => [])
-    .then((gnome) => reportChord(reached, registered, fetch, process.platform, gnome))
+    .then((gnome) => {
+      keysYams = registered && gnome.length === 0;
+      return reportChord(reached, registered, fetch, process.platform, gnome);
+    })
     .catch(() => undefined);
   if (tray === undefined && hasTray(process.platform)) trayOpening ??= openTray().finally(() => (trayOpening = undefined));
   void refreshTray();

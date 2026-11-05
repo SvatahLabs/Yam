@@ -45,6 +45,7 @@ import {
   notRunSentence,
   pausedSentence,
   stoppedSentence,
+  stopKeysWords,
   type AccessRequestRow,
   type AccessState,
   type AccessSwitch,
@@ -2136,7 +2137,30 @@ function recentNewestFirst(recent: AccessState["recent"]): ReadonlyArray<{ reado
   return lines.map((one, at) => ({ one, marked: markedAt.has(at) }));
 }
 
-export function AccessInspector(
+
+
+/**
+ * "Stop every agent"'s value (W5-1071): screens' line, and while GNOME's own
+ * shortcut holds the keys, the command that frees them, whole, as code a
+ * person can select. g8 (s1h ch-access): the row said "… is taken by another
+ * app" and dropped the reason, so a person on GNOME had nothing to do.
+ */
+function StopKeys(props: { readonly chord: AccessState["stop"]["chord"] }): React.JSX.Element {
+  const keys = stopKeysWords(props.chord);
+  return (
+    <span id="access-stop-keys">
+      <span id="access-stop-keys-line">{keys.line}</span>
+      {keys.command === undefined ? null : (
+        <>
+          {". To keep the keys for Yam, run: "}
+          <code className="sv-mono" id="access-stop-keys-command" style={{ overflowWrap: "anywhere", userSelect: "text" }}>
+            {keys.command}
+          </code>
+        </>
+      )}
+    </span>
+  );
+}export function AccessInspector(
   props: ScreenProps<AccessState> & {
     readonly notifications?: "on" | "off" | "unknown";
     /**
@@ -2225,7 +2249,7 @@ export function AccessInspector(
             { key: "Requests also show in", value: viewsWords(state.views) },
             {
               key: "Stop every agent",
-              value: chord === undefined ? "with Stop on the chip; this window has no key for it" : chord.registered ? `with ${chord.keys}, from anywhere` : `with Stop on the chip: ${chord.keys} is taken by another app`,
+              value: <StopKeys chord={chord} />,
             },
             ...(props.notifications === undefined
               ? []
