@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **With Yam's service gone, the chip says "Yam's service stopped", as the foot does (W5-1077).** It read "Access
+  not checked" next to Stop, which said neither why nor what to do. Access's load kept only that its status read
+  failed; it now keeps why (`notChecked`), so a service that never answered is told from a broker that answered
+  with a failure, which still reads "Access not checked". The short form is "Service stopped".
 - **A failed recording passes on the adapter's own text, for Record's Details (W5-1107).** When Bind targets failed
   because the page did not open, the service passed on only the error's message (the person's words), and dropped
   the adapter's `details` (Playwright's own "page.goto: net::ERR_CONNECTION_REFUSED … Call log: …"). `record.failed`

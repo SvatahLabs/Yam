@@ -72,14 +72,26 @@ export class Sources {
    * answer, and `failed` says so: the caller says what happened in its own
    * words (`fail`), because a screen that drew the fallback as if it had been
    * answered would say "nothing is waiting" while something might be.
+   *
+   * And why it failed (W5-1077): with only `failed` kept, a service that
+   * never answered could not be told from a broker that answered with a
+   * failure, and the chip said "Access not checked" beside the foot's "Yam's
+   * service stopped". `why` is the error's own words; `unanswered` says the
+   * call got no answer at all (no HTTP status, as `optional` reads it).
    */
-  async answered<T>(name: string, call: () => Promise<unknown>, fallback: T): Promise<{ readonly value: T; readonly refused: boolean; readonly failed: boolean }> {
+  async answered<T>(
+    name: string,
+    call: () => Promise<unknown>,
+    fallback: T,
+  ): Promise<{ readonly value: T; readonly refused: boolean; readonly failed: boolean; readonly why?: string; readonly unanswered?: boolean }> {
     this.names.push(name);
     try {
       return { value: ((await call()) ?? fallback) as T, refused: false, failed: false };
     } catch (cause) {
       const refused = statusOf(cause) === 403;
-      return { value: fallback, refused, failed: !refused };
+      if (refused) return { value: fallback, refused, failed: false };
+      const why = cause instanceof Error ? cause.message : String(cause);
+      return { value: fallback, refused, failed: true, why, unanswered: statusOf(cause) === undefined };
     }
   }
 

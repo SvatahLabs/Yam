@@ -122,7 +122,10 @@ const PERSON = JSON.parse(readFileSync(join(HERE, "..", "..", "screens", "test",
 const asPerson = (status: Record<string, unknown>): FakeResponses => ({ ...FIXTURES, access: { status, agents: PERSON.agents, os: PERSON.os } });
 const QUIET = { ...PERSON.status, requests: [], holds: [] };
 /* Access that could not be checked: its chip state of its own, with ^x stop (W2U-24). */
-const UNREACHABLE = new TypeError("fetch failed");
+// A broker that answered with a failure: access was not checked (W2U-24).
+const UNREACHABLE = Object.assign(new Error("/access answered 502: the broker did not answer"), { status: 502 });
+// Yam's service gone: no answer at all, in the runtime's words (W5-1077).
+const GONE = new TypeError("fetch failed");
 const CHIPS: ReadonlyArray<[string, FakeResponses]> = [
   ["none", FIXTURES],
   ["agents", asPerson(QUIET)],
@@ -130,6 +133,7 @@ const CHIPS: ReadonlyArray<[string, FakeResponses]> = [
   ["controlling", asPerson(PERSON.status)],
   ["stopped", asPerson({ ...QUIET, stop: { global: true, agents: [], by: "You (Yam)" } })],
   ["unchecked", { ...FIXTURES, access: { status: UNREACHABLE, agents: UNREACHABLE, os: UNREACHABLE } }],
+  ["service-stopped", { ...FIXTURES, access: { status: GONE, agents: GONE, os: GONE } }],
 ];
 /*
  * A request raised while the person is on Session, as the overlay draws it

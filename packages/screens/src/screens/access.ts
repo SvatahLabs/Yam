@@ -21,6 +21,7 @@
  * who is connected and what they may do; Activity keeps what they did, and
  * Automations what is exposed as tools.
  */
+import { failureWords } from "../failures.js";
 import { Sources, dotted, plural } from "../load.js";
 import { actionsForScreen } from "../registry.js";
 import type { Pill, Screen, ScreenParams, ScreenStateBase } from "../types.js";
@@ -289,6 +290,15 @@ export interface AccessState extends ScreenStateBase {
    * to call "No agent is connected". Absent when the list was read.
    */
   readonly agentsNote?: string;
+  /**
+   * Why the person's status could not be read, when it could not (W5-1077):
+   * the error's own words, and whether that was Yam's service never
+   * answering at all ("fetch failed", in each runtime's words) rather than a
+   * service or broker that answered with a failure. The chip says "Yam's
+   * service stopped", as the foot does, for the first, and "Access not
+   * checked" for the second. Absent when the status was read.
+   */
+  readonly notChecked?: { readonly why: string; readonly serviceStopped: boolean };
   /**
    * Requests and answers, retention cuts and refused writers (W1B-26), newest
    * last. `unpaired`, when the agent a line is about is not paired: its name
@@ -1093,6 +1103,16 @@ const NOT_A_PERSON =
  * §8) — so it still works, and the view keeps its Stop (W2U-24): the sentence
  * named only `yam stop`, in a terminal, while the app had dropped every one.
  */
+/**
+ * Why the status read failed (W5-1077), kept for the chip: Yam's service gone
+ * is what failures.ts calls "service-gone" — no HTTP status, and the runtime's
+ * own words for a fetch that got no answer.
+ */
+function notCheckedOf(answer: { readonly why?: string; readonly unanswered?: boolean }): { why: string; serviceStopped: boolean } {
+  const why = answer.why ?? "";
+  return { why, serviceStopped: answer.unanswered === true && failureWords(why).kind === "service-gone" };
+}
+
 /** A sentence starts with a capital, though a grant to every agent is "every agent" (W3B-56). */
 const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
@@ -1501,6 +1521,7 @@ const accessScreen: Screen<AccessState> = {
       os,
       ...(osNote === undefined ? {} : { osNote }),
       ...(agentsNote === undefined ? {} : { agentsNote }),
+      ...(failed ? { notChecked: notCheckedOf(statusAnswer) } : {}),
       recent: askedOutcomes(
         // A stop said in the names of the system the broker runs on, its tray's and its keys' (W5-220).
         list(status["recent"]).map((one) => recentRow(one, label, markOf, typeof osAnswer["platform"] === "string" ? osAnswer["platform"] : undefined, givenOf(list(status["recent"])))),
@@ -2365,6 +2386,8 @@ export function chipOf(
     const requests = state.requests.length === 1 ? "1 request" : `${state.requests.length} requests`;
     return { kind: "requests", words: `${requests} waiting`, count: state.requests.length, shorter: [requests] };
   }
+  // The foot's words when Yam's service never answered (W5-1077): "Access not checked" said nothing of why, or what to do.
+  if (state.error !== undefined && state.notChecked?.serviceStopped === true) return { kind: "unchecked", words: "Yam's service stopped", count: 0, shorter: ["Service stopped"] };
   if (state.error !== undefined) return { kind: "unchecked", words: "Access not checked", count: 0, shorter: ["Not checked"] };
   // Agents nobody could list are not "No agents" (W3A-56): unchecked, with Stop.
   if (state.agentsNote !== undefined && connected.length === 0) return { kind: "unchecked", words: "Agents not checked", count: 0, shorter: ["Not checked"] };
