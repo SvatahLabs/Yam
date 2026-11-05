@@ -737,7 +737,7 @@ export function risksApart(lines: readonly string[]): { readonly risks: readonly
  * after what the agent would do: "Yam puts the keyboard back in gedit first."
  */
 export function yamApart(lines: readonly string[]): { readonly would: readonly string[]; readonly yam: readonly string[] } {
-  const yams = (line: string): boolean => /^Yam /.test(line);
+  const yams = (line: string): boolean => line.startsWith("Yam ");
   return { would: lines.filter((line) => !yams(line)), yam: lines.filter(yams).map(yamSentence) };
 }
 
