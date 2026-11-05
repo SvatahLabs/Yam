@@ -86,6 +86,22 @@ export function failureSaid(message: string): { said: string; details?: string }
   return { said: url !== undefined ? `The page at ${url} did not answer.` : first.endsWith(".") ? first : `${first}.`, details: message };
 }
 
+/**
+ * A failure as Record's panel says it, with the adapter's own text the service
+ * passes on (W5-1107): since c111, `record.failed` and GET /project's ended row
+ * carry the adapter's `details` (Playwright's "page.goto: net::ERR_… Call log:
+ * …") beside a message in a person's words, and Record read only the message,
+ * so that text was nowhere in the window. Details shows the service's text when
+ * it gives one, else what `failureSaid` keeps of the message; never the panel's
+ * own words.
+ */
+export function failureShown(failure: { readonly message: string; readonly details?: string } | undefined): { said: string; details?: string } {
+  const read = failureSaid(failure?.message ?? "");
+  const given = failure?.details?.trim() ?? "";
+  const details = given === "" || given === read.said || given === failure?.message.trim() ? read.details : given;
+  return details === undefined ? { said: read.said } : { said: read.said, details };
+}
+
 export function stopLabel(state: Pick<RecordLoad, "capturing">): string {
   return state.capturing ? "Stop recording" : "Stop binding targets";
 }
@@ -147,7 +163,7 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
   const capture = state.capturing || state.sentences.length > 0 || state.captured !== undefined;
   // How the session ended, said in its failure's box when it failed (W5-944), not in a box of its own.
   const endedHere = state.failure !== undefined && state.ended === true && state.endedSaid !== undefined;
-  const failed = failureSaid(state.failure?.message ?? "");
+  const failed = failureShown(state.failure);
   const gateway = noProject ? null : (
     <Chooser
       id="record-gateway"

@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Record's Details shows the page's own error text after a failed bind (W5-1107's renderer half).** With the base
+  URL down, Record's red panel said "The page at … did not answer: nothing is listening there …" and drew no Details:
+  it read only the message, which is in a person's words, and Playwright's own text ("page.goto:
+  net::ERR_CONNECTION_REFUSED … Call log: …"), which the service now passes on as `details`, was nowhere in the
+  window. Details, closed, now shows the service's `details` when it gives them, and never repeats the panel's words.
 - **After Connect fails for a missing browser, "A page" no longer reads "ready" (W5-1088).** In Session's "What you
   can connect to here", "A page" kept the service's "ready", read before the Connect, beside the foot's "The browser
   Yam drives is not installed on this computer, so the page could not open." The list now follows the failure's own
