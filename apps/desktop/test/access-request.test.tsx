@@ -120,7 +120,7 @@ describe("Access that did not load (W2-26)", () => {
     const chip = render(<AccessChip state={state} onOpen={() => undefined} onAction={() => undefined} />).container;
     // In any case (W2U-46): the chip says "No agents" since CA-X04, and a check for "no agents" could not fail.
     expect(chip.textContent).not.toMatch(/no agents/i);
-    expect(chip.querySelector("#access-chip")?.getAttribute("aria-label")).toContain("Access not checked");
+    expect(chip.querySelector("#access-chip")?.getAttribute("aria-label")).toContain("Yam's service stopped");
   });
 });
 
@@ -696,7 +696,7 @@ describe("Access that could not be checked keeps Stop on the chip (W2U-24)", () 
     const state = await load({ status: unreachable, agents: unreachable, os: unreachable });
     const pressed: string[] = [];
     const { container } = render(<AccessChip state={state} onOpen={() => undefined} onAction={(id) => pressed.push(id)} />);
-    expect(container.querySelector("#access-chip")?.getAttribute("aria-label")).toContain("Access not checked");
+    expect(container.querySelector("#access-chip")?.getAttribute("aria-label")).toContain("Yam's service stopped");
     const stop = container.querySelector<HTMLButtonElement>("#access-chip-stop");
     expect(stop, "no Stop on the chip while access could not be checked").not.toBeNull();
     const real = Date.now;

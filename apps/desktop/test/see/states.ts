@@ -115,7 +115,7 @@ const CONTROLS_STATUS: Raw = {
     ["screen", "off", "The screen", "See the windows on your screen."],
     ["pointer", "allowed", "The pointer", "Move and click your pointer."],
     ["keyboard", "allowed", "The keyboard", "Type, press keys, and press the shortcuts your computer keeps for itself."],
-    ["clipboard", "ask", "The clipboard", "Read what you copied, and copy over it."],
+    ["clipboard", "ask", "The clipboard", "Read, paste or replace what is on your clipboard."],
     ["windows", "ask", "Windows", "Move, resize, minimise and close windows."],
     ["programs", "ask", "Programs", "Start programs as you."],
     ["apps", "ask", "Apps", "Use applications that are already open, and join a browser that is already running."],
