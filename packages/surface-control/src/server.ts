@@ -1785,6 +1785,14 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       if (typeof until === "object" && "invalid" in until) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", until.invalid)];
       if (until === "once") return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Once is for a call that is waiting; a grant lasts until the agent disconnects, for a time, or always.")];
       if (until === "disconnect" && !principal.startsWith("p_")) {
+        /*
+         * Programs that are not agents, and every agent, have no one
+         * connection whose end ends the grant: it needs a time. "Name one
+         * with --agent" read wrong to a person who had named them (W5-1138).
+         */
+        if (principal === "unattributed" || principal === "agent:*") {
+          return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `A grant to ${principals.labelFor(principal)} has no one connection to end with, so it needs a time: add --until, such as --until 1h. Nothing was granted.`)];
+        }
         return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Until it disconnects is for one connected agent; name one with --agent, or give a time with --until.")];
       }
       /*
