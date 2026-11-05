@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The broker says "programs you run that are not agents", not "every script" (W5-1161).** Its own name for a grant
+  to unattributed callers reached `yam access status`, `yam access log` and its refusal sentences as "every script",
+  which read as every script an agent writes, while Access already said "programs you run that are not agents". The
+  broker now says Access's words, and its sentence for a terminal view's answers joins the names "a, b and c", as
+  Access's banner does.
 - **"A page" no longer says ready while Connect says the browser is missing (W5-1088's cause).** The service's
   readiness probe asked the Playwright that surface-control resolves where its browser is, while the playwright adapter
   launches with the one it resolves itself; two installs or two versions give two browser paths, so the probe found one

@@ -366,9 +366,14 @@ export class Principals {
       .map((one) => ({ ...(one.principal.configuration === undefined ? {} : { configuration: one.principal.configuration }), grants: one.grants }));
   }
 
-  /** A name a person can read for a grant's principal: an agent, a configuration, every script. */
+  /**
+   * A name a person can read for a grant's principal: an agent, a
+   * configuration, every agent, or the programs a person runs that are not
+   * agents — Access's words (c114's f6088fc1); "every script" read as every
+   * script an agent writes (W5-1161).
+   */
   labelFor(principal: string): string {
-    if (principal === "unattributed") return "every script";
+    if (principal === "unattributed") return "programs you run that are not agents";
     if (principal === "agent:*") return "every agent";
     const byId = this.agents.get(principal);
     if (byId !== undefined) return byId.principal.label;

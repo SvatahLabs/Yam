@@ -11,6 +11,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Principals, gate, type ProcessFacts, type ProcessTable } from "../src/index.js";
+import { terminalInertSentence } from "../src/access-point.js";
 
 const SOCKET = { clientPort: 50_000, serverPort: 40_000 };
 
@@ -619,5 +620,24 @@ describe("a program Yam cannot attribute is an unnamed program, on every view (W
     }
     expect(labels).toEqual(["An unnamed program · command line · pid 30", "An unnamed program · MCP over standard input · pid 30", "An unnamed program · MCP over HTTP · pid 30"]);
     for (const label of labels) expect(label).not.toMatch(/unattributed/i);
+  });
+});
+
+/*
+ * The broker's own name for what a grant to `unattributed` covers (c114's
+ * f6088fc1, W5-1089): "every script" read as every script an agent writes,
+ * and reached `yam access status`, `yam access log` and the broker's refusal
+ * sentences, while Access says "programs you run that are not agents".
+ */
+describe("the name a person reads for a grant to unattributed callers (W5-1161)", () => {
+  it("says programs you run that are not agents, as Access does, and every agent for agent:*", () => {
+    const principals = new Principals({ table: table(DESK), brokerPid: 7 });
+    expect(principals.labelFor("unattributed")).toBe("programs you run that are not agents");
+    expect(principals.labelFor("agent:*")).toBe("every agent");
+  });
+
+  it("joins the names in the broker's sentence as Access's banner does: \"a, b and c\"", () => {
+    expect(terminalInertSentence(["every agent", "programs you run that are not agents"])).toMatch(/^Every agent and programs you run that are not agents may type into a terminal, /);
+    expect(terminalInertSentence(["Claude Code", "Codex", "every agent"])).toMatch(/^Claude Code, Codex and every agent may type into a terminal, /);
   });
 });

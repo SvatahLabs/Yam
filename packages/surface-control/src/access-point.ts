@@ -588,7 +588,8 @@ export function terminalInertRefusal(typists: readonly string[]): Record<string,
 /** Why a terminal view's answers that allow are off, and where to answer (W3B-56): the views say it in these words too. */
 export function terminalInertSentence(typists: readonly string[]): string {
   // A sentence starts with a capital, though a grant to every agent is "every agent".
-  const named = typists.join(", ");
+  // Joined "a, b and c", as Access's banner joins them (c114's f6088fc1).
+  const named = typists.length < 2 ? typists.join("") : `${typists.slice(0, -1).join(", ")} and ${typists.at(-1)}`;
   const who = typists.length === 0 ? "An agent" : `${named.charAt(0).toUpperCase()}${named.slice(1)}`;
   return (
     `${who} may type into a terminal, so this view's answers that allow are off: an agent that can type here could answer for you. Nothing was changed. ` +
