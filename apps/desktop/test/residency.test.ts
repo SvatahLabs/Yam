@@ -76,6 +76,25 @@ describe("the tray and notifications (design §16.2)", () => {
     expect(stopped.find((one) => one.id === "resume")?.enabled).toBe(true);
   });
 
+  /*
+   * W5-1135 (g9, GNOME at scale 2): a batch that only types into gedit,
+   * allowed in Yam's window, says first what Yam does itself (W5-1106's
+   * give-back), and the title put that line after "wants to": GNOME's banner
+   * read "Unpaired claude-code wants to Yam" (cut from "… wants to Yam puts
+   * the keyboard back in gedit, then types, and 1 more").
+   */
+  it("names what the agent wants in the title, and what Yam does itself in the body (W5-1135)", () => {
+    const said = notificationFor({
+      kind: "access.requested",
+      label: "claude-code (MCP)",
+      request: { status: "pending", preview: ["Yam puts the keyboard back in gedit, then types", "type into gedit: “g9 app typed”"], asks: [{ permission: "input.keyboard", scope: ["gedit"] }] },
+    });
+    expect(said).toEqual({
+      title: "Unpaired claude-code wants to type into gedit: “g9 app typed”",
+      body: "Nothing is allowed until you answer in Yam. Yam puts the keyboard back in gedit, then types. Not paired: claude-code is the name it gives itself.",
+    });
+  });
+
   it("says a request arrived, and nothing for one already answered", () => {
     expect(notificationFor({ kind: "access.requested", request: { status: "pending", preview: ["use TextEdit"] } })?.title).toContain("use TextEdit");
     expect(notificationFor({ kind: "access.requested", request: { status: "approved" } })).toBeUndefined();

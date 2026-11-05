@@ -480,7 +480,15 @@ export function notificationFor(event: StreamEvent): { title: string; body: stri
   if (request.status !== undefined && request.status !== "pending") return undefined;
   const label = typeof event["label"] === "string" && event["label"] !== "" ? event["label"] : "An agent";
   const name = (label.split(" · ")[0] ?? label).replace(/\s*\((MCP|mcp)\)$/, "").trim() || "An agent";
-  const preview = (request.preview ?? []).map((line) => line.replace(new RegExp(NOT_SHOWN.source, "gu"), ""));
+  const lines = (request.preview ?? []).map((line) => line.replace(new RegExp(NOT_SHOWN.source, "gu"), ""));
+  /*
+   * A line that says what Yam does itself, not what the agent wants — W5-1106's
+   * "Yam puts the keyboard back in gedit, then types" — is said in the body,
+   * since after "wants to" it read "claude-code wants to Yam puts …", which
+   * GNOME's banner cut to "… wants to Yam" (W5-1135).
+   */
+  const yams = lines.filter((line) => /^Yam /.test(line));
+  const preview = lines.filter((line) => !/^Yam /.test(line));
   const more = preview.length > 1 ? `, and ${String(preview.length - 1)} more` : "";
   const unpaired = request.agent === undefined && name !== "An agent";
   // Said when the preview had characters taken out, which Yam shows where they are (W3A-22).
@@ -500,6 +508,7 @@ export function notificationFor(event: StreamEvent): { title: string; body: stri
     title: `${unpaired ? "Unpaired " : ""}${name} wants to ${preview[0] ?? "do something"}${more}`,
     body: [
       "Nothing is allowed until you answer in Yam.",
+      ...yams.map((line) => `${line}.`),
       ...(unpaired ? [`Not paired: ${name} is the name it gives itself.`] : []),
       ...(hidden ? ["What it asks for has characters this notification cannot show; Yam shows each where it is."] : []),
     ].join(" "),
