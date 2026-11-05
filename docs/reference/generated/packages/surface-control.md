@@ -59,7 +59,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `BatchAudit` | interface | `export interface BatchAudit` | What a batch's one entry in the audit holds of how it was decided (design §9, §12.1; W3B-38): every decision the batch needed, each with its source, and the frame it was judged against — the one it named, or the latest. |
 | `batchChecks` | function | `export function batchChecks(plan: InputPlan, apps: readonly JudgedApplication[], displayNames?: readonly string[]): Check[]` | Every check a batch needs (design §4, §12.1): `input.pointer` on each application a pointer event would land on, `input.keyboard` on each one a key or a pointer event's modifiers would reach, and the chords' and the middle click's own permissions on the display. |
 | `batchOf` | function | `export function batchOf(agent: string, operation: string, args: Record<string, unknown>): string` | What one call would do, as a hash: what *allow once* is bound to (§5.1). |
-| `batchPreview` | function | `export function batchPreview(plan: InputPlan, apps: readonly JudgedApplication[], secrets: readonly string[]): string[]` | What a request for a batch shows a person (design §7.1): every application it would touch, what it would do there, and every character it would type, never cut — with a declared secret withheld, which is all a secret may hide there. |
+| `batchPreview` | function | `export function batchPreview(plan: InputPlan, apps: readonly JudgedApplication[], secrets: readonly string[]): string[]` |  |
 | `BrokerAddress` | interface | `export interface BrokerAddress` | A broker reached under a declared identity (design §3.2). |
 | `brokerAlive` | function | `export async function brokerAlive(descriptor: { url: string; token: string }): Promise<boolean>` | Whether a broker is answering at this descriptor *and* speaks this contract. |
 | `BrokerDescriptor` | interface | `export interface BrokerDescriptor` |  |
@@ -177,6 +177,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `generateToken` | function | `export function generateToken(): string` |  |
 | `generateTypeScriptClient` | function | `export function generateTypeScriptClient(): string` |  |
 | `GENESIS` | variable | `GENESIS = `sha256:${"0".repeat(64)}`` | Where the chain starts: before the first entry there is nothing to hash. |
+| `GivesKeyboard` | interface | `export interface GivesKeyboard` | A display surface that gives the keyboard back to one window (W5-1106): a driver act on that window alone — X11's `_NET_ACTIVE_WINDOW` with the server's time, macOS's AXRaise and its application activated — read back within `withinMs`. |
 | `goodbyeBroker` | function | `export async function goodbyeBroker(address: BrokerAddress): Promise<void>` | Tell a broker this identity is leaving (an MCP session closing). |
 | `Grant` | typealias | `type Grant = z.infer<typeof grantSchema>;` |  |
 | `grantSchema` | variable | `grantSchema: z.ZodObject<` |  |
@@ -203,6 +204,10 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `isYamProcess` | function | `export function isYamProcess(facts: ProcessFacts): boolean` | Whether a process is Yam's own app (design §10.2): the packaged executable, or Electron running the desktop app from a checkout. |
 | `judgeApplications` | function | `export function judgeApplications(` | How the decision point names and judges each application a batch would touch. |
 | `JudgedApplication` | interface | `export interface JudgedApplication` | An application a batch would touch, as the decision point names and judges it. |
+| `KEYBOARD_BACK_MS` | variable | `KEYBOARD_BACK_MS = 1_000` | How long a window has to take the keyboard Yam gives back before nothing is typed (W5-1106), and how the words say it. |
+| `KeyboardGiven` | typealias | `export type KeyboardGiven = { readonly taken: true; readonly ms?: number } \| { readonly taken: false; readonly why: string };` | What giving the keyboard back made of it (W5-1106): taken, or why not — the window gone, refused, not taken in the time, or a display that cannot. |
+| `KeyboardPlan` | typealias | `export type KeyboardPlan = InputPlan & { readonly keyboardWindow?: string };` | A batch's plan as a display that can give the keyboard back plans it (W5-1106; the owner, 2026-11-04: "Give the keyboard back"): with the window that had the keyboard as it was planned, by the window system's id. |
+| `keysFromFocus` | function | `export function keysFromFocus(plan: InputPlan, at: number): boolean` | Whether a batch's event goes to the window that had the keyboard as the batch was planned (W5-1106): no click, press, release or drag before it gave the keyboard to another. |
 | `KNOWN_ALLOWED` | variable | `KNOWN_ALLOWED = "a known program set to Allow"` | Why a grant was made for a known program: what a refusal and the audit can tell it by. |
 | `KNOWN_DENIED` | variable | `KNOWN_DENIED = "A person set this agent to Deny on Access, so it may not use this computer. Nothing was done."` | What a known program set to *Deny* is told. |
 | `knownFor` | function | `export async function knownFor(known: readonly KnownProgram[], subject: KnownSubject, signerOf: SignerOf = codeSigner): Promise<KnownProgram \| undefined>` | The known program a connection is (D12): *Deny* if any entry it matches says so, else *Allow* if an entry by an identity Yam verifies says so, else the *Ask* entry it matches, else none — which is *Ask* too. |
