@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Access says "programs you run that are not agents", and its banner starts with a capital (W5-1089, W5-1068).**
+  Programs that connect with no agent named were "every script" in Access's labels, the Known programs form and
+  the banner, which read "every agent, every script can use Yam right now, …" in lower case. They are "programs you
+  run that are not agents" now, the broker's "every script" is said that way too, and the banner's names are
+  joined with "and" and start with a capital.
 - **The clipboard switch says "what is on your clipboard", as its permissions do (W5-1075).** Access's clipboard
   switch said "Read what you copied, and copy over it." while the requests under it said "Read or paste what is on
   your clipboard." and "Copy into or replace what is on your clipboard.": two names for one thing. It now says

@@ -98,7 +98,7 @@ describe("the Access screen (CA-U02)", () => {
     const state = await load({ status: { ...FIXTURE.status, yamDrivers: ["yam-on-yam (MCP)"] }, agents: FIXTURE.agents, os: FIXTURE.os });
     expect(state.you.channel).toBe("app");
     expect(state.you.decides).toBe(false);
-    expect(state.you.reason).toContain("yam-on-yam can use Yam right now");
+    expect(state.you.reason).toContain("Yam-on-yam can use Yam right now");
     expect(state.you.reason).toContain("from a terminal");
     for (const id of RAISING) {
       expect(action(id).availableWhen(state), id).toBe(false);
@@ -119,7 +119,7 @@ describe("the Access screen (CA-U02)", () => {
     const state = applyAccessEvent(before, { kind: "access.confirmed", configuration: "cfg_0123456789abcdef0123", by: "You (terminal)", yamDrivers: ["yam-on-yam (MCP)"] });
     expect(state.yamDrivers).toEqual(["yam-on-yam (MCP)"]);
     expect(state.you.decides).toBe(false);
-    expect(state.you.reason).toContain("yam-on-yam can use Yam right now");
+    expect(state.you.reason).toContain("Yam-on-yam can use Yam right now");
     for (const id of RAISING) expect(action(id).availableWhen(state), id).toBe(false);
     for (const id of LOWERING) expect(action(id).availableWhen(state), id).toBe(true);
     // Another copy's confirmation adds its drivers to this one's: the app answers through every copy.

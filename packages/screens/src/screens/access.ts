@@ -1117,6 +1117,21 @@ function notCheckedOf(answer: { readonly why?: string; readonly unanswered?: boo
 const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /**
+ * The callers no agent is named for (the broker's "unattributed"), in a
+ * person's words (W5-1089): "every script" was jargon, in Access's labels,
+ * the Known programs form and the banner below. The broker names them
+ * "every script" in its own lists (`yamDrivers`, `terminalTypists`), and
+ * those are said this way too.
+ */
+const NOT_AGENTS = "programs you run that are not agents";
+
+/** Who a list of drivers names, in a sentence: "a, b and c", the broker's "every script" in a person's words (W5-1068). */
+const whoOf = (names: readonly string[]): string => {
+  const said = names.map((one) => (one === "every script" || one === "unattributed" ? NOT_AGENTS : agentName(one).name));
+  return said.length <= 1 ? said.join("") : `${said.slice(0, -1).join(", ")} and ${said.at(-1)!}`;
+};
+
+/**
  * Whether a person's view decides, by who may drive Yam (design §10.2;
  * W2U-44): the app's answers are inert while any agent may, and say why. The
  * load and a confirmation's event (W3B-43) say it alike. And a terminal
@@ -1127,7 +1142,8 @@ function whoDecides(person: boolean, channel: AccessState["you"]["channel"], yam
     return {
       decides: false,
       reason:
-        `${yamDrivers.map((one) => agentName(one).name).join(", ")} can use Yam right now, so Yam's own answers are off: an agent that can click could answer for you. ` +
+        // A sentence, with a capital (W5-1068): "every agent, every script can use Yam right now…" began in lower case.
+        `${capital(whoOf(yamDrivers))} can use Yam right now, so Yam's own answers are off: an agent that can click could answer for you. ` +
         "Answer from a terminal with yam access approve, or take back what lets it use Yam.",
     };
   }
@@ -1135,7 +1151,7 @@ function whoDecides(person: boolean, channel: AccessState["you"]["channel"], yam
     return {
       decides: false,
       reason:
-        `${capital(typists.map((one) => agentName(one).name).join(", "))} may type into a terminal, so this view's answers that allow are off: an agent that can type here could answer for you. ` +
+        `${capital(whoOf(typists))} may type into a terminal, so this view's answers that allow are off: an agent that can type here could answer for you. ` +
         "No and stop still work. To allow, run yam access approve in a terminal no agent may type into, or take back what lets it type.",
     };
   }
@@ -1260,7 +1276,7 @@ const accessScreen: Screen<AccessState> = {
     }
     // A principal nobody listed is said in words, never by its id (EX-04): the id is the log's.
     const unknown = agentsNote === undefined ? UNKNOWN_AGENT : UNLISTED_AGENT;
-    const label = (id: string): string => (id === "unattributed" ? "every script" : id === "agent:*" ? "every agent" : (labels.get(id) ?? (id === "" ? "someone" : unknown)));
+    const label = (id: string): string => (id === "unattributed" ? NOT_AGENTS : id === "agent:*" ? "every agent" : (labels.get(id) ?? (id === "" ? "someone" : unknown)));
 
     const allLabels = listed.map((one) => text(one["label"]));
     const stop = (status["stop"] ?? {}) as Raw;
