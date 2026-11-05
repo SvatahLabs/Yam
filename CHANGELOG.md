@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Access's "Stop every agent" row says GNOME's hold on the stop keys in sentences (W5-1176).** It read "with Stop on
+  the chip: GNOME's own shortcut for "cycle panels backward" holds Ctrl+Alt+Shift+Esc. To keep the keys for Yam,
+  run: …", two sentences joined by a colon. It now reads "Stop on the chip stops them. GNOME's own shortcut for
+  "cycle panels backward" holds Ctrl+Alt+Shift+Esc. To keep the keys for Yam, run: …".
+
 - **The Linux .deb names its maintainer, so dpkg no longer warns about it (W5-1139).** Once Yam's .deb was installed,
   `dpkg -l` and `dpkg -L` warned "missing 'Maintainer' field": the maker takes it from package.json's author, which
   Yam has none of. forge.config.ts now gives it ("Yam <https://yam.svatah.com>", until the owner names a contact).

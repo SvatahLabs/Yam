@@ -2216,7 +2216,8 @@ function StopKeys(props: { readonly chord: AccessState["stop"]["chord"] }): Reac
   };
   return (
     <span id="access-stop-keys">
-      <span id="access-stop-keys-line">{keys.line}</span>
+      {/* As sentences while GNOME holds the keys (g9 agent 1): screens' line joined two by a colon. */}
+      <span id="access-stop-keys-line">{keys.held === undefined ? keys.line : `Stop on the chip stops them. ${keys.held}`}</span>
       {keys.command === undefined ? null : (
         <>
           {". To keep the keys for Yam, run: "}
