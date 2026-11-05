@@ -337,7 +337,24 @@ export function Shell(props: ShellProps): React.JSX.Element {
    */
   const serviceNow = useRef(service);
   serviceNow.current = service;
-  const acting = useMemo(() => stoppingWithoutService(props.client, (body) => bridge().stopWithoutService(body)), [props.client]);
+  /*
+   * An agent's own Stop names the agent as Access shows it (W5-1064): main
+   * says "Stopped claude-code." with a name, "Stopped p_yY8…." with only the
+   * id, which the stop is still written under.
+   */
+  const accessNow = useRef<AccessState | undefined>(undefined);
+  /** The agent the last stop named, by id and by name, for the foot's words (W5-1064). */
+  const stopNamed = useRef<{ readonly id: string; readonly name: string } | undefined>(undefined);
+  const acting = useMemo(
+    () =>
+      stoppingWithoutService(props.client, (body) => {
+        const name = body.agent === undefined ? undefined : accessNow.current?.agents.find((one) => one.id === body.agent)?.name;
+        const asked = { ...body, ...(name === undefined || name === "" ? {} : { name }) };
+        stopNamed.current = body.agent === undefined || name === undefined || name === "" ? undefined : { id: body.agent, name };
+        return bridge().stopWithoutService(asked);
+      }),
+    [props.client],
+  );
   /**
    * An action's answer on the status line: its sentence when it worked, the
    * catalogue's when it did not — told the code the refusal came with and the
@@ -400,6 +417,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
   // Kept newest: a load that set out before an event is not put back over it (W2-51).
   const loadAccessState = useCallback(async (): Promise<AccessState> => (await screenById("access").load(props.client, {})) as AccessState, [props.client]);
   const { access, reload: loadAccess, follow: followAccess, apply: applyAccess } = useAccess(loadAccessState);
+  accessNow.current = access;
   const waitingCount = access?.requests.length ?? 0;
   useEffect(() => {
     if (showing !== "access") return;
@@ -769,7 +787,13 @@ export function Shell(props: ShellProps): React.JSX.Element {
           answerRef.current = undefined;
           setFailure(undefined);
           setMessage(undefined);
-        } else say(outcome.message, outcome.ok, { source: id, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
+        } else {
+          // An agent's Stop names the agent as Access shows it (W5-1064): the registry's sentence names its id.
+          const named = stopNamed.current;
+          stopNamed.current = undefined;
+          const said = id === "access.stop-agent" && outcome.ok && named !== undefined ? outcome.message.split(named.id).join(named.name) : outcome.message;
+          say(said, outcome.ok, { source: id, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
+        }
         setLastOutcome({ id, ok: outcome.ok, value: outcome.value, message: outcome.message, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
         /*
          * A take-back is said the moment it is answered (W5-708): folded as the

@@ -640,6 +640,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An agent's own Stop says the agent's name, "Stopped claude-code." (W5-1064).** The window passed only the agent's
+  id to the main process and said the registry's "Stopped p_yY8ONS77sWed."; it now passes the name Access shows the
+  agent by, and the foot says it.
 - **After the stop keys or the tray's Stop with Yam's service gone, the window says agents were stopped (W5-1063).**
   The main process wrote the stop and said so on the tray's first line only; the window's foot kept "Yam's service
   stopped" and nothing said agents were stopped. Main now sends its words to the window, and the foot says them as
