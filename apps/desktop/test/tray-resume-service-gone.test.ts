@@ -168,7 +168,7 @@ describe("only the person's own click on the tray's item reaches it (W5-1073)", 
   const resumeAll = main.slice(main.indexOf("async function resumeAll"), main.indexOf("function showMainWindow"));
 
   it("resumeAll asks resumeEveryAgent whatever the door is", () => {
-    expect(resumeAll).toContain("resumeEveryAgent(door())");
+    expect(resumeAll).toContain("resumeEveryAgent(door(), fetch, runYam)");
     expect(resumeAll).not.toMatch(/if \(reached === undefined\) return;/);
   });
 

@@ -79,6 +79,8 @@ export interface AppBridge {
   onServiceLog(listener: (line: string) => void): () => void;
   /** A stop main wrote with the service gone — the stop keys, the tray's Stop — in main's words (W5-1063). */
   onStoppedOnDisk(listener: (said: string) => void): () => void;
+  /** Each report main gives of its stop keys (W5-1131): at start, on GNOME's change, after the free. One way: it carries main's words, and takes nothing. */
+  onStopKeys(listener: (report: { keys: string; registered: boolean; reason?: string }) => void): () => void;
   /**
    * The result of a project opened by the *main* process (T8.1, §13.6).
    *
@@ -119,6 +121,11 @@ const bridge: AppBridge = {
     const handler = (_event: unknown, said: string): void => listener(said);
     ipcRenderer.on("access:stopped-on-disk", handler);
     return () => ipcRenderer.off("access:stopped-on-disk", handler);
+  },
+  onStopKeys: (listener) => {
+    const handler = (_event: unknown, report: { keys: string; registered: boolean; reason?: string }): void => listener(report);
+    ipcRenderer.on("access:stop-keys", handler);
+    return () => ipcRenderer.off("access:stop-keys", handler);
   },
   onServiceOpened: (listener) => {
     const handler = (_event: unknown, payload: { connection?: ServiceInfo; error?: string }): void =>

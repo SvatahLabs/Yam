@@ -2177,7 +2177,33 @@ function StopKeys(props: { readonly chord: AccessState["stop"]["chord"] }): Reac
    */
   const [freed, setFreed] = useState<Parameters<typeof stopKeysWords>[1]>(undefined);
   const [freeing, setFreeing] = useState(false);
-  const keys = stopKeysWords(props.chord, freed);
+  /*
+   * The newest report of the keys, main's or the service's, and the button's
+   * answer only until a report says GNOME holds them again (W5-1131). g9 (k1,
+   * s2): after the person's undo, main said GNOME held the keys, but the row
+   * kept "The stop keys are Yam's again" and no button. The service sends no
+   * event for a chord report, so main tells the window as well.
+   */
+  const [reported, setReported] = useState<AccessState["stop"]["chord"]>(undefined);
+  const given = props.chord === undefined ? "" : JSON.stringify(props.chord);
+  const [seen, setSeen] = useState(given);
+  if (seen !== given) {
+    setSeen(given);
+    setReported(undefined);
+    if (props.chord?.registered !== true && freed?.ok === true) setFreed(undefined);
+  }
+  useEffect(() => {
+    try {
+      return bridge().onStopKeys?.((report) => {
+        setReported(report);
+        if (!report.registered) setFreed((was) => (was?.ok === true ? undefined : was));
+      });
+    } catch {
+      // No bridge here: the service's report alone.
+      return undefined;
+    }
+  }, []);
+  const keys = stopKeysWords(reported ?? props.chord, freed);
   const free = (): void => {
     setFreeing(true);
     void bridge()
@@ -2190,7 +2216,8 @@ function StopKeys(props: { readonly chord: AccessState["stop"]["chord"] }): Reac
   };
   return (
     <span id="access-stop-keys">
-      <span id="access-stop-keys-line">{keys.line}</span>
+      {/* As sentences while GNOME holds the keys (g9 agent 1): screens' line joined two by a colon. */}
+      <span id="access-stop-keys-line">{keys.held === undefined ? keys.line : `Stop on the chip stops them. ${keys.held}`}</span>
       {keys.command === undefined ? null : (
         <>
           {". To keep the keys for Yam, run: "}

@@ -145,6 +145,7 @@ describe("the preload bridge is four functions and two listeners (LLD §13.6)", 
       "onTheme",
       "onServiceLog",
       "onStoppedOnDisk",
+      "onStopKeys",
       "onServiceOpened",
     ]);
   });

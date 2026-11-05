@@ -640,6 +640,31 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Access's "Stop every agent" row says GNOME's hold on the stop keys in sentences (W5-1176).** It read "with Stop on
+  the chip: GNOME's own shortcut for "cycle panels backward" holds Ctrl+Alt+Shift+Esc. To keep the keys for Yam,
+  run: …", two sentences joined by a colon. It now reads "Stop on the chip stops them. GNOME's own shortcut for
+  "cycle panels backward" holds Ctrl+Alt+Shift+Esc. To keep the keys for Yam, run: …".
+
+- **The Linux .deb names its maintainer, so dpkg no longer warns about it (W5-1139).** Once Yam's .deb was installed,
+  `dpkg -l` and `dpkg -L` warned "missing 'Maintainer' field": the maker takes it from package.json's author, which
+  Yam has none of. forge.config.ts now gives it ("Yam <https://yam.svatah.com>", until the owner names a contact).
+
+- **The tray's "Let agents act again" with Yam's service gone asks through Yam's own `yam`, and never shows an
+  agent's sentence (W5-1134).** The resume connected from the app's main process as the app, and the registered broker
+  refused it PERSON_ONLY: a broker proves the app's channel by the connecting process's parent being Yam's, true of the
+  app's children and not of main. Agents stayed stopped and the tray's first line read "Only a person can do this …
+  an agent is told only about itself." Main now runs the bundled `yam access resume` as a one-shot child, as it runs
+  its other children, with the registry and its state dir; the trust rule is unchanged. A refusal that is the agent's
+  sentence is said as "Agents stay stopped: a broker did not take this click as yours. To let them act again, run yam
+  access resume in a terminal." (The CLI's half, declaring the app's channel in that child, is open.)
+
+- **Access offers to free the stop keys again once GNOME holds them again (W5-1131).** After "Free the keys from
+  GNOME", a person who ran the undo Access gave them (`gsettings reset … cycle-panels-backward`) still read "The stop
+  keys are Yam's again", with no button, while GNOME's shortcut held Ctrl+Alt+Shift+Esc and the keys stopped nothing.
+  Main re-read GNOME's shortcuts (34873350) but told only the service, which sends no event for it, and the row kept
+  the button's answer over any later report. Main now tells the window each report it gives the service, and the row
+  follows the newest one: when it says GNOME holds the keys, the reason, the command and the button come back.
+
 - **"A page" stops saying ready once Connect has found its browser missing (W5-1172).** The broker believed a probe
   that found the browser for as long as it ran: with the browser uninstalled, or a Playwright whose build is not
   installed, Connect said "Executable doesn't exist" while "A page" kept saying ready until the broker restarted. A

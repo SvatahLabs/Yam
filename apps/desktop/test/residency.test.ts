@@ -379,8 +379,11 @@ describe("GNOME's shortcuts read again when their settings change (W5-1131)", ()
     const main = readFileSync(join(process.cwd(), "src", "main", "index.ts"), "utf8");
     const start = main.slice(main.indexOf("function startAccess"), main.indexOf("function startAccess") + 2_500);
     expect(start).toMatch(/watchGnomeShortcuts\(process\.platform, gsettingsMonitor, gsettings,/);
-    expect(start).toMatch(/keysYams = now && gnome\.length === 0/);
-    expect(start).toMatch(/reportChord\(reached, now, fetch, process\.platform, gnome\)/);
+    // Through tellChord, which gives the service and the window the same report (W5-1131's renderer half).
+    expect(start).toMatch(/tellChord\(now, gnome\)/);
+    const telling = main.slice(main.indexOf("function tellChord"), main.indexOf("function tellChord") + 900);
+    expect(telling).toMatch(/keysYams = registered && gnome\.length === 0/);
+    expect(telling).toMatch(/reportChord\(reached, registered, fetch, process\.platform, gnome\)/);
     const quit = main.slice(main.indexOf('app.on("will-quit", () => {'), main.indexOf('app.on("will-quit", () => {') + 300);
     expect(quit).toContain("gnomeWatch?.stop()");
   });
@@ -397,7 +400,7 @@ describe("the main process uses them (CA-U04)", () => {
     expect(main).toMatch(/globalShortcut\.register\(STOP_CHORD/);
     expect(main).toMatch(/reportChord\(reached, registered\b/);
     // Beside GNOME's own shortcuts on the same keys, read first (W5-1061).
-    expect(main).toMatch(/readGnomeShortcuts\(process\.platform, gsettings\)[\s\S]{0,200}reportChord\(reached, registered, fetch, process\.platform, gnome\)/);
+    expect(main).toMatch(/readGnomeShortcuts\(process\.platform, gsettings\)[\s\S]{0,200}tellChord\(registered, gnome\)/);
     expect(main).toContain("globalShortcut.unregisterAll()");
   });
   /*
@@ -419,7 +422,7 @@ describe("the main process uses them (CA-U04)", () => {
   it("runs the tray's resume on Node's event loop through resumeEveryAgent, and the menu says its answer (W5-392)", () => {
     expect(main).toContain('onNodeLoop(() => void resumeAll())');
     const resumeAll = main.slice(main.indexOf("async function resumeAll"), main.indexOf("function showMainWindow"));
-    expect(resumeAll).toContain("await resumeEveryAgent(door())");
+    expect(resumeAll).toContain("await resumeEveryAgent(door(), fetch, runYam)");
     expect(resumeAll).toContain("traySaid = ");
     expect(main).toContain("trayMenu(status, traySaid)");
     expect(main).not.toContain('"/access/resume", {}');

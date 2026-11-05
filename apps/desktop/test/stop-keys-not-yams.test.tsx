@@ -29,7 +29,10 @@ describe("Access's stop keys while GNOME holds them (W5-1071)", () => {
     const state = await load(access({}));
     const held = { ...state, stop: { ...state.stop, chord: GNOME } };
     const you = render(<AccessInspector state={held} {...shared} />).container.querySelector("#inspector-you");
-    expect(you?.textContent ?? "").toContain(`with Stop on the chip: GNOME's own shortcut for "cycle panels backward" holds ${KEYS}`);
+    // As sentences (g9 agent 1's uxDefects): "with Stop on the chip: GNOME's own shortcut …" joined two by a colon.
+    expect(you?.querySelector("#access-stop-keys-line")?.textContent).toBe(`Stop on the chip stops them. GNOME's own shortcut for "cycle panels backward" holds ${KEYS}`);
+    expect(you?.textContent ?? "").toContain(`holds ${KEYS}. To keep the keys for Yam, run: `);
+    expect(you?.textContent ?? "").not.toContain("chip:");
     expect(you?.textContent ?? "").not.toMatch(/another app/);
     expect(you?.querySelector("code#access-stop-keys-command")?.textContent).toBe(COMMAND);
   });

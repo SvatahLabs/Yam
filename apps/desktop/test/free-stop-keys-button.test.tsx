@@ -56,6 +56,45 @@ describe("Access's offer to free the stop keys (W5-1061)", () => {
     expect(view.container.querySelector("#access-stop-keys-after")?.textContent).toBe("Yam could not free the keys: gsettings said: No such key");
   });
 
+  /*
+   * W5-1131 (g9 k1, s2): after the person's undo (`gsettings reset …`) GNOME
+   * held the keys again and main said so, but the row kept the button's
+   * answer: "The stop keys are Yam's again", and no button.
+   */
+  it("follows main's report after the undo: the reason and the button come back", async () => {
+    let report: ((chord: unknown) => void) | undefined;
+    Object.defineProperty(window, "yam", {
+      configurable: true,
+      value: {
+        freeStopKeys: async () => (report?.({ keys: KEYS, registered: true }), { ok: true, freed: ["org.gnome.desktop.wm.keybindings cycle-panels-backward"], undo: [RESET], registered: true }),
+        onStopKeys: (listener: (chord: unknown) => void) => ((report = listener), () => (report = undefined)),
+      },
+    });
+    const view = render(<AccessInspector state={await held()} {...shared} />);
+    await settle();
+    await act(async () => view.container.querySelector<HTMLButtonElement>("#access-stop-keys-free")!.click());
+    await settle();
+    expect(view.container.querySelector("#access-stop-keys-after")?.textContent).toContain("The stop keys are Yam's again.");
+    await act(async () => report!(GNOME));
+    const row = view.container.querySelector("#access-stop-keys")!;
+    expect(row.textContent).not.toContain("Yam's again");
+    expect(row.textContent).toContain(`GNOME's own shortcut for "cycle panels backward" holds ${KEYS}`);
+    expect(row.querySelector("#access-stop-keys-free")?.textContent).toBe("Free the keys from GNOME");
+  });
+
+  it("and after Access reloads with the service's report that GNOME holds them again", async () => {
+    bridgeAnswering({ ok: true, freed: ["org.gnome.desktop.wm.keybindings cycle-panels-backward"], undo: [RESET], registered: true });
+    const state = await held();
+    const view = render(<AccessInspector state={state} {...shared} />);
+    await act(async () => view.container.querySelector<HTMLButtonElement>("#access-stop-keys-free")!.click());
+    await settle();
+    view.rerender(<AccessInspector state={{ ...state, stop: { ...state.stop, chord: { keys: KEYS, registered: true } } }} {...shared} />);
+    expect(view.container.querySelector("#access-stop-keys-after")?.textContent).toContain("The stop keys are Yam's again.");
+    view.rerender(<AccessInspector state={{ ...state, stop: { ...state.stop, chord: { ...GNOME } } }} {...shared} />);
+    expect(view.container.querySelector("#access-stop-keys")?.textContent).not.toContain("Yam's again");
+    expect(view.container.querySelector("#access-stop-keys-free")).not.toBeNull();
+  });
+
   it("offers nothing while the keys are Yam's", async () => {
     bridgeAnswering({ ok: true });
     const state = await held();
