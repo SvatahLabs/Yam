@@ -193,6 +193,7 @@ export {
   INPUT_SHOWN_MS,
   everythingSentence,
   risksApart,
+  yamApart,
   alsoAsked,
   unpairedMark,
   foldGone,

@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A request that gives the keyboard back says what the agent would do first, and what Yam does as its own sentence
+  (W5-1133).** A request to type into gedit read "It would Yam puts the keyboard back in gedit, then types; type into
+  gedit: …" in the cockpit's Waiting card, its inspector and its answer box: the line that says what Yam does itself
+  was drawn as the first thing the agent would do. `@svatah/yam-screens` now carries it apart (`yamDoes`, and
+  `yamApart` for any other view), and the cockpit says "it would type into gedit: …" and then "Yam puts the keyboard
+  back in gedit first."
 - **"A page" stops saying ready once Connect has found its browser missing (W5-1172).** The broker believed a probe
   that found the browser for as long as it ran: with the browser uninstalled, or a Playwright whose build is not
   installed, Connect said "Executable doesn't exist" while "A page" kept saying ready until the broker restarted. A

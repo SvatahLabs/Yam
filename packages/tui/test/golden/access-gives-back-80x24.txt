@@ -1,0 +1,24 @@
+ yam Access  yam-fixtures                 ● 1 request waiting · ^o  live  80×24
+‹ p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ 1 Agents · 2 connected       │┃ 2 Waiting for you · 1                        ┃
+│ Claude Code        connected │┃▌Claude Code    asks to type and press keys ▓ ┃
+│ cursor             connected │┃▌               in gedit                    ▓ ┃
+│                              │┃▌               some risk                   ▓ ┃
+│                              │┃                it would type into gedit:   ▓ ┃
+│                              │┃                “g9 banner typed”           ▓ ┃
+│                              │┃                Yam puts the keyboard back  ▓ ┃
+│                              │┃                in gedit first.             ░ ┃
+│                              │┃ WHAT AGENTS MAY DO · 3                     ░ ┃
+│                              │┃ Claude Code    use the app TextEdit        ░ ┃
+│                              │┃                until it disconnects        ░ ┃
+│                              │┃                                            ░ ┃
+└──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                     │
+│ just now        You            allowed what Claude Code asked              ▓ │
+│ 2 minutes ago   You            refused what cursor asked; cursor is not    ▓ │
+│                                paired — this is the name it gives itself   ░ │
+└──────────────────────────────────────────────────────────────────────────────┘
+ “Request from Claude Code” is hidden at this width · press 3 to show it
+^K commands  1-4 pane  j k move  Enter open  a allow  d deny  ? keys  q quit

@@ -217,6 +217,8 @@ function requestRows(request: AccessRequestRow, width: number, why: string | und
     const first = `${at === 0 ? would : " ".repeat(would.length)}· `;
     wrapArguments(visibleScope(line), width - first.length).forEach((text, row) => rows.push({ text: `${row === 0 ? first : " ".repeat(first.length)}${text}`, kind: "ask", ask: asks.length + at }));
   });
+  // What Yam does itself, its own sentence after what the agent would do (W5-1133): it read "it would · Yam puts the keyboard back …".
+  for (const line of request.yamDoes ?? []) rows.push(...wrap(visibleScope(line), width).map((text): OverlayRow => ({ text, kind: "said" })));
   // That it has them, in words, under the asks (W2U-35).
   if (request.hidden !== undefined) rows.push(...wrap(request.hidden, width).map((text): OverlayRow => ({ text, kind: "warn" })));
   rows.push(...wrap(request.why, width).map((text): OverlayRow => ({ text, kind: "said" })));

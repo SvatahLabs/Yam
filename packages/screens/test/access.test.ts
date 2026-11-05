@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { actionsForScreen, allowedActs, allowedSentence, allowedWaitsNotice, applyAccessEvent, chipOf, everythingSentence, fakeService, pausedSentence, pausedUntil, screenById, stillHeldSentence, viewRefusedSentence, wordsFindings, type AccessState, type FakeResponses } from "../src/index.js";
+import { actionsForScreen, allowedActs, allowedSentence, allowedWaitsNotice, applyAccessEvent, chipOf, everythingSentence, fakeService, pausedSentence, pausedUntil, screenById, stillHeldSentence, viewRefusedSentence, wordsFindings, yamApart, type AccessState, type FakeResponses } from "../src/index.js";
 
 const FIXTURE = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "access-person.json"), "utf8"),
@@ -1598,6 +1598,37 @@ describe("why a batch's request matters (W3B-54)", () => {
     ]);
     // The terminal's risk says everything already; the everything sentence does not say it again.
     expect(everythingSentence(state.requests[0]!)).toBeUndefined();
+  });
+
+  /*
+   * W5-1133 (g9 on GNOME): the broker says what Yam does itself before an
+   * answer types — "Yam puts the keyboard back in gedit, then types" (W5-1106)
+   * — first among the batch's lines, so every view drew it as the first thing
+   * the agent would do: "It would Yam puts the keyboard back in gedit, then
+   * types; type into gedit: …". The request carries it apart, as a sentence
+   * of its own, said after what the agent would do.
+   */
+  it("carries what Yam does itself apart from what the agent would do, as its own sentence (W5-1133)", async () => {
+    const state = await load({
+      status: {
+        ...FIXTURE.status,
+        requests: [
+          { ...pending, id: "ar_types", asks: [{ permission: "input.keyboard", scope: ["gedit"] }], preview: ["Yam puts the keyboard back in gedit, then types", "type into gedit: “hello”"] },
+          { ...pending, id: "ar_keys", asks: [{ permission: "input.keyboard", scope: ["gedit"] }], preview: ["Yam puts the keyboard back in gedit, then presses the keys", "press ctrl+s in gedit"] },
+          { ...pending, id: "ar_click", asks: bundle("gedit"), preview: ["click in gedit"] },
+        ],
+      },
+      agents: FIXTURE.agents,
+      os: FIXTURE.os,
+    });
+    expect(state.requests.map((one) => [one.id, one.would, one.yamDoes])).toEqual([
+      ["ar_types", ["type into gedit: “hello”"], ["Yam puts the keyboard back in gedit first."]],
+      ["ar_keys", ["press ctrl+s in gedit"], ["Yam puts the keyboard back in gedit first."]],
+      ["ar_click", ["click in gedit"], undefined],
+    ]);
+    // No line of what the agent would do is Yam's own.
+    for (const one of state.requests) expect(one.would?.some((line) => /^Yam /.test(line)), one.id).toBe(false);
+    expect(yamApart(["Yam puts the keyboard back in gedit, then types", "type into gedit: “hello”"])).toEqual({ would: ["type into gedit: “hello”"], yam: ["Yam puts the keyboard back in gedit first."] });
   });
 });
 

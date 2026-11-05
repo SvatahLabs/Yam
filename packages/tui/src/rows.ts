@@ -1882,6 +1882,8 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
           ...(one.would === undefined || one.would.length === 0
             ? []
             : [{ ...kv("", `it would ${one.would.map(visibleScope).join("; ")}`, undefined, askers), key: `request-would:${requestKey(one)}`, wrap: true as const, yields: true as const, ...NOTE }]),
+          // What Yam does itself, its own sentence after what the agent would do (W5-1133): never "it would Yam puts …".
+          ...(one.yamDoes ?? []).map((line, at) => ({ ...kv("", visibleScope(line), undefined, askers), key: `request-yam-${String(at)}:${requestKey(one)}`, wrap: true as const, yields: true as const, ...NOTE })),
           /*
            * Why a click asks to type as well (W5-428), short, where the request
            * pane that says it has no room (W5-712): at 111x33 the row said what
@@ -2043,6 +2045,8 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
                 wrap: "arguments" as const,
                 ask: { request: requestKey(request), at: request.said.length + at },
               })),
+              // What Yam does itself, its own sentence after what the agent would do (W5-1133).
+              ...(request.yamDoes ?? []).map((line, at) => ({ ...kv("", visibleScope(line)), key: `yam-does-${String(at)}`, wrap: true as const })),
               // That what it asks for has hidden characters, in words (W2U-35).
               ...(request.hidden === undefined ? [] : [{ ...kv("", request.hidden, "abort"), key: "hidden", wrap: true }]),
               { ...kv("why", `${risk(request.risk)}: ${request.why}`, request.risk === "high" ? "fail" : "abort"), wrap: true },
