@@ -13,7 +13,7 @@
  * the event stream, and the rules. `index.ts` wires them to `globalShortcut`,
  * `Tray`, `Notification` and the windows.
  */
-import { directStop, tellBrokers, writeStopFirst, type EndHelpers, type StopFrom } from "./stop-direct.js";
+import { directStop, resumeWithoutService, tellBrokers, writeStopFirst, type EndHelpers, type StopFrom } from "./stop-direct.js";
 
 /** The default stop chord (design §8): `Ctrl+Alt+Shift+Esc`, Control-Option-Shift-Escape on a Mac. */
 export const STOP_CHORD = "Control+Alt+Shift+Escape";
@@ -159,9 +159,20 @@ export async function stopEveryAgent(
  * resume reaches it: a stop the person makes after choosing to resume stays,
  * and the broker says so (W5-390). Its sentence is what the tray says next;
  * the tray read nothing of the answer and drew the same menu again.
+ *
+ * With no service, or one that cannot be reached, the tray's own click
+ * resumes as `yam access resume` does (W5-1073): the app's own state on disk,
+ * then each registered broker told (stop-direct.ts `resumeWithoutService`).
+ * A service that answers, even to refuse, is not passed over.
  */
-export async function resumeEveryAgent(door: ServiceDoor, fetchImpl: Fetch = fetch): Promise<{ ok: boolean; said?: string }> {
-  const answer = await callService(door, "POST", "/access/resume", {}, fetchImpl);
+export async function resumeEveryAgent(door: ServiceDoor | undefined, fetchImpl: Fetch = fetch): Promise<{ ok: boolean; said?: string }> {
+  const direct = async (): Promise<{ ok: boolean; said?: string }> => {
+    const done = await resumeWithoutService(process.env["YAM_STOP_REGISTRY"] === undefined ? {} : { registry: process.env["YAM_STOP_REGISTRY"] });
+    return { ok: done.ok, ...(done.said === undefined ? {} : { said: done.said }) };
+  };
+  if (door === undefined) return await direct();
+  const answer = await callService(door, "POST", "/access/resume", {}, fetchImpl).catch(() => undefined);
+  if (answer === undefined) return await direct();
   if (answer.status === 200) return { ok: true };
   const body = answer.body as { error?: { message?: unknown } } | string | null;
   const said = typeof body === "object" && body !== null && typeof body.error?.message === "string" ? body.error.message : undefined;
@@ -351,14 +362,16 @@ export interface TrayLine {
  * the first line while they still are.
  */
 export function trayMenu(status: unknown, said?: string): TrayLine[] {
-  const raw = (status ?? {}) as { stop?: { global?: boolean }; requests?: unknown[]; you?: { kind?: string } };
+  const raw = (status ?? {}) as { stop?: { global?: boolean }; requests?: unknown[]; you?: { kind?: string }; service?: string };
   const waiting = (raw.requests ?? []).filter((one) => (one as { status?: string }).status === "pending").length;
   const stopped = raw.stop?.global === true;
+  // The person, as the service said; or, with the service gone (W5-1073), whoever presses Yam's own tray: agents are stopped.
+  const person = raw.you?.kind === "person" || raw.service === "gone";
   return [
     { id: "state", label: stopped ? (said ?? "Agents are stopped") : waiting > 0 ? `${waiting === 1 ? "1 request" : `${waiting} requests`} waiting` : "No request waiting", enabled: false },
     { id: "open", label: "Open Access", enabled: true },
     { id: "stop", label: "Stop every agent", enabled: !stopped, accelerator: STOP_CHORD },
-    { id: "resume", label: "Let agents act again", enabled: stopped && raw.you?.kind === "person" },
+    { id: "resume", label: "Let agents act again", enabled: stopped && person },
     { id: "quit", label: "Quit Yam", enabled: true },
   ];
 }

@@ -333,7 +333,7 @@ describe("the main process uses them (CA-U04)", () => {
   it("runs the tray's resume on Node's event loop through resumeEveryAgent, and the menu says its answer (W5-392)", () => {
     expect(main).toContain('onNodeLoop(() => void resumeAll())');
     const resumeAll = main.slice(main.indexOf("async function resumeAll"), main.indexOf("function showMainWindow"));
-    expect(resumeAll).toContain("await resumeEveryAgent(reached)");
+    expect(resumeAll).toContain("await resumeEveryAgent(door())");
     expect(resumeAll).toContain("traySaid = ");
     expect(main).toContain("trayMenu(status, traySaid)");
     expect(main).not.toContain('"/access/resume", {}');

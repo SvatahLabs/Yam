@@ -344,9 +344,8 @@ let traySaid: string | undefined;
 
 /** Let agents act again from the tray: on Node's event loop, as its stop is, so a stop pressed after it reaches the service after it. */
 async function resumeAll(): Promise<void> {
-  const reached = door();
-  if (reached === undefined) return;
-  const done = await resumeEveryAgent(reached).catch(() => ({ ok: false, said: undefined }));
+  // With the service gone too, from this click alone (W5-1073): the app's own state on disk, then each broker told.
+  const done = await resumeEveryAgent(door()).catch(() => ({ ok: false, said: undefined }));
   traySaid = done.ok ? undefined : done.said;
   debug("access.resume", { from: "tray", ok: done.ok });
   void refreshTray();

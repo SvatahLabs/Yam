@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The last answer's line goes when you open another screen (W5-1086).** "You allowed what Claude Code asked." stayed
+  in the status bar on Agents and Flows, where nothing it answered was shown. An answer now goes with the screen it was
+  said on, as a failure does; one whose action opens another screen is said there.
+- **With Yam's service gone, the tray's "Let agents act again" works (W5-1073).** It was greyed while the tray's Stop
+  worked, so a stop made from the tray needed a terminal to undo. The tray's own click now resumes as `yam access resume`
+  does: the app's own state on disk first, then each broker told, naming its stop; nothing else reaches it.
 - **With Yam's service gone, the red panel's "Start Yam's service again" starts it (W5-1065).** It had the foot's name
   but loaded the screen again, which fails while the service is gone; it now does what the foot's button does.
 - **An agent's own Stop says the agent's name, "Stopped claude-code." (W5-1064).** The window passed only the agent's
