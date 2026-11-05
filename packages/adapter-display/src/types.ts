@@ -58,6 +58,13 @@ export interface WindowInfo {
    * point on them.
    */
   readonly frameId?: string;
+  /**
+   * For the window with the keyboard (`focused`), where it is a window inside
+   * an application's window — GTK's 1x1 focus window inside gedit's — the
+   * application's window as the window list names it (W5-1132): what the
+   * keyboard is given back to, and read back by.
+   */
+  readonly application?: string;
   /** The process that owns the window, by the window system's word; absent when it cannot say. */
   readonly owner?: ProcessIdentity;
   /** For a menu or a dialog: the window it belongs to (`WM_TRANSIENT_FOR`). */

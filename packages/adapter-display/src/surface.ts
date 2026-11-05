@@ -613,7 +613,8 @@ export class DisplaySurface implements AgentSurface {
     });
     // And every monitor, so the mark's corner keeps its input pixel and its border off each (W5-67).
     // And the window with the keyboard now, where the driver can give it back to it (W5-1106): X11's and macOS's, not Windows'.
-    const back = focused === undefined || driver.giveKeyboard === undefined ? {} : { keyboardWindow: focused.id };
+    // The application's window the list names, where X gives the keys to a window inside it (W5-1132: GTK's focus window).
+    const back = focused === undefined || driver.giveKeyboard === undefined ? {} : { keyboardWindow: focused.application ?? focused.id };
     return { ...plan, events, display: this.displayName()!, monitors: monitors.map(({ bounds }) => ({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height })), ...back };
   }
 
@@ -634,7 +635,8 @@ export class DisplaySurface implements AgentSurface {
     if (!sent.sent) return { taken: false, why: sent.code === OUTCOME_CODES.stale ? "gone" : "refused" };
     const started = Date.now();
     for (;;) {
-      if ((await driver.focused().catch(() => undefined))?.id === window) return { taken: true, ms: Date.now() - started };
+      const now = await driver.focused().catch(() => undefined);
+      if (now !== undefined && (now.application ?? now.id) === window) return { taken: true, ms: Date.now() - started };
       if (Date.now() - started >= options.withinMs || options.signal?.aborted === true) return { taken: false, why: "not-taken" };
       await new Promise((wake) => setTimeout(wake, KEYBOARD_LOOK_MS));
     }

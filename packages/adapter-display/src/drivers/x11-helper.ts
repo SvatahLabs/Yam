@@ -2861,6 +2861,19 @@ def server_time():
         time.sleep(0.01)
     return 0
 
+def focused_row(window):
+    """The window the server gives a key to, as a WindowInfo, and, where it is one inside an application's window (GTK's
+    1x1 focus window inside gedit's), that application's window as the window list names it (W5-1132): the window the
+    keyboard is given back to (W5-1106), and read back by."""
+    owners = Owners()
+    one = brief(window, owners)
+    up = ancestry(window)
+    if up:
+        application = reached(up, wm_client(owners), owners)[1]
+        if application is not None and application != window:
+            one["application"] = hexid(application)
+    return one
+
 def give_keyboard(request):
     """The keyboard given back to one window an agent asked to type into (W5-1106; the owner, 2026-11-04: "Give the
     keyboard back"), after the person answered Yam in its own window, which took it. With a window manager,
@@ -3727,7 +3740,7 @@ def answer(request):
             result = {"ok": True, "x": x, "y": y, "mask": mask}
         elif op == "focused":
             target = key_target()
-            result = {"ok": True, "window": brief(target[1], Owners()) if target else None}
+            result = {"ok": True, "window": focused_row(target[1]) if target else None}
         elif op == "hitTest":
             chain = under(int(request["x"]), int(request["y"]))
             if not chain:

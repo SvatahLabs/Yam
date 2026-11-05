@@ -194,3 +194,56 @@ describe("the X11 helper's give-back (W5-1106)", () => {
     expect(giveKeyboard({}).calls).toContainEqual(["to_wm", 0x3a00007, 301, [2, 0, 0]]);
   });
 });
+
+/*
+ * g9 (GNOME Xorg, Yam at e47ae9b7): every give-back to gedit said "Yam could
+ * not give the keyboard back to gedit" with `why: "gone"`. X gives gedit's keys
+ * to GTK's 1x1 focus window inside gedit's own (0x22000f9 in 0x22000f8); the
+ * plan kept that id, and the window list, which names gedit's own window
+ * alone, did not have it (W5-1132).
+ */
+/** GTK's focus window: the driver names the window inside gedit's that X gives the keys to, and gedit's own as its application's. */
+class FocusWindowDriver extends FakeDriver {
+  override async focused() {
+    const one = await super.focused();
+    return one === undefined ? one : { ...one, id: `${one.id}-focus`, application: one.id };
+  }
+}
+
+describe("the keyboard given back where X gives the keys to a window inside the application's (W5-1132)", () => {
+  it("names gedit's own window in the plan, gives it the keyboard, and reads it back through the focus window", async () => {
+    const { screen, gedit, yam } = answeredInYam();
+    screen.focus = gedit;
+    const surface = createDisplaySurface({ platform: "linux", env: { DISPLAY: ":99" }, driver: () => new FocusWindowDriver(screen) });
+    await surface.openDisplay({ id: "primary", stateDir: "/nowhere" });
+    const plan = (await surface.resolveInput({ events: [{ type: "type", text: "hello" }] })) as { keyboardWindow?: string };
+    expect(plan.keyboardWindow).toBe(gedit);
+    screen.focus = yam;
+    expect(await surface.giveKeyboard(plan.keyboardWindow!, { guard: typesIntoGedit, withinMs: 1_000 })).toMatchObject({ taken: true });
+    expect(screen.focus).toBe(gedit);
+    await surface.close();
+  });
+
+  it("has the X11 helper name the application's window beside the focus window inside it, and nothing more for the application's own", () => {
+    const python = findPython(["/usr/bin/python3", "/opt/homebrew/bin/python3", "/usr/local/bin/python3"]);
+    if (python === undefined) throw new Error("no python3 here");
+    const stand = String.raw`
+import json, sys
+GEDIT, FOCUS = 0x22000f8, 0x22000f9
+class Owners(object):
+    pass
+def wm_client(owners):
+    return 5
+def brief(window, owners):
+    return {"id": hexid(window)}
+def ancestry(window):
+    return [GEDIT] if window == GEDIT else [GEDIT, FOCUS]
+def reached(chain, wm, owners):
+    return chain, GEDIT, False
+`;
+    const program = [stand, definition("def hexid"), definition("def focused_row"), "print(json.dumps([focused_row(0x22000f9), focused_row(0x22000f8)]))"].join("\n");
+    const ran = spawnSync(python, ["-I", "-c", program], { encoding: "utf8" });
+    expect(ran.stderr).toBe("");
+    expect(JSON.parse(ran.stdout)).toEqual([{ id: "0x22000f9", application: "0x22000f8" }, { id: "0x22000f8" }]);
+  });
+});
