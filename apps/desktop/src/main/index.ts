@@ -567,8 +567,10 @@ const gsettings = (args: string[]): Promise<string> =>
     execFile("gsettings", args, { timeout: 2_000, encoding: "utf8" }, (error, out, err) => (error ? failed(String(err ?? "").trim() === "" ? error : Object.assign(error, { message: String(err).trim() })) : done(out))),
   );
 
-/** The stop keys pressed: every agent stopped, on Node's event loop. */
-const chordPressed = (): void => onNodeLoop(() => void stopAll("chord"));
+/** Yam's stop keys, for the whole desktop: at start, and again once GNOME's shortcut is freed from them (W5-1061). */
+function registerChord(): boolean {
+  return globalShortcut.register(STOP_CHORD, () => onNodeLoop(() => void stopAll("chord")));
+}
 
 /** Once a service is open: the chord, the tray, and the stream that drives notifications (CA-U04). */
 function startAccess(): void {
@@ -579,7 +581,7 @@ function startAccess(): void {
    * crowded corner of the keyboard — Ctrl+Shift+Esc is Task Manager's,
    * Ctrl+Alt+Esc KDE's — fails quietly unless someone reports it.
    */
-  const registered = globalShortcut.isRegistered(STOP_CHORD) || globalShortcut.register(STOP_CHORD, chordPressed);
+  const registered = globalShortcut.isRegistered(STOP_CHORD) || registerChord();
   debug("access.chord", { registered });
   // Beside GNOME's own shortcuts on the same keys, which take them from the app's grab (W5-1061).
   void readGnomeShortcuts(process.platform, gsettings)
@@ -875,7 +877,7 @@ ipcMain.handle("access:free-stop-keys", (event) =>
       run: gsettings,
       register: () => {
         globalShortcut.unregister(STOP_CHORD);
-        return globalShortcut.register(STOP_CHORD, chordPressed);
+        return registerChord();
       },
       report: async (registered, gnome) => {
         keysYams = registered && gnome.length === 0;
