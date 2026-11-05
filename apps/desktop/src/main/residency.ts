@@ -327,6 +327,26 @@ function sharedWithGnome(found: readonly GnomeShortcut[]): string {
 /** The longest reason the service keeps for the chord: surface-control's `chord` route cuts it there (server.ts, `reason.slice(0, 200)`). */
 export const CHORD_REASON_MAX = 200;
 
+/** The stop keys as main reports them (CA-U04; W5-1061): to the service, and to the window (W5-1131). */
+export interface ChordReport {
+  readonly keys: string;
+  readonly registered: boolean;
+  readonly reason?: string;
+}
+
+/** What main says of its stop keys: registered or not, and beside GNOME's own shortcut on them, the command that frees them. */
+export function chordReport(registered: boolean, platform: NodeJS.Platform = process.platform, gnome: readonly GnomeShortcut[] = []): ChordReport {
+  const taken =
+    platform === "linux"
+      ? "another program, or Yam's own screen helper while an agent uses the screen, already uses it; if it is Yam's helper, the keys still stop agents, and the other ways to stop always work"
+      : "another application or the desktop already uses it; the other ways to stop still work";
+  return {
+    keys: STOP_CHORD_SHOWN,
+    registered: registered && gnome.length === 0,
+    ...(registered && gnome.length > 0 ? { reason: sharedWithGnome(gnome) } : registered ? {} : { reason: taken }),
+  };
+}
+
 export async function reportChord(
   door: ServiceDoor,
   registered: boolean,
@@ -334,21 +354,7 @@ export async function reportChord(
   platform: NodeJS.Platform = process.platform,
   gnome: readonly GnomeShortcut[] = [],
 ): Promise<void> {
-  const taken =
-    platform === "linux"
-      ? "another program, or Yam's own screen helper while an agent uses the screen, already uses it; if it is Yam's helper, the keys still stop agents, and the other ways to stop always work"
-      : "another application or the desktop already uses it; the other ways to stop still work";
-  await callService(
-    door,
-    "POST",
-    "/access/chord",
-    {
-      keys: STOP_CHORD_SHOWN,
-      registered: registered && gnome.length === 0,
-      ...(registered && gnome.length > 0 ? { reason: sharedWithGnome(gnome) } : registered ? {} : { reason: taken }),
-    },
-    fetchImpl,
-  );
+  await callService(door, "POST", "/access/chord", chordReport(registered, platform, gnome), fetchImpl);
 }
 
 interface GrantLike {

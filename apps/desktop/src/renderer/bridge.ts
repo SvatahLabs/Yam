@@ -44,6 +44,11 @@ export interface AppBridge {
   onServiceLog(listener: (line: string) => void): () => void;
   /** A stop main wrote with the service gone — the stop keys, the tray's Stop — in main's words (W5-1063). */
   onStoppedOnDisk(listener: (said: string) => void): () => void;
+  /**
+   * Each report main gives of its stop keys (W5-1131): at start, on GNOME's
+   * change, after the free. Optional: a window without it keeps the service's.
+   */
+  onStopKeys?(listener: (report: { readonly keys: string; readonly registered: boolean; readonly reason?: string }) => void): () => void;
   /** The appearance to draw in, now and whenever the OS changes it (TV-18). */
   onTheme(listener: (theme: "light" | "dark") => void): () => void;
   /** A project the main process opened from `YAM_APP_PROJECT` (T8.1). */

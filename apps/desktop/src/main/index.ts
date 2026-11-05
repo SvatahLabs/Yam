@@ -54,8 +54,10 @@ import {
   type NotificationState,
   onLastWindowClosed,
   readGnomeShortcuts,
+  chordReport,
   reportChord,
   watchGnomeShortcuts,
+  type GnomeShortcut,
   type GsettingsMonitor,
   resumeEveryAgent,
   stopEveryAgent,
@@ -584,6 +586,20 @@ function registerChord(): boolean {
   return globalShortcut.register(STOP_CHORD, () => onNodeLoop(() => void stopAll("chord")));
 }
 
+/**
+ * Main's report of its stop keys, wherever it gives one: at start, on GNOME's
+ * change, after the button's free. To the service, for every view; and to the
+ * window, whose Access row follows it (W5-1131): the service sends no event
+ * for a chord report, so an Access already open never heard the person's undo
+ * and kept "The stop keys are Yam's again".
+ */
+async function tellChord(registered: boolean, gnome: readonly GnomeShortcut[]): Promise<void> {
+  keysYams = registered && gnome.length === 0;
+  if (window_ !== undefined && !window_.isDestroyed()) window_.webContents.send("access:stop-keys", chordReport(registered, process.platform, gnome));
+  const reached = door();
+  if (reached !== undefined) await reportChord(reached, registered, fetch, process.platform, gnome);
+}
+
 /** Once a service is open: the chord, the tray, and the stream that drives notifications (CA-U04). */
 function startAccess(): void {
   const reached = door();
@@ -598,18 +614,13 @@ function startAccess(): void {
   // Beside GNOME's own shortcuts on the same keys, which take them from the app's grab (W5-1061).
   void readGnomeShortcuts(process.platform, gsettings)
     .catch(() => [])
-    .then((gnome) => {
-      keysYams = registered && gnome.length === 0;
-      return reportChord(reached, registered, fetch, process.platform, gnome);
-    })
+    .then((gnome) => tellChord(registered, gnome))
     .catch(() => undefined);
   // And again whenever GNOME's shortcuts change: the person's `gsettings reset` gives mutter the keys back (W5-1131).
   gnomeWatch ??= watchGnomeShortcuts(process.platform, gsettingsMonitor, gsettings, (gnome) => {
     const now = globalShortcut.isRegistered(STOP_CHORD);
-    keysYams = now && gnome.length === 0;
     debug("access.chord", { registered: now, gnome: gnome.map((one) => one.key) });
-    const reached = door();
-    if (reached !== undefined) void reportChord(reached, now, fetch, process.platform, gnome).catch(() => undefined);
+    void tellChord(now, gnome).catch(() => undefined);
   });
   if (tray === undefined && hasTray(process.platform)) trayOpening ??= openTray().finally(() => (trayOpening = undefined));
   void refreshTray();
@@ -900,10 +911,8 @@ ipcMain.handle("access:free-stop-keys", (event) =>
         return registerChord();
       },
       report: async (registered, gnome) => {
-        keysYams = registered && gnome.length === 0;
         debug("access.chord", { registered, freed: gnome.length === 0 });
-        const reached = door();
-        if (reached !== undefined) await reportChord(reached, registered, fetch, process.platform, gnome);
+        await tellChord(registered, gnome);
       },
     }),
   ),

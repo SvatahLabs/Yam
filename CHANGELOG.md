@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Access offers to free the stop keys again once GNOME holds them again (W5-1131).** After "Free the keys from
+  GNOME", a person who ran the undo Access gave them (`gsettings reset … cycle-panels-backward`) still read "The stop
+  keys are Yam's again", with no button, while GNOME's shortcut held Ctrl+Alt+Shift+Esc and the keys stopped nothing.
+  Main re-read GNOME's shortcuts (34873350) but told only the service, which sends no event for it, and the row kept
+  the button's answer over any later report. Main now tells the window each report it gives the service, and the row
+  follows the newest one: when it says GNOME holds the keys, the reason, the command and the button come back.
+
 - **"A page" stops saying ready once Connect has found its browser missing (W5-1172).** The broker believed a probe
   that found the browser for as long as it ran: with the browser uninstalled, or a Playwright whose build is not
   installed, Connect said "Executable doesn't exist" while "A page" kept saying ready until the broker restarted. A
