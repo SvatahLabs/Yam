@@ -39,6 +39,8 @@ export interface AppBridge {
   preferences(next?: Partial<Preferences>): Promise<Preferences>;
   /** Stop with Yam's service gone, as `yam stop` does (PA-08; W5-1000). */
   stopWithoutService: StopWithoutService;
+  /** Free the stop keys from GNOME, on the person's click in Access (W5-1061). */
+  freeStopKeys(): Promise<KeysFreed>;
   onServiceLog(listener: (line: string) => void): () => void;
   /** The appearance to draw in, now and whenever the OS changes it (TV-18). */
   onTheme(listener: (theme: "light" | "dark") => void): () => void;
@@ -46,6 +48,15 @@ export interface AppBridge {
   onServiceOpened(
     listener: (event: { connection?: ServiceInfo; error?: string }) => void,
   ): () => void;
+}
+
+/** What freeing the stop keys from GNOME did (main/free-stop-keys.ts). */
+export interface KeysFreed {
+  readonly ok: boolean;
+  readonly freed: readonly string[];
+  readonly undo: readonly string[];
+  readonly registered: boolean;
+  readonly said?: string;
 }
 
 declare global {

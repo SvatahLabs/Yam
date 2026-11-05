@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **On GNOME, Access offers to free the stop keys from GNOME's shortcut (W5-1061).** GNOME's default
+  cycle-panels-backward holds Ctrl+Alt+Shift+Esc, and Mutter takes the keys from Yam after any keyboard change, so they
+  stopped nothing after their first use. Access's stop-keys row now has "Free the keys from GNOME": only that click, in
+  Yam's own window, clears exactly GNOME's shortcut on the keys (`gsettings set <schema> <key> "[]"`, keeping any other
+  accelerator it holds), registers Yam's keys again and reports them. Access then says the keys are Yam's again and
+  gives `gsettings reset <schema> <key>` to put GNOME's shortcut back, or says what gsettings said. It refuses off Linux
+  and without gsettings, and nothing else reaches it: not at start, not the tray, an agent, the service or the CLI.
 - **While GNOME holds the stop keys, the app says so and promises only Stop on the chip (W5-1071).** Access's "Stop
   every agent" said "… is taken by another app" and dropped the chord report's reason; it now names GNOME's shortcut
   and gives the command that frees the keys, whole, as code. The mark on the screen said "Ctrl+Alt+Shift+Esc stops

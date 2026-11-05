@@ -128,7 +128,12 @@ describe("the preload bridge is four functions and two listeners (LLD §13.6)", 
    * to. A stop only lowers access (design §5.3), so this call can widen
    * nothing: it takes an agent's name and which of the window's ways it was.
    */
-  it("exposes exactly the four calls, the stop, and the three listeners", () => {
+  /*
+   * And a sixth, freeing the stop keys from GNOME on the person's click
+   * (W5-1061): it takes nothing from the window, and main answers only the
+   * main window's own frame.
+   */
+  it("exposes exactly the four calls, the stop, freeing the stop keys, and the three listeners", () => {
     const exposed = [...preload.matchAll(/^\s{2}(\w+):/gm)].map((match) => match[1]);
     expect(exposed).toEqual([
       "openProject",
@@ -136,6 +141,7 @@ describe("the preload bridge is four functions and two listeners (LLD §13.6)", 
       "pickFile",
       "preferences",
       "stopWithoutService",
+      "freeStopKeys",
       "onTheme",
       "onServiceLog",
       "onServiceOpened",
@@ -153,6 +159,7 @@ describe("the preload bridge is four functions and two listeners (LLD §13.6)", 
       "app:pickFile",
       "app:preferences",
       "access:stop",
+      "access:free-stop-keys",
     ]);
   });
 

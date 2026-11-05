@@ -381,6 +381,21 @@ export interface StopKeysWords {
   readonly command?: string;
   /** What a promise of a stop says: the keys while they are Yam's, Stop on the chip otherwise. */
   readonly stops: string;
+  /** The app's button that frees the keys from GNOME, while GNOME's shortcut holds them (W5-1061). */
+  readonly free?: string;
+  /** After that button: the keys are Yam's again, or what went wrong. */
+  readonly after?: string;
+  /** How to put GNOME's shortcut back, whole, for a code span (`gsettings reset <schema> <key>`). */
+  readonly undo?: string;
+}
+
+/** What the app's main process answered the button that frees the stop keys from GNOME (W5-1061). */
+export interface StopKeysFreed {
+  readonly ok: boolean;
+  /** `gsettings reset <schema> <key>` for each GNOME shortcut it cleared. */
+  readonly undo: readonly string[];
+  /** What went wrong, gsettings' own words among them. */
+  readonly said?: string;
 }
 
 /**
@@ -401,9 +416,20 @@ const FREEING = /To (?:free them|keep the keys for Yam), run: /;
  * backward"), give the command whole, and promise Stop on the chip — not keys
  * that are not Yam's. They change no setting: the person runs the command.
  */
-export function stopKeysWords(chord: ChordReport | undefined): StopKeysWords {
+/*
+ * With `freed`, what the app's button to free the keys answered (W5-1061; the
+ * owner, 2026-11-04: "Offer to free them"): once it worked the keys are Yam's
+ * and the words say how to put GNOME's shortcut back; when it did not, they
+ * say why and keep the offer.
+ */
+export function stopKeysWords(chord: ChordReport | undefined, freed?: StopKeysFreed): StopKeysWords {
   if (chord === undefined) return { line: "with Stop on the chip; this window has no key for it", stops: "Stop on the chip stops it." };
-  if (chord.registered) return { line: `with ${chord.keys}, from anywhere`, stops: `${chord.keys} stops it.` };
+  if (chord.registered || freed?.ok === true) {
+    const yams = { line: `with ${chord.keys}, from anywhere`, stops: `${chord.keys} stops it.` };
+    if (freed?.ok !== true) return yams;
+    const undo = freed.undo.join("; ");
+    return undo === "" ? { ...yams, after: "The stop keys are Yam's again." } : { ...yams, after: "The stop keys are Yam's again. To put GNOME's shortcut back, run:", undo };
+  }
   const reason = chord.reason ?? "";
   const freeing = FREEING.exec(reason);
   // "GNOME's own shortcut …" (main's) or "GNOME uses …" (the first).
@@ -411,7 +437,8 @@ export function stopKeysWords(chord: ChordReport | undefined): StopKeysWords {
   const shortcuts = [...command.matchAll(/gsettings set \S+ (\S+)/g)].map((one) => `"${one[1]!.replace(/-/g, " ")}"`);
   if (command === "" || shortcuts.length === 0) return { line: `with Stop on the chip: ${chord.keys} is taken by another app`, stops: "Stop on the chip stops it." };
   const held = `GNOME's own ${shortcuts.length === 1 ? "shortcut" : "shortcuts"} for ${shortcuts.join(" and ")} ${shortcuts.length === 1 ? "holds" : "hold"} ${chord.keys}`;
-  return { line: `with Stop on the chip: ${held}`, held, command, stops: "Stop on the chip stops it." };
+  const failed = freed === undefined ? {} : { after: `Yam could not free the keys: ${freed.said ?? "it did not say why"}` };
+  return { line: `with Stop on the chip: ${held}`, held, command, stops: "Stop on the chip stops it.", free: "Free the keys from GNOME", ...failed };
 }
 
 /**

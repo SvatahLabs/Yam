@@ -74,6 +74,8 @@ export interface AppBridge {
    */
   stopWithoutService(body: { readonly agent?: string; readonly name?: string; readonly from?: string }): Promise<{ ok: boolean; stopped: string; at: string; brokers: number; told: number; said: string }>;
   /** Lines the service wrote to stderr while starting. */
+  /** Free the stop keys from GNOME, on the person's click in Access (W5-1061): main reads and clears GNOME's shortcut itself. */
+  freeStopKeys(): Promise<{ ok: boolean; freed: readonly string[]; undo: readonly string[]; registered: boolean; said?: string }>;
   onServiceLog(listener: (line: string) => void): () => void;
   /**
    * The result of a project opened by the *main* process (T8.1, §13.6).
@@ -98,6 +100,7 @@ const bridge: AppBridge = {
   pickFile: (kind) => ipcRenderer.invoke("app:pickFile", kind) as Promise<string | null>,
   preferences: (next) => ipcRenderer.invoke("app:preferences", next ?? null) as Promise<Preferences>,
   stopWithoutService: (body) => ipcRenderer.invoke("access:stop", body) as Promise<{ ok: boolean; stopped: string; at: string; brokers: number; told: number; said: string }>,
+  freeStopKeys: () => ipcRenderer.invoke("access:free-stop-keys") as Promise<{ ok: boolean; freed: readonly string[]; undo: readonly string[]; registered: boolean; said?: string }>,
   onTheme: (listener) => {
     const on = (_event: unknown, theme: "light" | "dark"): void => listener(theme);
     ipcRenderer.on("app:theme", on);

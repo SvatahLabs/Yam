@@ -42,6 +42,7 @@ import { windowIcon } from "./app-icon.js";
 import { stopOnDisk, stopSaid, type StopFrom } from "./stop-direct.js";
 import { oneOpenPerDirectory } from "./one-open.js";
 import { trayMenuFor, type ShownTrayMenu } from "./tray.js";
+import { freeFromMainWindow, freeStopKeys } from "./free-stop-keys.js";
 import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShower, monitorInDips, OVERLAY_SHOWN_MS, OVERLAY_TITLE, placeNewMark, overlayHow, overlayMonitor, overlayMonitors, overlayPoint, overlayWords, markTracker, type MarkBounds, type MarkWaits, type OverlayHow } from "./overlay.js";
 import {
   STOP_CHORD,
@@ -557,7 +558,13 @@ let keysYams = true;
 
 /** `gsettings`, for GNOME's shortcuts on the stop chord (W5-1061): its output, under a short limit. */
 const gsettings = (args: string[]): Promise<string> =>
-  new Promise((done, failed) => execFile("gsettings", args, { timeout: 2_000, encoding: "utf8" }, (error, out) => (error ? failed(error) : done(out))));
+  new Promise((done, failed) =>
+    // What gsettings itself said, when it said something (W5-1061: Access says it after the button).
+    execFile("gsettings", args, { timeout: 2_000, encoding: "utf8" }, (error, out, err) => (error ? failed(String(err ?? "").trim() === "" ? error : Object.assign(error, { message: String(err).trim() })) : done(out))),
+  );
+
+/** The stop keys pressed: every agent stopped, on Node's event loop. */
+const chordPressed = (): void => onNodeLoop(() => void stopAll("chord"));
 
 /** Once a service is open: the chord, the tray, and the stream that drives notifications (CA-U04). */
 function startAccess(): void {
@@ -568,7 +575,7 @@ function startAccess(): void {
    * crowded corner of the keyboard — Ctrl+Shift+Esc is Task Manager's,
    * Ctrl+Alt+Esc KDE's — fails quietly unless someone reports it.
    */
-  const registered = globalShortcut.isRegistered(STOP_CHORD) || globalShortcut.register(STOP_CHORD, () => onNodeLoop(() => void stopAll("chord")));
+  const registered = globalShortcut.isRegistered(STOP_CHORD) || globalShortcut.register(STOP_CHORD, chordPressed);
   debug("access.chord", { registered });
   // Beside GNOME's own shortcuts on the same keys, which take them from the app's grab (W5-1061).
   void readGnomeShortcuts(process.platform, gsettings)
@@ -850,6 +857,31 @@ ipcMain.handle("access:stop", async (_event, body: unknown) => {
   const said = done.said ?? (done.ok ? stopSaid(named) : `${stopSaid(named)} Yam's service could not tell every broker.`);
   return { ok: done.ok, stopped, at: done.at ?? new Date().toISOString(), brokers, told: done.told ?? 0, said };
 });
+
+/*
+ * Free the stop keys from GNOME (W5-1061; the owner, 2026-11-04): only the
+ * person's click on Access's button in this window reaches it, and only the
+ * main window's own frame is answered. It takes nothing from the window: main
+ * reads GNOME's shortcuts on the chord itself and clears exactly those.
+ */
+ipcMain.handle("access:free-stop-keys", (event) =>
+  freeFromMainWindow(event, window_ === undefined || window_.isDestroyed() ? undefined : window_, () =>
+    freeStopKeys({
+      platform: process.platform,
+      run: gsettings,
+      register: () => {
+        globalShortcut.unregister(STOP_CHORD);
+        return globalShortcut.register(STOP_CHORD, chordPressed);
+      },
+      report: async (registered, gnome) => {
+        keysYams = registered && gnome.length === 0;
+        debug("access.chord", { registered, freed: gnome.length === 0 });
+        const reached = door();
+        if (reached !== undefined) await reportChord(reached, registered, fetch, process.platform, gnome);
+      },
+    }),
+  ),
+);
 
 ipcMain.handle("app:openProject", async (_event, directory: unknown) => {
   if (typeof directory !== "string" || directory === "") {
