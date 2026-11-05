@@ -464,6 +464,27 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
   }
 
   /*
+   * W5-1089: a sentence the pane's bottom edge cut was drawn in part. At
+   * 120x40 the Known programs row ended "Ask or Deny only: any program can
+   * call / itself this; pair the agent to allow" over the border (g8, s5a's
+   * frame ended "Ask or Deny only: any"). A line other than the cursor's is
+   * drawn whole, or not at all, and the scrollbar says there is more.
+   */
+  it("draws a sentence the pane's edge would cut whole or not at all (W5-1089)", async () => {
+    for (const [columns, rows] of [[120, 40], [111, 33]] as const) {
+      const drawn = await frameOf("access", columns, rows, TWO_AGENTS_STOPPED);
+      // The middle pane's text, row after row: between its ┃ borders, less the scrollbar's column.
+      const pane = drawn
+        .split("\n")
+        .map((line) => line.split("┃")[1] ?? "")
+        .map((cells) => cells.replace(/[▓░]\s*$/, ""))
+        .join(" ")
+        .replace(/\s+/g, " ");
+      if (pane.includes("Ask or Deny only")) expect(pane, `${columns}x${rows}`).toContain("Ask or Deny only: any program can call itself this; pair the agent to allow it");
+    }
+  });
+
+  /*
    * W4-61: at 80x24 the status line drew "● A key and the left mouse button
    * may be held down: press and let go of ea…" and nothing after it — the
    * instruction cut, and `^x stop` and the size gone. The stop key is never

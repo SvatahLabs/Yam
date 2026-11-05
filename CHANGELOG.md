@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit draws a sentence its pane's edge would cut whole, or not at all (W5-1089).** At 120x40 Access's
+  Known programs note ended "Ask or Deny only: any program can call / itself this; pair the agent to allow" over
+  the pane's border, and a person read half an instruction. A line other than the chosen one that the pane's top or
+  bottom edge would cut is left blank; the scrollbar says there is more, and moving down brings it in whole.
 - **Access says "programs you run that are not agents", and its banner starts with a capital (W5-1089, W5-1068).**
   Programs that connect with no agent named were "every script" in Access's labels, the Known programs form and
   the banner, which read "every agent, every script can use Yam right now, …" in lower case. They are "programs you

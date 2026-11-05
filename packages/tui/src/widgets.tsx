@@ -351,7 +351,27 @@ export function Frame(props: FrameProps): React.JSX.Element {
   let least = Math.max(0, cursorEnd - listRows + 1);
   while (least > 0 && least < cursorRow && owner[visual[least]!.line] === owner[visual[least - 1]!.line]) least += 1;
   const start = underRequest && least < fitted ? least : fitted;
-  const shown = visual.slice(start, start + listRows);
+  /*
+   * A sentence the window's edge cuts is drawn whole or not at all (W5-1089):
+   * at 120x40 Access's Known programs note ended "Ask or Deny only: any
+   * program can call / itself this; pair the agent to allow" over the
+   * border, and a person read half an instruction. The rows of a line other
+   * than the cursor's that the edge would cut are left blank; the scrollbar
+   * says there is more, and `j` brings it in whole. The cursor's own line is
+   * read a row at a time where it is taller than the list (above).
+   */
+  const end = Math.min(total, start + listRows);
+  const blank = new Set<number>();
+  const notCursors = (at: number): boolean => owner[visual[at]!.line] !== cursor;
+  if (end < total && end > start && visual[end]!.line === visual[end - 1]!.line && notCursors(end - 1)) {
+    for (let at = end - 1; at >= start && visual[at]!.line === visual[end]!.line; at -= 1) blank.add(at);
+  }
+  if (start > 0 && start < end && visual[start]!.line === visual[start - 1]!.line && notCursors(start)) {
+    for (let at = start; at < end && visual[at]!.line === visual[start - 1]!.line; at += 1) blank.add(at);
+  }
+  const shown = visual
+    .slice(start, start + listRows)
+    .map((one, at) => (blank.has(start + at) ? { ...one, row: { ...one.row, cells: one.row.cells.map((cell) => ({ ...cell, text: "" })) } } : one));
   const bar = scrollbar(start, listRows, total, listRows);
   const gutter = total > listRows;
   const body = Math.max(1, inner - (gutter ? 1 : 0));
