@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **"A page" stops saying ready once Connect has found its browser missing (W5-1172).** The broker believed a probe
+  that found the browser for as long as it ran: with the browser uninstalled, or a Playwright whose build is not
+  installed, Connect said "Executable doesn't exist" while "A page" kept saying ready until the broker restarted. A
+  Connect that fails because the browser is missing now drops that answer, and the next readiness read asks again and
+  says what to install. A Connect that fails for anything else keeps what the probe said.
 - **Yam gives the keyboard back after an Allow in the cockpit too (W5-1171).** An Allow answered in `yam` left the
   keyboard in the terminal the cockpit runs in, and a batch that only typed into gedit was refused, as it was for
   `yam access watch` before W5-1126. The cockpit is a person view in a terminal, as the watch is: the broker gives the
