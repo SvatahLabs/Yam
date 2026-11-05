@@ -905,7 +905,13 @@
   cursor: default;
 }
 
-.sv-palette-row:hover:not(:disabled) {
+/*
+ * The row Enter runs is the one drawn chosen (W5-1085). The ground was the
+ * pointer's hover, and Enter ran nothing: g8's frame showed "Bind targets"
+ * chosen while Enter left it unrun. The pointer now chooses the row it moves
+ * over, and the keys choose with the arrows, so one row is drawn chosen.
+ */
+.sv-palette-row[aria-selected="true"]:not(:disabled) {
   background: var(--bg3);
 }
 
@@ -1890,6 +1896,30 @@ p.sv-card > .sv-btn-ghost {
 }
 .sv-request-wants .sv-request-src {
   margin-top: 6px;
+}
+/*
+ * "It would" keeps its first clause beside it (W5-1090). It was a line of its
+ * own above what the batch would do, so at 1214x550 at 200 % it sat alone on
+ * its line, a label for a list that began under it. It heads the first line
+ * now, and what wraps goes under it, as a sentence's words do.
+ */
+.sv-request-wants {
+  display: flow-root;
+}
+.sv-request-wants > .sv-request-src {
+  float: left;
+  margin: 6px 0.35em 0 0;
+  line-height: inherit;
+}
+.sv-request-wants > .sv-asks {
+  display: block;
+  margin-top: 6px;
+}
+.sv-request-wants > .sv-asks > li + li {
+  margin-top: 4px;
+}
+.sv-request-wants .sv-ask-scope.sv-ask-words {
+  display: inline;
 }
 
 /*

@@ -700,6 +700,26 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   through the stop that is written with the service gone. The main process drives no browser, so its bundle now leaves
   the browser adapter's probe import outside it, and a test builds that bundle as Forge does and fails on an unresolved
   import or a browser driver in it.
+
+- **The app's Flows lint says what is wrong in words, without the check's code (W5-1087).** Each diagnostic in the
+  app's Flows began with its code, "W_SECRET_UNSET", in red before the sentence, after the cockpit's had been put in
+  words (W5-1056). The app now draws the line and the sentence only; `yam lint` gives the code.
+- **A request's "It would" heads the first thing it would do, on its line (W5-1090).** On Session's card and in
+  Access's inspector, "It would" was a line of its own above the list of what a batch would do, so at GNOME's
+  1214x550 at 200 % it sat alone on its line. It now begins the first line, "It would type into gedit: …", and what
+  wraps goes under it.
+- **The palette's Enter runs the row drawn chosen (W5-1085).** Ctrl+K, "Bind targets" typed and Enter on Flows
+  started the bind once in four tries, while a click on the row started it every time: the palette had no row chosen
+  by the keys, Enter in its field ran nothing, and the row that looked chosen was the one under the pointer. One row
+  is now drawn chosen, the first available one for what is typed, the up and down arrows move it, and the pointer
+  chooses the row it moves over; Enter runs that row however fast the keys came. An input method's Enter picks its
+  characters and runs nothing.
+- **Who asks stays in view beside Allow in Access's side inspector, at every width (W5-1084).** At 1100x732 and
+  other wide windows, Access's inspector is its own scroll area beside the work, holding the request, You and
+  Recent. Scrolled to its end, "Request from claude-code" went above the window while Allow once and Allow until it
+  disconnects stayed in view and enabled; at 1440x900 the heading sat half under the top bar. The request's heading
+  now stays at the inspector's top while the request is in view, as it already did where the inspector is part of
+  the page.
 - **Yam has its own icon in GNOME's dock (W5-1058).** On GNOME, Yam's windows had a generic gear in the dock: a
   Linux window carries no icon unless it is given one, and the Debian package's desktop entry named no window class
   for the shell to match Yam's windows to. Yam's windows on Linux now carry the app icon, which a Linux package

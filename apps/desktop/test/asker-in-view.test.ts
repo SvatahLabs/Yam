@@ -234,3 +234,72 @@ describe("what Show the rest brings in is not under who asks (W5-941)", () => {
     }, 240_000);
   }
 });
+
+/**
+ * Who asks stays in view with Access's inspector scrolled to its end, at every
+ * width the app takes (W5-1084). g8 on GNOME at 1100x732, scale 1 (s5c a4-4):
+ * the side inspector, which holds the request, You and Recent, was scrolled to
+ * its end, and "Request from claude-code" went to y −421 while Allow once and
+ * Allow until it disconnects stayed in view and enabled. c83 had pinned the
+ * heading only where the inspector is part of the page (narrow, or short).
+ */
+const EVERY_WIDTH: readonly SeeSize[] = [
+  { name: "1100x732", width: 1100, height: 732 },
+  { name: "1440x900", width: 1440, height: 900 },
+  { name: "1920x1080", width: 1920, height: 1080 },
+  { name: "1100x560", width: 1100, height: 560 },
+  ...SIZES.slice(1),
+];
+
+/** An enabled Allow in `scope` that a person can see and press, by its words; or undefined. */
+async function allowInSight(page: Page, scope: string): Promise<string | undefined> {
+  return page.evaluate((scope) => {
+    for (const allow of Array.from(document.querySelectorAll<HTMLButtonElement>(`${scope} button[id*="-allow"]`))) {
+      const r = allow.getBoundingClientRect();
+      if (allow.disabled || r.height === 0) continue;
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (hit !== null && allow.contains(hit)) return (allow.textContent ?? "").trim();
+    }
+    return undefined;
+  }, scope);
+}
+
+describe("who asks stays in view with Access's inspector scrolled to its end (W5-1084)", () => {
+  for (const system of ["darwin", "linux"] as const) {
+    it(`on ${system}: at 1100x732, the wide layouts and the narrow ones, each scroll area at its end`, async () => {
+      const faults: string[] = [];
+      let moved = 0;
+      for (const size of EVERY_WIDTH) {
+        const state = SEE_STATES.find((one) => one.name === "access-one-request")!;
+        const { page, close } = await windowFor(state, size, system);
+        try {
+          await page.locator('[id^="access-requests-read"]').first().click({ timeout: 5_000 });
+          await page.waitForTimeout(400);
+          // As g8's rig did: every box that scrolls, and the page, to its end.
+          moved = Math.max(
+            moved,
+            await page.evaluate(() => {
+              let most = 0;
+              for (const box of [document.scrollingElement, ...Array.from(document.querySelectorAll<HTMLElement>("main, aside, [class*=scroll], [class*=inspector]"))]) {
+                if (box === null) continue;
+                const before = box.scrollTop;
+                box.scrollTop = box.scrollHeight;
+                most = Math.max(most, box.scrollTop - before);
+              }
+              return most;
+            }),
+          );
+          await page.waitForTimeout(300);
+          const allow = await allowInSight(page, "#inspector-request");
+          if (allow === undefined) continue;
+          const shown = await askerInSight(page, "#inspector-request", "#inspector-request-heading");
+          if (shown !== undefined) faults.push(`Access ${size.name}, scrolled to its end, "${allow}" in sight: ${shown}`);
+        } finally {
+          await close();
+        }
+      }
+      expect(moved, "nothing scrolled: the case proves nothing").toBeGreaterThan(0);
+      expect(faults).toEqual([]);
+    }, 240_000);
+  }
+});
