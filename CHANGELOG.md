@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Access's gone agents are one line each, with how many times they connected (W5-1116).** Under "not connected
+  now", each time an agent had connected and gone was a row of its own: on the GNOME guest nine rows of claude-code,
+  and the fold said "9 agents not connected now" for two. Now an agent's gone connections are one line, its latest,
+  with "connected 9 times" beside its name, and the fold counts agents. A paired agent and one that only gives the
+  same name stay apart, as do two in different folders.
 - **Record's Details shows the page's own error text after a failed bind (W5-1107's renderer half).** With the base
   URL down, Record's red panel said "The page at … did not answer: nothing is listening there …" and drew no Details:
   it read only the message, which is in a person's words, and Playwright's own text ("page.goto:
