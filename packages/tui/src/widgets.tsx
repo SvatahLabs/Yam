@@ -664,8 +664,11 @@ export function StatusBar(props: {
    * nothing. A title too long on its own gives up whole words from its end, the
    * same way (W3A-62): at 60 columns beside a chip, Import's was "Import
    * prototype data…", and with every agent stopped "Heal re…" and "Agents …".
-   * The rail under the line names the screen whole. Only a first word too long
-   * for the room is cut.
+   * The rail under the line names the screen whole. A first word too long for
+   * the room is given up too, never cut (W5-1157): at 111x33 beside "claude-code's
+   * 2 requests wait · Paused: another program is sending keys or clicks", whose
+   * words say what an agent is doing and are kept, the title read "yam Ac…".
+   * The line says "yam" alone.
    */
   const leftFor = (right: string): string => {
     /* One space each side, two between the halves, and one after the name. */
@@ -673,7 +676,7 @@ export function StatusBar(props: {
     let parts = props.left.slice(1);
     while (parts.length > 1 && columnsOf(parts.join("  ")) > room) parts = parts.slice(0, -1);
     const rest = parts.join("  ");
-    return columnsOf(rest) <= room ? rest : (wholeWords(rest, room) ?? (room <= 1 ? "" : `${sliceColumns(rest, Math.max(0, room - 1))}…`));
+    return columnsOf(rest) <= room ? rest : (wholeWords(rest, room) ?? "");
   };
   let right = shortenedFor(title).join("  ");
   let shown = leftFor(right);

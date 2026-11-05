@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's status line says the screen's title whole, or "yam" alone (W5-1157).** At 111x33, beside "claude-code's 2
+  requests wait · Paused: another program is sending keys or clicks", the title was cut to "yam Ac…". The chip keeps
+  its whole wording, and where the title does not fit whole it is left out; the tab row under the line names the
+  screen.
 - **After you answer one of two requests in the cockpit, the other is chosen and drawn from its name (W5-1156).** At
   80x24, with an agent's two requests waiting, allowing the second once left the cursor on a permission under the
   first, and Access's Waiting pane showed that request's card without its first line: "high risk · it would click in
