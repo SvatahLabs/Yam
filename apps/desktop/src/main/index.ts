@@ -26,7 +26,7 @@
  * accessibility tree exposes almost nothing to either.
  */
 import { app, nativeTheme, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, screen, shell } from "electron";
-import { execFile, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DEFAULT_PREFERENCES, personsProjects, preferencesPath, readPreferences, type Preferences, withRecentProject, writePreferences } from "./preferences.js";
@@ -55,6 +55,8 @@ import {
   onLastWindowClosed,
   readGnomeShortcuts,
   reportChord,
+  watchGnomeShortcuts,
+  type GsettingsMonitor,
   resumeEveryAgent,
   stopEveryAgent,
   trayMenu,
@@ -566,6 +568,17 @@ const gsettings = (args: string[]): Promise<string> =>
     execFile("gsettings", args, { timeout: 2_000, encoding: "utf8" }, (error, out, err) => (error ? failed(String(err ?? "").trim() === "" ? error : Object.assign(error, { message: String(err).trim() })) : done(out))),
   );
 
+/** `gsettings monitor <schema>`: a line for each change, for GNOME's shortcuts on the stop chord (W5-1131). */
+const gsettingsMonitor: GsettingsMonitor = (schema, onLine) => {
+  const child = spawn("gsettings", ["monitor", schema], { stdio: ["ignore", "pipe", "ignore"] });
+  child.on("error", () => undefined);
+  child.stdout?.on("data", () => onLine());
+  return { stop: () => void child.kill() };
+};
+
+/** GNOME's shortcut settings, watched from the first service on (W5-1131). */
+let gnomeWatch: { stop(): void } | undefined;
+
 /** Yam's stop keys, for the whole desktop: at start, and again once GNOME's shortcut is freed from them (W5-1061). */
 function registerChord(): boolean {
   return globalShortcut.register(STOP_CHORD, () => onNodeLoop(() => void stopAll("chord")));
@@ -590,6 +603,14 @@ function startAccess(): void {
       return reportChord(reached, registered, fetch, process.platform, gnome);
     })
     .catch(() => undefined);
+  // And again whenever GNOME's shortcuts change: the person's `gsettings reset` gives mutter the keys back (W5-1131).
+  gnomeWatch ??= watchGnomeShortcuts(process.platform, gsettingsMonitor, gsettings, (gnome) => {
+    const now = globalShortcut.isRegistered(STOP_CHORD);
+    keysYams = now && gnome.length === 0;
+    debug("access.chord", { registered: now, gnome: gnome.map((one) => one.key) });
+    const reached = door();
+    if (reached !== undefined) void reportChord(reached, now, fetch, process.platform, gnome).catch(() => undefined);
+  });
   if (tray === undefined && hasTray(process.platform)) trayOpening ??= openTray().finally(() => (trayOpening = undefined));
   void refreshTray();
   following?.abort();
@@ -1220,6 +1241,7 @@ app.on("window-all-closed", () => {
 
 app.on("will-quit", () => {
   following?.abort();
+  gnomeWatch?.stop();
   globalShortcut.unregisterAll();
 });
 

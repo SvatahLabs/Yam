@@ -26,6 +26,10 @@ import {
   stopChordShown,
   stopEveryAgent,
   trayMenu,
+  watchGnomeShortcuts,
+  GNOME_SHORTCUT_SCHEMAS,
+  type GnomeShortcut,
+  type GsettingsMonitor,
 } from "../src/main/residency.js";
 import { stopKeysShown } from "@svatah/yam-screens";
 
@@ -297,6 +301,69 @@ describe("the tray follows the stop on disk while the service is gone (W5-1062)"
     const main = readFileSync(join(process.cwd(), "src", "main", "index.ts"), "utf8");
     const refresh = main.slice(main.indexOf("async function refreshTray"), main.indexOf("async function refreshTray") + 900);
     expect(refresh).toMatch(/if \(answered === undefined\) trayDisk\.start\(disk\.stop\.global\);\s*else trayDisk\.stop\(\);/);
+  });
+});
+
+describe("GNOME's shortcuts read again when their settings change (W5-1131)", () => {
+  /*
+   * g9 (GNOME Xorg, e47ae9b7): after the person ran the undo Yam's words give
+   * (`gsettings reset org.gnome.desktop.wm.keybindings cycle-panels-backward`),
+   * mutter held the keys again and the next press reached mutter, not Yam, while
+   * the mark still said "Ctrl+Alt+Shift+Esc stops it.": main read GNOME's
+   * shortcuts only at start and after its own button.
+   */
+  const WM = "org.gnome.desktop.wm.keybindings";
+  const held = `${WM} cycle-panels-backward ['<Shift><Control><Alt>Escape']`;
+  const freed = `${WM} cycle-panels-backward @as []`;
+  const watching = () => {
+    const lines = new Map<string, () => void>();
+    const monitor: GsettingsMonitor = (schema, onLine) => {
+      lines.set(schema, onLine);
+      return { stop: () => lines.delete(schema) };
+    };
+    return { lines, monitor };
+  };
+
+  it("says GNOME holds the keys again once `gsettings reset` puts its shortcut back", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { lines, monitor } = watching();
+    let listing = freed;
+    const seen: GnomeShortcut[][] = [];
+    const watch = watchGnomeShortcuts("linux", monitor, async (args) => (args[1] === WM ? listing : ""), (gnome) => seen.push(gnome));
+    expect([...lines.keys()]).toEqual([...GNOME_SHORTCUT_SCHEMAS]);
+
+    listing = held;
+    lines.get(WM)!();
+    lines.get(WM)!();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(seen).toEqual([[{ schema: WM, key: "cycle-panels-backward", rest: [] }]]);
+
+    listing = freed;
+    lines.get(WM)!();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(seen.at(-1)).toEqual([]);
+
+    watch.stop();
+    expect(lines.size).toBe(0);
+  });
+
+  it("watches nothing where GNOME is not", () => {
+    const { lines, monitor } = watching();
+    watchGnomeShortcuts("darwin", monitor, async () => held, () => undefined).stop();
+    expect(lines.size).toBe(0);
+  });
+
+  it("is started with the chord and stopped at quit, and says the keys as it finds them", () => {
+    const main = readFileSync(join(process.cwd(), "src", "main", "index.ts"), "utf8");
+    const start = main.slice(main.indexOf("function startAccess"), main.indexOf("function startAccess") + 2_500);
+    expect(start).toMatch(/watchGnomeShortcuts\(process\.platform, gsettingsMonitor, gsettings,/);
+    expect(start).toMatch(/keysYams = now && gnome\.length === 0/);
+    expect(start).toMatch(/reportChord\(reached, now, fetch, process\.platform, gnome\)/);
+    const quit = main.slice(main.indexOf('app.on("will-quit", () => {'), main.indexOf('app.on("will-quit", () => {') + 300);
+    expect(quit).toContain("gnomeWatch?.stop()");
   });
 });
 

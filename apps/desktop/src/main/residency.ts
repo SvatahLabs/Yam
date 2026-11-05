@@ -265,6 +265,45 @@ export async function readGnomeShortcuts(platform: NodeJS.Platform, run: Gsettin
   return gnomeShortcutsOnChord(listings.join("\n"));
 }
 
+/** Says when a GNOME setting in `schema` changes (`gsettings monitor <schema>` prints a line a change); `stop` ends it. */
+export type GsettingsMonitor = (schema: string, onLine: () => void) => { stop(): void };
+
+/**
+ * GNOME's shortcuts on the stop chord, read again each time one of their
+ * settings changes (W5-1131). The undo Yam's own words give
+ * (`gsettings reset <schema> <key>`) puts GNOME's shortcut back on the keys,
+ * and mutter takes them at its next grab; read only at start and after the
+ * button, the mark kept promising keys that no longer stopped anything.
+ * Changes close together are read once, `settleMs` after the last.
+ */
+export function watchGnomeShortcuts(
+  platform: NodeJS.Platform,
+  monitor: GsettingsMonitor,
+  run: Gsettings,
+  onChange: (gnome: GnomeShortcut[]) => void,
+  settleMs = 300,
+): { stop(): void } {
+  if (platform !== "linux") return { stop: () => undefined };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const read = (): void => {
+    timer = undefined;
+    readGnomeShortcuts(platform, run).then(onChange, () => undefined);
+  };
+  const changed = (): void => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = setTimeout(read, settleMs);
+    timer.unref?.();
+  };
+  const watches = GNOME_SHORTCUT_SCHEMAS.map((schema) => monitor(schema, changed));
+  return {
+    stop() {
+      if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
+      for (const one of watches) one.stop();
+    },
+  };
+}
+
 /**
  * The words for GNOME's shortcut on the same keys (W5-1061). Mutter grabs its
  * shortcuts again whenever another keyboard is used — the person's after an
