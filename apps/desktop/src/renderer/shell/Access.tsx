@@ -45,6 +45,7 @@ import {
   notRunSentence,
   pausedSentence,
   stoppedSentence,
+  stopKeysWords,
   type AccessRequestRow,
   type AccessState,
   type AccessSwitch,
@@ -55,6 +56,7 @@ import {
   type ScreenParams,
   type ScreenStateBase,
 } from "@svatah/yam-screens";
+import { bridge } from "../bridge.js";
 import { Breakable, EmptyInspector, SERVICE_STOPPED, START_SERVICE_AGAIN, Toolbar, rowId } from "./parts.js";
 import type { ScreenProps } from "./Secondary.js";
 import { longWaitHere, useLongWait } from "./long-wait.js";
@@ -2136,6 +2138,65 @@ function recentNewestFirst(recent: AccessState["recent"]): ReadonlyArray<{ reado
   return lines.map((one, at) => ({ one, marked: markedAt.has(at) }));
 }
 
+/**
+ * "Stop every agent"'s value (W5-1071): screens' line, and while GNOME's own
+ * shortcut holds the keys, the command that frees them, whole, as code a
+ * person can select. g8 (s1h ch-access): the row said "… is taken by another
+ * app" and dropped the reason, so a person on GNOME had nothing to do.
+ */
+function StopKeys(props: { readonly chord: AccessState["stop"]["chord"] }): React.JSX.Element {
+  /*
+   * Yam's offer to free the keys (W5-1061; the owner, 2026-11-04): only this
+   * button, on the person's click, asks main to clear GNOME's shortcut; then
+   * the row says the keys are Yam's again and how to put the shortcut back,
+   * or what went wrong.
+   */
+  const [freed, setFreed] = useState<Parameters<typeof stopKeysWords>[1]>(undefined);
+  const [freeing, setFreeing] = useState(false);
+  const keys = stopKeysWords(props.chord, freed);
+  const free = (): void => {
+    setFreeing(true);
+    void bridge()
+      .freeStopKeys()
+      .then(
+        (answer) => setFreed(answer),
+        (error: unknown) => setFreed({ ok: false, undo: [], said: error instanceof Error ? error.message : String(error) }),
+      )
+      .finally(() => setFreeing(false));
+  };
+  return (
+    <span id="access-stop-keys">
+      <span id="access-stop-keys-line">{keys.line}</span>
+      {keys.command === undefined ? null : (
+        <>
+          {". To keep the keys for Yam, run: "}
+          <code className="sv-mono" id="access-stop-keys-command" style={{ overflowWrap: "anywhere", userSelect: "text" }}>
+            {keys.command}
+          </code>
+        </>
+      )}
+      {keys.free === undefined ? null : (
+        <span style={{ display: "block", marginTop: 4 }}>
+          <Button id="access-stop-keys-free" label={keys.free} disabled={freeing} onPress={free} />
+        </span>
+      )}
+      {keys.after === undefined ? null : (
+        <span id="access-stop-keys-after" role="status" style={{ display: "block", marginTop: 4 }}>
+          {keys.after}
+          {keys.undo === undefined ? null : (
+            <>
+              {" "}
+              <code className="sv-mono" id="access-stop-keys-undo" style={{ overflowWrap: "anywhere", userSelect: "text" }}>
+                {keys.undo}
+              </code>
+            </>
+          )}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function AccessInspector(
   props: ScreenProps<AccessState> & {
     readonly notifications?: "on" | "off" | "unknown";
@@ -2225,7 +2286,7 @@ export function AccessInspector(
             { key: "Requests also show in", value: viewsWords(state.views) },
             {
               key: "Stop every agent",
-              value: chord === undefined ? "with Stop on the chip; this window has no key for it" : chord.registered ? `with ${chord.keys}, from anywhere` : `with Stop on the chip: ${chord.keys} is taken by another app`,
+              value: <StopKeys chord={chord} />,
             },
             ...(props.notifications === undefined
               ? []

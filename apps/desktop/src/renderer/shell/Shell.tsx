@@ -92,7 +92,7 @@ import { ACCESS_CHECKING, refusal, useAccess } from "./access-state.js";
 import { longWaitHere, useLongWait } from "./long-wait.js";
 import type { ServiceClient } from "../client.js";
 import { a11yVariant } from "../a11y-variant.js";
-import { bridge } from "../bridge.js";
+import { bridge, type AppBridge } from "../bridge.js";
 import type { ThemeControl } from "../theme.js";
 import { FlowsInspector, FlowsScreen } from "./Flows.js";
 import { RunInspector, RunScreen } from "./Run.js";
@@ -337,7 +337,24 @@ export function Shell(props: ShellProps): React.JSX.Element {
    */
   const serviceNow = useRef(service);
   serviceNow.current = service;
-  const acting = useMemo(() => stoppingWithoutService(props.client, (body) => bridge().stopWithoutService(body)), [props.client]);
+  /*
+   * An agent's own Stop names the agent as Access shows it (W5-1064): main
+   * says "Stopped claude-code." with a name, "Stopped p_yY8…." with only the
+   * id, which the stop is still written under.
+   */
+  const accessNow = useRef<AccessState | undefined>(undefined);
+  /** The agent the last stop named, by id and by name, for the foot's words (W5-1064). */
+  const stopNamed = useRef<{ readonly id: string; readonly name: string } | undefined>(undefined);
+  const acting = useMemo(
+    () =>
+      stoppingWithoutService(props.client, (body) => {
+        const name = body.agent === undefined ? undefined : accessNow.current?.agents.find((one) => one.id === body.agent)?.name;
+        const asked = { ...body, ...(name === undefined || name === "" ? {} : { name }) };
+        stopNamed.current = body.agent === undefined || name === undefined || name === "" ? undefined : { id: body.agent, name };
+        return bridge().stopWithoutService(asked);
+      }),
+    [props.client],
+  );
   /**
    * An action's answer on the status line: its sentence when it worked, the
    * catalogue's when it did not — told the code the refusal came with and the
@@ -352,6 +369,15 @@ export function Shell(props: ShellProps): React.JSX.Element {
     setFailure(words);
     setMessage(words?.sentence ?? text);
   }, []);
+  /*
+   * A stop main wrote itself with the service gone — the stop keys, the tray's
+   * Stop (W5-1063) — said in the foot as the window's own stop is: the foot
+   * kept "Yam's service stopped" alone, and nothing said agents were stopped.
+   */
+  useEffect(() => {
+    const listen = (window as { readonly yam?: Partial<AppBridge> }).yam?.onStoppedOnDisk;
+    return listen === undefined ? undefined : listen((said) => say(said, true, { source: "access.stop" }));
+  }, [say]);
   /**
    * What the last action answered (T15).
    *
@@ -391,6 +417,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
   // Kept newest: a load that set out before an event is not put back over it (W2-51).
   const loadAccessState = useCallback(async (): Promise<AccessState> => (await screenById("access").load(props.client, {})) as AccessState, [props.client]);
   const { access, reload: loadAccess, follow: followAccess, apply: applyAccess } = useAccess(loadAccessState);
+  accessNow.current = access;
   const waitingCount = access?.requests.length ?? 0;
   useEffect(() => {
     if (showing !== "access") return;
@@ -760,7 +787,13 @@ export function Shell(props: ShellProps): React.JSX.Element {
           answerRef.current = undefined;
           setFailure(undefined);
           setMessage(undefined);
-        } else say(outcome.message, outcome.ok, { source: id, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
+        } else {
+          // An agent's Stop names the agent as Access shows it (W5-1064): the registry's sentence names its id.
+          const named = stopNamed.current;
+          stopNamed.current = undefined;
+          const said = id === "access.stop-agent" && outcome.ok && named !== undefined ? outcome.message.split(named.id).join(named.name) : outcome.message;
+          say(said, outcome.ok, { source: id, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
+        }
         setLastOutcome({ id, ok: outcome.ok, value: outcome.value, message: outcome.message, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
         /*
          * A take-back is said the moment it is answered (W5-708): folded as the
@@ -812,8 +845,13 @@ export function Shell(props: ShellProps): React.JSX.Element {
     (action: FailureAction): void => {
       setFailure(undefined);
       setMessage(undefined);
-      if (action.id === APP_FIXES.retry) void load(screen, params);
-      else if (action.id === APP_FIXES.reopen) void props.onOpenProject?.(props.project);
+      /*
+       * With the service gone, loading the screen again fails again: the red
+       * panel's "Start Yam's service again" starts it, as the foot's button of
+       * that name does (W5-1065).
+       */
+      if (action.id === APP_FIXES.retry && serviceNow.current !== "gone") void load(screen, params);
+      else if (action.id === APP_FIXES.reopen || action.id === APP_FIXES.retry) void props.onOpenProject?.(props.project);
       else if (action.id === APP_FIXES.chooseProject) {
         void bridge()
           .pickFile("directory")

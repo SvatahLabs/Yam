@@ -42,6 +42,7 @@ import { windowIcon } from "./app-icon.js";
 import { stopOnDisk, stopSaid, type StopFrom } from "./stop-direct.js";
 import { oneOpenPerDirectory } from "./one-open.js";
 import { trayMenuFor, type ShownTrayMenu } from "./tray.js";
+import { freeFromMainWindow, freeStopKeys } from "./free-stop-keys.js";
 import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShower, monitorInDips, OVERLAY_SHOWN_MS, OVERLAY_TITLE, placeNewMark, overlayHow, overlayMonitor, overlayMonitors, overlayPoint, overlayWords, markTracker, type MarkBounds, type MarkWaits, type OverlayHow } from "./overlay.js";
 import {
   STOP_CHORD,
@@ -326,7 +327,11 @@ function onNodeLoop(work: () => void): void {
 async function stopAll(from: "chord" | "tray"): Promise<void> {
   traySaid = undefined;
   const done = await stopEveryAgent(door(), from === "chord" ? "keys" : "tray").catch((error: unknown) => ({ ok: false, ms: 0, said: error instanceof Error ? error.message : String(error) }));
-  if (done.said !== undefined) traySaid = done.said;
+  if (done.said !== undefined) {
+    traySaid = done.said;
+    // The windows say it too (W5-1063): with the service gone no event tells them, and the foot kept "Yam's service stopped" alone.
+    for (const shown of [window_, small]) if (shown !== undefined && !shown.isDestroyed()) shown.webContents.send("access:stopped-on-disk", done.said);
+  }
   debug("access.stop", { from, ok: done.ok, ms: Math.round(done.ms), direct: done.said !== undefined });
   void refreshTray();
 }
@@ -507,7 +512,7 @@ function markDisplay(point: { x: number; y: number } | undefined, monitor: MarkB
   return markDisplayFor(dip, displays, markOn, on) ?? primary;
 }
 function drawMark(agent: string, point: { x: number; y: number } | undefined, monitor: MarkBounds | undefined, monitors: readonly MarkBounds[] | undefined, waits?: MarkWaits): void {
-  const words = overlayWords(agent, waits);
+  const words = overlayWords(agent, waits, keysYams);
   markOn = markDisplay(point, monitor);
   if (point !== undefined) markAround = (monitors ?? []).map(inDips);
   const placed = markBounds(markOn, process.platform, screen.getAllDisplays().map((one) => one.bounds), markAround);
@@ -552,9 +557,20 @@ function drawMark(agent: string, point: { x: number; y: number } | undefined, mo
   overlayTimer = setTimeout(() => overlay?.hide(), OVERLAY_SHOWN_MS);
 }
 
+/** Whether the stop keys are Yam's: registered, and no GNOME shortcut on them (W5-1061), for the mark's promise (W5-1071). */
+let keysYams = true;
+
 /** `gsettings`, for GNOME's shortcuts on the stop chord (W5-1061): its output, under a short limit. */
 const gsettings = (args: string[]): Promise<string> =>
-  new Promise((done, failed) => execFile("gsettings", args, { timeout: 2_000, encoding: "utf8" }, (error, out) => (error ? failed(error) : done(out))));
+  new Promise((done, failed) =>
+    // What gsettings itself said, when it said something (W5-1061: Access says it after the button).
+    execFile("gsettings", args, { timeout: 2_000, encoding: "utf8" }, (error, out, err) => (error ? failed(String(err ?? "").trim() === "" ? error : Object.assign(error, { message: String(err).trim() })) : done(out))),
+  );
+
+/** Yam's stop keys, for the whole desktop: at start, and again once GNOME's shortcut is freed from them (W5-1061). */
+function registerChord(): boolean {
+  return globalShortcut.register(STOP_CHORD, () => onNodeLoop(() => void stopAll("chord")));
+}
 
 /** Once a service is open: the chord, the tray, and the stream that drives notifications (CA-U04). */
 function startAccess(): void {
@@ -565,12 +581,15 @@ function startAccess(): void {
    * crowded corner of the keyboard — Ctrl+Shift+Esc is Task Manager's,
    * Ctrl+Alt+Esc KDE's — fails quietly unless someone reports it.
    */
-  const registered = globalShortcut.isRegistered(STOP_CHORD) || globalShortcut.register(STOP_CHORD, () => onNodeLoop(() => void stopAll("chord")));
+  const registered = globalShortcut.isRegistered(STOP_CHORD) || registerChord();
   debug("access.chord", { registered });
   // Beside GNOME's own shortcuts on the same keys, which take them from the app's grab (W5-1061).
   void readGnomeShortcuts(process.platform, gsettings)
     .catch(() => [])
-    .then((gnome) => reportChord(reached, registered, fetch, process.platform, gnome))
+    .then((gnome) => {
+      keysYams = registered && gnome.length === 0;
+      return reportChord(reached, registered, fetch, process.platform, gnome);
+    })
     .catch(() => undefined);
   if (tray === undefined && hasTray(process.platform)) trayOpening ??= openTray().finally(() => (trayOpening = undefined));
   void refreshTray();
@@ -844,6 +863,31 @@ ipcMain.handle("access:stop", async (_event, body: unknown) => {
   const said = done.said ?? (done.ok ? stopSaid(named) : `${stopSaid(named)} Yam's service could not tell every broker.`);
   return { ok: done.ok, stopped, at: done.at ?? new Date().toISOString(), brokers, told: done.told ?? 0, said };
 });
+
+/*
+ * Free the stop keys from GNOME (W5-1061; the owner, 2026-11-04): only the
+ * person's click on Access's button in this window reaches it, and only the
+ * main window's own frame is answered. It takes nothing from the window: main
+ * reads GNOME's shortcuts on the chord itself and clears exactly those.
+ */
+ipcMain.handle("access:free-stop-keys", (event) =>
+  freeFromMainWindow(event, window_ === undefined || window_.isDestroyed() ? undefined : window_, () =>
+    freeStopKeys({
+      platform: process.platform,
+      run: gsettings,
+      register: () => {
+        globalShortcut.unregister(STOP_CHORD);
+        return registerChord();
+      },
+      report: async (registered, gnome) => {
+        keysYams = registered && gnome.length === 0;
+        debug("access.chord", { registered, freed: gnome.length === 0 });
+        const reached = door();
+        if (reached !== undefined) await reportChord(reached, registered, fetch, process.platform, gnome);
+      },
+    }),
+  ),
+);
 
 ipcMain.handle("app:openProject", async (_event, directory: unknown) => {
   if (typeof directory !== "string" || directory === "") {

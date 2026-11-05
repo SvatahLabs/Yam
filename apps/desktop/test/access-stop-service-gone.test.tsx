@@ -126,7 +126,8 @@ describe("with Yam's service gone, every Stop in the window still stops (W5-1000
     fireEvent.click(agentStops(shell)[0]!);
     await waitFor(() => expect(readStop(broker).agents).toContain("p_one"));
     expect(readStop(broker).global).toBe(false);
-    await waitFor(() => expect(text(shell, "#status-context")).toContain("Stopped p_one."));
+    // By the name Access shows, not its id (W5-1064).
+    await waitFor(() => expect(text(shell, "#status-context")).toContain("Stopped one."));
   });
 
   it("the small window's Stop, with its service gone, writes the stop as the small window", async () => {

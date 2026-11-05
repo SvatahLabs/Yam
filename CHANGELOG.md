@@ -640,6 +640,30 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **With Yam's service gone, the red panel's "Start Yam's service again" starts it (W5-1065).** It had the foot's name
+  but loaded the screen again, which fails while the service is gone; it now does what the foot's button does.
+- **An agent's own Stop says the agent's name, "Stopped claude-code." (W5-1064).** The window passed only the agent's
+  id to the main process and said the registry's "Stopped p_yY8ONS77sWed."; it now passes the name Access shows the
+  agent by, and the foot says it.
+- **After the stop keys or the tray's Stop with Yam's service gone, the window says agents were stopped (W5-1063).**
+  The main process wrote the stop and said so on the tray's first line only; the window's foot kept "Yam's service
+  stopped" and nothing said agents were stopped. Main now sends its words to the window, and the foot says them as
+  the window's own Stop does.
+- **On GNOME, Access offers to free the stop keys from GNOME's shortcut (W5-1061).** GNOME's default
+  cycle-panels-backward holds Ctrl+Alt+Shift+Esc, and Mutter takes the keys from Yam after any keyboard change, so they
+  stopped nothing after their first use. Access's stop-keys row now has "Free the keys from GNOME": only that click, in
+  Yam's own window, clears exactly GNOME's shortcut on the keys (`gsettings set <schema> <key> "[]"`, keeping any other
+  accelerator it holds), registers Yam's keys again and reports them. Access then says the keys are Yam's again and
+  gives `gsettings reset <schema> <key>` to put GNOME's shortcut back, or says what gsettings said. It refuses off Linux
+  and without gsettings, and nothing else reaches it: not at start, not the tray, an agent, the service or the CLI.
+- **While GNOME holds the stop keys, the app says so and promises only Stop on the chip (W5-1071).** Access's "Stop
+  every agent" said "… is taken by another app" and dropped the chord report's reason; it now names GNOME's shortcut
+  and gives the command that frees the keys, whole, as code. The mark on the screen said "Ctrl+Alt+Shift+Esc stops
+  it." while those keys stopped nothing; while they are not Yam's it says "Stop on the chip stops it."
+- **On GNOME, Access and the cockpit name GNOME's shortcut on the stop keys and give the command again (W5-1111).**
+  Main's chord report says "… To free them, run: gsettings set …" since its reason was shortened to fit the service,
+  and the stop keys' words looked for the first wording, "To keep the keys for Yam, run: ", and a reason starting
+  "GNOME ". Merged, both views said "taken by another app" and gave nothing to do. The words read both.
 - **A failed recording passes on the adapter's own text, for Record's Details (W5-1107).** When Bind targets failed
   because the page did not open, the service passed on only the error's message (the person's words), and dropped
   the adapter's `details` (Playwright's own "page.goto: net::ERR_CONNECTION_REFUSED … Call log: …"). `record.failed`

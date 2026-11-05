@@ -190,9 +190,19 @@ export function markChord(platform: NodeJS.Platform): string {
   return platform === "darwin" ? "Control-Option-Shift-Escape" : "Ctrl+Alt+Shift+Esc";
 }
 
-/** What the mark says. */
-export function overlayWords(agent: string, waits?: MarkWaits): string {
-  const stops = `${markChord(process.platform)} stops it.`;
+/**
+ * What a promise of a stop says while the stop keys are not Yam's: screens'
+ * `stopKeysWords(chord).stops`, which overlay.test.ts holds the same (W5-1071).
+ */
+export const STOP_ON_THE_CHIP = "Stop on the chip stops it.";
+
+/**
+ * What the mark says. `keysYams` false while the stop keys are not Yam's — not
+ * registered, or GNOME's own shortcut on them (W5-1061): the mark said
+ * "Ctrl+Alt+Shift+Esc stops it." while those keys stopped nothing (W5-1071).
+ */
+export function overlayWords(agent: string, waits?: MarkWaits, keysYams = true): string {
+  const stops = keysYams ? `${markChord(process.platform)} stops it.` : STOP_ON_THE_CHIP;
   // An act that waits is not using the screen yet (W5-1046): it says what it waits for, in the chip's words.
   if (waits === "hands") return `${agent} waits for your hands. ${stops}`;
   if (waits === "program") return `${agent} waits until the keyboard and mouse are left alone. ${stops}`;
