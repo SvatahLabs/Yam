@@ -676,6 +676,21 @@ export class FakeDriver implements DisplayDriver {
    * set's `windows` first. What a window ignores is answered as sent and
    * left undone, as a window manager answers a request the window refuses.
    */
+  /** The keyboard given back to one window (W5-1106): raised and focused as a window manager does, unless it ignores a focus. */
+  async giveKeyboard(id: string, guard: GuardSet): Promise<WindowChanged> {
+    const window = this.screen.find(id);
+    if (window === undefined) return { sent: false, code: OUTCOME_CODES.stale, reason: "That window is gone." };
+    const refusal = covers(this.infoOf(window), guard.windows ?? {}, guard.excluded, guard.sensitive);
+    if (refusal !== undefined) {
+      const [code, reason] = WHY[refusal];
+      return { sent: false, code, reason };
+    }
+    if (window.ignores?.includes("focus") === true) return { sent: true };
+    this.screen.raise(id);
+    this.screen.focus = id;
+    return { sent: true };
+  }
+
   async changeWindow(id: string, change: WindowChange, guard: GuardSet): Promise<WindowChanged> {
     const window = this.screen.find(id);
     if (window === undefined) return { sent: false, code: OUTCOME_CODES.stale, reason: "That window is gone." };

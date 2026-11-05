@@ -122,6 +122,11 @@ function show(store: BindingsStore, args: ParsedArgs, io: CommandIo, json: boole
 
 /* ── verify ───────────────────────────────────────────────────────────────── */
 
+/** How long verify waits, once on each page, for what a binding names to appear (W5-1070). */
+export const VERIFY_PAGE_WAIT_MS = 2_000;
+/** How often it looks again inside that wait. */
+const VERIFY_LOOK_MS = 100;
+
 /**
  * Dry-resolve every binding against a live application.
  *
@@ -163,7 +168,13 @@ async function verify(
     project: "bindings-verify",
     adapter: adapter as Config["adapter"],
     app: { ...target },
-    run: { ...DEFAULT_CONFIG.run, headless: !boolOption(args, "headed") },
+    /*
+     * Each candidate looked for once, at once (W5-1070): the adapter's own
+     * retry kept a candidate that matched nothing until just short of 2 s, so
+     * a drifted binding of four or five candidates took about 9 s and thirty
+     * ran past 250 s. The page's wait is verify's own, once a page, below.
+     */
+    run: { ...DEFAULT_CONFIG.run, headless: !boolOption(args, "headed"), candidateTimeoutMs: 1 },
   };
 
   const results: Array<{ id: string; ok: boolean; by?: string; detail?: string }> = [];
@@ -192,6 +203,8 @@ async function verify(
   let unopened: { url: string; reason: string } | undefined;
   try {
     let page: string | undefined;
+    // Until when the page's one wait runs (W5-1070): what a binding names may appear a moment after the page opens.
+    let waitUntil = 0;
     for (const id of ids) {
       const entry = store.entryFor(id, {});
       if (entry === undefined) {
@@ -225,10 +238,25 @@ async function verify(
           }
         }
         page = url;
+        waitUntil = Date.now() + VERIFY_PAGE_WAIT_MS;
         say(`  On ${shownPage(url)}:`);
       }
 
-      const attempt = await tryResolve(id, surface, store, { reportDrift: true });
+      /*
+       * One stated wait a page, then a quick look (W5-1070). A binding not
+       * there at once is looked for again every VERIFY_LOOK_MS until the
+       * page's wait ends, VERIFY_PAGE_WAIT_MS after it opened: one that is
+       * merely slow to appear is found then, not called drifted. The wait is
+       * the page's, not each binding's: the first binding not found spends
+       * it, and every one after it on that page is looked for once.
+       */
+      let attempt = await tryResolve(id, surface, store, {});
+      while (!attempt.ok && Date.now() < waitUntil) {
+        await new Promise((wake) => setTimeout(wake, VERIFY_LOOK_MS));
+        attempt = await tryResolve(id, surface, store, {});
+      }
+      // Not found: once more, with what the page's shape says of it.
+      if (!attempt.ok) attempt = await tryResolve(id, surface, store, { reportDrift: true });
       if (attempt.ok) {
         record({ id, ok: true, by: attempt.resolution.by });
       } else {

@@ -36,6 +36,11 @@ import {
   batchDrops,
   batchHides,
   batchPreview,
+  KEYBOARD_BACK_MS,
+  KEYBOARD_BACK_WORDS,
+  keysFromFocus,
+  type GivesKeyboard,
+  type KeyboardPlan,
   bundleKey,
   displayTarget,
   EXCLUDED_VIEW_HOST,
@@ -609,6 +614,8 @@ export function accessRouteOf(method: string, url: string): AccessOperationDescr
 export interface BatchAudit {
   readonly frame?: string;
   readonly decisions?: ReadonlyArray<Record<string, unknown>>;
+  /** The keyboard given back to the window the batch was asked about in, set just before it is sent (W5-1106): to which application, and whether it took. */
+  keyboardBack?: { readonly application: string; readonly taken: boolean; readonly why?: string };
 }
 
 /** Where one pointer event of a batch lands, placed on the display, and the monitor that holds it by the driver's bounds (PA-19; W4-69, W5-60). */
@@ -1924,7 +1931,20 @@ async function admitDisplay(
    * agent may use, where it would have gone to one they may, refuses the
    * batch, nothing sent, saying where the keyboard went and how to go on.
    */
-  const keyboardMoved = async (): Promise<DecidedAgain | undefined> => {
+  /*
+   * The owner, 2026-11-04: "Give the keyboard back" (W5-1106). Where the
+   * keyboard went to Yam's own window — the person answered there — from the
+   * window that had it when the agent asked, which still exists, Yam gives it
+   * back to that window alone, then plans again and types; the request said
+   * so first. Not taken within KEYBOARD_BACK_MS, nothing is typed. Anywhere
+   * else — the window gone, the keyboard in a third application, keys a click
+   * in the batch gave elsewhere, a display that cannot (Windows, deferred) —
+   * it is refused as W5-1078 says it. Giving the keyboard is not typing: the
+   * batch is still sent to the same checks, a person's hands among them.
+   */
+  const keyboardWindow = (plan as KeyboardPlan).keyboardWindow;
+  const surface = entry.surface as AgentSurface & Partial<GivesKeyboard>;
+  const keyboardMoved = async (giveBack = true): Promise<DecidedAgain | undefined> => {
     const now = await resolve(parsed.data).catch(() => undefined);
     if (now === undefined || now.refused !== undefined) return undefined;
     const nowApps = judge(now);
@@ -1934,6 +1954,13 @@ async function admitDisplay(
       const planned = plan.events.find((one) => one.index === event.index)?.keyboard;
       const was = typeof planned === "number" ? apps[planned] : undefined;
       if (went?.excluded === undefined || was === undefined || was.excluded !== undefined) continue;
+      if (giveBack && went.excluded === "yam" && keyboardWindow !== undefined && typeof surface.giveKeyboard === "function" && keysFromFocus(plan, event.index)) {
+        const given = await surface.giveKeyboard(keyboardWindow, { guard: await guarded(), withinMs: KEYBOARD_BACK_MS }).catch(() => ({ taken: false as const, why: "failed" }));
+        audit.keyboardBack = given.taken ? { application: was.name, taken: true } : { application: was.name, taken: false, why: given.why };
+        // Taken: planned again, and sent as planned, or refused as it is now.
+        if (given.taken) return await keyboardMoved(false);
+        if (given.why === "not-taken") return keyboardMovedRefusal(went.excluded, was.name, true);
+      }
       return keyboardMovedRefusal(went.excluded, was.name);
     }
     return undefined;
@@ -1975,16 +2002,18 @@ const KEYBOARD_WENT: Readonly<Record<NonNullable<JudgedApplication["excluded"]>,
 };
 
 /** A batch refused because the keyboard went, while it waited, to a window no agent may use (W5-1078): nothing sent, and calling again may go otherwise. */
-function keyboardMovedRefusal(why: NonNullable<JudgedApplication["excluded"]>, planned: string): DecidedAgain {
+function keyboardMovedRefusal(why: NonNullable<JudgedApplication["excluded"]>, planned: string, notTaken = false): DecidedAgain {
   const words = KEYBOARD_WENT[why];
+  // Given back, and not taken in the time (W5-1106): said, so the person knows Yam tried.
+  const tried = notTaken ? ` Yam gave the keyboard back to ${planned}, and ${planned} did not take it within ${KEYBOARD_BACK_WORDS}.` : "";
   return {
     refused: {
       code: "PERMISSION_REQUIRED",
-      reason: `${words.agent} Nothing was typed into ${planned}. Click in ${planned} first, then type.`,
+      reason: `${words.agent}${tried} Nothing was typed into ${planned}. Click in ${planned} first, then type.`,
       next: { kind: "tell-person", sentence: `The keyboard went to another window before I typed, so nothing was typed into ${planned}. I can click in ${planned} and type again.` },
       retryable: true,
       details: { kind: "keyboard-moved" },
-      notRun: { why: "keyboard-moved", said: `The act you allowed did not run: ${words.person} Nothing was typed into ${planned}.` },
+      notRun: { why: "keyboard-moved", said: `The act you allowed did not run: ${words.person}${notTaken ? ` Yam gave the keyboard back to ${planned}, and it did not take it within ${KEYBOARD_BACK_WORDS}.` : ""} Nothing was typed into ${planned}.` },
     },
   };
 }

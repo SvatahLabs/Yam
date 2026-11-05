@@ -143,3 +143,47 @@ describe("bindings verify, the page up (W5-1005)", () => {
     expect(code).toBe(EXIT.ok);
   }, 120_000);
 });
+
+describe("bindings verify, drifted bindings with the page up (W5-1070)", () => {
+  /** A sign-in page whose inputs are `present` at once and `late` after `lateMs`, as a page's own script adds them. */
+  const page = async (present: string[], late: string[] = [], lateMs = 1_200): Promise<string> => {
+    const inputs = present.map((one) => `<input data-testid="${one}">`).join("");
+    const later = late.map((one) => `<input data-testid="${one}">`).join("");
+    server = createServer((_request, response) => {
+      response.writeHead(200, { "content-type": "text/html" });
+      response.end(`<!doctype html><title>Sign in</title><main><form id="f">${inputs}</form></main><script>setTimeout(() => { document.getElementById("f").insertAdjacentHTML("beforeend", ${JSON.stringify(later)}); }, ${lateMs});</script>`);
+    });
+    await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
+    return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  };
+
+  it("says thirty drifted bindings within seconds: one stated wait for the page, then a quick look for each", async () => {
+    const base = await page(["username"]);
+    const ids = Array.from({ length: 30 }, (_, n) => `login.gone-${n + 1}`);
+    const store = writeStore(base, ids);
+    const io = capture();
+
+    const started = Date.now();
+    const code = await main(["bindings", "verify", "--dir", store, "--base-url", base], io);
+    const took = Date.now() - started;
+
+    expect(code).toBe(EXIT.failed);
+    expect(io.lines.filter((one) => /FAIL\s+login\.gone-/.test(one.text))).toHaveLength(30);
+    // About 1.75 s a binding before (each candidate looked for until just short of its 2 s): 30 took over 50 s.
+    // Now the browser's start, the page's one wait of 2 s, and thirty quick looks.
+    expect(took, `30 drifted bindings took ${took} ms`).toBeLessThan(15_000);
+  }, 180_000);
+
+  it("does not call a binding drifted that appears within the page's wait", async () => {
+    const base = await page([], ["late"]);
+    const store = writeStore(base, ["login.late", "login.gone"]);
+    const io = capture();
+
+    const code = await main(["bindings", "verify", "--dir", store, "--base-url", base], io);
+
+    const texts = io.lines.map((one) => one.text);
+    expect(texts.some((one) => /ok\s+login\.late/.test(one)), texts.join("\n")).toBe(true);
+    expect(texts.some((one) => /FAIL\s+login\.gone/.test(one))).toBe(true);
+    expect(code).toBe(EXIT.failed);
+  }, 120_000);
+});

@@ -521,6 +521,40 @@ const NOTIFICATION_RISK = "shows what your apps tell you, a message or a sign-in
  * kept "TOK3NXYZ" where its event, which `withoutSecrets` reads, said
  * "[secret]" (the wave 3b verification).
  */
+/**
+ * A batch's plan as a display that can give the keyboard back plans it
+ * (W5-1106; the owner, 2026-11-04: "Give the keyboard back"): with the window
+ * that had the keyboard as it was planned, by the window system's id. X11's
+ * and macOS's drivers name it; Windows', deferred by the owner, does not.
+ */
+export type KeyboardPlan = InputPlan & { readonly keyboardWindow?: string };
+
+/**
+ * A display surface that gives the keyboard back to one window (W5-1106):
+ * a driver act on that window alone — X11's `_NET_ACTIVE_WINDOW` with the
+ * server's time, macOS's AXRaise and its application activated — read back
+ * within `withinMs`. Nothing is typed.
+ */
+export interface GivesKeyboard {
+  giveKeyboard(window: string, options: { readonly guard: DisplayGuardSet; readonly withinMs: number; readonly signal?: AbortSignal }): Promise<KeyboardGiven>;
+}
+
+/** What giving the keyboard back made of it (W5-1106): taken, or why not — the window gone, refused, not taken in the time, or a display that cannot. */
+export type KeyboardGiven = { readonly taken: true; readonly ms?: number } | { readonly taken: false; readonly why: string };
+
+/** How long a window has to take the keyboard Yam gives back before nothing is typed (W5-1106), and how the words say it. */
+export const KEYBOARD_BACK_MS = 1_000;
+export const KEYBOARD_BACK_WORDS = "1 s";
+
+/**
+ * Whether a batch's event goes to the window that had the keyboard as the
+ * batch was planned (W5-1106): no click, press, release or drag before it
+ * gave the keyboard to another.
+ */
+export function keysFromFocus(plan: InputPlan, at: number): boolean {
+  return plan.events.filter((one) => one.index < at).every((one) => one.pointer === undefined || one.type === "move" || one.type === "scroll" || one.type === "wait");
+}
+
 export function batchPreview(plan: InputPlan, apps: readonly JudgedApplication[], secrets: readonly string[]): string[] {
   const lines = batchLines(plan, apps).map((parts) => parts.map((part) => (part.typed === true ? withoutSecrets(part.text, secrets) : part.text)).join(""));
   // A line a person reads once: the same line twice in a row says nothing more.
@@ -573,7 +607,15 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
     const onNotification = typeof event.pointer === "number" && event.over?.application === event.pointer && apps[event.pointer]!.said === A_NOTIFICATION;
     return onNotification && typeof beneath === "number" && beneath !== event.pointer ? `${words} over ${where(beneath)}` : words;
   };
+  /*
+   * Said before the person answers (W5-1106; the owner, 2026-11-04): an
+   * answer in Yam's window takes the keyboard, and Yam gives it back to the
+   * window that had it, then types — where the display can, and only for
+   * keys that go there.
+   */
+  const backTo = (plan as KeyboardPlan).keyboardWindow === undefined ? undefined : plan.events.find((one, at) => typeof one.keyboard === "number" && one.pointer === undefined && keysFromFocus(plan, at) && apps[one.keyboard]!.excluded === undefined);
   for (const [at, event] of plan.events.entries()) {
+    if (event === backTo) lines.push(said(`Yam puts the keyboard back in ${where(event.keyboard)}, then ${event.type === "type" ? "types" : "presses the keys"}`));
     /*
      * What a release drops, and onto what: a terminal types it (W5-10), and
      * says why it needs the keyboard. Released over the application it was

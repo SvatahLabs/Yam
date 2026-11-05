@@ -703,6 +703,25 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   `record.failed` carries `details` (Playwright's "page.goto: net::ERR_CONNECTION_REFUSED … Call log: …"), and
   Record's model dropped it. `failure.details` now keeps it for the app's Details; the panel and the cockpit still
   say only the person's words.
+
+- **`yam bindings verify` says a drifted binding at once with the page up (W5-1070).** Each candidate that matched
+  nothing was looked for until just short of 2 s, so a binding of four or five candidates took about 9 s to fail, and
+  thirty ran past 250 s with nothing said. Now each page has one stated wait of 2 s from when it opens, and each
+  binding's candidates are looked for once, at once: a binding not there is looked for again every 100 ms until the
+  page's wait ends, so one that is merely slow to appear is found, not called drifted, and every one after it on
+  that page is looked for once. Thirty drifted bindings take about 4 s here, the browser's start included (53.6 s
+  before).
+- **Yam gives the keyboard back to the window an allowed act types into (W5-1106; the owner, 2026-11-04: "Give the
+  keyboard back").** Clicking Allow in Yam's window gave that window the keyboard, so an act that only typed into
+  gedit was refused ("The keyboard went to Yam's window …") and never ran. Now, just before it is sent, if the
+  keyboard went to Yam's own window from the window that had it when the agent asked, and that window still exists,
+  Yam gives the keyboard back to that window alone, plans the batch again and types. The request says so before the
+  person answers: "Yam puts the keyboard back in gedit, then types". On X11 the window manager is asked with
+  `_NET_ACTIVE_WINDOW`, with the X server's time (without one, the window is given the input focus); on macOS the
+  window is raised through Accessibility and its application activated. A window that does not take the keyboard
+  within 1 s gets nothing typed, and the refusal says so. The window gone, the keyboard in a third application, or a
+  click in the batch before it types: refused as before. Windows is deferred by the owner and refuses as before.
+  `yam access log` says "Yam put the keyboard back in gedit, where you answered in Yam's window, before it typed."
 - **A failed recording passes on the adapter's own text, for Record's Details (W5-1107).** When Bind targets failed
   because the page did not open, the service passed on only the error's message (the person's words), and dropped
   the adapter's `details` (Playwright's own "page.goto: net::ERR_CONNECTION_REFUSED … Call log: …"). `record.failed`

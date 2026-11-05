@@ -330,6 +330,17 @@ export interface DisplayDriver extends FrameSource {
    */
   changeWindow?(id: string, change: WindowChange, guard: GuardSet): Promise<WindowChanged>;
   /**
+   * Give one window the keyboard back (W5-1106; the owner, 2026-11-04: "Give
+   * the keyboard back"), after a person answered Yam in its own window, which
+   * took it: X11's `_NET_ACTIVE_WINDOW` from a tool acting for a person, with
+   * the server's time (without a window manager, the window raised and given
+   * the input focus); macOS's AXRaise, its application activated. Its owner is
+   * checked against the guard set's `windows`, which names that window's
+   * application alone. Nothing is typed. Whether it took is read back by the
+   * caller through `focused`. Absent on Windows, deferred by the owner.
+   */
+  giveKeyboard?(id: string, guard: GuardSet): Promise<WindowChanged>;
+  /**
    * The element at a point of a window (design §15; CA-D06), where the
    * platform's accessibility answers: AT-SPI on Linux, AX on macOS.
    * `unavailable` says why there is none to ask, in a person's words.

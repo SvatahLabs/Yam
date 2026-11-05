@@ -50,7 +50,7 @@ import { readStop,
 
 /** Every adapter the factory was asked for, and every call that reached a display surface. */
 const made: string[] = [];
-const called: Array<{ method: string; guard?: DisplayGuardSet; events?: unknown; why?: string; person?: boolean }> = [];
+const called: Array<{ method: string; guard?: DisplayGuardSet; events?: unknown; why?: string; person?: boolean; window?: string; withinMs?: number }> = [];
 
 const EDITOR = { pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "gedit", ancestors: ["200@t200", "1@t1"] };
 const TERMINAL = { pid: 300, start: "t300", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["300@t300", "1@t1"] };
@@ -76,6 +76,12 @@ const handWaits: Array<{ until: number; signal?: AbortSignal; done: () => void }
 let right: InputPlan["applications"][number] = TERMINAL;
 /** Which of the two has the keyboard as a batch begins, set per test: the editor, unless a test moves it (W5-1078). */
 let keyboardAt = 0;
+/**
+ * Whether the display can give the keyboard back to a window, and what the
+ * window does then, set per test (W5-1106): unset, a display that cannot, as
+ * on Windows, whose plan names no window with the keyboard.
+ */
+let givesBack: "takes" | "gone" | "ignores" | undefined;
 
 /** The program the operating system holds to its permissions, set per test: none, as on X11, unless a test says (design §13.3). */
 let holder: { program: string; isYam: boolean } | undefined;
@@ -136,7 +142,17 @@ function displaySurface(): AgentSurface {
         return { index, type: event.type, keyboard, needs: [], text: event.text ?? "" };
       });
       // And every monitor the driver knows, so the mark's corner is on none of them (W5-67).
-      return { frame: "f_1", display, applications, events, monitors: [{ x: 0, y: 0, width: 640, height: 800 }, { x: 640, y: 0, width: 640, height: 800 }] };
+      // And the window with the keyboard as it is planned, where the display can give it back (W5-1106): the editor's 0x1, the right one's 0x2.
+      const back = givesBack === undefined ? {} : { keyboardWindow: keyboardAt === 0 ? "0x1" : "0x2" };
+      return { frame: "f_1", display, applications, events, monitors: [{ x: 0, y: 0, width: 640, height: 800 }, { x: 640, y: 0, width: 640, height: 800 }], ...back };
+    },
+    // The keyboard given back to one window (W5-1106): taken, its window gone, or not taken in the time.
+    giveKeyboard: async (window: string, options: { guard: DisplayGuardSet; withinMs: number }) => {
+      note("giveKeyboard", { window, withinMs: options.withinMs, guard: options.guard });
+      if (givesBack === "gone") return { taken: false, why: "gone" };
+      if (givesBack === "ignores") return { taken: false, why: "not-taken" };
+      keyboardAt = 0;
+      return { taken: true, ms: 12 };
     },
     // A window on the right is the right one's: the terminal, or whatever the test put there (W5-204).
     resolveWindow: async (request: { window?: string }) => {
@@ -1897,6 +1913,112 @@ describe("what an agent reads of its own request", () => {
         right = TERMINAL;
         keyboardAt = 0;
       }
+    });
+
+    /*
+     * The owner, 2026-11-04: "Give the keyboard back" (W5-1106). A batch that
+     * only types, asked about while gedit's window had the keyboard, allowed
+     * by a click in Yam's own window, which took it: the broker gives the
+     * keyboard back to gedit's window, plans again and types. The request
+     * said so first, and the access log keeps it.
+     */
+    describe("gives the keyboard back to the window the agent asked to type into (W5-1106)", () => {
+      /** The answer's click gave Yam's window the keyboard: Yam's app is on the right, with the keyboard. */
+      const keyboardToYam = (): void => {
+        right = { pid: 901, start: "t901", executable: appExecutable, name: "Yam Test", fingerprint: executableFingerprint(appExecutable)!, ancestors: ["901@t901", "1@t1"] };
+        keyboardAt = 1;
+      };
+      /** A batch that only types, asked about with gedit's window keeping the keyboard, allowed, and its hands' wait over with the keyboard in Yam's window. */
+      const allowedInYam = async (): Promise<{ answer: Answer & { error?: { message?: string; details?: { kind?: string } } }; request: string; preview: string[] }> => {
+        await callBroker(PRINCIPALS["the person on the app"](), "sessions", {});
+        const { held, request } = await askedClick([], [{ type: "type", text: "hello" }]);
+        const asked = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests.find((one) => one.id === request)!;
+        personUntil = Date.now() + 3_000;
+        await approve(request);
+        await waitsFor(1);
+        keyboardToYam();
+        personUntil = 0;
+        handWaits[0]!.done();
+        return { answer: (await held) as Answer & { error?: { message?: string; details?: { kind?: string } } }, request, preview: asked.preview };
+      };
+      const C111 = "The keyboard went to Yam's window, where the person answers Yam, before this was typed, and no agent may type there. Nothing was typed into gedit. Click in gedit first, then type.";
+      afterEach(() => {
+        right = TERMINAL;
+        keyboardAt = 0;
+        givesBack = undefined;
+      });
+
+      it("says so in the request, gives gedit's window the keyboard, plans again and types; the log keeps it", async () => {
+        givesBack = "takes";
+        const { answer, request, preview } = await allowedInYam();
+        // Before the person answered, the request said what Yam would do.
+        expect(preview).toEqual(["Yam puts the keyboard back in gedit, then types", "type into gedit: “hello”"]);
+        expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+        // The keyboard went to gedit's window alone, within the stated time, and nothing else was sent before it.
+        expect(reached("giveKeyboard").map((one) => [one.window, one.withinMs])).toEqual([["0x1", 1_000]]);
+        expect(finished).toEqual([JSON.stringify([{ type: "type", text: "hello" }])]);
+        // Planned again after the keyboard came back, and sent with a guard that types into gedit.
+        expect(reached("resolveInput").length).toBeGreaterThanOrEqual(3);
+        const entry = ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Array<{ kind: string; operation?: { requestId?: string; keyboardBack?: unknown } }> }).entries.filter((one) => one.kind === "input").at(-1)!;
+        expect(entry.operation?.keyboardBack).toEqual({ application: "gedit", taken: true });
+        expect(entry.operation?.requestId).toBeDefined();
+        expect(request).toBeDefined();
+      });
+
+      it.each([
+        ["gedit's window is gone", "gone" as const],
+        ["the display cannot give the keyboard back, as on Windows", undefined],
+      ])("refuses as before when %s, nothing typed", async (_case, mode) => {
+        givesBack = mode;
+        const { answer, preview } = await allowedInYam();
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        expect(answer.error?.message).toBe(C111);
+        expect(answer.error?.details?.kind).toBe("keyboard-moved");
+        expect(finished).toEqual([]);
+        if (mode === undefined) {
+          // Nothing said of a give-back Yam cannot make, and none tried.
+          expect(preview).toEqual(["type into gedit: “hello”"]);
+          expect(reached("giveKeyboard")).toEqual([]);
+        }
+      });
+
+      it("refuses, nothing typed, when gedit's window does not take the keyboard within 1 s, and the log keeps it", async () => {
+        givesBack = "ignores";
+        const { answer } = await allowedInYam();
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        expect(answer.error?.message).toBe(
+          "The keyboard went to Yam's window, where the person answers Yam, before this was typed, and no agent may type there. Yam gave the keyboard back to gedit, and gedit did not take it within 1 s. Nothing was typed into gedit. Click in gedit first, then type.",
+        );
+        expect(finished).toEqual([]);
+        const entry = ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Array<{ kind: string; operation?: { keyboardBack?: unknown } }> }).entries.filter((one) => one.kind === "input").at(-1)!;
+        expect(entry.operation?.keyboardBack).toEqual({ application: "gedit", taken: false, why: "not-taken" });
+      });
+
+      it("gives nothing back when the keyboard went to a third application, not Yam's", async () => {
+        givesBack = "takes";
+        await callBroker(PRINCIPALS["the person on the app"](), "sessions", {});
+        const { held, request } = await askedClick([], [{ type: "type", text: "hello" }]);
+        personUntil = Date.now() + 3_000;
+        await approve(request);
+        await waitsFor(1);
+        // The person clicked in the terminal, not in Yam: no window of Yam's took the keyboard, so Yam gives nothing back.
+        keyboardAt = 1;
+        personUntil = 0;
+        handWaits[0]!.done();
+        await held;
+        expect(reached("giveKeyboard")).toEqual([]);
+      });
+
+      it("says nothing of it, and gives nothing back, where the batch clicks before it types: the keyboard was never the asked window's to give back", async () => {
+        givesBack = "takes";
+        await callBroker(PRINCIPALS["the person on the app"](), "sessions", {});
+        const { held, request } = await askedClick([], [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "hello" }]);
+        const asked = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests.find((one) => one.id === request)!;
+        expect(asked.preview.some((line) => line.includes("keyboard back"))).toBe(false);
+        await approve(request);
+        expect(((await held) as Answer).status).toBe("succeeded");
+        expect(reached("giveKeyboard")).toEqual([]);
+      });
     });
 
     /*

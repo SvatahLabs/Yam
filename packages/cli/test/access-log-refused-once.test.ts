@@ -46,3 +46,18 @@ describe("yam access log, of a refused batch (W5-1076)", () => {
     expect(text).toContain("clicked (refused); typed 3 characters (not run). Refused: someone was using the keyboard or mouse.");
   });
 });
+
+describe("yam access log, of the keyboard Yam gave back (W5-1106)", () => {
+  const back = (keyboardBack: Record<string, unknown>, outcome: string, why?: string): string =>
+    said({ ...entry({ events: [{ type: "type", length: 5, secret: false, outcome: outcome === "succeeded" ? "ok" : "not-run" }], outcome, ...(why === undefined ? {} : { why }) }), operation: { name: "input", session: "s_17e20f3a1495", events: [{ type: "type", length: 5, secret: false, outcome: outcome === "succeeded" ? "ok" : "not-run" }], keyboardBack, ...(why === undefined ? {} : { why }) } });
+
+  it("says Yam put the keyboard back in gedit before it typed", () => {
+    expect(back({ application: "gedit", taken: true }, "succeeded")).toContain("Yam put the keyboard back in gedit, where you answered in Yam's window, before it typed.");
+  });
+
+  it("says gedit did not take it, of a batch refused so", () => {
+    const text = back({ application: "gedit", taken: false, why: "not-taken" }, "refused PERMISSION_REQUIRED", "keyboard-moved");
+    expect(text).toContain("Yam gave the keyboard back to gedit, and gedit did not take it within 1 s.");
+    expect(text).toContain("Refused: the keyboard went to a window no agent may use while it waited, so nothing was typed.");
+  });
+});
