@@ -20,7 +20,7 @@
 import { useRef, useState } from "react";
 import { Alert, Button, Field, InspectorSection, KeyValues, Pill, Table, useGhostLineStarts } from "@svatah/yam-ui";
 import { NEEDS_PROJECT, SHOWN_SESSION_MODES, SESSION_MODE_WORDS, bindingChip, bindRunning, modeExplain, type SessionMode, type SessionState } from "@svatah/yam-screens";
-import { failedWhat, RecordInspector, RecordScreen, stepsSaid, type DrawnRecordLoad } from "./Record.js";
+import { RecordInspector, RecordScreen, stepsSaid, type DrawnRecordLoad } from "./Record.js";
 import { SurfacesInspector, SurfacesScreen, sessionsNotKnown, type DrawnSurfaceLoad } from "./Surfaces.js";
 import type { ScreenProps } from "./Secondary.js";
 
@@ -215,10 +215,8 @@ export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Eleme
   // With Yam's service gone, the header says what the foot's chip says (W5-715): it said "Recording stopped" for a bind the service took with it.
   // And, with sessions listed, that their state is not known, in sight where the rows are below the fold (W5-916).
   const unknown = props.serviceGone === undefined || props.state.mode !== "do" ? undefined : sessionsNotKnown(surfaceOf(props.state).sessions.length);
-  // And what failed, for a session that failed and that nobody stopped (W5-1004): "Recording stopped" stood over a bind that recorded nothing.
-  const failed = failedWhat(recordOf(props.state));
-  const said = failed !== undefined && props.state.subtitle === "Recording stopped" ? { ...props.state, subtitle: failed } : props.state;
-  const state = props.serviceGone === undefined ? said : { ...said, subtitle: unknown === undefined ? props.serviceGone : `${props.serviceGone} · ${unknown}` };
+  // What failed, for a session that failed and that nobody stopped, is the model's subtitle (W5-1004, W5-1079): screens says it, as the cockpit does.
+  const state = props.serviceGone === undefined ? props.state : { ...props.state, subtitle: unknown === undefined ? props.serviceGone : `${props.serviceGone} · ${unknown}` };
   const record = recordOf(state);
   const surface = surfaceOf(state);
   const strip = (

@@ -664,6 +664,23 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   Main's chord report says "… To free them, run: gsettings set …" since its reason was shortened to fit the service,
   and the stop keys' words looked for the first wording, "To keep the keys for Yam, run: ", and a reason starting
   "GNOME ". Merged, both views said "taken by another app" and gave nothing to do. The words read both.
+
+- **Access's gone agents are one line each, with how many times they connected (W5-1116).** Under "not connected
+  now", each time an agent had connected and gone was a row of its own: on the GNOME guest nine rows of claude-code,
+  and the fold said "9 agents not connected now" for two. Now an agent's gone connections are one line, its latest,
+  with "connected 9 times" beside its name, and the fold counts agents. A paired agent and one that only gives the
+  same name stay apart, as do two in different folders.
+- **Record's Details shows the page's own error text after a failed bind (W5-1107's renderer half).** With the base
+  URL down, Record's red panel said "The page at … did not answer: nothing is listening there …" and drew no Details:
+  it read only the message, which is in a person's words, and Playwright's own text ("page.goto:
+  net::ERR_CONNECTION_REFUSED … Call log: …"), which the service now passes on as `details`, was nowhere in the
+  window. Details, closed, now shows the service's `details` when it gives them, and never repeats the panel's words.
+- **After Connect fails for a missing browser, "A page" no longer reads "ready" (W5-1088).** In Session's "What you
+  can connect to here", "A page" kept the service's "ready", read before the Connect, beside the foot's "The browser
+  Yam drives is not installed on this computer, so the page could not open." The list now follows the failure's own
+  kind: "A page" says "not here" and "Needs the browser Yam drives, which is not installed.", until the next action
+  (installing the browser, Look again) gives the list back to the service. The kind stays choosable, so Connect can
+  be tried again after a browser installed in a terminal.
 - **A failed recording passes on the adapter's own text, for Record's Details (W5-1107).** When Bind targets failed
   because the page did not open, the service passed on only the error's message (the person's words), and dropped
   the adapter's `details` (Playwright's own "page.goto: net::ERR_CONNECTION_REFUSED … Call log: …"). `record.failed`
