@@ -652,6 +652,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   the answering cockpit runs under (never by a title), under the same conditions. Another terminal, a cockpit over SSH
   or inside tmux, and `yam access approve` are refused as before. `yam access log` says "where you answered in the
   cockpit (yam)".
+
+- **The cockpit's status line says the screen's title whole, or "yam" alone (W5-1157).** At 111x33, beside "claude-code's 2
+  requests wait · Paused: another program is sending keys or clicks", the title was cut to "yam Ac…". The chip keeps
+  its whole wording, and where the title does not fit whole it is left out; the tab row under the line names the
+  screen.
+- **After you answer one of two requests in the cockpit, the other is chosen and drawn from its name (W5-1156).** At
+  80x24, with an agent's two requests waiting, allowing the second once left the cursor on a permission under the
+  first, and Access's Waiting pane showed that request's card without its first line: "high risk · it would click in
+  gedit" with no name of who asked. The cursor now stays on the request it was on while it waits, and moves to the
+  request that still waits once it is answered, its card whole from the asker's name.
 - **The last answer's line goes when you open another screen (W5-1086).** "You allowed what Claude Code asked." stayed
   in the status bar on Agents and Flows, where nothing it answered was shown. An answer now goes with the screen it was
   said on, as a failure does; one whose action opens another screen is said there.
