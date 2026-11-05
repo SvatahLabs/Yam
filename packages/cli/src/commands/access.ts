@@ -808,6 +808,18 @@ export interface Resumed {
  * part of the answer, and `onLate` hears each one's answer when it comes: a
  * refusal's sentence, or nothing once it lifted the stop.
  */
+/**
+ * The channel a resume declares (W5-1134's CLI half): the app's, when Yam's
+ * main process runs this as its one-shot child for the tray's resume with the
+ * service gone (YAM_PERSON_CHANNEL=app, c121); otherwise none, and the hello's
+ * default, the terminal. The broker proves the app channel by the parent's
+ * executable (W1A-02), so a process under a shell that sets it is refused as
+ * before. A stop needs none: anyone may stop (PA-08).
+ */
+export function resumeHello(env: Readonly<Record<string, string | undefined>> = process.env): { kind: "person"; channel: "app"; transport: "cli" } | undefined {
+  return env["YAM_PERSON_CHANNEL"] === "app" ? { kind: "person", channel: "app", transport: "cli" } : undefined;
+}
+
 export async function resumeEverywhere(
   agent: string | undefined,
   options: { readonly within?: number; readonly onLate?: (url: string, refused: string | undefined) => void } = {},
@@ -817,7 +829,8 @@ export async function resumeEverywhere(
   const waiting: string[] = [];
   for (const one of everyBroker()) {
     const shown = readStop(one.stateDir).at;
-    const request = accessBroker(one.address, "POST", "/access/resume", { ...(agent === undefined ? {} : { agent }), ...(shown === undefined ? {} : { at: shown }) });
+    const hello = resumeHello();
+    const request = accessBroker(hello === undefined ? one.address : { ...one.address, instance: "app-resume", hello }, "POST", "/access/resume", { ...(agent === undefined ? {} : { agent }), ...(shown === undefined ? {} : { at: shown }) });
     const answer = await briefly(request, options.within);
     if (answer?.status === 200) resumed += 1;
     else if (answer !== undefined) refused ??= accessSentence("resume", answer.status, answer.body);

@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The tray's "Let agents act again" with Yam's service gone lets agents act again (W5-1134, the CLI's half).** Yam's
+  app now runs `yam access resume` once as its own child for it (YAM_PERSON_CHANNEL=app), and the CLI always said it
+  was at a terminal, so the child, which has none, was refused and agents stayed stopped. With that variable the
+  resume says it comes from Yam's app; the broker still proves it by the parent's executable, so a program under a
+  shell that sets the variable is refused as before.
+
 - **A person's call that the broker refuses as not theirs carries a sentence for the person (W5-1134, the broker's
   half).** With Yam's service gone, the tray's "Let agents act again" was refused, and the tray's first line was the
   sentence for an agent: "Only a person can do this, from Yam or from their own terminal: … an agent is told only
