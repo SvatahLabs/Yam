@@ -665,6 +665,33 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   the button's answer over any later report. Main now tells the window each report it gives the service, and the row
   follows the newest one: when it says GNOME holds the keys, the reason, the command and the button come back.
 
+- **The tray's "Let agents act again" with Yam's service gone lets agents act again (W5-1134, the CLI's half).** Yam's
+  app now runs `yam access resume` once as its own child for it (YAM_PERSON_CHANNEL=app), and the CLI always said it
+  was at a terminal, so the child, which has none, was refused and agents stayed stopped. With that variable the
+  resume says it comes from Yam's app; the broker still proves it by the parent's executable, so a program under a
+  shell that sets the variable is refused as before.
+
+- **A person's call that the broker refuses as not theirs carries a sentence for the person (W5-1134, the broker's
+  half).** With Yam's service gone, the tray's "Let agents act again" was refused, and the tray's first line was the
+  sentence for an agent: "Only a person can do this, from Yam or from their own terminal: … an agent is told only
+  about itself." The refusal now also carries, in its error's details (`forPerson`), "Yam could not tell that this
+  came from you, so nothing was shown or changed. Do it again in Yam's window, or with yam access in your own
+  terminal." for Yam's own surfaces to show. The message an agent or a script reads is unchanged.
+
+- **`yam bindings verify` opens and waits on each page once, however its bindings' ids interleave (W5-1191).** The
+  bindings were checked in id order, and a page was opened, and its 2 s wait begun, each time the next binding's page
+  was not the last one's. The fixtures' 30 bindings are on six pages that interleave in id order, so verify said nine
+  pages and waited nine times: 19.7 s on the GNOME guest for 30 drifted bindings, 18.5 s on the Mac. Each page is now
+  checked once, in the order its first binding comes, with every binding recorded on it: six waits, 12.5 s on the Mac.
+  `--json` keeps the store's id order.
+
+- **`yam access log` says an act nothing sent would have happened, not that it did (W5-1140).** A type-only batch
+  allowed once and taken back while it waited read "typed 29 characters (refused). Refused: what you allowed changed
+  while it waited, so nothing was sent." and "Yam put the keyboard back in gedit, where you answered in Yam's window,
+  before it typed." (g9 on GNOME). An event that was refused, not run or not sent now reads "would have typed 29
+  characters (refused)", as the log's refusals already say "it would have reached …", and the give-back says "before
+  it typed" only when something was typed after it.
+
 - **"A page" stops saying ready once Connect has found its browser missing (W5-1172).** The broker believed a probe
   that found the browser for as long as it ran: with the browser uninstalled, or a Playwright whose build is not
   installed, Connect said "Executable doesn't exist" while "A page" kept saying ready until the broker restarted. A

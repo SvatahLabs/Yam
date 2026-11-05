@@ -265,7 +265,10 @@ function eventWords(event: Record<string, unknown>): string {
   // A drag that was sent is the press, the moves and the release, and no more (W5-710).
   const sent = event["drop"] === "unknown" ? " (sent; whether anything took the drop is not known)" : "";
   const came = status === "succeeded" ? sent : status === "refused" ? " (refused)" : status === "not-run" ? " (not run)" : status === "not-sent" ? " (not sent)" : status === "failed" ? " (it failed)" : " (what came of it is not known)";
-  return `${what[String(event["type"])] ?? "did something Yam has no words for"}${app}${came}`;
+  const done = what[String(event["type"])] ?? "did something Yam has no words for";
+  // An event nothing sent says what it would have done, as the log's refusals do ("it would have reached …"); it read "typed 29 characters (refused)" of a batch that typed nothing (W5-1140).
+  const unsent = status === "refused" || status === "not-run" || status === "not-sent";
+  return `${unsent ? `would have ${done.replace(/^did /, "done ")}` : done}${app}${came}`;
 }
 
 /** One decision of a batch, as a sentence: what it was about, the effect, and what decided it. */
@@ -348,12 +351,14 @@ function batchWords(entry: AuditedBatch): string[] {
   const frame = operation.frame === undefined ? [] : [`Its points are in screenshot ${operation.frame}.`];
   // The keyboard Yam gave back, after the person answered in its window (W5-1106), in `yam access watch` (W5-1126; the owner, 2026-11-04) or in the cockpit (W5-1171).
   const given = operation.keyboardBack;
+  // "Before it typed" only where something was typed after it: a batch taken back while it waited sent nothing (W5-1140).
+  const typedAfter = !neverBegan && (operation.events ?? []).some((one) => String(one["outcome"] ?? "").split(" ")[0] === "succeeded");
   const answeredIn = given?.answeredIn === "watch" ? "yam access watch" : given?.answeredIn === "cockpit" ? "the cockpit (yam)" : "Yam's window";
   const back =
     given?.application === undefined
       ? []
       : given.taken === true
-        ? [`Yam put the keyboard back in ${given.application}, where you answered in ${answeredIn}, before it typed.`]
+        ? [`Yam put the keyboard back in ${given.application}, where you answered in ${answeredIn}${typedAfter || status === "succeeded" ? ", before it typed" : ""}.`]
         : given.why === "not-taken"
           ? [`Yam gave the keyboard back to ${given.application}, and ${given.application} did not take it within 1 s.`]
           : [`Yam could not give the keyboard back to ${given.application}.`];
@@ -803,6 +808,18 @@ export interface Resumed {
  * part of the answer, and `onLate` hears each one's answer when it comes: a
  * refusal's sentence, or nothing once it lifted the stop.
  */
+/**
+ * The channel a resume declares (W5-1134's CLI half): the app's, when Yam's
+ * main process runs this as its one-shot child for the tray's resume with the
+ * service gone (YAM_PERSON_CHANNEL=app, c121); otherwise none, and the hello's
+ * default, the terminal. The broker proves the app channel by the parent's
+ * executable (W1A-02), so a process under a shell that sets it is refused as
+ * before. A stop needs none: anyone may stop (PA-08).
+ */
+export function resumeHello(env: Readonly<Record<string, string | undefined>> = process.env): { kind: "person"; channel: "app"; transport: "cli" } | undefined {
+  return env["YAM_PERSON_CHANNEL"] === "app" ? { kind: "person", channel: "app", transport: "cli" } : undefined;
+}
+
 export async function resumeEverywhere(
   agent: string | undefined,
   options: { readonly within?: number; readonly onLate?: (url: string, refused: string | undefined) => void } = {},
@@ -812,7 +829,8 @@ export async function resumeEverywhere(
   const waiting: string[] = [];
   for (const one of everyBroker()) {
     const shown = readStop(one.stateDir).at;
-    const request = accessBroker(one.address, "POST", "/access/resume", { ...(agent === undefined ? {} : { agent }), ...(shown === undefined ? {} : { at: shown }) });
+    const hello = resumeHello();
+    const request = accessBroker(hello === undefined ? one.address : { ...one.address, instance: "app-resume", hello }, "POST", "/access/resume", { ...(agent === undefined ? {} : { agent }), ...(shown === undefined ? {} : { at: shown }) });
     const answer = await briefly(request, options.within);
     if (answer?.status === 200) resumed += 1;
     else if (answer !== undefined) refused ??= accessSentence("resume", answer.status, answer.body);
