@@ -562,10 +562,30 @@ const notKnown = (row: SurfaceLoad["sessions"][number]): SurfaceLoad["sessions"]
 const CONNECT_WHILE_BINDING = "Connect opens a session of its own. Binding targets still waits for your click in the browser it opened.";
 const SERVICE_GONE_KINDS = "What you can connect to is not known until Yam's service starts again.";
 
+/**
+ * The service's readiness, as the last Connect showed it (W5-1088). The list is
+ * read before a Connect; when the Connect then failed because the browser Yam
+ * drives is not installed, "A page" still read "ready" beside the foot's "The
+ * browser Yam drives is not installed on this computer". The failure's own kind
+ * says which way it was: that way is not ready, in the words the list uses for
+ * it, until the next action (installing the browser, Look again) gives the
+ * list back to the service. Only the list: the kind stays choosable above, so
+ * Connect can be tried again after a browser installed outside the window.
+ */
+function afterConnect(rows: readonly SurfaceAdapterRow[], outcome: ScreenProps<DrawnSurfaceLoad>["lastOutcome"]): readonly SurfaceAdapterRow[] {
+  if (outcome?.id !== "surface.connect" || outcome.ok || outcome.message === undefined) return rows;
+  const said = failureWords({ message: outcome.message, source: "surface.connect", ...(outcome.code === undefined ? {} : { code: outcome.code }) });
+  if (said.kind !== "browser-missing") return rows;
+  return rows.map((one) => (one.adapter === "playwright" && one.available ? { ...one, available: false, reason: "The browser Yam drives is not installed on this computer." } : one));
+}
+
 function Discovery(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
   const { state } = props;
   const discover = props.actions.find((one) => one.id === "surface.discover");
-  const all = state.groups.flatMap((group) => group.adapters);
+  const all = afterConnect(
+    state.groups.flatMap((group) => group.adapters),
+    props.lastOutcome,
+  );
   const ready = new Set(all.filter((one) => one.available).map((one) => one.adapter));
   const rest = all.filter((one) => !one.available);
 

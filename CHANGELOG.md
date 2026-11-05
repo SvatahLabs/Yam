@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **After Connect fails for a missing browser, "A page" no longer reads "ready" (W5-1088).** In Session's "What you
+  can connect to here", "A page" kept the service's "ready", read before the Connect, beside the foot's "The browser
+  Yam drives is not installed on this computer, so the page could not open." The list now follows the failure's own
+  kind: "A page" says "not here" and "Needs the browser Yam drives, which is not installed.", until the next action
+  (installing the browser, Look again) gives the list back to the service. The kind stays choosable, so Connect can
+  be tried again after a browser installed in a terminal.
 - **A failed recording passes on the adapter's own text, for Record's Details (W5-1107).** When Bind targets failed
   because the page did not open, the service passed on only the error's message (the person's words), and dropped
   the adapter's `details` (Playwright's own "page.goto: net::ERR_CONNECTION_REFUSED … Call log: …"). `record.failed`
