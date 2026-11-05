@@ -322,6 +322,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
   /** The screen a failure was said on (W5-930), and the screen shown now, for `say`, which outlives renders. */
   const failedOn = useRef<string | undefined>(undefined);
   const shownNow = useRef<string | undefined>(undefined);
+  /** The screen an answer that worked was said on (W5-1086): it goes with that screen, as a failure does. */
+  const saidOn = useRef<string | undefined>(undefined);
   /** What went wrong, in words, with its action and the raw text for Details (CA-X05, EX-05). */
   const [failure, setFailure] = useState<FailureWords | undefined>(undefined);
   /**
@@ -366,6 +368,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
     if (words?.kind === "service-gone") setService("gone");
     answerRef.current = { ok: worked, ...(from.source === undefined ? {} : { from: from.source }) };
     failedOn.current = worked ? undefined : shownNow.current;
+    saidOn.current = worked ? shownNow.current : undefined;
     setFailure(words);
     setMessage(words?.sentence ?? text);
   }, []);
@@ -376,7 +379,13 @@ export function Shell(props: ShellProps): React.JSX.Element {
    */
   useEffect(() => {
     const listen = (window as { readonly yam?: Partial<AppBridge> }).yam?.onStoppedOnDisk;
-    return listen === undefined ? undefined : listen((said) => say(said, true, { source: "access.stop" }));
+    return listen === undefined
+      ? undefined
+      : listen((said) => {
+          say(said, true, { source: "access.stop" });
+          // What is so, not a moment's answer: with the service gone no chip says agents are stopped, so it stays on every screen (W5-1086).
+          saidOn.current = undefined;
+        });
   }, [say]);
   /**
    * What the last action answered (T15).
@@ -467,6 +476,21 @@ export function Shell(props: ShellProps): React.JSX.Element {
     answerRef.current = undefined;
     setMessage(undefined);
   }, [service]);
+
+  /*
+   * An answer that worked goes with the screen it was said on (W5-1086), as a
+   * failure does (W5-930): "You allowed what Claude Code asked." stayed in the
+   * bar on Agents and Flows, where nothing on the screen was what it answered.
+   * An action that itself opens another screen says it there (`saidOn` moves
+   * with it), and it stays.
+   */
+  useEffect(() => {
+    if (saidOn.current === undefined || saidOn.current === screen) return;
+    saidOn.current = undefined;
+    if (answerRef.current?.ok !== true) return;
+    answerRef.current = undefined;
+    setMessage(undefined);
+  }, [screen]);
 
   /* ── load ──────────────────────────────────────────────────────────────── */
 
@@ -813,6 +837,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
           // The action itself opens another screen: what it said is said there, and stays (W5-930).
           shownNow.current = goTo;
           if (failedOn.current !== undefined) failedOn.current = goTo;
+          if (saidOn.current !== undefined) saidOn.current = goTo;
         } else {
           // Re-load, because the action changed something on disk.
           void load(screen, params);
