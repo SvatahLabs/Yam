@@ -24,7 +24,7 @@
  * screen parameter, which is what makes it a deep link in both renderers and
  * `--screen session --mode say` on the command line.
  */
-import { applyRecordEvent, loadRecord, type RecordView } from "./authoring.js";
+import { applyRecordEvent, failedWhat, loadRecord, type RecordView } from "./authoring.js";
 import { loadSurface, sessionsUnderStop, type SurfaceView } from "./surfaces.js";
 import { Sources, plural } from "../load.js";
 import type {
@@ -208,7 +208,8 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
   if (selected === undefined && running) {
     if (record.capturing) return "Recording what you do";
     if (record.captured !== undefined) return "Recording finished · flow written";
-    if (record.failure !== undefined) return "Recording stopped";
+    // What failed, as the app's header says it (W5-1079): "Recording stopped" stood over a bind that failed.
+    if (record.failure !== undefined) return failedWhat(record) ?? "Recording stopped";
     // Its end said (W5-336): "Binding targets" stood after Bind targets' session finished.
     // And a person's stop as a stop (W5-820): "Binding finished" stood over "stopped before every step passed".
     if (record.ended === true) return record.stopped === true ? "Binding stopped · nothing written" : "Binding finished";

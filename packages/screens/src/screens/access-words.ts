@@ -364,6 +364,49 @@ export function stopKeysShown(platform: string | undefined): string {
   return platform === "darwin" ? "Control-Option-Shift-Escape" : "Ctrl+Alt+Shift+Esc";
 }
 
+/** The app's chord report, as Access's state carries it (CA-U04). */
+export interface ChordReport {
+  readonly keys: string;
+  readonly registered: boolean;
+  readonly reason?: string;
+}
+
+/** What a view says of the stop keys (W5-1071). */
+export interface StopKeysWords {
+  /** Access's "Stop every agent" value: "with Ctrl+Alt+Shift+Esc, from anywhere". */
+  readonly line: string;
+  /** Who holds the keys, when GNOME does: `GNOME's own shortcut for "cycle panels backward" holds Ctrl+Alt+Shift+Esc`. */
+  readonly held?: string;
+  /** The command that frees them, whole, for a code span or a line of its own. */
+  readonly command?: string;
+  /** What a promise of a stop says: the keys while they are Yam's, Stop on the chip otherwise. */
+  readonly stops: string;
+}
+
+/** The words before the command in the chord report's reason (apps/desktop residency.ts sharedWithGnome). */
+const FREEING = "To keep the keys for Yam, run: ";
+
+/**
+ * The stop keys in words, from the app's chord report (W5-1071; W5-1061).
+ * When GNOME's own shortcut is on the keys, the report says so and gives the
+ * gsettings command that frees them; Access said only "… is taken by another
+ * app", which left a person on GNOME nothing to do. The words name the
+ * shortcut by its gsettings key ("cycle-panels-backward" is "cycle panels
+ * backward"), give the command whole, and promise Stop on the chip — not keys
+ * that are not Yam's. They change no setting: the person runs the command.
+ */
+export function stopKeysWords(chord: ChordReport | undefined): StopKeysWords {
+  if (chord === undefined) return { line: "with Stop on the chip; this window has no key for it", stops: "Stop on the chip stops it." };
+  if (chord.registered) return { line: `with ${chord.keys}, from anywhere`, stops: `${chord.keys} stops it.` };
+  const reason = chord.reason ?? "";
+  const at = reason.indexOf(FREEING);
+  const command = at >= 0 && reason.startsWith("GNOME ") ? reason.slice(at + FREEING.length).trim() : "";
+  const shortcuts = [...command.matchAll(/gsettings set \S+ (\S+)/g)].map((one) => `"${one[1]!.replace(/-/g, " ")}"`);
+  if (command === "" || shortcuts.length === 0) return { line: `with Stop on the chip: ${chord.keys} is taken by another app`, stops: "Stop on the chip stops it." };
+  const held = `GNOME's own ${shortcuts.length === 1 ? "shortcut" : "shortcuts"} for ${shortcuts.join(" and ")} ${shortcuts.length === 1 ? "holds" : "hold"} ${chord.keys}`;
+  return { line: `with Stop on the chip: ${held}`, held, command, stops: "Stop on the chip stops it." };
+}
+
 /**
  * What made a stop, as the stop file's `by` records it (W5-200): each way a
  * person stops agents writes its own, so that every view can say which. The

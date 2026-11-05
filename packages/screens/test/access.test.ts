@@ -670,12 +670,12 @@ describe("an answer while its agent is stopped (W2U-12)", () => {
     const during = fakeService({ access: { status: stopped({ global: true, agents: [] }), agents: FIXTURE.agents } });
     const outcome = await action("access.approve").run(during, { request: "ar_7f3c", until: "disconnect" });
     expect(outcome.ok).toBe(true);
-    expect(outcome.message).toBe("Allowed. Every agent is stopped: this applies when you let agents act again.");
+    expect(outcome.message).toBe("You allowed what Claude Code asked. Every agent is stopped: this applies when you let agents act again.");
     const answered = { request: { id: "ar_7f3c", principal: "p_claude", status: "approved" }, grants: [{ id: "g_1", principal: "p_claude" }] };
     const one = { ...fakeService({ access: { status: stopped({ global: false, agents: ["p_claude", "cfg_claude"] }), agents: FIXTURE.agents, approve: answered } }) };
-    expect((await action("access.approve").run(one, { request: "ar_7f3c", until: "disconnect" })).message).toBe("Allowed. That agent is stopped: this applies when you let it act again.");
+    expect((await action("access.approve").run(one, { request: "ar_7f3c", until: "disconnect" })).message).toBe("You allowed what Claude Code asked. That agent is stopped: this applies when you let it act again.");
     const free = fakeService({ access: { status: FIXTURE.status, agents: FIXTURE.agents, approve: answered } });
-    expect((await action("access.approve").run(free, { request: "ar_7f3c", until: "disconnect" })).message).toBe("Allowed. The agent may go ahead.");
+    expect((await action("access.approve").run(free, { request: "ar_7f3c", until: "disconnect" })).message).toBe("You allowed what Claude Code asked.");
   });
 
   /*
@@ -705,7 +705,7 @@ describe("an answer while its agent is stopped (W2U-12)", () => {
     // What an approval made then does.
     const answered = { request: { id: "ar_7f3c", principal: "p_claude", agent: "a_claude", status: "approved" }, grants: [{ id: "g_1", principal: "p_claude" }] };
     const during = fakeService({ access: { status: stopped({ global: false, agents: ["a_claude"] }), agents: FIXTURE.agents, approve: answered } });
-    expect((await action("access.approve").run(during, { request: "ar_7f3c", until: "disconnect" })).message).toBe("Allowed. That agent is stopped: this applies when you let it act again.");
+    expect((await action("access.approve").run(during, { request: "ar_7f3c", until: "disconnect" })).message).toBe("You allowed what Claude Code asked. That agent is stopped: this applies when you let it act again.");
   });
 });
 

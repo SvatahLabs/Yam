@@ -29,6 +29,8 @@ import {
   notRunSentence,
   waitingNote,
   stoppedSentence,
+  stopKeysWords,
+  failedWhat,
   type SaidAsk,
   adapterWords,
   ago,
@@ -873,6 +875,8 @@ function record(state: RecordView): PaneModel {
               {
                 key: "advice",
                 cells: [{ text: state.failure.fromFlows ?? state.failure.advice, grow: true, tone: "abort" as const }],
+                // Whole (W5-1079): "…the application is ru…" at 80 columns.
+                wrap: true as const,
               },
             ]),
       ],
@@ -891,7 +895,8 @@ function recordMain(state: RecordView, decision: RecordView["decision"], noProje
           ? "Recording what you do"
           : state.ended === true && state.captured === undefined && state.failure === undefined
             ? "Binding finished"
-            : "Ready to record",
+            : // What failed, as the header says it (W5-1079): "Ready to record" stood over a bind that failed.
+              (failedWhat(state) ?? "Ready to record"),
     /*
      * It said "press c to connect something to watch, then ^s to start
      * capturing" (W2U-91): c connects only in Do, ^s starts nothing on
@@ -908,6 +913,8 @@ function recordMain(state: RecordView, decision: RecordView["decision"], noProje
             ? "the session has ended · m goes back to connect and act, where R records a flow from what you do"
             : "waiting for the first grounding",
     lines: [
+      // Why it failed, wrapped whole (W5-1079): a pane's footer is one line, and cut it at 80 columns ("…did not an…").
+      ...(state.failure === undefined ? [] : [{ key: "failure", inert: true as const, cells: [text(state.failure.message, { grow: true, tone: "fail" as const })], wrap: true as const }]),
       /*
        * The sentences a capture is writing (Draft 2.23), from the cockpit's
        * own service: a capture begun at a terminal or over its API (W5-701).
@@ -954,9 +961,6 @@ function recordMain(state: RecordView, decision: RecordView["decision"], noProje
         ],
       })),
     ],
-    ...(state.failure === undefined
-      ? {}
-      : { footer: { text: state.failure.message, tone: "fail" as const } }),
   };
 }
 
@@ -1769,6 +1773,23 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
         ...(state.stop.global
           ? [{ key: "stopped", inert: true as const, cells: [text(stoppedSentence(state.stop, { resume: PRESS_R, brief: true, platform: process.platform }), { grow: true, tone: "abort" as const })], wrap: true as const }]
           : []),
+        /*
+         * GNOME's own shortcut on the stop keys (W5-1071; W5-1061): the app's
+         * chord report names it and the command that frees the keys. Said
+         * whole, with what still stops, and the command on a line of its own
+         * for a person to copy; nothing here changes a GNOME setting.
+         */
+        ...(stopKeysWords(state.stop.chord).command === undefined
+          ? []
+          : [
+              {
+                key: "keys-held",
+                inert: true as const,
+                cells: [text(`${stopKeysWords(state.stop.chord).held ?? ""}, so those keys may not stop agents; ^x here or Stop on the chip stops agents. To keep the keys for Yam, run:`, { grow: true, tone: "abort" as const })],
+                wrap: true as const,
+              },
+              { key: "keys-held-command", inert: true as const, cells: [text(stopKeysWords(state.stop.chord).command ?? "", { grow: true, tone: "info" as const })], wrap: true as const },
+            ]),
         // What a screen helper may have left down, because nothing could let go of it (design §8; CA-K05): first, in the fail tone, a notice the cursor passes over (W3B-106).
         ...(state.stillHeld ?? []).flatMap((held) =>
           [{ key: `held-${held.session}`, inert: true as const, cells: [text(held.words, { grow: true, tone: "fail" as const })], wrap: true as const }],

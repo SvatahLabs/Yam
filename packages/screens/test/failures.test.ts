@@ -79,7 +79,9 @@ describe("the failure catalogue (EX-05, CA-X05)", () => {
 
   it("the three actions EX-05 names exist: install the browser, start the broker again, open a setting", () => {
     expect(failureWords(SAID["browser-missing"]!).action?.id).toBe("surface.install-browser");
-    expect(failureWords(SAID["broker-unreachable"]!).action?.label).toBe("Start it again");
+    // One name for one act on one screen (W5-1065): the red panel said "Start it again" beside the foot's "Start Yam's service again".
+    expect(failureWords(SAID["broker-unreachable"]!).action?.label).toBe("Start Yam's service again");
+    expect(failureWords(SAID["broker-unreachable"]!).action?.label).toBe(failureWords(SAID["service-gone"]!).action?.label);
     expect(failureWords(SAID["permission-refused"]!).action).toMatchObject({ id: "access.os-settings", args: { permission: "accessibility" } });
     const screen = real("screenRecordingDenied");
     expect(failureWords({ message: screen.said, code: screen.code }).action?.args).toEqual({ permission: "screen-recording" });

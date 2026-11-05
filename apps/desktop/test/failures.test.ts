@@ -177,13 +177,13 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
     await page.context().close();
   }, 120_000);
 
-  it("a broker that does not answer: the sentence, Start it again, and the screen comes back", async () => {
+  it("a broker that does not answer: the sentence, Start Yam's service again, and the screen comes back", async () => {
     const down = new Answered(502, { error: "connect ECONNREFUSED 127.0.0.1:53175" });
     const { page } = await open("fail-broker", project({ access: { status: down, agents: down, os: down } }));
     await goTo(page, "access");
     await expect.poll(async () => await page.locator("#screen-error-sentence").innerText({ timeout: 1_000 }).catch(() => ""), { timeout: 30_000 }).toContain("could not check who may use your computer");
     await expectNoRaw(page);
-    expect(await page.locator("#screen-error-fix").innerText()).toBe("Start it again");
+    expect(await page.locator("#screen-error-fix").innerText()).toBe("Start Yam's service again");
     host.set("fail-broker", project());
     await page.locator("#screen-error-fix").click();
     await poll(async () => await page.locator("#screen-error").count()).toBe(0);

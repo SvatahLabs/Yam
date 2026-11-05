@@ -1,0 +1,40 @@
+ yam Record  yam-fixtures                                                          Binding targets failed  live  120×40
+ s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  ›
+┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌───────────────────────────────────┐
+│ 1 Who chooses each element   │┃ 2 Binding targets failed                        ┃│ 3 Decision                        │
+│   You, in the browser        │┃ The page at http://127.0.0.1:4199/ did not      ┃│ nothing is waiting for a decision │
+│   Claude, a model            │┃ answer: nothing is listening there (the         ┃│                                   │
+│ ▸ A stand-in for tests       │┃ connection was refused).                        ┃│                                   │
+│ FLOWS                        │┃                                                 ┃│                                   │
+│ ▸ booking-compensation       │┃                                                 ┃│                                   │
+│   booking-workflow           │┃                                                 ┃│                                   │
+│   execution                  │┃                                                 ┃│                                   │
+│   guards-and-compensation    │┃                                                 ┃│                                   │
+│   natural_language_login     │┃                                                 ┃│                                   │
+│   simple                     │┃                                                 ┃│                                   │
+│   svatah                     │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+└──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└───────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 4 Decisions                                                                                                          │
+│ No target was saved. Check that the application is running at that address, then press Bind targets on Flows again.  │
+│                                                                                                                      │
+│                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

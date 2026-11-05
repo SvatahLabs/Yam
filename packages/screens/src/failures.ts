@@ -433,7 +433,8 @@ export const FAILURES: readonly Entry[] = [
       sentence: /^(?:Yam could not check who may use your computer)/.test(read.said)
         ? read.said
         : "The part of Yam that keeps your sessions and decides who may do what is not answering.",
-      action: { id: APP_FIXES.retry, label: "Start it again", cli: "yam access status" },
+      // The foot's name for it (W5-1065): "Start it again" here and "Start Yam's service again" there were two names for one act.
+      action: { id: APP_FIXES.retry, label: "Start Yam's service again", cli: "yam access status" },
     }),
   },
   {

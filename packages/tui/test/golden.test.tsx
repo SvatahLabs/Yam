@@ -326,6 +326,19 @@ const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readon
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `access-linux-not-ready-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: { ...FIXTURES, access: { status: QUIET, agents: PERSON.agents, os: LINUX_NOT_READY } } })),
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `session-record-no-project-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: NOT_A_PROJECT, params: { mode: "record" } })),
   { name: "session-record-120x40", screen: "session" as ScreenId, size: [120, 40] as const, fixtures: FIXTURES, params: { mode: "record" } },
+  // A bind that failed and that nobody stopped (W5-1079): what failed, why and what to do, whole.
+  ...([[80, 24], [111, 33], [120, 40]] as const).map(([columns, rows]) => ({
+    name: `session-record-bind-failed-${columns}x${rows}`,
+    screen: "session" as ScreenId,
+    size: [columns, rows] as const,
+    fixtures: FIXTURES,
+    params: { mode: "record", sessionId: "rec-1" },
+    event: {
+      kind: "record.failed",
+      sessionId: "rec-1",
+      message: "The page at http://127.0.0.1:4199/ did not answer: nothing is listening there (the connection was refused). Check that the application is running at that address, then try again.",
+    } as ServiceEventLike,
+  })),
   ...([[80, 24], [120, 40], [200, 50]] as const).map(([columns, rows]) => ({ name: `access-view-refused-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: VIEW_REFUSED, event: VIEW_TRIED, now: "2026-09-09T18:41:00.000Z" })),
   ...SIZES.map(([columns, rows]) => ({ name: `access-two-agents-stopped-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: TWO_AGENTS_STOPPED, now: "2026-09-09T18:41:00.000Z" })),
   ...WAVE_3B.flatMap(([name, screen, fixtures, event]) =>

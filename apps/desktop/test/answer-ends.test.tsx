@@ -23,6 +23,9 @@ import { BIND_SENTENCE, SESSION_MODE_WORDS } from "@svatah/yam-screens";
 import { CLICK_GUARD_MS } from "../src/renderer/shell/Access.js";
 import { access, mountShell, pending, settle } from "./shell-harness.js";
 
+/** A denial's line, naming who asked (W5-1086): it said "Denied. The agent was told no." */
+const DENIED = /You refused (what \S.* asked|the request)\./;
+
 afterEach(cleanup);
 
 const bar = (root: HTMLElement): string => root.querySelector("#status-context")?.textContent ?? "";
@@ -75,16 +78,16 @@ describe("an answer ends when the service tells of a change to it (W5-470, W5-40
     });
     await settle(CLICK_GUARD_MS + 50);
     fireEvent.click(deny);
-    await waitFor(() => expect(bar(shell.container)).toContain("Denied. The agent was told no."));
+    await waitFor(() => expect(bar(shell.container)).toMatch(DENIED));
     // The denial heard back is the same news: it stays.
     shell.responses.access = access();
     shell.fire({ kind: "access.decided", requestId: "ar_one", decision: "deny" });
     await settle(80);
-    expect(bar(shell.container)).toContain("Denied. The agent was told no.");
+    expect(bar(shell.container)).toMatch(DENIED);
     // A stop is not.
     shell.responses.access = access({ stop: STOP, stopped: true });
     shell.fire({ kind: "access.stopped", stop: STOP, by: "You (Yam)" });
-    await waitFor(() => expect(bar(shell.container)).not.toContain("Denied. The agent was told no."));
+    await waitFor(() => expect(bar(shell.container)).not.toMatch(DENIED));
   });
 
   it("an answer that worked is kept through the change its own action made", async () => {

@@ -659,6 +659,29 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   and says so: "The keyboard went to Yam's window, where the person answers Yam, before this was typed … Nothing was
   typed into gedit. Click in gedit first, then type." The person's views say the act did not run for that reason,
   not that their access changed.
+
+- **With Yam's service gone, Access's red panel and the foot name their act the same way (W5-1065).** The panel offered
+  "Start it again" while the foot offered "Start Yam's service again" on the same screen. The panel's button is now
+  "Start Yam's service again" too.
+- **The last answer's line names the agent and goes when a new request waits (W5-1086).** After an answer, the foot said
+  "Allowed. The agent may go ahead." while the chip said "Paused for you · 1 request" (the act waited for the person's
+  hands), kept "Denied. The agent was told no." while a new request waited, and never said which agent. The app and the
+  cockpit now say "You allowed what Claude Code asked." and "You refused what Claude Code asked." (Recent's words; "the
+  request" when the agent is not listed), promise nothing the act may still wait for, and drop the line when a new
+  request waits.
+- **The cockpit says "Binding targets failed" after a bind that failed, with why and what to do whole (W5-1079).** After
+  a bind that failed (its page down) and that nobody stopped, the cockpit's header said "Recording stopped" and Record's
+  pane was titled "Ready to record", while the app says "Binding targets failed"; at 80x24 the reason and the advice
+  were cut ("…did not an…", "…the application is ru…"). The header and the pane now say what failed ("Binding targets
+  failed", or "Recording failed" for a recording), the reason and the advice wrap whole at every size, and the advice
+  says "No target was saved." for "Nothing was written to the bindings store.".
+- **On GNOME, the cockpit says which GNOME shortcut holds the stop keys and the command that frees them (W5-1071).**
+  When GNOME's own "cycle panels backward" shortcut is on Ctrl+Alt+Shift+Esc, the app's chord report says so and gives
+  the gsettings command, but the views said only "Ctrl+Alt+Shift+Esc is taken by another app". The cockpit's Waiting for
+  you now says "GNOME's own shortcut for "cycle panels backward" holds Ctrl+Alt+Shift+Esc, so those keys may not stop
+  agents; ^x here or Stop on the chip stops agents", then the command whole, and screens gives the app the same words
+  (`stopKeysWords`), including "Stop on the chip stops it." for any promise of a stop while the keys are not Yam's.
+  Nothing changes a GNOME setting; the person runs the command.
 - **Yam has its own icon in GNOME's dock (W5-1058).** On GNOME, Yam's windows had a generic gear in the dock: a
   Linux window carries no icon unless it is given one, and the Debian package's desktop entry named no window class
   for the shell to match Yam's windows to. Yam's windows on Linux now carry the app icon, which a Linux package

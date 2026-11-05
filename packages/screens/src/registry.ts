@@ -1782,7 +1782,7 @@ async function waitingCall(service: ScreenService, id: string, broker: string | 
 /**
  * What a person just allowed does while its agent is stopped (design §8;
  * W1B-06; W2U-12), read from the broker once the answer is made: allowing
- * during a stop said "Allowed. The agent may go ahead." while a waiting call
+ * during a stop said "Allowed. The agent may go ahead." (W5-1086 took those words) while a waiting call
  * is refused for as long as the stop lasts and the permission applies only
  * once agents may act again. Nothing when it is not stopped, or when the
  * broker will not say.
@@ -1810,6 +1810,28 @@ async function stoppedAfter(service: ScreenService, answer: unknown): Promise<st
  * app's client — so it is read from there (W2U-57), not from an object that
  * was never one.
  */
+/**
+ * Who asked request `id`, by the name Access lists them under (W5-1086): the
+ * answer's line said "The agent may go ahead." and "The agent was told no."
+ * and never named which agent. Read before the answer, while it waits.
+ */
+async function askerOf(service: ScreenService, id: string): Promise<string | undefined> {
+  try {
+    const status = ((await service.getAccess()) ?? {}) as { requests?: unknown };
+    const request = (Array.isArray(status.requests) ? status.requests : []).find((one) => (one as { id?: unknown } | null)?.id === id) as { principal?: unknown; agent?: unknown } | undefined;
+    if (request === undefined) return undefined;
+    const listed = ((await service.getAccessAgents()) ?? {}) as { agents?: unknown };
+    const rows = (Array.isArray(listed.agents) ? listed.agents : []) as Array<{ id?: unknown; label?: unknown }>;
+    const row = rows.find((one) => one.id === request.principal) ?? rows.find((one) => one.id === request.agent);
+    return typeof row?.label === "string" && row.label !== "" ? agentName(row.label).name : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The answer's line, in Recent's words (W5-1086): "You allowed what Claude Code asked." It promises nothing the act may still wait for. */
+const answeredWords = (verb: "allowed" | "refused", asker: string | undefined): string => `You ${verb} ${asker === undefined ? "the request" : `what ${asker} asked`}.`;
+
 async function accessCall(call: () => Promise<unknown>, done: string, extra: Partial<ActionOutcome> = {}): Promise<ActionOutcome> {
   try {
     const value = await call();
@@ -1871,11 +1893,12 @@ const ACCESS_ACTIONS: readonly Action[] = [
         const broker = argText(args, "broker");
         // Once for a request no call waits on is refused before anything is sent (W3A-23), in the broker's words.
         if (until === "once" && (await waitingCall(service, id, broker)) === false) return refused(ONCE_REFUSED);
-        const answered = await accessCall(() => service.postAccessRequestsByIdApprove(id, { until, ...(broker === undefined ? {} : { broker }) }), "Allowed. The agent may go ahead.");
+        const said = answeredWords("allowed", await askerOf(service, id));
+        const answered = await accessCall(() => service.postAccessRequestsByIdApprove(id, { until, ...(broker === undefined ? {} : { broker }) }), said);
         if (!answered.ok) return answered;
         // Allowed during a stop is allowed for later, and says so (W2U-12).
         const stopped = await stoppedAfter(service, answered.value);
-        return stopped === undefined ? answered : { ...answered, message: `Allowed. ${stopped}` };
+        return stopped === undefined ? answered : { ...answered, message: `${said} ${stopped}` };
       },
     },
     (state) => raising(state) ?? waiting(state),
@@ -1898,10 +1921,8 @@ const ACCESS_ACTIONS: readonly Action[] = [
         const id = argText(args, "request", "selected");
         if (id === undefined) return refused("Choose a request to deny first.");
         const broker = argText(args, "broker");
-        return await accessCall(
-          () => service.postAccessRequestsByIdDeny(id, { always: argText(args, "for") === "always", ...(broker === undefined ? {} : { broker }) }),
-          "Denied. The agent was told no.",
-        );
+        const said = answeredWords("refused", await askerOf(service, id));
+        return await accessCall(() => service.postAccessRequestsByIdDeny(id, { always: argText(args, "for") === "always", ...(broker === undefined ? {} : { broker }) }), said);
       },
     },
     (state) => personOnly(state) ?? waiting(state),
