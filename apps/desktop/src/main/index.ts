@@ -829,16 +829,19 @@ async function askToTrust(directory: string): Promise<void> {
  * answers what it stopped.
  */
 ipcMain.handle("access:stop", async (_event, body: unknown) => {
-  const asked = (typeof body === "object" && body !== null ? body : {}) as { agent?: unknown; from?: unknown };
+  const asked = (typeof body === "object" && body !== null ? body : {}) as { agent?: unknown; name?: unknown; from?: unknown };
   const from: StopFrom = asked.from === "keys" || asked.from === "small-window" ? asked.from : "app";
   const agent = typeof asked.agent === "string" && asked.agent.trim() !== "" ? asked.agent.trim() : undefined;
   // Written first, then the service told under a limit (W5-1044), as the chord's and the tray's.
-  const done = await stopEveryAgent(door(), from, fetch, agent === undefined ? {} : { agent });
+  // The agent's name, as the window names it, for the words only (W5-1064): the stop is written under its id.
+  const name = agent !== undefined && typeof asked.name === "string" && asked.name.trim() !== "" ? asked.name.trim().slice(0, 200) : undefined;
+  const done = await stopEveryAgent(door(), from, fetch, agent === undefined ? {} : { agent, ...(name === undefined ? {} : { name }) });
   debug("access.stop", { from, ok: done.ok, ms: Math.round(done.ms), direct: done.said !== undefined });
   void refreshTray();
   const stopped = done.stopped ?? agent ?? "every agent";
   const brokers = done.brokers ?? 1;
-  const said = done.said ?? (done.ok ? stopSaid({ ok: true, stopped, brokers, failed: [] }) : `${stopSaid({ ok: true, stopped, brokers, failed: [] })} Yam's service could not tell every broker.`);
+  const named = { ok: true, stopped, brokers, failed: [], ...(name === undefined ? {} : { name }) };
+  const said = done.said ?? (done.ok ? stopSaid(named) : `${stopSaid(named)} Yam's service could not tell every broker.`);
   return { ok: done.ok, stopped, at: done.at ?? new Date().toISOString(), brokers, told: done.told ?? 0, said };
 });
 

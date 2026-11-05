@@ -88,6 +88,8 @@ export interface WrittenStop {
   readonly failed: ReadonlyArray<{ readonly stateDir: string; readonly reason: string }>;
   readonly registry: string;
   readonly agent?: string;
+  /** The agent's name, as the chip and Access name it, for the words (W5-1064): the stop is written under `agent`, its id. */
+  readonly name?: string;
   /** Each written state's helpers still holding a key, being ended (W5-1043): what was ended, once done. */
   readonly ending: Promise<{ readonly ended: number[]; readonly released: string[] }>;
 }
@@ -100,7 +102,7 @@ export interface WrittenStop {
  * service's own route would use (`YAM_STOP_REGISTRY`, a suite's); otherwise
  * the account's, which `YAM_TEST_REGISTRY` moves into a test's broker state.
  */
-export async function writeStopFirst(options: { readonly from: StopFrom; readonly agent?: string; readonly registry?: string; readonly platform?: NodeJS.Platform; readonly endHelpers?: EndHelpers }): Promise<WrittenStop> {
+export async function writeStopFirst(options: { readonly from: StopFrom; readonly agent?: string; readonly name?: string; readonly registry?: string; readonly platform?: NodeJS.Platform; readonly endHelpers?: EndHelpers }): Promise<WrittenStop> {
   const by = stopBy(options.from, options.platform);
   const registry = options.registry ?? registryDir();
   const failed: Array<{ stateDir: string; reason: string }> = [];
@@ -144,7 +146,8 @@ export async function writeStopFirst(options: { readonly from: StopFrom; readonl
     ended: all.flatMap((one) => one.ended),
     released: all.flatMap((one) => one.released.flatMap((each) => each.names)),
   }));
-  return { at, wroteAt, registered, failed, registry, ending, ...(options.agent === undefined ? {} : { agent: options.agent }) };
+  const name = options.name?.trim();
+  return { at, wroteAt, registered, failed, registry, ending, ...(options.agent === undefined ? {} : { agent: options.agent }), ...(name === undefined || name === "" ? {} : { name }) };
 }
 
 /**
@@ -169,7 +172,7 @@ export function directStop(written: WrittenStop, told: number): DirectStop {
   const ok = written.failed.length === 0;
   const stopped = written.agent ?? "every agent";
   const brokers = written.wroteAt.size;
-  return { ok, stopped, at: written.at, brokers, told, failed: written.failed, registry: written.registry, said: stopSaid({ ok, stopped, brokers, failed: written.failed }) };
+  return { ok, stopped, at: written.at, brokers, told, failed: written.failed, registry: written.registry, said: stopSaid({ ok, stopped, brokers, failed: written.failed, ...(written.name === undefined ? {} : { name: written.name }) }) };
 }
 
 /**
@@ -177,7 +180,7 @@ export function directStop(written: WrittenStop, told: number): DirectStop {
  * service: written first, then each broker told.
  */
 export async function stopWithoutService(
-  options: { readonly from: StopFrom; readonly agent?: string; readonly registry?: string; readonly tellWithin?: number; readonly platform?: NodeJS.Platform; readonly endHelpers?: EndHelpers } = { from: "app" },
+  options: { readonly from: StopFrom; readonly agent?: string; readonly name?: string; readonly registry?: string; readonly tellWithin?: number; readonly platform?: NodeJS.Platform; readonly endHelpers?: EndHelpers } = { from: "app" },
 ): Promise<DirectStop> {
   const written = await writeStopFirst(options);
   const done = await tellBrokers(written, options.tellWithin);
@@ -185,9 +188,14 @@ export async function stopWithoutService(
   return done;
 }
 
-/** `yam stop`'s words, or fewer: what was stopped, on how many brokers, and where the stop could not be written. */
-export function stopSaid(done: Pick<DirectStop, "ok" | "stopped" | "brokers" | "failed">): string {
-  const what = done.stopped === "every agent" ? "Stopped every agent" : `Stopped ${done.stopped}`;
+/**
+ * `yam stop`'s words, or fewer: what was stopped, on how many brokers, and
+ * where the stop could not be written. One agent is said by its name when the
+ * window gave one (W5-1064): "Stopped claude-code.", not the id it is written
+ * under ("Stopped p_yY8ONS77sWed.").
+ */
+export function stopSaid(done: Pick<DirectStop, "ok" | "stopped" | "brokers" | "failed"> & { readonly name?: string }): string {
+  const what = done.stopped === "every agent" ? "Stopped every agent" : `Stopped ${done.name ?? done.stopped}`;
   const where = done.brokers > 1 ? `, on ${String(done.brokers)} brokers` : "";
   if (done.ok) return `${what}${where}.`;
   const first = done.failed[0];

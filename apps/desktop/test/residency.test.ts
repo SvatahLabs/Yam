@@ -210,8 +210,8 @@ describe("the calls go to the service as the app (design §3.3)", () => {
     await reportChord(door, true, fake, "linux", found);
     const body = JSON.parse(String(seen[0]!.init?.body)) as { registered: boolean; reason: string };
     expect(body.registered).toBe(false);
-    expect(body.reason).toMatch(/^GNOME uses these keys too/);
-    expect(body.reason).toContain("the other ways to stop always work");
+    expect(body.reason).toMatch(/^GNOME.s own shortcut takes these keys/);
+    expect(body.reason).toContain("the other ways to stop still work");
     expect(body.reason).toContain(`gsettings set org.gnome.desktop.wm.keybindings cycle-panels-backward "[]"`);
     await reportChord(door, true, fake, "linux", [{ schema: "org.gnome.shell.keybindings", key: "other", rest: ["<Super>x"] }]);
     expect(JSON.parse(String(seen[1]!.init?.body)).reason).toContain(`gsettings set org.gnome.shell.keybindings other "['<Super>x']"`);

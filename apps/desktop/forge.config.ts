@@ -31,7 +31,7 @@ import { FusesPlugin } from "@electron-forge/plugin-fuses";
 import { VitePlugin } from "@electron-forge/plugin-vite";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
 import type { ForgeConfig, ForgePackagerOptions } from "@electron-forge/shared-types";
-import { TEST_PRODUCT_NAME, packagedManifest, packagerName } from "./build/packaged-name.js";
+import { TEST_PRODUCT_NAME, linuxPackageName, packagedManifest, packagerName } from "./build/packaged-name.js";
 
 /**
  * The test build's own identity (P10-F7, T11.1).
@@ -395,14 +395,16 @@ const config: ForgeConfig = {
     new MakerDeb(
       {
         options: {
-          name: testBuild ? "yam-test" : "yam",
+          name: linuxPackageName(testBuild),
           productName,
           bin: packaged,
           icon: `${appIcon}.png`,
           /*
            * The maker's own entry, with the window's class added (W5-1058):
            * without `StartupWMClass` GNOME could not match Yam's windows to the
-           * entry, and drew a gear. Electron names the class after the product.
+           * entry, and drew a gear. The class is the package's name, "yam-test"
+           * or "yam" (W5-1074): Electron's slug of the product name, not the
+           * product name itself (build/packaged-name.ts `linuxWindowClass`).
            */
           desktopTemplate: resolve(here, "build", "linux.desktop.ejs"),
           // The same link on Linux (CA-D08): the desktop entry handles the scheme.

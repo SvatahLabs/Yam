@@ -21,6 +21,28 @@ export function packagerName(testBuild: boolean, platform: NodeJS.Platform): str
   return platform === "darwin" || platform === "win32" ? TEST_PRODUCT_NAME : "yam-test";
 }
 
+/**
+ * The class Electron gives Yam's windows on Linux (W5-1074): WM_CLASS on X11,
+ * the app_id on Wayland. Electron 44's rule (electron.d.ts, `app.setDesktopName`):
+ * the desktop name without ".desktop"; with neither `app.setDesktopName` nor
+ * package.json's `desktopName`, as Yam has, "a lowercased, hyphenated slug of
+ * the app's name". The app's name is the packed manifest's product name. g8
+ * read it on GNOME: "Yam Test" gives "yam-test", "yam-test".
+ */
+export function linuxWindowClass(productName: string): string {
+  return productName.trim().toLowerCase().replace(/\s+/g, "-");
+}
+
+/**
+ * The Debian package's name: its command on PATH, its desktop entry's file
+ * (`<name>.desktop`) and, being the class Electron gives the windows, the
+ * entry's StartupWMClass (build/linux.desktop.ejs). GNOME 45 and later match a
+ * window to the entry by that class, and drew a gear for a class no entry named.
+ */
+export function linuxPackageName(testBuild: boolean): string {
+  return testBuild ? "yam-test" : "yam";
+}
+
 /** The package.json packed into the app: the test build's under its own product name, so Electron keeps its data apart from the person's Yam. */
 export function packagedManifest<M extends { productName: string }>(manifest: M, testBuild: boolean): M {
   return testBuild ? { ...manifest, productName: TEST_PRODUCT_NAME } : manifest;

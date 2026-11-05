@@ -682,6 +682,24 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   agents; ^x here or Stop on the chip stops agents", then the command whole, and screens gives the app the same words
   (`stopKeysWords`), including "Stop on the chip stops it." for any promise of a stop while the keys are not Yam's.
   Nothing changes a GNOME setting; the person runs the command.
+
+- **An agent's own Stop with Yam's service gone can say the agent's name (W5-1064).** It said "Stopped
+  p_yY8ONS77sWed.", the id the stop is written under. The app's stop now takes the agent's name with its id and says
+  "Stopped claude-code."; the stop is still written under the id. The window passes the name in a later change.
+- **GNOME draws Yam's own icon for its windows, not a gear (W5-1074).** The desktop entry's `StartupWMClass` said the
+  product name ("Yam Test", "Yam"), but Electron gives the windows a lower-case, hyphenated class ("yam-test", "yam"),
+  so GNOME matched no entry and drew a gear in the dock and Alt+Tab. The entry now says the class the windows have,
+  the package's own name, for the test build and the person's. A build run from its folder has no desktop entry, so
+  GNOME still draws a gear for it.
+- **On GNOME, the stop keys' warning reaches Access whole, with the command that frees the keys (W5-1061).** The app's
+  words for GNOME's own shortcut on Ctrl+Alt+Shift+Esc were 281 characters and the service keeps 200 of them, so what
+  the screens could show stopped before the `gsettings` command. The words are shorter now and fit with the command
+  whole; when GNOME has more than one shortcut on the keys, they give the command that lists them.
+- **The app packages again (W5-1060).** `package:test` failed before it packaged anything: Rollup could not resolve
+  "kerberos" (on Linux; fsevents.node on macOS) from playwright-core, which the main process's bundle had taken in
+  through the stop that is written with the service gone. The main process drives no browser, so its bundle now leaves
+  the browser adapter's probe import outside it, and a test builds that bundle as Forge does and fails on an unresolved
+  import or a browser driver in it.
 - **Yam has its own icon in GNOME's dock (W5-1058).** On GNOME, Yam's windows had a generic gear in the dock: a
   Linux window carries no icon unless it is given one, and the Debian package's desktop entry named no window class
   for the shell to match Yam's windows to. Yam's windows on Linux now carry the app icon, which a Linux package

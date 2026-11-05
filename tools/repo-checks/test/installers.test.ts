@@ -294,7 +294,8 @@ describe("Yam's icon on Linux (W5-1058)", () => {
       const deb = maker(await configWith(env, "linux"), "deb").configOrConfigFetcher["options"] as Record<string, unknown>;
       expect(deb["productName"]).toBe(product);
       const template = readFileSync(String(deb["desktopTemplate"]), "utf8");
-      expect(template).toMatch(/StartupWMClass=<%= productName %>$/m);
+      // The class Electron gives the windows, the package's name (W5-1074: apps/desktop/build/packaged-name.ts `linuxWindowClass`).
+      expect(template).toMatch(/StartupWMClass=<%= name %>$/m);
       // Everything the maker's own entry said is still said.
       for (const line of ["Name=<%= productName %>", "Exec=<%= name %> %U", "Icon=<%= name %>", "Type=Application", "MimeType=<%= mimeType.join(';') %>;"]) expect(template).toContain(line);
     }
