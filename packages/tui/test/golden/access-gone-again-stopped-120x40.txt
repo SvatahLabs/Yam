@@ -1,0 +1,40 @@
+ yam Access   ● Agents stopped · R resumes  2 agents connected · 0 requests waiting · 3 permissions given  live  120×40
+‹ f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
+│ 1 Agents · stopped          │┃ 2 What agents may do · 3                   ┃│ 3 You                                   │
+│ Claude Code         stopped │┃ You stopped every agent in cockpit. To     ┃│ who answers   you, in Yam               │
+│ cursor              stopped │┃ let them act again, press R.               ┃│ also shows in Yam's window, a terminal  │
+│ 2 agents not connected now  │┃▌Claude Code    use the app TextEdit        ┃│ THIS COMPUTER'S PERMISSIONS             │
+│ claude-code         gone    │┃▌               paused                      ┃│ Accessibility    allowed, for Yam       │
+│    connected 9 times        │┃ Claude Code    start git            paused ┃│ Screen Recording not allowed, for Yam   │
+│ codex               gone    │┃ cursor         open                        ┃│                  Turn on Screen         │
+│                             │┃                https://docs.example.com    ┃│                  Recording for Yam in   │
+│                             │┃                paused                      ┃│                  System Settings.       │
+│                             │┃                not paired — this is the    ┃│ c Check this computer's permissions     │
+│                             │┃                name it gives itself        ┃│   again                                 │
+│                             │┃ SESSIONS YOU SHARED                        ┃│                                         │
+│                             │┃ a session     shared with cursor           ┃│                                         │
+│                             │┃               not paired — this is the     ┃│                                         │
+│                             │┃               name it gives itself         ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                                                             │
+│ just now        You            allowed what Claude Code asked                                                      ▓ │
+│ 1 minute ago    You            refused what cursor asked; cursor is not paired — this is the name it gives itself  ▓ │
+│ 29 minutes ago  You            shared a session with cursor                                                        ░ │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r take back the permission  q quit

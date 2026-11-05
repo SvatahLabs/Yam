@@ -573,6 +573,39 @@ export function unpairedMark(name: string, pairedNames: readonly string[]): stri
   return borrows(name, pairedNames) ? NOT_PAIRED_NAME : NOT_PAIRED;
 }
 
+/** A gone agent, drawn once for all the times it connected and went (W5-1116). */
+export type GoneAgent = AccessState["agents"][number] & { readonly times: number };
+
+/**
+ * An agent's gone connections as one line with a count (W5-1116), the same in
+ * the app's Agents section and the cockpit's Agents pane. g8 (s1h): the list
+ * piled up nine rows of the same names, one for each time claude-code had
+ * connected and gone, and the fold said "9 agents not connected now" for two.
+ * One line for each agent as a person tells them apart: its name, its folder
+ * where two share a name, and whether it is paired (a name an agent only gives
+ * itself is not the paired one's). The line is its latest connection's; the
+ * order is the broker's, by where each agent first appears.
+ */
+export function foldGone(rows: readonly AccessState["agents"][number][]): GoneAgent[] {
+  const groups = new Map<string, GoneAgent>();
+  for (const one of rows) {
+    const key = `${one.name}\u0000${one.folder ?? ""}\u0000${String(one.paired)}`;
+    const seen = groups.get(key);
+    if (seen === undefined) {
+      groups.set(key, { ...one, times: 1 });
+      continue;
+    }
+    const later = (one.since ?? "") > (seen.since ?? "");
+    groups.set(key, { ...(later ? one : seen), times: seen.times + 1 });
+  }
+  return [...groups.values()];
+}
+
+/** What a folded gone agent's line says after its name (W5-1116): how many times it connected, when more than once. */
+export function goneTimes(one: GoneAgent): string {
+  return one.times > 1 ? ` connected ${String(one.times)} times` : "";
+}
+
 /**
  * Who asks, as a stop names an agent (W2U-12): the connection that asks, its
  * configuration — so a copy that connects again is stopped too — and, for a

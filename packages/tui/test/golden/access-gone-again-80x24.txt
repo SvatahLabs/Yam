@@ -1,0 +1,24 @@
+ yam Access  yam-fixtures           ● 2 agents connected · ^x stop  live  80×24
+‹ p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ 1 Agents · 2 connected       │┃ 2 What agents may do · 3                     ┃
+│ Claude Code        connected │┃▌Claude Code    use the app TextEdit        ▓ ┃
+│ cursor             connected │┃▌               until it disconnects        ▓ ┃
+│ claude-code        gone      │┃ Claude Code    start git                   ▓ ┃
+│    connected 9 times         │┃                its configuration           ▓ ┃
+│ codex              gone      │┃ cursor         open                        ▓ ┃
+│                              │┃                https://docs.example.com    ▓ ┃
+│                              │┃                for 1 hour more             ▓ ┃
+│                              │┃                not paired — this is the    ▓ ┃
+│                              │┃                name it gives itself        ▓ ┃
+│                              │┃ SESSIONS YOU SHARED                        ░ ┃
+│                              │┃ a session     shared with cursor           ░ ┃
+└──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                     │
+│ just now        You            allowed what Claude Code asked              ▓ │
+│ 1 minute ago    You            refused what cursor asked; cursor is not    ▓ │
+│                                paired — this is the name it gives itself   ░ │
+└──────────────────────────────────────────────────────────────────────────────┘
+ Who answers and this computer's permissions are hidden · press 3 to show them
+^K commands  1-4 pane  Enter open  r take back the permission  ? keys  q quit
