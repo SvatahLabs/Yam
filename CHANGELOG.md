@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **After the stop keys or the tray's Stop with Yam's service gone, the window says agents were stopped (W5-1063).**
+  The main process wrote the stop and said so on the tray's first line only; the window's foot kept "Yam's service
+  stopped" and nothing said agents were stopped. Main now sends its words to the window, and the foot says them as
+  the window's own Stop does.
 - **On GNOME, Access offers to free the stop keys from GNOME's shortcut (W5-1061).** GNOME's default
   cycle-panels-backward holds Ctrl+Alt+Shift+Esc, and Mutter takes the keys from Yam after any keyboard change, so they
   stopped nothing after their first use. Access's stop-keys row now has "Free the keys from GNOME": only that click, in

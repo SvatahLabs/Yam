@@ -327,7 +327,11 @@ function onNodeLoop(work: () => void): void {
 async function stopAll(from: "chord" | "tray"): Promise<void> {
   traySaid = undefined;
   const done = await stopEveryAgent(door(), from === "chord" ? "keys" : "tray").catch((error: unknown) => ({ ok: false, ms: 0, said: error instanceof Error ? error.message : String(error) }));
-  if (done.said !== undefined) traySaid = done.said;
+  if (done.said !== undefined) {
+    traySaid = done.said;
+    // The windows say it too (W5-1063): with the service gone no event tells them, and the foot kept "Yam's service stopped" alone.
+    for (const shown of [window_, small]) if (shown !== undefined && !shown.isDestroyed()) shown.webContents.send("access:stopped-on-disk", done.said);
+  }
   debug("access.stop", { from, ok: done.ok, ms: Math.round(done.ms), direct: done.said !== undefined });
   void refreshTray();
 }

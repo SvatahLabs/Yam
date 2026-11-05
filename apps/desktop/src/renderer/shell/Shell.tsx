@@ -92,7 +92,7 @@ import { ACCESS_CHECKING, refusal, useAccess } from "./access-state.js";
 import { longWaitHere, useLongWait } from "./long-wait.js";
 import type { ServiceClient } from "../client.js";
 import { a11yVariant } from "../a11y-variant.js";
-import { bridge } from "../bridge.js";
+import { bridge, type AppBridge } from "../bridge.js";
 import type { ThemeControl } from "../theme.js";
 import { FlowsInspector, FlowsScreen } from "./Flows.js";
 import { RunInspector, RunScreen } from "./Run.js";
@@ -352,6 +352,15 @@ export function Shell(props: ShellProps): React.JSX.Element {
     setFailure(words);
     setMessage(words?.sentence ?? text);
   }, []);
+  /*
+   * A stop main wrote itself with the service gone — the stop keys, the tray's
+   * Stop (W5-1063) — said in the foot as the window's own stop is: the foot
+   * kept "Yam's service stopped" alone, and nothing said agents were stopped.
+   */
+  useEffect(() => {
+    const listen = (window as { readonly yam?: Partial<AppBridge> }).yam?.onStoppedOnDisk;
+    return listen === undefined ? undefined : listen((said) => say(said, true, { source: "access.stop" }));
+  }, [say]);
   /**
    * What the last action answered (T15).
    *

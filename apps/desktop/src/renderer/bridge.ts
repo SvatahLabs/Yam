@@ -42,6 +42,8 @@ export interface AppBridge {
   /** Free the stop keys from GNOME, on the person's click in Access (W5-1061). */
   freeStopKeys(): Promise<KeysFreed>;
   onServiceLog(listener: (line: string) => void): () => void;
+  /** A stop main wrote with the service gone — the stop keys, the tray's Stop — in main's words (W5-1063). */
+  onStoppedOnDisk(listener: (said: string) => void): () => void;
   /** The appearance to draw in, now and whenever the OS changes it (TV-18). */
   onTheme(listener: (theme: "light" | "dark") => void): () => void;
   /** A project the main process opened from `YAM_APP_PROJECT` (T8.1). */

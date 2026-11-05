@@ -84,6 +84,16 @@ const thenTheService = (fake: { postAccessStop: (body?: unknown) => Promise<unkn
   return { ok: true, stopped, at: new Date().toISOString(), brokers: 1, told: 1, said: stopped === "every agent" ? "Stopped every agent." : `Stopped ${stopped}.`, ...(typeof answer === "object" && answer !== null ? answer : {}) };
 };
 
+/** The window's listeners for a stop main wrote with the service gone (W5-1063). */
+const onDisk = new Set<(said: string) => void>();
+
+/** Main's `access:stopped-on-disk`, as it sends it after the stop keys or the tray's Stop with the service gone (W5-1063). */
+export function stoppedOnDisk(said: string): void {
+  act(() => {
+    for (const listener of onDisk) listener(said);
+  });
+}
+
 function installBridge(stopWithoutService: StopWithoutService): void {
   Object.defineProperty(window, "yam", {
     configurable: true,
@@ -94,6 +104,10 @@ function installBridge(stopWithoutService: StopWithoutService): void {
       pickFile: async () => null,
       preferences: async () => ({ theme: "system", window: { width: 1280, height: 800 }, recentProjects: [], notifications: "unknown" }),
       onServiceLog: () => () => undefined,
+      onStoppedOnDisk: (listener: (said: string) => void) => {
+        onDisk.add(listener);
+        return () => onDisk.delete(listener);
+      },
       onTheme: () => () => undefined,
       onServiceOpened: () => () => undefined,
     },

@@ -133,7 +133,7 @@ describe("the preload bridge is four functions and two listeners (LLD §13.6)", 
    * (W5-1061): it takes nothing from the window, and main answers only the
    * main window's own frame.
    */
-  it("exposes exactly the four calls, the stop, freeing the stop keys, and the three listeners", () => {
+  it("exposes exactly the four calls, the stop, freeing the stop keys, and the four listeners", () => {
     const exposed = [...preload.matchAll(/^\s{2}(\w+):/gm)].map((match) => match[1]);
     expect(exposed).toEqual([
       "openProject",
@@ -144,6 +144,7 @@ describe("the preload bridge is four functions and two listeners (LLD §13.6)", 
       "freeStopKeys",
       "onTheme",
       "onServiceLog",
+      "onStoppedOnDisk",
       "onServiceOpened",
     ]);
   });
