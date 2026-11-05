@@ -128,4 +128,28 @@ export function twoAsking(options: { asks?: boolean } = {}): Record<string, unkn
   };
 }
 
+const NOW = Date.now();
+/** A request of Claude Code's to click and type in gedit, asked `at` ms after the harness loaded (W5-1156, W5-1157). */
+export const askedInGedit = (id: string, at: number): Record<string, unknown> => ({
+  id,
+  principal: "p_claude",
+  agent: "a_claude",
+  batch: `sha256:${id}`,
+  asks: [{ permission: "input.pointer", scope: ["gedit"] }, { permission: "input.keyboard", scope: ["gedit"] }],
+  preview: ["click in gedit"],
+  risk: "high",
+  status: "pending",
+  createdAt: new Date(NOW + at).toISOString(),
+  expiresAt: new Date(NOW + 600_000).toISOString(),
+});
+const XVFB = "This screen is a virtual one (Xvfb): it has no keyboard or mouse of its own to tell apart.";
+
+/** Access on GNOME as g7's a2 drew it: these requests waiting, another program's input pausing agents, and the first permission naming three programs. */
+export function onGnomePaused(requests: Array<Record<string, unknown>>): Record<string, unknown> {
+  const person = fixture<{ status: Record<string, unknown>; agents: unknown; os: unknown }>("access-person.json");
+  const grants = (person.status["grants"] as Array<Record<string, unknown>>).map((one, at) => (at === 0 ? { ...one, scope: ["gedit", "yam-test", "gnome-terminal-server"] } : one));
+  const presence = [{ session: "s_display", detectable: false, reason: XVFB, lastAt: new Date(NOW).toISOString(), pausedUntil: new Date(NOW + 600_000).toISOString(), by: "another-program" }];
+  return { ...fixture("fixtures-project.json"), access: { status: { ...person.status, grants, holds: [], requests, presence }, agents: person.agents, os: person.os } };
+}
+
 export { fixture, twoOfOneName };

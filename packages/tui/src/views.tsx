@@ -133,6 +133,39 @@ export function leavesBelow(tree: Region, id: string): number | undefined {
 }
 
 /** The regions this screen is, and what is in them. */
+/** The request a line of Access's list belongs to: its row and the notes under it share the request's key. */
+const requestOfLine = (key: string | undefined): string | undefined => /^request(?:-[a-z]+)?:(.*)$/s.exec(key ?? "")?.[1];
+
+/**
+ * Where the cursor of Access's list goes when what waits changes (W5-1156).
+ *
+ * The cursor is a row number. At 80x24 on GNOME (g7's a2) the answer box was
+ * open on the second of claude-code's two requests, Access had chosen it
+ * (W5-65), and `o` allowed it once: it left the list, the cursor stayed at its
+ * number, now a permission under the first request, and the window drew the
+ * permission whole and cut the first request's card above it, its name and
+ * what it asks out of view. The cursor on a request stays on that request
+ * while it waits; where it was answered, it goes to the request listed after
+ * it, or else the one before, and is drawn from its first row, the asker's
+ * name. On any other line, or where no request waits, it is left as it was.
+ */
+export function cursorAfter(before: ScreenStateBase, after: ScreenStateBase, cursor: number, params: ScreenParams = {}): number {
+  if (before === after || before.screen !== "access" || after.screen !== "access") return cursor;
+  const was = viewFor(before, undefined, params).panes.main?.lines ?? [];
+  const on = requestOfLine(was[cursor]?.key);
+  if (on === undefined) return cursor;
+  const now = viewFor(after, undefined, params).panes.main?.lines ?? [];
+  const rowOf = (request: string): number => now.findIndex((line) => line.key === `request:${request}`);
+  if (rowOf(on) >= 0) {
+    const same = now.findIndex((line) => line.key === was[cursor]!.key);
+    return same >= 0 ? same : rowOf(on);
+  }
+  const listed = [...new Set(was.flatMap((line) => (line.key.startsWith("request:") ? [line.key.slice("request:".length)] : [])))];
+  const at = listed.indexOf(on);
+  const next = [...listed.slice(at + 1), ...listed.slice(0, Math.max(0, at)).reverse()].find((one) => rowOf(one) >= 0);
+  return next === undefined ? cursor : rowOf(next);
+}
+
 export function viewFor(state: ScreenStateBase, now?: number, params: ScreenParams = {}): View {
   const model: PaneModel = paneModel(state, now, params);
   const tree = treeFor(state.screen);

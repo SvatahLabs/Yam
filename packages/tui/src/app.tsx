@@ -66,7 +66,7 @@ import {
   type UiState,
 } from "./model.js";
 import { footerFor, sizeOf, unmarked, wrap, wrapArguments } from "./layout.js";
-import { Regions, leavesBelow, regionsShowContent, treeFor, viewFor } from "./views.js";
+import { Regions, cursorAfter, leavesBelow, regionsShowContent, treeFor, viewFor } from "./views.js";
 import { RailStrip, StatusBar, type FrameDrawn } from "./widgets.js";
 import { useAccess } from "./access-state.js";
 import { chosenRequest, cursorLine, pauseIsOwnKeys, requestKey } from "./rows.js";
@@ -123,6 +123,18 @@ const STREAM_STATE = (set: (state: "live" | "offline") => void): { onOpen: () =>
  * is said with it, which the model's fold does not read — it takes back
  * grants — and the program stayed listed as it was set.
  */
+/**
+ * The cursor of Access's list kept on the request it was on, or moved to the
+ * one that still waits once it is answered (W5-1156; `cursorAfter`), with
+ * what was read into the line it left forgotten.
+ */
+function followRequest(before: UiState, after: UiState): UiState {
+  const main = cursorAfter(before.state, after.state, after.cursor.main, after.params);
+  if (main === after.cursor.main) return after;
+  const { main: _read, ...scroll } = after.lineScroll ?? {};
+  return { ...after, cursor: { ...after.cursor, main }, lineScroll: scroll };
+}
+
 const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed"]);
 
 /**
@@ -344,7 +356,7 @@ export function App(props: AppProps): React.JSX.Element {
     const state = await loadScreen("access", shown.params).catch(() => undefined);
     if (state === undefined) return;
     // One that could not read the status keeps what waits (W3B-80).
-    setUi((before) => (before === undefined || before.screen !== "access" || before.params !== shown.params ? before : { ...before, state: accessLoaded(before.state as AccessState, state as AccessState) }));
+    setUi((before) => (before === undefined || before.screen !== "access" || before.params !== shown.params ? before : followRequest(before, { ...before, state: accessLoaded(before.state as AccessState, state as AccessState) })));
   }, [loadAccess, loadScreen]);
   /**
    * The waiting request on show, when it appeared — a key inside the guard is
@@ -592,7 +604,7 @@ export function App(props: AppProps): React.JSX.Element {
           void readAccessAgain();
           return;
         }
-        setUi((before) => (before === undefined ? before : applyToScreen(before, event)));
+        setUi((before) => (before === undefined ? before : followRequest(before, applyToScreen(before, event))));
         /*
          * Session's list of sessions, read again after the broker's session
          * events (W5-531): it was read once per load. The record half is
@@ -718,7 +730,7 @@ export function App(props: AppProps): React.JSX.Element {
         setUi((before) =>
           before === undefined
             ? before
-            : { ...before, screen, params, state, paletteOpen: false, paletteQuery: "", ...(message === undefined ? {} : { message, messageTone: messageTone ?? "neutral", answeredBy }) },
+            : followRequest(before, { ...before, screen, params, state, paletteOpen: false, paletteQuery: "", ...(message === undefined ? {} : { message, messageTone: messageTone ?? "neutral", answeredBy }) }),
         );
       } finally {
         setBusy(false);
