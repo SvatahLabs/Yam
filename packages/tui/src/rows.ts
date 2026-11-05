@@ -56,6 +56,7 @@ import {
   type SessionState,
   type SurfaceView,
   capturingSaid,
+  shortWho,
 } from "@svatah/yam-screens";
 
 /** One column of a line. `grow` takes whatever width is left over. */
@@ -1681,7 +1682,7 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
    * the row's own words, after the name's column (W5-350): a column narrower,
    * as it was at 14, it sat a column left of them.
    */
-  const askers = nameColumn([...state.requests.map((one) => one.name), ...state.grants.map((one) => one.name)]);
+  const askers = nameColumn([...state.requests.map((one) => one.name), ...state.grants.map((one) => shortWho(one.name))]);
   const controlled = nameColumn([...state.switches.map((one) => one.name), ...state.known.map((one) => one.who)]);
   /*
    * Recent's lines as drawn, newest first (W5-240), in screens' words: a
@@ -1882,6 +1883,8 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
           ...(one.would === undefined || one.would.length === 0
             ? []
             : [{ ...kv("", `it would ${one.would.map(visibleScope).join("; ")}`, undefined, askers), key: `request-would:${requestKey(one)}`, wrap: true as const, yields: true as const, ...NOTE }]),
+          // What Yam does itself, its own sentence after what the agent would do (W5-1133): never "it would Yam puts …".
+          ...(one.yamDoes ?? []).map((line, at) => ({ ...kv("", visibleScope(line), undefined, askers), key: `request-yam-${String(at)}:${requestKey(one)}`, wrap: true as const, yields: true as const, ...NOTE })),
           /*
            * Why a click asks to type as well (W5-428), short, where the request
            * pane that says it has no room (W5-712): at 111x33 the row said what
@@ -1899,7 +1902,8 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
             // Whole, never cut (W3B-96): on one row where it fits, how long it lasts under the permission where it does not.
             fold: true,
             cells: [
-              named(one.name, askers),
+              // In whole words where the column is narrower than it (W5-1136): "programs y…ot agents" was cut in its middle.
+              named(columnsOf(one.name) < askers ? one.name : shortWho(one.name), askers),
               // Held until its configuration is confirmed (D10): what it would allow, beside "C confirms it" — not a refusal, whether or not the configuration can be named just now.
               text(`${one.effect === "allow" || one.confirm !== undefined || (one.origin === "launch" && one.effect === "ask") ? "" : "not "}${ask(one.said)}`, { grow: true }),
               // What a configuration allows says so, as the app's row does (PA-06; W2U-74); `r` on it says where it is changed.
@@ -2043,6 +2047,8 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
                 wrap: "arguments" as const,
                 ask: { request: requestKey(request), at: request.said.length + at },
               })),
+              // What Yam does itself, its own sentence after what the agent would do (W5-1133).
+              ...(request.yamDoes ?? []).map((line, at) => ({ ...kv("", visibleScope(line)), key: `yam-does-${String(at)}`, wrap: true as const })),
               // That what it asks for has hidden characters, in words (W2U-35).
               ...(request.hidden === undefined ? [] : [{ ...kv("", request.hidden, "abort"), key: "hidden", wrap: true }]),
               { ...kv("why", `${risk(request.risk)}: ${request.why}`, request.risk === "high" ? "fail" : "abort"), wrap: true },

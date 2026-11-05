@@ -90,6 +90,13 @@ export interface AccessRequestRow {
    */
   readonly would?: readonly string[];
   /**
+   * What Yam does itself for the batch, one sentence each, said after what the
+   * agent would do (W5-1133): "Yam puts the keyboard back in gedit first."
+   * (W5-1106). Never a line of `would`: there it read "It would Yam puts the
+   * keyboard back in gedit, then types".
+   */
+  readonly yamDoes?: readonly string[];
+  /**
    * What a batch's request asks beyond what it would do, and why (W5-428; D7):
    * a click asks to type in the app as well, since a request asks for an app as
    * a whole. Said under what it would do, in every view.
@@ -721,6 +728,26 @@ export function risksApart(lines: readonly string[]): { readonly risks: readonly
   return { risks: lines.slice(0, at), would: lines.slice(at) };
 }
 
+/**
+ * What Yam does itself for a batch, apart from what the agent would do
+ * (W5-1133): the broker says it among the batch's lines, first — "Yam puts the
+ * keyboard back in gedit, then types" (W5-1106) — and every view drew it as
+ * the first thing the agent would do: "It would Yam puts the keyboard back in
+ * gedit, then types; type into gedit: …". Each is its own sentence, said
+ * after what the agent would do: "Yam puts the keyboard back in gedit first."
+ */
+export function yamApart(lines: readonly string[]): { readonly would: readonly string[]; readonly yam: readonly string[] } {
+  const yams = (line: string): boolean => line.startsWith("Yam ");
+  return { would: lines.filter((line) => !yams(line)), yam: lines.filter(yams).map(yamSentence) };
+}
+
+/** A line of what Yam does as a sentence: "…, then types" is what comes before the agent's own lines, so it says "first". */
+function yamSentence(line: string): string {
+  const before = /^(Yam .+?), then (?:types|presses the keys)\.?$/.exec(line);
+  const said = before === null ? line : `${before[1]!} first`;
+  return /[.!?]$/.test(said) ? said : `${said}.`;
+}
+
 /** Why the whole screen matters: everything on it, not "these windows" (W3B-103). */
 const WHOLE_SCREEN_WHY = "It sees everything on your screen, every window on it.";
 
@@ -767,7 +794,9 @@ function requestRow(
   const named = agentName(agent, labels);
   const whileStop = stopped(text(raw["principal"]), named.name, typeof raw["agent"] === "string" && raw["agent"] !== "" ? raw["agent"] : undefined);
   // A batch of input says what it would do; any other request's preview is its one ask again, said above.
-  const { risks, would } = permissions.some((one) => one.startsWith("input.") || one.startsWith("clipboard.")) ? risksApart(strings(raw["preview"])) : { risks: [], would: [] };
+  const { risks, would: lines } = permissions.some((one) => one.startsWith("input.") || one.startsWith("clipboard.")) ? risksApart(strings(raw["preview"])) : { risks: [], would: [] };
+  // What Yam does itself, its own sentence after what the agent would do (W5-1133).
+  const { would, yam: yamDoes } = yamApart(lines);
   const also = typeof raw["batch"] === "string" && raw["batch"] !== "" ? alsoAsked(list(raw["asks"]).map((one) => ({ permission: text(one["permission"]) })), strings(raw["preview"])) : undefined;
   return {
     id: text(raw["id"]),
@@ -777,6 +806,7 @@ function requestRow(
     principal: text(raw["principal"]),
     said: saidAsks,
     ...(would.length === 0 ? {} : { would }),
+    ...(yamDoes.length === 0 ? {} : { yamDoes }),
     ...(risks.length === 0 ? {} : { risks }),
     ...(also === undefined ? {} : { alsoAsked: also }),
     why: wholeScreen ? WHOLE_SCREEN_WHY : whyOf(riskiest),
@@ -794,7 +824,7 @@ function requestRow(
     // By the call's hash the broker keeps on the request (W2U-11), never by what it asks for.
     allowOnce: typeof raw["batch"] === "string" && raw["batch"] !== "",
     ...(whileStop === undefined ? {} : { stopped: whileStop }),
-    ...(saidAsks.some((one) => hasHidden(one.scope)) || would.some(hasHidden) || risks.some(hasHidden) ? { hidden: HIDDEN_CHARACTERS } : {}),
+    ...(saidAsks.some((one) => hasHidden(one.scope)) || would.some(hasHidden) || yamDoes.some(hasHidden) || risks.some(hasHidden) ? { hidden: HIDDEN_CHARACTERS } : {}),
   };
 }
 
@@ -1158,10 +1188,33 @@ const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text
  */
 const NOT_AGENTS = "programs you run that are not agents";
 
-/** Who a list of drivers names, in a sentence: "a, b and c", the broker's "every script" in a person's words (W5-1068). */
+/**
+ * A who in whole words where a column is narrower than it (W5-1136): the
+ * cockpit's name column cuts a name in its middle, which tells
+ * "p2b-agent-screens" from "p2b-agent-screens-2", and cut these words into
+ * "programs y…ot agents". Any other name is itself.
+ */
+export function shortWho(name: string): string {
+  return name === NOT_AGENTS ? "non-agent programs" : name;
+}
+
+/** Programs that are not agents as the subject of a sentence, one of them at a time (W5-1068's banner, g9's L1068-1). */
+const EVERY_NOT_AGENT = "every program you run that is not an agent";
+
+/**
+ * Who a list of drivers names, as a sentence's subject: "a, b and c", the
+ * broker's "every script" in a person's words (W5-1068). Programs that are
+ * not agents are said last, set off by commas (g9, L1068-1): "Every agent
+ * and programs you run that are not agents can use Yam right now" mixed one
+ * and many; it reads "Every agent, and every program you run that is not an
+ * agent, can use Yam right now".
+ */
 const whoOf = (names: readonly string[]): string => {
-  const said = names.map((one) => (one === "every script" || one === "unattributed" ? NOT_AGENTS : agentName(one).name));
-  return said.length <= 1 ? said.join("") : `${said.slice(0, -1).join(", ")} and ${said.at(-1)!}`;
+  const scripts = names.some((one) => one === "every script" || one === "unattributed");
+  const said = names.filter((one) => one !== "every script" && one !== "unattributed").map((one) => agentName(one).name);
+  const listed = said.length <= 1 ? said.join("") : `${said.slice(0, -1).join(", ")} and ${said.at(-1)!}`;
+  if (!scripts) return listed;
+  return listed === "" ? EVERY_NOT_AGENT : `${listed}, and ${EVERY_NOT_AGENT},`;
 };
 
 /**

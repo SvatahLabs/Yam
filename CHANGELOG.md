@@ -692,6 +692,24 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   characters (refused)", as the log's refusals already say "it would have reached …", and the give-back says "before
   it typed" only when something was typed after it.
 
+- **A request's card in the cockpit keeps its asker's name in view while Down reads through it (W5-1137).** At 80x24
+  with two requests waiting, a card taller than the Waiting pane was read a row at a time, and its first row, who asks,
+  went above the pane while the foot still offered "a allow". The card's first row now stays at the top of the pane
+  while the rows under it scroll.
+- **The banner that says who can use Yam reads as English (W5-1186).** It read "Every agent and programs you run that
+  are not agents can use Yam right now", one and many mixed. It now reads "Every agent, and every program you run that
+  is not an agent, can use Yam right now", and "Every program you run that is not an agent can use Yam right now" when
+  those are all; the line about who may type into a terminal says it the same way.
+- **The cockpit's grant to programs that are not agents names them in whole words (W5-1136).** At 120x40 and 111x33
+  the "What agents may do" row read "programs y…ot agents": the name column cuts a name in its middle, which tells two
+  agents' names apart and cut these words in two. Where the column is narrower than the words, it reads "non-agent
+  programs" (`shortWho` in `@svatah/yam-screens`).
+- **A request that gives the keyboard back says what the agent would do first, and what Yam does as its own sentence
+  (W5-1133).** A request to type into gedit read "It would Yam puts the keyboard back in gedit, then types; type into
+  gedit: …" in the cockpit's Waiting card, its inspector and its answer box: the line that says what Yam does itself
+  was drawn as the first thing the agent would do. `@svatah/yam-screens` now carries it apart (`yamDoes`, and
+  `yamApart` for any other view), and the cockpit says "it would type into gedit: …" and then "Yam puts the keyboard
+  back in gedit first."
 - **"A page" stops saying ready once Connect has found its browser missing (W5-1172).** The broker believed a probe
   that found the browser for as long as it ran: with the browser uninstalled, or a Playwright whose build is not
   installed, Connect said "Executable doesn't exist" while "A page" kept saying ready until the broker restarted. A

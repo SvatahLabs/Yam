@@ -236,6 +236,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `sessionsUnderStop` | function | `export function sessionsUnderStop<T extends { readonly sessions: readonly SurfaceSessionRow[] }>(surface: T, stopped: boolean): T` | The open sessions under a stop, or after it (W5-332): each one's pill said again from its status, as the broker's `access.stopped` and `access.resumed` change it, with no reload. |
 | `SettingsState` | interface | `export interface SettingsState extends ScreenStateBase` |  |
 | `shellWord` | function | `export function shellWord(value: string): string` | One shell word, single-quoted when it needs to be. |
+| `shortWho` | function | `export function shortWho(name: string): string` | A who in whole words where a column is narrower than it (W5-1136): the cockpit's name column cuts a name in its middle, which tells "p2b-agent-screens" from "p2b-agent-screens-2", and cut these words into "programs y…ot agents". |
 | `SHOWN_SESSION_MODES` | variable | `SHOWN_SESSION_MODES: readonly SessionMode[] = ["do"]` |  |
 | `Sources` | class | `export class Sources` | Collects the endpoints a load touched and the first thing that went wrong. |
 | `stamp` | function | `export function stamp(at: string \| undefined, startedAt: string \| undefined): string` | `2026-09-05T09:13:42.896Z` and the run's start → `08.451`, the mockup's stamp. |
@@ -293,3 +294,4 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `WordsFinding` | interface | `export interface WordsFinding` | One finding: which rule, the words that matched, and the string they were in. |
 | `wordsFindings` | function | `export function wordsFindings(text: string, where: { code?: boolean; yours?: boolean } = {}, rules: readonly WordsRule[] = WORDS_RULES): WordsFinding[]` | Every rule a string breaks. |
 | `WordsRule` | interface | `export interface WordsRule` | A rule, the reason it exists, and what it finds in a string. |
+| `yamApart` | function | `export function yamApart(lines: readonly string[]): { readonly would: readonly string[]; readonly yam: readonly string[] }` | What Yam does itself for a batch, apart from what the agent would do (W5-1133): the broker says it among the batch's lines, first — "Yam puts the keyboard back in gedit, then types" (W5-1106) — and every view drew it as the first thing the agent would do: "It would Yam puts the keyboard back in gedit, then types; type into gedit: …". |
