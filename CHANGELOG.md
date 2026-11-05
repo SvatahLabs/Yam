@@ -640,6 +640,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The tray's "Let agents act again" with Yam's service gone asks through Yam's own `yam`, and never shows an
+  agent's sentence (W5-1134).** The resume connected from the app's main process as the app, and the registered broker
+  refused it PERSON_ONLY: a broker proves the app's channel by the connecting process's parent being Yam's, true of the
+  app's children and not of main. Agents stayed stopped and the tray's first line read "Only a person can do this …
+  an agent is told only about itself." Main now runs the bundled `yam access resume` as a one-shot child, as it runs
+  its other children, with the registry and its state dir; the trust rule is unchanged. A refusal that is the agent's
+  sentence is said as "Agents stay stopped: a broker did not take this click as yours. To let them act again, run yam
+  access resume in a terminal." (The CLI's half, declaring the app's channel in that child, is open.)
+
 - **Access offers to free the stop keys again once GNOME holds them again (W5-1131).** After "Free the keys from
   GNOME", a person who ran the undo Access gave them (`gsettings reset … cycle-panels-backward`) still read "The stop
   keys are Yam's again", with no button, while GNOME's shortcut held Ctrl+Alt+Shift+Esc and the keys stopped nothing.

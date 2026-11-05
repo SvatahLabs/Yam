@@ -248,7 +248,52 @@ export interface DirectResume {
  * residency.ts's `resumeEveryAgent`): no IPC channel, service route, command
  * line or link reaches it, and an agent cannot press it, being stopped.
  */
-export async function resumeWithoutService(options: { readonly registry?: string; readonly tellWithin?: number } = {}): Promise<DirectResume> {
+/**
+ * A one-shot child of Yam's own executable (W5-1134): the bundled `yam` on the
+ * Node runtime the app's other children run on, so the broker proves it the
+ * app's by its parent, this process (design §3.3). `code` is null when it did
+ * not finish in its time.
+ */
+export type RunYam = (args: readonly string[], env: Readonly<Record<string, string>>) => Promise<{ readonly code: number | null; readonly out: string; readonly err: string }>;
+
+/** The tray's words for a broker that did not take the click as the person's (W5-1134): never the agent's sentence it was given. */
+export const RESUME_NOT_YOURS = "Agents stay stopped: a broker did not take this click as yours. To let them act again, run yam access resume in a terminal.";
+
+/** A broker's refusal as the tray says it: its own words, unless they are the ones it gives an agent (PERSON_ONLY). */
+function personWords(said: string): string {
+  return /Only a person can do this|an agent is told only about itself|PERSON_ONLY/.test(said) ? RESUME_NOT_YOURS : said;
+}
+
+/**
+ * The registered brokers told through the bundled `yam access resume`
+ * (W5-1134; the coordinator's call, option (b)): main connects as {person,
+ * app}, which a broker proves by the connecting process's parent being Yam's,
+ * true of the app's children and not of main. The registry and this app's
+ * state dir go with it, as with the app's other children, and it declares the
+ * app's channel; the trust rule is unchanged.
+ */
+async function resumeThroughYam(runYam: RunYam, registry: string, own: string): Promise<{ readonly resumed: number; readonly waiting: number; readonly said?: string }> {
+  const ran = await runYam(["access", "resume", "--json"], { YAM_STOP_REGISTRY: registry, YAM_BROKER_STATE_DIR: own, YAM_PERSON_CHANNEL: "app" }).catch((error: unknown) => ({
+    code: 1,
+    out: "",
+    err: error instanceof Error ? error.message : String(error),
+  }));
+  if (ran.code === null) return { resumed: 0, waiting: 1, said: "Your resume is on its way: Yam's brokers have not answered yet, so agents stay stopped until they do." };
+  let answer: { ok?: unknown; resumed?: unknown; waiting?: unknown; refused?: unknown } | undefined;
+  try {
+    answer = JSON.parse(ran.out) as typeof answer;
+  } catch {
+    answer = undefined;
+  }
+  const resumed = typeof answer?.resumed === "number" ? answer.resumed : 0;
+  const waiting = typeof answer?.waiting === "number" ? answer.waiting : 0;
+  if (ran.code === 0 && answer?.ok === true) return { resumed, waiting };
+  if (typeof answer?.refused === "string") return { resumed, waiting, said: personWords(answer.refused) };
+  const why = ran.err.trim() || ran.out.trim() || `yam access resume ended with ${String(ran.code)}`;
+  return { resumed, waiting, said: `Yam could not let agents act again: ${personWords(why)}` };
+}
+
+export async function resumeWithoutService(options: { readonly registry?: string; readonly tellWithin?: number; readonly runYam?: RunYam } = {}): Promise<DirectResume> {
   const registry = options.registry ?? registryDir();
   const own = resolve(brokerStateDir());
   let registered: Array<{ readonly url: string; readonly token: string; readonly stateDir: string }> = [];
@@ -268,6 +313,11 @@ export async function resumeWithoutService(options: { readonly registry?: string
     } catch (error) {
       refused = `The stop could not be lifted in ${own}: ${error instanceof Error ? error.message : String(error)}`;
     }
+  }
+  if (options.runYam !== undefined && unread === undefined) {
+    const through = await resumeThroughYam(options.runYam, registry, own);
+    const said = refused ?? through.said;
+    return { ok: said === undefined && through.waiting === 0, resumed: resumed + through.resumed, waiting: through.waiting, registry, ...(said === undefined ? {} : { said }) };
   }
   const answers = await Promise.all(
     registered.map(async (one) => {
@@ -290,5 +340,5 @@ export async function resumeWithoutService(options: { readonly registry?: string
 /** A broker's refusal, in its own words. */
 function refusedSaid(body: unknown): string {
   const message = (body as { error?: { message?: unknown } } | null)?.error?.message;
-  return typeof message === "string" ? message : "A broker refused the resume.";
+  return typeof message === "string" ? personWords(message) : "A broker refused the resume.";
 }

@@ -39,7 +39,7 @@ import { initArguments, needsInit, pickOptions } from "./pick.js";
 import { linkInArguments, oneCopy, requestOfLink } from "./links.js";
 import { trayIcon } from "./tray-icon.js";
 import { windowIcon } from "./app-icon.js";
-import { stopOnDisk, stopSaid, type StopFrom } from "./stop-direct.js";
+import { stopOnDisk, stopSaid, type RunYam, type StopFrom } from "./stop-direct.js";
 import { oneOpenPerDirectory } from "./one-open.js";
 import { trayMenuFor, type ShownTrayMenu } from "./tray.js";
 import { freeFromMainWindow, freeStopKeys } from "./free-stop-keys.js";
@@ -347,9 +347,32 @@ async function stopAll(from: "chord" | "tray"): Promise<void> {
 let traySaid: string | undefined;
 
 /** Let agents act again from the tray: on Node's event loop, as its stop is, so a stop pressed after it reaches the service after it. */
+/**
+ * The bundled `yam` as a one-shot child (W5-1134): on the Node runtime the
+ * service runs on, with its environment, so a broker proves the child the
+ * app's by its parent, this process. Its one caller is the tray's resume.
+ */
+const runYam: RunYam = (args, given) =>
+  new Promise((done) => {
+    let cli: string;
+    let started: ReturnType<typeof nodeRuntime>;
+    try {
+      cli = cliPath();
+      started = nodeRuntime(cli);
+    } catch (error) {
+      done({ code: 1, out: "", err: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+    const { runtime, env } = started;
+    execFile(runtime.path, [cli, ...args], { env: { ...env, ...given }, timeout: 15_000, encoding: "utf8" }, (error, out, err) => {
+      const code = error === null ? 0 : error.killed === true ? null : typeof error.code === "number" ? error.code : 1;
+      done({ code, out: String(out), err: String(err) });
+    });
+  });
+
 async function resumeAll(): Promise<void> {
   // With the service gone too, from this click alone (W5-1073): the app's own state on disk, then each broker told.
-  const done = await resumeEveryAgent(door()).catch(() => ({ ok: false, said: undefined }));
+  const done = await resumeEveryAgent(door(), fetch, runYam).catch(() => ({ ok: false, said: undefined }));
   traySaid = done.ok ? undefined : done.said;
   debug("access.resume", { from: "tray", ok: done.ok });
   void refreshTray();

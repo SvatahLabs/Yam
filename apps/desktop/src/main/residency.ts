@@ -13,7 +13,7 @@
  * the event stream, and the rules. `index.ts` wires them to `globalShortcut`,
  * `Tray`, `Notification` and the windows.
  */
-import { directStop, resumeWithoutService, tellBrokers, writeStopFirst, type EndHelpers, type StopFrom } from "./stop-direct.js";
+import { directStop, resumeWithoutService, tellBrokers, writeStopFirst, type EndHelpers, type RunYam, type StopFrom } from "./stop-direct.js";
 
 /** The default stop chord (design §8): `Ctrl+Alt+Shift+Esc`, Control-Option-Shift-Escape on a Mac. */
 export const STOP_CHORD = "Control+Alt+Shift+Escape";
@@ -165,9 +165,13 @@ export async function stopEveryAgent(
  * then each registered broker told (stop-direct.ts `resumeWithoutService`).
  * A service that answers, even to refuse, is not passed over.
  */
-export async function resumeEveryAgent(door: ServiceDoor | undefined, fetchImpl: Fetch = fetch): Promise<{ ok: boolean; said?: string }> {
+export async function resumeEveryAgent(door: ServiceDoor | undefined, fetchImpl: Fetch = fetch, runYam?: RunYam): Promise<{ ok: boolean; said?: string }> {
   const direct = async (): Promise<{ ok: boolean; said?: string }> => {
-    const done = await resumeWithoutService(process.env["YAM_STOP_REGISTRY"] === undefined ? {} : { registry: process.env["YAM_STOP_REGISTRY"] });
+    // Through a one-shot child of Yam's executable when main has one to give (W5-1134).
+    const done = await resumeWithoutService({
+      ...(process.env["YAM_STOP_REGISTRY"] === undefined ? {} : { registry: process.env["YAM_STOP_REGISTRY"] }),
+      ...(runYam === undefined ? {} : { runYam }),
+    });
     return { ok: done.ok, ...(done.said === undefined ? {} : { said: done.said }) };
   };
   if (door === undefined) return await direct();
