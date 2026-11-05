@@ -845,8 +845,13 @@ export function Shell(props: ShellProps): React.JSX.Element {
     (action: FailureAction): void => {
       setFailure(undefined);
       setMessage(undefined);
-      if (action.id === APP_FIXES.retry) void load(screen, params);
-      else if (action.id === APP_FIXES.reopen) void props.onOpenProject?.(props.project);
+      /*
+       * With the service gone, loading the screen again fails again: the red
+       * panel's "Start Yam's service again" starts it, as the foot's button of
+       * that name does (W5-1065).
+       */
+      if (action.id === APP_FIXES.retry && serviceNow.current !== "gone") void load(screen, params);
+      else if (action.id === APP_FIXES.reopen || action.id === APP_FIXES.retry) void props.onOpenProject?.(props.project);
       else if (action.id === APP_FIXES.chooseProject) {
         void bridge()
           .pickFile("directory")

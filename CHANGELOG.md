@@ -640,6 +640,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **With Yam's service gone, the red panel's "Start Yam's service again" starts it (W5-1065).** It had the foot's name
+  but loaded the screen again, which fails while the service is gone; it now does what the foot's button does.
 - **An agent's own Stop says the agent's name, "Stopped claude-code." (W5-1064).** The window passed only the agent's
   id to the main process and said the registry's "Stopped p_yY8ONS77sWed."; it now passes the name Access shows the
   agent by, and the foot says it.
