@@ -1198,10 +1198,23 @@ export function shortWho(name: string): string {
   return name === NOT_AGENTS ? "non-agent programs" : name;
 }
 
-/** Who a list of drivers names, in a sentence: "a, b and c", the broker's "every script" in a person's words (W5-1068). */
+/** Programs that are not agents as the subject of a sentence, one of them at a time (W5-1068's banner, g9's L1068-1). */
+const EVERY_NOT_AGENT = "every program you run that is not an agent";
+
+/**
+ * Who a list of drivers names, as a sentence's subject: "a, b and c", the
+ * broker's "every script" in a person's words (W5-1068). Programs that are
+ * not agents are said last, set off by commas (g9, L1068-1): "Every agent
+ * and programs you run that are not agents can use Yam right now" mixed one
+ * and many; it reads "Every agent, and every program you run that is not an
+ * agent, can use Yam right now".
+ */
 const whoOf = (names: readonly string[]): string => {
-  const said = names.map((one) => (one === "every script" || one === "unattributed" ? NOT_AGENTS : agentName(one).name));
-  return said.length <= 1 ? said.join("") : `${said.slice(0, -1).join(", ")} and ${said.at(-1)!}`;
+  const scripts = names.some((one) => one === "every script" || one === "unattributed");
+  const said = names.filter((one) => one !== "every script" && one !== "unattributed").map((one) => agentName(one).name);
+  const listed = said.length <= 1 ? said.join("") : `${said.slice(0, -1).join(", ")} and ${said.at(-1)!}`;
+  if (!scripts) return listed;
+  return listed === "" ? EVERY_NOT_AGENT : `${listed}, and ${EVERY_NOT_AGENT},`;
 };
 
 /**

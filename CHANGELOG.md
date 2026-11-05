@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The banner that says who can use Yam reads as English (W5-1186).** It read "Every agent and programs you run that
+  are not agents can use Yam right now", one and many mixed. It now reads "Every agent, and every program you run that
+  is not an agent, can use Yam right now", and "Every program you run that is not an agent can use Yam right now" when
+  those are all; the line about who may type into a terminal says it the same way.
 - **The cockpit's grant to programs that are not agents names them in whole words (W5-1136).** At 120x40 and 111x33
   the "What agents may do" row read "programs y…ot agents": the name column cuts a name in its middle, which tells two
   agents' names apart and cut these words in two. Where the column is narrower than the words, it reads "non-agent

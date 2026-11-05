@@ -26,8 +26,16 @@ describe("programs that are not agents, in a person's words (W5-1089, W5-1068)",
     // The broker names its drivers as it does today: "every agent", "every script".
     const state = await load({ status: { ...FIXTURE.status, yamDrivers: ["every agent", "every script"] }, agents: FIXTURE.agents, os: FIXTURE.os });
     const reason = state.you.reason ?? "";
-    expect(reason.startsWith(`Every agent and ${NOT_AGENTS} can use Yam right now, so Yam's own answers are off`), reason).toBe(true);
+    // As English (g9, L1068-1): "Every agent and programs you run that are not agents can use Yam right now" mixed one and many.
+    expect(reason.startsWith("Every agent, and every program you run that is not an agent, can use Yam right now, so Yam's own answers are off"), reason).toBe(true);
     expect(reason).not.toContain("every script");
+  });
+
+  it("says programs that are not agents alone, and among names, as English", async () => {
+    const alone = await load({ status: { ...FIXTURE.status, yamDrivers: ["every script"] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(alone.you.reason ?? "").toMatch(/^Every program you run that is not an agent can use Yam right now, so/);
+    const first = await load({ status: { ...FIXTURE.status, yamDrivers: ["every script", "every agent"] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(first.you.reason ?? "").toMatch(/^Every agent, and every program you run that is not an agent, can use Yam right now, so/);
   });
 
   it("names a grant to unattributed callers as programs you run that are not agents", async () => {
