@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access log` says an act nothing sent would have happened, not that it did (W5-1140).** A type-only batch
+  allowed once and taken back while it waited read "typed 29 characters (refused). Refused: what you allowed changed
+  while it waited, so nothing was sent." and "Yam put the keyboard back in gedit, where you answered in Yam's window,
+  before it typed." (g9 on GNOME). An event that was refused, not run or not sent now reads "would have typed 29
+  characters (refused)", as the log's refusals already say "it would have reached …", and the give-back says "before
+  it typed" only when something was typed after it.
+
 - **"A page" stops saying ready once Connect has found its browser missing (W5-1172).** The broker believed a probe
   that found the browser for as long as it ran: with the browser uninstalled, or a Playwright whose build is not
   installed, Connect said "Executable doesn't exist" while "A page" kept saying ready until the broker restarted. A

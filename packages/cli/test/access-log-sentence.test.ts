@@ -96,7 +96,7 @@ describe("a batch on the screen, in words (W3B-38)", () => {
     expect(said).toContain("5 entries. The chain is intact");
     expect(said).toContain("17 October 2026, 14:22:07 UTC");
     expect(said).toContain("Claude Code, in session s_19ab: clicked in gedit; typed 14 characters in gedit; pressed 3 keys that type characters, a secret it declared, in gedit; pressed ctrl+s in gedit. It went through.");
-    expect(said).toContain("clicked (refused); typed 6 characters (not run). Refused: it was not allowed.");
+    expect(said).toContain("would have clicked (refused); would have typed 6 characters (not run). Refused: it was not allowed.");
   });
 
   it("says what allowed or refused it, and the screenshot its points were in", () => {
@@ -279,7 +279,7 @@ describe("an act that ended before it began, in the log's sentence (W5-865)", ()
   ] as const) {
     it(`says nothing was sent, and why, ${recorded}`, () => {
       const said = accessSentence("log", 200, { verified: true, entries: [ended(outcome)] });
-      expect(said).toContain("g5-gone, in session s_c9f975ec4d00: clicked (not sent). Nothing was sent: the agent or its caller went, or its session closed, before it began.");
+      expect(said).toContain("g5-gone, in session s_c9f975ec4d00: would have clicked (not sent). Nothing was sent: the agent or its caller went, or its session closed, before it began.");
       expect(said).not.toContain("not known");
       expect(said).not.toContain("did not run to the end");
       const rules = WORDS_RULES.filter((one) => one.id !== "id-as-label");
