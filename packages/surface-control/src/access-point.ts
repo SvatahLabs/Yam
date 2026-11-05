@@ -1913,8 +1913,34 @@ async function admitDisplay(
    * second question inside one act's wait is one they did not start. Allowed,
    * the guard set is made again, from the grants and switches now.
    */
-  const decideAgain = async (): Promise<DecidedAgain> =>
-    (await changedSince(ctx, connection, checks.map((check) => ({ ...check, ...(decided.batch === undefined ? {} : { batch: decided.batch }), ...(secrets.length === 0 ? {} : { secrets }) })), decided.spent)) ?? { guard: await guarded() };
+  /*
+   * And where the keyboard is when it is sent (W5-1078; g8's s3a on GNOME):
+   * a batch that types was asked about while gedit's window kept the
+   * keyboard, and the person allowed it by a click on Yam's own window, which
+   * gave that window the keyboard. Sent after their hands, it reached the
+   * driver, whose guard refused it — "That window belongs to an application
+   * no agent may use" — and the person read that as gedit's. It is planned
+   * again just before it is sent: a key that would now go to a window no
+   * agent may use, where it would have gone to one they may, refuses the
+   * batch, nothing sent, saying where the keyboard went and how to go on.
+   */
+  const keyboardMoved = async (): Promise<DecidedAgain | undefined> => {
+    const now = await resolve(parsed.data).catch(() => undefined);
+    if (now === undefined || now.refused !== undefined) return undefined;
+    const nowApps = judge(now);
+    for (const event of now.events) {
+      if (typeof event.keyboard !== "number") continue;
+      const went = nowApps[event.keyboard];
+      const planned = plan.events.find((one) => one.index === event.index)?.keyboard;
+      const was = typeof planned === "number" ? apps[planned] : undefined;
+      if (went?.excluded === undefined || was === undefined || was.excluded !== undefined) continue;
+      return keyboardMovedRefusal(went.excluded, was.name);
+    }
+    return undefined;
+  };
+  const decideAgain = async (sending = false): Promise<DecidedAgain> =>
+    (await changedSince(ctx, connection, checks.map((check) => ({ ...check, ...(decided.batch === undefined ? {} : { batch: decided.batch }), ...(secrets.length === 0 ? {} : { secrets }) })), decided.spent)) ??
+    (sending ? await keyboardMoved() : undefined) ?? { guard: await guarded() };
   // The frame the batch was decided against: a point resolves there, and nowhere else (§5.1's hash names it).
   /*
    * The person's own batch, from the app (§8; W3B-84 F5): a stop of everyone
@@ -1939,6 +1965,28 @@ async function admitDisplay(
   const points: PlacedPoint[] = plan.events.flatMap((one) => (one.at === undefined ? [] : [{ index: one.index, at: { x: one.at.x, y: one.at.y }, ...(one.monitor === undefined ? {} : { monitor: one.monitor }) }]));
   const placed = points.length === 0 ? {} : { points, ...(plan.monitors === undefined || plan.monitors.length === 0 ? {} : { monitors: plan.monitors.map(({ x, y, width, height }) => ({ x, y, width, height })) }) };
   return decided.access === undefined ? { args: admitted, audit, ...placed, decideAgain, ...spentOf(decided.spent) } : { args: admitted, access: decided.access, audit, ...placed, decideAgain, ...spentOf(decided.spent) };
+}
+
+/** Where the keyboard went, by why no agent may use it (W5-1078): Yam's own window, the program a person's view runs in, or one never driven. */
+const KEYBOARD_WENT: Readonly<Record<NonNullable<JudgedApplication["excluded"]>, { agent: string; person: string }>> = {
+  yam: { agent: "The keyboard went to Yam's window, where the person answers Yam, before this was typed, and no agent may type there.", person: "the keyboard went to Yam's window, where you answered, before it was typed." },
+  view: { agent: "The keyboard went to the program where the person answers Yam before this was typed, and no agent may type there.", person: "the keyboard went to the program where you answer Yam before it was typed." },
+  never: { agent: "The keyboard went to a window no agent may use before this was typed.", person: "the keyboard went to a window no agent may use before it was typed." },
+};
+
+/** A batch refused because the keyboard went, while it waited, to a window no agent may use (W5-1078): nothing sent, and calling again may go otherwise. */
+function keyboardMovedRefusal(why: NonNullable<JudgedApplication["excluded"]>, planned: string): DecidedAgain {
+  const words = KEYBOARD_WENT[why];
+  return {
+    refused: {
+      code: "PERMISSION_REQUIRED",
+      reason: `${words.agent} Nothing was typed into ${planned}. Click in ${planned} first, then type.`,
+      next: { kind: "tell-person", sentence: `The keyboard went to another window before I typed, so nothing was typed into ${planned}. I can click in ${planned} and type again.` },
+      retryable: true,
+      details: { kind: "keyboard-moved" },
+      notRun: { why: "keyboard-moved", said: `The act you allowed did not run: ${words.person} Nothing was typed into ${planned}.` },
+    },
+  };
 }
 
 /** What the agent tells the person when what they allowed changed while its act waited, and calling again would ask them (W5-566). */

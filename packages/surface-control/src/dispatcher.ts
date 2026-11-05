@@ -108,7 +108,7 @@ export interface DispatchContext {
     /** The wait outlasted the call's time, so nothing was sent (W5-524): what the views are told, as the agent is refused. */
     readonly onRanOut?: (wait: HandsWait) => void;
     /** Or when what the person says changed during the wait, so nothing was sent (W5-566): what the views are told, as the agent is refused. */
-    readonly onChanged?: () => void;
+    readonly onChanged?: (why?: { readonly why: string; readonly said: string }) => void;
   };
   /**
    * The batch decided again under what the person says now (W5-566), set by
@@ -121,7 +121,7 @@ export interface DispatchContext {
    * revoked during the wait, or the agent they set to Deny, did not reach the
    * act: it was sent seconds later with the guard made before the wait.
    */
-  decideAgain?: () => Promise<DecidedAgain>;
+  decideAgain?: (sending?: boolean) => Promise<DecidedAgain>;
   /**
    * What wakes a wait inside the call when what the person says may have
    * changed (W5-708): a take-back, a deny, a switch turned Off. The wait is
@@ -144,7 +144,18 @@ export interface DispatchContext {
 export type DecidedAgain =
   | { readonly guard: DisplayGuardSet }
   | { readonly allowed: true }
-  | { readonly refused: { readonly code: string; readonly next: { kind: "wait-for-release" | "do-not-retry" | "tell-person"; sentence?: string }; readonly retryable: boolean; readonly details: Record<string, unknown> } };
+  | {
+      readonly refused: {
+        readonly code: string;
+        readonly next: { kind: "wait-for-release" | "do-not-retry" | "tell-person"; sentence?: string };
+        readonly retryable: boolean;
+        readonly details: Record<string, unknown>;
+        /** What the agent is told, when it is not that access changed (W5-1078): the keyboard went elsewhere, say. */
+        readonly reason?: string;
+        /** And what the person's views are told of the act they allowed (W5-1078). */
+        readonly notRun?: { readonly why: string; readonly said: string };
+      };
+    };
 
 /** What an act that waited is refused with when what the person says changed meanwhile (W5-566): nothing of it was sent. */
 export const ACCESS_CHANGED_WHILE_WAITING = "Your access changed while this waited. Nothing was sent.";
@@ -1745,15 +1756,19 @@ export async function dispatchInput(
      * otherwise is the new decision's to say.
      */
     let retryable: boolean | undefined;
-    const changedMeanwhile = async (): Promise<InputRun | undefined> => {
-      const again = await ctx.decideAgain?.();
+    // What the views are told of an act refused so, when it is not that access changed (W5-1078).
+    let changedWhy: { readonly why: string; readonly said: string } | undefined;
+    // `sending`: just before the batch is sent, where it is planned again too (W5-1078).
+    const changedMeanwhile = async (sending = false): Promise<InputRun | undefined> => {
+      const again = await ctx.decideAgain?.(sending);
       if (again === undefined) return undefined;
       if (!("refused" in again)) {
         if ("guard" in again) guard = again.guard;
         return undefined;
       }
       retryable = again.refused.retryable;
-      return nothingSent(input.events, { code: again.refused.code, reason: ACCESS_CHANGED_WHILE_WAITING, next: again.refused.next, details: again.refused.details });
+      changedWhy = again.refused.notRun;
+      return nothingSent(input.events, { code: again.refused.code, reason: again.refused.reason ?? ACCESS_CHANGED_WHILE_WAITING, next: again.refused.next, details: again.refused.details });
     };
     /*
      * And a call that waited its turn behind its holder's own (W5-610): it
@@ -1761,7 +1776,7 @@ export async function dispatchInput(
      * call's time later — one waiting out a hand or a notification, say. It
      * is decided again then, before anything is sent.
      */
-    let run = ("queued" in begun ? await changedMeanwhile() : undefined) ?? (await send());
+    let run = ("queued" in begun ? await changedMeanwhile(true) : undefined) ?? (await send());
     /*
      * An act the person has just allowed waits out their hand (W5-419; CC-16;
      * the owner, 2026-11-03: "Wait, then run"). The key or click that answered
@@ -1793,7 +1808,7 @@ export async function dispatchInput(
         // Taken back, denied or switched Off while it waited: decided again then, nothing sent (W5-708).
         if (typeof waited === "object") {
           run = waited.changed;
-          allowed.onChanged?.();
+          allowed.onChanged?.(changedWhy);
           break;
         }
         // Its agent gone, or its caller: no person stopped anything, and nothing was sent (W5-709).
@@ -1805,10 +1820,10 @@ export async function dispatchInput(
           mutation.end("failed");
           return endedWhileWaiting(requestId, input.session, "hands", "ended");
         }
-        const changed = await changedMeanwhile();
+        const changed = await changedMeanwhile(true);
         if (changed !== undefined) {
           run = changed;
-          allowed.onChanged?.();
+          allowed.onChanged?.(changedWhy);
           break;
         }
         run = await send();
@@ -1853,7 +1868,7 @@ export async function dispatchInput(
         }
         if (typeof looked === "object") {
           run = looked.changed;
-          allowed?.onChanged?.();
+          allowed?.onChanged?.(changedWhy);
           break;
         }
         if (looked !== "waited") {
@@ -1864,11 +1879,11 @@ export async function dispatchInput(
           mutation.end("failed");
           return endedWhileWaiting(requestId, input.session, "notification", "ended");
         }
-        const changed = await changedMeanwhile();
+        const changed = await changedMeanwhile(true);
         if (changed !== undefined) {
           run = changed;
           // The views hear it did not run, as for the hands' wait (W5-566, W5-708).
-          allowed?.onChanged?.();
+          allowed?.onChanged?.(changedWhy);
           break;
         }
         inTheWay = await replan();

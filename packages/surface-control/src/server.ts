@@ -506,7 +506,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     letGoOnRefusal(connection, args, answer);
     const mutation = OPERATIONS.find((one) => one.name === operation)?.mutation ?? true;
     if (connection.principal.kind === "person" && !mutation) return;
-    const envelope = (answer ?? {}) as { status?: string; requestId?: string; error?: { code?: string }; result?: { outcomes?: unknown } };
+    const envelope = (answer ?? {}) as { status?: string; requestId?: string; error?: { code?: string; details?: { kind?: unknown } }; result?: { outcomes?: unknown } };
     /*
      * One input batch, one entry (design §9; PA-13): the session, the frame,
      * and each event's point, application and outcome — typed text and
@@ -538,6 +538,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           ...(decided?.frame !== undefined ? { frame: decided.frame } : typeof args["frame"] === "string" ? { frame: args["frame"] } : {}),
           events: inputAuditEvents(args, outcomes, { typedText }),
           ...(ended === undefined ? {} : { ended: ended.by, waited: ended.waited, nothingSent: true }),
+          // Why it was refused, as the agent's answer says it (W5-1076): access changed while it waited, the keyboard went elsewhere, a person's hands.
+          ...(envelope.status === "refused" && typeof envelope.error?.details?.kind === "string" ? { why: envelope.error.details.kind } : {}),
         },
         ...(decided?.decisions === undefined ? {} : { decisions: decided.decisions }),
         outcome: `${envelope.status ?? "unknown"}${envelope.error?.code === undefined ? "" : ` ${envelope.error.code}`}`,
@@ -2662,12 +2664,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
                     });
                   },
                   // And when what the person says changed during the wait, nothing sent (W5-566): the row says it did not run, and why.
-                  onChanged: (): void => {
+                  onChanged: (why?: { readonly why: string; readonly said: string }): void => {
                     allowedWaiting.delete(waitingOn);
                     const presence = sessions.get(waitingOn)?.surface.presence?.() ?? { detectable: true };
                     views.broadcast("display.person", {
                       ...presenceRow(waitingOn, presence),
-                      notRun: { request: approved.request.id, by: connection.principal.label, ...ownedBy, why: "access-changed", said: NOT_RUN_ACCESS_CHANGED },
+                      // Or another reason it did not run: the keyboard went to a window no agent may use (W5-1078).
+                      notRun: { request: approved.request.id, by: connection.principal.label, ...ownedBy, why: why?.why ?? "access-changed", said: why?.said ?? NOT_RUN_ACCESS_CHANGED },
                     });
                   },
                 },

@@ -74,6 +74,8 @@ let personUntil = 0;
 const handWaits: Array<{ until: number; signal?: AbortSignal; done: () => void }> = [];
 /** A third application, set per test: what is on the right of the screen when a test puts it there. */
 let right: InputPlan["applications"][number] = TERMINAL;
+/** Which of the two has the keyboard as a batch begins, set per test: the editor, unless a test moves it (W5-1078). */
+let keyboardAt = 0;
 
 /** The program the operating system holds to its permissions, set per test: none, as on X11, unless a test says (design §13.3). */
 let holder: { program: string; isYam: boolean } | undefined;
@@ -120,7 +122,7 @@ function displaySurface(): AgentSurface {
     resolveInput: async (request: { events: Array<{ type: string; at?: { x: number; y: number }; text?: string; keys?: string }> }): Promise<InputPlan> => {
       note("resolveInput");
       const applications = [EDITOR, right];
-      let keyboard = 0;
+      let keyboard = keyboardAt;
       const events = request.events.map((event, index) => {
         if (event.type === "click" || event.type === "move") {
           const pointer = (event.at?.x ?? 0) < 640 ? 0 : 1;
@@ -1597,7 +1599,7 @@ describe("what an agent reads of its own request", () => {
       })();
     };
     /** A connect, then a click the agent has no grant for: held on a request, which the person is about to answer. */
-    const askedClick = async (also: ReadonlyArray<Record<string, unknown>> = []): Promise<{ held: Promise<Answer>; request: string; batch: string; session: string; agent: ReturnType<(typeof PRINCIPALS)["an agent"]> }> => {
+    const askedClick = async (also: ReadonlyArray<Record<string, unknown>> = [], events: ReadonlyArray<Record<string, unknown>> = [{ type: "click", at: { x: 100, y: 100 } }]): Promise<{ held: Promise<Answer>; request: string; batch: string; session: string; agent: ReturnType<(typeof PRINCIPALS)["an agent"]> }> => {
       // A person view is live: the call waits on its request, and the views hear of the wait.
       if (stream === undefined) await listen();
       clock += 5 * 60_000;
@@ -1611,7 +1613,6 @@ describe("what an agent reads of its own request", () => {
       finished.length = 0;
       rows.length = 0;
       handWaits.length = 0;
-      const events = [{ type: "click", at: { x: 100, y: 100 } }];
       const held = callBroker(agent, "input", { session: opened.sessionId, events }) as Promise<Answer>;
       let pending: Asked[] = [];
       for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
@@ -1845,6 +1846,56 @@ describe("what an agent reads of its own request", () => {
       } finally {
         const id = (denied.body as { known?: { id?: string } }).known?.id;
         if (id !== undefined) await accessBroker(me(), "DELETE", `/access/controls/known/${id}`);
+      }
+    });
+
+    /*
+     * The keyboard moved while the act waited (W5-1078; g8's s3a tb8c on
+     * GNOME): a batch that only types, asked about with gedit's window
+     * keeping the keyboard, and allowed by a click on Yam's own window —
+     * which gave Yam's window the keyboard. After the person's hands, the
+     * batch was sent with gedit's grant to a keyboard in Yam's window, and the
+     * driver refused it with "That window belongs to an application no agent
+     * may use", which the person read as gedit's. It is planned again before
+     * it is sent, and refused, nothing sent, saying where the keyboard went.
+     */
+    it("says the keyboard went to Yam's window, where the person answered, and sends nothing of a batch that only types (W5-1078)", async () => {
+      // The app's own connection teaches the broker Yam's executable (§3.3).
+      await callBroker(PRINCIPALS["the person on the app"](), "sessions", {});
+      const { held, request, session } = await askedClick([], [{ type: "type", text: "hello" }]);
+      personUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      try {
+        // The answer's click gave Yam's window the keyboard.
+        right = { pid: 901, start: "t901", executable: appExecutable, name: "Yam Test", fingerprint: executableFingerprint(appExecutable)!, ancestors: ["901@t901", "1@t1"] };
+        keyboardAt = 1;
+        personUntil = 0;
+        handWaits[0]!.done();
+        const answer = (await held) as Answer & { error?: { retryable?: boolean; details?: { kind?: string } } };
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        expect(answer.error?.code).toBe("PERMISSION_REQUIRED");
+        expect(answer.error?.message).toBe("The keyboard went to Yam's window, where the person answers Yam, before this was typed, and no agent may type there. Nothing was typed into gedit. Click in gedit first, then type.");
+        expect(answer.error?.details?.kind).toBe("keyboard-moved");
+        // Only the batch the hands refused reached the display: nothing went to Yam's window.
+        expect(reached("input")).toHaveLength(1);
+        expect(finished).toEqual([]);
+        // And the views are told the act did not run, and why: not that their access changed.
+        await vi.waitFor(() => expect(rows.find((one) => one["kind"] === "display.person" && (one["notRun"] as { why?: string } | undefined)?.why === "keyboard-moved")).toBeDefined());
+        const told = rows.find((one) => one["kind"] === "display.person" && one["notRun"] !== undefined)!;
+        expect(told["notRun"]).toMatchObject({ request, said: "The act you allowed did not run: the keyboard went to Yam's window, where you answered, before it was typed. Nothing was typed into gedit." });
+        // And the log keeps why it was refused, for `yam access log` to say once (W5-1076).
+        type Logged = { kind: string; operation?: { session?: string; why?: string }; outcome?: string };
+        let logged: Logged | undefined;
+        for (let tries = 0; tries < 100 && logged === undefined; tries += 1) {
+          logged = ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Logged[] }).entries.find((one) => one.kind === "input" && one.operation?.session === session);
+          if (logged === undefined) await new Promise((wake) => setTimeout(wake, 20));
+        }
+        expect(logged?.outcome, JSON.stringify(logged)).toBe("refused PERMISSION_REQUIRED");
+        expect(logged?.operation?.why).toBe("keyboard-moved");
+      } finally {
+        right = TERMINAL;
+        keyboardAt = 0;
       }
     });
 

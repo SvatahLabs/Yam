@@ -149,6 +149,8 @@ interface AuditedBatch {
     /** What ended a wait before anything was sent (W5-960). */
     readonly ended?: string;
     readonly waited?: string;
+    /** Why it was refused, as the agent's answer said (W5-1076). */
+    readonly why?: string;
   };
   readonly outcome?: string;
 }
@@ -174,8 +176,34 @@ const REFUSED_WORDS: Readonly<Record<string, string>> = {
   // Another program's grab or claim there (design §12.4; W5-411): no grant lets it through.
   HELD_BY_ANOTHER_PROGRAM: "another program holds that input there, so it would not reach the application",
   OUTCOME_UNKNOWN: "it was cut short, and whether it took effect is not known",
+  // A driver's own codes, which an event's outcome keeps (W5-1076): the log said "Yam refused it" of them.
+  EXCLUDED: "it would have reached a window no agent may use",
+  UNATTRIBUTABLE: "Yam could not tell which application it would have reached",
+  NOT_TAKEN: "it did not take",
 };
 const refusedWords = (code: string | undefined): string => REFUSED_WORDS[code ?? ""] ?? "Yam refused it";
+
+/** Why a batch was refused, as the broker recorded it from the agent's answer (W5-1076): the reason, which its code alone does not say. */
+const WHY_WORDS: Readonly<Record<string, string>> = {
+  "access-changed": "what you allowed changed while it waited, so nothing was sent",
+  "keyboard-moved": "the keyboard went to a window no agent may use while it waited, so nothing was typed",
+  person: "someone was using the keyboard or mouse",
+  notification: "a notification was in the way",
+  excluded: "it would have reached a window no agent may use",
+};
+
+/**
+ * Why a refused batch was refused, said once (W5-1076): the reason the broker
+ * recorded; for an entry without one, the first refused event's own code where
+ * it says more than the batch's, then the batch's. The log said the refusal
+ * twice — "typed 288 characters (refused: Yam refused it). Refused: it was not
+ * allowed." — and never why.
+ */
+function refusedBecause(why: string | undefined, events: ReadonlyArray<Record<string, unknown>>, code: string | undefined): string {
+  if (why !== undefined && WHY_WORDS[why] !== undefined) return WHY_WORDS[why];
+  const own = events.map((one) => String(one["outcome"] ?? "").split(" ")).find(([status]) => status === "refused")?.[1];
+  return own !== undefined && own !== "PERMISSION_REQUIRED" && REFUSED_WORDS[own] !== undefined ? REFUSED_WORDS[own] : refusedWords(code);
+}
 
 /** What a person answered a request, in words. */
 const ANSWER_WORDS: Readonly<Record<string, string>> = {
@@ -231,10 +259,10 @@ function eventWords(event: Record<string, unknown>): string {
     hold: `held ${pressed}`,
   };
   const app = typeof event["app"] === "string" && event["app"] !== "" ? ` in ${event["app"]}` : "";
-  const [status = "", code] = String(event["outcome"] ?? "").split(" ");
+  const [status = ""] = String(event["outcome"] ?? "").split(" ");
   // A drag that was sent is the press, the moves and the release, and no more (W5-710).
   const sent = event["drop"] === "unknown" ? " (sent; whether anything took the drop is not known)" : "";
-  const came = status === "succeeded" ? sent : status === "refused" ? ` (refused: ${refusedWords(code)})` : status === "not-run" ? " (not run)" : status === "not-sent" ? " (not sent)" : status === "failed" ? " (it failed)" : " (what came of it is not known)";
+  const came = status === "succeeded" ? sent : status === "refused" ? " (refused)" : status === "not-run" ? " (not run)" : status === "not-sent" ? " (not sent)" : status === "failed" ? " (it failed)" : " (what came of it is not known)";
   return `${what[String(event["type"])] ?? "did something Yam has no words for"}${app}${came}`;
 }
 
@@ -306,7 +334,7 @@ function batchWords(entry: AuditedBatch): string[] {
     status === "succeeded"
       ? "It went through."
       : status === "refused"
-        ? `Refused: ${refusedWords(code)}.`
+        ? `Refused: ${refusedBecause(operation.why, operation.events ?? [], code)}.`
         : neverBegan
           ? endedBy !== undefined
             ? `Nothing was sent: ${endedBy} while it waited ${waitedFor}.`
