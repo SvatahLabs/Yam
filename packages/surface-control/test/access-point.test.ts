@@ -128,7 +128,7 @@ const pairedAgent = (launch: Record<string, unknown> = {}) => {
 };
 const nobody = { url: () => broker.url };
 
-type Answer = { status: string; error?: { code: string; message: string; details?: { kind?: string }; next?: { kind: string } }; result?: { sessionId?: string } };
+type Answer = { status: string; error?: { code: string; message: string; details?: { kind?: string; forPerson?: string }; next?: { kind: string } }; result?: { sessionId?: string } };
 
 describe.skipIf(!posix)("Yam is excluded from every agent permission (design §10.2)", () => {
   it("refuses an agent driving Yam even with --allow-app '*', and reaches no adapter", async () => {
@@ -518,6 +518,9 @@ describe.skipIf(!posix)("what only a person may do is refused to anyone else, an
         expect(answer.status, `${who.hello.kind} ${method} ${path}`).toBe(403);
         expect(answer.body.error?.code).toBe("PERMISSION_REQUIRED");
         expect(answer.body.error?.message).toContain("Only a person can do this");
+        // The person's own words beside the agent's (W5-1134): what Yam's tray or window shows when its own call is refused so.
+        expect(answer.body.error?.details?.forPerson, `${who.hello.kind} ${method} ${path}`).toMatch(/^Yam could not tell that this came from you/);
+        expect(answer.body.error?.details?.forPerson).not.toMatch(/an agent is told|Only a person/);
       }
       // A stop only lowers access: anyone may ask for one, and it is not refused as theirs (PA-08).
       const stopped = await send(who, "POST", "/access/stop");
@@ -609,5 +612,24 @@ describe("what an agent is told of a person's call (W4-13)", () => {
     expect(PERSON_ONLY, "a read changes nothing").not.toMatch(/: it changes what agents may do/);
     expect(PERSON_ONLY).toMatch(/shows or changes/);
     expect(PERSON_ONLY).toMatch(/only about itself/);
+  });
+});
+
+/*
+ * W5-1134 (g9 on GNOME): with Yam's service gone, the tray's "Let agents act
+ * again" was refused PERSON_ONLY, and the tray's first line was the agent's
+ * sentence: "Only a person can do this, from Yam or from their own terminal:
+ * … an agent is told only about itself." The refusal now carries a sentence
+ * for the person beside it, in the error's details (the contract's details are
+ * a free record), for Yam's own surfaces to show; the message an agent reads
+ * stays as it was.
+ */
+describe("what a person is told when Yam's own call is refused as not theirs (W5-1134)", () => {
+  it("says, in the person's words, that Yam could not tell it came from them, and where to do it", async () => {
+    const { PERSON_ONLY, PERSON_ONLY_FOR_PERSON, personOnlyRefusal } = await import("../src/access-point.js");
+    expect(PERSON_ONLY_FOR_PERSON).toBe("Yam could not tell that this came from you, so nothing was shown or changed. Do it again in Yam's window, or with yam access in your own terminal.");
+    const refused = personOnlyRefusal("r_1");
+    expect(refused.status).toBe("refused");
+    expect(refused.error).toMatchObject({ code: "PERMISSION_REQUIRED", message: PERSON_ONLY, retryable: false, details: { kind: "excluded", permissions: [], forPerson: PERSON_ONLY_FOR_PERSON } });
   });
 });

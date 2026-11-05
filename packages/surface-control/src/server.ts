@@ -66,7 +66,7 @@ import { AGENT_KEY_VARIABLE, AGENT_SUFFIX, Principals, cleanName, type Connectio
 import { processTableFor, type ProcessTable } from "./process-table.js";
 import { gate } from "./gate.js";
 import {
-  PERSON_ONLY,
+  personOnlyRefusal,
   Shares,
   accessRouteOf,
   admit,
@@ -1651,7 +1651,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const agent = principals.agentOf(connection);
       if (connection.principal.kind !== "person") {
         if (agent === undefined || asker === undefined || asker.configuration !== agent.configuration || input["always"] === true) {
-          return [403, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [] })];
+          return [403, personOnlyRefusal()];
         }
       }
       /*
@@ -1854,7 +1854,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       if (found === undefined) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no grant ${id}.`)];
       const own = agent !== undefined && (found.principal === agent.id || found.principal === agent.configuration);
       if (!person && !own) {
-        return [403, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [] })];
+        return [403, personOnlyRefusal()];
       }
       if (fromPolicy !== undefined) writePolicy(stateDir, policy.filter((one) => one.id !== id));
       const all = fromPolicy !== undefined ? [found] : requests.revokeAnswer(id);
@@ -2353,7 +2353,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         if (access_.caller === "person" && connection.principal.kind !== "person") {
           const refusedId = makeRequestId();
           recordRefusedAccess(connection, access_.name, request.url, refusedId);
-          send(403, refusedEnvelope(refusedId, undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [] }));
+          send(403, personOnlyRefusal(refusedId));
           return;
         }
         if (access_.name === "watch") {

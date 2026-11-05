@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A person's call that the broker refuses as not theirs carries a sentence for the person (W5-1134, the broker's
+  half).** With Yam's service gone, the tray's "Let agents act again" was refused, and the tray's first line was the
+  sentence for an agent: "Only a person can do this, from Yam or from their own terminal: … an agent is told only
+  about itself." The refusal now also carries, in its error's details (`forPerson`), "Yam could not tell that this
+  came from you, so nothing was shown or changed. Do it again in Yam's window, or with yam access in your own
+  terminal." for Yam's own surfaces to show. The message an agent or a script reads is unchanged.
+
 - **`yam bindings verify` opens and waits on each page once, however its bindings' ids interleave (W5-1191).** The
   bindings were checked in id order, and a page was opened, and its 2 s wait begun, each time the next binding's page
   was not the last one's. The fixtures' 30 bindings are on six pages that interleave in id order, so verify said nine

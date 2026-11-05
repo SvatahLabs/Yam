@@ -262,6 +262,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `PermissionDescriptor` | interface | `interface PermissionDescriptor` |  |
 | `PERMISSIONS` | variable | `PERMISSIONS: readonly [` |  |
 | `permissionSchema` | variable | `permissionSchema: z.ZodEnum<["web.open" \| "web.attach" \| "web.script" \| "program.start" \| "app.drive" \| "file.upload" \| "http.request" \| "session.observe" \| "pr` |  |
+| `PERSON_ONLY_FOR_PERSON` | variable | `PERSON_ONLY_FOR_PERSON ` |  |
 | `PersonView` | interface | `export interface PersonView` |  |
 | `PersonViews` | class | `export class PersonViews` |  |
 | `POLICY_SCHEMA_VERSION` | variable | `POLICY_SCHEMA_VERSION = 1` |  |

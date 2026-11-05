@@ -323,6 +323,8 @@ export {
   type NotificationInTheWay,
 } from "./display-access.js";
 export { admit, reachesTheDisplay, isDisplaySession, displayIdOf, checksFor, decideFor, excludedSession, isYamProcess, refusedEnvironment, grantsFor, controlsFor, ownerOf, sessionUse, visibleTo, Shares, decideAsking, decideCheck, previewOf, stoppedRefusal, STOPPED_MESSAGE, auditPrincipal, RAISING_ACCESS, raisesAccess, inertRefusal, terminalInertRefusal, terminalInertSentence, type AccessPointContext, type Admission, type BatchAudit, type Controls, type ViewRefused } from "./access-point.js";
+// The person's sentence beside an agent's, of a person's call refused to anyone else (W5-1134): for Yam's own surfaces to show.
+export { PERSON_ONLY_FOR_PERSON } from "./access-point.js";
 /** Asking (PA-07, CA-F06). */
 export {
   AccessRequests,

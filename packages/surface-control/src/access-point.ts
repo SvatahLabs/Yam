@@ -529,6 +529,23 @@ export function refusedEnvironment(env: Readonly<Record<string, unknown>> | unde
 export const PERSON_ONLY =
   "Only a person can do this, from Yam or from their own terminal: it shows or changes what every agent may do on this computer, and an agent is told only about itself. Nothing was shown or changed.";
 
+/*
+ * What the person is told of the same refusal, when it reaches them through
+ * Yam's own tray or window (W5-1134): with Yam's service gone, the tray's
+ * "Let agents act again" was refused so, and its first line was PERSON_ONLY,
+ * the sentence for an agent ("… an agent is told only about itself"). The
+ * refusal carries this beside it, in the error's details (the contract's
+ * `details` is a free record), for a surface of Yam's to show; the message an
+ * agent or a script reads stays PERSON_ONLY.
+ */
+export const PERSON_ONLY_FOR_PERSON =
+  "Yam could not tell that this came from you, so nothing was shown or changed. Do it again in Yam's window, or with yam access in your own terminal.";
+
+/** The broker's refusal of a person's call to anyone else: the agent's sentence, and the person's beside it (W5-1134). */
+export function personOnlyRefusal(requestId: string = makeRequestId()): ReturnType<typeof refusedEnvelope> {
+  return refusedEnvelope(requestId, undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [], forPerson: PERSON_ONLY_FOR_PERSON });
+}
+
 /**
  * The access operations that raise what an agent may do (W2U-69).
  *
