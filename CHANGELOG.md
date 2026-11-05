@@ -657,6 +657,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   not checked" next to Stop, which said neither why nor what to do. Access's load kept only that its status read
   failed; it now keeps why (`notChecked`), so a service that never answered is told from a broker that answered
   with a failure, which still reads "Access not checked". The short form is "Service stopped".
+- **A failed bind's model keeps the adapter's own text for Details (W5-1107, the screens half).** The service's
+  `record.failed` carries `details` (Playwright's "page.goto: net::ERR_CONNECTION_REFUSED … Call log: …"), and
+  Record's model dropped it. `failure.details` now keeps it for the app's Details; the panel and the cockpit still
+  say only the person's words.
 - **A failed recording passes on the adapter's own text, for Record's Details (W5-1107).** When Bind targets failed
   because the page did not open, the service passed on only the error's message (the person's words), and dropped
   the adapter's `details` (Playwright's own "page.goto: net::ERR_CONNECTION_REFUSED … Call log: …"). `record.failed`
