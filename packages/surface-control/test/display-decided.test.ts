@@ -2137,6 +2137,84 @@ describe("what an agent reads of its own request", () => {
         expect(answer.error?.message).toBe(VIEW_REFUSED);
         expect(reached("giveKeyboard")).toEqual([]);
       });
+
+      /*
+       * The coordinator's call of 2026-11-04 (W5-1171), following the owner's
+       * "Give the keyboard back" (W5-1106) and "Cover the watch too"
+       * (W5-1126): the cockpit (`yam`) is a person view in a terminal, as the
+       * watch is. Its Allow gives the keyboard back by the same rule — the
+       * window with the keyboard is owned by a process the answering cockpit
+       * runs under — and is refused where the watch's is.
+       */
+      describe("and after an Allow answered in the cockpit, from the terminal the cockpit runs in (W5-1171)", () => {
+        /** A cockpit in GNOME Terminal (35, under bash 11), one in xterm (36, under bash 12), and one over SSH (37, under bash 13). */
+        const COCKPITS = [proc(35, 11, { session: 11, group: 35, foreground: 35 }), proc(36, 12, { session: 12, group: 36, foreground: 36 }), proc(37, 13, { session: 13, group: 37, foreground: 37 })];
+        beforeAll(() => {
+          for (const one of COCKPITS) byPid.set(one.pid, one);
+        });
+        afterAll(() => {
+          for (const one of COCKPITS) byPid.delete(one.pid);
+        });
+        /** A live cockpit in the process given: its stream, of view `cockpit`, is its registration; its answers go from the same process. */
+        const cockpitIn = async (pid: number): Promise<ReturnType<typeof personAt>> => {
+          const cockpit = { ...personAt(pid), instance: `cockpit-${pid}-${(n += 1)}` };
+          const stop = new AbortController();
+          const response = await openAccessEvents(cockpit, stop.signal, "cockpit");
+          expect(response.status).toBe(200);
+          holdView(response);
+          stops.push(() => stop.abort());
+          return cockpit;
+        };
+
+        it("gives gedit's window the keyboard from GNOME Terminal, where the answering cockpit runs, plans again and types; the log says it was answered in the cockpit", async () => {
+          givesBack = "takes";
+          const cockpit = await cockpitIn(35);
+          const { answer, preview, session } = await allowedBy(cockpit, GNOME_TERMINAL);
+          expect(preview).toEqual(["Yam puts the keyboard back in gedit, then types", "type into gedit: “hello”"]);
+          expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+          expect(reached("giveKeyboard").map((one) => [one.window, one.withinMs])).toEqual([["0x1", 1_000]]);
+          expect(finished).toEqual([JSON.stringify([{ type: "type", text: "hello" }])]);
+          type Logged = { kind: string; operation?: { session?: string; keyboardBack?: unknown } };
+          let logged: Logged | undefined;
+          for (let tries = 0; tries < 100 && logged === undefined; tries += 1) {
+            logged = ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Logged[] }).entries.find((one) => one.kind === "input" && one.operation?.session === session);
+            if (logged === undefined) await new Promise((wake) => setTimeout(wake, 20));
+          }
+          expect(logged?.operation?.keyboardBack).toEqual({ application: "gedit", taken: true, answeredIn: "cockpit" });
+        });
+
+        it("refuses as before, nothing typed, when the keyboard is in a terminal the answering cockpit does not run in", async () => {
+          givesBack = "takes";
+          const cockpit = await cockpitIn(35);
+          await cockpitIn(36);
+          const { answer } = await allowedBy(cockpit, XTERM);
+          expect(answer.status, JSON.stringify(answer)).toBe("refused");
+          expect(answer.error?.message).toBe(VIEW_REFUSED);
+          expect(answer.error?.details?.kind).toBe("keyboard-moved");
+          expect(reached("giveKeyboard")).toEqual([]);
+          expect(finished).toEqual([]);
+        });
+
+        it("refuses as before, nothing typed, when the answering cockpit runs over SSH and its chain reaches no window's process", async () => {
+          givesBack = "takes";
+          await cockpitIn(35);
+          const overSsh = await cockpitIn(37);
+          const { answer } = await allowedBy(overSsh, GNOME_TERMINAL);
+          expect(answer.status, JSON.stringify(answer)).toBe("refused");
+          expect(answer.error?.message).toBe(VIEW_REFUSED);
+          expect(reached("giveKeyboard")).toEqual([]);
+          expect(finished).toEqual([]);
+        });
+
+        it("refuses as before when the person answered with yam access approve in the terminal a cockpit runs in", async () => {
+          givesBack = "takes";
+          await cockpitIn(35);
+          const { answer } = await allowedBy(personAt(34), GNOME_TERMINAL);
+          expect(answer.status, JSON.stringify(answer)).toBe("refused");
+          expect(answer.error?.message).toBe(VIEW_REFUSED);
+          expect(reached("giveKeyboard")).toEqual([]);
+        });
+      });
     });
 
     /*

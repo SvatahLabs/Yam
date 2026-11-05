@@ -35,7 +35,7 @@
  */
 import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
-import { adapterDriver, adapterProbe } from "@svatah/yam-surface";
+import { adapterDriver, adapterProbe, SurfaceError } from "@svatah/yam-surface";
 import { existsSync } from "node:fs";
 import { platform } from "node:os";
 
@@ -189,6 +189,24 @@ export async function probeAdapter(adapter: string): Promise<AdapterProbe> {
 /** For a test that wants a fresh answer. */
 export function forgetProbes(): void {
   cache.clear();
+}
+
+/** What a launch says when the browser it drives is not installed, in Playwright's words (adapter-playwright's surface.ts keeps them). */
+const BROWSER_MISSING = /executable doesn't exist/i;
+
+/**
+ * A Connect that failed because the browser is missing drops its adapter's
+ * cached answer (W5-1172, W5-1088's rest; the coordinator's call of
+ * 2026-11-04). A "ready" was believed for the broker's whole life: with the
+ * browser uninstalled, or a Playwright whose build is not installed, Connect
+ * said "Executable doesn't exist" while "A page" kept saying ready until the
+ * broker restarted. The next readiness read asks the host again. A Connect
+ * that failed for anything else keeps what the probe said.
+ */
+export function forgetReadyAfter(failure: unknown): void {
+  if (!(failure instanceof SurfaceError) || failure.adapter === undefined) return;
+  const cause = failure.cause instanceof Error ? failure.cause.message : "";
+  if (BROWSER_MISSING.test(failure.message) || BROWSER_MISSING.test(cause)) cache.delete(failure.adapter);
 }
 
 async function runProbe(adapter: string): Promise<AdapterProbe> {

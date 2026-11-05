@@ -15,6 +15,7 @@ import {
 import type { ReferenceStore } from "./references.js";
 import type { CoordinationStore } from "./coordination.js";
 import { hashInput } from "./coordination.js";
+import { forgetReadyAfter } from "./probes.js";
 import type { EventStore } from "./events.js";
 import type { RedactionPolicy } from "./redaction.js";
 import type { PromotionStore } from "./promotion.js";
@@ -697,6 +698,8 @@ export async function dispatchConnect(
       if (ctx.redaction) forgetSecrets(ctx.redaction, opening.sessionId);
       await opening.surface.close().catch(() => undefined);
     }
+    // A browser missing at launch: the probe's cached "ready" is dropped, so the next readiness read asks again (W5-1172).
+    forgetReadyAfter(err);
     const elapsed = Date.now() - start;
     return handleError(ctx, requestId, undefined, err, elapsed, true, input.secrets);
   }

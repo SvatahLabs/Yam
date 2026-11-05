@@ -59,6 +59,10 @@ describe("yam access log, of the keyboard Yam gave back (W5-1106)", () => {
     expect(back({ application: "gedit", taken: true, answeredIn: "watch" }, "succeeded")).toContain("Yam put the keyboard back in gedit, where you answered in yam access watch, before it typed.");
   });
 
+  it("says where the person answered: in the cockpit, from whose terminal Yam put it back (W5-1171)", () => {
+    expect(back({ application: "gedit", taken: true, answeredIn: "cockpit" }, "succeeded")).toContain("Yam put the keyboard back in gedit, where you answered in the cockpit (yam), before it typed.");
+  });
+
   it("says gedit did not take it, of a batch refused so", () => {
     const text = back({ application: "gedit", taken: false, why: "not-taken" }, "refused PERMISSION_REQUIRED", "keyboard-moved");
     expect(text).toContain("Yam gave the keyboard back to gedit, and gedit did not take it within 1 s.");

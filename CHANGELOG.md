@@ -640,6 +640,18 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **"A page" stops saying ready once Connect has found its browser missing (W5-1172).** The broker believed a probe
+  that found the browser for as long as it ran: with the browser uninstalled, or a Playwright whose build is not
+  installed, Connect said "Executable doesn't exist" while "A page" kept saying ready until the broker restarted. A
+  Connect that fails because the browser is missing now drops that answer, and the next readiness read asks again and
+  says what to install. A Connect that fails for anything else keeps what the probe said.
+- **Yam gives the keyboard back after an Allow in the cockpit too (W5-1171).** An Allow answered in `yam` left the
+  keyboard in the terminal the cockpit runs in, and a batch that only typed into gedit was refused, as it was for
+  `yam access watch` before W5-1126. The cockpit is a person view in a terminal, as the watch is: the broker gives the
+  keyboard back to the window the agent asked to type into when the window with the keyboard is owned by a process
+  the answering cockpit runs under (never by a title), under the same conditions. Another terminal, a cockpit over SSH
+  or inside tmux, and `yam access approve` are refused as before. `yam access log` says "where you answered in the
+  cockpit (yam)".
 - **The last answer's line goes when you open another screen (W5-1086).** "You allowed what Claude Code asked." stayed
   in the status bar on Agents and Flows, where nothing it answered was shown. An answer now goes with the screen it was
   said on, as a failure does; one whose action opens another screen is said there.
