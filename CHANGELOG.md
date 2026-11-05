@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Nothing shows as a strip under the inspector's pinned request heading (W5-1183).** At GNOME's 1214x550 at scale 2,
+  after Read and allow, the line the page stopped across the edge of the pinned "Request from claude-code" drew its
+  lower part there: a dashed strip of fragments under the heading. What scrolls under the heading now fades into it,
+  as under the top bar, and only once the request has scrolled under it; at rest nothing after the heading is faded.
 - **A Connect that failed says why beside Connect in a small window too (W5-1182).** At GNOME's 1214x550 at scale 2,
   Connect to a page with the browser not installed said "… so the page could not open." only in the line pinned at
   the window's foot, which took 60 of the window's 275 points with its Install the browser and Details and was drawn
