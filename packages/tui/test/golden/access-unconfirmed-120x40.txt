@@ -2,10 +2,10 @@
 ‹ f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 1 connected      │┃ 2 What agents may do · 4                   ┃│ 3 You                                   │
-│ cursor 9                    │┃▌a configured agent  move and click your  ▓ ┃│ who answers   you, in Yam               │
-│   gone                      │┃▌                    pointer in gedit     ▓ ┃│ also shows in Yam's window, yam access  │
-│ a configured agent          │┃▌                    C confirms it        ▓ ┃│               watch                     │
-│   connected                 │┃                     not paired — this is ▓ ┃│ THIS COMPUTER'S PERMISSIONS             │
+│ a configured agent          │┃▌a configured agent  move and click your  ▓ ┃│ who answers   you, in Yam               │
+│   connected                 │┃▌                    pointer in gedit     ▓ ┃│ also shows in Yam's window, yam access  │
+│ cursor 9                    │┃▌                    C confirms it        ▓ ┃│               watch                     │
+│   gone                      │┃                     not paired — this is ▓ ┃│ THIS COMPUTER'S PERMISSIONS             │
 │                             │┃                     the name it gives    ▓ ┃│ Accessibility not known                 │
 │                             │┃                     itself               ▓ ┃│               Yam could not reach this  │
 │                             │┃ a configured agent  type and press keys  ▓ ┃│               desktop's accessibility   │

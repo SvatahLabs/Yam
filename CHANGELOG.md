@@ -646,6 +646,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **With Yam's service gone, the tray's "Let agents act again" works (W5-1073).** It was greyed while the tray's Stop
   worked, so a stop made from the tray needed a terminal to undo. The tray's own click now resumes as `yam access resume`
   does: the app's own state on disk first, then each broker told, naming its stop; nothing else reaches it.
+
+- **The cockpit's Agents list draws an agent that connected and went several times as one line (W5-1116).** Each time
+  claude-code had connected and gone was a row of its own, nine rows of one name, and after a stop "10 agents not
+  connected now" counted connections for two agents. The gone ones are now listed under the agents connected now, one
+  line for each, its latest connection's, with "connected 9 times" under its name; the count says agents. The rule is
+  screens' `foldGone`, for the app's Access to use too.
 - **With Yam's service gone, the red panel's "Start Yam's service again" starts it (W5-1065).** It had the foot's name
   but loaded the screen again, which fails while the service is gone; it now does what the foot's button does.
 - **An agent's own Stop says the agent's name, "Stopped claude-code." (W5-1064).** The window passed only the agent's

@@ -115,7 +115,10 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `flowsScreen` | variable | `flowsScreen: Screen<FlowsState> ` |  |
 | `FlowsState` | interface | `export interface FlowsState extends ScreenStateBase` |  |
 | `folderOf` | variable | `folderOf = (path: string): string => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() \|\| path` | A folder by its name, the last part of its path: a path is a hover away, not a label (EX-04). |
+| `foldGone` | function | `export function foldGone(rows: readonly AccessState["agents"][number][]): GoneAgent[]` | An agent's gone connections as one line with a count (W5-1116), the same in the app's Agents section and the cockpit's Agents pane. g8 (s1h): the list piled up nine rows of the same names, one for each time claude-code had connected and gone, and the fold said "9 agents not connected now" for two. |
 | `foldName` | function | `declare function foldName(name: string): string;` | A name as a person reads it: two names that fold to the same are, to a person, the same name. |
+| `GoneAgent` | typealias | `export type GoneAgent = AccessState["agents"][number] & { readonly times: number };` | A gone agent, drawn once for all the times it connected and went (W5-1116). |
+| `goneTimes` | function | `export function goneTimes(one: GoneAgent): string` | What a folded gone agent's line says after its name (W5-1116): how many times it connected, when more than once. |
 | `hasHidden` | function | `export function hasHidden(scope: string): boolean` | Whether a scope has a character a person could not see, or one that could pass for a mark of Yam's own (W3A-19). |
 | `HealProposal` | interface | `export interface HealProposal` | One repair the healer proposes: before, after, and why (REQ-HEAL-2). |
 | `HealState` | interface | `export interface HealState extends ScreenStateBase` |  |

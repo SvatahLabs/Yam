@@ -28,6 +28,8 @@ import {
   allowedWaitsNotice,
   notRunSentence,
   waitingNote,
+  foldGone,
+  goneTimes,
   stoppedSentence,
   stopKeysWords,
   failedWhat,
@@ -1720,7 +1722,17 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
    * order where it did not (W5-902).
    */
   const agentName = nameOf;
-  const widestAgent = Math.max(0, ...state.agents.map((one) => columnsOf(agentName(one))));
+  /*
+   * An agent's gone connections, one line for it with how many times it
+   * connected, as the app draws them (W5-1116): claude-code's reconnections on
+   * the GNOME guest were nine rows of one name, under "10 agents not connected
+   * now" for two. Under the agents connected now, as the app lists them; the
+   * count on a note under its name, which the Agents pane has no columns for
+   * beside it: "claude-code co…ected 9 times" folded every row of the list.
+   */
+  const goneAgents = foldGone(state.agents.filter((one) => !one.connected));
+  const drawnAgents = [...state.agents.filter((one) => one.connected).map((one) => ({ one, times: "" })), ...goneAgents.map((one) => ({ one, times: goneTimes(one).trim() }))];
+  const widestAgent = Math.max(0, ...drawnAgents.map((each) => columnsOf(agentName(each.one))));
   /* In a person's words, as the app says them (CA-X04): names, asks as sentences, times relative to now. */
   return {
     tree: {
@@ -1738,18 +1750,22 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
        * broker listed read "stopped", though three of four had left.
        */
       lines: ((): PaneModel["tree"]["lines"] => {
-        const row = (one: AccessState["agents"][number], said: AccessState["agents"][number]["pill"]): PaneModel["tree"]["lines"][number] => ({
-          key: `agent:${one.id}`,
-          fold: true,
-          foldBelow: widestAgent,
-          cells: [text(agentName(one), { grow: true, cut: "middle" }), pill(said, statusWidth)],
-        });
-        const gone = state.stop.global ? state.agents.filter((one) => !one.connected) : [];
-        if (gone.length === 0) return state.agents.map((one) => row(one, one.pill));
+        const row = (each: (typeof drawnAgents)[number], said: AccessState["agents"][number]["pill"]): PaneModel["tree"]["lines"] => [
+          {
+            key: `agent:${each.one.id}`,
+            fold: true,
+            foldBelow: widestAgent,
+            cells: [text(agentName(each.one), { grow: true, cut: "middle" }), pill(said, statusWidth)],
+          },
+          ...(each.times === "" ? [] : [{ key: `agent-times:${each.one.id}`, cells: [{ text: "", width: 2 }, dim(each.times, { grow: true })], wrap: true as const, ...NOTE }]),
+        ];
+        const connected = drawnAgents.slice(0, drawnAgents.length - goneAgents.length);
+        const gone = drawnAgents.slice(connected.length);
+        if (!state.stop.global || gone.length === 0) return drawnAgents.flatMap((each) => row(each, each.one.pill));
         return [
-          ...state.agents.filter((one) => one.connected).map((one) => row(one, one.pill)),
+          ...connected.flatMap((each) => row(each, each.one.pill)),
           { key: "agents-gone", inert: true as const, cells: [dim(`${String(gone.length)} ${gone.length === 1 ? "agent" : "agents"} not connected now`, { grow: true })] },
-          ...gone.map((one) => row(one, { tone: "neutral", label: "gone" })),
+          ...gone.flatMap((each) => row(each, { tone: "neutral", label: "gone" })),
         ];
       })(),
     },

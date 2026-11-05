@@ -319,6 +319,21 @@ const VIEW_REFUSED = asPerson({
   ],
 });
 const VIEW_TRIED: ServiceEventLike = { kind: "access.view-refused", at: "2026-09-09T18:40:50.000Z", agent: "p_cursor", operation: "window", application: "GNOME Terminal", since: "2026-09-09T18:40:50.000Z", count: 1, label: "cursor (MCP)" };
+/*
+ * An agent that connected and went nine times (W5-1116): on the GNOME guest
+ * (g8, s1h) the cockpit's Agents list piled up a row for each time
+ * claude-code had connected and gone, nine rows of one name, and codex's one.
+ * The app draws one line for each, "connected 9 times" beside the name.
+ */
+const GONE_AGAIN_AGENTS = {
+  agents: [
+    ...(PERSON.agents as { agents: unknown[] }).agents,
+    ...Array.from({ length: 9 }, (_, at) => ({ id: `p_cc${String(at + 1)}`, label: "claude-code (MCP)", connected: false, transport: "stdio", verified: false, paired: false, holder: "claude-code (MCP)", since: `2026-09-09T18:${String(11 + at * 3)}:00.000Z` })),
+    { id: "p_codex", label: "codex (MCP)", connected: false, transport: "stdio", verified: false, paired: false, holder: "codex (MCP)", since: "2026-09-09T18:20:00.000Z" },
+  ],
+};
+const GONE_AGAIN: FakeResponses = { ...FIXTURES, access: { status: QUIET, agents: GONE_AGAIN_AGENTS, os: PERSON.os } };
+const GONE_AGAIN_STOPPED: FakeResponses = { ...FIXTURES, access: { status: { ...QUIET, stop: { global: true, agents: [], by: "You (cockpit)" } }, agents: GONE_AGAIN_AGENTS, os: PERSON.os } };
 const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readonly [number, number]; fixtures: FakeResponses; event?: ServiceEventLike; connection?: { url: string; project: string }; params?: Record<string, string>; now?: string }> = [
   ...SIZES.map(([columns, rows]) => ({ name: `access-person-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(PERSON.status) })),
   ...CHIPS.map(([kind, fixtures]) => ({ name: `chip-${kind}-120x40`, screen: "session" as ScreenId, size: [120, 40] as const, fixtures })),
@@ -352,6 +367,11 @@ const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readon
     ([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `${name}-${columns}x${rows}`, screen, size: [columns, rows] as const, fixtures, ...(event === undefined ? {} : { event }), now: "2026-09-09T18:41:00.000Z" })),
   ),
   ...([[80, 24], [120, 40], [200, 50]] as const).map(([columns, rows]) => ({ name: `session-ways-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: { ...FIXTURES, surface: { ...(FIXTURES as { surface?: object }).surface, targets: TARGETS_DARWIN } } as FakeResponses })),
+  // An agent that connected and went nine times, one line for it (W5-1116).
+  ...([[80, 24], [120, 40]] as const).flatMap(([columns, rows]) => [
+    { name: `access-gone-again-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: GONE_AGAIN, now: "2026-09-09T18:41:00.000Z" },
+    { name: `access-gone-again-stopped-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: GONE_AGAIN_STOPPED, now: "2026-09-09T18:41:00.000Z" },
+  ]),
 ];
 
 describe("no screen draws a warning into its own frame (TV-11)", () => {
@@ -564,6 +584,27 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
     for (const [columns, rows] of [[80, 24], [120, 40]] as const) {
       const frame = await frameOf("session", columns, rows, FIXTURES, undefined, CONNECTION, { mode: "record" });
       expect(frame.match(/recording here/g) ?? [], `${String(columns)}x${String(rows)}\n${frame}`).toHaveLength(1);
+    }
+  });
+
+  /*
+   * W5-1116: an agent that connected and went nine times was nine rows of one
+   * name in Agents, and "10 agents not connected now" after a stop counted
+   * connections for two agents. One line for each, its count beside the name.
+   */
+  it("draws an agent's gone connections as one line with how many times it connected, at 80x24 and 120x40 (W5-1116)", async () => {
+    for (const [columns, rows] of [[80, 24], [120, 40]] as const) {
+      for (const fixtures of [GONE_AGAIN, GONE_AGAIN_STOPPED]) {
+        const frame = await frameOf("access", columns, rows, fixtures);
+        const agents = frame.split("\n").map((row) => row.split(/[│┃]/)[1] ?? "");
+        const at = `${String(columns)}x${String(rows)}\n${frame}`;
+        expect(agents.filter((row) => /\bclaude-code\b/.test(row)), at).toHaveLength(1);
+        expect(agents.filter((row) => /\bcodex\b/.test(row)), at).toHaveLength(1);
+        // Its count once, on the row under its name, and none for codex, which connected once.
+        expect(agents.filter((row) => /connected \d+ times?/.test(row)), at).toEqual([expect.stringMatching(/^\s+connected 9 times\s*$/)]);
+        expect(agents.findIndex((row) => /connected 9 times/.test(row)) - agents.findIndex((row) => /\bclaude-code\b/.test(row)), at).toBeGreaterThan(0);
+        if (fixtures === GONE_AGAIN_STOPPED) expect(frame, at).toContain("2 agents not connected now");
+      }
     }
   });
 
