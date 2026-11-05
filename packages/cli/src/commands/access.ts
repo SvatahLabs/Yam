@@ -346,13 +346,14 @@ function batchWords(entry: AuditedBatch): string[] {
             : "What came of it is not known.";
   const decided = (entry.decisions ?? []).map(decisionWords);
   const frame = operation.frame === undefined ? [] : [`Its points are in screenshot ${operation.frame}.`];
-  // The keyboard Yam gave back, after the person answered in its window (W5-1106) or in `yam access watch` (W5-1126; the owner, 2026-11-04).
+  // The keyboard Yam gave back, after the person answered in its window (W5-1106), in `yam access watch` (W5-1126; the owner, 2026-11-04) or in the cockpit (W5-1171).
   const given = operation.keyboardBack;
+  const answeredIn = given?.answeredIn === "watch" ? "yam access watch" : given?.answeredIn === "cockpit" ? "the cockpit (yam)" : "Yam's window";
   const back =
     given?.application === undefined
       ? []
       : given.taken === true
-        ? [`Yam put the keyboard back in ${given.application}, where you answered in ${given.answeredIn === "watch" ? "yam access watch" : "Yam's window"}, before it typed.`]
+        ? [`Yam put the keyboard back in ${given.application}, where you answered in ${answeredIn}, before it typed.`]
         : given.why === "not-taken"
           ? [`Yam gave the keyboard back to ${given.application}, and ${given.application} did not take it within 1 s.`]
           : [`Yam could not give the keyboard back to ${given.application}.`];

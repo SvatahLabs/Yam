@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Yam gives the keyboard back after an Allow in the cockpit too (W5-1171).** An Allow answered in `yam` left the
+  keyboard in the terminal the cockpit runs in, and a batch that only typed into gedit was refused, as it was for
+  `yam access watch` before W5-1126. The cockpit is a person view in a terminal, as the watch is: the broker gives the
+  keyboard back to the window the agent asked to type into when the window with the keyboard is owned by a process
+  the answering cockpit runs under (never by a title), under the same conditions. Another terminal, a cockpit over SSH
+  or inside tmux, and `yam access approve` are refused as before. `yam access log` says "where you answered in the
+  cockpit (yam)".
 - **The last answer's line goes when you open another screen (W5-1086).** "You allowed what Claude Code asked." stayed
   in the status bar on Agents and Flows, where nothing it answered was shown. An answer now goes with the screen it was
   said on, as a failure does; one whose action opens another screen is said there.

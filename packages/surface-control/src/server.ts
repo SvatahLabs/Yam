@@ -713,22 +713,23 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   const viewHosts = async (): Promise<number[]> =>
     await viewHostsOf.hosts(views.list().flatMap((view) => (view.pid === undefined || view.kind === "app" ? [] : [view.pid])));
   /*
-   * The requests a live `yam access watch` answered, by the watch's own
-   * process (W5-1126): an Allow there leaves the keyboard in the terminal it
-   * runs in, which is given back only from a window that watch runs under.
-   * The newest are kept; an act waits on its answer for minutes at most.
+   * The requests a live person view in a terminal answered — `yam access
+   * watch` (W5-1126) or the cockpit (W5-1171) — by that view's own process:
+   * an Allow there leaves the keyboard in the terminal it runs in, which is
+   * given back only from a window that view runs under. The newest are kept;
+   * an act waits on its answer for minutes at most.
    */
-  const watchAnswers = new Map<string, number>();
-  const answeredInWatch = async (request: string): Promise<readonly number[] | undefined> => {
-    const pid = watchAnswers.get(request);
-    return pid === undefined ? undefined : await viewHostsOf.chainOf(pid);
+  const viewAnswers = new Map<string, { readonly pid: number; readonly view: "watch" | "cockpit" }>();
+  const answeredInView = async (request: string): Promise<{ readonly view: "watch" | "cockpit"; readonly chain: readonly number[] } | undefined> => {
+    const answered = viewAnswers.get(request);
+    return answered === undefined ? undefined : { view: answered.view, chain: await viewHostsOf.chainOf(answered.pid) };
   };
   const access: AccessPointContext = {
     principals,
     yam,
     launchedForSessions,
     viewHosts,
-    answeredInWatch,
+    answeredInView,
     ...(options.signerOf === undefined ? {} : { signerOf: options.signerOf }),
     ...(options.platform === undefined ? {} : { platform: options.platform }),
     ...(options.waitOutNotification === undefined ? {} : { waitOutNotification: options.waitOutNotification }),
@@ -1627,11 +1628,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       if ("refused" in answered) {
         return [requests.get(id) === undefined ? 404 : 409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", answered.refused)];
       }
-      // Answered by a live watch's own process (W5-1126): which one, for the keyboard it leaves in its terminal.
-      const watch = connection.principal.channel === "terminal" ? connection.principal.process?.pid : undefined;
-      if (watch !== undefined && views.list().some((view) => view.kind === "watch" && view.pid === watch)) {
-        watchAnswers.set(id, watch);
-        for (const old of watchAnswers.keys()) if (watchAnswers.size > 64) watchAnswers.delete(old);
+      // Answered by a live watch's (W5-1126) or cockpit's (W5-1171) own process: which one, for the keyboard it leaves in its terminal.
+      const answerer = connection.principal.channel === "terminal" ? connection.principal.process?.pid : undefined;
+      const view = answerer === undefined ? undefined : views.list().find((one) => one.kind !== "app" && one.pid === answerer);
+      if (answerer !== undefined && (view?.kind === "watch" || view?.kind === "cockpit")) {
+        viewAnswers.set(id, { pid: answerer, view: view.kind });
+        for (const old of viewAnswers.keys()) if (viewAnswers.size > 64) viewAnswers.delete(old);
       }
       // Always is the person's policy, for a paired agent (PA-16): kept on disk, so it outlives the broker.
       const kept = answered.grants.filter((one) => one.lifetime.kind === "always");
