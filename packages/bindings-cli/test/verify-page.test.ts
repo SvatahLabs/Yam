@@ -16,6 +16,7 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EXIT, main, type CommandIo } from "../src/index.js";
+import { VERIFY_PAGE_WAIT_MS } from "../src/commands/bindings.js";
 
 function capture(): CommandIo & { lines: Array<{ at: number; text: string }>; all(): string } {
   const lines: Array<{ at: number; text: string }> = [];
@@ -186,4 +187,55 @@ describe("bindings verify, drifted bindings with the page up (W5-1070)", () => {
     expect(texts.some((one) => /FAIL\s+login\.gone/.test(one))).toBe(true);
     expect(code).toBe(EXIT.failed);
   }, 120_000);
+});
+
+/*
+ * L1070-1 (g9 on GNOME): the fixtures' 30 bindings, all drifted, took 19.7 s
+ * with the page up, against 4 s on this Mac for c115's 30 on one page. The
+ * fixtures' bindings are on six pages, and in id order (app., booking., …,
+ * schedule.) the pages interleave: verify opened a page, and began its wait
+ * again, each time the next binding's page was not the last one's — nine
+ * pages said, nine waits of 2 s. Each page is now opened, said and waited on
+ * once, however its bindings' ids interleave with another page's.
+ */
+describe("bindings verify, drifted bindings on pages that interleave in id order (L1070-1)", () => {
+  /** Any path answers with a page on which no binding's element is. */
+  const anyPage = async (): Promise<string> => {
+    server = createServer((_request, response) => {
+      response.writeHead(200, { "content-type": "text/html" });
+      response.end(`<!doctype html><title>Shop</title><main><form><input data-testid="other"></form></main>`);
+    });
+    await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
+    return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  };
+  /** Bindings in the folders named, on the page named: `[folder, page, count]`. */
+  const writeSpread = (base: string, groups: Array<[string, string, number]>): string => {
+    const store = join(dir, "bindings");
+    for (const [folder, path, count] of groups) {
+      mkdirSync(join(store, folder), { recursive: true });
+      for (let n = 1; n <= count; n += 1) writeFileSync(join(store, folder, `gone-${n}.yaml`), binding(`${folder}.gone-${n}`, `${base}${path}`, `gone-${n}`), "utf8");
+    }
+    return store;
+  };
+
+  it("opens and waits on each page once: three pages, six runs of ids", async () => {
+    const base = await anyPage();
+    const store = writeSpread(base, [["app", "/dashboard", 5], ["booking", "/booking", 5], ["home", "/dashboard", 5], ["login", "/login", 5], ["nav", "/booking", 5], ["schedule", "/login", 5]]);
+    const io = capture();
+
+    const started = Date.now();
+    const code = await main(["bindings", "verify", "--dir", store, "--base-url", base], io);
+    const took = Date.now() - started;
+
+    expect(code).toBe(EXIT.failed);
+    const texts = io.lines.map((one) => one.text);
+    expect(texts.filter((one) => /FAIL\s+\w+\.gone-/.test(one)), texts.join("\n")).toHaveLength(30);
+    // Each page said once, and each binding under its own page.
+    const pages = texts.filter((one) => /^\s+On /.test(one));
+    expect(pages, texts.join("\n")).toEqual([`  On 127.0.0.1:${new URL(base).port}/dashboard:`, `  On 127.0.0.1:${new URL(base).port}/booking:`, `  On 127.0.0.1:${new URL(base).port}/login:`]);
+    const under = (page: string): string[] => texts.slice(texts.indexOf(page) + 1).filter((one, n, all) => all.slice(0, n + 1).every((two) => !/^\s+On /.test(two))).map((one) => one.trim().split(/\s+/)[1]!);
+    expect(under(pages[0]!).every((id) => /^(app|home)\./.test(id))).toBe(true);
+    // Six waits of 2 s, one a run of ids, were 12 s before anything else; three are 6 s.
+    expect(took, `30 drifted bindings on 3 pages took ${took} ms`).toBeLessThan(6 * VERIFY_PAGE_WAIT_MS);
+  }, 180_000);
 });

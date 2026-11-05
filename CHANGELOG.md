@@ -640,6 +640,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam bindings verify` opens and waits on each page once, however its bindings' ids interleave (W5-1191).** The
+  bindings were checked in id order, and a page was opened, and its 2 s wait begun, each time the next binding's page
+  was not the last one's. The fixtures' 30 bindings are on six pages that interleave in id order, so verify said nine
+  pages and waited nine times: 19.7 s on the GNOME guest for 30 drifted bindings, 18.5 s on the Mac. Each page is now
+  checked once, in the order its first binding comes, with every binding recorded on it: six waits, 12.5 s on the Mac.
+  `--json` keeps the store's id order.
+
 - **`yam access log` says an act nothing sent would have happened, not that it did (W5-1140).** A type-only batch
   allowed once and taken back while it waited read "typed 29 characters (refused). Refused: what you allowed changed
   while it waited, so nothing was sent." and "Yam put the keyboard back in gedit, where you answered in Yam's window,

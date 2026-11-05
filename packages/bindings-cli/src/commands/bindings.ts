@@ -205,16 +205,29 @@ async function verify(
     let page: string | undefined;
     // Until when the page's one wait runs (W5-1070): what a binding names may appear a moment after the page opens.
     let waitUntil = 0;
-    for (const id of ids) {
+    /*
+     * Each binding is checked on the page it was recorded against; a binding
+     * recorded on /checkout cannot be resolved from /login, and reporting that
+     * as a failure would be noise rather than news.
+     *
+     * Each page once, in the order its first binding comes (L1070-1): the
+     * bindings were checked in id order, and a page was opened, and its wait
+     * begun, each time the next binding's page was not the last one's. The
+     * fixtures' 30 bindings are on six pages that interleave in id order (app.,
+     * booking., …, schedule.), so verify said nine pages and waited 2 s on
+     * each: 19.7 s on GNOME for 30 drifted bindings, 18.5 s on this Mac.
+     */
+    const planned = ids.map((id) => {
       const entry = store.entryFor(id, {});
-      if (entry === undefined) {
+      return { id, entry, url: entry === undefined ? undefined : absoluteUrl(entry.context.pattern, baseUrl) };
+    });
+    const pages = [...new Set(planned.flatMap((one) => (one.url === undefined ? [] : [one.url])))];
+    const byPage = [...planned.filter((one) => one.url === undefined), ...pages.flatMap((url) => planned.filter((one) => one.url === url))];
+    for (const { id, entry, url } of byPage) {
+      if (entry === undefined || url === undefined) {
         record({ id, ok: false, detail: "no entry" });
         continue;
       }
-      // Each binding is checked on the page it was recorded against; a binding
-      // recorded on /checkout cannot be resolved from /login, and reporting that
-      // as a failure would be noise rather than news.
-      const url = absoluteUrl(entry.context.pattern, baseUrl);
       if (url !== page) {
         try {
           await surface.act("navigate", undefined, { url });
@@ -274,12 +287,14 @@ async function verify(
     await surface.close().catch(() => undefined);
   }
 
+  // JSON keeps the store's id order, as before L1070-1; the text says each result under its page as it comes.
+  const inIdOrder = (): typeof results => [...results].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
   if (unopened !== undefined) {
     const nothing = ids.length === 1 ? "its binding was not" : `none of the ${ids.length} bindings was`;
     if (json) {
       io.out(
         JSON.stringify(
-          { baseUrl, adapter, opened: false, page: unopened.url, reason: unopened.reason, results },
+          { baseUrl, adapter, opened: false, page: unopened.url, reason: unopened.reason, results: inIdOrder() },
           null,
           2,
         ),
@@ -298,7 +313,7 @@ async function verify(
   const failed = results.filter((r) => !r.ok);
 
   if (json) {
-    io.out(JSON.stringify({ baseUrl, adapter, results }, null, 2));
+    io.out(JSON.stringify({ baseUrl, adapter, results: inIdOrder() }, null, 2));
   } else {
     io.out(`\n  ${results.length - failed.length} of ${results.length} resolved.`);
   }
