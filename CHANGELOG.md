@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The broker's refusal of a terminal view's Allow reads as English (W5-1186, the broker's half).** With every agent
+  and programs that are not agents allowed to type into a terminal, it read "Every agent and programs you run that are
+  not agents may type into a terminal, …", one and many mixed. It now reads "Every agent, and every program you run
+  that is not an agent, may type into a terminal, …", as Access's banner says it.
+
 - **`yam access watch` and `yam access requests` say what the agent would do first, and what Yam does as its own
   sentence (W5-1133, the CLI's half).** A request to type into gedit read "it would: Yam puts the keyboard back in
   gedit, then types", the line for what Yam does itself printed as the first thing the agent would do. Both now read
