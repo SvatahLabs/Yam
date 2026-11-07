@@ -382,7 +382,14 @@ function drawn(line: string): string {
 export function accessSentence(name: string, status: number, body: unknown): string {
   const answer = body as Record<string, unknown>;
   if (status < 200 || status >= 300) {
-    const error = answer["error"] as { message?: string } | undefined;
+    /*
+     * A person reads this (W5-1201): a refusal of their own call as not theirs
+     * carries the person's sentence beside the agent's (W5-1134,
+     * error.details.forPerson), and this says that one.
+     */
+    const error = answer["error"] as { message?: string; details?: { forPerson?: unknown } } | undefined;
+    const forPerson = error?.details?.forPerson;
+    if (typeof forPerson === "string" && forPerson !== "") return forPerson;
     return error?.message ?? (typeof body === "string" ? body : JSON.stringify(body));
   }
   switch (name) {
