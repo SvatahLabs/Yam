@@ -640,6 +640,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **With Yam's service gone, Access's Requests column no longer repeats the red panel (W5-1185).** It read "Yam could
+  not check who may use your computer, so there is nothing to show here yet." while the red panel beside it said the
+  same, with its fix. It now reads "Nothing to show here yet." and the reason is said once, in the panel.
+
 - **With no project open, the cockpit says so in words, on its header and its tab row (W5-1188, W5-1158).** The
   header read "yam Session yam", the folder's name where an open project's name goes, above a tab row that wrapped
   the screens needing a project in brackets, "p (API) d (Data)", which said it to nobody. The header now reads "yam

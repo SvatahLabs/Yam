@@ -2285,9 +2285,9 @@ export function AccessInspector(
    */
   if (state.error !== undefined && request === undefined) {
     return (
-      // What happened is said once, beside its fix, where the screen would be (CA-X05); not again here.
+      // What happened is said once, beside its fix, where the screen would be (CA-X05); not again here (W5-1185): it repeated the red panel's words.
       <EmptyInspector id="inspector-request" title="Requests">
-        Yam could not check who may use your computer, so there is nothing to show here yet.
+        Nothing to show here yet.
       </EmptyInspector>
     );
   }

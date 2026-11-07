@@ -116,7 +116,9 @@ describe("Access that did not load (W2-26)", () => {
     const inspector = render(<AccessInspector state={state} {...shared} />).container.textContent ?? "";
     expect(inspector).not.toContain("Nothing is waiting for you");
     expect(inspector).not.toContain("Nothing has been decided yet");
-    expect(inspector).toContain("could not check who may use your computer");
+    // Not that it is empty, and not the reason again: the red panel says it, beside its fix (W5-1185; CA-X05).
+    expect(inspector).toContain("Nothing to show here yet.");
+    expect(inspector).not.toContain("could not check who may use your computer");
     const chip = render(<AccessChip state={state} onOpen={() => undefined} onAction={() => undefined} />).container;
     // In any case (W2U-46): the chip says "No agents" since CA-X04, and a check for "no agents" could not fail.
     expect(chip.textContent).not.toMatch(/no agents/i);
