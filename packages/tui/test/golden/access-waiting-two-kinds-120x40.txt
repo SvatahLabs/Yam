@@ -1,0 +1,40 @@
+ yam Access  yam-fixtures             ● Claude Code goes ahead in gedit once your hands are off · ^x stop  live  120×40
+‹ f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
+│ 1 Agents · 2 connected      │┃ 2 Waiting for you · 2                      ┃│ 3 Request from Claude Code              │
+│ Claude Code       connected │┃▌Claude Code    will move and click your    ┃│ who           Claude Code               │
+│ cursor            connected │┃▌               pointer in gedit once       ┃│ asks to       type and press keys in    │
+│                             │┃                Allowed once, not sent      ┃│               gedit                     │
+│                             │┃                yet: it waits until your    ┃│ it would      type into gedit:          │
+│                             │┃                hands have been off the     ┃│               “second”                  │
+│                             │┃                keyboard and mouse for 3    ┃│ why           some risk: It types and   │
+│                             │┃                seconds.                    ┃│               presses keys in these     │
+│                             │┃ Claude Code    asks to type and press      ┃│               apps.                     │
+│                             │┃                keys in gedit               ┃│ goes away     in 10 minutes             │
+│                             │┃                some risk                   ┃│                                         │
+│                             │┃                it would type into gedit:   ┃│                                         │
+│                             │┃                “second”                    ┃│                                         │
+│                             │┃ SESSIONS YOU SHARED                        ┃│                                         │
+│                             │┃ a session     shared with cursor           ┃│                                         │
+│                             │┃               not paired — this is the     ┃│                                         │
+│                             │┃               name it gives itself         ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                                                             │
+│ just now        You            allowed what Claude Code asked                                                      ▓ │
+│ 2 minutes ago   You            refused what cursor asked; cursor is not paired — this is the name it gives itself  ▓ │
+│ 30 minutes ago  You            shared a session with cursor                                                        ░ │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+^K commands  1-4 pane  Enter open  a allow the request  d deny the request  r take back the permission  ? keys  q quit

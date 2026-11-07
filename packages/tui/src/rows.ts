@@ -1772,7 +1772,15 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
     },
     main: {
       // An act allowed once, not sent yet, is waiting too (W5-740): its own rows at the top, and not again among what agents may do.
-      title: waiting ? `Waiting for you · ${waitingNote(state, now)}` : `What agents may do · ${lasting.length}`,
+      /*
+       * One number, what it counts said by the rows under it (W5-1187): with a
+       * request and an act not sent yet, "Waiting for you · 1 · 1 not sent
+       * yet" said two bare numbers. With both, it counts them together; with
+       * one kind, screens' note says it as the app does.
+       */
+      title: waiting
+        ? `Waiting for you · ${state.requests.length > 0 && acts.length > 0 ? String(state.requests.length + acts.length) : waitingNote(state, now)}`
+        : `What agents may do · ${lasting.length}`,
       empty: NO_GRANTS,
       /*
        * Its zero state under its notices, and over what else it holds (W5-261;

@@ -345,6 +345,19 @@ const GIVES_BACK = asPerson({
     { id: "ar_back", principal: "p_claude", agent: "a_claude", batch: "sha256:back", asks: [{ permission: "input.keyboard", scope: ["gedit"] }], preview: ["Yam puts the keyboard back in gedit, then types", "type into gedit: “g9 banner typed”"], risk: "medium", status: "pending", createdAt: "2026-09-09T18:41:30.000Z", expiresAt: "2026-09-09T18:51:30.000Z" },
   ],
 });
+/*
+ * A request and an act allowed once, not sent yet (W5-1187): at 80x24 Waiting's
+ * title read "2 Waiting for you · 1 · 1 not sent yet", two bare numbers (g9,
+ * frame g9-t1-c3-two-2-after-o).
+ */
+const WAITING_TWO_KINDS = asPerson({
+  ...QUIET,
+  requests: [
+    { id: "ar_two", principal: "p_claude", agent: "a_claude", batch: "sha256:two", asks: [{ permission: "input.keyboard", scope: ["gedit"] }], preview: ["type into gedit: “second”"], risk: "medium", status: "pending", createdAt: "2026-09-09T18:41:30.000Z", expiresAt: "2026-09-09T18:51:30.000Z" },
+  ],
+  grants: [{ id: "g_waiting", principal: "p_claude", permission: "input.pointer", scope: ["gedit"], effect: "allow", lifetime: { kind: "once", batch: "sha256:click" }, attendance: "attended", origin: "approval", createdBy: "You (app)", createdAt: "2026-09-09T18:41:20.000Z" }],
+  presence: [{ session: "s_display", detectable: true, lastAt: "2026-09-09T18:41:39.000Z", pausedUntil: "2026-09-09T18:51:39.000Z", allowed: { request: "ar_allowed", by: "Claude Code (MCP)", agent: "p_claude", paired: true } }],
+});
 /* A grant to the callers no agent is named for (the broker's "unattributed"; W5-1136): "programs y…ot agents" at 120x40. */
 const NOT_AGENTS_GRANT = asPerson({ ...PERSON.status, grants: (PERSON.status["grants"] as Array<Record<string, unknown>>).map((one, at) => (at === 0 ? { ...one, principal: "unattributed" } : one)) });
 const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readonly [number, number]; fixtures: FakeResponses; event?: ServiceEventLike; connection?: { url: string; project: string }; params?: Record<string, string>; now?: string }> = [
@@ -384,6 +397,8 @@ const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readon
   ...([[111, 33], [120, 40]] as const).map(([columns, rows]) => ({ name: `access-not-agents-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: NOT_AGENTS_GRANT, now: "2026-09-09T18:41:40.000Z" })),
   // What Yam does itself, its own sentence after what the agent would do (W5-1133).
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `access-gives-back-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: GIVES_BACK, now: "2026-09-09T18:41:40.000Z" })),
+  // A request and an act allowed once, not sent yet: Waiting's title says what its number counts (W5-1187).
+  ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `access-waiting-two-kinds-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: WAITING_TWO_KINDS, now: "2026-09-09T18:41:40.000Z" })),
   // An agent that connected and went nine times, one line for it (W5-1116).
   ...([[80, 24], [120, 40]] as const).flatMap(([columns, rows]) => [
     { name: `access-gone-again-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: GONE_AGAIN, now: "2026-09-09T18:41:00.000Z" },
@@ -499,6 +514,24 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
       expect(drawn, `${extra.name} is not the frame that was reviewed`).toBe(readFileSync(file, "utf8").replace(/\n$/, ""));
     });
   }
+
+  /*
+   * W5-1187: with a request and an act allowed once waiting, the title read
+   * "Waiting for you · 1 · 1 not sent yet", and neither number said what it
+   * counted. It says one number, all that waits for the person; each row
+   * under it says what it is, the act's "Allowed once, not sent yet".
+   */
+  it("says one number on Waiting's title with a request and an act not sent yet (W5-1187)", async () => {
+    vi.setSystemTime(new Date("2026-09-09T18:41:40.000Z"));
+    for (const [columns, rows] of [[80, 24], [120, 40]] as const) {
+      const drawn = await frameOf("access", columns, rows, WAITING_TWO_KINDS);
+      const title = drawn.split("\n").find((line) => line.includes("Waiting for you")) ?? "";
+      expect(title, drawn).toMatch(/Waiting for you · 2(?!\S)/);
+      expect(title, drawn).not.toMatch(/· \d+ ·/);
+      const pane = drawn.split("\n").map((line) => line.split("┃")[1] ?? "").join(" ").replace(/\s+/g, " ");
+      expect(pane, drawn).toContain("Allowed once, not sent yet");
+    }
+  });
 
   /*
    * W5-1089: a sentence the pane's bottom edge cut was drawn in part. At

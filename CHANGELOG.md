@@ -640,6 +640,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The cockpit's Waiting title says one number with a request and an act not sent yet (W5-1187).** At 80x24 it read
+  "2 Waiting for you · 1 · 1 not sent yet", two bare numbers, neither saying what it counts. With both waiting it now
+  reads "Waiting for you · 2": all that waits for the person, each row under it saying what it is ("Allowed once, not
+  sent yet: …" for the act). With one kind, it reads as before.
+
 - **The broker's refusal of a terminal view's Allow reads as English (W5-1186, the broker's half).** With every agent
   and programs that are not agents allowed to type into a terminal, it read "Every agent and programs you run that are
   not agents may type into a terminal, …", one and many mixed. It now reads "Every agent, and every program you run
