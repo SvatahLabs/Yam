@@ -1758,6 +1758,18 @@ var frontPid = function () {
   }
   return -1;
 };
+/*
+ * The window with the keyboard: the application's that has it, its frontmost
+ * ordinary window. The table is bottom first, so that is the application's
+ * last row (W5-1021: the first named its backmost window, and the keyboard
+ * was given back to a window the person was not typing in).
+ */
+function focusedWindow() {
+  var pid = focusPid();
+  if (!pid) return null;
+  var rows = table(false).filter(function (row) { return row.owner && row.owner.pid === pid && row.layer === 0; });
+  return rows.length ? rows[rows.length - 1] : { id: 'pid:' + pid, owner: identity(pid), bounds: { x: 0, y: 0, width: 0, height: 0 }, overrideRedirect: false, opaque: true, visible: false };
+}
 function bringForward(pid) {
   var app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
   if (app.isNil()) return false;
@@ -1885,14 +1897,8 @@ function answer(request) {
     else if (op === 'monitors') result = { ok: true, monitors: displays().map(function (d) { var one = { id: d.id, name: d.name, bounds: d.bounds, scaleFactor: d.scaleFactor }; if (d.alias) one.alias = d.alias; return one; }) };
     else if (op === 'capture') result = capture(request);
     else if (op === 'pointer') { var p = pointerNow(); result = { ok: true, x: p[0], y: p[1] }; }
-    else if (op === 'focused') {
-      var pid = focusPid();
-      if (!pid) result = { ok: true, window: null };
-      else {
-        var rows = table(false).filter(function (row) { return row.owner && row.owner.pid === pid && row.layer === 0; });
-        result = { ok: true, window: rows.length ? rows[0] : { id: 'pid:' + pid, owner: identity(pid), bounds: { x: 0, y: 0, width: 0, height: 0 }, overrideRedirect: false, opaque: true, visible: false } };
-      }
-    } else if (op === 'hitTest') {
+    else if (op === 'focused') result = { ok: true, window: focusedWindow() };
+    else if (op === 'hitTest') {
       var hit = under(Number(request.x), Number(request.y));
       if (hit === null) result = { ok: true, window: null };
       else {
