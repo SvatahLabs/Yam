@@ -1738,9 +1738,34 @@ var WINDOW_WHY = {
   'out-of-scope': ['OUT_OF_SCOPE', 'That window belongs to an application you were not allowed to arrange. Nothing was changed.']
 };
 function notSent(code, reason) { return { ok: true, sent: false, code: code, reason: reason }; }
+/*
+ * macOS 14 and later activate cooperatively (W5-1021): an application the
+ * helper asks to come forward while the person answered in Terminal is given
+ * the focused element but not the front, and its windows stay behind it (the
+ * guest's act1021: activateWithOptions answered true, Terminal stayed
+ * frontmost). LaunchServices' open command, run as a process of its own, brings it
+ * forward. Only for an application with a bundle that runs once: open could
+ * otherwise reach another instance of it, or start one. Whether it took is
+ * still the caller's to read back.
+ */
+var FORWARD_LOOK_MS = 300, FORWARD_POLL_MS = 50;
+var frontPid = function () {
+  var front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+  return front.isNil() ? -1 : Number(front.processIdentifier);
+};
 function bringForward(pid) {
   var app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
-  if (!app.isNil()) app.activateWithOptions(2); // NSApplicationActivateIgnoringOtherApps
+  if (app.isNil()) return;
+  app.activateWithOptions(2); // NSApplicationActivateIgnoringOtherApps
+  for (var waited = 0; waited < FORWARD_LOOK_MS; waited += FORWARD_POLL_MS) {
+    if (frontPid() === pid) return;
+    sleepMs(FORWARD_POLL_MS);
+  }
+  if (frontPid() === pid) return;
+  var bundle = app.bundleIdentifier, url = app.bundleURL;
+  if (bundle.isNil() || url.isNil()) return;
+  if (Number($.NSRunningApplication.runningApplicationsWithBundleIdentifier(bundle).count) !== 1) return;
+  spawnTool('/usr/bin/open', ['-a', url.path.js]);
 }
 var SPACE_SHOWN_MS = 1500;
 function axSet(element, attribute, value, verb) {
