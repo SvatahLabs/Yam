@@ -139,9 +139,15 @@ export function railRow(
    * The property in `test/rail.test.ts` found this at 20 columns on its first
    * run; before it, this line admitted the entry without measuring it.
    */
-  const here = all[at] as RailEntry;
+  let here = all[at] as RailEntry;
+  if (widthOf(here) > room && here.lead !== undefined) {
+    // Too narrow for "need a project:" and the name: the name is kept, the header says no project is open (W5-1188).
+    const { lead: _lead, ...bare } = here;
+    here = bare;
+    all[at] = here;
+  }
   if (widthOf(here) > room) {
-    const budget = Math.max(1, room - here.key.length - 3 - (here.lead === undefined ? 0 : here.lead.length + 1));
+    const budget = Math.max(1, room - here.key.length - 3);
     all[at] = { ...here, label: here.label.length <= budget ? here.label : `${here.label.slice(0, Math.max(0, budget - 1))}…` };
   }
   room -= widthOf(all[at] as RailEntry);
