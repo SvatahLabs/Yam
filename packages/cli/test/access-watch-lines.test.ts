@@ -35,7 +35,7 @@ const ASKER = { who: LABEL, paired: false, mark: "not paired — this is the nam
 /** The request's sentence, the lines before what it would do, as one line, its spaces as a person reads them. */
 const sentence = (lines: readonly string[]): string =>
   lines
-    .slice(0, lines.findIndex((line) => line.trimStart().startsWith("it would:")))
+    .slice(0, lines.findIndex((line) => line.trimStart().startsWith("it would ")))
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();
@@ -86,7 +86,7 @@ describe("the watch's request line (W5-154..157)", () => {
   it("labels what the batch would do, each line as one, and says the application's risk apart (W5-157)", () => {
     const lines = watchLines({ ...REQUEST, preview: [...REQUEST.preview, "type “ls”"] }, ASKER, { columns: 172 });
     // No bullet with nothing before it (W5-294): "it would: · click in G1Oracle" in p2b+1's watch-pending-80.png.
-    const at = lines.findIndex((line) => /^\s+it would: click in Terminal$/.test(line));
+    const at = lines.findIndex((line) => /^\s+it would click in Terminal$/.test(line));
     expect(at, lines.join("\n")).toBeGreaterThan(0);
     expect(lines[at + 1]).toMatch(/^\s+type “ls”$/);
     expect(lines[at + 1]!.indexOf("type")).toBe(lines[at]!.indexOf("click"));
@@ -145,7 +145,7 @@ describe("the watch says why a click's request asks to type as well (W5-428)", (
 
   it("says it once, after what it would do, whole at 80 columns", () => {
     const lines = watchLines(CLICK, ASKER, { columns: 80 });
-    const at = lines.findIndex((line) => line.includes("it would:"));
+    const at = lines.findIndex((line) => line.includes("it would "));
     const rest = lines.slice(at + 1).map((line) => line.trim()).join(" ");
     expect(rest).toContain(WHY);
     for (const line of lines) expect(line.length).toBeLessThanOrEqual(80);

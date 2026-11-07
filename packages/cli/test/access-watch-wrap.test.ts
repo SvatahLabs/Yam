@@ -181,7 +181,7 @@ describe("yam access watch says a request's id only in the command a person type
       expect(said, view.raw()).not.toMatch(/, id ar_/);
       expect(said.split(id), view.raw()).toHaveLength(2);
       expect(said, view.raw()).toContain(`To allow it from another terminal: yam access approve ${id}`);
-      expect(said, view.raw()).toContain("it would: click in G1Oracle");
+      expect(said, view.raw()).toContain("it would click in G1Oracle");
       expect(lines.filter((one) => one.includes("·")), view.raw()).toEqual([]);
       expect(lines.filter((one) => [...one].length > 80), view.raw()).toEqual([]);
     } finally {

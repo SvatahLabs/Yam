@@ -22,17 +22,17 @@ const REQUEST = {
 describe("the watch says Yam gives the keyboard back after what the agent would do (W5-1133)", () => {
   it("in `yam access watch`", () => {
     const lines = watchLines(REQUEST, { who: "claude-code (MCP)", paired: true }, { columns: 80 });
-    const at = lines.findIndex((line) => line.trimStart().startsWith("it would:"));
-    expect(lines[at]).toBe("    it would: type into gedit: “hello”");
+    const at = lines.findIndex((line) => line.trimStart().startsWith("it would "));
+    expect(lines[at]).toBe("    it would type into gedit: “hello”");
     expect(lines[at + 1]).toBe("    Yam puts the keyboard back in gedit first.");
-    expect(lines.join("\n")).not.toMatch(/it would:\s*Yam/);
+    expect(lines.join("\n")).not.toMatch(/it would:?\s*Yam/);
   });
 
   it("in `yam access requests`", () => {
     const lines = accessSentence("requests", 200, { requests: [REQUEST] }).split("\n");
-    const at = lines.findIndex((line) => line.trimStart().startsWith("it would:"));
-    expect(lines[at]).toBe("    it would: type into gedit: “hello”");
+    const at = lines.findIndex((line) => line.trimStart().startsWith("it would "));
+    expect(lines[at]).toBe("    it would type into gedit: “hello”");
     expect(lines[at + 1]).toBe("    Yam puts the keyboard back in gedit first.");
-    expect(lines.join("\n")).not.toMatch(/it would:\s*Yam/);
+    expect(lines.join("\n")).not.toMatch(/it would:?\s*Yam/);
   });
 });

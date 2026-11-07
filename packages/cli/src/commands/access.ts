@@ -642,8 +642,9 @@ function describe(
   // A batch on the screen: what it would do, every line whole, its hidden characters marked (CA-K05).
   const batch = (request.asks ?? []).some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard.")) ? request.preview : [];
   // What Yam does itself is its own sentence after the agent's lines, never one of them (W5-1133).
+  // "it would type into …", one sentence, as the app and the cockpit say it (W5-1203).
   const { would: agents, yam } = yamApart(batch);
-  const would = [...agents.map((line, at) => `\n    ${at === 0 ? "it would:" : "         "} ${visibleScope(line)}`), ...yam.map((line) => `\n    ${visibleScope(line)}`)].join("");
+  const would = [...agents.map((line, at) => `\n    ${at === 0 ? "it would" : "        "} ${visibleScope(line)}`), ...yam.map((line) => `\n    ${visibleScope(line)}`)].join("");
   const hidden = (request.asks ?? []).some((one) => one.scope.some(hasHidden)) || batch.some(hasHidden) ? `\n    ${HIDDEN_CHARACTERS}` : "";
   return `${request.id}  ${who}${asks.join("; ")}  (risk ${request.risk})${would}${words}${hidden}`;
 }
@@ -1156,8 +1157,8 @@ function watchColumns(): number | undefined {
   return Number.isInteger(said) && said > 0 ? said : undefined;
 }
 
-/** The words before what a batch would do, and the column its lines hang from (W5-157). */
-const WOULD = "    it would: ";
+/** The words before what a batch would do, and the column its lines hang from (W5-157): "it would type into gedit: …", as the app and the cockpit say it (W5-1203). */
+const WOULD = "    it would ";
 
 /**
  * The watch's lines for the request it shows, as a terminal `columns` wide
@@ -1171,7 +1172,7 @@ const WOULD = "    it would: ";
  * its label's "(MCP) · ~", the folder it was started in, was printed
  * unexplained, and says where only when two agents share the name — "in your
  * home folder" for `~`. What a batch would do is labelled, a line each under
- * "it would:" (W5-157), and an application's risk, which the broker says
+ * "it would" (W5-157; no colon, as the app and the cockpit say it: W5-1203), and an application's risk, which the broker says
  * first among those lines, is said apart, once, never as a thing it would do
  * (W3B-54), as the app and the cockpit say it.
  */
