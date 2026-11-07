@@ -646,6 +646,38 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **With Yam's service gone, Access's Requests column no longer repeats the red panel (W5-1185).** It read "Yam could
+  not check who may use your computer, so there is nothing to show here yet." while the red panel beside it said the
+  same, with its fix. It now reads "Nothing to show here yet." and the reason is said once, in the panel.
+
+- **With no project open, the cockpit says so in words, on its header and its tab row (W5-1188, W5-1158).** The
+  header read "yam Session yam", the folder's name where an open project's name goes, above a tab row that wrapped
+  the screens needing a project in brackets, "p (API) d (Data)", which said it to nobody. The header now reads "yam
+  Session  no project open", and the tab row lists those screens last, after "need a project:", with no brackets
+  ("… t Settings  need a project: f Flows  b Bindings …"); where they are past the row's end, "need a project: ›".
+
+- **The cockpit's Waiting title says one number with a request and an act not sent yet (W5-1187).** At 80x24 it read
+  "2 Waiting for you · 1 · 1 not sent yet", two bare numbers, neither saying what it counts. With both waiting it now
+  reads "Waiting for you · 2": all that waits for the person, each row under it saying what it is ("Allowed once, not
+  sent yet: …" for the act). With one kind, it reads as before.
+
+- **The broker's refusal of a terminal view's Allow reads as English (W5-1186, the broker's half).** With every agent
+  and programs that are not agents allowed to type into a terminal, it read "Every agent and programs you run that are
+  not agents may type into a terminal, …", one and many mixed. It now reads "Every agent, and every program you run
+  that is not an agent, may type into a terminal, …", as Access's banner says it.
+
+- **`yam access watch` and `yam access requests` say what the agent would do first, and what Yam does as its own
+  sentence (W5-1133, the CLI's half).** A request to type into gedit read "it would: Yam puts the keyboard back in
+  gedit, then types", the line for what Yam does itself printed as the first thing the agent would do. Both now read
+  "it would: type into gedit: …" and then "Yam puts the keyboard back in gedit first.", as the app and the cockpit
+  say it.
+
+- **The app's Access says Yam gives the keyboard back, after what the agent would do (W5-1133, the app's half).** Since
+  `@svatah/yam-screens` carried Yam's own line apart (`yamDoes`), Access drew it nowhere: a request to type into gedit
+  read "It would type into gedit: …" and never said that Yam puts the keyboard back first. Its row and its inspector
+  now say "Yam puts the keyboard back in gedit first." as its own sentence after "It would …"; it is not counted among
+  the lines read before Allow.
+
 - **Access's "Stop every agent" row says GNOME's hold on the stop keys in sentences (W5-1176).** It read "with Stop on
   the chip: GNOME's own shortcut for "cycle panels backward" holds Ctrl+Alt+Shift+Esc. To keep the keys for Yam,
   run: …", two sentences joined by a colon. It now reads "Stop on the chip stops them. GNOME's own shortcut for

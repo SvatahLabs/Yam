@@ -1,0 +1,24 @@
+ yam Access       ● Claude Code in gedit: waits for your hands · ^x stop  80×24
+‹ p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ 1 Agents · 2 connected       │┃ 2 Waiting for you · 2                        ┃
+│ Claude Code        connected │┃▌Claude Code    will move and click your    ▓ ┃
+│ cursor             connected │┃▌               pointer in gedit once       ▓ ┃
+│                              │┃                Allowed once, not sent yet: ▓ ┃
+│                              │┃                it waits until your hands   ▓ ┃
+│                              │┃                have been off the keyboard  ▓ ┃
+│                              │┃                and mouse for 3 seconds.    ▓ ┃
+│                              │┃ Claude Code    asks to type and press keys ▓ ┃
+│                              │┃                in gedit                    ▓ ┃
+│                              │┃                some risk                   ░ ┃
+│                              │┃                it would type into gedit:   ░ ┃
+│                              │┃                “second”                    ░ ┃
+└──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                     │
+│ just now        You            allowed what Claude Code asked              ▓ │
+│ 2 minutes ago   You            refused what cursor asked; cursor is not    ▓ │
+│                                paired — this is the name it gives itself   ░ │
+└──────────────────────────────────────────────────────────────────────────────┘
+ “Request from Claude Code” is hidden at this width · press 3 to show it
+^K commands  1-4 pane  Enter open  a allow  d deny  ? keys  q quit

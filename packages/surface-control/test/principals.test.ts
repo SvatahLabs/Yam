@@ -637,7 +637,17 @@ describe("the name a person reads for a grant to unattributed callers (W5-1161)"
   });
 
   it("joins the names in the broker's sentence as Access's banner does: \"a, b and c\"", () => {
-    expect(terminalInertSentence(["every agent", "programs you run that are not agents"])).toMatch(/^Every agent and programs you run that are not agents may type into a terminal, /);
     expect(terminalInertSentence(["Claude Code", "Codex", "every agent"])).toMatch(/^Claude Code, Codex and every agent may type into a terminal, /);
+  });
+
+  /*
+   * One and many mixed (W5-1186, g9's L1068-1): "Every agent and programs you
+   * run that are not agents may type …". Programs that are not agents are
+   * said one at a time and last, set off by commas, as Access's banner says it.
+   */
+  it("says programs that are not agents one at a time, last, set off by commas (W5-1186)", () => {
+    expect(terminalInertSentence(["every agent", "programs you run that are not agents"])).toMatch(/^Every agent, and every program you run that is not an agent, may type into a terminal, /);
+    expect(terminalInertSentence(["programs you run that are not agents", "Claude Code", "Codex"])).toMatch(/^Claude Code and Codex, and every program you run that is not an agent, may type into a terminal, /);
+    expect(terminalInertSentence(["programs you run that are not agents"])).toMatch(/^Every program you run that is not an agent may type into a terminal, /);
   });
 });

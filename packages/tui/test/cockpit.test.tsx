@@ -531,9 +531,11 @@ describe("the cockpit renders the model and adds nothing (LLD §13.7)", () => {
     await settle();
     await settle();
     const frame = instance.lastFrame() ?? "";
-    expect(frame, "the strip does not mark Flows shut").toContain("(Flows)");
-    /* And Session, which needs none, is not marked. */
-    expect(frame).not.toContain("(Session)");
+    /* In words, not brackets (W5-1158): the screens that need one come last, after "need a project:". */
+    expect(frame, "the strip does not say Flows needs a project").toMatch(/need a project: f Flows/);
+    expect(frame).not.toContain("(Flows)");
+    /* And Session, which needs none, comes before them. */
+    expect(frame).toMatch(/s Session .*need a project:/);
   });
 
   it("claims nothing when the service will not say", async () => {
@@ -544,13 +546,13 @@ describe("the cockpit renders the model and adds nothing (LLD §13.7)", () => {
     );
     await settle();
     await settle();
-    expect(instance.lastFrame() ?? "").not.toContain("(Flows)");
+    expect(instance.lastFrame() ?? "").not.toContain("need a project");
   });
 
   it("leaves them unmarked when the service reports one", async () => {
     const instance = track(await cockpit("session"));
     const frame = instance.lastFrame() ?? "";
-    expect(frame).not.toContain("(Flows)");
+    expect(frame).not.toContain("need a project");
     expect(frame).toContain("Flows");
   });
 

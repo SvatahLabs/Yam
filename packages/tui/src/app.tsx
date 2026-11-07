@@ -1728,7 +1728,11 @@ export function App(props: AppProps): React.JSX.Element {
          * status line drew "/Users/…/checkout" whole (W2U-62); the terminal has
          * no hover to keep the rest of it in.
          */
-        left={["yam", ui.state.title, folderOf(ui.connection.project)]}
+        /*
+         * With no project open, not the folder's name, which read as an open
+         * project ("yam Session yam", W5-1188; AX-04): it says none is open.
+         */
+        left={["yam", ui.state.title, configured === false ? "no project open" : folderOf(ui.connection.project)]}
         /*
          * What gives first when the line is too long for the terminal (W2-43):
          * the subtitle, then who holds the target, then the stream's state —

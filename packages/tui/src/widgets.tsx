@@ -788,7 +788,7 @@ export function Empty(props: {
 export function RailStrip(props: {
   readonly width: number;
   readonly entries: readonly RailEntry[];
-  readonly more: { left: boolean; right: boolean };
+  readonly more: { left: boolean; right: boolean; lead?: string };
 }): React.JSX.Element {
   return (
     <Text>
@@ -800,6 +800,7 @@ export function RailStrip(props: {
       )}
       {props.entries.map((one) => (
         <Text key={one.screen}>
+          {one.lead === undefined ? null : <Text {...ink(CHROME.dim)}>{`${one.lead} `}</Text>}
           <Text
             bold={one.current}
             {...(one.current
@@ -822,10 +823,11 @@ export function RailStrip(props: {
                 ? {}
                 : { color: CHROME.dim })}
           >
-            {one.shut ? ` (${one.label})  ` : ` ${one.label}  `}
+            {` ${one.label}  `}
           </Text>
         </Text>
       ))}
+      {props.more.lead === undefined ? "" : <Text {...ink(CHROME.dim)}>{`${props.more.lead} `}</Text>}
       {props.more.right ? <Text {...ink(CHROME.dim)}>›</Text> : ""}
     </Text>
   );

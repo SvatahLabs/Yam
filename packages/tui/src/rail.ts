@@ -31,7 +31,16 @@ export interface RailEntry {
    * it goes is worse than no strip.
    */
   readonly shut: boolean;
+  /**
+   * The words before the first shut destination, "need a project:" (W5-1158;
+   * AX-04): the shut ones are listed last, after them, in words. Brackets
+   * around their names said it to nobody.
+   */
+  readonly lead?: string;
 }
+
+/** What the strip says before the screens that need a project, while none is open (W5-1158). */
+export const NEED_A_PROJECT = "need a project:";
 
 /**
  * The letter each destination answers to after `g`.
@@ -79,9 +88,9 @@ export function walk(from: ScreenId, by: 1 | -1): ScreenId {
 }
 
 /** `1 Session`, and the two columns of padding that follow it. */
-const widthOf = (one: { key: string; label: string; shut?: boolean }): number =>
-  // A shut one is drawn in brackets (W2U-91): unmeasured, they wrapped the row once the strip could mark one.
-  one.key.length + 1 + one.label.length + 2 + (one.shut === true ? 2 : 0);
+const widthOf = (one: { key: string; label: string; lead?: string }): number =>
+  // The words before the shut ones are measured with the first (W2U-91): unmeasured, brackets wrapped the row once the strip could mark one.
+  (one.lead === undefined ? 0 : one.lead.length + 1) + one.key.length + 1 + one.label.length + 2;
 
 /**
  * The entries that fit in `width`, keeping the current one on the row.
@@ -101,12 +110,19 @@ export function railRow(
    * project open would be a worse lie than the one it is fixing.
    */
   project = true,
-): { readonly entries: readonly RailEntry[]; readonly more: { left: boolean; right: boolean } } {
-  const all = RAIL_ENTRIES.map((one) => ({
+): { readonly entries: readonly RailEntry[]; readonly more: { left: boolean; right: boolean; lead?: string } } {
+  const marked = RAIL_ENTRIES.map((one) => ({
     ...one,
     current: one.screen === current,
     shut: !project && shutWithoutProject(one.screen),
   }));
+  /*
+   * The shut ones last, after "need a project:" (W5-1158; AX-04): in words on
+   * the strip, before one is pressed. Their keys are unchanged.
+   */
+  const open = marked.filter((one) => !one.shut);
+  const shut = marked.filter((one) => one.shut);
+  const all: RailEntry[] = [...open, ...shut.map((one, at) => (at === 0 ? { ...one, lead: NEED_A_PROJECT } : one))];
   const total = all.reduce((sum, one) => sum + widthOf(one), 0);
   /* One space of leading padding, matching the status bar's. */
   if (total + 1 <= width) return { entries: all, more: { left: false, right: false } };
@@ -123,9 +139,15 @@ export function railRow(
    * The property in `test/rail.test.ts` found this at 20 columns on its first
    * run; before it, this line admitted the entry without measuring it.
    */
-  const here = all[at] as RailEntry;
+  let here = all[at] as RailEntry;
+  if (widthOf(here) > room && here.lead !== undefined) {
+    // Too narrow for "need a project:" and the name: the name is kept, the header says no project is open (W5-1188).
+    const { lead: _lead, ...bare } = here;
+    here = bare;
+    all[at] = here;
+  }
   if (widthOf(here) > room) {
-    const budget = Math.max(1, room - here.key.length - 3 - (here.shut ? 2 : 0));
+    const budget = Math.max(1, room - here.key.length - 3);
     all[at] = { ...here, label: here.label.length <= budget ? here.label : `${here.label.slice(0, Math.max(0, budget - 1))}…` };
   }
   room -= widthOf(all[at] as RailEntry);
@@ -151,8 +173,14 @@ export function railRow(
     }
     break;
   }
+  /*
+   * Where the shut ones start past the strip's end, their words still say
+   * what is there (W5-1158): at 80 columns from Session, "… t Settings
+   * need a project: ›".
+   */
+  const after = all[last + 1]?.lead;
   return {
     entries: all.slice(first, last + 1),
-    more: { left: first > 0, right: last < all.length - 1 },
+    more: { left: first > 0, right: last < all.length - 1, ...(after !== undefined && after.length + 1 <= room ? { lead: after } : {}) },
   };
 }

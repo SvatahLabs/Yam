@@ -48,6 +48,7 @@ import {
   unpairedMark,
   visibleScope,
   whileStopped,
+  yamApart,
 } from "@svatah/yam-screens";
 import { EXIT, boolOption, stringOption, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import {
@@ -633,7 +634,9 @@ function describe(
         });
   // A batch on the screen: what it would do, every line whole, its hidden characters marked (CA-K05).
   const batch = (request.asks ?? []).some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard.")) ? request.preview : [];
-  const would = batch.map((line, at) => `\n    ${at === 0 ? "it would:" : "         "} ${visibleScope(line)}`).join("");
+  // What Yam does itself is its own sentence after the agent's lines, never one of them (W5-1133).
+  const { would: agents, yam } = yamApart(batch);
+  const would = [...agents.map((line, at) => `\n    ${at === 0 ? "it would:" : "         "} ${visibleScope(line)}`), ...yam.map((line) => `\n    ${visibleScope(line)}`)].join("");
   const hidden = (request.asks ?? []).some((one) => one.scope.some(hasHidden)) || batch.some(hasHidden) ? `\n    ${HIDDEN_CHARACTERS}` : "";
   return `${request.id}  ${who}${asks.join("; ")}  (risk ${request.risk})${would}${words}${hidden}`;
 }
@@ -1184,7 +1187,9 @@ export function watchLines(
           return parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
         });
   const batch = (request.asks ?? []).some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard.")) ? request.preview : [];
-  const { risks, would } = risksApart(batch);
+  const { risks, would: theirs } = risksApart(batch);
+  // What Yam does itself ("Yam puts the keyboard back in gedit first.") is its own sentence, after the agent's lines (W5-1133).
+  const { would, yam } = yamApart(theirs);
   // Said as one, never broken across lines: its spaces do not break.
   const waiting = (options.waiting ?? 1) > 1 ? `   (1 of ${String(options.waiting)} waiting)`.replace(/(?<=\S) /g, "\u00a0") : "";
   // No id in it (W5-294): a person answers with a key, and the command that names it is under the keys.
@@ -1198,6 +1203,7 @@ export function watchLines(
     const lead = at === 0 ? WOULD : " ".repeat(WOULD.length);
     lines.push(...fitLine(`${lead}${visibleScope(line)}`, columns, lead.length));
   });
+  for (const line of yam) lines.push(...fitLine(`    ${visibleScope(line)}`, columns, 4));
   for (const risk of risks) lines.push(...fitLine(`    ${visibleScope(risk)}`, columns));
   // What it asks beyond what it would do, and why (W5-428; D7): a click asks to type there too.
   const also = batch.length === 0 || request.batch === undefined ? undefined : alsoAsked(request.asks ?? [], batch);
