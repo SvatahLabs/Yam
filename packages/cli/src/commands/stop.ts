@@ -13,7 +13,7 @@
  */
 import type { CommandIo, ExitCode } from "@svatah/yam-bindings-cli";
 import { heldWords, STOPPED_BY } from "@svatah/yam-screens";
-import { accessBroker, brokerStateDir, discoverBroker, registeredBrokers, registryDir, signalHelpers, writeStop, type BrokerAddress } from "@svatah/yam-surface-control";
+import { accessBroker, brokerStateDir, discoverBroker, registeredBrokers, readStop, registryDir, signalHelpers, writeStop, type BrokerAddress } from "@svatah/yam-surface-control";
 import { endHelpersStillHolding, macEndHelpersStillHolding } from "@svatah/yam-adapter-display";
 
 /** `EXIT.ok` and `EXIT.failed` (LLD §15), here so this module needs nothing of the bindings' command line. */
@@ -110,6 +110,14 @@ export async function triggerStop(
    * tells the brokers as the app when the person made the stop in Yam.
    */
   hello?: BrokerAddress["hello"],
+  /**
+   * When the trigger that called this wrote the stop itself (W5-1020): the
+   * app writes it first and then tells the service. A state that still holds
+   * that stop keeps its time, so the app's "Let agents act again", which
+   * names it, is not refused as naming an older stop. A state stopped since,
+   * or not at all, is written as before.
+   */
+  madeAt?: string,
 ): Promise<{ written: string; brokers: number; told: number; failed: Array<{ stateDir: string; reason: string }>; ended: number[]; released: string[] }> {
   let written = new Date().toISOString();
   const failed: Array<{ stateDir: string; reason: string }> = [];
@@ -136,7 +144,10 @@ export async function triggerStop(
       failed.push({ stateDir: dir, reason: error instanceof Error ? error.message : String(error) });
     };
     try {
-      const at = writeStop(dir, { ...(agent === undefined ? {} : { agent }), by }).at ?? new Date().toISOString();
+      const was = madeAt === undefined ? undefined : readStop(dir);
+      const kept =
+        madeAt !== undefined && was?.at === madeAt && (agent === undefined ? was.global : was.global || was.agents.includes(agent)) ? Date.parse(madeAt) : undefined;
+      const at = writeStop(dir, { ...(agent === undefined ? {} : { agent }), by, ...(kept === undefined ? {} : { now: kept }) }).at ?? new Date().toISOString();
       wroteAt.set(dir, at);
       written = at;
       signalling.push(signalHelpers(dir).catch(failing));

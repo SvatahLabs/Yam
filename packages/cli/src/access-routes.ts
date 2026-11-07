@@ -239,6 +239,8 @@ export function accessRoutes(
           by,
           process.env["YAM_STOP_REGISTRY"],
           caller.person ? AS_APP : AS_SERVICE,
+          // When the app wrote this stop itself, first (W5-1020): the states that still hold it keep that time.
+          typeof args["written"] === "string" && !Number.isNaN(Date.parse(args["written"])) ? args["written"] : undefined,
         );
         const whole = done.failed.length === 0;
         return { status: whole ? 200 : 500, body: { ok: whole, stopped: agent ?? "every agent", at: done.written, brokers: done.brokers, told: done.told, ...(whole ? {} : { failed: done.failed }) } };

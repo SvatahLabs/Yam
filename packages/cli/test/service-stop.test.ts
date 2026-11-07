@@ -26,7 +26,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONNECTION_HEADER, registerBroker, stopPath } from "@svatah/yam-surface-control";
+import { CONNECTION_HEADER, registerBroker, stopPath, writeStop } from "@svatah/yam-surface-control";
 import { STOPPED_BY, stopKeysBy, stopKeysShown } from "@svatah/yam-screens";
 import { accessRoutes } from "../src/access-routes.js";
 
@@ -192,4 +192,26 @@ describe("the service's stop, at every broker (W2-09)", () => {
     expect(answer, "the stop waited for a broker that never answered").toBeDefined();
     expect(existsSync(stopPath(join(root, "own"))), "the stop was not written into the service's own state").toBe(true);
   }, 30_000);
+  /*
+   * W5-1020, the macOS guest's p2e: the app writes the stop first and then
+   * tells the service, whose route wrote it again with a later time, 25 to
+   * 116 ms on. The app's "Let agents act again" named the stop the app wrote,
+   * the broker found a later one on disk and refused it as a stop made after
+   * the person chose to resume (STOPPED_AGAIN): agents stayed stopped. The
+   * app now says when it wrote the stop, and a state that still holds that
+   * stop keeps its time; one stopped later than that is written again as before.
+   */
+  it("keeps the time of the stop the app wrote, and writes one stopped since anew (W5-1020)", async () => {
+    const dirs = [join(root, "own"), stateDir];
+    for (const dir of dirs) rmSync(stopPath(dir), { force: true });
+    const made = Date.now() - 5_000;
+    for (const dir of dirs) writeStop(dir, { by: "You (Yam)", now: made });
+    const written = new Date(made).toISOString();
+    await stopRoute().run({ from: "keys", written }, { person: true });
+    for (const dir of dirs) expect((JSON.parse(readFileSync(stopPath(dir), "utf8")) as { at?: string }).at, dir).toBe(written);
+    writeStop(stateDir, { by: "You (terminal)", now: made + 1_000 });
+    await stopRoute().run({ from: "keys", written }, { person: true });
+    expect(Date.parse((JSON.parse(readFileSync(stopPath(stateDir), "utf8")) as { at?: string }).at ?? ""), "a stop made since was given the app's time").toBeGreaterThan(made + 1_000);
+    expect((JSON.parse(readFileSync(stopPath(join(root, "own")), "utf8")) as { at?: string }).at).toBe(written);
+  });
 });

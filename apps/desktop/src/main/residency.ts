@@ -125,7 +125,8 @@ export async function stopEveryAgent(
   let answer: { status: number; body: unknown } | undefined;
   try {
     // Which of them it was (W5-200): the stop records it, so every view says "with the stop keys" or "from Yam's icon in the tray".
-    const body = { ...(options.agent === undefined ? {} : { agent: options.agent }), from };
+    // And when the app wrote it (W5-1020): the service keeps that time where the stop still stands, so "Let agents act again" names it.
+    const body = { ...(options.agent === undefined ? {} : { agent: options.agent }), from, written: written.at };
     answer = await Promise.race([
       callService(door, "POST", "/access/stop", body, fetchImpl, limit.signal),
       new Promise<undefined>((done) => limit.signal.addEventListener("abort", () => done(undefined), { once: true })),

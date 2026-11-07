@@ -191,9 +191,12 @@ describe("the calls go to the service as the app (design §3.3)", () => {
     for (const one of seen) expect((one.init?.headers as Record<string, string>)["x-yam-app"]).toBe("s3cret");
     expect(JSON.parse(String(seen[1]!.init?.body))).toMatchObject({ registered: false });
     // Which of the app's ways stopped them, for the stop to record (W5-200): the chord's keys, then the tray.
-    expect(JSON.parse(String(seen[0]!.init?.body))).toEqual({ from: "keys" });
+    // And when the app wrote it (W5-1020): the service keeps that time, so "Let agents act again", which names it, is not refused.
+    const keys = JSON.parse(String(seen[0]!.init?.body)) as Record<string, unknown>;
+    expect(keys).toEqual({ from: "keys", written: expect.any(String) as unknown });
+    expect(Date.parse(String(keys["written"]))).not.toBeNaN();
     await stopEveryAgent(door, "tray", fake);
-    expect(JSON.parse(String(seen[2]!.init?.body))).toEqual({ from: "tray" });
+    expect(JSON.parse(String(seen[2]!.init?.body))).toEqual({ from: "tray", written: readStop(join(root, "own")).at });
     expect(readStop(join(root, "own"))).toMatchObject({ global: true, by: "You (Yam's tray)" });
   });
 
