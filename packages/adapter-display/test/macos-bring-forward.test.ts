@@ -12,17 +12,17 @@ import { describe, expect, it } from "vitest";
 import { MACOS_HELPER } from "../src/drivers/macos-helper.js";
 
 type Running = { pid: number; bundle?: string; path?: string };
-type Rig = { bringForward: (pid: number) => void; activated: number[]; opened: string[][] };
+type Rig = { bringForward: (pid: number) => void; focusWindow: (element: unknown, pid: number) => number; activated: number[]; opened: string[][]; calls: string[] };
 
 const TEXTEDIT: Running = { pid: 847, bundle: "com.apple.TextEdit", path: "/System/Applications/TextEdit.app" };
 
-function rig(apps: Running[], frontAfterActivate: boolean): Rig {
+function rig(apps: Running[], frontAfterActivate: boolean, windowServer = false): Rig {
   const inert: unknown = new Proxy(function () {}, {
     get: (_target, key) => (key === Symbol.toPrimitive ? () => 0 : key === "isNil" ? () => true : inert),
     apply: () => inert,
     construct: () => inert as object,
   });
-  const activated: number[] = [], opened: string[][] = [];
+  const activated: number[] = [], opened: string[][] = [], calls: string[] = [];
   let front = 368; // Terminal
   const nil = { isNil: () => true };
   const str = (s: string | undefined) => (s === undefined ? nil : { isNil: () => false, js: s, path: { js: s } });
@@ -30,23 +30,33 @@ function rig(apps: Running[], frontAfterActivate: boolean): Rig {
     isNil: () => false,
     bundleIdentifier: str(one.bundle),
     bundleURL: one.path === undefined ? nil : { isNil: () => false, path: { js: one.path } },
-    activateWithOptions: () => { activated.push(one.pid); if (frontAfterActivate) front = one.pid; return true; },
+    activateWithOptions: () => { activated.push(one.pid); calls.push("activate"); if (frontAfterActivate) front = one.pid; return true; },
   });
   const NSRunningApplication = {
     runningApplicationWithProcessIdentifier: (pid: number) => { const one = apps.find((a) => a.pid === pid); return one === undefined ? nil : running(one); },
     runningApplicationsWithBundleIdentifier: (bundle: { js: string }) => ({ count: apps.filter((a) => a.bundle === bundle.js).length }),
   };
-  const bridge = new Proxy({} as Record<string, unknown>, { get: (_t, key) => (key === "NSRunningApplication" ? NSRunningApplication : inert) });
+  const ax: Record<string, unknown> = {
+    NSRunningApplication,
+    AXUIElementPerformAction: (_element: unknown, action: unknown) => { calls.push(String(action)); return 0; },
+    AXUIElementSetAttributeValue: (_element: unknown, attribute: unknown) => { calls.push(String(attribute)); return 0; },
+  };
+  const bridge = new Proxy(Object.assign((name: string) => name, ax), { get: (t, key) => (typeof key === "string" && key in ax ? ax[key] : inert), apply: (_t, _this, args: unknown[]) => args[0] });
   const objc = { import() {}, bindFunction() {}, registerSubclass() {}, deepUnwrap: () => [], unwrap: () => undefined, castRefToObject: () => inert };
   const make = new Function(
     "$", "ObjC", "Ref",
-    `${MACOS_HELPER}\nreturn function (o) { frontPid = o.frontPid; spawnTool = o.spawnTool; return bringForward; };`,
-  ) as (bridge: unknown, objc: unknown, ref: () => unknown[]) => (o: { frontPid: () => number; spawnTool: (path: string, args: string[]) => number }) => (pid: number) => void;
-  const bringForward = make(bridge, objc, () => [])({
-    frontPid: () => front,
-    spawnTool: (path, args) => { opened.push([path, ...args]); front = TEXTEDIT.pid; return 0; },
+    `${MACOS_HELPER}\nreturn function (o) { if (o.frontPid) frontPid = o.frontPid; if (o.cgList) cgList = o.cgList; spawnTool = o.spawnTool; return { bringForward: bringForward, focusWindow: focusWindow }; };`,
+  ) as (bridge: unknown, objc: unknown, ref: () => unknown[]) => (o: { frontPid?: () => number; cgList?: () => unknown[]; spawnTool: (path: string, args: string[]) => number }) => { bringForward: (pid: number) => void; focusWindow: (element: unknown, pid: number) => number };
+  // The window server's order, front first: the menu bar's, then the front application's window.
+  const order = () => [
+    { kCGWindowNumber: 38, kCGWindowOwnerPID: 400, kCGWindowLayer: 24, kCGWindowAlpha: 1 },
+    { kCGWindowNumber: 227, kCGWindowOwnerPID: front, kCGWindowLayer: 0, kCGWindowAlpha: 1 },
+  ];
+  const made = make(bridge, objc, () => [])({
+    ...(windowServer ? { cgList: order } : { frontPid: () => front }),
+    spawnTool: (path, args) => { opened.push([path, ...args]); calls.push("open"); front = TEXTEDIT.pid; return 0; },
   });
-  return { bringForward, activated, opened };
+  return { ...made, activated, opened, calls };
 }
 
 describe("an application brought forward on macOS", () => {
@@ -72,5 +82,35 @@ describe("an application brought forward on macOS", () => {
     bare.bringForward(777);
     expect(bare.activated).toEqual([777]);
     expect(bare.opened).toEqual([]);
+  });
+  /*
+   * The second live run (c1b): the watch's give-back landed, the cockpit's
+   * and the held key's did not. NSWorkspace's frontmost application is kept
+   * by notifications the helper's loop never runs, so in a helper that runs
+   * for a while it can still name an application no longer in front. What
+   * is in front is the window server's order, as the read-back's is.
+   */
+  it("reads what is in front from the window server's order", () => {
+    const behind = rig([TEXTEDIT], false, true);
+    behind.bringForward(TEXTEDIT.pid);
+    expect(behind.opened).toEqual([["/usr/bin/open", "-a", "/System/Applications/TextEdit.app"]]);
+    const ahead = rig([TEXTEDIT], true, true);
+    ahead.bringForward(TEXTEDIT.pid);
+    expect(ahead.opened).toEqual([]);
+  });
+  /*
+   * The same run's cockpit case: `open` brought TextEdit forward, and with
+   * it the window TextEdit chose — another of its windows — not the one
+   * raised before it. The keyboard is in that application, in the wrong
+   * window, and the read-back says not taken. Once LaunchServices has
+   * brought it forward, the window is raised again and made its main one.
+   */
+  it("raises the window again once LaunchServices brought its application forward", () => {
+    const behind = rig([TEXTEDIT], false, true);
+    expect(behind.focusWindow({}, TEXTEDIT.pid)).toBe(0);
+    expect(behind.calls).toEqual(["AXRaise", "activate", "open", "AXRaise", "AXMain"]);
+    const ahead = rig([TEXTEDIT], true, true);
+    expect(ahead.focusWindow({}, TEXTEDIT.pid)).toBe(0);
+    expect(ahead.calls).toEqual(["AXRaise", "activate"]);
   });
 });

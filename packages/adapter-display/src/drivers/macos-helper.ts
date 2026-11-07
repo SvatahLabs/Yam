@@ -1746,26 +1746,47 @@ function notSent(code, reason) { return { ok: true, sent: false, code: code, rea
  * frontmost). LaunchServices' open command, run as a process of its own, brings it
  * forward. Only for an application with a bundle that runs once: open could
  * otherwise reach another instance of it, or start one. Whether it took is
- * still the caller's to read back.
+ * still the caller's to read back; this answers whether open was run.
  */
 var FORWARD_LOOK_MS = 300, FORWARD_POLL_MS = 50;
+// What is in front: the owner of the window server's frontmost ordinary window, as the read-back's focusPid asks. NSWorkspace's
+// frontmost application is kept by notifications this helper's loop never runs, so it can name one no longer in front (c1b).
 var frontPid = function () {
-  var front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
-  return front.isNil() ? -1 : Number(front.processIdentifier);
+  var list = cgList();
+  for (var i = 0; i < list.length; i++) {
+    if (Number(list[i].kCGWindowLayer || 0) === 0 && Number(list[i].kCGWindowAlpha === undefined ? 1 : list[i].kCGWindowAlpha) > 0) return Number(list[i].kCGWindowOwnerPID);
+  }
+  return -1;
 };
 function bringForward(pid) {
   var app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
-  if (app.isNil()) return;
+  if (app.isNil()) return false;
   app.activateWithOptions(2); // NSApplicationActivateIgnoringOtherApps
   for (var waited = 0; waited < FORWARD_LOOK_MS; waited += FORWARD_POLL_MS) {
-    if (frontPid() === pid) return;
+    if (frontPid() === pid) return false;
     sleepMs(FORWARD_POLL_MS);
   }
-  if (frontPid() === pid) return;
+  if (frontPid() === pid) return false;
   var bundle = app.bundleIdentifier, url = app.bundleURL;
-  if (bundle.isNil() || url.isNil()) return;
-  if (Number($.NSRunningApplication.runningApplicationsWithBundleIdentifier(bundle).count) !== 1) return;
+  if (bundle.isNil() || url.isNil()) return false;
+  if (Number($.NSRunningApplication.runningApplicationsWithBundleIdentifier(bundle).count) !== 1) return false;
   spawnTool('/usr/bin/open', ['-a', url.path.js]);
+  return true;
+}
+/*
+ * The keyboard to one window: raised, its application brought forward. One
+ * LaunchServices brought forward comes with the window it chooses — another
+ * of its windows (p2e's c1b: TextEdit's restored document, not the one
+ * raised) — so the window is raised again then, and made its main one.
+ */
+function focusWindow(element, pid) {
+  var raised = $.AXUIElementPerformAction(element, $('AXRaise'));
+  if (raised !== 0) return raised;
+  if (bringForward(pid)) {
+    $.AXUIElementPerformAction(element, $('AXRaise'));
+    $.AXUIElementSetAttributeValue(element, $('AXMain'), $.kCFBooleanTrue);
+  }
+  return 0;
 }
 var SPACE_SHOWN_MS = 1500;
 function axSet(element, attribute, value, verb) {
@@ -1805,9 +1826,8 @@ function changeWindow(request) {
   var refused = null, yes = $.NSNumber.numberWithBool(true), no = $.NSNumber.numberWithBool(false);
   switch (change.action) {
     case 'focus': {
-      var raised = $.AXUIElementPerformAction(element, $('AXRaise'));
+      var raised = focusWindow(element, pid);
       if (raised !== 0) return notSent('NOT_TAKEN', 'macOS did not let Yam bring that window forward (error ' + raised + '). Nothing was changed.');
-      bringForward(pid);
       break;
     }
     case 'move':
