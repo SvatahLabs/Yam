@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **`yam access watch` and `yam access requests` say what the agent would do first, and what Yam does as its own
+  sentence (W5-1133, the CLI's half).** A request to type into gedit read "it would: Yam puts the keyboard back in
+  gedit, then types", the line for what Yam does itself printed as the first thing the agent would do. Both now read
+  "it would: type into gedit: …" and then "Yam puts the keyboard back in gedit first.", as the app and the cockpit
+  say it.
+
 - **The app's Access says Yam gives the keyboard back, after what the agent would do (W5-1133, the app's half).** Since
   `@svatah/yam-screens` carried Yam's own line apart (`yamDoes`), Access drew it nowhere: a request to type into gedit
   read "It would type into gedit: …" and never said that Yam puts the keyboard back first. Its row and its inspector
