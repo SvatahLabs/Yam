@@ -569,7 +569,7 @@ export function accessSentence(name: string, status: number, body: unknown): str
             ? `None of ${whose} requests is waiting for the person.`
             : `${String(waiting)} of ${whose} ${waiting === 1 ? "requests is" : "requests are"} waiting for the person.`;
       return [
-        drawn(you.kind === "unattributed" ? `You are ${you.label}: Yam cannot tell which agent or person this is.` : `You are ${you.label} (${you.kind}).`),
+        drawn(you.kind === "unattributed" ? `You are ${you.label.replace(/^(An?) /, (_, article: string) => `${article.toLowerCase()} `)}: Yam cannot tell which agent or person this is.` : `You are ${you.label} (${you.kind}).`),
         answer["stopped"] === true ? "Agents are stopped." : "Agents are not stopped.",
         answer["watched"] === true ? "A person is watching." : "Nobody is watching: an agent that needs a person is refused at once.",
         `${String(((answer["grants"] ?? []) as unknown[]).length)} grants. ${waits}`,
