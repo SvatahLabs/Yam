@@ -397,6 +397,8 @@ const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readon
   ...([[111, 33], [120, 40]] as const).map(([columns, rows]) => ({ name: `access-not-agents-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: NOT_AGENTS_GRANT, now: "2026-09-09T18:41:40.000Z" })),
   // What Yam does itself, its own sentence after what the agent would do (W5-1133).
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `access-gives-back-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: GIVES_BACK, now: "2026-09-09T18:41:40.000Z" })),
+  // No project open: the header says so, and the strip says which screens need one, in words (W5-1188, W5-1158; AX-04).
+  ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `session-no-project-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: NOT_A_PROJECT })),
   // A request and an act allowed once, not sent yet: Waiting's title says what its number counts (W5-1187).
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `access-waiting-two-kinds-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: WAITING_TWO_KINDS, now: "2026-09-09T18:41:40.000Z" })),
   // An agent that connected and went nine times, one line for it (W5-1116).
@@ -514,6 +516,28 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
       expect(drawn, `${extra.name} is not the frame that was reviewed`).toBe(readFileSync(file, "utf8").replace(/\n$/, ""));
     });
   }
+
+  /*
+   * W5-1188 with W5-1158 (AX-04, docs/spec/experience/README.md:77): with no
+   * project open the header read "yam Session yam-fixtures", the folder's name
+   * where an open project's name goes, above a strip that wrapped the screens
+   * needing a project in brackets, "p (API) d (Data)", which said it to nobody.
+   * The header says no project is open; the strip lists those screens last,
+   * after "need a project:", with no brackets.
+   */
+  it("says in words that no project is open, and which screens need one (W5-1188, W5-1158)", async () => {
+    for (const [columns, rows] of [[80, 24], [120, 40]] as const) {
+      const [header = "", strip = ""] = (await frameOf("session", columns, rows, NOT_A_PROJECT)).split("\n");
+      expect(header, `${columns}x${rows}`).toContain("no project open");
+      expect(header, `${columns}x${rows}`).not.toContain("yam-fixtures");
+      expect(strip, `${columns}x${rows}`).not.toMatch(/[()]/);
+      expect(strip, `${columns}x${rows}`).toMatch(columns === 80 ? /s Session .*need a project: ›$/ : /s Session .*need a project: f Flows/);
+    }
+    // With a project open, its folder's name and no such words.
+    const [header = "", strip = ""] = (await frameOf("session", 120, 40)).split("\n");
+    expect(header).toContain("yam-fixtures");
+    expect(strip).not.toContain("need a project");
+  });
 
   /*
    * W5-1187: with a request and an act allowed once waiting, the title read

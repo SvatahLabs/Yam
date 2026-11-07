@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **With no project open, the cockpit says so in words, on its header and its tab row (W5-1188, W5-1158).** The
+  header read "yam Session yam", the folder's name where an open project's name goes, above a tab row that wrapped
+  the screens needing a project in brackets, "p (API) d (Data)", which said it to nobody. The header now reads "yam
+  Session  no project open", and the tab row lists those screens last, after "need a project:", with no brackets
+  ("… t Settings  need a project: f Flows  b Bindings …"); where they are past the row's end, "need a project: ›".
+
 - **The cockpit's Waiting title says one number with a request and an act not sent yet (W5-1187).** At 80x24 it read
   "2 Waiting for you · 1 · 1 not sent yet", two bare numbers, neither saying what it counts. With both waiting it now
   reads "Waiting for you · 2": all that waits for the person, each row under it saying what it is ("Allowed once, not
