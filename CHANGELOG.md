@@ -407,6 +407,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **A getting-started page for computer control.**
+  [Let an agent use your computer](docs/getting-started/computer-control.md)
+  takes a person on macOS or Linux under X11 from *Connect an agent* to the
+  first request, the mark and the chip, every way to stop, what is refused,
+  and the commonest sentences with what to do.
+
 - **On Linux, Yam marks the screen while an agent drives it, where a
   compositor runs.** The mark names the agent and the stop chord, as on macOS,
   and is hidden for the length of each of the agent's screenshots, so it is in
