@@ -1905,6 +1905,19 @@ Runs: yam-w5l-g10a, a copy of yam-w5l-ready13, with Yam rebuilt in the guest fro
 - Not concluded: item 4's stopped state at scale 2 (the rig's press on Access's Stop every agent did not stop; allowed and pending are shot), L1183-1 at scale 2 (no scroll box found), L1137-1, L1186-1, L1188, L1158-1 (frames not reviewed), L1182-1 (not run).
 - Base yam-w5l-ready14 kept (Yam at e6bea3d5, .deb installed, scale 1, GNOME default keybindings); run copy deleted, slot released.
 
+## g10 (continuation 1) — the GNOME desktop at WT's 13cd8f65 and f6f69fe9, scale 1 (1100x732) and scale 2 (1214x550): W5-1203 and W5-1207 fixed; item 4's stopped state, L1183-1, L1182-1 and L1137-1 pass; W5-1206 and W5-1208 open
+
+Runs: yam-w5l-g10b, a copy of yam-w5l-ready14, with Yam rebuilt in the guest from `git archive` of 13cd8f65 (tree bfc08569 checked), then of f6f69fe9 (tree cf610ea3 checked), the .deb made and installed each time (chrome-sandbox root:root 4755). Scale 1 run d1; then scaling-factor 2 and a gdm3 restart (dpr 2, 607x275 CSS), runs e2 and e3. Guest load 0.1 to 2.3, the Mac's 2.5 to 7.2. Evidence R/g10/out/{d1,e2,e3}, rig R/g10/rig/g10b-parts.inc.mjs (spliced by splice10b.py).
+
+- W5-1203 fixed (13cd8f65): `yam access requests` and `watch` say "it would type into gedit: “…”", as the app and the cockpit do. Live at 13cd8f65 (d1 at scale 1, e2 at scale 2): the requests line reads "it would type into gedit: …" then "Yam puts the keyboard back in gedit first."; no "it would:".
+- W5-1207 fixed (f6f69fe9): the broker's refusal to the app while a grant names Yam joined its labels with commas ("every agent, programs you run that are not agents can use Yam right now"); it now names them as the terminal refusal does. Unit and the ownership HTTP test; not shown live (a person's app cannot send that call while its answers are off).
+- Item 4's stopped state at scale 2 (e2): the chip's Stop stops every agent (120 ms to disk, 124 ms said); Access, Session and the cockpit's Access at 80x24 and 120x40 are shot and readable. The last run's "Stop every agent" press found nothing: Access has no such button while agents are connected (W5-1066), the rig's, not Yam's.
+- L1183-1 passes at scale 2: at 607x275 CSS the whole page scrolls (no inner box); a person's wheel moves "Request from claude-code" off the top with no strip of fragments under it (e2 sc-2-wheel-*).
+- L1182-1 passes at scale 2: with the browser's folder moved aside, Connect says "The browser Yam drives is not installed on this computer, so the page could not open." whole under Connect, with Install the browser and Details (e2 pw-1-connect-aside).
+- L1137-1 passes at 80x24 (g10's b1 frames reviewed): Down through the first tall request keeps "claude-code #1 asks to move and click" at the top of the pane.
+- L1186-1 fails: W5-1206. L1188-1 and L1158-1: 120x40 passes ("no project open", "need a project: f Flows b Bindings p API d Data", no brackets); 80x24 fails: W5-1208.
+- Base yam-w5l-ready14 replaced by this run's copy (Yam at f6f69fe9, .deb installed, scale 1, GNOME's default keybindings); run copy deleted, slot released.
+
 ## Findings
 
 | Id | Sev | Where | Finding | Found by | State |
@@ -2407,9 +2420,12 @@ Runs: yam-w5l-g10a, a copy of yam-w5l-ready13, with Yam rebuilt in the guest fro
 | W5-1189 | low (UX words) | packages/screens access.ts `waitingNote` (Access.tsx's "Waiting for you" note) | With a request and an act not sent yet, the app's Waiting note read "1 · 1 not sent yet", a bare number first; c125 fixed the cockpit's title (W5-1187) but not screens' note. | c125 (its report), coordinator | fixed e0c87fef: "1 request · 1 not sent yet" (screens waiting-note-words.test.ts, failing first) |
 | W5-1201 | medium (fixed e6bea3d5) | packages/cli access (accessSentence) | A person's own `yam access resume`, refused as not theirs, said the agent's sentence ("Only a person can do this … an agent is told only about itself") in their terminal and in --json. Fixed: the CLI says error.details.forPerson. g10 L1134-2. |
 | W5-1202 | low (UX words) | renderer, Access's foot | After the tray's resume, Access's foot still says "Stopped every agent." (R/g10/out/s1/g10-s1-st-r1-after-tray-resume.png). |
-| W5-1203 | low (UX words) | packages/cli `yam access requests` / `watch` | They say "it would: type into gedit: “…”" where the app says "It would type into gedit: …" (g10 b1, c2). |
+| W5-1203 | low (UX words; fixed 13cd8f65) | packages/cli `yam access requests` / `watch` | They say "it would: type into gedit: “…”" where the app says "It would type into gedit: …" (g10 b1, c2). Fixed: "it would type into gedit: …", live in d1 and e2. |
 | W5-1204 | low | renderer, Recent | With two agents of one name, Recent shows no #1/#2 while Access and Agents do (g10 L1181-1). |
 | W5-1205 | low (UX) | renderer, Session's request at scale 2 | At 1214x550 and scale 2 (607x275 CSS) the pending request in Session is a scroll box in a scroll box in the page, and its first ask is cut by the inner box (R/g10/out/c2/g10-c2-sh-pending-session.png). |
+| W5-1206 | low (UX words; AX words) | packages/screens/src/screens/access.ts `whoOf` (:1212) | With grants naming Yam to every agent and to programs that are not agents, Access's banner reads "Every agent and programs you run that are not agents can use Yam right now", not c123's "Every agent, and every program you run that is not an agent, …" (L1186-1). `whoOf` knows the broker's old label "every script" and "unattributed", but the broker sends "programs you run that are not agents" (principals.ts:376, W5-1161), so it is listed as a name (R/g10/out/d1/g10-d1-w-0-access-wild.png, e3 at scale 2). Open for the coordinator: compare with NOT_AGENTS too. |
+| W5-1207 | low (UX words; fixed f6f69fe9) | packages/surface-control access-point.ts `inertRefusal` | The broker's refusal to the app while a grant names Yam read "every agent, programs you run that are not agents can use Yam right now". Fixed: named as the terminal refusal names them (`subjectOf`). |
+| W5-1208 | low (UX, AX-04) | packages/tui header (app.tsx) | At 80x24 with no project open the cockpit's header has no "no project open": it reads "yam Session ● 2 agents connected · ^x stop 2 sessions open live 80×24", and the tab row ends "need a project: ›" with nothing after it (R/g10/out/a1/g10-a1-nop-80x24.png). 120x40 says it (L1188-1's 80x24 half). Open for the coordinator. |
 
 ## NOT RUN
 
