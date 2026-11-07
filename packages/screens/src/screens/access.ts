@@ -1908,12 +1908,17 @@ export function allowedWaitsNotice(state: AccessState | undefined, now: number =
   return allowedActs(state, now).length > 0 ? undefined : allowedSentence(state, now);
 }
 
-/** What Waiting's title says beside it (W5-740): the requests, and the acts allowed that are not sent yet; "nothing" with neither. */
+/**
+ * What Waiting's title says beside it (W5-740): the requests, and the acts
+ * allowed that are not sent yet; "nothing" with neither. With both, each
+ * number has its word (W5-1189): "1 · 1 not sent yet" began with a bare one.
+ */
 export function waitingNote(state: AccessState, now: number = Date.now()): string {
   const acts = allowedActs(state, now).length;
   const allowed = acts === 0 ? undefined : `${acts} not sent yet`;
-  if (state.requests.length === 0) return allowed ?? "nothing";
-  return allowed === undefined ? `${state.requests.length}` : `${state.requests.length} · ${allowed}`;
+  const asked = state.requests.length;
+  if (asked === 0) return allowed ?? "nothing";
+  return allowed === undefined ? `${asked}` : `${asked} ${asked === 1 ? "request" : "requests"} · ${allowed}`;
 }
 
 /** What a view says while agents wait (CC-16; W4-51): the person's sentence or another program's; undefined when none waits. */

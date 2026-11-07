@@ -646,6 +646,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The app's "Waiting for you" note says what each number counts (W5-1189).** With a request and an act not sent
+  yet it read "1 · 1 not sent yet"; it now reads "1 request · 1 not sent yet". The cockpit's title says one number
+  (W5-1187).
 - **With Yam's service gone, Access's Requests column no longer repeats the red panel (W5-1185).** It read "Yam could
   not check who may use your computer, so there is nothing to show here yet." while the red panel beside it said the
   same, with its fix. It now reads "Nothing to show here yet." and the reason is said once, in the panel.
