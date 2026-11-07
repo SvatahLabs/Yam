@@ -823,7 +823,7 @@ describe("the inert rule at the broker (W2U-69)", () => {
         const refused = await accessBroker(app(), method, path, body);
         expect(refused.status, `${method} ${path}`).toBe(403);
         const message = (refused.body as { error?: { message?: string } }).error?.message ?? "";
-        expect(message, `${method} ${path}`).toContain("every agent can use Yam right now");
+        expect(message, `${method} ${path}`).toContain("Every agent can use Yam right now");
         expect(message, `${method} ${path}`).toContain("a terminal of your own");
       }
       // What lowers access stays the app's: no to the request.

@@ -454,7 +454,7 @@ describe("the inert rule across every broker the app follows (W2U-69)", () => {
     ] as const) {
       const refused = await route(name).run({ ...args }, { person: true });
       expect(refused.status, name).toBe(403);
-      expect((refused.body as { error?: { message?: string } }).error?.message, name).toContain("every agent can use Yam right now");
+      expect((refused.body as { error?: { message?: string } }).error?.message, name).toContain("Every agent can use Yam right now");
     }
     expect(posts, "a raising call reached a broker").toEqual([]);
     // No, and opening a setting, still go through.

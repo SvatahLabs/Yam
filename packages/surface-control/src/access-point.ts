@@ -577,7 +577,8 @@ export function raisesAccess(name: string, input: Readonly<Record<string, unknow
  * window cannot type into as them.
  */
 export function inertRefusal(drivers: readonly string[]): Record<string, unknown> {
-  const who = drivers.length === 0 ? "An agent" : drivers.join(", ");
+  // Named as Access's banner and the terminal refusal name them (W5-1207): it read "every agent, programs you run that are not agents can use Yam".
+  const who = subjectOf(drivers);
   return refusedEnvelope(
     makeRequestId(),
     undefined,
@@ -609,16 +610,25 @@ const NOT_AGENTS = "programs you run that are not agents";
 /** Those programs as a sentence's subject, one at a time, as Access's banner says them (W5-1186). */
 const EVERY_NOT_AGENT = "every program you run that is not an agent";
 
-/** Why a terminal view's answers that allow are off, and where to answer (W3B-56): the views say it in these words too. */
-export function terminalInertSentence(typists: readonly string[]): string {
-  // A sentence starts with a capital, though a grant to every agent is "every agent".
-  // Joined "a, b and c", as Access's banner joins them (c114's f6088fc1).
-  // Programs that are not agents are said one at a time, last, set off by commas, as the banner says them (W5-1186).
-  const notAgents = typists.includes(NOT_AGENTS);
-  const agents = typists.filter((one) => one !== NOT_AGENTS);
+/**
+ * Who may type into a terminal, or drive Yam, as a sentence's subject: "An
+ * agent" when none is named; a capital, though a grant to every agent is
+ * "every agent"; joined "a, b and c", as Access's banner joins them (c114's
+ * f6088fc1); programs that are not agents said one at a time, last, set off by
+ * commas, as the banner says them (W5-1186). Both refusals say it (W5-1207).
+ */
+function subjectOf(names: readonly string[]): string {
+  if (names.length === 0) return "An agent";
+  const notAgents = names.includes(NOT_AGENTS);
+  const agents = names.filter((one) => one !== NOT_AGENTS);
   const listed = agents.length < 2 ? agents.join("") : `${agents.slice(0, -1).join(", ")} and ${agents.at(-1)}`;
   const named = !notAgents ? listed : listed === "" ? EVERY_NOT_AGENT : `${listed}, and ${EVERY_NOT_AGENT},`;
-  const who = typists.length === 0 ? "An agent" : `${named.charAt(0).toUpperCase()}${named.slice(1)}`;
+  return `${named.charAt(0).toUpperCase()}${named.slice(1)}`;
+}
+
+/** Why a terminal view's answers that allow are off, and where to answer (W3B-56): the views say it in these words too. */
+export function terminalInertSentence(typists: readonly string[]): string {
+  const who = subjectOf(typists);
   return (
     `${who} may type into a terminal, so this view's answers that allow are off: an agent that can type here could answer for you. Nothing was changed. ` +
     "No, stop and take back still work here. To allow, run yam access approve in a terminal no agent may type into, or take back what lets it type."
