@@ -61,9 +61,17 @@ function matches(row: PaletteRow, query: string): boolean {
   );
 }
 
-/** The rows a query shows, by group, in the order they are drawn. */
+/**
+ * The rows a query shows, by group, in the order they are drawn.
+ *
+ * With a query, the rows that can run come first in each group, in the order
+ * they were given, and the others follow, greyed with why (W5-1184): after
+ * "b", six "Not available now" rows came before Bind targets, the one that
+ * could run. The full list keeps the registry's order.
+ */
 function shownGroups(rows: readonly PaletteRow[], query: string): [string, PaletteRow[]][] {
-  const shown = rows.filter((row) => matches(row, query));
+  const found = rows.filter((row) => matches(row, query));
+  const shown = query.trim() === "" ? found : [...found.filter((row) => row.available), ...found.filter((row) => !row.available)];
   const order = ["Actions", "Go to"];
   const byGroup = new Map<string, PaletteRow[]>();
   for (const row of shown) {

@@ -11,6 +11,10 @@
  * pinned foot, each column of pixels is one colour, so no edge of a box and no
  * part of a word is drawn there. The foot's pinning, and what it costs the
  * page (`--statusbar-now`), are not this measure's (c63's is).
+ *
+ * Since W5-1182 a failed Connect is said beside Connect and pins nothing, so
+ * the pinned foot here is a Connect's answer that it worked, on the same
+ * Session page with the Advanced box and the rail under the foot.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser } from "@playwright/test";
@@ -40,14 +44,14 @@ afterAll(async () => {
 
 describe("nothing of the page shows as a sliver above the pinned foot (W5-761)", () => {
   for (const system of ["darwin", "linux"] as const) {
-    it(`on ${system}, at 1280x800 at 200 % after Connect fails: the band above the foot is drawn with no edge and no word`, async () => {
+    it(`on ${system}, at 1280x800 at 200 % after Connect: the band above the foot is drawn with no edge and no word`, async () => {
       const context = await browser.newContext({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 2, reducedMotion: "reduce", userAgent: AGENT[system] });
       await context.addInitScript(bridgeScript());
       const page = await context.newPage();
       try {
         await page.clock.setFixedTime(new Date(SEE_NOW));
-        await open(page, host, SEE_STATES.find((state) => state.name === "session-connect-failed")!, "light");
-        await page.locator("#status-context", { hasText: "not installed" }).waitFor({ timeout: 20_000 });
+        await open(page, host, SEE_STATES.find((state) => state.name === "session-one")!, "light");
+        await page.locator(".sv-statusbar[data-now] > .sv-status-line").waitFor({ timeout: 20_000 });
         await settle(page);
         await page.waitForTimeout(300);
         const foot = await page.evaluate(() => {

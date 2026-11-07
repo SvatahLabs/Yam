@@ -1031,6 +1031,31 @@ body {
   z-index: 1;
   background: var(--bg1);
 }
+/*
+ * And what scrolls under that heading fades into it, as under the top bar
+ * (W5-1183, W5-981): at GNOME's 1214x550 at scale 2, after Read and allow,
+ * the line the page stopped across the heading's edge drew its lower part
+ * there, a dashed strip of fragments under "Request from claude-code". The
+ * first third is the heading's own colour, so no part of a word or edge of a
+ * box is drawn against it. Only once the request has scrolled under the
+ * heading (its section's top past where the heading is pinned): at rest it
+ * would fade what follows the heading. Drawn only: it takes no clicks.
+ */
+#inspector-request {
+  view-timeline: --sv-request block;
+}
+#inspector-request > #inspector-request-heading::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto 0;
+  height: 24px;
+  background: linear-gradient(to bottom, var(--bg1) 33%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  animation: sv-under-the-bar linear both;
+  animation-timeline: --sv-request;
+  animation-range: exit-crossing 0% exit-crossing 24px;
+}
 
 .sv-inspector-subject {
   margin: 0;
@@ -1750,18 +1775,24 @@ body {
     z-index: 1;
     background: var(--bg1);
   }
-  /*
-   * A connect the line pinned here says failed is said once (W5-707): the line
-   * offers its fix, in view. The page's panel under Connect said it again, at
-   * 1280x800 at 200 % with a second Install the browser below the window and
-   * its top edge a red sliver above the line. Where the line is the window's
-   * last row, the panel stays beside Connect (CA-X05).
-   */
-  .sv-app:has(.sv-statusbar[data-now][data-failed="surface.connect"]) #connect-failure {
-    display: none;
+  /* Its fade begins where it is pinned here, under the top bar and the dock (W5-1183). */
+  #inspector-request {
+    view-timeline-inset: calc(var(--topbar-now, var(--topbar-h)) + var(--dock-now, 0px)) 0px;
   }
+  /*
+   * A connect that failed is said once (W5-707), beside the Connect the person
+   * pressed (CA-X07, W5-1182): the page's panel under Connect, which the page
+   * brings into sight when it is said (W5-640), and not the line pinned here.
+   * The line said it alone: at GNOME's 1214x550 at scale 2 it took 60 of the
+   * window's 275 px, with its Install the browser and Details, and was drawn
+   * over the address and the Connect just pressed. Not drawn, the line costs
+   * the page nothing (`--statusbar-now`), so the panel comes to rest whole
+   * under Connect; with the panel and the line both drawn, at 1280x800 at
+   * 200 %, the fix was offered twice and the panel was a red sliver above the
+   * line (W5-707).
+   */
   .sv-app:has(#connect-failure) .sv-statusbar[data-now][data-failed="surface.connect"] > .sv-status-line {
-    visibility: visible;
+    display: none;
   }
 }
 

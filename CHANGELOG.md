@@ -710,6 +710,24 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   was drawn as the first thing the agent would do. `@svatah/yam-screens` now carries it apart (`yamDoes`, and
   `yamApart` for any other view), and the cockpit says "it would type into gedit: …" and then "Yam puts the keyboard
   back in gedit first."
+- **The palette lists what can run first (W5-1184).** After typing "b" in the app's palette, six "Not available now"
+  rows came before Bind targets, the one that could run. With a query, the rows that can run now come first in each
+  group, in their usual order, and the others follow, still shown greyed with why. The full list keeps its order.
+- **Nothing shows as a strip under the inspector's pinned request heading (W5-1183).** At GNOME's 1214x550 at scale 2,
+  after Read and allow, the line the page stopped across the edge of the pinned "Request from claude-code" drew its
+  lower part there: a dashed strip of fragments under the heading. What scrolls under the heading now fades into it,
+  as under the top bar, and only once the request has scrolled under it; at rest nothing after the heading is faded.
+- **A Connect that failed says why beside Connect in a small window too (W5-1182).** At GNOME's 1214x550 at scale 2,
+  Connect to a page with the browser not installed said "… so the page could not open." only in the line pinned at
+  the window's foot, which took 60 of the window's 275 points with its Install the browser and Details and was drawn
+  over the address and the Connect just pressed. Where the window is a page that scrolls, the reason, its Install the
+  browser and Details are now said once, in the panel under Connect, brought into sight as before, and the pinned
+  line does not say it again or cover anything.
+- **The app numbers two connected agents of one name, as the cockpit does (W5-1181).** Two agents that both called
+  themselves "claude-code" were two identical rows in Access's Agents list, each with its own Stop, while the cockpit
+  beside them said "claude-code #1" and "#2". A person could not tell which Stop stopped which, nor which of the two
+  had asked. The app now names each by the order it connected in, "claude-code #1" for the first, wherever it names
+  one: the Agents list and its Stops, the request and its inspector, the chip and Recent.
 - **"A page" stops saying ready once Connect has found its browser missing (W5-1172).** The broker believed a probe
   that found the browser for as long as it ran: with the browser uninstalled, or a Playwright whose build is not
   installed, Connect said "Executable doesn't exist" while "A page" kept saying ready until the broker restarted. A
