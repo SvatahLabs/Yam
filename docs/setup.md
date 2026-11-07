@@ -62,6 +62,8 @@ To have an agent drive its first page, follow
 [Connect an agent with Yam MCP](getting-started/install-and-first-control.md#6-connect-an-agent-with-yam-mcp).
 [Yam MCP](concepts/yam-mcp.md) explains how an agent's session works, and the
 [MCP reference](mcp.md) lists every tool and option.
+To let an agent see the screen and use the pointer and keys, follow
+[Let an agent use your computer](getting-started/computer-control.md).
 
 ## Add a browser
 

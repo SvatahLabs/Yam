@@ -36,6 +36,7 @@ The documentation is organised by what you are trying to do.
 2. [Bindings in a plain Playwright project](getting-started/playwright-quick-start.md), the smaller thing to adopt if you already have a Playwright suite.
 3. [Your first flow](getting-started/first-flow.md), from `yam init` to a replayed plan.
 4. [One plan, three ways to run it](getting-started/one-plan-three-ways.md), as a test, a workflow and an agent tool.
+5. [Let an agent use your computer](getting-started/computer-control.md), the computer profile, the first request, and how to stop every agent.
 
 ## Guides
 

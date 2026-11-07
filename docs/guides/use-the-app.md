@@ -156,6 +156,9 @@ While somebody is using a page or app, an action from anybody else is **refused
 and told who has it** (*In use by …*), never queued and never silently retried.
 Taking control is an explicit handoff, and whoever had it is released and told.
 
+To let the agent use the whole screen, turn on **It may ask to use this
+computer** first: [Let an agent use your computer](../getting-started/computer-control.md).
+
 ## When something goes wrong
 
 What went wrong is said in a sentence, with the button that fixes it beside it

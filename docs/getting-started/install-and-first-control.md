@@ -311,6 +311,8 @@ You now have live control. The rest of Yam is about making a session
   in the loop.
 - [One plan, three ways to run it](one-plan-three-ways.md) — the same flow as a
   test, a workflow and an agent tool.
+- [Let an agent use your computer](computer-control.md) — the computer
+  profile, the first request, and how to stop every agent.
 - [Yam MCP](../concepts/yam-mcp.md) — how an agent's session works, and how it
   becomes a test.
 - [The agent surface](../concepts/agent-surface.md) — what the four verbs

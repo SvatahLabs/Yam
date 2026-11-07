@@ -1,0 +1,212 @@
+# Let an agent use your computer
+
+This page is for a person on a Mac, or on Linux under X11 (GNOME on Xorg), who
+has Yam installed and an MCP agent such as Claude Code, and wants that agent to
+use the computer safely. If Yam is not installed yet, start with
+[Install Yam and control something](install-and-first-control.md).
+
+**Windows** is not shipped: Yam says "Yam cannot control the whole screen on
+this kind of computer yet." **Wayland** is not either: "On Linux, the whole
+screen is X11's for now." Pick *GNOME on Xorg* at the login screen. The
+[support matrix](../reference/generated/support-matrix.md) says what has been run.
+
+## What computer control is
+
+An agent sees your screen, moves the pointer and types, through Yam. Yam
+decides every one of those acts, not the agent: each application is asked of
+you first, and you can take it back or stop every agent at any moment. What
+happens is written to a log only you can read.
+
+What it never does without you:
+
+- An agent cannot allow, deny, stop or resume anything, for itself or another.
+  No MCP tool does it, and a shell an agent started counts as that agent.
+- Nothing runs while nobody can see it. The screen, the pointer and the keys
+  work only while a person view is open: the app, the cockpit or
+  `yam access watch`.
+- An agent's answer is never yours. A request is answered in Yam, not in the
+  agent's chat.
+- Yam's own windows are not driven unless you name Yam yourself, and the
+  window where you answer never is.
+- What it would type is shown to you, every character but a declared secret,
+  before you allow it.
+
+## 1. Connect an agent with the computer profile
+
+In the app, open **Session**, then **Connect an agent** in the inspector.
+
+1. Turn on **It may ask to use this computer** ("Screen, pointer and keys, one
+   application at a time, each asked of you first.").
+2. Choose **Pair an agent** to give it a name of its own. A paired agent keeps
+   what you allow across restarts, and only a paired agent can be allowed
+   always. Unpaired, "an agent is known by the name its client gives, which
+   any client can give."
+3. Choose **Copy configuration** and put it in your agent's settings.
+
+Before pairing, the configuration is this:
+
+```json
+{
+  "mcpServers": {
+    "yam": {
+      "command": "npx",
+      "args": ["-y", "@svatah/yam-mcp", "--profile", "computer"]
+    }
+  }
+}
+```
+
+For Claude Code, the same server is one line:
+
+```bash
+claude mcp add yam -- npx -y @svatah/yam-mcp --profile computer
+```
+
+To pair from a terminal of your own instead: `yam access agents --pair <name>`.
+**Test the connection** checks that Yam answers and the server starts.
+
+## 2. The OS permissions
+
+**On macOS**, computer control needs **Accessibility** (pointing and typing)
+and **Screen Recording** (seeing the screen). macOS gives them to a program,
+and the program must be **the Yam app**, not your terminal or your editor.
+
+Open Yam from the Dock, the Finder or Spotlight. Its Access screen lists them
+under **System permissions**, with **Ask for it** and **Open the setting**. The
+same rows, from a terminal:
+
+```bash
+yam access os
+```
+
+If the part of Yam that drives the screen was started by a terminal, Yam
+refuses computer control there. The doctor says so:
+
+> Computer control runs in the broker … started, and macOS holds iTerm to its
+> permissions, not Yam, so Yam refuses computer control there.
+
+Run `yam access adopt-broker` with no session open, or choose **Move the
+broker under Yam** on Access. The app starts the next one under itself.
+
+**On Linux under X11** there is nothing to grant. The X server lets the
+programs of your session point and type through its XTEST extension; Yam needs
+that and the X Resource extension, which Xorg serves. Yam's own decisions are
+the only gate, so they are the ones below.
+
+## 3. The first request
+
+When the agent first wants an application, Yam asks you. The request appears:
+
+- in the app, as a panel over whatever screen you are on, Session included,
+  and in the requests on **Access** (**Read and allow**);
+- in the cockpit, `yam`;
+- in `yam access watch`, in a terminal of your own.
+
+It names the agent, each application, and what the agent would do, under
+**It would**: for example *type into gedit: "…"*, with every character. The
+agent's reason is labelled as the agent's words. When answering takes the
+keyboard into Yam's window, it adds **Yam puts the keyboard back in gedit
+first.**: Yam returns the keyboard to that window before it types.
+
+**Allow** waits until you have read the whole request (**Show the rest**).
+The answers:
+
+| In the app | In `yam access watch` | What it means |
+|---|---|---|
+| **Allow once** | `o` | exactly this batch, once (only for a request a waiting call made) |
+| **Allow until it disconnects** | `t` | what it asks, until the agent disconnects |
+| **Allow for an hour** (under **More answers**) | `yam access approve <id> --until 2h` | for a time |
+| **Allow always** (paired agents only) | `A` | until you take it back |
+| **Deny** | `n` | not this time |
+| **Deny always** | `N` | for good |
+
+The cockpit prints its keys on the request's last row (`o once`, `t until it
+disconnects`, `n deny`). From a script of your own:
+`yam access approve <request> --until once|disconnect|2h` and
+`yam access deny <request> [--always]`.
+
+## 4. Seeing it, and taking it back
+
+- **The mark.** While an agent sends input, a mark over the display says who:
+  *"claude-code is using this screen. Control-Option-Shift-Escape stops it."*
+  (Ctrl+Alt+Shift+Esc on Linux). It is kept out of the agent's screenshots. On
+  an X desktop with no compositor Yam shows none, and Access and the tray say
+  who is using the screen instead.
+- **The chip** on the top bar says it in words: *claude-code is using gedit*,
+  *1 waiting*, *Agents stopped*, with **Stop** beside it.
+- **Access** lists who is connected, the requests, and what each agent is
+  allowed under **Permissions**. **Take back** ends a grant. **What you just
+  allowed** offers **Take it back**, and **Allowed, not sent yet** offers
+  **Take back** for an act that has not run.
+
+Your hands come first: while you use the keyboard or mouse, the chip says
+*claude-code goes ahead in gedit once your hands are off*, and the act waits.
+
+## 5. Stopping everything
+
+Every one of these stops every agent on your account at once:
+
+- the stop keys: **Control-Option-Shift-Escape** on macOS,
+  **Ctrl+Alt+Shift+Esc** on Linux;
+- **Stop every agent** in the menu-bar or tray menu;
+- **Stop every agent** on Access, and the chip's **Stop**;
+- `^x` in the cockpit and in `yam access watch`;
+- from a terminal:
+
+```bash
+yam stop
+```
+
+The stop is written to disk before any broker is asked, so a busy Yam cannot
+delay it, and it works with Yam's service gone. It lasts until you choose
+**Let agents act again** (the chip, the tray, Access) or run:
+
+```bash
+yam access resume
+```
+
+**On GNOME** the stop keys may be held by GNOME's own shortcut. Access says
+which, under **You**, **Stop every agent**: "with Stop on the chip: GNOME's own
+shortcut for … holds Ctrl+Alt+Shift+Esc". Choose **Free the keys from GNOME**.
+Then it says "The stop keys are Yam's again. To put GNOME's shortcut back,
+run:" and the command that undoes it. Until then, the mark says "Stop on the
+chip stops it." and every other way to stop works.
+
+## 6. What is refused, and why
+
+- **Terminals and other sensitive applications**, unless you allow them by
+  name. A grant for every application does not cover them. Their request says
+  first what allowing means: "Terminal runs commands as you: allowing it
+  allows everything you can do." The same goes for programs that run code,
+  browsers, password managers, system settings and the OS shell.
+- **Yam's own windows**: "That would reach a window no agent may use." And
+  the program where you answer: "That would reach the program where a person
+  answers Yam's requests."
+- **A stale click.** An agent points into a screenshot. If the screen moved on,
+  Yam refuses: "A different window is at that point than in the screenshot.
+  Take a new screenshot and point into it." Screenshots expire after ten
+  minutes.
+- **Another program's input.** While another program sends keys or clicks, the
+  agent waits until the keyboard and mouse are left alone.
+- **Anything after a stop**, until you let agents act again.
+
+Every request, answer and act is in the log. It records typed text only as its
+length unless you opt in.
+
+```bash
+yam access log            # what was asked, decided and done
+yam access log --verify   # says where the chain breaks, if it does
+```
+
+## If something is wrong
+
+| You see | What to do |
+|---|---|
+| "Yam cannot control the whole screen on this kind of computer yet." | Windows, or Linux under Wayland. On Linux, log in to GNOME on Xorg. |
+| "macOS holds iTerm to the permissions for the screen, not Yam, so I cannot point, type or look." | Open Yam, or run `yam access adopt-broker` with no session open. Then grant Yam in `yam access os`. |
+| "GNOME's own shortcut takes these keys, so they may not stop agents; the other ways to stop still work." | Choose **Free the keys from GNOME** on Access, or run the command it gives. |
+| "The display changed since that screenshot was taken. Take a new screenshot and point into it." | Nothing: the agent takes a new screenshot. |
+| *Agents stopped* on the chip | A stop is in force. **Let agents act again**, or `yam access resume`. |
+
+`yam surface doctor` checks every adapter and says who holds what. The
+[CLI reference](../reference/generated/cli.md) has every `yam access` command.
