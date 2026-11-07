@@ -538,6 +538,17 @@ function RequestBody(props: { readonly request: AccessRequestRow; readonly idPre
           </ul>
         </div>
       )}
+      {/*
+       * What Yam does itself, before the agent's lines run: its own sentence
+       * after "It would", never one of the agent's lines (W5-1133; the owner's
+       * W5-1106 wants the give-back said before an answer). Not a line read
+       * before Allow: it is Yam's, not the agent's.
+       */}
+      {(request.yamDoes ?? []).map((line, at) => (
+        <p key={at} className="sv-request-yam">
+          <ScopeArguments text={line} words />
+        </p>
+      ))}
       {/* What it asks beyond what it would do, and why (W5-428; D7): a click asks to type there too. */}
       {request.alsoAsked === undefined ? null : <p className="sv-request-also">{request.alsoAsked}</p>}
       </div>
@@ -1793,6 +1804,8 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                         ))}
                       </p>
                     )}
+                    {/* Yam's own sentence, after what the agent would do, as the inspector says it (W5-1133). */}
+                    {row.yamDoes === undefined || row.yamDoes.length === 0 ? null : <p className="sv-muted sv-request-yam">{row.yamDoes.join(" ")}</p>}
                   </>
                 ),
               },

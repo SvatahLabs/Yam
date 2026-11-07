@@ -640,6 +640,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The app's Access says Yam gives the keyboard back, after what the agent would do (W5-1133, the app's half).** Since
+  `@svatah/yam-screens` carried Yam's own line apart (`yamDoes`), Access drew it nowhere: a request to type into gedit
+  read "It would type into gedit: …" and never said that Yam puts the keyboard back first. Its row and its inspector
+  now say "Yam puts the keyboard back in gedit first." as its own sentence after "It would …"; it is not counted among
+  the lines read before Allow.
+
 - **Access's "Stop every agent" row says GNOME's hold on the stop keys in sentences (W5-1176).** It read "with Stop on
   the chip: GNOME's own shortcut for "cycle panels backward" holds Ctrl+Alt+Shift+Esc. To keep the keys for Yam,
   run: …", two sentences joined by a colon. It now reads "Stop on the chip stops them. GNOME's own shortcut for
