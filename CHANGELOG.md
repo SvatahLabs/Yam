@@ -656,6 +656,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **With Yam's service gone, the chip's Stop says it stops every agent (W5-1315).** It read "Yam's service stopped"
+  beside a red "Stop", which a person reads as stopping the service. The button reads "Stop every agent" then.
 - **A request for one app says why of that app (W5-1271).** A request to type into gedit alone read "It types and
   presses keys in these apps."; it reads "in this app." now, and "these apps" for more than one.
 - **The cockpit's reviewed frames of a stop say what the cockpit says (W5-1269).** Two frames on the contact sheet

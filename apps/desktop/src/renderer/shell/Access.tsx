@@ -1278,7 +1278,8 @@ export function AccessChip(props: {
          * fit beside the chip. Access says it too, where it says how to stop.
          */
         // Live with the service gone too: the main process writes the stop as `yam stop` does (PA-08; W5-1000).
-        <Button id="access-chip-stop" label="Stop" variant="danger" title={stopTitle(props.state)} data={{ "in-view": "true" }} onPress={pressed("access.stop")} />
+        // Then beside "Yam's service stopped", "Stop" read as stopping the service; it says whom it stops (W5-1315).
+        <Button id="access-chip-stop" label={unreached ? "Stop every agent" : "Stop"} variant="danger" title={stopTitle(props.state)} data={{ "in-view": "true" }} onPress={pressed("access.stop")} />
       )}
     </span>
   );
