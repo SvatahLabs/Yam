@@ -138,7 +138,7 @@ disconnects`, `n deny`). From a script of your own:
   an X desktop with no compositor Yam shows none, and Access and the tray say
   who is using the screen instead.
 - **The chip** on the top bar says it in words: *claude-code is using gedit*,
-  *1 waiting*, *Agents stopped*, with **Stop** beside it.
+  *1 request waiting*, *Agents stopped*, with **Stop** beside it.
 - **Access** lists who is connected, the requests, and what each agent is
   allowed under **Permissions**. **Take back** ends a grant. **What you just
   allowed** offers **Take it back**, and **Allowed, not sent yet** offers
