@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **Access says where Stop every agent is when the chip has no Stop (W5-1302).** With no stop keys and no agent
+  connected, the You panel said to stop agents "with Stop on the chip", while the chip read "No agents" and showed no
+  Stop. It names Access's own Stop every agent button first, and the chip's Stop for when an agent works.
 - **A long prompt in the cockpit no longer pushes the header off the terminal (W5-1321, W3B-55).** At 80×24, d's
   deny prompt ("Deny Claude Code's request to start … : once, or always") and w's took two rows while the screen
   was given room for one, so the frame was a row too tall and the header scrolled out. A prompt's line is given the

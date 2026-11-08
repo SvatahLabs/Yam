@@ -456,7 +456,8 @@ const FREEING = /To (?:free them|keep the keys for Yam), run: /;
  * say why and keep the offer.
  */
 export function stopKeysWords(chord: ChordReport | undefined, freed?: StopKeysFreed): StopKeysWords {
-  if (chord === undefined) return { line: "with Stop on the chip; this window has no key for it", stops: "Stop on the chip stops it." };
+  // Access's own button first, there with no agent connected, when the chip has no Stop (W5-1302).
+  if (chord === undefined) return { line: "with Stop every agent at the top of Access, or Stop on the chip while an agent works; this window has no key for it", stops: "Stop on the chip stops it." };
   if (chord.registered || freed?.ok === true) {
     const yams = { line: `with ${chord.keys}, from anywhere`, stops: `${chord.keys} stops it.` };
     if (freed?.ok !== true) return yams;

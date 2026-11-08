@@ -34,7 +34,8 @@ describe("the stop keys' words (W5-1071)", () => {
 
   it("keeps the other lines as they were", () => {
     expect(stopKeysWords({ keys: KEYS, registered: true }).line).toBe(`with ${KEYS}, from anywhere`);
-    expect(stopKeysWords(undefined).line).toBe("with Stop on the chip; this window has no key for it");
+    // With no keys, Access's own button first (W5-1302).
+    expect(stopKeysWords(undefined).line).toBe("with Stop every agent at the top of Access, or Stop on the chip while an agent works; this window has no key for it");
     const taken = stopKeysWords({ keys: KEYS, registered: false, reason: "another application or the desktop already uses it" });
     expect(taken.line).toBe(`with Stop on the chip: ${KEYS} is taken by another app`);
     expect(taken.held).toBeUndefined();
