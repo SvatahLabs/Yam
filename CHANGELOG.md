@@ -656,6 +656,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A person's move just before an agent's first keys on X11 now pauses them (W5-1304, W5-1322).** On GNOME on Xorg a
+  pointer move about 0.1 s before an agent's 50-key batch let all 50 keys through, `succeeded`, 5 of 5: the display
+  session opens at the agent's first call, and the helper heard a person's hand only from the moment it selected raw
+  events, so a move just before that was never heard. The helper now also reads, as its watch begins, the X server's
+  own idle time of each of the person's devices (SYNC's `DEVICEIDLETIME` counters, never an XTEST device's or a
+  master's), and a device used within the 3 s grace period counts as a person's hand then: the batch is refused
+  `CONTROL_BUSY`, and the owner hears of it.
 - **Keys that were typed are no longer answered as a failure to try again (W5-1305).** Under mutter an approved
   computer_type answered "Yam's mark on the screen could not be hidden from this screenshot in time, so it took
   none. Try again.": the screenshot an input call returns, taken after the keys were sent, failed, and the batch
