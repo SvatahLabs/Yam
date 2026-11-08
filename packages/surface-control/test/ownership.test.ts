@@ -31,6 +31,7 @@ import { confirmAgent } from "./fixtures/confirm.js";
 import { holdView } from "./fixtures/hold-view.js";
 import { macApplication } from "@svatah/yam-contract";
 import { scopeCovers } from "../src/decide.js";
+import { pairAgent } from "../src/policy.js";
 
 /**
  * The desktop adapter this host's broker accepts. The fake surface stands in
@@ -1064,6 +1065,22 @@ describe("the terminal views' answers while an agent may type into a terminal (W
       const copies = await grant("clipboard.write", ["*"]);
       expect(await typists()).toEqual([]);
       for (const id of [editor, copies]) expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${id}`)).status).toBe(200);
+      /*
+       * And the clipboard a known program set to Allow gets while Clipboard is
+       * Allowed (W5-1284): those grants are made at its next call, never
+       * stored, and were not read, so the watch's approve answered 200.
+       */
+      const pointer = await grant("input.pointer", ["gnome-terminal"]);
+      expect((await accessBroker(commandLine(), "POST", "/access/controls/switches", { capability: "clipboard", state: "allowed" })).status).toBe(200);
+      expect(await typists(), "Allowed, with no program set to Allow").toEqual([]);
+      const known = (await accessBroker(commandLine(), "POST", "/access/controls/known", { agent: pairAgent(state, { name: "pastes-paired", by: "test" }).agent.id, effect: "allow" })) as { status: number; body: { known?: { id: string } } };
+      expect(known.status, JSON.stringify(known.body)).toBe(200);
+      expect(await typists(), "a known program allowed the clipboard").toEqual(["every agent"]);
+      expect((await accessBroker(person(), "POST", `/access/requests/${waiting}/approve`, { until: "disconnect" })).status).toBe(403);
+      expect((await accessBroker(commandLine(), "POST", "/access/controls/switches", { capability: "clipboard", state: "ask" })).status).toBe(200);
+      expect(await typists(), "Clipboard back to Ask").toEqual([]);
+      expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${pointer}`)).status).toBe(200);
+      if (known.body.known !== undefined) await accessBroker(commandLine(), "DELETE", `/access/controls/known/${known.body.known.id}`);
       expect((await accessBroker(person(), "POST", `/access/requests/${waiting}/deny`, {})).status).toBe(200);
     } finally {
       watch.abort();

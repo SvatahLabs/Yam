@@ -1141,8 +1141,17 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   const terminalTypistsNow = (): string[] => {
     const now = (options.now ?? Date.now)();
     const live = (grant: Grant): boolean => grant.lifetime.kind !== "until" || Date.parse(grant.lifetime.until) > now;
-    const allowed = [...readPolicy(stateDir).grants, ...requests.grants(), ...heldLaunchGrants()].filter((grant) => grant.effect === "allow" && live(grant));
-    const pastes = allowed.some((grant) => grant.permission === "clipboard.write" || grant.permission === "clipboard.read");
+    const policy = readPolicy(stateDir);
+    const allowed = [...policy.grants, ...requests.grants(), ...heldLaunchGrants()].filter((grant) => grant.effect === "allow" && live(grant));
+    /*
+     * And the clipboard a known program set to Allow gets while Clipboard is
+     * Allowed (W5-1284): `knownGrants` makes those at its next call and keeps
+     * them nowhere, so they were never read here, and a pointer grant on a
+     * terminal left the watch's approve live. Any such program counts, whether
+     * or not it is connected: the next one to connect has them.
+     */
+    const knownCopies = policy.switches.clipboard === "allowed" && policy.known.some((entry) => entry.effect === "allow");
+    const pastes = knownCopies || allowed.some((grant) => grant.permission === "clipboard.write" || grant.permission === "clipboard.read");
     const onATerminal = (grant: Grant): boolean => grant.scope.some((entry) => !wildcardEntry(entry) && terminalName(entry));
     const types = (grant: Grant): boolean =>
       (grant.permission === "input.keyboard" || grant.permission === "app.drive" || (grant.permission === "input.pointer" && pastes)) && onATerminal(grant);

@@ -656,6 +656,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A pointer grant on a terminal counts as typing there while a program set to Allow may use the clipboard
+  (W5-1284).** W4-43's paste rule read stored grants only, and the clipboard a known program set to Allow gets while
+  Clipboard is Allowed is made at its next call and kept nowhere: with the pointer granted on gnome-terminal,
+  `terminalTypists` was empty and the watch's approve answered 200. Now any program set to Allow, with Clipboard
+  Allowed, counts.
+
 - **A pty of its own inside an ssh login is no longer the person on Linux (W5-1280).** `script -qc 'yam access approve
   …' /dev/null` in an ssh shell leads a session of its own, with `script` as the opener, and the `sshd-session`
   processes above it, whose program Linux will not say, were skipped: the request was approved. A process the check
