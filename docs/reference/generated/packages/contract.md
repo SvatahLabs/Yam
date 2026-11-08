@@ -60,6 +60,8 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `grantLifetimeSchema` | variable | `grantLifetimeSchema = z.discriminatedUnion("kind", [` |  |
 | `grantSchema` | variable | `grantSchema = z.object(` |  |
 | `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS = [` | Never driven, whatever is granted (design §10.2). |
+| `HELD_BY_THE_HELPER` | variable | `HELD_BY_THE_HELPER ` | The holder row where macOS holds Yam's own screen helper (W5-1311): the doctor named "osascript", a program nobody started, and said its permissions "would let every program it starts" drive, which is a terminal's case, not this one. |
+| `heldByTheHelper` | function | `export function heldByTheHelper(holder: { readonly path?: string } \| undefined): boolean` | Whether macOS holds Yam's own screen helper to the permissions: no app holds the broker (W5-1311). |
 | `inputInputSchema` | variable | `inputInputSchema = z.object(` | Input on a display session (computer-control design §12.1, CA-K01): a batch of up to fifty pointer and key events, resolved against the decision point as a whole and then run in order, each checked again where it is injected (CA-K05). |
 | `inputOutputSchema` | variable | `inputOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `INTERPRETER_EXECUTABLE` | variable | `INTERPRETER_EXECUTABLE = /^(node\|nodejs\|npx\|npm\|pnpm\|yarn\|bun\|deno\|python\d*(\.\d+)?)(\.exe)?$/i` | Interpreters and the package runners that start them. |
@@ -81,6 +83,8 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `MacApplication` | interface | `export interface MacApplication` | How an application is known on macOS (design §4, §10.2; CA-D02). |
 | `macNamesFor` | function | `export function macNamesFor(entry: string): string[]` | Every name a person's name, a bundle identifier or an executable name stands for on macOS, lower case: what a scope entry matches. |
 | `MACOS_APPLICATIONS` | variable | `MACOS_APPLICATIONS: readonly MacApplication[] = [` |  |
+| `MACOS_HELPER_INTERPRETER` | variable | `MACOS_HELPER_INTERPRETER = "/usr/bin/osascript"` | The one interpreter Yam's macOS screen helper runs on (CC-15). macOS holds it to the permissions itself where no app holds the broker above it: a broker a yam command started in a login with no app, such as over ssh (W5-1311). |
+| `MACOS_HELPER_WORDS` | variable | `MACOS_HELPER_WORDS = "Yam's own screen helper (osascript)"` | Yam's macOS screen helper, as a person reads it where macOS holds it to the permissions (W5-1311). |
 | `MACOS_NEVER_NAMES` | variable | `MACOS_NEVER_NAMES: readonly string[] = MACOS_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => [...one.bundles, ...one.executables])` | The bundle identifiers and executable names never driven on macOS, lower case (§10.2's hard exclusions). |
 | `MACOS_SENSITIVE_NAMES` | variable | `MACOS_SENSITIVE_NAMES: readonly string[] = MACOS_APPLICATIONS.filter((one) => one.category !== undefined).flatMap((one) => [...one.bundles, ...one.executables])` | The bundle identifiers and executable names of the sensitive set on macOS, lower case: what `*` does not cover there. |
 | `McpProfile` | typealias | `export type McpProfile = "surface" \| "computer";` | The MCP tool profiles (computer-control design §14.2). |

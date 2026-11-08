@@ -13,6 +13,7 @@
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { HELD_BY_THE_HELPER, MACOS_HELPER_WORDS } from "@svatah/yam-contract";
 import { afterEach, describe, expect, it } from "vitest";
 import { macReadiness } from "@svatah/yam-adapter-display";
 import { wordsFindings } from "@svatah/yam-screens";
@@ -217,10 +218,11 @@ describe("one holder, named one way on every row (W4-11, W4-104)", () => {
     const broker = await brokerOsHooks("darwin", measure).osPermissions();
     const held = broker.filter((row) => row.holder !== undefined);
     expect(held.map((row) => row.permission)).toEqual(expect.arrayContaining(["Accessibility", "Screen Recording", "Computer control"]));
-    expect(new Set(held.map((row) => row.holder!.program))).toEqual(new Set(["osascript"]));
+    // osascript is Yam's own helper, named as one, and its step is the app, not switching it on (W5-1311).
+    expect(new Set(held.map((row) => row.holder!.program))).toEqual(new Set([MACOS_HELPER_WORDS]));
     for (const permission of ["Accessibility", "Screen Recording"]) {
       const fix = broker.find((row) => row.permission === permission)?.fix ?? "";
-      expect(fix).toContain("osascript");
+      expect(fix).toContain("yam access adopt-broker");
       expect(fix).not.toMatch(/node|the program running Yam/);
     }
   });
@@ -279,5 +281,35 @@ describe("a holder macOS did not name (W5-76)", () => {
     const said = accessSentence("os", 200, { rows });
     expect(said).not.toContain("not Yam");
     expect(said).toContain("Accessibility: granted, held by a program macOS did not name: Yam cannot tell whether it is Yam");
+  });
+});
+
+/*
+ * W5-1311: a broker a yam command started over ssh, on a Mac without the
+ * Command Line Tools, has no app above it, so macOS holds Yam's own screen
+ * helper, /usr/bin/osascript, to itself. The rows named "osascript", a
+ * program nobody started, with a terminal's sentence ("would let every
+ * program it starts"), and their fix said to switch it on in Accessibility,
+ * which would let any osascript script drive the screen. Every view (the
+ * doctor, `yam access os`, Access's "Given to") is given the same words.
+ */
+describe("Yam's own screen helper held to the permissions (W5-1311)", () => {
+  it("is named as Yam's helper on every row, with one sentence and the app's fix", async () => {
+    const answer = await macReadiness({
+      osascript: helperSaying({ accessibility: false, screenRecording: false, inputMonitoring: false, secureInput: false, responsible: { pid: 1, executable: "/usr/bin/osascript", name: "osascript" } }),
+    });
+    const display: SurfaceCheck[] = (answer.checks ?? []).filter((one) => one.name !== "accessibility" && one.name !== "screen-recording").map((one) => ({ adapter: "display", name: one.name, ok: one.ok, detail: one.detail, ...(one.fix === undefined ? {} : { fix: one.fix }), ...(one.holder === undefined ? {} : { holder: one.holder }) }));
+    const helper = { program: "osascript", path: "/usr/bin/osascript", isYam: false };
+    const checks = oneHolder([{ ...ax("accessibility", false, "not granted"), holder: helper }, { ...ax("screen-recording", false, "not granted"), holder: helper }, ...display], "darwin");
+    for (const one of checks.filter((each) => each.holder !== undefined)) {
+      expect(one.holder, one.name).toEqual({ program: MACOS_HELPER_WORDS, path: "/usr/bin/osascript", isYam: false });
+      expect(`${one.detail} ${one.fix ?? ""}`.replaceAll(HELD_BY_THE_HELPER, "").replaceAll(MACOS_HELPER_WORDS, ""), one.name).not.toMatch(/\bosascript\b/);
+      expect(one.detail, one.name).not.toContain("every program it starts");
+      expect(one.fix ?? "", one.name).not.toContain("switch it on for");
+    }
+    expect(checks.find((one) => one.name === "holder")?.detail).toBe(HELD_BY_THE_HELPER);
+    expect(checks.find((one) => one.name === "accessibility")?.fix).toContain("yam access adopt-broker");
+    const said = accessSentence("os", 200, { rows: accessOsRows(checks) });
+    expect(said).toContain(`Accessibility: denied, held by ${MACOS_HELPER_WORDS} (not Yam)`);
   });
 });

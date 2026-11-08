@@ -673,6 +673,22 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   own idle time of each of the person's devices (SYNC's `DEVICEIDLETIME` counters, never an XTEST device's or a
   master's), and a device used within the 3 s grace period counts as a person's hand then: the batch is refused
   `CONTROL_BUSY`, and the owner hears of it.
+- **Who may type into a terminal is named, never shown by id (W5-1341).** With a grant to a paired agent counted as
+  typing into a terminal (W5-1284's paste rule among them), the views said "a_QH54Oek-2OyK may type into a
+  terminal": the grant is to the agent's record, which no connection is keyed by, and the broker gave the id back.
+  A paired agent is now the name the person gave it, an agent that left the name it had, and a configuration or a
+  connection the broker does not hold now "an agent that is not connected" or "an agent that has gone".
+- **`yam access status` from a remote login says so, as `yam access approve` does (W5-1362).** For one caller,
+  `script(1)` inside an ssh login, approve said "It runs in a remote login over ssh, and Yam does not take answers
+  from one", while status said "an unnamed program … Yam cannot tell which agent or person this is". The broker's
+  status carries the reason (`you.notAPerson`), and status says approve's words and where to answer instead.
+- **The doctor, `yam access os` and Access say the same, true thing of a broker no app holds (W5-1311).** On a Mac
+  without the Command Line Tools, a broker a yam command started over ssh has no app above it, so macOS holds Yam's
+  own screen helper (osascript) to the permissions. The doctor in the person's Terminal named "osascript" with a
+  terminal's sentence ("would let every program it starts"), its steps said to switch osascript on in
+  Accessibility, and over ssh the same broker was "macOS did not say which program", of the ssh login's own
+  process. Every row names Yam's own screen helper, the step is the Yam app, and over ssh the doctor names the
+  broker and says its holder is told to a person only.
 - **Keys that were typed are no longer answered as a failure to try again (W5-1305).** Under mutter an approved
   computer_type answered "Yam's mark on the screen could not be hidden from this screenshot in time, so it took
   none. Try again.": the screenshot an input call returns, taken after the keys were sent, failed, and the batch

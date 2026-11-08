@@ -24,3 +24,23 @@ describe("yam access status names an unnamed program mid-sentence (W5-1022)", ()
     expect(first).toBe("You are Acme runner · pid 12: Yam cannot tell which agent or person this is.");
   });
 });
+
+/*
+ * W5-1362: for one caller, script(1) inside an ssh login, `yam access
+ * approve` said "It runs in a remote login over ssh, and Yam does not take
+ * answers from one … Answer in Yam's window, or in a terminal on this computer
+ * itself", while status said "Yam cannot tell which agent or person this is".
+ * The broker gives status the reason, and status says approve's words.
+ */
+describe("yam access status from a remote login says so, as approve does (W5-1362)", () => {
+  it("names the remote login and where to answer instead", () => {
+    const said = accessSentence("status", 200, {
+      ...body("An unnamed program · command line · pid 4433"),
+      you: { kind: "unattributed", label: "An unnamed program · command line · pid 4433", notAPerson: "it runs in a remote login over ssh, and Yam does not take answers from one" },
+    }).split("\n")[0];
+    expect(said).toBe(
+      "You are an unnamed program · command line · pid 4433. It runs in a remote login over ssh, and Yam does not take answers from one. Answer in Yam's window, or in a terminal on this computer itself.",
+    );
+    expect(said).not.toContain("cannot tell which agent or person");
+  });
+});

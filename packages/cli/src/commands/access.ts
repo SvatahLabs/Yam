@@ -389,6 +389,9 @@ function drawn(line: string): string {
   return line.replace(/\r\n|\r|\n/g, "⏎").replace(/\t/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "");
 }
 
+/** A label that starts a line elsewhere, put after "You are": "An unnamed program" mid-sentence (W5-1022). */
+const unnamedMidSentence = (label: string): string => label.replace(/^(An?) /, (_, article: string) => `${article.toLowerCase()} `);
+
 /** A sentence for a person, for the commands a person reads most. */
 export function accessSentence(name: string, status: number, body: unknown): string {
   const answer = body as Record<string, unknown>;
@@ -560,7 +563,7 @@ export function accessSentence(name: string, status: number, body: unknown): str
     case "deny":
       return `Refused ${(answer["request"] as { id: string }).id}.`;
     case "status": {
-      const you = answer["you"] as { kind: string; label: string };
+      const you = answer["you"] as { kind: string; label: string; notAPerson?: string };
       /*
        * What waits for a person, as the watch, the app and the cap count it
        * (W5-232): the list holds every request the broker kept, answered ones
@@ -580,7 +583,14 @@ export function accessSentence(name: string, status: number, body: unknown): str
             ? `None of ${whose} requests is waiting for the person.`
             : `${String(waiting)} of ${whose} ${waiting === 1 ? "requests is" : "requests are"} waiting for the person.`;
       return [
-        drawn(you.kind === "unattributed" ? `You are ${you.label.replace(/^(An?) /, (_, article: string) => `${article.toLowerCase()} `)}: Yam cannot tell which agent or person this is.` : `You are ${you.label} (${you.kind}).`),
+        drawn(
+          you.kind === "unattributed"
+            ? isRemoteLoginReason(you.notAPerson)
+              ? // Approve's words for the same caller (W5-1362, W5-1027).
+                `You are ${unnamedMidSentence(you.label)}. ${you.notAPerson!.charAt(0).toUpperCase()}${you.notAPerson!.slice(1)}. ${REMOTE_LOGIN_INSTEAD}`
+              : `You are ${unnamedMidSentence(you.label)}: Yam cannot tell which agent or person this is.`
+            : `You are ${you.label} (${you.kind}).`,
+        ),
         answer["stopped"] === true ? "Agents are stopped." : "Agents are not stopped.",
         answer["watched"] === true ? "A person is watching." : "Nobody is watching: an agent that needs a person is refused at once.",
         `${String(((answer["grants"] ?? []) as unknown[]).length)} grants. ${waits}`,

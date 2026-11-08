@@ -87,6 +87,7 @@ import {
   type BatchAudit,
   type ViewRefused,
 } from "./access-point.js";
+import { isRemoteLoginReason } from "./remote-login.js";
 import { exeNamesNoProgram, heldUntilConfirmed, launchPolicyRefusal, namesPrincipal, normalizeScope, rulesStoppingNothing, scopeNeverHolds, terminalName, wildcardEntry } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
 import { confirmedConfigurations, forgetKnown, forgetPaired, pairAgent, pairedByCredential, policyPath, policyWrittenHere, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
@@ -648,6 +649,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const found = pairedByCredential(stateDir, credential);
       return found === undefined ? undefined : { id: found.id, name: found.name };
     },
+    pairedName: (id) => readPolicy(stateDir).agents.find((one) => one.id === id)?.name,
   });
   /*
    * Yam, by identity (W3A-10): its executables' fingerprints, learnt from the
@@ -1501,6 +1503,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
             // Its own configuration, by fingerprint: what a person confirms for it (§5.3, D10), and what it can tell them to.
             ...(agent === undefined ? {} : { configuration: agent.configuration }),
             ...(connection.principal.channel === undefined ? {} : { channel: connection.principal.channel }),
+            // From a remote login, the reason approve's refusal gives: one caller, one answer (W5-1362, W5-1027).
+            ...(connection.principal.kind !== "person" && isRemoteLoginReason(connection.notAPerson) ? { notAPerson: connection.notAPerson } : {}),
           },
           stopped,
           /*
