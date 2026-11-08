@@ -120,7 +120,7 @@ The answers:
 |---|---|---|
 | **Allow once** | `o` | exactly this batch, once (only for a request a waiting call made) |
 | **Allow until it disconnects** | `t` | what it asks, until the agent disconnects |
-| **Allow for an hour** (under **More answers**) | `yam access approve <id> --until 2h` | for a time |
+| **Allow for an hour** (under **More answers**) | `yam access approve <id> --until 1h` | for a time |
 | **Allow always** (paired agents only) | `A` | until you take it back |
 | **Deny** | `n` | not this time |
 | **Deny always** | `N` | for good |

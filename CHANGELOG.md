@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The getting-started page pairs Allow for an hour with `--until 1h` (W5-1266).** It gave `--until 2h`, while the
+  app sends 1h.
+
 - **The computer-control getting-started page no longer quotes sentences Yam does not say on Windows and Wayland
   (W5-1260).** It said Windows answers "Yam cannot control the whole screen on this kind of computer yet." and Wayland
   "On Linux, the whole screen is X11's for now." On win32 the head picks the Windows driver, no code says the Wayland
