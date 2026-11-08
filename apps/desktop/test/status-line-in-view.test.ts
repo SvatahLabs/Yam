@@ -116,7 +116,13 @@ const footAt = (page: Page): Promise<Foot> =>
     const range = document.createRange();
     range.selectNodeContents(message);
     const rows = new Set(Array.from(range.getClientRects()).filter((one) => one.width > 0).map((one) => Math.round(one.top + one.height / 2))).size;
-    const hints = Array.from(document.querySelectorAll<HTMLElement>("#service-chip, .sv-statusbar-keys")).some((one) => pinned.contains(one) && one.getClientRects().length > 0);
+    /*
+     * Yam's service gone is the one foot that is pinned whole: its chip, in the
+     * line's place, with what to do (W5-790; service-gone-in-view.test.ts). It
+     * is said now, not a hint. Pinned beside anything else, or the keys, it is.
+     */
+    const goneChip = pinned.matches("#service-chip[data-service='gone']");
+    const hints = !goneChip && Array.from(document.querySelectorAll<HTMLElement>("#service-chip, .sv-statusbar-keys")).some((one) => pinned.contains(one) && one.getClientRects().length > 0);
     return {
       pinned: true,
       top: Math.round(box.top),
@@ -239,7 +245,8 @@ beforeAll(async () => {
           // At the page's end, what the regions draw ends above what is pinned.
           const below = await page.evaluate((line) => {
             return Array.from(document.querySelectorAll<HTMLElement>(".sv-rail, .sv-workspace, .sv-inspector, #service-chip, .sv-statusbar-keys"))
-              .filter((one) => one.getClientRects().length > 0 && one.getBoundingClientRect().bottom > line + 1)
+              // What is pinned is not under itself (the gone chip, W5-790).
+              .filter((one) => one.getClientRects().length > 0 && getComputedStyle(one).position !== "fixed" && one.getBoundingClientRect().bottom > line + 1)
               .map((one) => `${one.id || one.className.split(" ")[0] || "a region"} ends at y ${String(Math.round(one.getBoundingClientRect().bottom))}, under the line at ${String(line)}`);
           }, end.top);
           if (below.length > 0) under.push(`${at}: ${below.join("; ")}`);

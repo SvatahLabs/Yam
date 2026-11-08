@@ -1210,8 +1210,11 @@ const EVERY_NOT_AGENT = "every program you run that is not an agent";
  * agent, can use Yam right now".
  */
 const whoOf = (names: readonly string[]): string => {
-  const scripts = names.some((one) => one === "every script" || one === "unattributed");
-  const said = names.filter((one) => one !== "every script" && one !== "unattributed").map((one) => agentName(one).name);
+  // The broker's own label today is NOT_AGENTS (principals.ts, W5-1161); its
+  // older "every script" and the raw "unattributed" are said alike (W5-1206).
+  const notAgent = (one: string): boolean => one === NOT_AGENTS || one === "every script" || one === "unattributed";
+  const scripts = names.some(notAgent);
+  const said = names.filter((one) => !notAgent(one)).map((one) => agentName(one).name);
   const listed = said.length <= 1 ? said.join("") : `${said.slice(0, -1).join(", ")} and ${said.at(-1)!}`;
   if (!scripts) return listed;
   return listed === "" ? EVERY_NOT_AGENT : `${listed}, and ${EVERY_NOT_AGENT},`;
@@ -1243,6 +1246,14 @@ function whoDecides(person: boolean, channel: AccessState["you"]["channel"], yam
   }
   return { decides: person };
 }
+
+/**
+ * Whether Access's read of the person's status failed: Yam's service — the
+ * broker — did not answer (the red panel's "Yam could not check who may use
+ * your computer", W5-1185). The app's one fact for the service gone while
+ * `yam serve` and its stream are still up (W5-1023, W5-1025): no second probe.
+ */
+export const statusUnread = (state: AccessState | undefined): boolean => state?.you.reason === UNREACHED;
 
 const UNREACHED =
   "Yam could not check who may use your computer, so this view cannot show what is waiting for you. " +

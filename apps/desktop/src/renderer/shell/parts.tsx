@@ -26,6 +26,14 @@ export const SERVICE_STOPPED = "Yam's service stopped";
  */
 export const START_SERVICE_AGAIN = "Start Yam's service again";
 
+/**
+ * What Access says, once, with Yam's service gone (W5-1023, W5-1025): that it
+ * is not running, what that means for agents, and what still stops them
+ * (PA-08; W5-1000, W5-1063). It said "2 agents connected" or "No agents".
+ */
+export const SERVICE_NOT_RUNNING =
+  "Yam's service is not running, so no agent can use your computer through Yam. Stop, the stop keys and the tray's Stop still stop every agent.";
+
 /** `run.stop` → `action-run-stop`: the id a desktop adapter binds to. */
 export const actionId = (id: string): string => `action-${id.replace(/[^a-zA-Z0-9]+/g, "-")}`;
 

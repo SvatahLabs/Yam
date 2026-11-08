@@ -23,27 +23,37 @@ export interface PermissionWords {
   readonly why: string;
   /** The same without a scope, for a permission that takes none. */
   readonly whole?: string;
+  /**
+   * What a scope of every one (`*`) is called, after `verb`: "any app". A verb
+   * that ends its own sentence read "read what is on your clipboard anything"
+   * (p2e, L1157-1); "use the app anything" too. Beside names it is "any other
+   * app". The whole computer's permissions never name one, and are `whole`.
+   */
+  readonly any?: { readonly every: string; readonly other: string };
 }
+
+const anyOf = (noun: string, verb?: string): { readonly every: string; readonly other: string } =>
+  noun === "anyone" ? { every: `${verb ?? ""}anyone`, other: "anyone else" } : { every: `${verb ?? ""}any ${noun}`, other: `any other ${noun}` };
 
 /** Every permission the broker has, in words. `repo-checks` keeps the ids equal to the contract's. */
 export const PERMISSION_WORDS: Readonly<Record<PermissionId, PermissionWords>> = {
-  "web.open": { verb: "open", why: "It can open and move between pages at these addresses." },
-  "web.attach": { verb: "join the browser at", why: "It joins a browser that is already running, with its signed-in sessions." },
-  "web.script": { verb: "run its own script in", why: "Its own script runs inside these pages, as you." },
-  "program.start": { verb: "start", why: "A program runs as you. A program that runs other programs runs anything." },
-  "app.drive": { verb: "use the app", why: "It uses the app through its accessibility features, as you would." },
-  "file.upload": { verb: "put files into a page from", why: "Files from these folders leave this computer." },
-  "http.request": { verb: "send requests to", why: "It sends requests to these hosts." },
-  "session.observe": { verb: "see the sessions of", why: "It sees sessions another agent or you opened." },
-  "project.run": { verb: "run the flows of", why: "Running, recording and healing a project's flows runs its code.", whole: "run this project's flows" },
-  "project.edit": { verb: "change the flows and data of", why: "It changes this project's flows and data.", whole: "change this project's flows and data" },
-  "screen.view": { verb: "see the windows of", why: "It sees these windows on your screen." },
-  "input.pointer": { verb: "move and click your pointer in", why: "It moves and clicks your pointer in these apps." },
-  "input.keyboard": { verb: "type and press keys in", why: "It types and presses keys in these apps." },
+  "web.open": { verb: "open", why: "It can open and move between pages at these addresses.", any: anyOf("address", "open ") },
+  "web.attach": { verb: "join the browser at", why: "It joins a browser that is already running, with its signed-in sessions.", any: anyOf("address", "join the browser at ") },
+  "web.script": { verb: "run its own script in", why: "Its own script runs inside these pages, as you.", any: anyOf("page", "run its own script in ") },
+  "program.start": { verb: "start", why: "A program runs as you. A program that runs other programs runs anything.", any: anyOf("program", "start ") },
+  "app.drive": { verb: "use the app", why: "It uses the app through its accessibility features, as you would.", any: anyOf("app", "use ") },
+  "file.upload": { verb: "put files into a page from", why: "Files from these folders leave this computer.", any: anyOf("folder", "put files into a page from ") },
+  "http.request": { verb: "send requests to", why: "It sends requests to these hosts.", any: anyOf("host", "send requests to ") },
+  "session.observe": { verb: "see the sessions of", why: "It sees sessions another agent or you opened.", any: anyOf("anyone", "see the sessions of ") },
+  "project.run": { verb: "run the flows of", why: "Running, recording and healing a project's flows runs its code.", whole: "run this project's flows", any: anyOf("project", "run the flows of ") },
+  "project.edit": { verb: "change the flows and data of", why: "It changes this project's flows and data.", whole: "change this project's flows and data", any: anyOf("project", "change the flows and data of ") },
+  "screen.view": { verb: "see the windows of", why: "It sees these windows on your screen.", any: anyOf("app", "see the windows of ") },
+  "input.pointer": { verb: "move and click your pointer in", why: "It moves and clicks your pointer in these apps.", any: anyOf("app", "move and click your pointer in ") },
+  "input.keyboard": { verb: "type and press keys in", why: "It types and presses keys in these apps.", any: anyOf("app", "type and press keys in ") },
   "input.system": { verb: "press shortcuts your computer keeps for itself", why: "It presses shortcuts your computer keeps for itself, such as opening a launcher.", whole: "press shortcuts your computer keeps for itself" },
   "clipboard.read": { verb: "read what is on your clipboard", why: "It reads or pastes what is on your clipboard.", whole: "read what is on your clipboard" },
   "clipboard.write": { verb: "replace what is on your clipboard", why: "It copies into or replaces what is on your clipboard.", whole: "replace what is on your clipboard" },
-  "window.manage": { verb: "move, resize and close the windows of", why: "It moves, resizes, minimises and closes these windows." },
+  "window.manage": { verb: "move, resize and close the windows of", why: "It moves, resizes, minimises and closes these windows.", any: anyOf("app", "move, resize and close the windows of ") },
 };
 
 /*
@@ -55,6 +65,9 @@ export const PERMISSION_WORDS: Readonly<Record<PermissionId, PermissionWords>> =
  * screen" for program.start on `display:primary` (found re-checking it a
  * second time, wave 3b's verification).
  */
+/** The computer's own, never one app's (surface-control decide.ts WHOLE_COMPUTER): a grant is `*` or a display. */
+const WHOLE_COMPUTER = new Set(["input.system", "clipboard.read", "clipboard.write"]);
+
 const ON_THE_SCREEN = new Set(["input.system", "clipboard.read", "clipboard.write", "input.pointer", "input.keyboard", "window.manage"]);
 
 /** One ask in words: the verb, and the scope exactly as asked. */
@@ -138,7 +151,12 @@ function saidAs(permission: string, scope: readonly string[]): SaidAsk {
   }
   const joined = wholeNames(scope.filter((one) => one !== "" && one !== "*")).join(", ");
   if (words === undefined) return { verb: "do something Yam has no words for, with", scope: joined || "anything" };
-  if (scope.includes("*")) return { verb: words.verb, scope: joined === "" ? "anything" : `${joined}, and anything else` };
+  if (scope.includes("*")) {
+    // The whole computer's (decide.ts WHOLE_COMPUTER) is every app or a display, and is its own sentence.
+    if (WHOLE_COMPUTER.has(permission) && words.whole !== undefined) return { verb: words.whole, scope: "" };
+    const any = words.any ?? { every: `${words.verb} anything`, other: "anything else" };
+    return joined === "" ? { verb: any.every, scope: "" } : { verb: words.verb, scope: `${joined}, and ${any.other}` };
+  }
   if (joined === "") return { verb: words.whole ?? words.verb, scope: "" };
   return { verb: words.verb, scope: joined };
 }

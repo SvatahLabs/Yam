@@ -2459,3 +2459,14 @@ body {
     opacity: 1;
   }
 }
+
+/*
+ * Access's sentence that Yam's service is not running (W5-1023, W5-1025),
+ * above the red panel: in the panel's margins, so it does not run from the
+ * workspace's edge to the inspector's.
+ */
+.sv-access-gone-note {
+  margin: 12px 20px 0;
+  font-size: 13px;
+  color: var(--fg);
+}

@@ -646,6 +646,30 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The window's foot follows a resume main wrote with Yam's service gone (W5-1202, the window's half).** After a stop
+  and then the tray's "Let agents act again" with the service gone, Access's foot still said "Stopped every agent.":
+  no event tells the window. The window now hears main's `onResumedOnDisk`, as it hears a stop main wrote (W5-1063),
+  and says it in the foot in place of the stop. Main's send of `access:resumed-on-disk` and the preload's are to come.
+- **With Yam's service gone and `yam serve` still up, the app says the service is not running (W5-1023, W5-1025).**
+  With the broker killed, the foot kept "Yam is running", the chip "2 agents connected · Stop" (or "No agents"), and
+  Access "2 agents connected · 0 requests waiting · 6 permissions given" with both agents "connected"; with no agent
+  ever connected it read "No agents" and "0 agents connected · …", like no agent set up. Access's failed read of the
+  person's status (its red panel, W5-1185) is now the service gone for the chip, the foot, Access's header and rows,
+  as a stream that ended is: the foot says "Yam's service stopped" with Start Yam's service again, the chip "Access
+  not checked" with Stop, and Access "Yam's service is not running, so no agent can use your computer through Yam.
+  Stop, the stop keys and the tray's Stop still stop every agent." It runs again once a read answers. While
+  `yam serve` is up, Start Yam's service again reads the screen again (its next read starts the broker); it reopens
+  the project only once `yam serve` is gone. The app learns of the kill on Access's next read, within 15 s.
+- **A request or a grant for every app says so in its own words (W5-1211).** A request for clipboard.read on every app
+  read "read what is on your clipboard anything", the scope's word glued to a sentence already ended; "use the app
+  anything", "see the windows of anything" and "see the windows of gedit, and anything else" read wrongly too. It now
+  reads "read what is on your clipboard", "use any app", "see the windows of any app" and "see the windows of gedit,
+  and any other app", each permission with its own noun (address, page, program, folder, host, project, anyone).
+- **The banner reads as English with the broker's own words for programs that are not agents (W5-1206).** With
+  every agent and programs that are not agents able to use Yam, it read "Every agent and programs you run that are
+  not agents can use Yam right now" (or the two the other way round): the broker names them "programs you run that are
+  not agents", which the banner listed as a name. In either order it now reads "Every agent, and every program you run
+  that is not an agent, can use Yam right now", as the broker's terminal refusal says it.
 - **The app's "Waiting for you" note says what each number counts (W5-1189).** With a request and an act not sent
   yet it read "1 · 1 not sent yet"; it now reads "1 request · 1 not sent yet". The cockpit's title says one number
   (W5-1187).
