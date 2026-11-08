@@ -790,7 +790,12 @@ function requestRow(
   const wholeScreen = riskiest === "screen.view" && list(raw["asks"]).some((one) => one["permission"] === "screen.view" && strings(one["scope"]).some((scope) => scope.startsWith("display:")));
   const reason = (raw["reason"] ?? {}) as Raw;
   const risk = text(raw["risk"]);
-  const agent = label(text(raw["principal"]));
+  // The connection that asked, or, when it is not listed any more, the agent's record the request also names: a request
+  // still waiting after a new login was "an agent Yam does not know" while the notification named it (W5-1307).
+  const principal = text(raw["principal"]);
+  const record = typeof raw["agent"] === "string" ? raw["agent"] : "";
+  const byConnection = label(principal);
+  const agent = record !== "" && record !== principal && (byConnection === UNKNOWN_AGENT || byConnection === UNLISTED_AGENT || byConnection === principal) ? label(record) : byConnection;
   const named = agentName(agent, labels);
   const whileStop = stopped(text(raw["principal"]), named.name, typeof raw["agent"] === "string" && raw["agent"] !== "" ? raw["agent"] : undefined);
   // A batch of input says what it would do; any other request's preview is its one ask again, said above.
@@ -2040,7 +2045,8 @@ const fromAnotherCopy = (event: ServiceEventLike): boolean => event["elsewhere"]
 function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessState {
   // An agent by its id, or by one of its connections' — a paired agent's are listed under it (W2U-76).
   const agentOf = (id: string): AccessState["agents"][number] | undefined => state.agents.find((one) => one.id === id || one.connections?.some((each) => each.id === id) === true);
-  const labelOf = (id: string): string => agentOf(id)?.label ?? id;
+  // Never an id in words (EX-04): one not listed is said as the load says it (W5-1307).
+  const labelOf = (id: string): string => agentOf(id)?.label ?? (state.agentsNote === undefined ? UNKNOWN_AGENT : UNLISTED_AGENT);
   switch (event.kind) {
     case "access.snapshot": {
       const waiting = list(event["requests"])

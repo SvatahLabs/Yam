@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A request still waiting after a new login names its agent (W5-1307, W5-1319).** Its connection was gone, and
+  Session's card read "an agent Yam does not know asks you to" while the notification named the agent. The card
+  names it by the agent's record the request carries; a snapshot no longer shows a connection's id.
 - **With Yam's service gone, the chip's Stop says it stops every agent (W5-1315).** It read "Yam's service stopped"
   beside a red "Stop", which a person reads as stopping the service. The button reads "Stop every agent" then.
 - **A request for one app says why of that app (W5-1271).** A request to type into gedit alone read "It types and
