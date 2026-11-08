@@ -644,3 +644,20 @@ describe("what a person is told when Yam's own call is refused as not theirs (W5
     });
   });
 });
+
+/*
+ * W5-1433 (the wave 5 re-verify, rm): `yam access deny` from an ssh -tt login
+ * said "could not tell that this came from you", while approve and status
+ * said the remote login's words: deny's and revoke's refusals were made with
+ * no reason. Every person-only refusal the broker sends says the caller's.
+ */
+describe("every person-only refusal says why the caller is not counted as the person (W5-1433)", () => {
+  it("passes the connection's reason to each refusal, deny's and revoke's included", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const server = readFileSync(fileURLToPath(new URL("../src/server.ts", import.meta.url)), "utf8");
+    const calls = [...server.matchAll(/personOnlyRefusal\(((?:[^()]|\(\))*)\)/g)].map((one) => one[1]);
+    expect(calls.length).toBeGreaterThanOrEqual(3);
+    for (const args of calls) expect(args).toMatch(/connection\.notAPerson$/);
+  });
+});

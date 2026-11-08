@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **`yam access deny` from a remote login says why, as approve does (W5-1433).** From an `ssh -tt` login, deny (and
+  taking back a grant) said "Yam could not tell that this came from you", while approve and status said the login is a
+  remote one and to answer in Yam's window or a terminal on this computer. Every person-only refusal now says the
+  caller's reason.
 - **A command in the app's words breaks only between its words (W5-1419).** Agents and tools' empty state broke `yam
   tool serve --expose` between its two hyphens at 1280x800, so a person copying it from the screen got it wrong. Each
   word of a command is now kept whole; it is copied as written.
