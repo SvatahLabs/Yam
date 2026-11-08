@@ -44,3 +44,21 @@ describe("yam access status from a remote login says so, as approve does (W5-136
     expect(said).not.toContain("cannot tell which agent or person");
   });
 });
+
+/*
+ * W5-1434 (the wave 5 re-verify, rm runA/a-status-tee.txt): in a person's own
+ * Terminal, `yam access status | tee f` said "Yam cannot tell which agent or
+ * person this is", without the reason the broker gave (its output is piped),
+ * and the refusals told the person to use "your own terminal", where they were.
+ */
+describe("yam access status with its output piped says why it is not the person, and what to do (W5-1434)", () => {
+  it("says the output is not a terminal and to run it on its own", () => {
+    const said = accessSentence("status", 200, {
+      ...body("An unnamed program · command line · pid 2275"),
+      you: { kind: "unattributed", label: "An unnamed program · command line · pid 2275", notAPerson: "its output is not a terminal" },
+    }).split("\n")[0];
+    expect(said).toBe(
+      "You are an unnamed program · command line · pid 2275. Its output is not a terminal, so Yam does not take it for you. Run it on its own in your terminal, with its output not piped to another program or a file, or do it in Yam's window.",
+    );
+  });
+});

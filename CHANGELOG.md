@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A command not on a terminal is told which side, and what to do (W5-1434).** In a person's own Terminal,
+  `yam access status | tee f` said "Yam cannot tell which agent or person this is" without the reason, and refusals
+  (`yam access os`, `yam pair`) told the person to use "your own terminal", where they were. Status and every
+  person-only refusal now say "Its output is not a terminal" (or its input) and to run the command on its own in the
+  terminal, with its output not piped, or to do it in Yam's window.
 - **`yam surface doctor` over plain ssh names the broker, as it does over `ssh -tt` (W5-1431).** With no terminal, the
   broker refused its rows in words that name no remote login, so the doctor gave its own process's "macOS did not say
   which program it holds … refuses computer control here", and "Open the Yam app" while the app was open. Any refusal

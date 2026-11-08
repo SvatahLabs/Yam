@@ -66,6 +66,18 @@ export function notATerminal(input: boolean, output: boolean): string {
 }
 
 /**
+ * What a person does instead, after a {@link notATerminal} reason, or
+ * `undefined` for any other reason (W5-1434): "with yam access in your own
+ * terminal" told a person whose command's output went to `tee`, in their own
+ * Terminal, to go where they were.
+ */
+export function notATerminalInstead(reason: string | undefined): string | undefined {
+  if (reason === "its output is not a terminal") return "Run it on its own in your terminal, with its output not piped to another program or a file, or do it in Yam's window.";
+  if (reason === "its input is not a terminal" || reason === "its input and output are not a terminal") return "Run it on its own in a terminal on this computer, or do it in Yam's window.";
+  return undefined;
+}
+
+/**
  * Why `chain` (nearest first, as the process table reads it, with the
  * console facts on its first) is not a person's terminal on Windows, or
  * undefined when it is. `descendants`, the processes the first started, are

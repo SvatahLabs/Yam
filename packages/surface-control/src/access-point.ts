@@ -18,6 +18,7 @@
  * (W3B-40).
  */
 import { isRemoteLoginReason, REMOTE_LOGIN_INSTEAD } from "./remote-login.js";
+import { notATerminalInstead } from "./windows-console.js";
 import { basename, resolve } from "node:path";
 import { ACCESS_OPERATIONS, permissionByName, type AccessOperationDescriptor, type AccessRequest, type ErrorNext, type Grant, type Permission, type Principal } from "@svatah/yam-contract";
 import type { AgentSurface } from "@svatah/yam-surface";
@@ -556,9 +557,9 @@ export const PERSON_ONLY_FOR_PERSON =
  * is what a person in an ssh session thinks they are in.
  */
 export function personOnlyRefusal(requestId: string = makeRequestId(), notAPerson?: string): ReturnType<typeof refusedEnvelope> {
-  const forPerson = isRemoteLoginReason(notAPerson)
-    ? `${notAPerson!.charAt(0).toUpperCase()}${notAPerson!.slice(1)}, so nothing was shown or changed. ${REMOTE_LOGIN_INSTEAD}`
-    : PERSON_ONLY_FOR_PERSON;
+  // A command not on a terminal is told which side and what to do (W5-1434), as a remote login is (W5-1027).
+  const instead = isRemoteLoginReason(notAPerson) ? REMOTE_LOGIN_INSTEAD : notATerminalInstead(notAPerson);
+  const forPerson = instead !== undefined ? `${notAPerson!.charAt(0).toUpperCase()}${notAPerson!.slice(1)}, so nothing was shown or changed. ${instead}` : PERSON_ONLY_FOR_PERSON;
   return refusedEnvelope(requestId, undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [], forPerson });
 }
 

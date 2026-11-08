@@ -631,8 +631,8 @@ describe("what a person is told when Yam's own call is refused as not theirs (W5
     const refused = personOnlyRefusal("r_1");
     expect(refused.status).toBe("refused");
     expect(refused.error).toMatchObject({ code: "PERMISSION_REQUIRED", message: PERSON_ONLY, retryable: false, details: { kind: "excluded", permissions: [], forPerson: PERSON_ONLY_FOR_PERSON } });
-    // Another reason a terminal was not taken for the person keeps the same words.
-    expect(personOnlyRefusal("r_2", "its output is not a terminal").error.details).toMatchObject({ forPerson: PERSON_ONLY_FOR_PERSON });
+    // A reason that is neither a terminal's nor a remote login's keeps the same words.
+    expect(personOnlyRefusal("r_2", "it did not say it was the person").error.details).toMatchObject({ forPerson: PERSON_ONLY_FOR_PERSON });
   });
 
   it("from a remote login, says so and where to answer instead: not 'your own terminal' (W5-1027)", async () => {
@@ -651,6 +651,24 @@ describe("what a person is told when Yam's own call is refused as not theirs (W5
  * said the remote login's words: deny's and revoke's refusals were made with
  * no reason. Every person-only refusal the broker sends says the caller's.
  */
+/*
+ * W5-1434 (the wave 5 re-verify, rm runA/a-pair.txt, a-os-term.txt, 03-os-ssh.txt): with its output piped, in the
+ * person's own Terminal, a refusal said "Do it again … with yam access in your own terminal", where the person was.
+ */
+describe("a refusal of a command that is not on a terminal says so, and what to do (W5-1434)", () => {
+  it("names the side that is not a terminal and says to run it on its own", async () => {
+    const { PERSON_ONLY, personOnlyRefusal } = await import("../src/access-point.js");
+    const piped = personOnlyRefusal("r_1", "its output is not a terminal");
+    expect(piped.error).toMatchObject({ message: PERSON_ONLY });
+    expect(piped.error.details).toMatchObject({
+      forPerson: "Its output is not a terminal, so nothing was shown or changed. Run it on its own in your terminal, with its output not piped to another program or a file, or do it in Yam's window.",
+    });
+    expect(personOnlyRefusal("r_2", "its input and output are not a terminal").error.details).toMatchObject({
+      forPerson: "Its input and output are not a terminal, so nothing was shown or changed. Run it on its own in a terminal on this computer, or do it in Yam's window.",
+    });
+  });
+});
+
 describe("every person-only refusal says why the caller is not counted as the person (W5-1433)", () => {
   it("passes the connection's reason to each refusal, deny's and revoke's included", async () => {
     const { readFileSync } = await import("node:fs");

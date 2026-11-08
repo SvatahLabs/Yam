@@ -57,6 +57,7 @@ import {
   canonicalStateDir,
   helloBroker,
   isRemoteLoginReason,
+  notATerminalInstead,
   openAccessEvents,
   registeredBrokers,
   readStop,
@@ -588,7 +589,10 @@ export function accessSentence(name: string, status: number, body: unknown): str
             ? isRemoteLoginReason(you.notAPerson)
               ? // Approve's words for the same caller (W5-1362, W5-1027).
                 `You are ${unnamedMidSentence(you.label)}. ${you.notAPerson!.charAt(0).toUpperCase()}${you.notAPerson!.slice(1)}. ${REMOTE_LOGIN_INSTEAD}`
-              : `You are ${unnamedMidSentence(you.label)}: Yam cannot tell which agent or person this is.`
+              : notATerminalInstead(you.notAPerson) !== undefined
+                ? // Its output piped, in the person's own Terminal: why, and what to do (W5-1434).
+                  `You are ${unnamedMidSentence(you.label)}. ${you.notAPerson!.charAt(0).toUpperCase()}${you.notAPerson!.slice(1)}, so Yam does not take it for you. ${notATerminalInstead(you.notAPerson)!}`
+                : `You are ${unnamedMidSentence(you.label)}: Yam cannot tell which agent or person this is.`
             : `You are ${you.label} (${you.kind}).`,
         ),
         answer["stopped"] === true ? "Agents are stopped." : "Agents are not stopped.",

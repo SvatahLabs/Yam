@@ -385,3 +385,4 @@ export {
   type PolicySettings,
 } from "./policy.js";
 export { remoteLoginCheck, remoteLoginOf, isRemoteLoginReason, REMOTE_LOGIN_INSTEAD, UNREAD_OPENER } from "./remote-login.js";
+export { notATerminalInstead } from "./windows-console.js";
