@@ -6,11 +6,16 @@
  * window of a resume main wrote itself. The foot follows the resume, as it
  * follows a stop main wrote (W5-1063).
  */
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, waitFor } from "@testing-library/react";
 import { access, mountShell, resumedOnDisk, stoppedOnDisk, type Mounted } from "./shell-harness.js";
 
 afterEach(cleanup);
+
+const HERE = dirname(fileURLToPath(import.meta.url));
 
 const text = (shell: Mounted, selector: string): string => shell.container.querySelector(selector)?.textContent ?? "";
 
@@ -26,5 +31,16 @@ describe("a resume main wrote with the service gone (W5-1202)", () => {
     resumedOnDisk("Agents can act again.");
     await waitFor(() => expect(text(shell, "#status-context")).not.toContain("Stopped every agent."));
     expect(text(shell, "#status-context")).toContain("Agents can act again.");
+  });
+
+  it("is sent by main after the tray's resume, and heard through the preload", () => {
+    const main = readFileSync(join(HERE, "../src/main/index.ts"), "utf8");
+    const resumeAll = main.slice(main.indexOf("async function resumeAll("), main.indexOf("function showMainWindow("));
+    expect(resumeAll).toMatch(/for \(const shown of \[window_, small\]\)[^\n]*webContents\.send\("access:resumed-on-disk", /);
+    // Both of main's answers are said: the resume, or why agents stay stopped.
+    expect(resumeAll).toContain('"Agents can act again."');
+    expect(resumeAll).toContain('"Agents are still stopped."');
+    const preload = readFileSync(join(HERE, "../src/preload/index.ts"), "utf8");
+    expect(preload).toMatch(/onResumedOnDisk: \(listener\) => \{[\s\S]*?ipcRenderer\.on\("access:resumed-on-disk"[\s\S]*?ipcRenderer\.off\("access:resumed-on-disk"/);
   });
 });

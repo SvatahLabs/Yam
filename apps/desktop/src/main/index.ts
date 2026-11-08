@@ -374,6 +374,9 @@ async function resumeAll(): Promise<void> {
   // With the service gone too, from this click alone (W5-1073): the app's own state on disk, then each broker told.
   const done = await resumeEveryAgent(door(), fetch, runYam).catch(() => ({ ok: false, said: undefined }));
   traySaid = done.ok ? undefined : done.said;
+  // The windows say it too (W5-1202), as they say a stop main wrote: with the service gone no event tells them, and the foot kept "Stopped every agent.".
+  const said = done.ok ? "Agents can act again." : (done.said ?? "Agents are still stopped.");
+  for (const shown of [window_, small]) if (shown !== undefined && !shown.isDestroyed()) shown.webContents.send("access:resumed-on-disk", said);
   debug("access.resume", { from: "tray", ok: done.ok });
   void refreshTray();
 }
