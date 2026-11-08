@@ -515,6 +515,20 @@ async function runBroker(io: CommandIo, registry?: string): Promise<ExitCode> {
         await surface.close().catch(() => undefined);
       }
     },
+    /*
+     * The window with the keyboard on the display a connect names, before a
+     * session opens (W5-1028): an Allow of the connect in the cockpit or the
+     * watch leaves the keyboard in its terminal, and the agent's next input
+     * is given it back to this window.
+     */
+    keyboardWindowOn: async (name, options) => {
+      const surface = (await adapterFactory("display")) as Awaited<ReturnType<typeof adapterFactory>> & { keyboardWindowOn?: (name: string, options: { readonly stateDir: string }) => Promise<string | undefined> };
+      try {
+        return surface.keyboardWindowOn === undefined ? undefined : await surface.keyboardWindowOn(name, options);
+      } finally {
+        await surface.close().catch(() => undefined);
+      }
+    },
     // `yam access adopt-broker`: go, so that the app's service starts the next one under the app.
     onAdopt: () => {
       removeBrokerDescriptor();

@@ -267,6 +267,13 @@ export interface BrokerOptions {
    * call spelt it.
    */
   readonly nameDisplay?: (name: string, options: { readonly stateDir: string }) => Promise<DisplayNamed>;
+  /**
+   * The window with the keyboard on the display a connect names, before a
+   * session opens (W5-1028): the display adapter's answer, which `yam surface
+   * broker` hands in, so an Allow of the connect in a person view in a
+   * terminal can give the keyboard back. Without it, it is not given back.
+   */
+  readonly keyboardWindowOn?: (name: string, options: { readonly stateDir: string }) => Promise<string | undefined>;
 }
 
 export interface RunningBroker {
@@ -734,6 +741,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     ...(options.platform === undefined ? {} : { platform: options.platform }),
     ...(options.waitOutNotification === undefined ? {} : { waitOutNotification: options.waitOutNotification }),
     ...(options.nameDisplay === undefined ? {} : { nameDisplay: async (name: string) => await options.nameDisplay!(name, { stateDir: options.stateDir ?? brokerStateDir() }) }),
+    ...(options.keyboardWindowOn === undefined ? {} : { keyboardWindowOn: async (name: string) => await options.keyboardWindowOn!(name, { stateDir: options.stateDir ?? brokerStateDir() }) }),
     stateDir: options.stateDir ?? brokerStateDir(),
     sessions,
     coordination,

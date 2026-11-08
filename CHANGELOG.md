@@ -657,6 +657,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An agent's first type after the person allowed its connect in the cockpit types where it was going to (W5-1028).**
+  MCP's `computer_type` connects, then types. The person allowed the connect ("see everything on your screen") in the
+  cockpit, its key left the keyboard in the cockpit's terminal, and the input, planned into that terminal, was refused
+  "That would reach the program where a person answers Yam's requests…" with nothing typed: the keyboard was given back
+  only after an answer to the act's own request. The broker now reads the window with the keyboard as a connect is
+  asked (the display adapter's `keyboardWindowOn`, through a driver opened only to look), and the connection's next
+  input gives the keyboard back to it by the cockpit's and the watch's rule: only where the keyboard is in a terminal
+  the view that answered runs in. The log keeps `keyboardBack` with `answeredIn`. A later act, an answer from
+  `yam access approve`, or another terminal is refused as before.
+
 - **A request's "it would" line says each ask in its own words, and a wildcard in words (W5-1222).** A request for
   clipboard.read, screen.view and input.pointer on every app read "read what is on your clipboard; use anything (*);
   use anything (*)": the broker wrote `*` as "anything (*)", and both screen.view and input.pointer said "use". It now

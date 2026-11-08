@@ -93,6 +93,43 @@ describe("the display surface gives the keyboard back and reads it back (W5-1106
   });
 });
 
+/*
+ * W5-1028: MCP's `computer_type` connects, then types. The connect's request,
+ * answered in the cockpit, left the keyboard in its terminal before any
+ * session was open, so the window to give it back to is read as the connect
+ * is asked: through a driver opened only to look, on the display it names,
+ * and closed after.
+ */
+describe("the window with the keyboard, read before a session opens (W5-1028)", () => {
+  it("names the window with the keyboard on the display a connect names, through a driver opened only to look and closed after", async () => {
+    const { screen, gedit } = answeredInYam();
+    screen.focus = gedit;
+    const opened: Array<{ display: string; lookOnly: boolean; driver: FakeDriver }> = [];
+    const make = (options: { display: string; lookOnly?: boolean }): FakeDriver => {
+      const driver = new FakeDriver(screen);
+      opened.push({ display: options.display, lookOnly: options.lookOnly === true, driver });
+      return driver;
+    };
+    const surface = createDisplaySurface({ platform: "linux", env: { DISPLAY: ":0" }, driver: make });
+    expect(await surface.keyboardWindowOn("primary", { stateDir: "/nowhere" })).toBe(gedit);
+    expect(await surface.keyboardWindowOn(":99", { stateDir: "/nowhere" })).toBe(gedit);
+    expect(opened.map((one) => [one.display, one.lookOnly, one.driver.closed])).toEqual([
+      [":0", true, true],
+      [":99", true, true],
+    ]);
+  });
+
+  it("names none where the driver cannot give the keyboard back (as on Windows), or nothing has it", async () => {
+    const { screen, gedit } = answeredInYam();
+    screen.focus = gedit;
+    const cannot = new FakeDriver(screen);
+    (cannot as unknown as { giveKeyboard?: unknown }).giveKeyboard = undefined;
+    expect(await createDisplaySurface({ platform: "darwin", env: {}, driver: () => cannot }).keyboardWindowOn("primary", { stateDir: "/nowhere" })).toBeUndefined();
+    const empty = new FakeScreen();
+    expect(await createDisplaySurface({ platform: "darwin", env: {}, driver: () => new FakeDriver(empty) }).keyboardWindowOn("primary", { stateDir: "/nowhere" })).toBeUndefined();
+  });
+});
+
 /** One top-level definition of the helper, as it is in the program: from its first line to the next top-level one. */
 function definition(head: string): string {
   const from = X11_HELPER.indexOf(`\n${head}`);

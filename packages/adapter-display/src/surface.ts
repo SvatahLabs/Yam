@@ -495,6 +495,35 @@ export class DisplaySurface implements AgentSurface {
     return { display: other.id, names: monitorNames(other), session, monitor: other.id };
   }
 
+  /**
+   * The window with the keyboard on the display a connect names, before a
+   * session opens on it (W5-1028): MCP's `computer_type` connects, then
+   * types, and the person's answer to the connect in the cockpit or the watch
+   * leaves the keyboard in its terminal. The broker reads it as the connect is
+   * asked, to give the keyboard back to it by W5-1171's rule. Read as a plan
+   * names it (`keyboardWindow`), through a driver opened only to look and
+   * closed after; none where the driver cannot give it back (Windows).
+   */
+  async keyboardWindowOn(name: string, options: { readonly stateDir: string }): Promise<string | undefined> {
+    const platform = this.options.platform ?? hostPlatform();
+    if (platform !== "linux" && platform !== "darwin" && platform !== "win32") return undefined;
+    const wanted = name.trim();
+    const own = platform === "linux" ? (this.options.env ?? process.env)["DISPLAY"] : "primary";
+    // An X display the connect names is itself; a monitor of the broker's own, or `primary`, is on the broker's display.
+    const display = platform === "linux" && namesAnXDisplay(wanted) ? wanted : own;
+    if (display === undefined || display === "") return undefined;
+    const make = this.options.driver ?? (platform === "darwin" ? macDriver : platform === "win32" ? windowsDriver : x11Driver);
+    const driver = make({ id: display, stateDir: options.stateDir, lookOnly: true, display });
+    try {
+      if (driver.giveKeyboard === undefined) return undefined;
+      const focused = await driver.focused();
+      // The application's window the list names, where X gives the keys to a window inside it (W5-1132).
+      return focused === undefined ? undefined : (focused.application ?? focused.id);
+    } finally {
+      await driver.close().catch(() => undefined);
+    }
+  }
+
   /** The session's monitors, and the names its display goes by kept up with them (W5-174): the main screen can change while it is open. */
   private async monitorsOf(driver: DisplayDriver): Promise<Monitor[]> {
     const monitors = await driver.monitors();
