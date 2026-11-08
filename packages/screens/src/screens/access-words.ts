@@ -258,8 +258,15 @@ const ONE_OF: ReadonlyArray<readonly [string, string]> = [
  * is 1 (W5-1271): a request to type into gedit alone read "It types and
  * presses keys in these apps."
  */
-export function whyOf(permission: string, count?: number): string {
+export function whyOf(permission: string, count?: number, place?: string): string {
   const why = (PERMISSION_WORDS as Readonly<Record<string, PermissionWords>>)[permission]?.why ?? "Yam has no words for what this lets it do.";
+  /*
+   * And of a place a person is on, by that place (W5-1422): a request to
+   * click on GNOME's desktop, gjs-console, read "in this app", and the
+   * desktop is not an app a person knows.
+   */
+  const on = place?.trim() ?? "";
+  if (count === 1 && on !== "" && ON_PLACE.test(on) && why.endsWith(" in these apps.")) return `${why.slice(0, -" in these apps.".length)} on ${on}.`;
   return count === 1 ? ONE_OF.reduce((said, [many, one]) => said.replace(many, one), why) : why;
 }
 

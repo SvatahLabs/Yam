@@ -695,7 +695,8 @@ function doneBy(line: string): string | undefined {
   // Surface-control's batch preview is to say the clipboard in the asks' words (W5-935); either side may merge first.
   if (line === "paste what is on your clipboard" || line === "paste what you last copied") return "clipboard.read";
   if (line === "replace what is on your clipboard" || line === "change what is on your clipboard") return "clipboard.write";
-  if (/^(click|press the mouse button|let go of the mouse button|move the pointer over|scroll|drag) in |^move the pointer over /.test(line)) return "input.pointer";
+  // A place a person is on is said with "on" (W5-422): "click on the desktop" counted as nothing, and the bundle's typing was said as the act (W5-1422).
+  if (/^(click|press the mouse button|let go of the mouse button|move the pointer over|scroll|drag) (?:in|on) |^move the pointer over /.test(line)) return "input.pointer";
   if (/^(type into|press|let go of) /.test(line)) return "input.keyboard";
   return undefined;
 }
@@ -746,6 +747,13 @@ function yamSentence(line: string): string {
   const before = /^(Yam .+?), then (?:types|presses the keys)\.?$/.exec(line);
   const said = before === null ? line : `${before[1]!} first`;
   return /[.!?]$/.test(said) ? said : `${said}.`;
+}
+
+/** The one place a person knows the asks by (`asks[].said`), where every one of them says the same (W5-1422). */
+function placeOfAsks(asks: readonly Raw[]): string | undefined {
+  const places = new Set(asks.map((one) => text(one["said"]).trim()));
+  const [only] = [...places];
+  return places.size === 1 && only !== undefined && only !== "" ? only : undefined;
 }
 
 /** Why the whole screen matters: everything on it, not "these windows" (W3B-103). */
@@ -818,7 +826,11 @@ function requestRow(
     ...(also === undefined ? {} : { alsoAsked: also }),
     why: wholeScreen
       ? WHOLE_SCREEN_WHY
-      : whyOf(riskiest, new Set(list(raw["asks"]).filter((one) => one["permission"] === riskiest).flatMap((one) => strings(one["scope"]))).size),
+      : whyOf(
+          riskiest,
+          new Set(list(raw["asks"]).filter((one) => one["permission"] === riskiest).flatMap((one) => strings(one["scope"]))).size,
+          placeOfAsks(list(raw["asks"]).filter((one) => one["permission"] === riskiest)),
+        ),
     ...(raw["elsewhere"] === true ? { elsewhere: true } : {}),
     ...(typeof raw["broker"] === "string" && raw["broker"] !== "" ? { broker: raw["broker"] } : {}),
     // By the record the broker put on the request, never by the label (W2-13); and an unpaired asker's mark says whose name it uses (W2U-32).

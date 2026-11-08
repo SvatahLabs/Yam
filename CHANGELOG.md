@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A click on the desktop no longer reads as typing (W5-1422).** An agent that only clicked on GNOME's desktop was
+  asked about with "high risk: It types and presses keys in this app.": the line "click on the desktop" was not
+  counted as the pointer, so the bundle's typing was said as the act, and the desktop is not an app. It now reads
+  "It moves and clicks your pointer on the desktop."
 - **A clipboard write on X11 no longer promises the text goes when the session closes (W5-1412).** It said the text
   was kept "until another program copies something, or this screen session closes … not in the X server", but on
   GNOME the desktop keeps a copy once Yam's helper ends. It now says the helper holds it while the session is open,
