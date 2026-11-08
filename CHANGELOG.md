@@ -657,6 +657,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The app's Agents and tools says what a tool does in a person's words, as the cockpit does (W5-1224, the app's
+  half).** Beside each tool it said "idempotent" or "side effects" under a "side effects" column, the tool's inspector
+  "Side effects: idempotent" or "declares side effects", and Refused "Every exposed story is idempotent.". It says
+  "safe to repeat" or "changes things" under "Run again", "Run again: safe to repeat" or "changes things each time",
+  and "Every exposed story is safe to repeat.".
 - **Recent tells two agents of one name apart, as Access and Agents do (W5-1204).** With two connected agents that
   both call themselves "claude-code", Access and Agents said "claude-code #1" and "claude-code #2" and Recent said
   "claude-code" on every line: "You allowed claude-code's request to …" named the agent in its sentence, where the

@@ -114,12 +114,13 @@ export function AgentsScreen(props: ScreenProps<AgentsState>): React.JSX.Element
               },
               {
                 key: "idempotent",
-                header: "side effects",
+                // In the cockpit's words (W5-1224): "idempotent" and "side effects" were a programmer's.
+                header: "run again",
                 cell: (row) =>
                   row.idempotent ? (
-                    <Pill tone="pass" label="idempotent" />
+                    <Pill tone="pass" label="safe to repeat" />
                   ) : (
-                    <Pill tone="abort" label="side effects" />
+                    <Pill tone="abort" label="changes things" />
                   ),
               },
             ]}
@@ -171,11 +172,11 @@ export function AgentsInspector(props: ScreenProps<AgentsState>): React.JSX.Elem
             rows={[
               { key: "Story", value: chosen.story },
               {
-                key: "Side effects",
+                key: "Run again",
                 value: chosen.idempotent ? (
-                  <Pill tone="pass" label="idempotent" />
+                  <Pill tone="pass" label="safe to repeat" />
                 ) : (
-                  <Pill tone="abort" label="declares side effects" />
+                  <Pill tone="abort" label="changes things each time" />
                 ),
               },
               { key: "Inputs", value: chosen.inputs.join(", ") || "none" },
@@ -186,7 +187,7 @@ export function AgentsInspector(props: ScreenProps<AgentsState>): React.JSX.Elem
 
       <InspectorSection id="inspector-refused" title="Refused">
         {props.state.refused.length === 0 ? (
-          <p className="sv-empty">Every exposed story is idempotent.</p>
+          <p className="sv-empty">Every exposed story is safe to repeat.</p>
         ) : (
           <KeyValues
             rows={props.state.refused.map((one) => ({ key: one.story, value: one.reason }))}
