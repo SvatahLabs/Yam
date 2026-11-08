@@ -37,6 +37,8 @@ const EDITOR = { pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "g
 let outcomes: Array<Record<string, unknown>> = [];
 let windowAnswer: Record<string, unknown> = {};
 let clipboardAnswer: Record<string, unknown> = {};
+/** A refusal the plan answers before anyone is asked, as the X11 driver's for a pointer another program holds (W5-1418). */
+let planRefused: InputPlan["refused"] | undefined;
 
 function displaySurface(): AgentSurface {
   let display = "primary";
@@ -58,6 +60,7 @@ function displaySurface(): AgentSurface {
     resolveInput: async (request: { events: Array<{ type: string }> }): Promise<InputPlan> => ({
       frame: "f_1",
       display,
+      ...(planRefused === undefined ? {} : { refused: planRefused }),
       applications: [EDITOR],
       events: request.events.map((event, index) =>
         ["click", "move", "down", "up", "drag", "scroll"].includes(event.type) ? { index, type: event.type, pointer: 0, needs: [] } : { index, type: event.type, keyboard: 0, needs: [], text: "" },
@@ -201,6 +204,21 @@ describe("W5-411: a refusal because another program holds the input is HELD_BY_A
     const answer = await input([{ type: "click", at: { x: 10, y: 10 }, modifiers: ["shift"] }]);
     expect(answer.status).toBe("refused");
     expect(answer.error).toMatchObject({ code: "HELD_BY_ANOTHER_PROGRAM", message: reason, details: { outcome: "HELD_BY_ANOTHER_PROGRAM", event: 0 } });
+  });
+
+  it("answers a pointer the plan finds held HELD_BY_ANOTHER_PROGRAM, as the send does, and asks no one (W5-1418)", async () => {
+    const reason = "Something has taken the pointer for itself, often an open menu. Nothing was sent.";
+    planRefused = { index: 0, code: "HELD_BY_ANOTHER_PROGRAM", message: reason, details: { event: 0, outcome: "HELD_BY_ANOTHER_PROGRAM" } };
+    try {
+      const answer = await input([{ type: "click", at: { x: 10, y: 10 }, modifiers: ["ctrl", "alt"] }]);
+      expect(answer.status).toBe("refused");
+      expect(answer.error).toMatchObject({ code: "HELD_BY_ANOTHER_PROGRAM", message: reason, retryable: false, details: { outcome: "HELD_BY_ANOTHER_PROGRAM", event: 0 } });
+      expect(answer.error?.details?.["accessRequest"]).toBeUndefined();
+      const outcome = (answer.result?.["outcomes"] as Array<Record<string, unknown>>)[0];
+      expect(outcome).toMatchObject({ index: 0, status: "refused", code: "HELD_BY_ANOTHER_PROGRAM" });
+    } finally {
+      planRefused = undefined;
+    }
   });
 });
 

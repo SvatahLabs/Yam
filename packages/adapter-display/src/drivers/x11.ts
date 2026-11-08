@@ -351,6 +351,12 @@ export class X11Driver implements DisplayDriver {
     return { x: Number(answer["x"]), y: Number(answer["y"]) };
   }
 
+  /** Whether another client holds the pointer, as the helper judges it as it sends a pointer event (W5-1418). */
+  async pointerHeld(): Promise<string | undefined> {
+    const held = (await this.ask({ op: "pointerHeld" }))["held"];
+    return typeof held === "string" ? held : undefined;
+  }
+
   async focused(): Promise<WindowInfo | undefined> {
     return ((await this.ask({ op: "focused" }))["window"] ?? undefined) as WindowInfo | undefined;
   }

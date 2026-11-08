@@ -399,7 +399,12 @@ export interface PlanContext extends Omit<ResolveContext, "guard"> {
    * window over the whole display says nothing of where a banner is.
    */
   readonly overlays?: boolean;
+  /** Whether another program holds the pointer now, the driver's words if it does (W5-1418). Left out where the driver cannot tell. */
+  readonly pointerHeld?: () => Promise<string | undefined>;
 }
+
+/** The events the driver refuses while another program holds the pointer (W5-1418), as its helper checks each point it sends. */
+const HELD_POINTER_CHECKED: ReadonlySet<string> = new Set(["move", "click", "down", "drag", "scroll"]);
 
 const samePoint = (a: DisplayPoint | undefined, b: DisplayPoint | undefined): boolean => a !== undefined && b !== undefined && a.x === b.x && a.y === b.y;
 
@@ -425,6 +430,22 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
   if (off !== undefined) {
     const { index, code, message, next, details } = off;
     return { ...(ctx.frame === undefined ? {} : { frame: ctx.frame.frame.id }), applications: [], events: [], refused: { index, code, message, ...(next === undefined ? {} : { next }), ...(details === undefined ? {} : { details }) } };
+  }
+  /*
+   * A pointer another program holds (W5-1418), refused before anyone is
+   * asked: while gnome-shell held the pointer, a plain click was refused as it
+   * was sent, but a shift-click raised a request for GNOME Shell, whose window
+   * had the keyboard its modifiers go to, about an act that could not run. The
+   * batch's first event only, with no button of the agent's held: an Escape
+   * before a later one may close the menu that holds the pointer, which the
+   * helper then judges as it sends it.
+   */
+  const lead = events[0];
+  if (lead !== undefined && HELD_POINTER_CHECKED.has(lead.type) && ctx.pressedAt === undefined && ctx.pointerHeld !== undefined) {
+    const held = await ctx.pointerHeld().catch(() => undefined);
+    if (held !== undefined) {
+      return { ...(ctx.frame === undefined ? {} : { frame: ctx.frame.frame.id }), applications: [], events: [], refused: { index: 0, code: "HELD_BY_ANOTHER_PROGRAM", message: held, details: { event: 0, outcome: "HELD_BY_ANOTHER_PROGRAM" } } };
+    }
   }
   /*
    * A point into an old frame, refused as stale before anything is asked

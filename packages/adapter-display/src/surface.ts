@@ -624,6 +624,8 @@ export class DisplaySurface implements AgentSurface {
       ...(focused === undefined ? {} : { focused }),
       under: async (point) => (await driver.hitTest(point).catch(() => ({ window: undefined as WindowInfo | undefined }))).window,
       pointer: async () => await driver.pointer(),
+      // Whether another program holds the pointer: a batch the send would refuse for it is refused before anyone is asked (W5-1418).
+      ...(driver.pointerHeld === undefined ? {} : { pointerHeld: async () => await driver.pointerHeld!() }),
       // The window table now: a first point into an old frame is refused as stale before anything is asked (W5-492), read as the frame reads it (W5-570).
       table: async () => {
         const now = await driver.windows();

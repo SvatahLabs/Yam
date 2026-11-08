@@ -310,6 +310,15 @@ export interface DisplayDriver extends FrameSource {
    */
   readonly looksThrough?: boolean;
   pointer(): Promise<DisplayPoint>;
+  /**
+   * Whether another program holds the pointer now, as the driver judges it as
+   * it sends a pointer event (W5-1418): the words of its refusal, or undefined
+   * when nothing does. After a press or release of its own, it waits first, as
+   * the send does, for the application to let go (W3B-65). Asked as a batch is
+   * planned, so that the person is not asked about an act the send refuses. A
+   * driver that cannot tell leaves it out.
+   */
+  pointerHeld?(): Promise<string | undefined>;
   grabStop?(onStop: () => void): Promise<StopChord>;
   /**
    * Start reporting a person's physical input (CC-16; CA-D04), until `close`.

@@ -1465,7 +1465,7 @@ export function batchShapeWhy(
 function batchRefusal(
   session: string | undefined,
   events: readonly unknown[],
-  code: "PERMISSION_REQUIRED" | "ACCESS_STOPPED" | "INVALID_ARGUMENT" | "STALE_REFERENCE" | "UNSUPPORTED_OPERATION" | "CONTROL_BUSY",
+  code: "PERMISSION_REQUIRED" | "ACCESS_STOPPED" | "INVALID_ARGUMENT" | "STALE_REFERENCE" | "UNSUPPORTED_OPERATION" | "CONTROL_BUSY" | "HELD_BY_ANOTHER_PROGRAM",
   message: string,
   extra: { next?: ErrorNext | { kind: "screenshot" }; details?: Record<string, unknown>; retryable?: boolean; index?: number } = {},
 ): Record<string, unknown> {
@@ -1922,7 +1922,8 @@ async function admitDisplay(
   const refusedPlan = (plan: InputPlan): Admission | undefined => {
     if (plan.refused === undefined) return undefined;
     const { index, code, message, next, details } = plan.refused;
-    const known = ["INVALID_ARGUMENT", "STALE_REFERENCE"] as const;
+    // A pointer another program holds, as the send refuses it (W5-1418): its own code, never a permission to ask for.
+    const known = ["INVALID_ARGUMENT", "STALE_REFERENCE", "HELD_BY_ANOTHER_PROGRAM"] as const;
     const as = (known as readonly string[]).includes(code) ? (code as (typeof known)[number]) : "INVALID_ARGUMENT";
     return {
       refused: batchRefusal(session, events, as, message, { index, ...(next === undefined ? {} : { next }), ...(details === undefined ? {} : { details }), retryable: as === "STALE_REFERENCE" }),

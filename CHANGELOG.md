@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A pointer another program holds is refused before anyone is asked (W5-1418).** While GNOME Shell held the
+  pointer, a plain click was refused "held by another program", but a shift-click or a ctrl+alt click raised a
+  request to use GNOME Shell, about an act that could not run. The plan now asks the X11 helper whether the pointer
+  is held, as the send does, and answers such a batch HELD_BY_ANOTHER_PROGRAM before any request is raised.
 - **The mark no longer points to a chip that is not on the screen (W5-1416).** Where the stop keys are not Yam's
   (GNOME's own shortcut on them), the mark said "Stop on the chip stops it." even with Yam's window minimised, or
   hidden on GNOME with no tray. With no chip shown it now says "Open Yam and press Stop to stop it."
