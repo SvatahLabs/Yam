@@ -657,6 +657,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **In a window too short to pin it, a waiting request is part of the page and scrolls with it (W5-1205).** At
+  GNOME's 1214x550 at scale 2 (a 607x275 page) the request on Session, pinned under the top bar, scrolled as a whole
+  inside the page and scrolled again inside itself, its first ask cut by the inner box, and More answers went below
+  the window where no scroll reached it. Below 340 px high the request is laid out whole in the page's one scroll,
+  under the pinned top bar; at 640x400 (1280x800 at 200 %) and taller it is pinned as before.
 - **The app's Agents and tools says what a tool does in a person's words, as the cockpit does (W5-1224, the app's
   half).** Beside each tool it said "idempotent" or "side effects" under a "side effects" column, the tool's inspector
   "Side effects: idempotent" or "declares side effects", and Refused "Every exposed story is idempotent.". It says
