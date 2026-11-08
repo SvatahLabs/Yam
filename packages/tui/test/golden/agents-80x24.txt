@@ -1,5 +1,5 @@
  yam Agents and tools  yam-fixtures  0 tools · 0 refused · 0 calls  live  80×24
-‹ a Agents and tools  p API  d Data  i Import prototype database  r Runs  ›
+ g then: ‹ a Agents and tools  p API  d Data  i Import prototype database  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Tools · 0                  │┃ 2 Calls                                      ┃
 │ no story is offered to       │┃ no agent has called a tool yet · run yam     ┃

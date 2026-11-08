@@ -12,7 +12,7 @@ import { SCREEN_IDS } from "@svatah/yam-screens";
 const printed = (row: ReturnType<typeof railRow>): number => {
   // The first shut destination is drawn after "need a project: " (widgets.tsx; W5-1158).
   const entries = row.entries.reduce((sum, one) => sum + (one.lead === undefined ? 0 : one.lead.length + 1) + one.key.length + 1 + one.label.length + 2, 0);
-  return 1 + entries + (row.more.lead === undefined ? 0 : row.more.lead.length + 1) + (row.more.left ? 1 : 0) + (row.more.right ? 1 : 0);
+  return 1 + (row.more.jump === undefined ? 0 : row.more.jump.length + (row.more.left ? 2 : 1)) + entries + (row.more.lead === undefined ? 0 : row.more.lead.length + 1) + (row.more.left ? 1 : 0) + (row.more.right ? 1 : 0);
 };
 
 describe("the strip always shows where you are", () => {
@@ -41,7 +41,7 @@ describe("the strip always shows where you are", () => {
     expect(narrow.more.left || narrow.more.right).toBe(true);
     const wide = railRow("settings", 200);
     expect(wide.entries.length).toBe(RAIL_ENTRIES.length);
-    expect(wide.more).toEqual({ left: false, right: false });
+    expect(wide.more).toEqual({ left: false, right: false, jump: "g then:" });
   });
 });
 

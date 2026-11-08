@@ -1,5 +1,5 @@
  yam Data  yam-fixtures   8 values · 3 secrets, redacted · 3 unset  live  80×24
-‹ p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+ g then: ‹ d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Keys · 8                   │┃ 2 data.yaml                                  ┃
 │ ▸ user.email                 │┃▌user.email               co… string          ┃

@@ -1,5 +1,5 @@
  yam Agents and tools  yam-fixtures                                                                                                                         0 tools · 0 refused · 0 calls  live  200×50
- s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+ g then: s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────────┐
 │ 1 Tools · 0                    │┃ 2 Calls                                                                                                              ┃│ 3 Tool                                     │
 │ no story is offered to agents  │┃ no agent has called a tool yet · run yam tool serve to offer them                                                    ┃│ no tool selected · press ↑↓ to choose one  │

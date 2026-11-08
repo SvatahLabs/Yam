@@ -1,5 +1,5 @@
  yam Access  yam-fixtures              ● 1 request waiting · ^o  2 agents connected · 3 permissions given  live  120×40
-‹ f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+ g then: ‹ b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 2 connected      │┃ 2 Waiting for you · 1                      ┃│ 3 Request from Claude Code              │
 │ Claude Code       connected │┃▌Claude Code    asks to type and press      ┃│ who           Claude Code               │

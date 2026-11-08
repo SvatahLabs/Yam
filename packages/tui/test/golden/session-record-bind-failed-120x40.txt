@@ -1,5 +1,5 @@
  yam Record  yam-fixtures                                                          Binding targets failed  live  120×40
- s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  ›
+ g then: s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌───────────────────────────────────┐
 │ 1 Who chooses each element   │┃ 2 Binding targets failed                        ┃│ 3 Decision                        │
 │   You, in the browser        │┃ The page at http://127.0.0.1:4199/ did not      ┃│ nothing is waiting for a decision │

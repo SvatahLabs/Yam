@@ -1,5 +1,5 @@
  yam Session       ● 1 request waiting · ^o  Nothing connected yet  live  80×24
- s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  ›
+ g then: s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  ›
 The screen is behind this request · esc goes back to it
 
 

@@ -1,5 +1,5 @@
  yam Access  yam-fixtures             ● Claude Code goes ahead in gedit once your hands are off · ^x stop  live  120×40
-‹ f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+ g then: ‹ b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 2 connected      │┃ 2 Waiting for you · 2                      ┃│ 3 Request from Claude Code              │
 │ Claude Code       connected │┃▌Claude Code    will move and click your    ┃│ who           Claude Code               │

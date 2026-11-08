@@ -1,5 +1,5 @@
  yam Record  no project open                           Nothing recording here · recording needs a project  live  120×40
- s Session  a Agents and tools  c Access  t Settings  need a project: f Flows  b Bindings  p API  d Data  ›
+ g then: s Session  a Agents and tools  c Access  t Settings  need a project: f Flows  b Bindings  p API  d Data  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌───────────────────────────────────┐
 │ 1 Who chooses each element   │┃ 2 Record · needs a project                      ┃│ 3 Decision                        │
 │ nothing to choose until a    │┃ Recording writes a flow into a project, and     ┃│ no session                        │

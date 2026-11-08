@@ -1,5 +1,5 @@
  yam Import prototype database  yam-fixtures                        live  80×24
-‹ p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+ g then: ‹ d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Import                     │┃ 2 Import prototype database                  ┃
 │ from          choose a fold… │┃ choose the prototype's electron-db directory ┃

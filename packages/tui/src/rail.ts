@@ -90,6 +90,11 @@ export function walk(from: ScreenId, by: 1 | -1): ScreenId {
   return order[(at + by + order.length) % order.length] as ScreenId;
 }
 
+/** What the strip says first: its letters are pressed after `g` (W5-1421). */
+export const JUMP_LEAD = "g then:";
+/** The narrowest strip that says it: below this, the room is the current screen's. */
+const JUMP_ROOM = 40;
+
 /** `1 Session`, and the two columns of padding that follow it. */
 const widthOf = (one: { key: string; label: string; lead?: string }): number =>
   // The words before the shut ones are measured with the first (W2U-91): unmeasured, brackets wrapped the row once the strip could mark one.
@@ -104,7 +109,28 @@ const widthOf = (one: { key: string; label: string; lead?: string }): number =>
  */
 export function railRow(
   current: ScreenId,
-  width: number,
+  columns: number,
+  /** Whether a project is open (`CX-03`); see `stripAt`. */
+  project = true,
+): { readonly entries: readonly RailEntry[]; readonly more: { left: boolean; right: boolean; lead?: string; jump?: string } } {
+  const plain = stripAt(current, columns, project, undefined);
+  /*
+   * The strip says its letters come after `g` (W5-1421): it drew "a Agents
+   * and tools" as if `a` were the key, nothing named `g`, and on Session `a`
+   * did nothing a person could see. Said first, wherever the strip scrolled,
+   * and the entries fit in what is left. Not on a strip too narrow for it, and
+   * not where it would push out how many screens need a project (W5-1208): at
+   * 80 columns with no project, that sentence is the strip's last word.
+   */
+  if (columns < JUMP_ROOM) return plain;
+  const said = stripAt(current, columns, project, JUMP_LEAD);
+  return plain.more.lead !== undefined && said.more.lead === undefined ? plain : said;
+}
+
+/** The strip at `columns`, with `jump` said first when it is given. */
+function stripAt(
+  current: ScreenId,
+  columns: number,
   /**
    * Whether a project is open (`CX-03`).
    *
@@ -112,8 +138,11 @@ export function railRow(
    * do not know — and a strip that marked everything shut on a screen with a
    * project open would be a worse lie than the one it is fixing.
    */
-  project = true,
-): { readonly entries: readonly RailEntry[]; readonly more: { left: boolean; right: boolean; lead?: string } } {
+  project: boolean,
+  jump: string | undefined,
+): { readonly entries: readonly RailEntry[]; readonly more: { left: boolean; right: boolean; lead?: string; jump?: string } } {
+  const width = jump === undefined ? columns : columns - (jump.length + 2); // " g then:" before the pad, and a space before a scroll mark
+  const said = (more: { left: boolean; right: boolean; lead?: string }) => (jump === undefined ? more : { ...more, jump });
   const marked = RAIL_ENTRIES.map((one) => ({
     ...one,
     current: one.screen === current,
@@ -128,7 +157,7 @@ export function railRow(
   const all: RailEntry[] = [...open, ...shut.map((one, at) => (at === 0 ? { ...one, lead: NEED_A_PROJECT } : one))];
   const total = all.reduce((sum, one) => sum + widthOf(one), 0);
   /* One space of leading padding, matching the status bar's. */
-  if (total + 1 <= width) return { entries: all, more: { left: false, right: false } };
+  if (total + 1 <= width) return { entries: all, more: said({ left: false, right: false }) };
 
   const at = Math.max(0, all.findIndex((one) => one.current));
   /* Two columns for the markers, one for the leading pad. */
@@ -186,6 +215,6 @@ export function railRow(
   const after = all[last + 1]?.lead === undefined ? undefined : moreNeedAProject(all.length - 1 - last);
   return {
     entries: all.slice(first, last + 1),
-    more: { left: first > 0, right: last < all.length - 1, ...(after !== undefined && after.length + 1 <= room ? { lead: after } : {}) },
+    more: said({ left: first > 0, right: last < all.length - 1, ...(after !== undefined && after.length + 1 <= room ? { lead: after } : {}) }),
   };
 }

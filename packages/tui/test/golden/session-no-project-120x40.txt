@@ -1,5 +1,5 @@
  yam Session  no project open                                                       Nothing connected yet  live  120×40
- s Session  a Agents and tools  c Access  t Settings  need a project: f Flows  b Bindings  p API  d Data  ›
+ g then: s Session  a Agents and tools  c Access  t Settings  need a project: f Flows  b Bindings  p API  d Data  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌───────────────────────────────────┐
 │ 1 Can connect to             │┃ 2 Sessions                                      ┃│ 3 Selected                        │
 │ A page            unknown    │┃ no session open · press c to connect            ┃│ no session                        │

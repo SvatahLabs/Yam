@@ -1,5 +1,5 @@
  yam Record  yam-fixtures                                        Nothing recording here · ready to record  live  120×40
- s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  ›
+ g then: s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌───────────────────────────────────┐
 │ 1 Who chooses each element   │┃ 2 Record · no session open here                 ┃│ 3 Decision                        │
 │   You, in the browser        │┃ a recording begun in the Yam app shows and      ┃│ no session                        │

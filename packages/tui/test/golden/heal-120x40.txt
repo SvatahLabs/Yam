@@ -1,5 +1,5 @@
  yam Heal review  yam-fixtures                                                       1 run with a failure  live  120×40
- s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  ›
+ g then: s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  ›
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Runs with a failure       │┃ 2 Heal comp                                ┃│ 3 Proposal                              │
 │ ▸ co… 1 failed   12 h ago   │┃ press h to heal the selected run           ┃│ no proposal yet · press h to heal the   │

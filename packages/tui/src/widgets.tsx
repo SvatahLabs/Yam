@@ -814,13 +814,15 @@ export function Empty(props: {
 export function RailStrip(props: {
   readonly width: number;
   readonly entries: readonly RailEntry[];
-  readonly more: { left: boolean; right: boolean; lead?: string };
+  readonly more: { left: boolean; right: boolean; lead?: string; jump?: string };
 }): React.JSX.Element {
   return (
     <Text>
+      {/* Its letters come after `g` (W5-1421): said first, dim, before the scroll mark, a space either side of it. */}
+      {props.more.jump === undefined ? "" : <Text {...ink(CHROME.dim)}>{` ${props.more.jump}`}</Text>}
       {/* The mark and a space (W5-839): "‹p API" read as one word. railRow keeps two columns for it. */}
       {props.more.left ? (
-        <Text {...ink(CHROME.dim)}>‹ </Text>
+        <Text {...ink(CHROME.dim)}>{props.more.jump === undefined ? "‹ " : " ‹ "}</Text>
       ) : (
         " "
       )}

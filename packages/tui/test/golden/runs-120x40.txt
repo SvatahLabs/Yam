@@ -1,5 +1,5 @@
  yam Runs  yam-fixtures                                                                             1 run  live  120×40
-‹ f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+ g then: ‹ b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Filters · 1 of 1          │┃ 2 Runs                                     ┃│ 3 Run comp                              │
 │ BEHAVIOR                    │┃▌comp     test     aborted 6 · 1 … 12 h a…  ┃│ outcome       aborted                   │

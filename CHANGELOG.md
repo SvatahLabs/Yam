@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The cockpit's strip says its letters come after `g` (W5-1421).** It drew "a Agents and tools", "f Flows" and the
+  rest as if the letter were the key, and nothing on the screen named `g`: on Session, `a` did nothing a person could
+  see. The strip now starts "g then:", wherever it has scrolled; at 80 columns with no project open it gives way to
+  how many screens need one.
 - **A click on the desktop no longer reads as typing (W5-1422).** An agent that only clicked on GNOME's desktop was
   asked about with "high risk: It types and presses keys in this app.": the line "click on the desktop" was not
   counted as the pointer, so the bundle's typing was said as the act, and the desktop is not an app. It now reads

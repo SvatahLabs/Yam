@@ -1,5 +1,5 @@
  yam Settings  yam-fixtures                                                                                                                                 yam-fixtures · test · Browser  live  200×50
- s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+ g then: s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────────┐
 │ 1 Settings                     │┃ 2 Settings                                                                                                           ┃│ 3 Where this comes from                    │
 │ Project                        │┃ PROJECT                                                                                                              ┃│ yam.config.yaml in fixtures                │

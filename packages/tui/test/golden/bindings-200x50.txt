@@ -1,5 +1,5 @@
  yam Bindings  yam-fixtures                                                                                                                                    30 elements · 0 unverified  live  200×50
- s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+ g then: s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────────┐
 │ 1 Elements · 0 unverified      │┃ 2 Bindings                                                                                                           ┃│ 3 app.bookings-link                        │
 │ app.bookings-link  verified    │┃▌app.bookings-link                the Bookings link                           /dashboard     testid #0    verified    ┃│ phrases       the Bookings link            │
