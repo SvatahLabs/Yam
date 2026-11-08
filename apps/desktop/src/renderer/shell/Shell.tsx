@@ -80,6 +80,7 @@ import {
   type RunsState,
   type SettingsState,
   type SessionState,
+  statusUnread,
 } from "@svatah/yam-screens";
 import { APP_KEYS, acceleratorFor, bindingFor, keyInMode, keyShown, keysFor as appKeysFor, namedKey } from "./keys.js";
 import { SessionInspector, SessionScreen, footSaid } from "./Session.js";
@@ -331,14 +332,20 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * running" was fixed text, green five seconds after `yam serve` was killed.
    * Its event stream ending is all the window hears of that (W5-700).
    */
-  const [service, setService] = useState<"running" | "reconnecting" | "gone">("running");
+  const [stream, setService] = useState<"running" | "reconnecting" | "gone">("running");
   /*
    * The client actions run with: its stop goes to the main process when the
    * service is gone or does not answer, which writes it as `yam stop` does
    * (PA-08; W5-1000). Every Stop in the window stays live then.
    */
-  const serviceNow = useRef(service);
-  serviceNow.current = service;
+  const serviceNow = useRef<"running" | "reconnecting" | "gone">(stream);
+  /*
+   * And `yam serve`'s own stream: while it runs, a broker that is gone is
+   * started again by the next read, so Start Yam's service again reads the
+   * screen again there; it reopens the project only once `yam serve` is gone.
+   */
+  const streamNow = useRef(stream);
+  streamNow.current = stream;
   /*
    * An agent's own Stop names the agent as Access shows it (W5-1064): main
    * says "Stopped claude-code." with a name, "Stopped p_yY8…." with only the
@@ -426,6 +433,14 @@ export function Shell(props: ShellProps): React.JSX.Element {
   // Kept newest: a load that set out before an event is not put back over it (W2-51).
   const loadAccessState = useCallback(async (): Promise<AccessState> => (await screenById("access").load(props.client, {})) as AccessState, [props.client]);
   const { access, reload: loadAccess, follow: followAccess, apply: applyAccess } = useAccess(loadAccessState);
+  /*
+   * And the service gone while `yam serve` and its stream are up (W5-1023,
+   * W5-1025): the broker killed, Access's read of the person's status fails —
+   * the fact its red panel says (W5-1185). The foot said "Yam is running",
+   * Access "2 agents connected" or "No agents". Running again once a read answers.
+   */
+  const service = stream === "running" && statusUnread(access) ? "gone" : stream;
+  serviceNow.current = service;
   accessNow.current = access;
   const waitingCount = access?.requests.length ?? 0;
   useEffect(() => {
@@ -871,11 +886,12 @@ export function Shell(props: ShellProps): React.JSX.Element {
       setFailure(undefined);
       setMessage(undefined);
       /*
-       * With the service gone, loading the screen again fails again: the red
+       * With `yam serve` gone, loading the screen again fails again: the red
        * panel's "Start Yam's service again" starts it, as the foot's button of
-       * that name does (W5-1065).
+       * that name does (W5-1065). With only the broker gone, `yam serve`
+       * starts it on the next read, so the screen is read again (W5-1023).
        */
-      if (action.id === APP_FIXES.retry && serviceNow.current !== "gone") void load(screen, params);
+      if (action.id === APP_FIXES.retry && streamNow.current !== "gone") void load(screen, params);
       else if (action.id === APP_FIXES.reopen || action.id === APP_FIXES.retry) void props.onOpenProject?.(props.project);
       else if (action.id === APP_FIXES.chooseProject) {
         void bridge()
@@ -1738,7 +1754,16 @@ export function Shell(props: ShellProps): React.JSX.Element {
             had open, the private Surfaces workspace too, which the main
             process neither asks to trust nor remembers (T14).
           */}
-          {service === "gone" ? <Button id="service-start-again" label={START_SERVICE_AGAIN} onPress={() => void props.onOpenProject?.(props.project)} /> : null}
+          {service === "gone" ? (
+            <Button
+              id="service-start-again"
+              label={START_SERVICE_AGAIN}
+              onPress={() => {
+                if (stream === "gone") void props.onOpenProject?.(props.project);
+                else void Promise.all([loadAccess(), load(screen, params)]);
+              }}
+            />
+          ) : null}
         </span>
         <span className="sv-statusbar-keys">
           <span>

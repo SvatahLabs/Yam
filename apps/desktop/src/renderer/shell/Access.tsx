@@ -60,7 +60,7 @@ import {
   type ScreenStateBase,
 } from "@svatah/yam-screens";
 import { bridge } from "../bridge.js";
-import { Breakable, EmptyInspector, SERVICE_STOPPED, START_SERVICE_AGAIN, Toolbar, rowId } from "./parts.js";
+import { Breakable, EmptyInspector, SERVICE_NOT_RUNNING, SERVICE_STOPPED, START_SERVICE_AGAIN, Toolbar, rowId } from "./parts.js";
 import type { ScreenProps } from "./Secondary.js";
 import { longWaitHere, useLongWait } from "./long-wait.js";
 import { namedKey, platformHere } from "./keys.js";
@@ -1190,7 +1190,8 @@ export const WAITING_NOT_KNOWN = `${SERVICE_STOPPED}, so what is waiting is not 
  */
 export function lastKnown(state: AccessState): AccessState {
   const kept = state.subtitle.split(" · ").filter((part) => part !== "" && !/^\d+ agents? connected$|^\d+ requests? waiting$/.test(part));
-  const subtitle = `${SERVICE_STOPPED} · agents and requests not known${kept.length === 0 ? "" : ` · last known: ${kept.join(", ")}`}`;
+  // Said as a sentence, with what it means for agents (W5-1023, W5-1025).
+  const subtitle = `${SERVICE_NOT_RUNNING} Which agents use Yam and what waits for you are not known now${kept.length === 0 ? "" : `; last known: ${kept.join(", ")}`}.`;
   const unknown = { tone: "neutral", label: "not known" } as AccessState["agents"][number]["pill"];
   return { ...state, subtitle, agents: state.agents.map((one) => (one.connected ? { ...one, pill: unknown } : one)) };
 }
@@ -1298,7 +1299,21 @@ const greyedWhenGone = (gone: unknown) => (one: Action): string | undefined =>
   gone === undefined || gone === false ? undefined : one.id === "access.resume" ? SERVICE_GONE_RESUME : undefined;
 
 export function AccessUncheckedBar(props: Pick<ScreenProps<AccessState>, "state" | "actions" | "onAction" | "serviceGone">): React.JSX.Element {
-  return <Toolbar state={props.state} actions={props.actions.filter((one) => one.id === "access.stop")} danger="access.stop" onAction={props.onAction} greyedFor={greyedWhenGone(props.serviceGone)} />;
+  const bar = <Toolbar state={props.state} actions={props.actions.filter((one) => one.id === "access.stop")} danger="access.stop" onAction={props.onAction} greyedFor={greyedWhenGone(props.serviceGone)} />;
+  /*
+   * With the service gone, said as a sentence above the red panel, with what
+   * it means for agents (W5-1023, W5-1025): the panel says what could not be
+   * checked, and nothing said Yam's service was not running.
+   */
+  if (props.serviceGone === undefined) return bar;
+  return (
+    <>
+      {bar}
+      <p className="sv-access-gone-note" id="access-service-not-running" role="note">
+        {SERVICE_NOT_RUNNING}
+      </p>
+    </>
+  );
 }
 
 /**
@@ -1854,7 +1869,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             label="Who is connected"
             rows={state.agentsNote === undefined ? state.agents.filter((one) => one.connected) : [...state.agents]}
             rowKey={(row) => row.id}
-            empty={state.agentsNote ?? "No agent is connected. Choose Connect an agent on Session to set one up."}
+            empty={state.agentsNote ?? (props.serviceGone !== undefined ? "Which agents use Yam is not known while Yam's service is not running." : "No agent is connected. Choose Connect an agent on Session to set one up.")}
             columns={agentColumns}
           />
           {state.agentsNote !== undefined || gone.length === 0 ? null : (

@@ -1247,6 +1247,14 @@ function whoDecides(person: boolean, channel: AccessState["you"]["channel"], yam
   return { decides: person };
 }
 
+/**
+ * Whether Access's read of the person's status failed: Yam's service — the
+ * broker — did not answer (the red panel's "Yam could not check who may use
+ * your computer", W5-1185). The app's one fact for the service gone while
+ * `yam serve` and its stream are still up (W5-1023, W5-1025): no second probe.
+ */
+export const statusUnread = (state: AccessState | undefined): boolean => state?.you.reason === UNREACHED;
+
 const UNREACHED =
   "Yam could not check who may use your computer, so this view cannot show what is waiting for you. " +
   "Stopping every agent still works, without that check. Run yam access status in a terminal of your own to see why.";

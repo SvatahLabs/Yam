@@ -50,8 +50,11 @@ describe("with Yam's service gone, Access says not known for what only the servi
     const given = /(\d+ permissions? given)/.exec(before)?.[1];
     expect(given).toBeDefined();
     await killed(shell);
-    await waitFor(() => expect(sub(shell)).toContain("Yam's service stopped"));
-    expect(sub(shell)).toBe(`Yam's service stopped · agents and requests not known · last known: ${given!}`);
+    await waitFor(() => expect(sub(shell)).toContain("Yam's service is not running"));
+    // As a sentence, with what it means for agents (W5-1023, W5-1025).
+    expect(sub(shell)).toBe(
+      `Yam's service is not running, so no agent can use your computer through Yam. Stop, the stop keys and the tray's Stop still stop every agent. Which agents use Yam and what waits for you are not known now; last known: ${given!}.`,
+    );
     expect(sub(shell)).not.toMatch(/connected|waiting/);
     // Agents: no count and no green pill, though the rows stay as last read.
     expect(text(shell, "#access-agents-section")).not.toMatch(/\d+ connected/);
