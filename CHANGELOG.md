@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A call that leaves out its session is asked to name one (W5-1283).** A clipboard write with no session field
+  answered OUTCOME_UNKNOWN "Cannot read properties of undefined (reading 'trim')"; it now answers SESSION_NOT_FOUND
+  "No session was named.", as a blank one did (W4-134).
+
 - **Design §8 quotes another program's refusal as Yam says it (W5-1246).** It quoted "Another program is sending keys
   or clicks to this computer…"; the shipped sentence is "Another program on this computer is sending keys or clicks.
   Nothing was sent; try again once it has stopped for 3 seconds."

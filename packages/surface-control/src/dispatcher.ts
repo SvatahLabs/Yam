@@ -44,9 +44,9 @@ import {
  * The message now names both, and `yam surface sessions` is the inspection
  * route SF-14 asks a caller to be given rather than a retry.
  */
-function sessionNotFound(requestId: string, session: string) {
-  // A call that named no session at all is told to name one (W4-134).
-  if (session.trim() === "") {
+function sessionNotFound(requestId: string, session: string | undefined) {
+  // A call that named no session at all is told to name one (W4-134), the field left out too (W5-1283).
+  if (typeof session !== "string" || session.trim() === "") {
     return failedEnvelope(requestId, session, "SESSION_NOT_FOUND", "No session was named. `yam surface sessions` lists the ones this holder has.");
   }
   return failedEnvelope(
