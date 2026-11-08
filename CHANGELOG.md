@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A program's screen-saver reset is no longer taken for a person's hand (W5-1400).** On an X11 desktop, a video
+  player's or a game's `xset s reset` within 3 seconds before a session opened set every device's idle time at once,
+  and Yam refused the agent with "Someone at this computer is using its keyboard or mouse" though no one had touched
+  anything. Where every device, the XTEST pair included, was used at the same moment, no person did it.
 - **A pointer another program holds is refused before anyone is asked (W5-1418).** While GNOME Shell held the
   pointer, a plain click was refused "held by another program", but a shift-click or a ctrl+alt click raised a
   request to use GNOME Shell, about an act that could not run. The plan now asks the X11 helper whether the pointer

@@ -2255,6 +2255,9 @@ def device_idle(devices):
         xext.XSyncFreeSystemCounterList(listed)
     return idle
 
+# How far apart one read of the counters says devices a single server-wide reset touched: a read takes a few ms (W5-1400).
+SAME_RESET_MS = 50
+
 def heard_before(idle, devices, now=None):
     """The person's device used last, if within the grace period, as if its event had been heard then: the grace runs
     from it and the owner hears of it. Never an XTEST device or a master; the kind is the device's (a keyboard's is a
@@ -2266,6 +2269,10 @@ def heard_before(idle, devices, now=None):
             continue
         if last is None or idle[d] < last[0]:
             last = (idle[d], use)
+    # A screen-saver reset (XResetScreenSaver, as xset s reset and video players send it) sets every device's counter at once, the
+    # XTEST pair with the person's; a hand moves one device and its master, never the XTEST devices (W5-1400).
+    if last is not None and len(idle) > 2 and any(d in idle for d in PHYSICAL["xtest"]) and all(abs(v - last[0]) <= SAME_RESET_MS for v in idle.values()):
+        return
     if last is not None and last[0] < PHYSICAL_GRACE_S * 1000:
         on_physical("key" if last[1] == XI_SLAVE_KEYBOARD else "motion", now - last[0] / 1000.0)
 

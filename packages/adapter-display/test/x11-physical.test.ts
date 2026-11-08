@@ -193,6 +193,36 @@ print(json.dumps(out))`);
     expect(got["none"]).toEqual({ last: 0, said: [] });
   });
 
+  /*
+   * W5-1400: a program's screen-saver reset (XResetScreenSaver: `xset s
+   * reset`, as video players and SDL games do) within 3 s before a session
+   * opened was counted as a person's hand: the X server sets every device's
+   * idle counter at once, the XTEST pair and the masters with the person's.
+   * A hand moves one device and its master, never the XTEST devices with it;
+   * so where every device was used at the same moment, no person did it.
+   */
+  it("does not count a screen-saver reset, which sets every device's idle time at once, as a person's hand (W5-1400)", () => {
+    const got = scenario(String.raw`
+desk = [(2, "Virtual core pointer", 1), (3, "Virtual core keyboard", 2), (4, "Virtual core XTEST pointer", 3), (5, "Virtual core XTEST keyboard", 4), (7, "Xephyr virtual mouse", 3), (6, "Xephyr virtual keyboard", 4)]
+PHYSICAL["xtest"], PHYSICAL["masters"] = {4, 5}, {2, 3}
+out = {}
+# xset s reset 0.1 s before the watch, as rx measured it on Xephyr: every counter 115 ms (a read a few ms apart).
+heard_before({2: 115, 3: 115, 4: 115, 5: 116, 6: 115, 7: 114}, desk, 1000.0)
+out["reset"] = {"last": PHYSICAL["last"], "said": list(SAID), "busy": person_busy(1000.0)}
+# A person's move 0.1 s before: their mouse and its master, the rest long idle.
+PHYSICAL.update(last=0.0, said=0.0, seen=False); del SAID[:]
+heard_before({2: 112, 3: 7361, 4: 14981, 5: 7361, 6: 14981, 7: 112}, desk, 2000.0)
+out["move"] = {"last": PHYSICAL["last"], "said": list(SAID)}
+# A person's move just after the reset: their mouse is newer than every other counter.
+PHYSICAL.update(last=0.0, said=0.0, seen=False); del SAID[:]
+heard_before({2: 20, 3: 900, 4: 900, 5: 900, 6: 900, 7: 20}, desk, 3000.0)
+out["after"] = {"last": PHYSICAL["last"], "said": list(SAID)}
+print(json.dumps(out))`);
+    expect(got["reset"]).toEqual({ last: 0, said: [], busy: false });
+    expect(got["move"]).toEqual({ last: 1999.888, said: [{ event: "physical", kind: "motion", at: 1999888 }] });
+    expect(got["after"]).toEqual({ last: 2999.98, said: [{ event: "physical", kind: "motion", at: 2999980 }] });
+  });
+
   it("reads the device idle counters only once it hears raw events, so nothing falls between the two", () => {
     const watch = X11_HELPER.slice(X11_HELPER.indexOf("def watch_physical():"), X11_HELPER.indexOf("def on_generic(event):"));
     expect(watch.indexOf("heard_before(")).toBeGreaterThan(watch.indexOf("xi.XISelectEvents("));
