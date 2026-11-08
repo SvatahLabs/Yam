@@ -143,7 +143,7 @@ function folded(line: Line, width: number): readonly Line[] {
     const one = folded(narrower, width);
     if (one.length === 1) return one;
   }
-  const before = at === 0 ? [{ text: "", width: 1 }] : line.cells.slice(0, at).map((cell) => ({ ...cell, text: "" }));
+  const before = at === 0 ? [{ text: "", width: line.foldIndent ?? 1 }] : line.cells.slice(0, at).map((cell) => ({ ...cell, text: "" }));
   const head = rowsOf({ ...plain, cells: line.cells.slice(0, at + 1), wrap: true }, width);
   const under = line.cells
     .slice(at + 1)

@@ -41,8 +41,41 @@ describe("the app's Agents and tools in a person's words (W5-1224)", () => {
       const { container } = render(<AgentsInspector state={state(chosen)} {...shared} />);
       const text = flat(container);
       expect(text).toContain(`Run again${said}`);
-      expect(text).toContain("Every exposed story is safe to repeat.");
+      expect(text).toContain("Every story offered to agents is safe to repeat.");
       expect(text).not.toMatch(PROGRAMMERS);
+      cleanup();
+    }
+  });
+});
+
+/*
+ * W5-1265 (verify vw's words probe): the screen still said "Invocations",
+ * "invoker", "No story is exposed as a tool", "Each invocation is a
+ * deterministic run with an audit record." and "the inputs its schema derives
+ * from", and its subtitle "0 exposed · 0 refused · 0 invocations".
+ */
+describe("the app's Agents and tools says what agents call, not a tool server's words (W5-1265)", () => {
+  const DEVELOPERS = /invocations?|invoker|deterministic|exposed|audit record|schema/i;
+  const empty = { ...state("read"), tools: [], invocations: [] } as AgentsState;
+
+  it("names what agents called Calls, and says what a call is", () => {
+    for (const shown of [state("read"), empty]) {
+      const { container } = render(<AgentsScreen state={shown} {...shared} />);
+      const text = flat(container);
+      expect(text, text).not.toMatch(DEVELOPERS);
+      expect(container.querySelector("#agents-tools-pane")!.getAttribute("aria-label")).not.toMatch(DEVELOPERS);
+      cleanup();
+    }
+    const { container } = render(<AgentsScreen state={empty} {...shared} />);
+    expect(flat(container)).toContain("No agent has called a tool yet.");
+    const calls = container.querySelector("#agents-invocations")!;
+    expect(calls.getAttribute("aria-label") ?? calls.querySelector("caption")?.textContent).toBe("Calls");
+  });
+
+  it("says in the inspector what a tool asks for, in a person's words", () => {
+    for (const shown of [state("read"), { ...state("read"), tools: state("read").tools.map((one) => ({ ...one, selected: false })) } as AgentsState, empty]) {
+      const { container } = render(<AgentsInspector state={shown} {...shared} />);
+      expect(flat(container), flat(container)).not.toMatch(DEVELOPERS);
       cleanup();
     }
   });

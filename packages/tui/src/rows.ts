@@ -110,6 +110,13 @@ export interface Line {
    */
   readonly foldBelow?: number;
   /**
+   * How far in what folds under a first growing cell goes (default 1, so two
+   * columns in). A name drawn after a mark of its own, as Tools' "▸ " (W5-1265),
+   * starts two columns in already, and what goes under it goes two past that,
+   * or "changes things" under "place_order" reads as another tool.
+   */
+  readonly foldIndent?: number;
+  /**
    * Narrower forms of the row's growing cell, tried in order before it folds,
    * each with the columns its table's widest form of that rank needs (W5-902):
    * so every row of the table takes the same form, as `foldBelow` keeps them
@@ -1066,14 +1073,25 @@ function heal(state: HealState, now: number): PaneModel {
 
 function agents(state: AgentsState): PaneModel {
   const chosen = state.tools.find((one) => one.selected);
+  // Every tool's row folds alike (W5-323): the widest name and its mark.
+  const widestTool = Math.max(0, ...state.tools.map((one) => columnsOf(one.name) + 2));
   return {
     tree: {
       // Who is connected is on Access now (D3; CA-U02); this is what they may call.
       title: `Tools · ${state.tools.length}`,
-      empty: "no story is exposed as a tool · run yam tool serve --expose to choose them",
+      empty: "no story is offered to agents yet · run yam tool serve --expose to choose them",
       lines: [
         ...state.tools.map((one) => ({
         key: one.name,
+        /*
+         * A name whole (W5-1265): beside "safe to repeat" in a 29-column pane at
+         * 120x40 it was "checkout…", and a name is what a tool is picked by.
+         * Where the two do not fit on a row, what running it again does goes
+         * under the name.
+         */
+        fold: true,
+        foldBelow: widestTool,
+        foldIndent: 3,
         cells: [
           text(one.selected ? `▸ ${one.name}` : `  ${one.name}`, { grow: true }),
           /* In words a person reads (W5-1224): "idempotent" and "side effects" were a programmer's. */
@@ -1088,8 +1106,9 @@ function agents(state: AgentsState): PaneModel {
       ],
     },
     main: {
-      title: "Invocations",
-      empty: "no agent has called a tool yet · run yam tool serve to expose them",
+      // What agents called, not a tool server's word (W5-1265).
+      title: "Calls",
+      empty: "no agent has called a tool yet · run yam tool serve to offer them",
       lines: state.invocations.map((one, at) => ({
         key: `invocation-${at}`,
         cells: [
@@ -1120,7 +1139,7 @@ function agents(state: AgentsState): PaneModel {
     },
     audit: {
       title: "Refused",
-      empty: "every exposed story is safe to repeat",
+      empty: "every story offered to agents is safe to repeat",
       lines: state.refused.map((one, at) => ({
         key: `refused-${at}`,
         cells: [

@@ -227,11 +227,15 @@ export const WORDS_RULES: readonly WordsRule[] = [
      * A developer's name for a part of Yam (W3A-89): the window a project did
      * not open in said everything it shows is "a file the CLI also reads or
      * writes". A person types yam in a terminal; the glossary says so.
+     * A tool server's words too (W5-1265): Agents and tools said "0 exposed ·
+     * 0 refused · 0 invocations" and "Each invocation is a deterministic run
+     * with an audit record." A person reads which stories agents can call and
+     * what they called. A command keeps its flag (`--expose`).
      */
     id: "developer-word",
-    what: "a developer's name for a part of Yam (the CLI)",
+    what: "a developer's name for a part of Yam (the CLI), or a tool server's (exposed, invocation, deterministic)",
     inCommands: false,
-    pattern: /\bCLI\b/,
+    pattern: /\bCLI\b|(?<![-\w])([Ee]xposed|[Ii]nvocations?|[Dd]eterministic)(?![\w-])/,
   },
   {
     id: "service-address",

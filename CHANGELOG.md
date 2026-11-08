@@ -656,6 +656,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **Agents and tools says what agents can call and what they called, and the cockpit draws each tool's name whole
+  (W5-1265).** The screen said "0 exposed · 0 refused · 0 invocations", "Invocations", "invoker", "No story is exposed
+  as a tool" and "Each invocation is a deterministic run with an audit record.", a tool server's words, and the words
+  check let them through. It says "2 tools · 1 refused · 0 calls", "Calls", "called by", "offered to agents" and
+  "Each call runs its story, and Runs keeps what it did."; the words check flags exposed, invocation and
+  deterministic outside a command. In the cockpit at 120×40 and 80×24, the Tools list cut "checkout_happy_path" to
+  "checkout…" to fit "safe to repeat" beside it; where the two do not fit on a row, "safe to repeat" goes under the
+  name.
 - **Ctrl+K, "Access", Return goes to Access, and never answers a waiting request (W5-1329).** With a request
   waiting, the palette matched "Access" in every Access action's area, drew its actions before Go to, and Return ran
   Allow the request: "For how long" opened over the request's card. A row whose name starts with what was typed

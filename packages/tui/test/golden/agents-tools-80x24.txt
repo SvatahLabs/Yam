@@ -1,11 +1,11 @@
- yam Agents and tools        2 exposed · 1 refused · 0 invocations  live  80×24
+ yam Agents and tools  yam-fixtures  2 tools · 1 refused · 0 calls  live  80×24
 ‹ a Agents and tools  p API  d Data  i Import prototype database  r Runs  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│ 1 Tools · 2                  │┃ 2 Invocations                                ┃
-│ ▸ checkout_… safe to repeat  │┃ no agent has called a tool yet · run yam     ┃
-│   place_ord… changes things  │┃ tool serve to expose them                    ┃
-│                              │┃                                              ┃
-│                              │┃                                              ┃
+│ 1 Tools · 2                  │┃ 2 Calls                                      ┃
+│ ▸ checkout_happy_path        │┃ no agent has called a tool yet · run yam     ┃
+│     safe to repeat           │┃ tool serve to offer them                     ┃
+│   place_order                │┃                                              ┃
+│     changes things           │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃

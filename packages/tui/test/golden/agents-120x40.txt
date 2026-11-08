@@ -1,11 +1,11 @@
- yam Agents and tools  yam-fixtures                                 0 exposed · 0 refused · 0 invocations  live  120×40
+ yam Agents and tools  yam-fixtures                                         0 tools · 0 refused · 0 calls  live  120×40
 ‹ f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
-│ 1 Tools · 0                 │┃ 2 Invocations                              ┃│ 3 Tool                                  │
-│ no story is exposed as a    │┃ no agent has called a tool yet · run yam   ┃│ no tool selected · press ↑↓ to choose   │
-│ tool · run yam tool serve   │┃ tool serve to expose them                  ┃│ one                                     │
-│ --expose to choose them     │┃                                            ┃│                                         │
-│                             │┃                                            ┃│                                         │
+│ 1 Tools · 0                 │┃ 2 Calls                                    ┃│ 3 Tool                                  │
+│ no story is offered to      │┃ no agent has called a tool yet · run yam   ┃│ no tool selected · press ↑↓ to choose   │
+│ agents yet · run yam tool   │┃ tool serve to offer them                   ┃│ one                                     │
+│ serve --expose to choose    │┃                                            ┃│                                         │
+│ them                        │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
@@ -33,7 +33,7 @@
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Refused                                                                                                            │
-│ every exposed story is safe to repeat                                                                                │
+│ every story offered to agents is safe to repeat                                                                      │
 │                                                                                                                      │
 │ yam tool serve offers them to agents, over MCP                                                                       │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

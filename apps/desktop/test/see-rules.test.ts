@@ -366,6 +366,14 @@ describe("the words check", () => {
     expect(rules("Everything this window shows is a file the CLI also reads or writes.")).toContain("developer-word");
     expect(rules("run yam ui in a terminal of your own")).toEqual([]);
   });
+  // W5-1265: vw's words probe found Agents and tools' "0 exposed · 0 refused · 0 invocations" and "Each invocation is a deterministic run with an audit record." let through.
+  it("developer-word: a tool server's words (W5-1265)", () => {
+    for (const said of ["0 exposed · 0 refused · 0 invocations", "Each invocation is a deterministic run with an audit record.", "Every exposed story is safe to repeat.", "Open the invocation's run"]) {
+      expect(rules(said), said).toContain("developer-word");
+    }
+    expect(rules("run yam tool serve --expose to choose them")).toEqual([]);
+    expect(rules("yam tool serve --expose", { code: true })).toEqual([]);
+  });
   it("retired-term: each word the glossary retired (CA-X06)", () => {
     for (const said of ["Connect surface", "Adapter", "Brokers · a stop reaches every one", "0 grants", "held by yam cli, the holder", "Unattributed command line"]) {
       expect(rules(said), said).toContain("retired-term");

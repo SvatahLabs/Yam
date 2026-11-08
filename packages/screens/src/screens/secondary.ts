@@ -80,10 +80,11 @@ const agentsScreen: Screen<AgentsState> = {
       ...sources.base(
         "agents",
         "Agents and tools",
+        // What agents can call and what they called, not a tool server's words (W5-1265): "0 exposed · 0 refused · 0 invocations".
         dotted(
-          `${exposed.length} exposed`,
+          plural(exposed.length, "tool"),
           `${(tools.tools?.refused ?? []).length} refused`,
-          plural((tools.invocations ?? []).length, "invocation"),
+          plural((tools.invocations ?? []).length, "call"),
         ),
         "`yam tool serve` offers them to agents, over MCP",
       ),

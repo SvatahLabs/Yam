@@ -50,8 +50,8 @@ describe("every empty inspector says what is true (W5-281)", () => {
     ["Run", () => <RunInspector state={{ steps: one } as never} {...shared} />, "Choose a step to see its evidence."],
     ["Runs", () => <RunsInspector state={{ rows: one } as never} {...shared} />, "Choose a run to see what it did and what it wrote."],
     ["Runs with none", () => <RunsInspector state={{ rows: [] } as never} {...shared} />, "A run shows here with what it did and what it wrote, once there is one."],
-    ["Agents", () => <AgentsInspector state={{ tools: [{ name: "t", selected: false }], refused: [] } as never} {...shared} />, "Choose a tool to see the story behind it and the inputs its schema derives from."],
-    ["Agents with none", () => <AgentsInspector state={{ tools: [], refused: [] } as never} {...shared} />, "A tool shows here with the story behind it and the inputs its schema derives from, once there is one."],
+    ["Agents", () => <AgentsInspector state={{ tools: [{ name: "t", selected: false }], refused: [] } as never} {...shared} />, "Choose a tool to see the story behind it and the inputs it asks for."],
+    ["Agents with none", () => <AgentsInspector state={{ tools: [], refused: [] } as never} {...shared} />, "A tool shows here with the story behind it and the inputs it asks for, once there is one."],
     ["API", () => <ApiInspector state={{ requests: one } as never} {...shared} />, "Choose a named request to see where it lives and what it sends."],
     ["API with none", () => <ApiInspector state={{ requests: [] } as never} {...shared} />, "A named request shows here, with where it lives and what it sends, once there is one."],
   ];
