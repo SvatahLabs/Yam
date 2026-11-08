@@ -2043,9 +2043,9 @@ describe("what an agent reads of its own request", () => {
         proc(12, 8, { executable: "/bin/bash", session: 12 }),
         proc(32, 12, { session: 12, group: 32, foreground: 32 }),
         proc(9, 1, { executable: "/usr/bin/tmux", session: 9, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
-        // A watch over SSH (38): not the person at all (W5-1027).
-        proc(10, 1, { executable: "/usr/sbin/sshd", session: 10, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
-        proc(14, 10, { executable: "/bin/bash", session: 14 }),
+        // A watch over SSH (38): not the person at all (W5-1027). Its sshd is 15, not 10: 10 is the person's own shell in TREE, which this describe's afterAll would delete.
+        proc(15, 1, { executable: "/usr/sbin/sshd", session: 15, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+        proc(14, 15, { executable: "/bin/bash", session: 14 }),
         proc(38, 14, { session: 14, group: 38, foreground: 38 }),
         proc(13, 9, { executable: "/bin/bash", session: 13 }),
         proc(33, 13, { session: 13, group: 33, foreground: 33 }),
