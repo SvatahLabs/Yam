@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **Access's waiting request holds still as the pause comes and goes, in Linux's fonts too (W5-1405).** At 1280x800 at
+  200 % on Linux the request moved 31 px under the pointer: W5-1268 kept a short app's name whole in the least of the
+  chip's words, and in Linux's fonts "Claude… is using the whole screen" did not fit beside Access's crumb, so the chip
+  took a row of its own while the agent held the screen. The chip now keeps the bar's row while any of its least words
+  fit there: the short name whole first, then what it uses begun.
 - **A change of the desktop's colour scheme with Yam's window closed raises no error (W5-1410).** With Yam's window
   closed and the app staying for a live grant, a change of GNOME's colour scheme raised Electron's "A JavaScript error
   occurred in the main process: Object has been destroyed" dialog: the main process still held the closed window. It now

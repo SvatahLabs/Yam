@@ -1051,11 +1051,26 @@ const LEAST_TARGET = 4;
  * chip takes a row of its own, as for fewer words.
  */
 export function leastChipWords(chip: { readonly words: string; readonly agent?: string; readonly target?: string; readonly shorter?: readonly string[] }): string {
+  return leastsOfChip(chip)[0]!;
+}
+
+/**
+ * Each least of the chip's words that may keep it on the top bar's row, the
+ * one to keep first (W5-1405). A short app's name whole beside the agent's
+ * first word, then what it uses begun: in Linux's fonts "Claude… is using the
+ * whole screen" did not fit beside Access's crumb at 1280x800 at 200 %, and
+ * the chip took a row of its own while the agent held the screen and gave it
+ * back when the pause came, moving Waiting's request 31 px (W5-718).
+ */
+function leastsOfChip(chip: { readonly words: string; readonly agent?: string; readonly target?: string; readonly shorter?: readonly string[] }): string[] {
   const fewest = chip.shorter?.at(-1);
-  if (fewest !== undefined) return fewest;
+  if (fewest !== undefined) return [fewest];
   const { agent, target } = chip;
-  if (agent === undefined || target === undefined || !chip.words.startsWith(agent) || !chip.words.endsWith(target)) return chip.words.slice(0, LEAST_CHIP_WORDS);
+  if (agent === undefined || target === undefined || !chip.words.startsWith(agent) || !chip.words.endsWith(target)) return [chip.words.slice(0, LEAST_CHIP_WORDS)];
   const between = chip.words.slice(agent.length, chip.words.length - target.length);
+  // A long name to its first words, as the order the words give way in keeps it (W3A-47); a short one whole.
+  const name = agent.length <= NAME_KEPT ? agent : shortenUntil(agent, () => false, NAME_KEPT);
+  const begun = target.length <= LEAST_TARGET + 1 ? target : `${target.slice(0, LEAST_TARGET)}…`;
   /*
    * A short app's name whole, the agent's name to its first word (W5-1268):
    * begun with four characters, "TextE…" kept the chip beside Session's crumb
@@ -1064,11 +1079,15 @@ export function leastChipWords(chip: { readonly words: string; readonly agent?: 
    */
   if (target.length <= TARGET_WHOLE) {
     const first = agent.split(" ")[0] ?? agent;
-    return `${first === agent ? agent : `${first}…`}${between}${target}`;
+    const firstWord = first === agent ? agent : `${first}…`;
+    return [...new Set([`${firstWord}${between}${target}`, `${name}${between}${begun}`, `${firstWord}${between}${begun}`])];
   }
-  // A long name to its first words, as the order the words give way in keeps it (W3A-47); a short one whole.
-  const name = agent.length <= NAME_KEPT ? agent : shortenUntil(agent, () => false, NAME_KEPT);
-  return `${name}${between}${target.slice(0, LEAST_TARGET)}…`;
+  return [`${name}${between}${begun}`];
+}
+
+/** Whether the chip keeps the top bar's row: any of its least words fits there (W5-285, W5-1405). */
+export function chipKeepsRow(chip: { readonly words: string; readonly agent?: string; readonly target?: string; readonly shorter?: readonly string[] }, fits: (text: string) => boolean): boolean {
+  return leastsOfChip(chip).some(fits);
 }
 
 /**
@@ -1132,7 +1151,7 @@ function useFitted(chip: ReturnType<typeof chipOf>, chipRef: React.RefObject<HTM
       // A pixel or two to spare: a canvas and a page round a run of text apart.
       const within = (room: number) => (text: string): boolean => width(text) <= room - others - 2;
       const row = bar ? whole - besideChip(parent, element) : whole;
-      setShown(fitChipWords(chip, within(within(row)(leastChipWords(chip)) ? row : whole)));
+      setShown(fitChipWords(chip, within(chipKeepsRow(chip, within(row)) ? row : whole)));
     };
     fit();
     /*
