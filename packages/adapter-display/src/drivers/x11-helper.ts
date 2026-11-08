@@ -2213,6 +2213,62 @@ def list_devices():
     finally:
         xi.XIFreeDeviceInfo(info)
 
+# A person's hand from just before the watch began (W5-1304): a session opens at an agent's first call, and raw events
+# are heard only once they are selected, so a move a moment before the batch could come before the watch and go
+# unheard. The X server keeps, for each device, the time since its last event whoever was listening: SYNC's system
+# counters "DEVICEIDLETIME <id>". They are read once, as the watch begins, for the person's devices only.
+class XSyncValue(ctypes.Structure):
+    _fields_ = [("hi", c_int), ("lo", c_uint)]
+class XSyncSystemCounter(ctypes.Structure):
+    _fields_ = [("name", c_char_p), ("counter", c_ulong), ("resolution", XSyncValue)]
+SYNC_LIB = xext is not None and all(hasattr(xext, name) for name in ("XSyncQueryExtension", "XSyncInitialize", "XSyncListSystemCounters", "XSyncQueryCounter", "XSyncFreeSystemCounterList"))
+if SYNC_LIB:
+    proto(xext.XSyncQueryExtension, c_int, c_void_p, POINTER(c_int), POINTER(c_int))
+    proto(xext.XSyncInitialize, c_int, c_void_p, POINTER(c_int), POINTER(c_int))
+    proto(xext.XSyncListSystemCounters, POINTER(XSyncSystemCounter), c_void_p, POINTER(c_int))
+    proto(xext.XSyncQueryCounter, c_int, c_void_p, c_ulong, POINTER(XSyncValue))
+    proto(xext.XSyncFreeSystemCounterList, None, POINTER(XSyncSystemCounter))
+
+def device_idle(devices):
+    """Each device's idle time in ms, by id, from the server's DEVICEIDLETIME counters: {} where SYNC or the counters
+    are not there."""
+    if not SYNC_LIB or dpy is None:
+        return {}
+    event_base, error_base, major, minor = c_int(), c_int(), c_int(), c_int()
+    if not xext.XSyncQueryExtension(dpy, byref(event_base), byref(error_base)) or not xext.XSyncInitialize(dpy, byref(major), byref(minor)):
+        return {}
+    wanted = set(d for d, name, use in devices)
+    count = c_int()
+    listed = xext.XSyncListSystemCounters(dpy, byref(count))
+    if not listed:
+        return {}
+    idle = {}
+    try:
+        for i in range(count.value):
+            name = (listed[i].name or b"").decode("ascii", "replace").split()
+            if len(name) != 2 or name[0] != "DEVICEIDLETIME" or not name[1].isdigit() or int(name[1]) not in wanted:
+                continue
+            value = XSyncValue()
+            if xext.XSyncQueryCounter(dpy, listed[i].counter, byref(value)):
+                idle[int(name[1])] = ((value.hi & 0xFFFFFFFF) << 32) | value.lo
+    finally:
+        xext.XSyncFreeSystemCounterList(listed)
+    return idle
+
+def heard_before(idle, devices, now=None):
+    """The person's device used last, if within the grace period, as if its event had been heard then: the grace runs
+    from it and the owner hears of it. Never an XTEST device or a master; the kind is the device's (a keyboard's is a
+    key, a pointer's a motion), never which key."""
+    now = time.time() if now is None else now
+    last = None
+    for d, name, use in devices:
+        if use not in (XI_SLAVE_POINTER, XI_SLAVE_KEYBOARD) or d in PHYSICAL["xtest"] or d in PHYSICAL["masters"] or d not in idle:
+            continue
+        if last is None or idle[d] < last[0]:
+            last = (idle[d], use)
+    if last is not None and last[0] < PHYSICAL_GRACE_S * 1000:
+        on_physical("key" if last[1] == XI_SLAVE_KEYBOARD else "motion", now - last[0] / 1000.0)
+
 def watch_physical():
     """Start hearing a person's hand (CA-D04): raw key presses, button presses and motion from every master's devices,
     selected on the root. Answers whether a person's input can be told from injected input here, and why not; and, in
@@ -2233,7 +2289,8 @@ def watch_physical():
     ERRORS.clear()
     if xi.XIQueryVersion(dpy, byref(major), byref(minor)) != 0 or (major.value, minor.value) < (2, 1):
         return no("This screen is too old to tell Yam about the keyboard and mouse while another program holds them.")
-    watching, reason, xtest, masters = devices_verdict(list_devices())
+    devices = list_devices()
+    watching, reason, xtest, masters = devices_verdict(devices)
     if not watching:
         return no(reason)
     bits = (ctypes.c_ubyte * 4)()
@@ -2246,6 +2303,7 @@ def watch_physical():
     if ERRORS:
         return no("This screen refused to tell Yam when its keyboard and mouse are used.")
     PHYSICAL.update(watching=True, opcode=opcode.value, xtest=xtest, masters=masters)
+    heard_before(device_idle(devices), devices)  # read once it hears raw events, so nothing falls between (W5-1304)
     return dict({"ok": True, "watching": True}, **told)
 
 def on_generic(event):

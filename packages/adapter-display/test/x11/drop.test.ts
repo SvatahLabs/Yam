@@ -31,7 +31,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { X11Driver, releaseLeftPressed } from "../../src/drivers/x11.js";
 import type { DriverEvent } from "../../src/driver.js";
-import { serverPressed, x11Here, xEnv } from "./bench.js";
+import { pointerGrabbed, serverPressed, x11Here, xEnv } from "./bench.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const here = x11Here();
@@ -160,6 +160,16 @@ async function waitFor(what: string, test: () => Promise<boolean> | boolean, tim
     await sleep(25);
   }
 }
+/*
+ * Before each case and each round: what the last one left of Chromium's drag loop or menu is over (W5-1249). Under
+ * concurrent load Chromium let go of its pointer grab more than 500 ms after a drag ended, and the next case's first
+ * event was refused HELD_BY_ANOTHER_PROGRAM (4 of 25 once, each the first event of its case). So the wait is on the
+ * condition itself, no other client holding the pointer, as the helper judges it; 500 ms stays its floor.
+ */
+async function settled(): Promise<void> {
+  await sleep(500);
+  await waitFor("no other client holding the pointer", () => !pointerGrabbed(display), 15_000);
+}
 const newState = (): string => {
   const state = mkdtempSync(join(tmpdir(), "yam-x11-drop-"));
   states.push(state);
@@ -231,7 +241,7 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
   describe("a drag a batch builds, abandoned with the button down, drops nothing (W3B-68)", () => {
     /** One case: a driver of its own, the held drag running, and `interrupt` once the drag is over the drop zone. */
     async function abandoned(name: string, interrupt: (driver: X11Driver) => Promise<void> | void, options: { grabStop?: boolean } = {}): Promise<Awaited<ReturnType<X11Driver["run"]>>> {
-      await sleep(500);
+      await settled();
       await clearSeen();
       raw.clear();
       const driver = new X11Driver({ display, stateDir: newState() });
@@ -265,7 +275,7 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
 
     it("a cancellation (the agent's call ended): back to the origin, Escape, then the release there", async () => {
       const cancel = new AbortController();
-      await sleep(500);
+      await settled();
       await clearSeen();
       raw.clear();
       const driver = new X11Driver({ display, stateDir: newState() });
@@ -282,7 +292,7 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
     }, 60_000);
 
     it("its release refused (no window under it): back to the origin, Escape, then the release there (CC-05)", async (ctx) => {
-      await sleep(500);
+      await settled();
       await clearSeen();
       raw.clear();
       const driver = new X11Driver({ display, stateDir: newState() });
@@ -335,7 +345,7 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
     }, 60_000);
 
     it("its owner killed (the broker gone): the helper goes back, presses Escape and lets go at the origin itself", async () => {
-      await sleep(500);
+      await settled();
       await clearSeen();
       raw.clear();
       const owner = spawn(process.execPath, [join(HERE, "owner.mjs"), "--display", display, "--state", newState(), "--events", JSON.stringify(heldDrag(6_000))], { env: xEnv(display), stdio: ["ignore", "pipe", "inherit"] });
@@ -365,7 +375,7 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
     };
     for (const how of ["chord", "signal"] as const) {
       it(`stopped by ${how === "chord" ? "the stop chord" : "the signal"}: the left button let go at its own origin, not on the drop zone`, async () => {
-        await sleep(500);
+        await settled();
         await clearSeen();
         raw.clear();
         const driver = new X11Driver({ display, stateDir: newState() });
@@ -406,7 +416,7 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
     };
     for (const how of ["chord", "signal"] as const) {
       it(`stopped by ${how === "chord" ? "the stop chord" : "the signal"}: no drop, the left let go at its origin`, async () => {
-        await sleep(500);
+        await settled();
         await clearSeen();
         raw.clear();
         const driver = new X11Driver({ display, stateDir: newState() });
@@ -434,7 +444,7 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
     }
 
     it("its helper hung (SIGSTOP): the replacement lets go of each in the order it went down, no drop", async () => {
-      await sleep(500);
+      await settled();
       await clearSeen();
       raw.clear();
       const driver = new X11Driver({ display, stateDir: newState() });
@@ -467,7 +477,7 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
     }, 60_000);
 
     it("its helper and owner killed together: what the helper noted is let go of in the order it went down, no drop", async () => {
-      await sleep(500);
+      await settled();
       await clearSeen();
       raw.clear();
       const state = newState();
@@ -519,7 +529,7 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
       expect(serverPressed(display).buttons).toEqual([1]);
     }
     async function fresh(): Promise<X11Driver> {
-      await sleep(500);
+      await settled();
       await clearSeen();
       raw.clear();
       const driver = new X11Driver({ display, stateDir: newState() });
@@ -724,7 +734,7 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
       const driver = new X11Driver({ display, stateDir: newState() });
       try {
         for (let round = 0; round < 3; round += 1) {
-          await sleep(500);
+          await settled();
           await toTop();
           await clearSeen();
           const drag = { type: "drag", from: src, to: dst, button: "left", modifiers: [] } as const;
@@ -756,7 +766,7 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
       const driver = new X11Driver({ display, stateDir: newState() });
       try {
         for (let round = 0; round < 3; round += 1) {
-          await sleep(500);
+          await settled();
           await clearSeen();
           const outcomes = await driver.run({ events: [{ type: "drag", from: src, to: slow, button: "left", modifiers: [] }], guard: GUARD });
           await waitFor("the drag to end", async () => (await seen()).some((one) => one.type === "dragend"), 5_000).catch(() => undefined);
@@ -781,7 +791,7 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
     it("a right click that opens a context menu, then a click: refused, saying a menu may hold the pointer, not only to wait", async () => {
       const driver = new X11Driver({ display, stateDir: newState() });
       try {
-        await sleep(500);
+        await settled();
         const outcomes = await driver.run({ events: [{ type: "click", at: after, button: "right", count: 1, modifiers: [] }, { type: "wait", durationMs: 300 }, { type: "click", at: dst, button: "left", count: 1, modifiers: [] }], guard: GUARD });
         note(`menu then click\t${JSON.stringify(outcomes)}; load ${load()}`);
         expect(outcomes[2], JSON.stringify(outcomes)).toMatchObject({ status: "refused", code: "HELD_BY_ANOTHER_PROGRAM" });

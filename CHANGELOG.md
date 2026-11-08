@@ -656,6 +656,23 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The X11 drag cases hold under load (W5-1249).** Under concurrent load Chromium let go of its pointer grab more than
+  500 ms after a drag or a menu ended, and the next drag case's first event was refused `HELD_BY_ANOTHER_PROGRAM`
+  (4 of 25 once). Each case and round of `test/x11/drop.test.ts` now waits for no other client to hold the pointer, as
+  the helper judges a grab, after its 500 ms floor. W4-75's clipboard retake that failed once is W5-1250's case: its
+  run had no window manager and a stale `_NET_SUPPORTING_WM_CHECK`.
+- **The X11 suite no longer runs its window-manager cases after the window manager has gone (W5-1250).** A manager
+  that exits can leave the root's `_NET_SUPPORTING_WM_CHECK` behind, naming a window that is gone; the suite read the
+  property alone, so on an X server whose openbox had ended (as the verify's revert runs left one) the cases that need
+  a manager ran with none and failed. The suite and `scripts/display-conformance.mjs` now check that the window the
+  root names still exists and names itself, and skip those cases, or report a missing manager, when it does not.
+- **A person's move just before an agent's first keys on X11 now pauses them (W5-1304, W5-1322).** On GNOME on Xorg a
+  pointer move about 0.1 s before an agent's 50-key batch let all 50 keys through, `succeeded`, 5 of 5: the display
+  session opens at the agent's first call, and the helper heard a person's hand only from the moment it selected raw
+  events, so a move just before that was never heard. The helper now also reads, as its watch begins, the X server's
+  own idle time of each of the person's devices (SYNC's `DEVICEIDLETIME` counters, never an XTEST device's or a
+  master's), and a device used within the 3 s grace period counts as a person's hand then: the batch is refused
+  `CONTROL_BUSY`, and the owner hears of it.
 - **Keys that were typed are no longer answered as a failure to try again (W5-1305).** Under mutter an approved
   computer_type answered "Yam's mark on the screen could not be hidden from this screenshot in time, so it took
   none. Try again.": the screenshot an input call returns, taken after the keys were sent, failed, and the batch

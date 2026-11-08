@@ -17,17 +17,17 @@
  * oracle is the table's own shape, read against the hole the application
  * made, not the frame a capture shows.
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { describe, expect, it } from "vitest";
 import { findPython } from "../../src/drivers/x11.js";
 import type { Box } from "../../src/types.js";
-import { x11Bench, x11Here, xEnv } from "./bench.js";
+import { windowManagerRuns, x11Bench, x11Here, xEnv } from "./bench.js";
 
 const here = x11Here();
 const display = here.display ?? ":99";
 
-const managed = here.ready && /window id/.test(spawnSync("xprop", ["-root", "_NET_SUPPORTING_WM_CHECK"], { encoding: "utf8", env: xEnv(display) }).stdout ?? "");
+const managed = here.ready && windowManagerRuns(display); // its check window, not only the root's property (W5-1250)
 
 /** A stand-in window manager: it names itself on the root (EWMH) and makes one plain frame; gone when stdin closes. */
 const MANAGER = String.raw`

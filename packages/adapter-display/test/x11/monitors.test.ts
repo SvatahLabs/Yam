@@ -24,7 +24,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { takeFrame } from "../../src/capture.js";
 import { runInput } from "../../src/resolve.js";
 import type { GuardSet } from "../../src/scope.js";
-import { x11Bench, x11Here } from "./bench.js";
+import { windowManagerRuns, x11Bench, x11Here } from "./bench.js";
 
 const here = x11Here();
 const REPORT = process.env["YAM_X11_REPORT"];
@@ -61,7 +61,7 @@ describe.skipIf(!here.ready)(`two displays on one X server (CC-18)${here.ready ?
     note(`two monitors on ${display}\t${listed.replace(/\s+/g, " ").trim()}`);
     if (process.env["YAM_X11_WM"] === "openbox") {
       started.push(spawn("openbox", ["--sm-disable"], { env, stdio: "ignore" }));
-      for (let i = 0; i < 100 && !/window id/.test(spawnSync("xprop", ["-root", "_NET_SUPPORTING_WM_CHECK"], { env, encoding: "utf8" }).stdout); i += 1) await new Promise((done) => setTimeout(done, 100));
+      for (let i = 0; i < 100 && !windowManagerRuns(String(env["DISPLAY"])); i += 1) await new Promise((done) => setTimeout(done, 100));
     }
   }, 60_000);
 

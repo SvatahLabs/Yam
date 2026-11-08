@@ -38,6 +38,38 @@ export function xEnv(display: string): NodeJS.ProcessEnv {
   return { DISPLAY: display, PATH: "/usr/bin:/bin", ...(process.env["XAUTHORITY"] === undefined ? {} : { XAUTHORITY: process.env["XAUTHORITY"] }) };
 }
 
+/**
+ * Whether a window manager runs on `display` (EWMH): the root's
+ * `_NET_SUPPORTING_WM_CHECK` names a window that still exists and names
+ * itself. A manager that exits can leave the root's property behind, naming a
+ * window that is gone (W5-1250), so the property alone is not enough.
+ */
+export function windowManagerRuns(display: string): boolean {
+  const named = (args: string[]): string | undefined => /window id # (0x[0-9a-f]+)/i.exec(spawnSync("xprop", args, { encoding: "utf8", env: xEnv(display) }).stdout ?? "")?.[1];
+  const check = named(["-root", "_NET_SUPPORTING_WM_CHECK"]);
+  return check !== undefined && named(["-id", check, "_NET_SUPPORTING_WM_CHECK"]) === check;
+}
+
+/**
+ * Whether another client holds the pointer (an active grab) on `display`, as the helper judges one: a grab of our own
+ * that does not take (AlreadyGrabbed, or frozen); one that takes is let go at once.
+ */
+export function pointerGrabbed(display: string): boolean {
+  const program = [
+    "import ctypes, sys",
+    "x = ctypes.CDLL('libX11.so.6')",
+    "x.XOpenDisplay.restype = ctypes.c_void_p; x.XOpenDisplay.argtypes = [ctypes.c_char_p]",
+    "x.XDefaultRootWindow.restype = ctypes.c_ulong; x.XDefaultRootWindow.argtypes = [ctypes.c_void_p]",
+    "x.XGrabPointer.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_uint, ctypes.c_int, ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]",
+    "x.XUngrabPointer.argtypes = [ctypes.c_void_p, ctypes.c_ulong]; x.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]",
+    "d = x.XOpenDisplay(None)",
+    "got = x.XGrabPointer(d, x.XDefaultRootWindow(d), 0, 0, 1, 1, 0, 0, 0)",
+    "x.XUngrabPointer(d, 0); x.XSync(d, 0)",
+    "print('held' if got != 0 else 'free')",
+  ].join("\n");
+  return spawnSync(findPython() ?? "python3", ["-I", "-c", program], { encoding: "utf8", env: xEnv(display) }).stdout.trim() === "held";
+}
+
 /** A client: one process, one application. */
 export class OracleClient {
   private readonly lines: string[] = [];

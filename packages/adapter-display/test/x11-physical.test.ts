@@ -51,6 +51,7 @@ def proto(f, res, *args):
 x11 = StandIn()
 xi = None
 xtst = None
+xext = None
 dpy = None
 root = 0
 display_name = ":99"
@@ -153,6 +154,49 @@ print(json.dumps(out))`);
     expect(got["xvfb"]).toEqual({ watching: false, reason: "This screen is a virtual one, with no keyboard or mouse of its own.", xtest: [4, 5], masters: [2, 3] });
     expect(got["desk"]).toEqual({ watching: true, reason: null, xtest: [4, 5], masters: [2, 3] });
     expect(got["bare"]).toEqual(expect.objectContaining({ watching: false, reason: "This screen has no keyboard or mouse of its own." }));
+  });
+
+  /*
+   * W5-1304 / W5-1322: a display session opens at an agent's first call, and
+   * raw events are heard only from the moment the watch selects them. On a
+   * real desktop a move 0.1 s before the batch (and after the call) came
+   * before the watch, so nothing was heard and all 50 keys went. The server's
+   * own per-device idle counters (SYNC's DEVICEIDLETIME) say how long ago each
+   * device was last used, whoever was listening; the person's devices among
+   * them are judged once, as the watch begins.
+   */
+  it("counts a person's hand from just before the watch began, by the server's own idle time of each of their devices", () => {
+    const got = scenario(String.raw`
+desk = [(2, "Virtual core pointer", 1), (3, "Virtual core keyboard", 2), (4, "Virtual core XTEST pointer", 3), (5, "Virtual core XTEST keyboard", 4), (9, "QEMU tablet", 3), (10, "AT Translated Set 2 keyboard", 4), (11, "Power Button", 4)]
+PHYSICAL["xtest"], PHYSICAL["masters"] = {4, 5}, {2, 3}
+out = {}
+# A move 0.1 s before the watch; the XTEST devices and the masters, used just now, are not a person's.
+heard_before({2: 0, 3: 0, 4: 0, 5: 0, 9: 100, 10: 60000, 11: 900000}, desk, 1000.0)
+out["move"] = {"last": PHYSICAL["last"], "said": list(SAID)}
+PHYSICAL["seen"] = False  # the batch begins
+out["move"]["busy"] = [person_busy(at) for at in (1000.0, 1002.85, 1002.95)]
+# A key 2.5 s before, on the keyboard: its kind is the device's.
+PHYSICAL.update(last=0.0, said=0.0, seen=False); del SAID[:]
+heard_before({9: 10000, 10: 2500}, desk, 2000.0)
+out["key"] = {"last": PHYSICAL["last"], "said": list(SAID)}
+# Nothing of a person's within the grace period, only the injector's: nothing is heard.
+PHYSICAL.update(last=0.0, said=0.0, seen=False); del SAID[:]
+heard_before({4: 0, 5: 0, 9: 3000, 10: 7000}, desk, 3000.0)
+out["idle"] = {"last": PHYSICAL["last"], "said": list(SAID), "busy": person_busy(3000.0)}
+# No counters (no SYNC extension, or a server without device counters): nothing is heard, as before.
+heard_before({}, desk, 4000.0)
+out["none"] = {"last": PHYSICAL["last"], "said": list(SAID)}
+print(json.dumps(out))`);
+    expect(got["move"]).toEqual({ last: 999.9, said: [{ event: "physical", kind: "motion", at: 999900 }], busy: [true, true, false] });
+    expect(got["key"]).toEqual({ last: 1997.5, said: [{ event: "physical", kind: "key", at: 1997500 }] });
+    expect(got["idle"]).toEqual({ last: 0, said: [], busy: false });
+    expect(got["none"]).toEqual({ last: 0, said: [] });
+  });
+
+  it("reads the device idle counters only once it hears raw events, so nothing falls between the two", () => {
+    const watch = X11_HELPER.slice(X11_HELPER.indexOf("def watch_physical():"), X11_HELPER.indexOf("def on_generic(event):"));
+    expect(watch.indexOf("heard_before(")).toBeGreaterThan(watch.indexOf("xi.XISelectEvents("));
+    expect(scenario(`print(json.dumps(device_idle([(9, "QEMU tablet", 3)])))`)).toEqual({});
   });
 
   it("is not watching, and says why, without libXi; and says once, in the same answer, that it cannot tell another program's input without X RECORD", () => {
