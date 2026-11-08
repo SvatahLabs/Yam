@@ -2470,3 +2470,45 @@ body {
   font-size: 13px;
   color: var(--fg);
 }
+
+/*
+ * A window too short to pin a request and still show what it asks (W5-1205):
+ * GNOME's 1214x550 at scale 2 is a 607x275 page. Pinned under the 52 px top
+ * bar, the request took the rest of the window and more (its answers went
+ * below the foot, where no scroll reached them), its panel scrolled as a
+ * whole because what it held did not fit, and inside it what is asked
+ * scrolled again: a box in a box in the page, the first ask cut by the inner
+ * box under "claude-code #1 not paired — … asks you to". Here the request is
+ * part of the page: laid out whole, in the page's one scroll, under the top
+ * bar that stays pinned with Stop (W3B-24). At 640x400 (1280x800 at 200 %)
+ * the dock is pinned as before.
+ */
+@media (max-height: 340px) {
+  .sv-request-dock {
+    position: static;
+  }
+  .sv-request-dock .sv-request-panel {
+    max-height: none;
+    overflow: visible;
+  }
+  .sv-request-dock .sv-request-panel > .sv-request-body,
+  .sv-request-dock .sv-request-panel[data-compact] > .sv-request-body {
+    overflow: visible;
+    min-height: 0;
+    background: none;
+  }
+  .sv-request-dock .sv-request-panel[data-compact] .sv-request-body > .sv-request-top {
+    position: static;
+    box-shadow: none;
+  }
+  /* Nothing pinned but the top bar: what the page scrolls to stops under it alone. */
+  html {
+    scroll-padding-top: var(--topbar-now, 0px);
+  }
+  #inspector-request > #inspector-request-heading {
+    top: var(--topbar-now, var(--topbar-h));
+  }
+  #inspector-request {
+    view-timeline-inset: var(--topbar-now, var(--topbar-h)) 0px;
+  }
+}

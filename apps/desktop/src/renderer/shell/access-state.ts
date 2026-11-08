@@ -29,7 +29,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { accessLoaded, applyAccessEvent, type AccessState, type Action, type ScreenStateBase } from "@svatah/yam-screens";
-import { toldApart } from "./told-apart.js";
+import { askersOf, toldApart } from "./told-apart.js";
 
 type AccessEvent = Parameters<typeof applyAccessEvent>[1];
 
@@ -102,7 +102,15 @@ export function useAccess(load: () => Promise<AccessState>): {
    * W5-906): the Agents list drew two identical "claude-code" rows, each with
    * a Stop, and a person could not tell which Stop stopped which.
    */
-  const told = useMemo(() => toldApart(access), [access]);
+  /*
+   * And who asked each request it saw (W5-1204): an answered request leaves
+   * the list, and Recent's line for it lost its number.
+   */
+  const asked = useRef(new Map<string, ReadonlyArray<string | undefined>>());
+  const told = useMemo(() => {
+    for (const [request, ids] of askersOf(access)) asked.current.set(request, ids);
+    return toldApart(access, asked.current);
+  }, [access]);
   return { access: told, reload, apply, follow };
 }
 

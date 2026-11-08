@@ -657,10 +657,27 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
-- **The window's foot follows a resume main wrote with Yam's service gone (W5-1202, the window's half).** After a stop
-  and then the tray's "Let agents act again" with the service gone, Access's foot still said "Stopped every agent.":
-  no event tells the window. The window now hears main's `onResumedOnDisk`, as it hears a stop main wrote (W5-1063),
-  and says it in the foot in place of the stop. Main's send of `access:resumed-on-disk` and the preload's are to come.
+- **In a window too short to pin it, a waiting request is part of the page and scrolls with it (W5-1205).** At
+  GNOME's 1214x550 at scale 2 (a 607x275 page) the request on Session, pinned under the top bar, scrolled as a whole
+  inside the page and scrolled again inside itself, its first ask cut by the inner box, and More answers went below
+  the window where no scroll reached it. Below 340 px high the request is laid out whole in the page's one scroll,
+  under the pinned top bar; at 640x400 (1280x800 at 200 %) and taller it is pinned as before.
+- **The app's Agents and tools says what a tool does in a person's words, as the cockpit does (W5-1224, the app's
+  half).** Beside each tool it said "idempotent" or "side effects" under a "side effects" column, the tool's inspector
+  "Side effects: idempotent" or "declares side effects", and Refused "Every exposed story is idempotent.". It says
+  "safe to repeat" or "changes things" under "Run again", "Run again: safe to repeat" or "changes things each time",
+  and "Every exposed story is safe to repeat.".
+- **Recent tells two agents of one name apart, as Access and Agents do (W5-1204).** With two connected agents that
+  both call themselves "claude-code", Access and Agents said "claude-code #1" and "claude-code #2" and Recent said
+  "claude-code" on every line: "You allowed claude-code's request to …" named the agent in its sentence, where the
+  number was not put, and a request answered and gone from the list lost its asker. Recent now says the number in the
+  sentence too, and the window remembers who asked each request it saw. A line about no request (a share, a stop) and
+  a request answered before the window opened still read the name alone: the record's line carries no agent's id.
+- **The window's foot follows a resume main wrote with Yam's service gone (W5-1202).** After a stop and then the
+  tray's "Let agents act again" with the service gone, Access's foot still said "Stopped every agent.": no event tells
+  the window. Main's resume now sends its words on `access:resumed-on-disk` to the main window and the small one
+  ("Agents can act again.", or why agents are still stopped), as it sends a stop it wrote (W5-1063); the preload
+  exposes `onResumedOnDisk`, and the foot says it in place of the stop.
 - **With Yam's service gone and `yam serve` still up, the app says the service is not running (W5-1023, W5-1025).**
   With the broker killed, the foot kept "Yam is running", the chip "2 agents connected · Stop" (or "No agents"), and
   Access "2 agents connected · 0 requests waiting · 6 permissions given" with both agents "connected"; with no agent

@@ -44,12 +44,8 @@ export interface AppBridge {
   onServiceLog(listener: (line: string) => void): () => void;
   /** A stop main wrote with the service gone — the stop keys, the tray's Stop — in main's words (W5-1063). */
   onStoppedOnDisk(listener: (said: string) => void): () => void;
-  /**
-   * A resume main wrote with the service gone — the tray's "Let agents act
-   * again" — in main's words (W5-1202). Optional: until main sends it, the
-   * foot keeps what the last stop said.
-   */
-  onResumedOnDisk?(listener: (said: string) => void): () => void;
+  /** A resume main wrote with the service gone — the tray's "Let agents act again" — in main's words (W5-1202). */
+  onResumedOnDisk(listener: (said: string) => void): () => void;
   /**
    * Each report main gives of its stop keys (W5-1131): at start, on GNOME's
    * change, after the free. Optional: a window without it keeps the service's.

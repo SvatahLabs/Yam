@@ -181,6 +181,13 @@ describe("only the person's own click on the tray's item reaches it (W5-1073)", 
 
   it("no IPC channel, preload bridge or link names a resume", () => {
     expect(main).not.toMatch(/ipcMain\.(handle|on)\("[^"]*resume/i);
-    expect(preload).not.toMatch(/resume/i);
+    /*
+     * The one resume the preload names is a listener (W5-1202): main says the
+     * tray's resume to the window, one way, as it says a stop it wrote. The
+     * window can call nothing that resumes: no invoke or send names one.
+     */
+    expect(preload).not.toMatch(/ipcRenderer\.(invoke|send|sendSync|postMessage)\("[^"]*resume/i);
+    const named = preload.split("\n").filter((line) => /resume/i.test(line));
+    for (const line of named) expect(line, line).toMatch(/onResumedOnDisk|ipcRenderer\.(on|off)\("access:resumed-on-disk", handler\)|A resume main wrote/);
   });
 });
