@@ -391,6 +391,17 @@ export function onLastWindowClosed(platform: NodeJS.Platform, status: unknown, n
   return attendedControlLive(status, now) ? "stay" : "quit";
 }
 
+/**
+ * Whether the only window left is the mark (W5-1411). The mark is hidden
+ * between batches, never closed, so once an agent had worked, closing Yam's
+ * last window left it open and Electron never said every window was gone: no
+ * small window, no tray on GNOME, and the app running with a grant live.
+ */
+export function onlyTheMarkLeft(windows: readonly { isDestroyed(): boolean }[], mark: object | undefined): boolean {
+  const live = windows.filter((one) => !one.isDestroyed());
+  return mark !== undefined && live.length > 0 && live.every((one) => one === mark);
+}
+
 /** Whether this desktop has a tray to stay in; stock GNOME has none, and gets the small window (design §16.2). */
 export function hasTray(platform: NodeJS.Platform, env: NodeJS.ProcessEnv = process.env): boolean {
   if (env["YAM_APP_SMALL_WINDOW"] === "1") return false;

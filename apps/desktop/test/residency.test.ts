@@ -18,6 +18,7 @@ import {
   notificationFor,
   notificationToShow,
   onLastWindowClosed,
+  onlyTheMarkLeft,
   diskFollower,
   gnomeShortcutsOnChord,
   readGnomeShortcuts,
@@ -460,5 +461,34 @@ describe("the main process uses them (CA-U04)", () => {
     expect(main).toContain('onNodeLoop(() => void stopAll("tray"))');
     // And nowhere straight from such a callback.
     expect(main.match(/stopAll\("(chord|tray)"\)/g)?.length).toBe(2);
+  });
+});
+
+/*
+ * W5-1411 (the wave 5 re-verify, rg): the mark is a window that is hidden,
+ * never closed, so once an agent had worked, closing Yam's window left it the
+ * only one: Electron never said every window was gone, and the app stayed
+ * with a grant live, no small window and no tray on GNOME.
+ */
+describe("closing Yam's window with only the mark left is closing the last window (W5-1411)", () => {
+  const win = (destroyed = false): { isDestroyed(): boolean } => ({ isDestroyed: () => destroyed });
+  it("counts the mark, shown or hidden, as no window of a person's", () => {
+    const mark = win();
+    expect(onlyTheMarkLeft([mark], mark)).toBe(true);
+    expect(onlyTheMarkLeft([mark, win(true)], mark)).toBe(true);
+    expect(onlyTheMarkLeft([mark, win()], mark), "the small window, or Yam's own, is still open").toBe(false);
+    // With no mark, Electron says so itself, and this says nothing twice.
+    expect(onlyTheMarkLeft([], undefined)).toBe(false);
+    expect(onlyTheMarkLeft([], mark)).toBe(false);
+  });
+  it("is asked when Yam's window or the small one closes, and goes the way the last window does", () => {
+    const main = readFileSync(join(process.cwd(), "src", "main", "index.ts"), "utf8");
+    expect(main).toMatch(/function afterAWindowClosed\(\): void \{\n\s*if \(onlyTheMarkLeft\(BrowserWindow\.getAllWindows\(\), overlay\)\)/);
+    expect(main).toMatch(/small\.on\("closed", \(\) => \{\n\s*small = undefined;\n\s*afterAWindowClosed\(\);/);
+    expect(main).toMatch(/window_\.on\("closed", \(\) => \{[\s\S]{0,300}afterAWindowClosed\(\);/);
+    const handler = main.slice(main.indexOf('app.on("window-all-closed"'), main.indexOf('app.on("will-quit"'));
+    expect(handler).toContain("lastWindowGone()");
+    // And on macOS, the Dock brings Yam's window back while only the mark is left.
+    expect(main).toMatch(/if \(left\.length === 0 \|\| onlyTheMarkLeft\(left, overlay\)\) createWindow\(\);/);
   });
 });

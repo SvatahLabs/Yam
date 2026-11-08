@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **Closing Yam's window after an agent worked is closing the last window (W5-1411).** The mark is a window that is
+  hidden between batches, never closed, so once an agent had worked, closing Yam's window never made Electron say every
+  window was gone: on GNOME, which has no tray, no small window appeared and the app stayed running with an attended
+  grant live and nothing on the screen. A window that closes now asks whether only the mark is left, and if so does what
+  closing the last window does. On macOS the Dock brings Yam's window back while only the mark is left.
 - **W5-1285's test asks a broker of its own (W5-1404).** `packages/mcp/test/program-refusal-request.test.ts` assumed a
   test file is a process of its own, and so a server of its own to the broker. Vitest runs several files in one fork,
   and after `launch-refusals.test.ts` in the same fork this process already had three requests waiting, so all four

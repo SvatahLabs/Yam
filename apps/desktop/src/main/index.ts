@@ -49,6 +49,7 @@ import {
   callService,
   diskFollower,
   followEvents,
+  onlyTheMarkLeft,
   trayIsSeen,
   notificationToShow,
   type NotificationState,
@@ -475,6 +476,7 @@ function openSmallWindow(): void {
   if (process.platform !== "darwin" && app.isPackaged) small.removeMenu();
   small.on("closed", () => {
     small = undefined;
+    afterAWindowClosed();
   });
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL !== undefined) {
     const url = new URL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
@@ -824,7 +826,10 @@ function createWindow(): void {
   window_.on("show", () => say("window.show"));
   window_.on("hide", () => say("window.hide"));
   window_.on("focus", () => say("window.focus"));
-  window_.on("closed", () => debug("window.closed"));
+  window_.on("closed", () => {
+    debug("window.closed");
+    afterAWindowClosed();
+  });
   window_.webContents.on("did-finish-load", () => say("renderer.did-finish-load"));
   window_.webContents.on("did-fail-load", (_event, code, description, url) =>
     say("renderer.did-fail-load", { code, description, url }),
@@ -1263,12 +1268,29 @@ void app.whenReady().then(() => {
   }
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    // The mark, hidden, is no window of Yam's to come back to (W5-1411).
+    const left = BrowserWindow.getAllWindows();
+    if (left.length === 0 || onlyTheMarkLeft(left, overlay)) createWindow();
   });
 });
 
 app.on("window-all-closed", () => {
   debug("app.window-all-closed");
+  lastWindowGone();
+});
+
+/*
+ * A person's last window closed while the mark is still open, hidden (W5-1411):
+ * Electron says nothing then, so it is the last window all the same.
+ */
+function afterAWindowClosed(): void {
+  if (onlyTheMarkLeft(BrowserWindow.getAllWindows(), overlay)) {
+    debug("app.only-the-mark-left");
+    lastWindowGone();
+  }
+}
+
+function lastWindowGone(): void {
   if (process.platform === "darwin") return;
   /*
    * Resident while an attended computer-control grant exists (PA-09, design
@@ -1290,7 +1312,7 @@ app.on("window-all-closed", () => {
     }
     app.quit();
   });
-});
+}
 
 app.on("will-quit", () => {
   following?.abort();
