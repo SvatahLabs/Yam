@@ -2033,7 +2033,7 @@ describe("what an agent reads of its own request", () => {
      * window's process (over SSH), is refused as before.
      */
     describe("gives the keyboard back after an Allow answered in yam access watch, from the terminal that watch runs in (W5-1126)", () => {
-      /** GNOME Terminal (7) runs the watch that answers (31) and a `yam access approve` (34); xterm (8) runs another watch (32); a watch over SSH (33) runs under sshd (9). */
+      /** GNOME Terminal (7) runs the watch that answers (31) and a `yam access approve` (34); xterm (8) runs another watch (32); a watch inside tmux (33) runs under a tmux server (9) that left the terminal it started in. */
       const WINDOWED = [
         proc(7, 1, { executable: "/usr/libexec/gnome-terminal-server", session: 7, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
         proc(11, 7, { executable: "/bin/bash", session: 11 }),
@@ -2042,7 +2042,11 @@ describe("what an agent reads of its own request", () => {
         proc(8, 1, { executable: "/usr/bin/xterm", session: 8, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
         proc(12, 8, { executable: "/bin/bash", session: 12 }),
         proc(32, 12, { session: 12, group: 32, foreground: 32 }),
-        proc(9, 1, { executable: "/usr/sbin/sshd", session: 9, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+        proc(9, 1, { executable: "/usr/bin/tmux", session: 9, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+        // A watch over SSH (38): not the person at all (W5-1027).
+        proc(10, 1, { executable: "/usr/sbin/sshd", session: 10, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+        proc(14, 10, { executable: "/bin/bash", session: 14 }),
+        proc(38, 14, { session: 14, group: 38, foreground: 38 }),
         proc(13, 9, { executable: "/bin/bash", session: 13 }),
         proc(33, 13, { session: 13, group: 33, foreground: 33 }),
       ];
@@ -2118,15 +2122,22 @@ describe("what an agent reads of its own request", () => {
         expect(finished).toEqual([]);
       });
 
-      it("refuses as before, nothing typed, when the answering watch runs over SSH and its chain reaches no window's process", async () => {
+      it("refuses as before, nothing typed, when the answering watch runs inside tmux and its chain reaches no window's process", async () => {
         givesBack = "takes";
         await watchIn(31);
-        const overSsh = await watchIn(33);
-        const { answer } = await allowedBy(overSsh, GNOME_TERMINAL);
+        const inTmux = await watchIn(33);
+        const { answer } = await allowedBy(inTmux, GNOME_TERMINAL);
         expect(answer.status, JSON.stringify(answer)).toBe("refused");
         expect(answer.error?.message).toBe(VIEW_REFUSED);
         expect(reached("giveKeyboard")).toEqual([]);
         expect(finished).toEqual([]);
+      });
+
+      it("a watch over SSH is no watch at all: it is not the person (W5-1027)", async () => {
+        const stop = new AbortController();
+        const response = await openAccessEvents(personAt(38), stop.signal, "watch");
+        stop.abort();
+        expect(response.status).toBe(403);
       });
 
       it("refuses as before when the person answered with yam access approve in that terminal, not in a live watch", async () => {
@@ -2195,11 +2206,11 @@ describe("what an agent reads of its own request", () => {
           expect(finished).toEqual([]);
         });
 
-        it("refuses as before, nothing typed, when the answering cockpit runs over SSH and its chain reaches no window's process", async () => {
+        it("refuses as before, nothing typed, when the answering cockpit runs inside tmux and its chain reaches no window's process", async () => {
           givesBack = "takes";
           await cockpitIn(35);
-          const overSsh = await cockpitIn(37);
-          const { answer } = await allowedBy(overSsh, GNOME_TERMINAL);
+          const inTmux = await cockpitIn(37);
+          const { answer } = await allowedBy(inTmux, GNOME_TERMINAL);
           expect(answer.status, JSON.stringify(answer)).toBe("refused");
           expect(answer.error?.message).toBe(VIEW_REFUSED);
           expect(reached("giveKeyboard")).toEqual([]);

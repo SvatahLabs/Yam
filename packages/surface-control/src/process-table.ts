@@ -92,6 +92,21 @@ export interface ProcessTable {
    * between Terminal and the shell (W5-172). `undefined` when it cannot say.
    */
   parentOf?(pid: number): Promise<number | undefined>;
+  /**
+   * The programs from `pid` up to the top, nearest first, where `read` cannot
+   * read them (macOS: another user's process, such as Terminal's root
+   * `login`): each one's parent and the program the kernel says it runs —
+   * `executable` absent where it will not say. For the remote-login check
+   * (design §3.3, W5-1027); never a label a process gives itself.
+   */
+  programs?(pid: number, limit: number): Promise<readonly ProgramFacts[]>;
+}
+
+/** A process known only by its parent and its program (`ProcessTable.programs`). */
+export interface ProgramFacts {
+  readonly pid: number;
+  readonly parent: number;
+  readonly executable?: string;
 }
 
 /** The chain from a process up to the first one the table cannot read, nearest first. */
@@ -198,6 +213,11 @@ export const linuxProcessTable: ProcessTable = {
       ...(cwd === undefined ? {} : { cwd }),
       stdinTerminal: stdin !== undefined && isTerminalDevice(stdin),
       stdoutTerminal: stdout !== undefined && isTerminalDevice(stdout),
+      /*
+       * Another user's process, or one that changed user (a user's
+       * `sshd-session`): `executable` is then only its own name (W5-1027).
+       */
+      ...(executable === undefined ? { cannot: { executable: "Linux did not say which program it runs" } } : {}),
     };
   },
   async ownsConnection(pid: number, clientPort: number, serverPort: number): Promise<boolean> {
@@ -368,6 +388,13 @@ def cwd(pid):
     if libproc.proc_pidinfo(pid, 9, 0, buf, VNODEPATH) != VNODEPATH:
         return None
     return buf.raw[152:1176].split(b"\0", 1)[0].decode("utf-8", "replace") or None
+def short(pid):
+    # PROC_PIDT_SHORTBSDINFO: any process's parent, where the full read of another user's answers EPERM (W5-1027).
+    buf = ctypes.create_string_buffer(64)
+    if libproc.proc_pidinfo(pid, 13, 0, buf, 64) != 64:
+        return None
+    rpid, ppid, _, status = struct.unpack_from("<4I", buf.raw, 0)
+    return ppid if rpid == pid and status != 5 else None
 def facts(pid):
     one = bsd(pid)
     if one is None:
@@ -385,6 +412,13 @@ for line in sys.stdin:
         out, at, seen = [], int(ask["pid"]), set()
         while at > 0 and at not in seen and len(out) < int(ask.get("limit", 64)):
             seen.add(at)
+            if ask.get("programs"):
+                ppid = short(at)
+                if ppid is None:
+                    break
+                out.append({"pid": at, "ppid": ppid, "path": pidpath(at)})
+                at = ppid
+                continue
             one = facts(at)
             if one is None:
                 break
@@ -455,7 +489,7 @@ class DarwinHelper {
   private python: Promise<string | undefined> | undefined;
   private buffer = "";
   private next = 1;
-  private readonly waiting = new Map<number, (answer: DarwinRaw[] | undefined) => void>();
+  private readonly waiting = new Map<number, (answer: unknown[] | undefined) => void>();
 
   constructor(private readonly pythons: readonly string[] = DARWIN_PYTHONS) {}
 
@@ -480,6 +514,15 @@ class DarwinHelper {
   }
 
   async ask(pid: number, walk: boolean, limit = 64): Promise<DarwinRaw[] | undefined> {
+    return (await this.send({ pid, walk, limit })) as DarwinRaw[] | undefined;
+  }
+
+  /** The programs from a process up, by the kernel's path, whoever runs them (W5-1027). */
+  async programs(pid: number, limit: number): Promise<{ pid: number; ppid: number; path: string | null }[] | undefined> {
+    return (await this.send({ pid, programs: true, limit })) as { pid: number; ppid: number; path: string | null }[] | undefined;
+  }
+
+  private async send(question: Record<string, unknown>): Promise<unknown[] | undefined> {
     const python = await this.interpreter();
     if (python === undefined) return undefined;
     const child = this.start(python);
@@ -502,7 +545,7 @@ class DarwinHelper {
         clearTimeout(timer);
         done(answer);
       });
-      child.stdin?.write(`${JSON.stringify({ id, pid, walk, limit })}\n`);
+      child.stdin?.write(`${JSON.stringify({ id, ...question })}\n`);
     });
   }
 
@@ -536,7 +579,7 @@ class DarwinHelper {
         const line = this.buffer.slice(0, at);
         this.buffer = this.buffer.slice(at + 1);
         try {
-          const answer = JSON.parse(line) as { id?: number; chain?: DarwinRaw[] };
+          const answer = JSON.parse(line) as { id?: number; chain?: unknown[] };
           const waiter = answer.id === undefined ? undefined : this.waiting.get(answer.id);
           if (answer.id !== undefined) this.waiting.delete(answer.id);
           waiter?.(answer.chain);
@@ -739,6 +782,28 @@ export function darwinProcessTableFor(pythons: readonly string[] = DARWIN_PYTHON
     async parentOf(pid: number): Promise<number | undefined> {
       const out = (await run("/bin/ps", ["-o", "ppid=", "-p", String(pid)]))?.trim() ?? "";
       return /^\d+$/.test(out) ? Number(out) : undefined;
+    },
+    /*
+     * By `proc_pidpath`, which the kernel answers of any process (W5-1027).
+     * Without the helper, `ps`'s command name: of another user's process,
+     * which no program of the person's can set; a name that is not a path
+     * says nothing, and the check refuses on it.
+     */
+    async programs(pid: number, limit: number): Promise<ProgramFacts[]> {
+      if (await helper.available()) {
+        return ((await helper.programs(pid, limit)) ?? []).map((one) => ({ pid: one.pid, parent: one.ppid, ...(one.path === null || one.path === "" ? {} : { executable: one.path }) }));
+      }
+      const out: ProgramFacts[] = [];
+      const seen = new Set<number>();
+      for (let at = pid; at > 0 && !seen.has(at) && out.length < limit; ) {
+        seen.add(at);
+        const row = /^\s*(\d+)\s+(.*)$/.exec((await run("/bin/ps", ["-o", "ppid=,comm=", "-p", String(at)]))?.trim() ?? "");
+        if (row === null) break;
+        const name = row[2]!.trim();
+        out.push({ pid: at, parent: Number(row[1]), ...(name.startsWith("/") ? { executable: name } : {}) });
+        at = Number(row[1]);
+      }
+      return out;
     },
   };
 }

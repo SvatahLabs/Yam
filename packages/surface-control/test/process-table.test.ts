@@ -137,6 +137,22 @@ describe("Linux: what /proc/<pid>/stat says (W4-77)", () => {
   });
 });
 
+describe.skipIf(process.platform !== "darwin")("macOS, live: the programs above a process, by the kernel's path, whoever runs them (W5-1027)", () => {
+  it("the helper reads every program from this process to launchd, root's too", async () => {
+    const programs = (await darwinProcessTable.programs?.(process.pid, 64)) ?? [];
+    expect(programs[0]).toMatchObject({ pid: process.pid, parent: process.ppid });
+    expect(programs.at(-1)).toEqual({ pid: 1, parent: 0, executable: "/sbin/launchd" });
+    // launchd is root's: `read` cannot read it, and the chain stops below it (W5-172).
+    expect(await darwinProcessTable.read(1)).toBeUndefined();
+  });
+
+  it("without python3, ps says the same line", async () => {
+    const programs = await darwinProcessTableFor([]).programs!(process.pid, 64);
+    expect(programs.map((one) => one.pid)).toEqual(((await darwinProcessTable.programs?.(process.pid, 64)) ?? []).map((one) => one.pid));
+    expect(programs.at(-1)).toEqual({ pid: 1, parent: 0, executable: "/sbin/launchd" });
+  });
+});
+
 describe.skipIf(process.platform !== "darwin")("macOS without python3, live: ps and lsof read what the helper reads (W4-10)", () => {
   it("reads a command on a pseudo-terminal as on its terminal, in its own session, as the helper does", async () => {
     // script(1) gives the command a pseudo-terminal of its own: its session's leader, in the foreground, input and output on it.

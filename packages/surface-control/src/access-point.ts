@@ -17,6 +17,7 @@
  * before asking the broker: its early refusal said less and was not recorded
  * (W3B-40).
  */
+import { isRemoteLoginReason, REMOTE_LOGIN_INSTEAD } from "./remote-login.js";
 import { basename, resolve } from "node:path";
 import { ACCESS_OPERATIONS, permissionByName, type AccessOperationDescriptor, type AccessRequest, type ErrorNext, type Grant, type Permission, type Principal } from "@svatah/yam-contract";
 import type { AgentSurface } from "@svatah/yam-surface";
@@ -541,9 +542,17 @@ export const PERSON_ONLY =
 export const PERSON_ONLY_FOR_PERSON =
   "Yam could not tell that this came from you, so nothing was shown or changed. Do it again in Yam's window, or with yam access in your own terminal.";
 
-/** The broker's refusal of a person's call to anyone else: the agent's sentence, and the person's beside it (W5-1134). */
-export function personOnlyRefusal(requestId: string = makeRequestId()): ReturnType<typeof refusedEnvelope> {
-  return refusedEnvelope(requestId, undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [], forPerson: PERSON_ONLY_FOR_PERSON });
+/**
+ * The broker's refusal of a person's call to anyone else: the agent's
+ * sentence, and the person's beside it (W5-1134). From a remote login, the
+ * person's says so and where to answer instead (W5-1027): "your own terminal"
+ * is what a person in an ssh session thinks they are in.
+ */
+export function personOnlyRefusal(requestId: string = makeRequestId(), notAPerson?: string): ReturnType<typeof refusedEnvelope> {
+  const forPerson = isRemoteLoginReason(notAPerson)
+    ? `${notAPerson!.charAt(0).toUpperCase()}${notAPerson!.slice(1)}, so nothing was shown or changed. ${REMOTE_LOGIN_INSTEAD}`
+    : PERSON_ONLY_FOR_PERSON;
+  return refusedEnvelope(requestId, undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [], forPerson });
 }
 
 /**

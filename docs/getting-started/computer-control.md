@@ -102,6 +102,10 @@ When the agent first wants an application, Yam asks you. The request appears:
 - in the cockpit, `yam`;
 - in `yam access watch`, in a terminal of your own.
 
+A terminal in a remote login, such as an `ssh` session to this computer, is
+never taken for you, since a program that can log in over ssh could answer
+there: answer in Yam's window, or in a terminal on this computer itself.
+
 It names the agent, each application, and what the agent would do, under
 **It would**: for example *type into gedit: "…"*, with every character. The
 agent's reason is labelled as the agent's words. When answering takes the

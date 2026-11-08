@@ -9,6 +9,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **A terminal in a remote login no longer answers Yam's requests.**
+  `yam access watch` in an `ssh -tt localhost` session allowed a request,
+  since an ssh terminal looks like any other, so a program that could ssh to
+  this computer could answer for you. Now a terminal with `sshd`,
+  `sshd-session` or `mosh-server` above it, by the program the system says it
+  runs, is not taken for you, nor one where Yam cannot read which program
+  opened the terminal. `yam access watch` and `yam access approve` there say
+  "it runs in a remote login over ssh, and Yam does not take answers from
+  one" and to answer in Yam's window or in a terminal on this computer
+  itself. GNOME Terminal, Terminal and the others still answer (W5-1027).
+
 - **Dropping something onto a terminal counts as typing into it.** An agent
   allowed only to point at a terminal could press on another window and
   release over the terminal. The terminal types what is dropped on it, such

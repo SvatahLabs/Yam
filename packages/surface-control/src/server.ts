@@ -2353,7 +2353,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         if (access_.caller === "person" && connection.principal.kind !== "person") {
           const refusedId = makeRequestId();
           recordRefusedAccess(connection, access_.name, request.url, refusedId);
-          send(403, personOnlyRefusal(refusedId));
+          send(403, personOnlyRefusal(refusedId, connection.notAPerson));
           return;
         }
         if (access_.name === "watch") {
