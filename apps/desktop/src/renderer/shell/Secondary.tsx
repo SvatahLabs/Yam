@@ -137,7 +137,7 @@ export function AgentsScreen(props: ScreenProps<AgentsState>): React.JSX.Element
               const found = state.invocations.find((one) => `${one.at}-${one.tool}` === key);
               if (found?.runId !== undefined) props.onParams({ ...props.params, runId: found.runId });
             }}
-            empty="No agent has called a tool yet. Each call runs its story, and Runs keeps what it did."
+            empty="No agent has called a tool yet. Run `yam tool serve` to offer them; Runs keeps each call."
             columns={[
               { key: "at", header: "when", monospace: true, cell: (row) => row.at },
               { key: "tool", header: "tool", monospace: true, cell: (row) => row.tool },
