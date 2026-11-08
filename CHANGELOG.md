@@ -670,6 +670,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   at this width": the inspector, and a and d with it, held the request chosen with Enter or the first one, so a person
   reading the marked card and pressing a would have allowed Gemini's. Moving onto a request now chooses it; moving onto
   a permission under the requests keeps the request chosen before.
+- **The cockpit's Agents and tools says whether a tool is safe to repeat, in words (W5-1224).** It read "idempotent"
+  and "side effects" beside each tool, "idempotent true" in its inspector, "every exposed story is idempotent" under
+  Refused, and "yam tool serve exposes them over MCP". It now reads "safe to repeat" or "changes things", "run again
+  safe to repeat", "every exposed story is safe to repeat", and "yam tool serve offers them to agents, over MCP".
 
 - **The cockpit's Waiting title says one number with a request and an act not sent yet (W5-1187).** At 80x24 it read
   "2 Waiting for you · 1 · 1 not sent yet", two bare numbers, neither saying what it counts. With both waiting it now

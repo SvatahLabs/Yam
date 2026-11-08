@@ -277,6 +277,20 @@ const wave4 = (name: string): FakeResponses => {
   const one = movedBy(WAVE_4_FILE[name], FOUR_MINUTES_BACK) as { status: Record<string, unknown>; agents: unknown; os: unknown };
   return { ...FIXTURES, access: { status: one.status, agents: one.agents, os: one.os } };
 };
+/* W5-1224: two stories exposed as tools, one safe to repeat and one that changes things, and one refused. */
+const AGENTS_TOOLS = {
+  ...FIXTURES,
+  tools: {
+    tools: {
+      tools: [
+        { name: "checkout_happy_path", story: "checkout happy path", idempotent: true, inputs: { email: {} } },
+        { name: "place_order", story: "place order", idempotent: false, inputs: {} },
+      ],
+      refused: [{ story: "delete account", reason: "it deletes data and is not marked safe to repeat" }],
+    },
+    invocations: [],
+  },
+} as FakeResponses;
 /* W5-1208: two agents connected, no project open (g10's g10-a1-nop-80x24.png). */
 const NO_PROJECT_AGENTS = {
   ...wave4("macReady"),
@@ -410,6 +424,8 @@ const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readon
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `access-gives-back-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: GIVES_BACK, now: "2026-09-09T18:41:40.000Z" })),
   // No project open: the header says so, and the strip says which screens need one, in words (W5-1188, W5-1158; AX-04).
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `session-no-project-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: NOT_A_PROJECT })),
+  // Two stories exposed as tools: whether each is safe to repeat, in words (W5-1224).
+  ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `agents-tools-${columns}x${rows}`, screen: "agents" as ScreenId, size: [columns, rows] as const, fixtures: AGENTS_TOOLS })),
   // And with agents connected: "no project open" is kept beside the chip at 80x24 (W5-1208).
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `session-no-project-agents-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: NO_PROJECT_AGENTS, now: "2026-09-09T18:41:00.000Z" })),
   // A request and an act allowed once, not sent yet: Waiting's title says what its number counts (W5-1187).
@@ -550,6 +566,27 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
     const [header = "", strip = ""] = (await frameOf("session", 120, 40)).split("\n");
     expect(header).toContain("yam-fixtures");
     expect(strip).not.toContain("need a project");
+  });
+
+  /*
+   * W5-1224 (p2e continuation 3, "UX seen"): Agents and tools at 80x24 read
+   * "idempotent" beside each tool and in its inspector, "every exposed story
+   * is idempotent" under Refused, and "MCP" alone at the end of a line. Said
+   * in words a person reads: "safe to repeat" or "changes things"; MCP only
+   * where it names how agents reach them. "story" is Yam's own word, kept.
+   */
+  it("says whether a tool is safe to repeat in words, never \"idempotent\" (W5-1224)", async () => {
+    for (const [columns, rows] of [[80, 24], [120, 40]] as const) {
+      for (const fixtures of [AGENTS_TOOLS, FIXTURES]) {
+        const drawn = await frameOf("agents", columns, rows, fixtures);
+        expect(drawn, `${columns}x${rows}`).not.toMatch(/idempotent/i);
+        // MCP said only with what it is for: how the tools reach agents.
+        for (const line of drawn.split("\n").filter((one) => one.includes("MCP"))) expect(line, `${columns}x${rows}`).toContain("to agents, over MCP");
+      }
+      const drawn = await frameOf("agents", columns, rows, AGENTS_TOOLS);
+      expect(drawn, `${columns}x${rows}`).toMatch(/checkout\S*\s+safe to repeat/);
+      expect(drawn, `${columns}x${rows}`).toMatch(/place\S*\s+changes things/);
+    }
   });
 
   /*
