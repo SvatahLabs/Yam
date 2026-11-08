@@ -683,10 +683,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   and after `launch-refusals.test.ts` in the same fork this process already had three requests waiting, so all four
   refusals named none. The Linux leg failed it in both images. The case now starts a broker in a state directory of its
   own and gives the package's broker back afterwards.
-- **The X11 drag cases hold under load (W5-1249).** Under concurrent load Chromium let go of its pointer grab more than
+- **The X11 drag cases wait for the pointer to be let go (W5-1249).** Under concurrent load Chromium let go of its pointer grab more than
   500 ms after a drag or a menu ended, and the next drag case's first event was refused `HELD_BY_ANOTHER_PROGRAM`
   (4 of 25 once). Each case and round of `test/x11/drop.test.ts` now waits for no other client to hold the pointer, as
-  the helper judges a grab, after its 500 ms floor. W4-75's clipboard retake that failed once is W5-1250's case: its
+  the helper judges a grab, after its 500 ms floor. Under 32 busy shells they still fail (8 of 19 runs; W5-1402 is open). W4-75's clipboard retake that failed once is W5-1250's case: its
   run had no window manager and a stale `_NET_SUPPORTING_WM_CHECK`.
 - **The X11 suite no longer runs its window-manager cases after the window manager has gone (W5-1250).** A manager
   that exits can leave the root's `_NET_SUPPORTING_WM_CHECK` behind, naming a window that is gone; the suite read the
