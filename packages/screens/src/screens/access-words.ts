@@ -742,7 +742,7 @@ export const ALLOWED_WAITS_CHIP = ["Allowed: goes ahead once your hands are off"
 export const ALLOWED_WAITS_PROGRAM_CHIP = ["Allowed: goes ahead once the other program stops", "Allowed: waits for the other program", "Allowed: waiting"] as const;
 /** A pause's chip in fewer words, each whole, for a chip with little room (W5-402's rule). */
 export const PERSON_PAUSED_SHORTER = ["Paused: computer in use", "Paused"] as const;
-export const PROGRAM_PAUSED_SHORTER = ["Paused: another program's input", "Paused"] as const;
+export const PROGRAM_PAUSED_SHORTER = ["Paused: another program's input", "Paused: another program", "Paused"] as const;
 /** The same by the agent's name, "Allowed. Claude Code goes ahead once …"; another program's input as another program's. */
 export function allowedWaitsSentence(name?: string, by?: "another-program"): string {
   const who = name === undefined || name === "" ? undefined : name;
