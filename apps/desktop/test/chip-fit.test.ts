@@ -234,10 +234,10 @@ describe("a paired agent's name is whole on the chip at every width (W5-660)", (
 });
 
 describe("the least of the chip's words that keeps it on the bar's row (W5-660)", () => {
-  it("is an agent's name whole with what it uses begun, and the model's fewest where it gives them", async () => {
+  it("is an agent's name whole with what it uses begun, an app's short name whole beside the agent's first word (W5-1268), and the model's fewest where it gives them", async () => {
     const { leastChipWords } = await import("../src/renderer/shell/Access.js");
-    expect(leastChipWords({ words: "Claude Code is using gedit", agent: "Claude Code", target: "gedit" })).toBe("Claude Code is using gedit");
-    expect(leastChipWords({ words: "Claude Code is using TextEdit", agent: "Claude Code", target: "TextEdit" })).toBe("Claude Code is using TextEdit");
+    expect(leastChipWords({ words: "Claude Code is using gedit", agent: "Claude Code", target: "gedit" })).toBe("Claude… is using gedit");
+    expect(leastChipWords({ words: "Claude Code is using TextEdit", agent: "Claude Code", target: "TextEdit" })).toBe("Claude… is using TextEdit");
     expect(leastChipWords({ words: "Claude Code is using docs.google.com/document", agent: "Claude Code", target: "docs.google.com/document" })).toBe("Claude Code is using docs…");
     expect(leastChipWords({ words: "Unpaired Claude Code in gedit", agent: "Unpaired Claude Code", target: "gedit", shorter: ["Unpaired agent in gedit"] })).toBe("Unpaired agent in gedit");
     expect(leastChipWords({ words: "1 request waiting" })).toBe("1 request wa");

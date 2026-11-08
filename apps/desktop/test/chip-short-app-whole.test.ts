@@ -5,9 +5,11 @@
  * the sentence whole. The least of the chip's words that kept it on the top
  * bar's row began what the agent uses with four characters, so the chip
  * stayed beside Session's crumb and cut the app's name to fit. An app's name
- * of sixteen characters or fewer is now whole in that least, so where the
- * sentence does not fit beside the rest the chip takes a row of its own
- * (W5-285), and where it must give way the agent's name goes first.
+ * of sixteen characters or fewer is now whole in that least, beside the
+ * agent's first word, and where the chip's words must give way the agent's
+ * name goes first: "Claude… is using TextEdit". The agent's name whole as
+ * well put the chip on a row of its own whenever a pause came and went, and
+ * moved Waiting under the pointer (W5-718).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser } from "@playwright/test";
@@ -60,10 +62,10 @@ afterAll(async () => {
 });
 
 describe("a short app's name is whole on the chip at 607×275 at scale 2 (W5-1268)", () => {
-  it("draws the agent and what it uses whole on Session and on Access", () => {
+  it("draws the app's name whole, and the agent's first word, on Session and on Access", () => {
     const using = seen.filter((one) => / is using /.test(one.words) || / is using /.test(one.whole));
     expect(using.length, JSON.stringify(seen)).toBeGreaterThan(0);
-    expect(using.filter((one) => one.words.includes("…") || one.cut).map((one) => `${one.state} ${one.scheme}: "${one.words}"`)).toEqual([]);
+    expect(using.filter((one) => !/^Claude(…| Code) is using TextEdit$/.test(one.words) || one.cut).map((one) => `${one.state} ${one.scheme}: "${one.words}"`)).toEqual([]);
   });
 });
 
@@ -71,8 +73,8 @@ describe("the order a short app's name gives way in (W5-1268)", () => {
   const chip = { words: "Claude Code is using TextEdit", agent: "Claude Code", target: "TextEdit" };
   const within = (room: number) => (text: string): boolean => text.length <= room;
 
-  it("keeps a short app's name whole in the least that holds the bar's row", () => {
-    expect(leastChipWords(chip)).toBe("Claude Code is using TextEdit");
+  it("keeps a short app's name whole, beside the agent's first word, in the least that holds the bar's row", () => {
+    expect(leastChipWords(chip)).toBe("Claude… is using TextEdit");
     expect(leastChipWords({ words: "Claude Code is using docs.google.com/document", agent: "Claude Code", target: "docs.google.com/document" })).toBe("Claude Code is using docs…");
   });
 

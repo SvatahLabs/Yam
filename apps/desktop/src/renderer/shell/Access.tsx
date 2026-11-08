@@ -1044,7 +1044,8 @@ const LEAST_TARGET = 4;
 /**
  * The least of the chip's words that keeps it on the top bar's row (W5-285):
  * the model's fewest; for an agent using something, its name whole and what
- * it uses begun (W5-660), or whole where it is an app's short name (W5-1268), a long name to its first words. The sentence's first twelve characters kept a paired
+ * it uses begun (W5-660), or what it uses whole where that is an app's short
+ * name and the agent's name to its first word (W5-1268), a long name to its first words. The sentence's first twelve characters kept a paired
  * agent's chip beside the crumb at 520 px, where its name then gave way, "Clau…
  * is using gedit", beside Stop. Where the name whole does not fit there, the
  * chip takes a row of its own, as for fewer words.
@@ -1054,11 +1055,20 @@ export function leastChipWords(chip: { readonly words: string; readonly agent?: 
   if (fewest !== undefined) return fewest;
   const { agent, target } = chip;
   if (agent === undefined || target === undefined || !chip.words.startsWith(agent) || !chip.words.endsWith(target)) return chip.words.slice(0, LEAST_CHIP_WORDS);
-  // A short app's name whole (W5-1268): begun with four characters, "TextE…" kept the chip beside Session's crumb and named no app.
-  const begun = target.length <= TARGET_WHOLE ? target : `${target.slice(0, LEAST_TARGET)}…`;
+  const between = chip.words.slice(agent.length, chip.words.length - target.length);
+  /*
+   * A short app's name whole, the agent's name to its first word (W5-1268):
+   * begun with four characters, "TextE…" kept the chip beside Session's crumb
+   * and named no app; with the agent's name whole as well, the chip took a
+   * row of its own whenever the pause came and went (W5-718).
+   */
+  if (target.length <= TARGET_WHOLE) {
+    const first = agent.split(" ")[0] ?? agent;
+    return `${first === agent ? agent : `${first}…`}${between}${target}`;
+  }
   // A long name to its first words, as the order the words give way in keeps it (W3A-47); a short one whole.
   const name = agent.length <= NAME_KEPT ? agent : shortenUntil(agent, () => false, NAME_KEPT);
-  return `${name}${chip.words.slice(agent.length, chip.words.length - target.length)}${begun}`;
+  return `${name}${between}${target.slice(0, LEAST_TARGET)}…`;
 }
 
 /**
