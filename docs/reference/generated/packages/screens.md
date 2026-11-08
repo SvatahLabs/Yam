@@ -289,7 +289,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `visibleScope` | function | `export function visibleScope(scope: string): string` | A scope with every character a person could not see drawn as its mark: for a view that draws text, a terminal's (W2U-35). |
 | `waitingNote` | function | `export function waitingNote(state: AccessState, now: number = Date.now()): string` | What Waiting's title says beside it (W5-740): the requests, and the acts allowed that are not sent yet; "nothing" with neither. |
 | `whileStopped` | function | `export function whileStopped(` | What an answer does while its agent is stopped, in words (design §8; W1B-06; W2U-12): nothing yet. |
-| `whyOf` | function | `export function whyOf(permission: string): string` | Why a permission matters, in the second person. |
+| `whyOf` | function | `export function whyOf(permission: string, count?: number): string` | Why a permission matters, in the second person; of one thing when `count` is 1 (W5-1271): a request to type into gedit alone read "It types and presses keys in these apps." |
 | `withSessionsReadAgain` | function | `export async function withSessionsReadAgain(service: ScreenService, params: ScreenParams = {}): Promise<(state: SessionState) => SessionState>` | Session's surface half read again, as a fold into the state Session holds when it answers (W5-531): the record half, its sentences and its Stop, as they stand, and the bar said again from the new list. |
 | `WORDS_RULES` | variable | `WORDS_RULES: readonly WordsRule[] = [` |  |
 | `WordsFinding` | interface | `export interface WordsFinding` | One finding: which rule, the words that matched, and the string they were in. |
