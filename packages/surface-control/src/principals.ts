@@ -167,6 +167,8 @@ export interface PrincipalsOptions {
   readonly onAgentConnected?: (agent: Principal) => void;
   /** The paired agent a credential names (PA-16): the person's policy, read when an agent introduces itself. */
   readonly paired?: (credential: string | undefined) => { readonly id: string; readonly name: string } | undefined;
+  /** A paired agent's name by its record's id (a_…), from the person's policy: what a grant to it is named by (W5-1341). */
+  readonly pairedName?: (id: string) => string | undefined;
 }
 
 /**
@@ -229,6 +231,7 @@ export class Principals {
   private readonly onAgentGone: ((agent: string) => void) | undefined;
   private readonly onAgentConnected: ((agent: Principal) => void) | undefined;
   private readonly paired: PrincipalsOptions["paired"];
+  private readonly pairedName: PrincipalsOptions["pairedName"];
   /** Programs just started for an agent, still being read (W1A-03). */
   private readonly pending = new Set<Promise<void>>();
   /** Agents being checked because a connection of theirs closed (W4-77). */
@@ -241,6 +244,7 @@ export class Principals {
     this.onAgentGone = options.onAgentGone;
     this.onAgentConnected = options.onAgentConnected;
     this.paired = options.paired;
+    this.pairedName = options.pairedName;
   }
 
   /**
@@ -391,7 +395,19 @@ export class Principals {
     const byId = this.agents.get(principal);
     if (byId !== undefined) return byId.principal.label;
     const byConfiguration = [...this.agents.values()].find((one) => one.principal.configuration === principal);
-    return byConfiguration?.principal.label ?? principal;
+    if (byConfiguration !== undefined) return byConfiguration.principal.label;
+    /*
+     * Never an id (W5-1341): a grant to a paired agent is to its record (a_…),
+     * which no connection is keyed by, and the views said "a_Xk3… may type
+     * into a terminal". A paired agent is the name the person gave it (one
+     * that left is still held, by the name it had); a configuration or a
+     * connection the broker does not hold now, words.
+     */
+    const paired = /^a_/.test(principal) ? this.pairedName?.(principal) : undefined;
+    if (paired !== undefined) return `${cleanName(paired, 200)}${AGENT_SUFFIX}`;
+    if (/^p_/.test(principal)) return "an agent that has gone";
+    if (/^(a_|cfg_)/.test(principal)) return "an agent that is not connected";
+    return principal;
   }
 
   launchGrantsFor(connection: Connection): readonly Grant[] {

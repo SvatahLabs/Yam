@@ -649,6 +649,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const found = pairedByCredential(stateDir, credential);
       return found === undefined ? undefined : { id: found.id, name: found.name };
     },
+    pairedName: (id) => readPolicy(stateDir).agents.find((one) => one.id === id)?.name,
   });
   /*
    * Yam, by identity (W3A-10): its executables' fingerprints, learnt from the

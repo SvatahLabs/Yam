@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **Who may type into a terminal is named, never shown by id (W5-1341).** With a grant to a paired agent counted as
+  typing into a terminal (W5-1284's paste rule among them), the views said "a_QH54Oek-2OyK may type into a
+  terminal": the grant is to the agent's record, which no connection is keyed by, and the broker gave the id back.
+  A paired agent is now the name the person gave it, an agent that left the name it had, and a configuration or a
+  connection the broker does not hold now "an agent that is not connected" or "an agent that has gone".
 - **`yam access status` from a remote login says so, as `yam access approve` does (W5-1362).** For one caller,
   `script(1)` inside an ssh login, approve said "It runs in a remote login over ssh, and Yam does not take answers
   from one", while status said "an unnamed program … Yam cannot tell which agent or person this is". The broker's

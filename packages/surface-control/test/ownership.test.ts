@@ -1089,6 +1089,49 @@ describe("the terminal views' answers while an agent may type into a terminal (W
       byPid.delete(324);
     }
   });
+
+  /*
+   * W5-1341: who may type is said to a person by name, never by id. A grant to
+   * a paired agent is to its record (a_…), which no connection is keyed by, so
+   * `labelFor` gave the id back and the views said "a_Xk3… may type into a
+   * terminal". The same for a configuration (cfg_…) or a connection (p_…) the
+   * broker does not hold now: a person cannot tell anything by such an id.
+   */
+  it("names who may type into a terminal by the name a person knows, never by an id (W5-1341)", async () => {
+    clock += 61_000;
+    byPid.set(35, proc(35, 10, { group: 35, foreground: 35 }));
+    const commandLine = () => ({ url: broker.url, token, instance: `command-line-${(n += 1)}`, hello: { kind: "person" as const, channel: "terminal" as const, transport: "cli" as const, pid: 35 } });
+    byPid.set(325, proc(325, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
+    const typer = await ready(agent(325, "types-and-leaves"));
+    const typists = async (): Promise<unknown> => ((await accessBroker(commandLine(), "GET", "/access")).body as { terminalTypists?: unknown }).terminalTypists;
+    const grant = async (principal: string): Promise<string> => {
+      const made = (await accessBroker(commandLine(), "POST", "/access/grants", { permission: "input.keyboard", scope: ["gnome-terminal"], agent: principal, until: "15m" })) as { status: number; body: { grant?: { id: string } } };
+      expect(made.status, JSON.stringify(made.body)).toBe(200);
+      return made.body.grant!.id;
+    };
+    const made: string[] = [];
+    try {
+      const { principal } = await helloBroker(typer);
+      const connection = (principal as { id: string }).id;
+      expect(connection).toMatch(/^p_/);
+      const paired = pairAgent(state, { name: "Types Paired", by: "test" }).agent.id;
+      made.push(await grant(paired));
+      expect(await typists(), "a paired agent, by the name the person gave it").toEqual(["Types Paired (MCP)"]);
+      made.push(await grant(connection));
+      await goodbyeBroker(typer);
+      const named = (await typists()) as string[];
+      expect(named, "a connection that has left, by the name it had").toEqual(["Types Paired (MCP)", expect.stringContaining("types-and-leaves (MCP)")]);
+      made.push(await grant("cfg_0123456789abcdef0123"), await grant("p_nobodyHeldThis"));
+      const all = (await typists()) as string[];
+      expect(all.slice(2), "ones the broker never held, in words").toEqual(["an agent that is not connected", "an agent that has gone"]);
+      for (const one of all) expect(one, "never an id").not.toMatch(/\b(a|p)_[A-Za-z0-9_-]{6,}|cfg_[0-9a-f]+/);
+    } finally {
+      for (const id of made) await accessBroker(commandLine(), "DELETE", `/access/grants/${id}`);
+      await goodbyeBroker(typer).catch(() => undefined);
+      byPid.delete(35);
+      byPid.delete(325);
+    }
+  });
 });
 
 describe("holds and leases are kept per target (PA-15)", () => {
