@@ -677,3 +677,25 @@ describe("known programs (D12)", () => {
     }
   });
 });
+
+/*
+ * W5-1326: `yam access grant … --agent vga`, a paired agent's name, answered
+ * "Granted g_…" and listed it under vga, but the grant's principal was the
+ * string "vga", which no agent is: it applied to nobody. A paired agent's
+ * name is its id now; a name no agent has is refused, and nothing is granted.
+ */
+describe("a grant names its agent by id, or by a paired agent's name (W5-1326)", () => {
+  it("a paired agent's name grants to that agent, and a name nobody has is refused", async () => {
+    const { pairAgent } = await import("../src/policy.js");
+    const paired = pairAgent(state, { name: "vga-1326", by: "test" }).agent;
+    const asked = await accessBroker(me() as never, "POST", "/access/grants", { permission: "screen.view", scope: ["*"], agent: "VGA-1326", until: "1h" });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+    const made = (asked.body as { grant: { id: string; principal: string } }).grant;
+    expect(made.principal).toBe(paired.id);
+    await accessBroker(me() as never, "DELETE", `/access/grants/${made.id}`);
+    const nobody = await accessBroker(me() as never, "POST", "/access/grants", { permission: "screen.view", scope: ["*"], agent: "nobody-1326", until: "1h" });
+    expect(nobody.status, JSON.stringify(nobody.body)).toBe(400);
+    expect(JSON.stringify(nobody.body)).toContain("Nothing was granted");
+    expect(readPolicy(state).grants.some((one) => one.principal === "nobody-1326")).toBe(false);
+  });
+});

@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **`yam access grant … --agent <name>` grants to the paired agent of that name, or refuses (W5-1326).** `--agent vga`
+  answered "Granted g_…" and listed the grant under vga, but its principal was the string "vga", which no agent is, so
+  it applied to nobody; by id it held. A paired agent's name now means its id, and a name no paired agent has is
+  refused, with nothing granted.
+
 - **A pointer grant on a terminal counts as typing there while a program set to Allow may use the clipboard
   (W5-1284).** W4-43's paste rule read stored grants only, and the clipboard a known program set to Allow gets while
   Clipboard is Allowed is made at its next call and kept nowhere: with the pointer granted on gnome-terminal,

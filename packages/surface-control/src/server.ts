@@ -1794,7 +1794,22 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         const ends = parseUntil(asked.unattended.until, (options.now ?? Date.now)());
         if (typeof ends === "object" && "until" in ends) asked.unattended = { ...asked.unattended, until: ends.until };
       }
-      const named = asked.agent === "*" ? "agent:*" : asked.agent;
+      let named = asked.agent === "*" ? "agent:*" : asked.agent;
+      /*
+       * A principal is an id — a paired agent's (a_…), a connection's (p_…),
+       * a configuration's (cfg_…) — every agent or the programs that are not
+       * agents. A paired agent's name is its id (W5-1326): `--agent vga`
+       * answered "Granted" and listed it under vga, held by the string "vga",
+       * which no agent is. A name no agent has is refused.
+       */
+      if (named !== "agent:*" && named !== "unattributed" && !/^(a|p)_[A-Za-z0-9_-]+$|^cfg_[0-9a-f]+$/.test(named)) {
+        const fold = (one: string): string => one.trim().toLowerCase();
+        const byName = readPolicy(stateDir).agents.filter((one) => fold(one.name) === fold(named));
+        if (byName.length !== 1) {
+          return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${byName.length === 0 ? `No paired agent is called ${named}` : `More than one paired agent is called ${named}`}: name it by its id (yam access agents lists them), or * for every agent. Nothing was granted.`)];
+        }
+        named = byName[0]!.id;
+      }
       const asUntil = asked.until ?? (named.startsWith("p_") ? "disconnect" : undefined);
       // Always, to a connection of a paired agent, is to the paired agent (PA-16).
       const principal = asUntil === "always" && named.startsWith("p_") ? (principals.agentOfId(named)?.paired ?? named) : named;
