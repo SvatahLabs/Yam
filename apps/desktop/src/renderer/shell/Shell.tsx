@@ -394,6 +394,20 @@ export function Shell(props: ShellProps): React.JSX.Element {
           saidOn.current = undefined;
         });
   }, [say]);
+  /*
+   * And a resume main wrote with the service gone, the tray's "Let agents act
+   * again" (W5-1202): the foot kept "Stopped every agent." after it, since no
+   * event tells the window. Said as the window's own resume is.
+   */
+  useEffect(() => {
+    const listen = (window as { readonly yam?: Partial<AppBridge> }).yam?.onResumedOnDisk;
+    return listen === undefined
+      ? undefined
+      : listen((said) => {
+          say(said, true, { source: "access.resume" });
+          saidOn.current = undefined;
+        });
+  }, [say]);
   /**
    * What the last action answered (T15).
    *

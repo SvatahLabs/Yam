@@ -94,6 +94,16 @@ export function stoppedOnDisk(said: string): void {
   });
 }
 
+/** The window's listeners for a resume main wrote with the service gone (W5-1202). */
+const resumedDisk = new Set<(said: string) => void>();
+
+/** Main's `access:resumed-on-disk`, as it would send it after the tray's "Let agents act again" with the service gone (W5-1202). */
+export function resumedOnDisk(said: string): void {
+  act(() => {
+    for (const listener of resumedDisk) listener(said);
+  });
+}
+
 function installBridge(stopWithoutService: StopWithoutService): void {
   Object.defineProperty(window, "yam", {
     configurable: true,
@@ -107,6 +117,10 @@ function installBridge(stopWithoutService: StopWithoutService): void {
       onStoppedOnDisk: (listener: (said: string) => void) => {
         onDisk.add(listener);
         return () => onDisk.delete(listener);
+      },
+      onResumedOnDisk: (listener: (said: string) => void) => {
+        resumedDisk.add(listener);
+        return () => resumedDisk.delete(listener);
       },
       onTheme: () => () => undefined,
       onServiceOpened: () => () => undefined,

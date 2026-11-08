@@ -646,6 +646,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The window's foot follows a resume main wrote with Yam's service gone (W5-1202, the window's half).** After a stop
+  and then the tray's "Let agents act again" with the service gone, Access's foot still said "Stopped every agent.":
+  no event tells the window. The window now hears main's `onResumedOnDisk`, as it hears a stop main wrote (W5-1063),
+  and says it in the foot in place of the stop. Main's send of `access:resumed-on-disk` and the preload's are to come.
 - **With Yam's service gone and `yam serve` still up, the app says the service is not running (W5-1023, W5-1025).**
   With the broker killed, the foot kept "Yam is running", the chip "2 agents connected · Stop" (or "No agents"), and
   Access "2 agents connected · 0 requests waiting · 6 permissions given" with both agents "connected"; with no agent
