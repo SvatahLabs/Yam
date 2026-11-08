@@ -43,7 +43,7 @@ import { stopOnDisk, stopSaid, type RunYam, type StopFrom } from "./stop-direct.
 import { oneOpenPerDirectory } from "./one-open.js";
 import { trayMenuFor, type ShownTrayMenu } from "./tray.js";
 import { freeFromMainWindow, freeStopKeys } from "./free-stop-keys.js";
-import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShower, monitorInDips, OVERLAY_SHOWN_MS, OVERLAY_TITLE, placeNewMark, overlayHow, overlayMonitor, overlayMonitors, overlayPoint, overlayWords, markTracker, type MarkBounds, type MarkWaits, type OverlayHow } from "./overlay.js";
+import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShower, monitorInDips, OVERLAY_SHOWN_MS, OVERLAY_TITLE, placeNewMark, overlayHow, overlayMonitor, overlayMonitors, overlayPoint, overlayWords, chipOnScreen, markTracker, type MarkBounds, type MarkWaits, type OverlayHow } from "./overlay.js";
 import {
   STOP_CHORD,
   callService,
@@ -555,7 +555,7 @@ function markDisplay(point: { x: number; y: number } | undefined, monitor: MarkB
   return markDisplayFor(dip, displays, markOn, on) ?? primary;
 }
 function drawMark(agent: string, point: { x: number; y: number } | undefined, monitor: MarkBounds | undefined, monitors: readonly MarkBounds[] | undefined, waits?: MarkWaits): void {
-  const words = overlayWords(agent, waits, keysYams);
+  const words = overlayWords(agent, waits, keysYams, chipOnScreen([window_, small]));
   markOn = markDisplay(point, monitor);
   if (point !== undefined) markAround = (monitors ?? []).map(inDips);
   const placed = markBounds(markOn, process.platform, screen.getAllDisplays().map((one) => one.bounds), markAround);

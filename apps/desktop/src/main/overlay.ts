@@ -197,12 +197,31 @@ export function markChord(platform: NodeJS.Platform): string {
 export const STOP_ON_THE_CHIP = "Stop on the chip stops it.";
 
 /**
- * What the mark says. `keysYams` false while the stop keys are not Yam's — not
+ * What the mark promises while the stop keys are not Yam's and no chip is on
+ * the screen: Yam's window minimised, or hidden on a desktop with no tray
+ * (W5-1416). It said "Stop on the chip stops it." with no chip anywhere.
+ */
+export const STOP_WITH_NO_CHIP = "Open Yam and press Stop to stop it.";
+
+/** A window the chip is drawn in: Yam's own, or the small one. */
+export interface ChipWindow {
+  isDestroyed(): boolean;
+  isVisible(): boolean;
+  isMinimized(): boolean;
+}
+
+/** Whether a chip is on the screen: one of Yam's windows that draw it is shown and not minimised (W5-1416). */
+export function chipOnScreen(windows: readonly (ChipWindow | undefined)[]): boolean {
+  return windows.some((one) => one !== undefined && !one.isDestroyed() && one.isVisible() && !one.isMinimized());
+}
+
+/**
+ * What the mark says. `chipShown` false while no chip is on the screen (W5-1416). `keysYams` false while the stop keys are not Yam's — not
  * registered, or GNOME's own shortcut on them (W5-1061): the mark said
  * "Ctrl+Alt+Shift+Esc stops it." while those keys stopped nothing (W5-1071).
  */
-export function overlayWords(agent: string, waits?: MarkWaits, keysYams = true): string {
-  const stops = keysYams ? `${markChord(process.platform)} stops it.` : STOP_ON_THE_CHIP;
+export function overlayWords(agent: string, waits?: MarkWaits, keysYams = true, chipShown = true): string {
+  const stops = keysYams ? `${markChord(process.platform)} stops it.` : chipShown ? STOP_ON_THE_CHIP : STOP_WITH_NO_CHIP;
   // An act that waits is not using the screen yet (W5-1046): it says what it waits for, in the chip's words.
   if (waits === "hands") return `${agent} waits for your hands. ${stops}`;
   if (waits === "program") return `${agent} waits until the keyboard and mouse are left alone. ${stops}`;

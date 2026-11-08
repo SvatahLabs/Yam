@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The mark no longer points to a chip that is not on the screen (W5-1416).** Where the stop keys are not Yam's
+  (GNOME's own shortcut on them), the mark said "Stop on the chip stops it." even with Yam's window minimised, or
+  hidden on GNOME with no tray. With no chip shown it now says "Open Yam and press Stop to stop it."
 - **With Yam's service gone, the Access chip says what the foot says (W5-1441).** Once the service had gone after
   it had answered, the chip said "Access not checked" ("Not checked" when narrow) beside the foot's "Yam's service
   stopped". It now says "Yam's service stopped" ("Service stopped").

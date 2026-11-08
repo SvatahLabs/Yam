@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { stopKeysShown, wordsFindings } from "@svatah/yam-screens";
-import { CLICK_THROUGH_AGAIN_MS, compositorRuns, keepClickThrough, markBounds, markChord, markDisplayFor, markShower, monitorInDips, OVERLAY_TITLE, placeNewMark, overlayAgent, overlayHow, overlayMonitor, overlayMonitors, overlayPage, overlayPoint, overlayWords, markTracker, type CompositorAsk, type MarkWindow, type MarkWindowEvents } from "../src/main/overlay.js";
+import { CLICK_THROUGH_AGAIN_MS, compositorRuns, keepClickThrough, markBounds, markChord, markDisplayFor, markShower, monitorInDips, OVERLAY_TITLE, placeNewMark, overlayAgent, overlayHow, overlayMonitor, overlayMonitors, overlayPage, overlayPoint, overlayWords, chipOnScreen, markTracker, type CompositorAsk, type MarkWindow, type MarkWindowEvents } from "../src/main/overlay.js";
 
 const main = readFileSync(join(import.meta.dirname, "..", "src", "main", "index.ts"), "utf8");
 const shower = readFileSync(join(import.meta.dirname, "..", "src", "main", "overlay.ts"), "utf8");
@@ -634,5 +634,32 @@ describe("the mark says the stop chord in the words Access says it (W5-272)", ()
     }
     expect(markChord("darwin")).toBe("Control-Option-Shift-Escape");
     expect(overlayWords("Claude")).toBe(`Claude is using this screen. ${stopKeysShown(process.platform)} stops it.`);
+  });
+});
+
+describe("the mark promises the chip's Stop only while a chip is on the screen (W5-1416)", () => {
+  const shown = { isDestroyed: () => false, isVisible: () => true, isMinimized: () => false };
+  const minimised = { ...shown, isMinimized: () => true };
+  const hidden = { ...shown, isVisible: () => false };
+  const gone = { ...shown, isDestroyed: () => true };
+  it("finds a chip in Yam's window or the small one, shown and not minimised", () => {
+    expect(chipOnScreen([shown, undefined])).toBe(true);
+    expect(chipOnScreen([minimised, shown])).toBe(true);
+    expect(chipOnScreen([minimised, undefined])).toBe(false);
+    expect(chipOnScreen([hidden, gone])).toBe(false);
+    expect(chipOnScreen([undefined, undefined])).toBe(false);
+  });
+  it("says how to stop it where no chip is shown and the stop keys are not Yam's", () => {
+    const words = overlayWords("Claude", undefined, false, false);
+    expect(words).not.toContain("chip");
+    expect(words).toBe("Claude is using this screen. Open Yam and press Stop to stop it.");
+    expect(overlayWords("Codex", "program", false, false)).toMatch(/left alone\. Open Yam and press Stop to stop it\.$/);
+    expect(findings(words)).toEqual([]);
+    // With a chip shown, or the keys Yam's, the words are as they were.
+    expect(overlayWords("Claude", undefined, false, true)).toBe("Claude is using this screen. Stop on the chip stops it.");
+    expect(overlayWords("Claude", undefined, true, false)).toBe(`Claude is using this screen. ${markChord(process.platform)} stops it.`);
+  });
+  it("is asked of Yam's window and the small one each time the mark is drawn", () => {
+    expect(main).toMatch(/overlayWords\(agent, waits, keysYams, chipOnScreen\(\[window_, small\]\)\)/);
   });
 });
