@@ -231,8 +231,8 @@ describe.skipIf(!posix)("consent the protocol can carry (PA-18)", () => {
     expect(JSON.stringify(shown)).not.toContain(token);
 
     const tried = await asScript(["approve", id, "--registry", registry]);
-    // The CLI says the broker's sentence for the person (W5-1201): nothing shown or changed.
-    expect(tried).toContain("Yam could not tell that this came from you, so nothing was shown or changed.");
+    // The CLI says the broker's sentence for the person (W5-1201): nothing shown or changed, and why (W5-1434).
+    expect(tried).toContain("Its input and output are not a terminal, so nothing was shown or changed.");
     expect(tried).not.toContain(`Approved ${id}`);
     expect(await pending(asker, id)).toBe("pending");
     expect((await asker.tool("surface_connect", start("bash"))).status).toBe("refused");
