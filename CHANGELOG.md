@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **Ctrl+K, "Access", Return goes to Access, and never answers a waiting request (W5-1329).** With a request
+  waiting, the palette matched "Access" in every Access action's area, drew its actions before Go to, and Return ran
+  Allow the request: "For how long" opened over the request's card. A row whose name starts with what was typed
+  comes first, then one whose name has it further in, then one that matched only by its area or its command.
 - **The see pass draws Yam's service gone (W5-1263).** With the broker killed under `yam serve`, the window's
   "Yam's service is not running" was drawn only by its own frame test, not by the pass that holds every state to the
   geometry and words checks. The pass draws it now, after two agents and with none, at 1100×732 and at GNOME's

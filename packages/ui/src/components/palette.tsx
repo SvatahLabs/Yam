@@ -71,7 +71,25 @@ function matches(row: PaletteRow, query: string): boolean {
  */
 function shownGroups(rows: readonly PaletteRow[], query: string): [string, PaletteRow[]][] {
   const found = rows.filter((row) => matches(row, query));
-  const shown = query.trim() === "" ? found : [...found.filter((row) => row.available), ...found.filter((row) => !row.available)];
+  /*
+   * And a row whose own name holds the words comes before one that holds them
+   * only in its area, its command or its why (W5-1329): with a request
+   * waiting, "Access" matched every Access action by its area, Actions are
+   * drawn before Go to, and Return on "Access" ran Allow the request — its
+   * "For how long" over the request's card — not Go to Access. A name that
+   * starts with the words ("Access", what Go to Access goes to) comes before
+   * one that has them further in ("Export the access log"). A group with a
+   * better row that can run comes before one without.
+   */
+  const needle = query.trim().toLowerCase();
+  const named = (row: PaletteRow): number => {
+    const label = row.label.toLowerCase();
+    const name = row.group === "Go to" ? label.replace(/^go to /, "") : label;
+    return name.startsWith(needle) ? 0 : label.includes(needle) ? 1 : 2;
+  };
+  // The greyed rows keep the order they were given, below (W5-1184).
+  const rank = (row: PaletteRow): number => (row.available ? named(row) : 3);
+  const shown = query.trim() === "" ? found : [...found].sort((a, b) => rank(a) - rank(b));
   const order = ["Actions", "Go to"];
   const byGroup = new Map<string, PaletteRow[]>();
   for (const row of shown) {
@@ -79,8 +97,9 @@ function shownGroups(rows: readonly PaletteRow[], query: string): [string, Palet
     list.push(row);
     byGroup.set(row.group, list);
   }
+  const best = (list: readonly PaletteRow[]): number => Math.min(...list.map(rank));
   return [...byGroup.entries()].sort(
-    (a, b) => (order.indexOf(a[0]) + 100) - (order.indexOf(b[0]) + 100),
+    (a, b) => best(a[1]) - best(b[1]) || (order.indexOf(a[0]) + 100) - (order.indexOf(b[0]) + 100),
   );
 }
 
