@@ -19,7 +19,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
-import { TRAY_TEMPLATE, trayIcon } from "../src/main/tray-icon.js";
+import { TRAY_TEMPLATE, YAM_MARK, trayIcon } from "../src/main/tray-icon.js";
 
 interface Decoded {
   readonly width: number;
@@ -116,7 +116,7 @@ const PANELS = {
 } as const;
 
 describe("the tray's icon is seen on the panel it sits on (W5-53, WCAG 1.4.11)", () => {
-  it("is a test that the black dot fails: macOS's template, drawn as it is, is not seen on Ubuntu's top bar", () => {
+  it("is a test that the black template fails: macOS's, drawn as it is, is not seen on Ubuntu's top bar", () => {
     const dot = decodePng(TRAY_TEMPLATE);
     expect(unseenDirections(dot, PANELS["Ubuntu's top bar, #131313 (g1b's frame)"])).toHaveLength(72);
   });
@@ -139,7 +139,62 @@ describe("the tray's icon is seen on the panel it sits on (W5-53, WCAG 1.4.11)",
   }
 
   it("on macOS, keeps the template image the menu bar tints", () => {
-    expect(trayIcon("darwin")).toEqual({ dataUrl: TRAY_TEMPLATE, template: true });
+    expect(trayIcon("darwin")).toMatchObject({ dataUrl: TRAY_TEMPLATE, template: true });
+  });
+
+  /*
+   * On macOS the menu-bar item was a plain white dot among identical dots
+   * (W5-1024; p2e's tray frames): a person could not tell which was Yam's
+   * without opening each. It is Yam's own mark now, the brand kit's small
+   * drawing (leaf, stem and tuber), still a template image so macOS tints it,
+   * drawn at 32 px for the menu bar's 16 pt at 2x.
+   */
+  describe("on macOS, is Yam's mark, not a plain dot (W5-1024)", () => {
+    const icon = trayIcon("darwin");
+    const decoded = decodePng(icon.dataUrl);
+    const alphaAt = (x: number, y: number): number => decoded.rgba[(y * decoded.width + x) * 4 + 3]!;
+    /** A point of the brand's 48-unit drawing, in the icon's pixels. */
+    const px = (unit: number): number => Math.floor((unit * decoded.width) / 48);
+
+    it("is a 32 px template at scale 2, 16 pt in the menu bar, black where it is drawn", () => {
+      expect(icon.template).toBe(true);
+      expect(icon.scaleFactor).toBe(2);
+      expect([decoded.width, decoded.height]).toEqual([32, 32]);
+      for (let at = 0; at < decoded.rgba.length; at += 4) expect([decoded.rgba[at], decoded.rgba[at + 1], decoded.rgba[at + 2]]).toEqual([0, 0, 0]);
+    });
+
+    it("draws the leaf, the stem and the tuber where the mark has them, and leaves the rest clear", () => {
+      // The leaf's middle (34, 10), the stem (27.5, 26.5), the tuber's middle (15, 37): drawn.
+      expect(alphaAt(px(34), px(10))).toBe(255);
+      expect(alphaAt(px(27.5), px(26.5))).toBeGreaterThan(128);
+      expect(alphaAt(px(15), px(37))).toBe(255);
+      // Below the leaf and right of the tuber (40, 40), above the tuber on the left (8, 14): clear, where a dot would be drawn.
+      expect(alphaAt(px(40), px(40))).toBe(0);
+      expect(alphaAt(px(8), px(14))).toBe(0);
+    });
+
+    it("is not a disc: its ink fills well under the π/4 of its bounds a disc does", () => {
+      let [left, top, right, bottom, ink] = [decoded.width, decoded.height, -1, -1, 0];
+      for (let y = 0; y < decoded.height; y += 1) {
+        for (let x = 0; x < decoded.width; x += 1) {
+          const alpha = alphaAt(x, y);
+          if (alpha === 0) continue;
+          ink += alpha / 255;
+          [left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x), Math.max(bottom, y)];
+        }
+      }
+      const bounds = (right - left + 1) * (bottom - top + 1);
+      expect(ink / bounds).toBeLessThan(0.55);
+      // And it is as large as the menu bar's other items: most of the 16 pt square.
+      expect(Math.min(right - left + 1, bottom - top + 1)).toBeGreaterThanOrEqual(24);
+    });
+
+    it("draws the brand kit's own small mark, path for path", () => {
+      const svg = readFileSync(join(process.cwd(), "..", "..", "packages", "ui", "brand", "yam-black-small.svg"), "utf8");
+      const paths = [...svg.matchAll(/ d="([^"]+)"/g)].map((one) => one[1]);
+      expect(paths).toEqual([...YAM_MARK.fills.slice(0, 1), YAM_MARK.stem.d, ...YAM_MARK.fills.slice(1)]);
+      expect(svg).toContain(`stroke-width="${String(YAM_MARK.stem.width)}"`);
+    });
   });
 
   it("is the icon the main process gives its Tray", () => {

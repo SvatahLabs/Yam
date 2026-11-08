@@ -657,6 +657,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **On macOS the menu-bar item is Yam's mark, not a plain dot (W5-1024).** Among a menu bar's other dots a person could
+  not tell which was Yam's without opening each. It is now the brand kit's small mark (leaf, stem and tuber), still a
+  template image so macOS tints it, drawn at 32 px and loaded at scale 2, so it is 16 pt and sharp on a Retina display;
+  it was shrunk to 16 px before. Linux and Windows keep the ringed green dot (W5-53).
 - **A modifier key the person holds is their hand: an act they allowed waits for it, and one refused can be asked
   again (W5-1026).** With shift held 9 s, a typed act the person had just allowed was refused at 6.1 s "Someone is
   holding a modifier key, which would change what is typed. Nothing was typed." with `retryable: false`: a held key
