@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **Keys that were typed are no longer answered as a failure to try again (W5-1305).** Under mutter an approved
+  computer_type answered "Yam's mark on the screen could not be hidden from this screenshot in time, so it took
+  none. Try again.": the screenshot an input call returns, taken after the keys were sent, failed, and the batch
+  that had run was answered failed. Trying again would have typed the keys twice. The batch is answered with what
+  it did, and no screenshot.
 - **Access says where Stop every agent is when the chip has no Stop (W5-1302).** With no stop keys and no agent
   connected, the You panel said to stop agents "with Stop on the chip", while the chip read "No agents" and showed no
   Stop. It names Access's own Stop every agent button first, and the chip's Stop for when an agent works.

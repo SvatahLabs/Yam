@@ -783,8 +783,22 @@ export class DisplaySurface implements AgentSurface {
     if (held !== undefined) this.armHeld();
     const result: InputRun = held === undefined ? ran : { ...ran, held: { button: held.button, letGoAfterMs: HELD_IDLE_MS } };
     if (request.screenshot !== true || options.screenshotPath === undefined) return result;
-    await this.settle(driver);
-    const taken = await this.frame(options.screenshotPath, { maxLongEdge: DEFAULT_MAX_LONG_EDGE, maxPixels: DEFAULT_MAX_PIXELS }, guard);
+    /*
+     * The screenshot after a batch that ran is not the batch (W5-1305): its
+     * failure — under mutter, Yam's mark not hidden in time — threw out of
+     * here, and the keys already typed were answered failed, OUTCOME_UNKNOWN,
+     * "… Try again.", which would type them twice. The batch is answered with
+     * its outcomes and no frame; the agent takes a screenshot to see. A stop
+     * meanwhile still ends the call as a stop.
+     */
+    let taken: Frame;
+    try {
+      await this.settle(driver);
+      taken = await this.frame(options.screenshotPath, { maxLongEdge: DEFAULT_MAX_LONG_EDGE, maxPixels: DEFAULT_MAX_PIXELS }, guard);
+    } catch (error) {
+      if (options.signal?.aborted === true) throw error;
+      return result;
+    }
     // The cursor in the new frame's space, as the batch's own frame no longer is the latest.
     const pointer = await driver.pointer().catch(() => undefined);
     return { ...result, frame: taken, ...(pointer === undefined ? {} : { cursor: toFrame(taken, pointer) }) };
