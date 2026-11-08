@@ -665,6 +665,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **The cockpit's stopped chip says its way out in the app's words (W5-1221).** It read "Agents stopped · R on Access
   resumes", and on Access "R resumes"; the app, the tray and the docs say "Let agents act again". It now reads "R on
   Access: let agents act again", and on Access "R: let agents act again".
+- **On the cockpit's Access, the request the cursor marks is the one a and d answer (W5-1223).** At 80x24 with three
+  requests waiting, ▌ marked claude-code's request while the line under the panes said "“Request from Gemini” is hidden
+  at this width": the inspector, and a and d with it, held the request chosen with Enter or the first one, so a person
+  reading the marked card and pressing a would have allowed Gemini's. Moving onto a request now chooses it; moving onto
+  a permission under the requests keeps the request chosen before.
 
 - **The cockpit's Waiting title says one number with a request and an act not sent yet (W5-1187).** At 80x24 it read
   "2 Waiting for you · 1 · 1 not sent yet", two bare numbers, neither saying what it counts. With both waiting it now

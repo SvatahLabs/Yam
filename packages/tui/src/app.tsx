@@ -69,7 +69,7 @@ import { footerFor, sizeOf, unmarked, wrap, wrapArguments } from "./layout.js";
 import { Regions, cursorAfter, leavesBelow, regionsShowContent, treeFor, viewFor } from "./views.js";
 import { RailStrip, StatusBar, type FrameDrawn } from "./widgets.js";
 import { useAccess } from "./access-state.js";
-import { chosenRequest, cursorLine, pauseIsOwnKeys, requestKey } from "./rows.js";
+import { chosenRequest, cursorLine, pauseIsOwnKeys, requestKey, type Line } from "./rows.js";
 import { CHROME, STATUS, ink } from "./theme.js";
 import type { StatusTone } from "@svatah/yam-screens";
 import { railRow, screenForJump, walk } from "./rail.js";
@@ -133,6 +133,28 @@ function followRequest(before: UiState, after: UiState): UiState {
   if (main === after.cursor.main) return after;
   const { main: _read, ...scroll } = after.lineScroll ?? {};
   return { ...after, cursor: { ...after.cursor, main }, lineScroll: scroll };
+}
+
+/**
+ * On Access's list, the request the cursor comes onto is the chosen one
+ * (W5-1223): the inspector, the line that says it is hidden, and a and d
+ * name the request ▌ marks. They held the one chosen with Enter, or the
+ * first, and at 80x24 ▌ marked claude-code's request while the line under
+ * the panes said "“Request from Gemini” is hidden": a read the marked card
+ * and allowed Gemini's. Off a request (a permission under them, W5-429) the
+ * choice stays where it was.
+ */
+function chooseMarkedRequest(ui: UiState, lines: readonly Line[]): UiState {
+  if (ui.screen !== "access" || ui.focus !== "main") return ui;
+  const state = ui.state as AccessState;
+  const marked = lines[cursorLine(lines, ui.cursor["main"] ?? 0)]?.select;
+  const request = marked?.selected === undefined ? undefined : state.requests.find((one) => one.id === marked.selected && one.broker === marked.broker);
+  if (request === undefined) return ui;
+  const now = chosenRequest(state, ui.params);
+  if (now !== undefined && isThe(now, request)) return ui;
+  const { broker: _before, ...rest } = ui.params as Record<string, unknown>;
+  const params = { ...rest, selected: request.id, ...(request.broker === undefined ? {} : { broker: request.broker }) } as UiState["params"];
+  return { ...ui, params, state: { ...state, selected: request.id } as AccessState };
 }
 
 const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed"]);
@@ -1392,7 +1414,8 @@ export function App(props: AppProps): React.JSX.Element {
       const lines = viewFor(ui.state, undefined, ui.params).panes[ui.focus]?.lines ?? [];
       const line = lines[cursorLine(lines, ui.cursor[ui.focus])]?.key;
       // Past a notice in the list, never onto it (W3B-106).
-      setUi(readInLine(ui, by, drawnIn.current.get(ui.focus), line) ?? moveCursor(ui, by, rowsIn(ui, ui.focus), (at) => lines[at]?.inert === true));
+      const moved = readInLine(ui, by, drawnIn.current.get(ui.focus), line) ?? moveCursor(ui, by, rowsIn(ui, ui.focus), (at) => lines[at]?.inert === true);
+      setUi(chooseMarkedRequest(moved, lines));
       return;
     }
 

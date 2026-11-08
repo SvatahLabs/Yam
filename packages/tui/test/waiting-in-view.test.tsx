@@ -241,9 +241,9 @@ describe("a permission chosen under waiting requests: the request stays in view,
       expect(footer, "the footer keeps a and d").toMatch(/a allow.*d deny/);
       // And r, for the permission chosen, where it fits: at 80 columns it is one column over, and ? lists it.
       if (size.columns >= 120) expect(footer, "and r, for the permission chosen").toContain("r take back the permission");
-      // d says which request it answers, and how.
+      // d says which request it answers, and how: the last the cursor marked on its way down, the one kept in view (W5-1223).
       await one.press("d");
-      expect(one.frame()).toContain("Deny Claude Code's request to move and click your pointer in gedit");
+      expect(one.frame()).toContain("Deny Claude Code's request to move and click your pointer in Firefox");
     }, 30_000);
   }
 });
