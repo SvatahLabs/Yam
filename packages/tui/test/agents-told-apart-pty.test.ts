@@ -21,8 +21,8 @@ describe.runIf(hasScript)("the tab strip and two agents of one name, in a real t
       const frame = drawnInPty(responses, size);
       const strip = frame.split("\n")[1] ?? "";
       expect(frame, frame).toContain(`${size.columns}×${size.rows}`);
-      // The mark that says the strip has scrolled is not part of the first key.
-      expect(strip, frame).toMatch(/^‹ [a-z] /);
+      // The mark that says the strip has scrolled is not part of the first key, nor of "g then:" before it (W5-1421).
+      expect(strip, frame).toMatch(/^ g then: ‹ [a-z] /);
       const agents = paneWords(frame, "1 Agents");
       // By the order they connected in, the same at every width (W5-906): a_claude 5 minutes ago, a_claude2 1 minute ago.
       expect(responses.access.agents.agents.find((one) => one.id === "a_claude")!.since < responses.access.agents.agents.find((one) => one.id === "a_claude2")!.since).toBe(true);
