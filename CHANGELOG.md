@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **What each connect choice does is read in the window (W5-1325).** On GNOME at scale 2, "An app on this computer"
+  said what it does only in its native tooltip, which the system drew from the pointer to past the window's right
+  edge: "An app that is already open. Yam uses it thr…". Pointing at a choice, or moving to it with Tab, now puts its
+  words in the line under the choices, which wraps inside the window, and a ready choice has no tooltip.
 - **The chip names a short app whole at 607×275 at scale 2 (W5-1268).** Session's chip read "Claude Code is using
   TextE…" where Access's, beside a shorter crumb, read the sentence whole: the least of the chip's words that kept it
   on the top bar's row began the app's name with four characters, so the chip stayed beside the crumb and cut the
