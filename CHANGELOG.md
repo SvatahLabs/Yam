@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **`yam access status` from a remote login says so, as `yam access approve` does (W5-1362).** For one caller,
+  `script(1)` inside an ssh login, approve said "It runs in a remote login over ssh, and Yam does not take answers
+  from one", while status said "an unnamed program … Yam cannot tell which agent or person this is". The broker's
+  status carries the reason (`you.notAPerson`), and status says approve's words and where to answer instead.
 - **The doctor, `yam access os` and Access say the same, true thing of a broker no app holds (W5-1311).** On a Mac
   without the Command Line Tools, a broker a yam command started over ssh has no app above it, so macOS holds Yam's
   own screen helper (osascript) to the permissions. The doctor in the person's Terminal named "osascript" with a

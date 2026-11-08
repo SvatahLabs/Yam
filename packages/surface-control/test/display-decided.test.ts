@@ -2059,6 +2059,9 @@ describe("what an agent reads of its own request", () => {
         proc(15, 1, { executable: "/usr/sbin/sshd", session: 15, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
         proc(14, 15, { executable: "/bin/bash", session: 14 }),
         proc(38, 14, { session: 14, group: 38, foreground: 38 }),
+        // `script -qc 'yam access …' /dev/null` in that ssh shell (39): yam leads its own session, script opened its terminal (W5-1362).
+        proc(16, 14, { executable: "/usr/bin/script", session: 14 }),
+        proc(39, 16, { session: 39, group: 39, foreground: 39 }),
         proc(13, 9, { executable: "/bin/bash", session: 13 }),
         proc(33, 13, { session: 13, group: 33, foreground: 33 }),
       ];
@@ -2150,6 +2153,29 @@ describe("what an agent reads of its own request", () => {
         const response = await openAccessEvents(personAt(38), stop.signal, "watch");
         stop.abort();
         expect(response.status).toBe(403);
+      });
+
+      /*
+       * W5-1362 (the verify's close, GNOME guest): for one caller, script(1)
+       * inside an ssh login, `yam access approve` said "It runs in a remote
+       * login over ssh", while `yam access status` said "an unnamed program …
+       * Yam cannot tell which agent or person this is". Status carries the
+       * reason the person check gave, the one approve's refusal gives.
+       */
+      it("a status from script(1) inside an ssh login says it is a remote login, as its approve does (W5-1362)", async () => {
+        const overSsh = personAt(39);
+        const status = await accessBroker(overSsh, "GET", "/access");
+        expect(status.status).toBe(200);
+        const you = (status.body as { you: { kind: string; notAPerson?: string } }).you;
+        expect(you).toMatchObject({ kind: "unattributed", notAPerson: "it runs in a remote login over ssh, and Yam does not take answers from one" });
+        const approve = await accessBroker(overSsh, "POST", "/access/requests/ar_none/approve", { until: "once" });
+        expect(approve.status).toBe(403);
+        const forPerson = (approve.body as { error?: { details?: { forPerson?: string } } }).error?.details?.forPerson ?? "";
+        expect(forPerson.startsWith(`${you.notAPerson!.charAt(0).toUpperCase()}${you.notAPerson!.slice(1)}`), forPerson).toBe(true);
+        // The person's own terminal carries none.
+        const own = (await accessBroker(personAt(34), "GET", "/access")).body as { you: { kind: string; notAPerson?: string } };
+        expect(own.you.kind).toBe("person");
+        expect(own.you.notAPerson).toBeUndefined();
       });
 
       it("refuses as before when the person answered with yam access approve in that terminal, not in a live watch", async () => {

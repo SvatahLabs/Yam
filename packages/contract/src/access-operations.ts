@@ -64,7 +64,7 @@ const asks = z.array(z.object({ permission: permissionSchema, scope: z.array(z.s
 const ok = z.object({ ok: z.literal(true) }).passthrough();
 
 const statusOutput = z.object({
-  you: z.object({ kind: z.enum(["person", "agent", "unattributed"]), label: z.string() }),
+  you: z.object({ kind: z.enum(["person", "agent", "unattributed"]), label: z.string(), notAPerson: z.string().optional().describe("From a remote login: why the caller is not the person, the reason approve refuses with") }),
   stopped: z.boolean(),
   watched: z.boolean(),
   /**
