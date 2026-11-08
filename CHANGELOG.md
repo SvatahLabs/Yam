@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The small window's More answers is no longer drawn over Deny (W5-1361).** With Debian's fonts, at 380×254
+  dark, More answers crossed Deny by 7 px. A ghost button that starts a line is drawn 13 px out, and its mark was
+  read again only when the bar of answers changed size; a button that grew once drawn (a font in late) moved Deny
+  down beside it with the bar as tall as before, and the mark stayed. The mark is read again when any button in the
+  bar changes size too.
 - **Keys that were typed are no longer answered as a failure to try again (W5-1305).** Under mutter an approved
   computer_type answered "Yam's mark on the screen could not be hidden from this screenshot in time, so it took
   none. Try again.": the screenshot an input call returns, taken after the keys were sent, failed, and the batch

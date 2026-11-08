@@ -373,7 +373,14 @@ export function Section(props: SectionProps): React.JSX.Element {
  * `.sv-btn-ghost[data-starts-line]`), its words where the line begins; after
  * another button on its line it keeps the bar's gap. Which line a ghost is on
  * is known only once the bar is laid out, so it is read then, and again each
- * time the bar changes size. Being drawn out moves nothing else.
+ * time the bar or any button in it changes size. Being drawn out moves nothing
+ * else.
+ *
+ * The bar's size alone was not enough (W5-1361): a button that grows — its
+ * font in late, its words changed — can move the one before a ghost down
+ * beside it while the bar keeps its lines, and the ghost, still marked, was
+ * drawn 13 px over it. With the bar and every button the same size, nothing in
+ * the bar has moved, so watching them all reads every change.
  */
 export function useGhostLineStarts(bar: { readonly current: HTMLElement | null }): void {
   useLayoutEffect(() => {
@@ -395,6 +402,7 @@ export function useGhostLineStarts(bar: { readonly current: HTMLElement | null }
     if (typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver(mark);
     observer.observe(at);
+    for (const one of at.children) observer.observe(one);
     return () => observer.disconnect();
   });
 }
