@@ -656,6 +656,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A pty of its own inside an ssh login is no longer the person on Linux (W5-1280).** `script -qc 'yam access approve
+  …' /dev/null` in an ssh shell leads a session of its own, with `script` as the opener, and the `sshd-session`
+  processes above it, whose program Linux will not say, were skipped: the request was approved. A process the check
+  cannot read now refuses when it calls itself a remote-login server, anywhere up the line. A pane of a tmux server,
+  or a pty opened by a child that left the login for pid 1, still has no line to the login, and is open (W5-1280).
+
 - **On a Mac without the developer tools' python3, a person's own Terminal is the person again (W5-1309).** Terminal's
   root `login` leads the shell's session, and without python3 `ps` reads it while `lsof` cannot, so the remote-login
   check took it as an opener it could not read: status named the person an unnamed program, deny was refused and `yam

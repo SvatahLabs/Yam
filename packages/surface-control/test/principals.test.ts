@@ -366,6 +366,23 @@ describe("a terminal in a remote login is not the person (W5-1027; design §3.3)
     expect(await said(line)).toBe(UNREAD);
   });
 
+  it("a pty of its own inside an ssh login is refused: a server above the opener is read by its label too (W5-1280)", async () => {
+    // `script -qc 'yam access …' /dev/null` in an ssh shell: yam leads its own session, script opened its terminal.
+    const unread = { cannot: { executable: "Linux did not say which program it runs" } };
+    const ssh = [
+      proc(800, 700, { executable: "", command: ["sshd-session: me@pts/0"], session: 700, terminal: 0, ...unread }),
+      proc(700, 600, { executable: "", command: ["sshd-session: me [priv]"], session: 700, terminal: 0, ...unread }),
+      proc(600, 1, { executable: "", command: ["sshd: /usr/sbin/sshd -D [listener]"], session: 600, terminal: 0, ...unread }),
+      SYSTEMD,
+    ];
+    const yamInScript = proc(440, 950, { session: 440, command: ["node", "/usr/bin/yam", "access", "watch"] });
+    const script = proc(950, 900, { executable: "/usr/bin/script", session: 900 });
+    expect(await said([yamInScript, script, proc(900, 800, { executable: "/usr/bin/zsh", session: 900 }), ...ssh])).toBe(REMOTE);
+    // Under GNOME Terminal the same pty is the person still.
+    const gnome = proc(300, 1, { executable: "/usr/libexec/gnome-terminal-server", session: 300, terminal: 0 });
+    expect(await said([yamInScript, script, proc(900, 300, { executable: "/usr/bin/zsh", session: 900 }), gnome, SYSTEMD])).toBeUndefined();
+  });
+
   it("a process above its terminal that nothing can name is refused", async () => {
     const chain = [proc(430, 700, { executable: "/bin/zsh", session: 430 }), proc(440, 430, { session: 430 })];
     // No way to read it at all, a program the system did not say, and nothing said.

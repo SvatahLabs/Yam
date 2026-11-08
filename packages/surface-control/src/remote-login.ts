@@ -64,8 +64,13 @@ export async function remoteLoginCheck(chain: readonly ProcessFacts[], table: Pr
   const self = chain[0];
   if (self === undefined) return UNREAD_OPENER;
   for (const facts of chain.slice(1)) {
-    if (facts.cannot?.executable !== undefined) continue;
-    const over = remoteLoginOf(facts.executable);
+    /*
+     * One the table could not read is a server when it says so (W5-1280):
+     * an unread `sshd-session: me@pts/0` above a pty of the login's own —
+     * `script -qc 'yam access approve …' /dev/null` — was skipped, so the
+     * pty passed as the person. A label refuses; it never accepts.
+     */
+    const over = facts.cannot?.executable !== undefined ? labelled(facts) : remoteLoginOf(facts.executable);
     if (over !== undefined) return remoteLoginRefusal(over);
   }
   /*
