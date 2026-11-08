@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The cockpit's header says no project is open while a pause shows (W5-1320).** At 80×24 with no project open
+  and "Paused: computer in use" showing, the header gave up "no project open". The chip now says itself in its fewer
+  words first, until "no project open" fits beside it.
 - **An agent's request for access says each ask once (W5-1324).** A request an agent made for three asks on any app
   said each of them twice in Access and the watch: under "Wants to" and again, word for word, under "It would". Only a
   request a call made, for what that call would do, has "It would" lines now.

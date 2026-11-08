@@ -717,6 +717,23 @@ export function StatusBar(props: {
     if (fits() || current === undefined) break;
     put(one);
   }
+  /*
+   * A left that is kept (W5-1208) is kept over the chip's longer words too
+   * (W5-1320): at 80x24 with no project open and a pause showing, the chip's
+   * fewer words were tried only until the line fit with "no project open"
+   * given up, and the header said nothing of it. The chip's fewer words are
+   * tried in turn until the whole left fits; where none does, it says itself
+   * as it did.
+   */
+  const whole = props.left.slice(1).join("  ");
+  if (props.keepLeft === true && current !== undefined && shown !== whole) {
+    const was = current;
+    for (const one of instead.slice(instead.indexOf(current) + 1)) {
+      put(one);
+      if (shown === whole && fits()) break;
+    }
+    if (shown !== whole || !fits()) put(was);
+  }
   if (!fits() && current !== undefined && instead.length > 0) {
     // The last of them still too long: its words are cut, never the key after its last " · ".
     const key = current.lastIndexOf(" · ");
