@@ -119,6 +119,13 @@ export interface AccessPointContext {
    * none. Without it a connect is decided on the name as the call spelt it.
    */
   readonly nameDisplay?: (name: string) => Promise<DisplayNamed>;
+  /**
+   * The window with the keyboard on the display a connect names, read before
+   * a session opens (W5-1028): the window to give the keyboard back to when
+   * the person answers the connect's request in a view in a terminal.
+   * Undefined where the display cannot give it back (Windows).
+   */
+  readonly keyboardWindowOn?: (name: string) => Promise<string | undefined>;
 }
 
 /** What the person keeps ahead of time that applies to one connection (D12): the switches, and the known program it is. */
@@ -850,6 +857,49 @@ function askRefusal(
   return { ...envelope, error: { ...envelope.error, retryable, next } };
 }
 
+/*
+ * What every one of a permission's scope is, after its verb (W5-1222): "start any program",
+ * "see the windows of any app". The broker wrote `*` as "anything (*)", so a person read the
+ * symbol, and a request for screen.view and input.pointer on it as "use anything (*)" twice.
+ * The words are screens' access-words (W5-1211), so the line and the request's rows agree.
+ */
+const EVERY_ONE: Partial<Record<Permission, string>> = {
+  "program.start": "program",
+  "web.open": "address",
+  "web.attach": "address",
+  "web.script": "page",
+  "app.drive": "app",
+  "screen.view": "app",
+  "input.pointer": "app",
+  "input.keyboard": "app",
+  "window.manage": "app",
+  "file.upload": "folder",
+  "project.run": "project",
+  "project.edit": "project",
+  "http.request": "host",
+};
+
+/** One ask of a request, as its line says it: names as asked, a wildcard in words (design §7.1; W1B-04, W5-1222). */
+export function requestPreviewOf(permission: Permission, scope: readonly string[]): string {
+  const named = scope.filter((one) => one !== "*");
+  if (named.length === scope.length) return previewOf({ permission, target: named.join(", ") });
+  const noun = EVERY_ONE[permission];
+  const every = noun === undefined ? "anything" : `any ${noun}`;
+  const other = noun === undefined ? "anything else" : `any other ${noun}`;
+  // "*" at the end of a list reads as a typo, and it grants everything (W1B-04): said, never shown.
+  return previewOf({ permission, target: named.length === 0 ? every : `${named.join(", ")}, and ${other}` });
+}
+
+/** How many connections' keyboard windows from a connect are kept at once (W5-1028): each is for that connection's next input. */
+const CONNECT_KEYBOARDS_KEPT = 64;
+const connectKeyboardsOf = new WeakMap<AccessPointContext, Map<string, { readonly window: string; readonly request: string }>>();
+/** The window with the keyboard as each connection's connect was asked, by connection, with the request the person answered (W5-1028). */
+function connectKeyboards(ctx: AccessPointContext): Map<string, { readonly window: string; readonly request: string }> {
+  let kept = connectKeyboardsOf.get(ctx);
+  if (kept === undefined) connectKeyboardsOf.set(ctx, (kept = new Map()));
+  return kept;
+}
+
 /** What a request says a call would do, in a person's words (design §7.1). */
 export function previewOf(check: Check): string {
   switch (check.permission) {
@@ -864,12 +914,16 @@ export function previewOf(check: Check): string {
     case "screen.view":
       // A display itself: what opening a session on it, and a screenshot of it, would show.
       if (check.target.startsWith("display:")) return displayWords(check.target);
-      return `use ${check.target}`;
+      // Each permission in its own verb, as screens' access-words says it (W5-1222): a request
+      // for screen.view and input.pointer read "use TextEdit; use TextEdit".
+      return `see the windows of ${check.target}`;
     case "app.drive":
     case "input.pointer":
     case "input.keyboard":
       // The whole screen by its words, never its key (the wave 4 verification).
       if (check.target.startsWith("display:")) return `use ${screenWords(check.target)}`;
+      if (check.permission === "input.pointer") return `move and click your pointer in ${check.target}`;
+      if (check.permission === "input.keyboard") return `type and press keys in ${check.target}`;
       return `use ${check.target}`;
     // The clipboard is the computer's, not a display's (CA-D06): its words name no display.
     case "clipboard.read":
@@ -1713,8 +1767,27 @@ async function admitDisplay(
      */
     if ("none" in named) return { refused: refusedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${named.none} Nothing was opened.`) };
     const { display, names, session: opens } = named;
-    const answered = await decideAsking(ctx, connection, { permission: "screen.view", target: displayTarget(display, names), display, displayNames: names }, operation, args);
+    const viewing: Check = { permission: "screen.view", target: displayTarget(display, names), display, displayNames: names };
+    /*
+     * The window with the keyboard as the connect is asked (W5-1028): an
+     * answer in the cockpit or `yam access watch` leaves the keyboard in its
+     * terminal, and MCP's `computer_type` connects, then types. Read only when
+     * the person is to be asked, before they are.
+     */
+    const keyboards = connectKeyboards(ctx);
+    keyboards.delete(connection.token);
+    const before =
+      ctx.keyboardWindowOn === undefined || (await decideCheck(ctx, connection, viewing, true)).effect === "allow" ? undefined : await ctx.keyboardWindowOn(opens).catch(() => undefined);
+    const answered = await decideAsking(ctx, connection, viewing, operation, args);
     if ("refused" in answered) return { refused: answered.refused };
+    if (before !== undefined && answered.access !== undefined) {
+      keyboards.set(connection.token, { window: before, request: answered.access.request.id });
+      // Kept for the connection's next input alone; a connection that never sends one is not kept for long.
+      for (const oldest of keyboards.keys()) {
+        if (keyboards.size <= CONNECT_KEYBOARDS_KEPT) break;
+        keyboards.delete(oldest);
+      }
+    }
     /*
      * Named as the window system names it from here on, so one hold covers a
      * display however a session named it — `primary`, `1` or `:99` (§10.1) —
@@ -1917,6 +1990,39 @@ async function admitDisplay(
       apps = judge(plan);
     }
   }
+  /*
+   * The keyboard given back after the person allowed the agent's connect
+   * (W5-1028; p2e's L1187-1): MCP's `computer_type` connects, then types,
+   * and an Allow of the connect in the cockpit or the watch left the keyboard
+   * in its terminal, so this input was planned into the program where they
+   * answer Yam and refused, though nothing they allowed moved it there but
+   * their answer. By W5-1171's rule — the window with the keyboard is owned by
+   * a process the view that answered the connect runs under — it is given
+   * back to the window that had it when the connect was asked, and the input
+   * planned again; then decided as any other. The connection's next input
+   * alone: one later is refused as before.
+   */
+  const fromConnect = connectKeyboards(ctx).get(connection.token);
+  connectKeyboards(ctx).delete(connection.token);
+  let givenOnConnect: BatchAudit["keyboardBack"];
+  const giver = entry.surface as AgentSurface & Partial<GivesKeyboard>;
+  const intoView = plan.events.find((one) => typeof one.keyboard === "number" && apps[one.keyboard]?.excluded === "view" && keysFromFocus(plan, one.index));
+  if (fromConnect !== undefined && intoView !== undefined && ctx.answeredInView !== undefined && typeof giver.giveKeyboard === "function") {
+    const answered = await ctx.answeredInView(fromConnect.request).catch(() => undefined);
+    const pid = plan.applications[intoView.keyboard as number]?.pid;
+    if (answered !== undefined && pid !== undefined && answered.chain.includes(pid)) {
+      const given = await giver.giveKeyboard(fromConnect.window, { guard: await guardOf(ctx, connection, display, { names }), withinMs: KEYBOARD_BACK_MS }).catch(() => ({ taken: false as const, why: "failed" }));
+      if (given.taken) {
+        plan = await resolve(parsed.data);
+        const refusedAgain = refusedPlan(plan);
+        if (refusedAgain !== undefined) return refusedAgain;
+        apps = judge(plan);
+        const now = plan.events.find((one) => one.index === intoView.index)?.keyboard;
+        const into = typeof now === "number" ? apps[now] : undefined;
+        if (into !== undefined) givenOnConnect = { application: into.name, taken: true, answeredIn: answered.view };
+      }
+    }
+  }
   const secrets = Array.isArray(args["secrets"]) ? (args["secrets"] as unknown[]).filter((one): one is string => typeof one === "string" && one !== "") : [];
   const checks = batchChecks(plan, apps, names);
   /*
@@ -1944,7 +2050,7 @@ async function admitDisplay(
     async (waiting, settled) => await askerView(ctx, connection, plan, apps, secrets, waiting, settled, names),
   );
   // What the batch's entry keeps of how it was decided (§9; W3B-38): the frame it was judged against, and every decision.
-  const audit: BatchAudit = { ...(plan.frame === undefined ? {} : { frame: plan.frame }), decisions: decided.decisions };
+  const audit: BatchAudit = { ...(plan.frame === undefined ? {} : { frame: plan.frame }), decisions: decided.decisions, ...(givenOnConnect === undefined ? {} : { keyboardBack: givenOnConnect }) };
   if ("refused" in decided) {
     // The person is told an agent tried the window where they answer Yam (W5-203), by its application.
     const host = apps.find((one) => one.excluded === "view");

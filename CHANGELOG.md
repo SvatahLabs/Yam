@@ -680,6 +680,35 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   the window. Main's resume now sends its words on `access:resumed-on-disk` to the main window and the small one
   ("Agents can act again.", or why agents are still stopped), as it sends a stop it wrote (W5-1063); the preload
   exposes `onResumedOnDisk`, and the foot says it in place of the stop.
+- **A typed act refused for a key someone else holds says it is a hand, not a missing permission (W5-1226).** An act
+  nobody was asked about, refused because a person held a modifier key, answered `PERMISSION_REQUIRED` (with
+  `details.outcome: "KEY_HELD"` and a wait for release), which sends an agent to ask for a permission no answer gives.
+  It is now `CONTROL_BUSY` with `next: wait-for-release`, as a person's input is and as the allowed act's ran-out
+  refusal already was; `details.outcome` still says `KEY_HELD`. A modifier the agent itself holds is unchanged. Design §8's
+  "An act the person has just allowed" now says how a held key is waited out (W5-1026) and why `KEY_HELD` is not a
+  contract error code.
+
+- **An agent's first type after the person allowed its connect in the cockpit types where it was going to (W5-1028).**
+  MCP's `computer_type` connects, then types. The person allowed the connect ("see everything on your screen") in the
+  cockpit, its key left the keyboard in the cockpit's terminal, and the input, planned into that terminal, was refused
+  "That would reach the program where a person answers Yam's requests…" with nothing typed: the keyboard was given back
+  only after an answer to the act's own request. The broker now reads the window with the keyboard as a connect is
+  asked (the display adapter's `keyboardWindowOn`, through a driver opened only to look), and the connection's next
+  input gives the keyboard back to it by the cockpit's and the watch's rule: only where the keyboard is in a terminal
+  the view that answered runs in. The log keeps `keyboardBack` with `answeredIn`. A later act, an answer from
+  `yam access approve`, or another terminal is refused as before.
+
+- **A request's "it would" line says each ask in its own words, and a wildcard in words (W5-1222).** A request for
+  clipboard.read, screen.view and input.pointer on every app read "read what is on your clipboard; use anything (*);
+  use anything (*)": the broker wrote `*` as "anything (*)", and both screen.view and input.pointer said "use". It now
+  reads "read what is on your clipboard; see the windows of any app; move and click your pointer in any app", and names
+  before a wildcard read "start git, and any other program", in screens' words for the request's rows. Requests already
+  stored keep the line they were asked with.
+
+- **The window's foot follows a resume main wrote with Yam's service gone (W5-1202, the window's half).** After a stop
+  and then the tray's "Let agents act again" with the service gone, Access's foot still said "Stopped every agent.":
+  no event tells the window. The window now hears main's `onResumedOnDisk`, as it hears a stop main wrote (W5-1063),
+  and says it in the foot in place of the stop. Main's send of `access:resumed-on-disk` and the preload's are to come.
 - **With Yam's service gone and `yam serve` still up, the app says the service is not running (W5-1023, W5-1025).**
   With the broker killed, the foot kept "Yam is running", the chip "2 agents connected · Stop" (or "No agents"), and
   Access "2 agents connected · 0 requests waiting · 6 permissions given" with both agents "connected"; with no agent

@@ -102,7 +102,8 @@ describe("a batch on the screen, in words (W3B-38)", () => {
   it("says what allowed or refused it, and the screenshot its points were in", () => {
     expect(said).toContain("Allowed to move and click your pointer in gedit by permission g_31d0ab, which you gave, for gedit.");
     expect(said).toContain("Allowed to type and press keys in gedit by permission g_9f2k1x, for gedit, after request ar_88aa77: you allowed it.");
-    expect(said).toContain("Allowed to read what is on your clipboard by permission g_launch_3, from how its server was started, which you confirmed, for anything.");
+    // The clipboard is the whole computer's: its grant names nothing, so the sentence ends there (c127's W5-1211 words in screens).
+    expect(said).toContain("Allowed to read what is on your clipboard by permission g_launch_3, from how its server was started, which you confirmed.");
     expect(said).toContain("Its points are in screenshot f_203.");
     expect(said).toContain("Asked you to let it move and click your pointer in xterm, in request ar_99bb11: you said no.");
     expect(said).toContain("Refused to let it type and press keys in gedit: you turned that Off.");

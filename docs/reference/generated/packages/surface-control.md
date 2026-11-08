@@ -319,6 +319,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `removeClient` | function | `export function removeClient(id: string, stateDir?: string): void` | Forget a client. |
 | `renamePaired` | function | `export function renamePaired(stateDir: string, id: string, name: string): boolean` | Rename a paired agent; whether there was one. |
 | `REQUEST_LIFETIME_MS` | variable | `REQUEST_LIFETIME_MS = 10 * 60_000` | How long a request waits for an answer at all (design §7.1). |
+| `requestPreviewOf` | function | `export function requestPreviewOf(permission: Permission, scope: readonly string[]): string` | One ask of a request, as its line says it: names as asked, a wildcard in words (design §7.1; W1B-04, W5-1222). |
 | `ResultEnvelope` | typealias | `type ResultEnvelope = z.infer<typeof resultEnvelopeSchema>;` |  |
 | `resultEnvelopeSchema` | variable | `resultEnvelopeSchema: z.ZodObject<` |  |
 | `rulesStoppingNothing` | function | `export function rulesStoppingNothing(grants: readonly Grant[], places: ProgramPlaces = programPlaces()): RuleStoppingNothing[]` | Each denial or ask already kept whose `exe:` names no program (W5-78): kept, never dropped — the person's denial stays theirs, and the program may yet be put there — and said, by the broker's list of grants, `yam access grants` and the doctor. |

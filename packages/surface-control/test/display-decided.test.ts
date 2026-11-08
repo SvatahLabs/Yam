@@ -280,6 +280,8 @@ beforeAll(async () => {
     waitOutHands: (until, signal) => new Promise<void>((done) => void handWaits.push({ until, ...(signal === undefined ? {} : { signal }), done })),
     // The applications these batches touch are an X11 desktop's: xterm and the rest are Linux's names.
     platform: "linux",
+    // The window with the keyboard as a connect is asked, before a session opens (W5-1028): as resolveInput plans it.
+    keyboardWindowOn: async () => (givesBack === undefined ? undefined : keyboardAt === 0 ? "0x1" : "0x2"),
     registeredAdapters: ["playwright", "display"],
     factory: createAdapterFactory(
       async (name: string) => {
@@ -2235,6 +2237,98 @@ describe("what an agent reads of its own request", () => {
           expect(answer.error?.message).toBe(VIEW_REFUSED);
           expect(reached("giveKeyboard")).toEqual([]);
         });
+
+        /*
+         * W5-1028 (p2e continuation 3, L1187-1 on macOS): MCP's
+         * `computer_type` is a connect, then an input. The connect asked
+         * "see everything on your screen", the person allowed it in the
+         * cockpit, and its key left the keyboard in the cockpit's terminal;
+         * the input, granted to type into gedit, was first planned into that
+         * terminal and refused as reaching where the person answers Yam. The
+         * give-back covered only the act's own request. Now the window with
+         * the keyboard is read when the connect asks, and the agent's next
+         * input is given it back by the W5-1171 rule: the keyboard is in a
+         * terminal the cockpit that answered the connect runs in.
+         */
+        describe("and after an Allow in the cockpit that answered the agent's connect, not its act (W5-1028)", () => {
+          /** The agent's connect, held on its request with gedit's window keeping the keyboard, answered by the person given; then the keyboard is in the terminal given. */
+          const connectAllowedBy = async (answering: ReturnType<typeof personAt>, keyboardIn: InputPlan["applications"][number]): Promise<{ session: string; agent: ReturnType<(typeof PRINCIPALS)["an agent"]> }> => {
+            clock += 5 * 60_000;
+            await revokeAll();
+            await grant({ permission: "input.keyboard", scope: ["gedit"], agent: "*" });
+            keyboardAt = 0;
+            const agent = PRINCIPALS["an agent"]();
+            const connecting = callBroker(agent, "connect", { display: ":99" }) as Promise<Answer>;
+            let pending: Asked[] = [];
+            for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
+              pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests;
+              if (pending.length === 0) await new Promise((wake) => setTimeout(wake, 20));
+            }
+            expect(pending).toHaveLength(1);
+            const answered = await accessBroker(answering, "POST", `/access/requests/${pending[0]!.id}/approve`, { until: "once" });
+            expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+            const opened = await connecting;
+            expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+            // The answer's o was typed in its terminal, which has the keyboard now.
+            right = keyboardIn;
+            keyboardAt = 1;
+            reset();
+            finished.length = 0;
+            return { session: opened.sessionId!, agent };
+          };
+          const typeHello = async (agent: ReturnType<(typeof PRINCIPALS)["an agent"]>, session: string): Promise<Answer> => (await callBroker(agent, "input", { session, events: [{ type: "type", text: "hello" }] })) as Answer;
+          afterEach(async () => await revokeAll());
+
+          it("gives gedit's window the keyboard back from GNOME Terminal, where the cockpit that answered the connect runs, and types; the log says so", async () => {
+            givesBack = "takes";
+            const cockpit = await cockpitIn(35);
+            const { session, agent } = await connectAllowedBy(cockpit, GNOME_TERMINAL);
+            const answer = await typeHello(agent, session);
+            expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+            expect(reached("giveKeyboard").map((one) => [one.window, one.withinMs])).toEqual([["0x1", 1_000]]);
+            expect(finished).toEqual([JSON.stringify([{ type: "type", text: "hello" }])]);
+            type Logged = { kind: string; operation?: { session?: string; keyboardBack?: unknown } };
+            let logged: Logged | undefined;
+            for (let tries = 0; tries < 100 && logged === undefined; tries += 1) {
+              logged = ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Logged[] }).entries.find((one) => one.kind === "input" && one.operation?.session === session);
+              if (logged === undefined) await new Promise((wake) => setTimeout(wake, 20));
+            }
+            expect(logged?.operation?.keyboardBack).toEqual({ application: "gedit", taken: true, answeredIn: "cockpit" });
+          });
+
+          it("gives it back once: the agent's next act, with the keyboard in that terminal again, is refused as before", async () => {
+            givesBack = "takes";
+            const cockpit = await cockpitIn(35);
+            const { session, agent } = await connectAllowedBy(cockpit, GNOME_TERMINAL);
+            expect((await typeHello(agent, session)).status).toBe("succeeded");
+            keyboardAt = 1;
+            reset();
+            const again = await typeHello(agent, session);
+            expect(again.status, JSON.stringify(again)).toBe("refused");
+            expect(reached("giveKeyboard")).toEqual([]);
+          });
+
+          it("refuses as before, nothing typed, when the keyboard is in a terminal the answering cockpit does not run in", async () => {
+            givesBack = "takes";
+            const cockpit = await cockpitIn(35);
+            await cockpitIn(36);
+            const { session, agent } = await connectAllowedBy(cockpit, XTERM);
+            const answer = await typeHello(agent, session);
+            expect(answer.status, JSON.stringify(answer)).toBe("refused");
+            expect(reached("giveKeyboard")).toEqual([]);
+            expect(finished).toEqual([]);
+          });
+
+          it("refuses as before when the connect was answered with yam access approve in that terminal, not in a live cockpit", async () => {
+            givesBack = "takes";
+            await cockpitIn(35);
+            const { session, agent } = await connectAllowedBy(personAt(34), GNOME_TERMINAL);
+            const answer = await typeHello(agent, session);
+            expect(answer.status, JSON.stringify(answer)).toBe("refused");
+            expect(reached("giveKeyboard")).toEqual([]);
+            expect(finished).toEqual([]);
+          });
+        });
       });
     });
 
@@ -2690,6 +2784,9 @@ describe("what an agent reads of its own request", () => {
       keyHeldUntil = Date.now() + 3_000;
       const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "type", text: "hello" }] })) as Answer & { error?: { retryable?: boolean } };
       expect(answer.status, JSON.stringify(answer)).toBe("refused");
+      // A hand, as a person's input is (§8's table: someone holds the target), never a permission to ask for (W4-50).
+      expect(answer.error?.code).toBe("CONTROL_BUSY");
+      expect((answer.error?.details as { outcome?: string } | undefined)?.outcome).toBe("KEY_HELD");
       expect(answer.error?.next?.kind).toBe("wait-for-release");
       expect(answer.error?.retryable).toBe(true);
       expect(answer.error?.message).toContain("Someone is holding a modifier key");

@@ -336,7 +336,7 @@ describe.skipIf(!posix)("what a person approves is what they read (PA-07, design
       "terraform", "ansible", "ruby", "gem", "bundle", "perl", "php", "composer", "swift", "xcodebuild", "dotnet", "flutter", "dart"];
     const asked = await ask([...names, "*"]);
     expect(asked.status).toBe(200);
-    expect(asked.body.request?.preview).toEqual([`start ${names.join(", ")}, anything (*)`]);
+    expect(asked.body.request?.preview).toEqual([`start ${names.join(", ")}, and any other program`]);
   });
 
   it("makes no request a person could not read whole", async () => {
@@ -379,7 +379,7 @@ describe.skipIf(!posix)("what a grant covers is what the person read (PA-07, W1B
 
   it("asks for what it shows: a padded wildcard in words, and paths and addresses with their dot segments resolved", async () => {
     const padded = await ask("program.start", ["git", " *"]);
-    expect(padded.body.request?.preview).toEqual(["start git, anything (*)"]);
+    expect(padded.body.request?.preview).toEqual(["start git, and any other program"]);
     expect(padded.body.request?.asks[0]?.scope).toEqual(["git", "*"]);
     const dotted = await ask("program.start", ["/usr/bin/git/../../../bin/sh"]);
     expect(dotted.body.request?.preview).toEqual(["start /bin/sh"]);
