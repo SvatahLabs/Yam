@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **`yam surface doctor` over plain ssh names the broker, as it does over `ssh -tt` (W5-1431).** With no terminal, the
+  broker refused its rows in words that name no remote login, so the doctor gave its own process's "macOS did not say
+  which program it holds … refuses computer control here", and "Open the Yam app" while the app was open. Any refusal
+  of the broker's rows as a person's only now says computer control runs in the broker, which tells only a person, and
+  that this command is not one.
 - **On a Mac without the Command Line Tools, a person's own Terminal is the person again (W5-1430).** W5-1309's fix
   asked `ps` for the path of Terminal's root `login`, but Terminal starts it as "login" and the person's `ps` cannot
   read a setuid program's arguments, so the path never came and `yam access status` still said "an unnamed program …

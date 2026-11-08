@@ -13,8 +13,8 @@
  */
 import { HELD_BY_THE_HELPER, MACOS_HELPER_WORDS } from "@svatah/yam-contract";
 import { describe, expect, it } from "vitest";
-import { REMOTE_LOGIN_INSTEAD, UNREAD_OPENER } from "@svatah/yam-surface-control";
-import { accessOsRows, asTheBrokerSees, fromARemoteLogin, type SurfaceCheck } from "../src/commands/surface-doctor.js";
+import { PERSON_ONLY_FOR_PERSON, REMOTE_LOGIN_INSTEAD, UNREAD_OPENER } from "@svatah/yam-surface-control";
+import { accessOsRows, asTheBrokerSees, fromARemoteLogin, personOnlyOf, type SurfaceCheck } from "../src/commands/surface-doctor.js";
 
 const TERMINAL = { program: "Terminal", path: "/System/Applications/Utilities/Terminal.app", isYam: false };
 const HELPER = { program: "osascript", path: "/usr/bin/osascript", isYam: false };
@@ -99,5 +99,29 @@ describe("which refusal of the broker's rows is a remote login's (W5-1311)", () 
   // W5-1457 (the wave 5 re-verify, rb): the broker counts a terminal whose opener it could not read as a remote login; its words start with "Yam", which the doctor lower-cased.
   it("counts the terminal whose opener could not be read, as the broker does", () => {
     expect(fromARemoteLogin(`${UNREAD_OPENER}, so nothing was shown or changed. ${REMOTE_LOGIN_INSTEAD}`)).toBe(true);
+  });
+});
+
+// W5-1431 (the wave 5 re-verify, rm runA/06 and runB/01): over plain ssh, with no terminal, the broker refused its rows in
+// the generic words, which name no remote login, so the doctor gave its own process's "macOS did not say which program".
+describe("the doctor with no terminal, against a broker that tells only a person (W5-1431)", () => {
+  const refusal = (forPerson: string) => ({ error: { code: "PERMISSION_REQUIRED", details: { kind: "excluded", forPerson } } });
+
+  it("takes any person-only refusal of the broker's rows as the broker's, not only a remote login's", () => {
+    expect(personOnlyOf(403, refusal(PERSON_ONLY_FOR_PERSON))).toBe("not the person");
+    expect(personOnlyOf(403, refusal(`It runs in a remote login over ssh, and Yam does not take answers from one, so nothing was shown or changed. ${REMOTE_LOGIN_INSTEAD}`))).toBe("remote login");
+    expect(personOnlyOf(200, { rows: [] })).toBeUndefined();
+    expect(personOnlyOf(403, { error: { code: "PERMISSION_REQUIRED" } })).toBeUndefined();
+  });
+
+  it("names the broker, not this command's own measurement, and never calls the command a login", () => {
+    const own: SurfaceCheck[] = heldBy(TERMINAL, "The program running Yam").map((one) => (one.holder === undefined ? one : { ...one, holder: UNNAMED }));
+    const seen = asTheBrokerSees(own, { rows: [], personOnly: true, refused: "not the person", startedBy: "@svatah/yam 0.2.0", pid: 3609 });
+    expect(of(seen, "reachable")!.detail).toContain("Computer control runs in the broker a yam command started (pid 3609)");
+    for (const one of seen) {
+      expect(one.detail, one.name).not.toContain("macOS did not say which program");
+      expect(one.detail, one.name).not.toContain("login");
+      expect(one.fix ?? "", one.name).not.toContain("Open the Yam app");
+    }
   });
 });

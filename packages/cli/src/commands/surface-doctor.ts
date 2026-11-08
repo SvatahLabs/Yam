@@ -861,6 +861,8 @@ export interface BrokerSeen {
    * an ssh login's say, is not one (W5-1311). Its rows are then empty.
    */
   readonly personOnly?: true;
+  /** Why it refused, where it did: the caller is in a remote login, or is otherwise not the person (W5-1431). */
+  readonly refused?: "remote login" | "not the person";
 }
 
 /**
@@ -878,17 +880,30 @@ async function servingBroker(): Promise<BrokerSeen | undefined> {
     const startedBy = health.startedBy ?? found.startedBy;
     /*
      * Its rows are a person's to read: from a remote login the doctor said its
-     * own process's instead, which is not the broker's (W5-1311). Elsewhere a
-     * refusal leaves the doctor's own measurement, as before.
+     * own process's instead, which is not the broker's (W5-1311), and so it
+     * did over plain ssh, with no terminal, whose refusal names no login
+     * (W5-1431). Computer control runs in the broker either way.
      */
-    const forPerson = (answer.body as { error?: { details?: { forPerson?: unknown } } } | undefined)?.error?.details?.forPerson;
-    if (answer.status === 403 && typeof forPerson === "string" && fromARemoteLogin(forPerson)) return { rows: [], personOnly: true, ...(startedBy === undefined ? {} : { startedBy }), pid: found.pid };
+    const refused = personOnlyOf(answer.status, answer.body);
+    if (refused !== undefined) return { rows: [], personOnly: true, refused, ...(startedBy === undefined ? {} : { startedBy }), pid: found.pid };
     const rows = (answer.body as { rows?: unknown } | undefined)?.rows;
     if (answer.status !== 200 || !Array.isArray(rows) || rows.length === 0) return undefined;
     return { rows: rows as AccessOsRow[], ...(startedBy === undefined ? {} : { startedBy }), pid: found.pid };
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Whether the broker refused its rows as a person's only, and why: the caller
+ * is in a remote login, or is otherwise not the person (no terminal, output
+ * piped). Its refusal carries words for the person (W5-1134); any other
+ * answer is not one.
+ */
+export function personOnlyOf(status: number, body: unknown): BrokerSeen["refused"] {
+  const forPerson = (body as { error?: { details?: { forPerson?: unknown } } } | undefined)?.error?.details?.forPerson;
+  if (status !== 403 || typeof forPerson !== "string") return undefined;
+  return fromARemoteLogin(forPerson) ? "remote login" : "not the person";
 }
 
 /** Whether a person-only refusal's words for the person say the caller is in a remote login (W5-1027's reasons, capitalised). */
@@ -934,8 +949,10 @@ function rowWords(row: AccessOsRow, holder: string): string {
  * control runs in the broker, so this process's permissions are not its:
  * the rows name the broker, and where its holder is said.
  */
-function toldAPersonOnly(checks: readonly SurfaceCheck[], who: string): SurfaceCheck[] {
+function toldAPersonOnly(checks: readonly SurfaceCheck[], who: string, refused: BrokerSeen["refused"] = "remote login"): SurfaceCheck[] {
   const where = "run yam surface doctor in a terminal you sit at, or open Access in the Yam app.";
+  // A remote login is a login; a command with no terminal, or its output piped, is not one (W5-1431).
+  const caller = refused === "remote login" ? "this login" : "this command";
   return checks.map((one): SurfaceCheck => {
     const key = `${one.adapter}/${one.name}`;
     if (key === "display/reachable") {
@@ -943,7 +960,7 @@ function toldAPersonOnly(checks: readonly SurfaceCheck[], who: string): SurfaceC
       return {
         ...rest,
         ok: false,
-        detail: `Computer control runs in ${who}, which tells only a person which program macOS holds to its permissions, and this login is not one.`,
+        detail: `Computer control runs in ${who}, which tells only a person which program macOS holds to its permissions, and ${caller} is not one.`,
         fix: `To see it, ${where}`,
       };
     }
@@ -952,7 +969,7 @@ function toldAPersonOnly(checks: readonly SurfaceCheck[], who: string): SurfaceC
     if (key === "display/holder") {
       return { ...rest, ok: false, state: "unknown", detail: `Not known here: ${who} tells only a person which program macOS holds to its permissions.`, fix: `To see it, ${where}` };
     }
-    return { ...rest, ok: false, skipped: true, detail: `Not read here: this login's own permissions are not ${who}'s, which it tells only a person.` };
+    return { ...rest, ok: false, skipped: true, detail: `Not read here: ${caller}'s own permissions are not ${who}'s, which it tells only a person.` };
   });
 }
 
@@ -970,7 +987,7 @@ function toldAPersonOnly(checks: readonly SurfaceCheck[], who: string): SurfaceC
  */
 export function asTheBrokerSees(checks: readonly SurfaceCheck[], broker: BrokerSeen): SurfaceCheck[] {
   const who = `the broker ${starterWords(broker.startedBy)} started${broker.pid === undefined ? "" : ` (pid ${String(broker.pid)})`}`;
-  if (broker.personOnly === true) return toldAPersonOnly(checks, who);
+  if (broker.personOnly === true) return toldAPersonOnly(checks, who, broker.refused);
   const there = holderOf(broker.rows);
   const here = holderOf(checks);
   if (there === undefined || here === undefined || sameHolder(here, there)) return [...checks];
