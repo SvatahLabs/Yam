@@ -80,7 +80,18 @@ export async function remoteLoginCheck(chain: readonly ProcessFacts[], table: Pr
   for (const facts of chain.slice(1, opener + 1)) {
     if (facts.cannot?.executable === undefined) continue;
     const over = labelled(facts);
-    return over === undefined ? UNREAD_OPENER : remoteLoginRefusal(over);
+    if (over !== undefined) return remoteLoginRefusal(over);
+    /*
+     * The program the kernel says it runs, as above the line, where the
+     * table can say it (W5-1309): on a Mac without python3 the line goes
+     * through Terminal's root `login`, which `ps` reads and `lsof` cannot, so
+     * a person's own Terminal was refused as unread. One the system will not
+     * name is not assumed to be none.
+     */
+    const named = (await table.programs?.(facts.pid, 1).catch(() => undefined))?.[0];
+    if (named?.pid !== facts.pid || named.executable === undefined || named.executable === "") return UNREAD_OPENER;
+    const program = remoteLoginOf(named.executable);
+    if (program !== undefined) return remoteLoginRefusal(program);
   }
   if (complete || last.parent === 1) return undefined;
   /*

@@ -341,6 +341,31 @@ describe("a terminal in a remote login is not the person (W5-1027; design §3.3)
     expect(await said([proc(700, 1, { executable: "/usr/libexec/sshd-session", session: 700, terminal: 0 }), ...chain])).toBe(REMOTE);
   });
 
+  it("on macOS without python3, Terminal's root login in the line is read by its program, and the person is the person (W5-1309)", async () => {
+    // `ps` reads root's login, `lsof` cannot: the line goes through it, its program unread.
+    const terminal = "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal";
+    const login = proc(600, 500, { executable: "", command: ["login", "-pf", "me"], session: 600, cannot: { executable: "the broker could not read which program it runs" } });
+    const launchd = proc(1, 0, { executable: "", command: ["/sbin/launchd"], session: 1, terminal: 0, cannot: { executable: "it cannot say" } });
+    const line = [
+      proc(440, 430, { session: 600 }),
+      proc(430, 600, { executable: "/bin/zsh", session: 600 }),
+      login,
+      proc(500, 1, { executable: terminal, session: 500, terminal: 0 }),
+      launchd,
+    ];
+    const programs = (executable?: string) => [
+      { pid: 600, parent: 500, ...(executable === undefined ? {} : { executable }) },
+      { pid: 500, parent: 1, executable: terminal },
+      { pid: 1, parent: 0, executable: "/sbin/launchd" },
+    ];
+    expect(await said(line, programs("/usr/bin/login"))).toBeUndefined();
+    // The program the system says decides, not the name: a leader that is sshd-session is refused.
+    expect(await said(line, programs("/usr/libexec/sshd-session"))).toBe(REMOTE);
+    // One the system will not name is not assumed to be none; nor with no way to ask.
+    expect(await said(line, programs())).toBe(UNREAD);
+    expect(await said(line)).toBe(UNREAD);
+  });
+
   it("a process above its terminal that nothing can name is refused", async () => {
     const chain = [proc(430, 700, { executable: "/bin/zsh", session: 430 }), proc(440, 430, { session: 430 })];
     // No way to read it at all, a program the system did not say, and nothing said.

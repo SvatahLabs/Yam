@@ -656,6 +656,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **On a Mac without the developer tools' python3, a person's own Terminal is the person again (W5-1309).** Terminal's
+  root `login` leads the shell's session, and without python3 `ps` reads it while `lsof` cannot, so the remote-login
+  check took it as an opener it could not read: status named the person an unnamed program, deny was refused and `yam
+  ui` was not a person's view. Only under script(1) did it pass. The check now asks the kernel which program such a
+  process runs, as it already did above the line, and refuses one it will not name or one that is a remote-login
+  server.
+
 - **Agents and tools in the app says `yam tool serve` offers its tools to agents, over MCP (W5-1231).** It said
   "exposes them over MCP", where the cockpit already said it in a person's words (W5-1224).
 
