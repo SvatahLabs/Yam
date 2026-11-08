@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **W4-22's four-line floor in the small window is guarded again (W5-1272).** With the request box's min-height put
+  back to 5.5em, every test still passed. small-read.test.ts now reads the box's own floor at both of the window's
+  sizes, and fails at 5.5em (72 px).
 - **The support matrix no longer quotes Yam for rows nobody ran (W5-1261).** Its Wayland and Windows rows put
   sentences in Yam's mouth: the Wayland one was the script's own, and Windows' is no longer said on win32. Both rows
   read "not run" and say why, from the record.

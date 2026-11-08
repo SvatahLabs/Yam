@@ -92,9 +92,12 @@ describe("the small window shows what a request asks before it offers Allow (W3B
           const body = document.querySelector<HTMLElement>("#request-panel-body")!.getBoundingClientRect();
           const ask = document.querySelector<HTMLElement>("#request-panel li[data-ask='0']")!.getBoundingClientRect();
           const line = parseFloat(getComputedStyle(document.querySelector<HTMLElement>("#request-panel li[data-ask='0']")!).lineHeight) || 18;
-          return { height: body.height, line, before: ask.top - body.top, below: ask.bottom - body.bottom };
+          // The box's own floor (W4-22, W5-1272): what keeps four lines where the window has no more room to give it.
+          const floor = parseFloat(getComputedStyle(document.querySelector<HTMLElement>("#request-panel-body")!).minHeight) || 0;
+          return { height: body.height, line, floor, before: ask.top - body.top, below: ask.bottom - body.bottom };
         });
         if (box.height < 4 * box.line - 1) found.push(`${at}: what is asked has a box ${String(Math.round(box.height))} px tall, under four lines`);
+        if (box.floor < 4 * box.line - 1) found.push(`${at}: what is asked may shrink to ${String(Math.round(box.floor))} px, under four lines (W4-22)`);
         if (!(await whole(page, "#request-panel li[data-ask='0']")) && !(box.before > box.height / 2 && box.below <= box.height)) found.push(`${at}: not one ask in sight`);
         // Stop, or Resume while every agent is stopped: the chip's one control.
         const chip = (await page.locator("#access-chip-stop").count()) > 0 ? "#access-chip-stop" : "#access-chip-resume";
