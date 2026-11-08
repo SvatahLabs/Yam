@@ -665,11 +665,16 @@ function describe(
   const batch = request.batch !== undefined && request.batch !== "" && (request.asks ?? []).some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard.")) ? request.preview : [];
   // What Yam does itself is its own sentence after the agent's lines, never one of them (W5-1133).
   // "it would type into …", one sentence, as the app and the cockpit say it (W5-1203).
-  const { would: agents, yam } = yamApart(batch);
-  const would = [...agents.map((line, at) => `\n    ${at === 0 ? "it would" : "        "} ${visibleScope(line)}`), ...yam.map((line) => `\n    ${visibleScope(line)}`)].join("");
+  // A sensitive app's risk is its own line, before what the batch would do, never after "it would" (W5-1417, W3B-54).
+  const { risks, would: acts } = risksApart(batch);
+  const { would: agents, yam } = yamApart(acts);
+  const would = [...risks.map((line) => `\n    ${visibleScope(line)}`), ...agents.map((line, at) => `\n    ${at === 0 ? "it would" : "        "} ${visibleScope(line)}`), ...yam.map((line) => `\n    ${visibleScope(line)}`)].join("");
   const hidden = (request.asks ?? []).some((one) => one.scope.some(hasHidden)) || batch.some(hasHidden) ? `\n    ${HIDDEN_CHARACTERS}` : "";
   return `${request.id}  ${who}${asks.join("; ")}  (risk ${request.risk})${would}${words}${hidden}`;
 }
+
+/** One request as `yam access requests` lists it (for its tests). */
+export const requestListed = describe;
 
 export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCode> {
   const json = boolOption(args, "json");

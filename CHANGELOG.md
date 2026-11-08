@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **`yam access requests` says an app's risk apart from what the batch would do (W5-1417).** It read "it would Chrome
+  can open local files and addresses, and a drop puts a file into a page.": the broker says a sensitive app's risk first
+  among a batch's lines, and the listing put "it would" before it. The risks are now their own lines before "it would",
+  as the watch, the app and the cockpit already say them.
 - **Access's waiting request holds still as the pause comes and goes, in Linux's fonts too (W5-1405).** At 1280x800 at
   200 % on Linux the request moved 31 px under the pointer: W5-1268 kept a short app's name whole in the least of the
   chip's words, and in Linux's fonts "Claude… is using the whole screen" did not fit beside Access's crumb, so the chip
