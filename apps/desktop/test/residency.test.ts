@@ -95,6 +95,30 @@ describe("the tray and notifications (design §16.2)", () => {
     });
   });
 
+  /*
+   * W5-1306 / W5-1318 (wave 5's verification, GNOME): a request into a
+   * terminal puts the terminal's risk first, as the request says it (design
+   * §7.1), and the title took that sentence as the action: "vga wants to xterm
+   * runs commands as you: allowing it allows everyth…". What the app allows is
+   * the body's; the title says what the agent would do.
+   */
+  it("says in the title what the agent would do, and a terminal's risk in the body (W5-1306)", () => {
+    const said = notificationFor({
+      kind: "access.requested",
+      label: "vga",
+      request: {
+        status: "pending",
+        agent: "a_zD9f1Uuo3fxm",
+        preview: ["xterm runs commands as you: allowing it allows everything you can do.", "Yam puts the keyboard back in xterm, then types", "type into xterm: “vga1”"],
+        asks: [{ permission: "input.keyboard", scope: ["xterm"] }],
+      },
+    });
+    expect(said).toEqual({
+      title: "vga wants to type into xterm: “vga1”",
+      body: "Nothing is allowed until you answer in Yam. xterm runs commands as you: allowing it allows everything you can do. Yam puts the keyboard back in xterm, then types.",
+    });
+  });
+
   it("says a request arrived, and nothing for one already answered", () => {
     expect(notificationFor({ kind: "access.requested", request: { status: "pending", preview: ["use TextEdit"] } })?.title).toContain("use TextEdit");
     expect(notificationFor({ kind: "access.requested", request: { status: "approved" } })).toBeUndefined();

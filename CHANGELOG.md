@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A notification of a request into a terminal says what the agent would do (W5-1306, W5-1318).** Its title read
+  "vga wants to xterm runs commands as you: allowing it allows everyth…": the terminal's risk, which the request says
+  first, was taken as the action. The risk is said in the body; the title reads "vga wants to type into xterm: …".
 - **The app's reads of Access end when Yam's service itself never answers (W5-1314).** With `yam serve` frozen and
   its broker killed, the chip and the foot said "Yam is running" 30 s later: the renderer's reads had no time limit.
   The status, agents and permissions reads now end after 12 s, past the service's own 10 s for its broker, and the

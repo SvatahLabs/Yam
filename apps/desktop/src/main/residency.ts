@@ -498,8 +498,15 @@ export function notificationFor(event: StreamEvent): { title: string; body: stri
    * since after "wants to" it read "claude-code wants to Yam puts …", which
    * GNOME's banner cut to "… wants to Yam" (W5-1135).
    */
+  /*
+   * And a sentence of what an app allows — a terminal's "xterm runs commands
+   * as you: …", which the request says first (design §7.1) — is the body's
+   * too: after "wants to" it read "vga wants to xterm runs commands as you"
+   * (W5-1306). What the agent would do is said without a full stop.
+   */
+  const risks = lines.filter((line) => !/^Yam /.test(line) && /\.$/.test(line));
   const yams = lines.filter((line) => /^Yam /.test(line));
-  const preview = lines.filter((line) => !/^Yam /.test(line));
+  const preview = lines.filter((line) => !/^Yam /.test(line) && !/\.$/.test(line));
   const more = preview.length > 1 ? `, and ${String(preview.length - 1)} more` : "";
   const unpaired = request.agent === undefined && name !== "An agent";
   // Said when the preview had characters taken out, which Yam shows where they are (W3A-22).
@@ -519,6 +526,7 @@ export function notificationFor(event: StreamEvent): { title: string; body: stri
     title: `${unpaired ? "Unpaired " : ""}${name} wants to ${preview[0] ?? "do something"}${more}`,
     body: [
       "Nothing is allowed until you answer in Yam.",
+      ...risks,
       ...yams.map((line) => `${line}.`),
       ...(unpaired ? [`Not paired: ${name} is the name it gives itself.`] : []),
       ...(hidden ? ["What it asks for has characters this notification cannot show; Yam shows each where it is."] : []),
