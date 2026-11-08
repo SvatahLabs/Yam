@@ -74,8 +74,13 @@ function asPerson(...args: string[]): { status: number | null; out: string } {
 /** The doctor's rows for what Access shows: the desktop adapter's, and the whole screen's on Linux (CA-K04) and on macOS (W4-142). */
 function doctorRows(): AccessOsRow[] {
   const checks = [ADAPTER, ...(process.platform === "linux" || process.platform === "darwin" ? ["display"] : [])].flatMap((adapter) => {
-    const doctor = spawnSync(process.execPath, [CLI, "surface", "doctor", "--adapter", adapter, "--json"], { encoding: "utf8", timeout: 60_000 });
-    return (JSON.parse(doctor.stdout) as { checks: SurfaceCheck[] }).checks.filter((one) => adapter === ADAPTER || one.adapter === adapter);
+    // As a person, as `yam access os` is asked: with no terminal the broker tells its rows to nobody, and the doctor says so (W5-1431).
+    const doctor = spawnSync("python3", ["-I", RUN_IN_PTY, "/bin/sh", "-c", 'exec "$@" 2>/dev/null', "sh", process.execPath, CLI, "surface", "doctor", "--adapter", adapter, "--json"], {
+      encoding: "utf8",
+      env: process.env,
+      timeout: 60_000,
+    });
+    return (JSON.parse((doctor.stdout ?? "").replace(/\r\n/g, "\n")) as { checks: SurfaceCheck[] }).checks.filter((one) => adapter === ADAPTER || one.adapter === adapter);
   });
   // Automation is the doctor's alone: it scripts System Events to know, and Access never scripts anything (W2-01, W3B-01).
   return accessOsRows(checks).filter((one) => one.check !== "ax/automation");
