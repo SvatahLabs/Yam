@@ -646,6 +646,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The banner reads as English with the broker's own words for programs that are not agents (W5-1206).** With
+  every agent and programs that are not agents able to use Yam, it read "Every agent and programs you run that are
+  not agents can use Yam right now" (or the two the other way round): the broker names them "programs you run that are
+  not agents", which the banner listed as a name. In either order it now reads "Every agent, and every program you run
+  that is not an agent, can use Yam right now", as the broker's terminal refusal says it.
 - **The app's "Waiting for you" note says what each number counts (W5-1189).** With a request and an act not sent
   yet it read "1 · 1 not sent yet"; it now reads "1 request · 1 not sent yet". The cockpit's title says one number
   (W5-1187).
