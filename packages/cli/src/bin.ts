@@ -64,7 +64,14 @@ if (fast !== undefined) {
   useRegistry(fast.registry);
   code = await stop(fast.agent, fast.json, io);
 } else {
-  code = await (await import("./cli.js")).main(argv, io);
+  try {
+    code = await (await import("./cli.js")).main(argv, io);
+  } catch (error) {
+    // A sentence for the person ends the command in words, not a stack trace (W5-1414).
+    if (!(error instanceof Error) || error.name !== "YamSaid") throw error;
+    io.err(error.message);
+    code = 1;
+  }
 }
 
 await flush(process.stdout);

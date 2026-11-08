@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A command whose broker is frozen ends in a sentence, not a stack trace (W5-1414).** With Yam's background
+  service stopped (SIGSTOP), `yam access status` said it was waiting, then after a minute ended in an uncaught Error
+  and a Node stack trace, telling the person to run the developer command `yam surface broker`. It now says the
+  service (by its pid) is running but has not answered for a minute, so nothing was done, and to end it and run the
+  command again; it exits 1.
 - **The doctor says who macOS holds once, and no capture question where Yam refuses control (W5-1435).** In a
   person's Terminal, against a broker Yam's own screen helper holds, "Screen, pointer, keys" and "Computer control"
   both said the holder, in two wordings, with "This terminal is held by Terminal." beside it, and "Screen capture

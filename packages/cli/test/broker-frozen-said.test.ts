@@ -51,4 +51,25 @@ describe("a command, while Yam's broker does not answer (W5-1300)", () => {
     expect(said).toContain("Yam's background service is running and has not answered");
     expect(said.split("has not answered").length - 1).toBe(1);
   }, 15_000);
+
+  /*
+   * W5-1414 (the wave 5 re-verify, rg lin/run/case-app-s1b.log): after the minute, the command ended in an uncaught
+   * Error and a Node stack trace, exit 1, telling the person to run the developer command `yam surface broker`.
+   */
+  it("after the minute, says in a sentence what to do, with no stack trace (W5-1414)", async () => {
+    const command = spawn(process.execPath, [CLI, "access", "status"], {
+      env: { ...process.env, YAM_BROKER_STATE_DIR: join(root, "state"), YAM_STOP_REGISTRY: join(root, "registry") },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let said = "";
+    command.stderr.on("data", (chunk: Buffer) => (said += chunk.toString()));
+    command.stdout.on("data", (chunk: Buffer) => (said += chunk.toString()));
+    const code = await new Promise<number | null>((done) => command.on("close", (exit) => done(exit)));
+    expect(code).toBe(1);
+    expect(said).not.toMatch(/\n\s+at /);
+    expect(said).not.toContain("Error:");
+    expect(said).not.toContain("yam surface broker");
+    expect(said).toContain(`has not answered for a minute`);
+    expect(said).toContain(`kill ${String(process.pid)}`);
+  }, 90_000);
 });

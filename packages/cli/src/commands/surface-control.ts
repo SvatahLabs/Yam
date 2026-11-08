@@ -269,9 +269,19 @@ export function exitFor(result: Record<string, unknown>): ExitCode {
  * an environment, not this, so a broker it starts is always in the account's
  * own registry.
  */
+/**
+ * A sentence for the person that ends the command, not a fault in it (W5-1414):
+ * the command line says it and exits 1, with no stack trace.
+ */
+export class SaidToPerson extends Error {
+  override readonly name = "YamSaid";
+}
+
 export async function connectToBroker(io: CommandIo, options: { readonly registry?: string } = {}): Promise<BrokerDescriptor> {
   const deadline = Date.now() + 60_000;
   let announcedWait = false;
+  /** The broker that is running and has not answered, where that is what the minute went on. */
+  let frozen: number | undefined;
   /** What the loop was waiting for, so the deadline's message says which. */
   let waitingFor = "Yam's background service to start";
 
@@ -284,6 +294,7 @@ export async function connectToBroker(io: CommandIo, options: { readonly registr
 
       if (state === "busy") {
         waitingFor = `Yam's background service at ${found.url} to answer; it is running, and busy`;
+        frozen = found.pid;
         /*
          * Alive, and working for somebody else. Waiting is the whole fix: the
          * previous behaviour was to conclude it was gone and start a rival.
@@ -392,7 +403,13 @@ export async function connectToBroker(io: CommandIo, options: { readonly registr
     }
   }
 
-  throw new Error(
+  if (frozen !== undefined) {
+    throw new SaidToPerson(
+      `Yam's background service (pid ${String(frozen)}) is running but has not answered for a minute, so nothing was done. ` +
+        `End it (kill ${String(frozen)}) and run this again; Yam then starts a new one.`,
+    );
+  }
+  throw new SaidToPerson(
     `Gave up after 60 s waiting for ${waitingFor}. Run \`yam surface broker\` in another ` +
       "terminal to see what it says.",
   );
@@ -435,13 +452,13 @@ async function startBrokerProcess(
     }
     if (child.exitCode !== null) {
       lock.release();
-      throw new Error(
+      throw new SaidToPerson(
         `Yam's background service, which keeps your sessions open between commands, stopped with exit code ${child.exitCode} instead of starting. Run ` +
           "`yam surface broker` in another terminal to see what it says.",
       );
     }
   }
-  throw new Error(
+  throw new SaidToPerson(
     "Yam's background service, which keeps your sessions open between commands, did not start within 60 s. Run `yam surface broker` in another " +
       "terminal to see what it says.",
   );
