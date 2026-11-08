@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **What Yam tells a paired agent calls it by the name you gave it (W5-1316, W5-1327).** "Yam asked the person to let
+  vg-client …" named a paired agent by its MCP client's name while Access and the log named it vga. A paired agent is
+  called the name the person gave it, renamed with it; an unpaired one, its client's name, as before.
 - **The see pass draws the pause for another program and Yam's give-back (W5-1263).** No state drew "Paused:
   another program's input", and "Yam puts the keyboard back in …" was only in its own frame test, so the contact
   sheet lacked both. Session, Access and the small window draw each now, at every size and in both themes, under the

@@ -84,6 +84,17 @@ export const AGENT_KEY_HEADER = "x-yam-agent-key";
 /** The suffix that marks an agent's holder, so no spelling passes for a person's client. */
 export const AGENT_SUFFIX = " (MCP)";
 
+/**
+ * The name the person gave a paired agent (PA-16), as its label carries it — set when it introduced itself and on each
+ * rename — or undefined for an agent nobody paired, or one nested inside a paired agent, which goes by its own client's.
+ */
+function pairedNameOf(principal: { readonly agent?: string; readonly attributedFrom?: string; readonly label: string }): string | undefined {
+  if (principal.agent === undefined || principal.attributedFrom !== undefined) return undefined;
+  const at = principal.label.lastIndexOf(AGENT_SUFFIX);
+  const name = at <= 0 ? "" : principal.label.slice(0, at);
+  return name === "" ? undefined : name;
+}
+
 /** One connection, as the broker knows it. */
 export interface Connection {
   readonly token: string;
@@ -331,8 +342,9 @@ export class Principals {
       // An agent this broker cannot confirm (W1A-06) has its own identity, and its own quota.
       return { id, label: connection.principal.label, name: connection.principal.label, configuration: connection.principal.configuration ?? id, live: false };
     }
-    // `name` is what a sentence calls it: the name its client gave, as a person knows it.
-    const name = record.principal.client?.name ?? "an agent";
+    // `name` is what a sentence calls it, as a person knows it: a paired agent's, the name the person gave it (W5-1316);
+    // any other's, the name its client gave.
+    const name = pairedNameOf(record.principal) ?? record.principal.client?.name ?? "an agent";
     const server = this.serverOf(record);
     return {
       id,
@@ -395,8 +407,9 @@ export class Principals {
       : {
           ...(record.principal.configuration === undefined ? {} : { configuration: record.principal.configuration }),
           ...(record.principal.agent === undefined ? {} : { paired: record.principal.agent }),
-          // The name its client declared: all Yam knows of an agent that is not paired (D12).
-          ...(record.principal.client?.name === undefined ? {} : { name: record.principal.client.name }),
+          // A paired agent's, the name the person gave it (W5-1316); otherwise the name its client declared: all Yam knows
+          // of an agent that is not paired (D12).
+          ...((pairedNameOf(record.principal) ?? record.principal.client?.name) === undefined ? {} : { name: (pairedNameOf(record.principal) ?? record.principal.client?.name)! }),
         };
   }
 
