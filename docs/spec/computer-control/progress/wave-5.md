@@ -34,7 +34,7 @@ Still the owner's, asked only when they come up: the Linux guest's sitting (its 
 
 ## Where wave 5 stands at the hand-off (2026-11-07)
 
-**The head.** `computer-control-wave-5` at `b497d98e` ("wave-5.md: c130's rows and paragraph"): round 6 (c127 to c131) merged and folded, and W5-1231 fixed by the coordinator (`d82d3cf0`). Wave 5's implementation ends here; the independent verify (the tracker's prompts/wave-5-verify.md) starts from this head. The coordinator's cold gate runs at `b497d98e` (log in the wave's reports, `gate-b497d98e/`); its result is the coordinator's to add here.
+**The head.** `computer-control-wave-5` at `b497d98e` ("wave-5.md: c130's rows and paragraph"): round 6 (c127 to c131) merged and folded, and W5-1231 fixed by the coordinator (`d82d3cf0`). Wave 5's implementation ends here; the independent verify (the tracker's prompts/wave-5-verify.md) starts from this head. The coordinator's cold gate at `b497d98e` (2026-11-07 17:48–18:03, load 3.1–11.5; log in the wave's reports, `gate-b497d98e/`): install, browsers, build, typecheck, lint, docs, licenses, clients and a clean tree 0, and the test build packaged; test 1, one case alone: mcp's consent-link expected the agent's sentence from a script's `approve`, which says the person's since W5-1201 (`e6bea3d5`). The assertion was brought to it at `c4d9ff41` (the request stays pending, nothing approved), and mcp's suite passes there (182, 11 skipped). The branch's head is `c4d9ff41`.
 
 **The guests' bases, kept for the verify** (stopped; run copies deleted):
 - macOS: `yam-w5m-ready3`, Yam at `62d697cb`, Yam Test's grants kept, no browser (p2e continuation 3).
