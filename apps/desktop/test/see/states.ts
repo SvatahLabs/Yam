@@ -446,6 +446,15 @@ export interface SeeState {
   readonly hides?: readonly string[];
   /** What a person does after the window opens to reach the state. */
   readonly reach?: (page: Page) => Promise<void>;
+  /**
+   * What changes once the state is reached (W5-1263): the service answers
+   * these from then on, its stream says `event`, and the pass waits for
+   * `drawn` — Yam's service killed while `yam serve` stays up (W5-1023).
+   * `first`, if given, is waited for before the change.
+   */
+  readonly then?: { readonly first?: string; readonly responses: FakeResponses; readonly event?: Record<string, unknown>; readonly drawn: string };
+  /** The sizes it is drawn at, when not the pass's own (`sizesOf`). */
+  readonly sizes?: readonly SeeSize[];
 }
 
 /* What the service answers for a folder with no config file in it: not a project (W2U-91). */
@@ -503,6 +512,26 @@ const toOs = async (page: Page): Promise<void> => {
   await page.locator("#access-os-section").scrollIntoViewIfNeeded();
   await settle(page);
 };
+
+/** 1100×732: one of the pass's own sizes (`SEE_SIZES`), and the service gone's too. */
+const SIZE_1100X732: SeeSize = { name: "1100x732", width: 1100, height: 732 };
+/*
+ * GNOME's window at scale 2 (W5-1023; W5-1263): 1214×550 device pixels, a
+ * 607×275 page, the size broker-gone-frames.test.ts draws the service gone
+ * at beside 1100×732. The see pass draws that state at both.
+ */
+export const GNOME_SCALE_2: SeeSize = { name: "607x275-at-scale-2", width: 607, height: 275, scale: 2 };
+export const SERVICE_GONE_SIZES: readonly SeeSize[] = [SIZE_1100X732, GNOME_SCALE_2];
+
+/* Two agents connected before the service went (W5-1023), as broker-gone-frames.test.ts draws them. */
+const TWO_CONNECTED = {
+  agents: [
+    { id: "p_one", label: "claude-code", connected: true, transport: "stdio", verified: false, paired: false, holder: "claude-code", since: "2026-09-09T18:40:00.000Z" },
+    { id: "p_two", label: "claude-code", connected: true, transport: "stdio", verified: false, paired: false, holder: "claude-code", since: "2026-09-09T18:41:00.000Z" },
+  ],
+};
+/** What `yam serve` answers for a read of Access once the broker behind it is killed. */
+const serviceDown = (): Answered => new Answered(502, { error: "The surface broker did not start within 10 s." });
 
 export const SEE_STATES: readonly SeeState[] = [
   /* Session */
@@ -897,6 +926,31 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "session-program-paused", kind: "one", screen: "session", responses: project({ access: programPaused() }), shows: ['#access-chip[data-chip="paused"]'] },
   { name: "access-program-paused", kind: "one", screen: "access", responses: project({ access: programPaused() }), shows: ["#access-person-paused"], reach: async (page) => goTo(page, "access") },
   { name: "access-gives-back", kind: "request", screen: "access", responses: project({ access: givesBack() }), shows: ["#inspector-request-would"], reach: async (page) => goTo(page, "access") },
+  /*
+   * Yam's service gone while `yam serve` and its stream stay up (W5-1023,
+   * W5-1025; W5-1263): drawn only by broker-gone-frames.test.ts, at its
+   * sizes. Each of Access's reads fails from then on and the stream says an
+   * agent left; the window says the service is not running, and nothing says
+   * an agent is connected, Yam is running, or "No agents".
+   */
+  ...(["access-service-gone", "access-service-gone-never-one"] as const).map(
+    (name): SeeState => ({
+      name,
+      kind: "error",
+      screen: "access",
+      responses: project({ access: name === "access-service-gone" ? { ...QUIET, agents: TWO_CONNECTED } : QUIET }),
+      reach: async (page) => goTo(page, "access"),
+      then: {
+        ...(name === "access-service-gone" ? { first: '#access-chip:has-text("2 agents connected")' } : {}),
+        responses: project({ access: { status: serviceDown(), agents: serviceDown(), os: serviceDown() } }),
+        event: { kind: "agent.left", agent: "p_two" },
+        drawn: "#service-chip[data-service='gone']",
+      },
+      shows: ["#service-chip[data-service='gone']", ':text("Yam\'s service is not running")'],
+      hides: [':text-matches("connected", "i")', ':text("Yam is running")', ':text("No agents")'],
+      sizes: SERVICE_GONE_SIZES,
+    }),
+  ),
   /* The person has just allowed Claude Code's request with a key: its act waits for their hands to be off (W5-419; W5-520), which nothing said. */
   { name: "access-macos-allowed-waits", kind: "one", screen: "access", responses: project({ access: ALLOWED_WAITS }), shows: ["#access-allowed-waits"], reach: async (page) => goTo(page, "access") },
   { name: "session-macos-held", kind: "error", screen: "session", responses: project({ access: wave4("macStillHeld") }), shows: ['#access-chip[data-chip="held"]'] },
@@ -1186,7 +1240,7 @@ export const SEE_SIZES: readonly SeeSize[] = [
   { name: "1280x800", width: 1280, height: 800 },
   { name: "1440x900", width: 1440, height: 900 },
   { name: "1100x760", width: 1100, height: 760 },
-  { name: "1100x732", width: 1100, height: 732 },
+  SIZE_1100X732,
 ];
 export const SEE_THEMES = ["light", "dark"] as const;
 
@@ -1262,8 +1316,10 @@ export const SMALL_WINDOW_SIZES: readonly SeeSize[] = [
 ];
 
 /** Every size some state is drawn at. */
-export const ALL_SIZES: readonly SeeSize[] = [...SEE_SIZES, ...FIRST_USE_SIZES, ...SMALL_WINDOW_SIZES];
+export const ALL_SIZES: readonly SeeSize[] = [...SEE_SIZES, ...FIRST_USE_SIZES, ...SMALL_WINDOW_SIZES, GNOME_SCALE_2];
 
 /** The sizes a state is drawn at. */
 export const sizesOf = (state: SeeState): readonly SeeSize[] =>
-  state.small === true ? SMALL_WINDOW_SIZES : FIRST_USE.has(state.name) || NARROW_TOO.has(state.name) ? [...SEE_SIZES, ...FIRST_USE_SIZES] : SEE_SIZES;
+  state.sizes !== undefined
+    ? state.sizes
+    : state.small === true ? SMALL_WINDOW_SIZES : FIRST_USE.has(state.name) || NARROW_TOO.has(state.name) ? [...SEE_SIZES, ...FIRST_USE_SIZES] : SEE_SIZES;

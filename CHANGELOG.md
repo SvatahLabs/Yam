@@ -656,6 +656,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The see pass draws Yam's service gone (W5-1263).** With the broker killed under `yam serve`, the window's
+  "Yam's service is not running" was drawn only by its own frame test, not by the pass that holds every state to the
+  geometry and words checks. The pass draws it now, after two agents and with none, at 1100×732 and at GNOME's
+  1214×550 at scale 2, and checks that nothing says an agent is connected, Yam is running, or "No agents". The pass
+  had not counted the pinned "Yam's service stopped" as a band the page scrolls under, as it counts the pinned status
+  line, and read the error under it at 607×275 as crossing its button.
 - **A project's name is no longer read as Yam's words (W5-1363).** The words check flags "portal", a name from
   inside Wayland, and on Ubuntu it flagged it inside a recent project's name, "customer-portal-acceptance-tests", so
   the see pass failed on a word the person chose. The recent projects and the open project's name are marked as the

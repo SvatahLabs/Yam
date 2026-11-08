@@ -172,11 +172,17 @@ export function measure(options) {
    * (W5-602, W5-621) is such a band too, fixed rather than sticky: what scrolls
    * under it shows above it as the page scrolls on, and the page's end is
    * drawn above it (status-line-in-view.test.ts), as what scrolls under the
-   * top bar shows below it.
+   * top bar shows below it. So is Yam's service gone, pinned in the line's
+   * place (W5-790) at the same cost to the page: the pass first drew it in
+   * W5-1263, and read the error's sentence scrolled under it at 607×275 as
+   * drawn over its Start Yam's service again.
    */
   const pinned = Array.from(document.querySelectorAll("body *")).filter((one) => {
     const style = getComputedStyle(one);
-    return style.position === "sticky" || (style.position === "fixed" && one.matches(".sv-statusbar[data-now] > .sv-status-line"));
+    return (
+      style.position === "sticky" ||
+      (style.position === "fixed" && one.matches('.sv-statusbar[data-now] > .sv-status-line, .sv-statusbar > .sv-statusbar-service[data-service="gone"]'))
+    );
   });
 
   /** Is the element inside a modal layer, which by intent covers what is under it? @param {Element} element */
