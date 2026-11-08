@@ -2,8 +2,8 @@
 ‹ p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · stopped           │┃ 2 What agents may do · 3                     ┃
-│ Claude Code          stopped │┃ You stopped every agent in cockpit. To let ▓ ┃
-│ cursor               stopped │┃ them act again, press R.                   ▓ ┃
+│ Claude Code          stopped │┃ You stopped every agent in the cockpit. To ▓ ┃
+│ cursor               stopped │┃ let them act again, press R.               ▓ ┃
 │ 2 agents not connected now   │┃▌Claude Code    use the app TextEdit  paused▓ ┃
 │ claude-code          gone    │┃ Claude Code    start git             paused▓ ┃
 │    connected 9 times         │┃ cursor         open                        ▓ ┃

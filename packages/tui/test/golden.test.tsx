@@ -358,7 +358,7 @@ const GONE_AGAIN_AGENTS = {
   ],
 };
 const GONE_AGAIN: FakeResponses = { ...FIXTURES, access: { status: QUIET, agents: GONE_AGAIN_AGENTS, os: PERSON.os } };
-const GONE_AGAIN_STOPPED: FakeResponses = { ...FIXTURES, access: { status: { ...QUIET, stop: { global: true, agents: [], by: "You (cockpit)" } }, agents: GONE_AGAIN_AGENTS, os: PERSON.os } };
+const GONE_AGAIN_STOPPED: FakeResponses = { ...FIXTURES, access: { status: { ...QUIET, stop: { global: true, agents: [], by: "You (the cockpit)" } }, agents: GONE_AGAIN_AGENTS, os: PERSON.os } };
 /*
  * A request to type into gedit, whose lines carry what Yam does itself before
  * it types (W5-1133; W5-1106): "Yam puts the keyboard back in gedit, then

@@ -73,7 +73,7 @@ describe("Recent says a denial as a person says it (W5-917)", () => {
 
 describe("one answered request is one Recent line, the person's decision first (W5-992, W5-982)", () => {
   it("an allow once is one line that says once", async () => {
-    const once = { at: "2026-09-09T18:40:40.000Z", kind: "access", who: "You (app)", detail: { event: "access.decided", request: "ar_9921", agent: "p_cursor", status: "approved", by: "You (app)", asks, lifetime: "once" } };
+    const once = { at: "2026-09-09T18:40:40.000Z", kind: "access", who: "You (app)", detail: { event: "access.decided", request: "ar_9921", agent: "p_cursor", status: "approved", by: "You (Yam)", asks, lifetime: "once" } };
     const { said, names } = await recentOf([asked("ar_9921", "2026-09-09T18:40:20.000Z"), once]);
     expect(said.filter((one) => one.includes("move and click your pointer in gedit")), said.join("\n")).toHaveLength(1);
     expect(said[0]).toContain("You allowed cursor's request to move and click your pointer in gedit, once");

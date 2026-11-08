@@ -16,7 +16,7 @@ const PERSON = JSON.parse(readFileSync(join(SCREENS, "access-person.json"), "utf
 const FIXTURES = JSON.parse(readFileSync(join(SCREENS, "fixtures-project.json"), "utf8")) as FakeResponses;
 
 async function stoppedWithGone(): Promise<{ lines: string[]; connected: string[]; gone: string[] }> {
-  const responses = { ...FIXTURES, access: { status: { ...PERSON.status, stop: { global: true, agents: [], by: "You (cockpit)" } }, agents: PERSON.agents, os: PERSON.os } } as FakeResponses;
+  const responses = { ...FIXTURES, access: { status: { ...PERSON.status, stop: { global: true, agents: [], by: "You (the cockpit)" } }, agents: PERSON.agents, os: PERSON.os } } as FakeResponses;
   const loaded = (await screenById("access").load(fakeService(responses), {})) as AccessState;
   // Every agent but the first has left; a stop marks each "stopped", as screens does.
   const agents = loaded.agents.map((one, at) => ({ ...one, connected: at === 0, pill: { tone: "fail" as const, label: "stopped" } }));

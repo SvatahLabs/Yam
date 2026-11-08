@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The cockpit's reviewed frames of a stop say what the cockpit says (W5-1269).** Two frames on the contact sheet
+  read "You stopped every agent in cockpit.", drawn from a fixture's "You (cockpit)", which no code writes. The
+  fixtures use STOPPED_BY's values, and a test keeps every stop the cockpit's tests draw to those values.
 - **A notification of a request into a terminal says what the agent would do (W5-1306, W5-1318).** Its title read
   "vga wants to xterm runs commands as you: allowing it allows everyth…": the terminal's risk, which the request says
   first, was taken as the action. The risk is said in the body; the title reads "vga wants to type into xterm: …".
