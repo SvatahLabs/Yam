@@ -583,9 +583,28 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
         // MCP said only with what it is for: how the tools reach agents.
         for (const line of drawn.split("\n").filter((one) => one.includes("MCP"))) expect(line, `${columns}x${rows}`).toContain("to agents, over MCP");
       }
+      // Beside each tool or under its name: the next test's (W5-1265).
+    }
+  });
+
+  /*
+   * W5-1265 (verify vw, agents-tools-120x40.txt): the Tools list cut both
+   * names to fit "safe to repeat" beside them, "checkout… safe to repeat" and
+   * "place_or… changes things", at 120x40 and 80x24. A name is what a person
+   * picks a tool by: it is drawn whole, and what running it again does goes
+   * under it where the two do not fit on one row. The pane's words are a
+   * person's: "Calls", not "Invocations"; "offered", not "exposed".
+   */
+  it("draws every tool's name whole in Tools, with whether it is safe to repeat (W5-1265)", async () => {
+    for (const [columns, rows] of [[80, 24], [111, 33], [120, 40], [200, 50]] as const) {
       const drawn = await frameOf("agents", columns, rows, AGENTS_TOOLS);
-      expect(drawn, `${columns}x${rows}`).toMatch(/checkout\S*\s+safe to repeat/);
-      expect(drawn, `${columns}x${rows}`).toMatch(/place\S*\s+changes things/);
+      const tools = drawn.split("\n").map((line) => (line.split(/[│┃]/)[1] ?? "").trim());
+      for (const [name, said] of [["checkout_happy_path", "safe to repeat"], ["place_order", "changes things"]] as const) {
+        const at = tools.findIndex((one) => one.replace(/^▸\s*/, "").split(/\s/)[0] === name);
+        expect(at, `${columns}x${rows}: ${name} whole\n${drawn}`).toBeGreaterThanOrEqual(0);
+        expect(`${tools[at] ?? ""} ${tools[at + 1] ?? ""}`, `${columns}x${rows}: ${name}`).toContain(said);
+      }
+      expect(drawn, `${columns}x${rows}`).not.toMatch(/invocation|exposed|expose them/i);
     }
   });
 

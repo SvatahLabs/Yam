@@ -1,11 +1,11 @@
- yam Agents and tools  yam-fixtures                                 2 exposed · 1 refused · 0 invocations  live  120×40
+ yam Agents and tools  yam-fixtures                                         2 tools · 1 refused · 0 calls  live  120×40
 ‹ f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
-│ 1 Tools · 2                 │┃ 2 Invocations                              ┃│ 3 checkout_happy_path                   │
-│ ▸ checkout… safe to repeat  │┃ no agent has called a tool yet · run yam   ┃│ story         checkout happy path       │
-│   place_or… changes things  │┃ tool serve to expose them                  ┃│ run again     safe to repeat            │
-│                             │┃                                            ┃│ INPUTS                                  │
-│                             │┃                                            ┃│ email         declared                  │
+│ 1 Tools · 2                 │┃ 2 Calls                                    ┃│ 3 checkout_happy_path                   │
+│ ▸ checkout_happy_path       │┃ no agent has called a tool yet · run yam   ┃│ story         checkout happy path       │
+│     safe to repeat          │┃ tool serve to offer them                   ┃│ run again     safe to repeat            │
+│   place_order               │┃                                            ┃│ INPUTS                                  │
+│     changes things          │┃                                            ┃│ email         declared                  │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │

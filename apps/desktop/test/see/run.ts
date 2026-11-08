@@ -28,18 +28,22 @@ export interface SeeReport {
   readonly states: readonly string[];
 }
 
+let opened = 0;
+
 /** Open a state in a page, and reach it as a person does. */
 export async function open(page: Page, host: SeeHost, state: SeeState, theme: string): Promise<void> {
-  host.set(state.name, state.responses);
+  // A state that changes once reached is the host's under a name of its own: the pass draws each size and theme at once (W5-1263).
+  const key = state.then === undefined ? state.name : `${state.name}--${(opened += 1)}`;
+  host.set(key, state.responses);
   const hash = new URLSearchParams({
-    state: state.name,
+    state: key,
     theme,
     ...(state.failedToOpen === undefined ? {} : { failed: state.failedToOpen }),
     ...(state.firstRun === undefined ? {} : { firstRun: "1", recents: JSON.stringify(state.firstRun.recents) }),
     ...(state.unanswered === undefined ? {} : { unanswered: state.unanswered }),
     ...(state.noMark === undefined ? {} : { noMark: state.noMark }),
   });
-  await page.goto(`${host.origin}/?state=${encodeURIComponent(state.name)}${state.small === true ? "&small=1" : ""}#${hash.toString()}`);
+  await page.goto(`${host.origin}/?state=${encodeURIComponent(key)}${state.small === true ? "&small=1" : ""}#${hash.toString()}`);
   if (state.small === true) {
     await page.locator("#small-window").waitFor({ timeout: 30_000 });
   } else if (state.failedToOpen === undefined) {
@@ -51,6 +55,14 @@ export async function open(page: Page, host: SeeHost, state: SeeState, theme: st
   await settle(page);
   if (state.reach !== undefined) {
     await state.reach(page);
+    await settle(page);
+  }
+  // And what changes once it is reached (W5-1263): the service killed under `yam serve`, as a person would meet it.
+  if (state.then !== undefined) {
+    if (state.then.first !== undefined) await page.locator(state.then.first).first().waitFor({ timeout: 20_000 });
+    host.set(key, state.then.responses);
+    if (state.then.event !== undefined) host.emit(key, state.then.event);
+    await page.locator(state.then.drawn).first().waitFor({ state: "attached", timeout: 20_000 });
     await settle(page);
   }
 }
@@ -107,11 +119,13 @@ const MODELS = new Map<string, Promise<AccessState | undefined>>();
 function modelOf(state: SeeState): Promise<AccessState | undefined> {
   let model = MODELS.get(state.name);
   if (model === undefined) {
+    // What the window reads last: a state that changes once reached is held to what it answers then (W5-1263).
+    const responses = state.then?.responses ?? state.responses;
     model =
-      state.responses.access === undefined
+      responses.access === undefined
         ? Promise.resolve(undefined)
         : Promise.race([
-            (screenById("access").load(fakeService(state.responses) as never, {}) as Promise<AccessState>).catch(() => undefined),
+            (screenById("access").load(fakeService(responses) as never, {}) as Promise<AccessState>).catch(() => undefined),
             // A state still checking is never answered (access-checking): it has no model to hold the page to.
             new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 2_000)),
           ]);

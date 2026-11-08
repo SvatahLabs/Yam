@@ -158,6 +158,14 @@ export function SurfacesScreen(
   const allAdapters = state.groups.flatMap((group) => group.adapters);
   const ready = allAdapters.filter((one) => one.available).map((one) => one.adapter);
   const kindWords = CONNECT_KINDS.find((one) => one.id === kind) ?? CONNECT_KINDS[0]!;
+  /*
+   * The choice pointed at or moved to, whose words the line under the choices
+   * says until the pointer or focus leaves it (W5-1325): they were in its
+   * native tooltip, which the system drew past the window's right edge.
+   */
+  const [pointedAt, setPointedAt] = useState<ConnectKind | undefined>(undefined);
+  const [movedTo, setMovedTo] = useState<ConnectKind | undefined>(undefined);
+  const hintWords = CONNECT_KINDS.find((one) => one.id === (pointedAt ?? movedTo)) ?? kindWords;
   /* Unknown is not "not ready": with no answer from the broker every kind stays offered, and connecting says what happens. */
   const kindReady = (one: (typeof CONNECT_KINDS)[number]): boolean => state.discovery !== "ready" || one.adapters.some((name) => ready.includes(name));
   const adapterOptions = [
@@ -304,7 +312,11 @@ export function SurfacesScreen(
                 aria-checked={kind === one.id}
                 className={kind === one.id ? "sv-kind active" : "sv-kind"}
                 disabled={!kindReady(one)}
-                title={kindReady(one) ? one.explain : kindWhyNot(one, allAdapters)}
+                title={kindReady(one) ? undefined : kindWhyNot(one, allAdapters)}
+                onMouseEnter={() => setPointedAt(one.id)}
+                onMouseLeave={() => setPointedAt(undefined)}
+                onFocus={() => setMovedTo(one.id)}
+                onBlur={() => setMovedTo(undefined)}
                 onClick={() => {
                   setKind(one.id);
                   setAdapter(AUTOMATIC);
@@ -315,7 +327,7 @@ export function SurfacesScreen(
             ))}
           </div>
           <p className="sv-hint" id="connect-kind-explain">
-            {kindReady(kindWords) ? kindWords.explain : kindWhyNot(kindWords, allAdapters)}
+            {kindReady(hintWords) ? hintWords.explain : kindWhyNot(hintWords, allAdapters)}
           </p>
           <FieldRow id="connect-row" label="Connect" actionsEnd>
             <Field

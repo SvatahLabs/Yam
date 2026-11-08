@@ -92,7 +92,7 @@ export function AgentsScreen(props: ScreenProps<AgentsState>): React.JSX.Element
     <>
       <Toolbar state={state} actions={props.actions} onAction={props.onAction} />
       <div className="sv-main">
-        <aside className="sv-list" id="agents-tools-pane" aria-label="Exposed tools">
+        <aside className="sv-list" id="agents-tools-pane" aria-label="Tools agents can call">
           <Table<AgentsState["tools"][number]>
             id="agents-tools"
             label="Tools"
@@ -100,7 +100,7 @@ export function AgentsScreen(props: ScreenProps<AgentsState>): React.JSX.Element
             rowKey={(row) => row.name}
             selected={state.selected ?? ""}
             onSelect={(selected) => props.onParams({ ...props.params, selected })}
-            empty="No story is exposed as a tool. Run `yam tool serve --expose` to choose which ones are."
+            empty="No story is offered to agents as a tool yet. Run `yam tool serve --expose` to choose which ones are."
             columns={[
               {
                 key: "name",
@@ -129,18 +129,19 @@ export function AgentsScreen(props: ScreenProps<AgentsState>): React.JSX.Element
         <div className="sv-editor">
           <Table<AgentsState["invocations"][number]>
             id="agents-invocations"
-            label="Invocations"
+            // What agents called, in a person's words (W5-1265): "Invocations", "invoker", "a deterministic run with an audit record".
+            label="Calls"
             rows={[...state.invocations]}
             rowKey={(row) => `${row.at}-${row.tool}`}
             onSelect={(key) => {
               const found = state.invocations.find((one) => `${one.at}-${one.tool}` === key);
               if (found?.runId !== undefined) props.onParams({ ...props.params, runId: found.runId });
             }}
-            empty="No agent has called a tool yet. Each invocation is a deterministic run with an audit record."
+            empty="No agent has called a tool yet. Run `yam tool serve` to offer them; Runs keeps each call."
             columns={[
               { key: "at", header: "when", monospace: true, cell: (row) => row.at },
               { key: "tool", header: "tool", monospace: true, cell: (row) => row.tool },
-              { key: "invoker", header: "invoker", cell: (row) => row.invoker },
+              { key: "invoker", header: "called by", cell: (row) => row.invoker },
               { key: "run", header: "run", monospace: true, cell: (row) => row.runId ?? "—" },
               {
                 key: "status",
@@ -163,8 +164,8 @@ export function AgentsInspector(props: ScreenProps<AgentsState>): React.JSX.Elem
         // What is true here, not the region's name again (AX-09; W5-254, W5-281).
         <EmptyInspector id="inspector-empty" title="Nothing selected">
           {props.state.tools.length === 0
-            ? "A tool shows here with the story behind it and the inputs its schema derives from, once there is one."
-            : "Choose a tool to see the story behind it and the inputs its schema derives from."}
+            ? "A tool shows here with the story behind it and the inputs it asks for, once there is one."
+            : "Choose a tool to see the story behind it and the inputs it asks for."}
         </EmptyInspector>
       ) : (
         <InspectorSection id="inspector-tool" title={chosen.name}>
@@ -187,7 +188,7 @@ export function AgentsInspector(props: ScreenProps<AgentsState>): React.JSX.Elem
 
       <InspectorSection id="inspector-refused" title="Refused">
         {props.state.refused.length === 0 ? (
-          <p className="sv-empty">Every exposed story is safe to repeat.</p>
+          <p className="sv-empty">Every story offered to agents is safe to repeat.</p>
         ) : (
           <KeyValues
             rows={props.state.refused.map((one) => ({ key: one.story, value: one.reason }))}

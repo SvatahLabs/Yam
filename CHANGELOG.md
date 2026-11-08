@@ -689,6 +689,42 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   Accessibility, and over ssh the same broker was "macOS did not say which program", of the ssh login's own
   process. Every row names Yam's own screen helper, the step is the Yam app, and over ssh the doctor names the
   broker and says its holder is told to a person only.
+- **What each connect choice does is read in the window (W5-1325).** On GNOME at scale 2, "An app on this computer"
+  said what it does only in its native tooltip, which the system drew from the pointer to past the window's right
+  edge: "An app that is already open. Yam uses it thr…". Pointing at a choice, or moving to it with Tab, now puts its
+  words in the line under the choices, which wraps inside the window, and a ready choice has no tooltip.
+- **The chip names a short app whole at 607×275 at scale 2 (W5-1268).** Session's chip read "Claude Code is using
+  TextE…" where Access's, beside a shorter crumb, read the sentence whole: the least of the chip's words that kept it
+  on the top bar's row began the app's name with four characters, so the chip stayed beside the crumb and cut the
+  name. An app's name of sixteen characters or fewer is now whole in that least, beside the agent's first word, and
+  where the chip's words must give way the agent's name goes first: "Claude… is using TextEdit".
+- **Agents and tools says what agents can call and what they called, and the cockpit draws each tool's name whole
+  (W5-1265).** The screen said "0 exposed · 0 refused · 0 invocations", "Invocations", "invoker", "No story is exposed
+  as a tool" and "Each invocation is a deterministic run with an audit record.", a tool server's words, and the words
+  check let them through. It says "2 tools · 1 refused · 0 calls", "Calls", "called by", "offered to agents" and
+  "Run `yam tool serve` to offer them; Runs keeps each call."; the words check flags exposed, invocation and
+  deterministic outside a command. In the cockpit at 120×40 and 80×24, the Tools list cut "checkout_happy_path" to
+  "checkout…" to fit "safe to repeat" beside it; where the two do not fit on a row, "safe to repeat" goes under the
+  name.
+- **Ctrl+K, "Access", Return goes to Access, and never answers a waiting request (W5-1329).** With a request
+  waiting, the palette matched "Access" in every Access action's area, drew its actions before Go to, and Return ran
+  Allow the request: "For how long" opened over the request's card. A row whose name starts with what was typed
+  comes first, then one whose name has it further in, then one that matched only by its area or its command.
+- **The see pass draws Yam's service gone (W5-1263).** With the broker killed under `yam serve`, the window's
+  "Yam's service is not running" was drawn only by its own frame test, not by the pass that holds every state to the
+  geometry and words checks. The pass draws it now, after two agents and with none, at 1100×732 and at GNOME's
+  1214×550 at scale 2, and checks that nothing says an agent is connected, Yam is running, or "No agents". The pass
+  had not counted the pinned "Yam's service stopped" as a band the page scrolls under, as it counts the pinned status
+  line, and read the error under it at 607×275 as crossing its button.
+- **A project's name is no longer read as Yam's words (W5-1363).** The words check flags "portal", a name from
+  inside Wayland, and on Ubuntu it flagged it inside a recent project's name, "customer-portal-acceptance-tests", so
+  the see pass failed on a word the person chose. The recent projects and the open project's name are marked as the
+  person's own, as a flow's text is, and the words check leaves them out; "Project:" beside the name is still Yam's.
+- **The small window's More answers is no longer drawn over Deny (W5-1361).** With Debian's fonts, at 380×254
+  dark, More answers crossed Deny by 7 px. A ghost button that starts a line is drawn 13 px out, and its mark was
+  read again only when the bar of answers changed size; a button that grew once drawn (a font in late) moved Deny
+  down beside it with the bar as tall as before, and the mark stayed. The mark is read again when any button in the
+  bar changes size too.
 - **Keys that were typed are no longer answered as a failure to try again (W5-1305).** Under mutter an approved
   computer_type answered "Yam's mark on the screen could not be hidden from this screenshot in time, so it took
   none. Try again.": the screenshot an input call returns, taken after the keys were sent, failed, and the batch

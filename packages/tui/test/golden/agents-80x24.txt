@@ -1,11 +1,11 @@
- yam Agents and tools        0 exposed · 0 refused · 0 invocations  live  80×24
+ yam Agents and tools  yam-fixtures  0 tools · 0 refused · 0 calls  live  80×24
 ‹ a Agents and tools  p API  d Data  i Import prototype database  r Runs  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│ 1 Tools · 0                  │┃ 2 Invocations                                ┃
-│ no story is exposed as a     │┃ no agent has called a tool yet · run yam     ┃
-│ tool · run yam tool serve    │┃ tool serve to expose them                    ┃
-│ --expose to choose them      │┃                                              ┃
-│                              │┃                                              ┃
+│ 1 Tools · 0                  │┃ 2 Calls                                      ┃
+│ no story is offered to       │┃ no agent has called a tool yet · run yam     ┃
+│ agents yet · run yam tool    │┃ tool serve to offer them                     ┃
+│ serve --expose to choose     │┃                                              ┃
+│ them                         │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
@@ -16,7 +16,7 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Refused                                                                    │
-│ every exposed story is safe to repeat                                        │
+│ every story offered to agents is safe to repeat                              │
 │                                                                              │
 │ yam tool serve offers them to agents, over MCP                               │
 └──────────────────────────────────────────────────────────────────────────────┘

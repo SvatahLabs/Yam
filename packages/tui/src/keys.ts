@@ -283,7 +283,7 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly KeyBinding[]>> = {
     { key: "h", action: "heal.run", label: "Heal the selected run" },
   ],
   agents: [
-    { key: "Enter", action: "go.run", label: "Open the invocation's run", footer: "open run" },
+    { key: "Enter", action: "go.run", label: "Open the call's run", footer: "open run" },
   ],
   /*
    * Access (design §16.3): chosen against COCKPIT_ONLY — `G`, not `g`, which
