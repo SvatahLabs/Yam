@@ -646,6 +646,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A request or a grant for every app says so in its own words (W5-1211).** A request for clipboard.read on every app
+  read "read what is on your clipboard anything", the scope's word glued to a sentence already ended; "use the app
+  anything", "see the windows of anything" and "see the windows of gedit, and anything else" read wrongly too. It now
+  reads "read what is on your clipboard", "use any app", "see the windows of any app" and "see the windows of gedit,
+  and any other app", each permission with its own noun (address, page, program, folder, host, project, anyone).
 - **The banner reads as English with the broker's own words for programs that are not agents (W5-1206).** With
   every agent and programs that are not agents able to use Yam, it read "Every agent and programs you run that are
   not agents can use Yam right now" (or the two the other way round): the broker names them "programs you run that are
