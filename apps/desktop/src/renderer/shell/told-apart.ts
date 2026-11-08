@@ -59,10 +59,26 @@ function tags(state: AccessState): ReadonlyMap<string, { readonly name: string; 
   return told;
 }
 
-/** The access state with each of two same-named agents called by its number wherever it is named (W5-906). */
-export function toldApart(state: AccessState): AccessState;
-export function toldApart(state: AccessState | undefined): AccessState | undefined;
-export function toldApart(state: AccessState | undefined): AccessState | undefined {
+/** Who asked each request the state lists, by its id: the ids the asker is known by (W5-1204). */
+export function askersOf(state: AccessState | undefined): ReadonlyMap<string, ReadonlyArray<string | undefined>> {
+  const asker = new Map<string, ReadonlyArray<string | undefined>>();
+  for (const one of state?.requests ?? []) asker.set(one.id, [one.agent, one.principal]);
+  for (const one of state?.presence ?? []) for (const act of [one.allowed, one.notRun]) if (act?.agent !== undefined) asker.set(act.request, [act.agent]);
+  return asker;
+}
+
+/** A name in a sentence, as a word of its own, and not already told apart: "claude-code's", not "claude-code #2" or "my-claude-code". */
+const nameIn = (name: string): RegExp => new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-]| #\\d)`);
+
+/**
+ * The access state with each of two same-named agents called by its number
+ * wherever it is named (W5-906). `asked` is who asked the requests the
+ * window saw before (W5-1204): one answered leaves the list, and its line in
+ * Recent kept "claude-code" while Access and Agents said #1 and #2.
+ */
+export function toldApart(state: AccessState, asked?: ReadonlyMap<string, ReadonlyArray<string | undefined>>): AccessState;
+export function toldApart(state: AccessState | undefined, asked?: ReadonlyMap<string, ReadonlyArray<string | undefined>>): AccessState | undefined;
+export function toldApart(state: AccessState | undefined, asked: ReadonlyMap<string, ReadonlyArray<string | undefined>> = new Map()): AccessState | undefined {
   if (state === undefined || state.error !== undefined) return state;
   const told = tags(state);
   if (told.size === 0) return state;
@@ -73,10 +89,26 @@ export function toldApart(state: AccessState | undefined): AccessState | undefin
     const tag = of(...ids);
     return tag === undefined || agentName(label).name !== tag.name ? label : label.replace(tag.name, tag.told);
   };
-  // Which agent a line of Recent is about, by the request it asked or ended.
-  const asker = new Map<string, ReadonlyArray<string | undefined>>();
-  for (const one of state.requests) asker.set(one.id, [one.agent, one.principal]);
-  for (const one of state.presence ?? []) for (const act of [one.allowed, one.notRun]) if (act?.agent !== undefined) asker.set(act.request, [act.agent]);
+  // Which agent a line of Recent is about, by the request it asked or ended: listed now, or seen before.
+  const asker = new Map([...asked, ...askersOf(state)]);
+  /*
+   * A line of Recent, told apart where it names the agent (W5-1204): in the
+   * agent's column ("claude-code #2 asked to …"), or in its sentence when the
+   * column is someone else's ("You allowed claude-code #2's request to …").
+   */
+  const recentLine = (one: AccessState["recent"][number]): AccessState["recent"][number] => {
+    const ids = one.request === undefined ? undefined : asker.get(one.request);
+    const tag = ids === undefined ? undefined : of(...ids);
+    if (tag === undefined) return one;
+    const agent = labelled(one.agent, ...ids!);
+    if (agent !== one.agent) return { ...one, agent, ...(one.unpaired === undefined ? {} : { unpaired: one.unpaired.replace(nameIn(tag.name), tag.told) }) };
+    return {
+      ...one,
+      summary: one.summary.replace(nameIn(tag.name), tag.told),
+      ...(one.unpaired === undefined ? {} : { unpaired: one.unpaired.replace(nameIn(tag.name), tag.told) }),
+      ...(one.about === tag.name ? { about: tag.told } : {}),
+    };
+  };
   /*
    * Listed in the order of their numbers (W5-947): the broker listed #2 above
    * #1, and the list read against what it says. Each group's rows keep the
@@ -109,6 +141,6 @@ export function toldApart(state: AccessState | undefined): AccessState | undefin
           })),
         }),
     ...(state.input === undefined ? {} : { input: { ...state.input, by: labelled(state.input.by, state.input.agent) } }),
-    recent: state.recent.map((one) => (one.request === undefined ? one : { ...one, agent: labelled(one.agent, ...(asker.get(one.request) ?? [])) })),
+    recent: state.recent.map(recentLine),
   };
 }

@@ -657,6 +657,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Recent tells two agents of one name apart, as Access and Agents do (W5-1204).** With two connected agents that
+  both call themselves "claude-code", Access and Agents said "claude-code #1" and "claude-code #2" and Recent said
+  "claude-code" on every line: "You allowed claude-code's request to …" named the agent in its sentence, where the
+  number was not put, and a request answered and gone from the list lost its asker. Recent now says the number in the
+  sentence too, and the window remembers who asked each request it saw. A line about no request (a share, a stop) and
+  a request answered before the window opened still read the name alone: the record's line carries no agent's id.
 - **The window's foot follows a resume main wrote with Yam's service gone (W5-1202).** After a stop and then the
   tray's "Let agents act again" with the service gone, Access's foot still said "Stopped every agent.": no event tells
   the window. Main's resume now sends its words on `access:resumed-on-disk` to the main window and the small one
