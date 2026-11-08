@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The support matrix no longer quotes Yam for rows nobody ran (W5-1261).** Its Wayland and Windows rows put
+  sentences in Yam's mouth: the Wayland one was the script's own, and Windows' is no longer said on win32. Both rows
+  read "not run" and say why, from the record.
 - **A small chip still says another program paused agents (W5-1264).** At 607×275 at scale 2 the chip for another
   program's input said only "Paused", where a person's pause said "Paused: computer in use". It says "Paused:
   another program" there now.

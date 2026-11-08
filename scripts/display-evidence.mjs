@@ -24,9 +24,9 @@
  * sentence for it. Nothing here is typed in: the counts are the runs', the
  * sentence is the product's.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
@@ -48,12 +48,9 @@ if (summaries.length === 0 || where === undefined) {
   process.exit(2);
 }
 
-const dist = join(ROOT, "packages", "adapter-display", "dist", "index.js");
-if (!existsSync(dist)) {
-  process.stderr.write("Build the workspace first (pnpm -r build): the rows quote the adapter's own sentence.\n");
-  process.exit(2);
-}
-const { NOT_ON_THIS_COMPUTER } = await import(pathToFileURL(dist).href);
+const WAYLAND_NOT_RUN = "No run: Yam has no Wayland driver at this head (CA-V04, deferred by the owner, 2026-11-01).";
+const WINDOWS_NOT_RUN =
+  "No run: Yam's Windows driver (CA-D03) is at this head, checked against a fake only; its run in a Windows guest and on Windows hardware come later (the owner, 2026-11-01).";
 
 const runs = summaries.map((one) => {
   const passed = one.suites.reduce((sum, suite) => sum + suite.passed, 0);
@@ -118,13 +115,16 @@ const macos = (() => {
     evidence: `${macosWhere} — the macOS suite: ${String(passed)} passed, ${String(failed)} failed, ${String(skipped)} skipped`,
   };
 })();
-const blocked = (platform, more = "") => ({ platform, status: "not available", evidence: `${NOT_ON_THIS_COMPUTER}${more}` });
+/*
+ * A row with no run says so in the record's words, never a sentence put in Yam's mouth (W5-1261): Yam no longer says
+ * NOT_ON_THIS_COMPUTER on Windows, where its driver is chosen, and says nothing at all of Wayland.
+ */
+const notRun = (platform, why) => ({ platform, status: "not run", evidence: why });
 
 const body = {
   schemaVersion: "1.0.0",
   derivedBy: "node scripts/display-evidence.mjs",
-  // Wayland is not X11: a session there has no X server for the driver (CC-20, a later wave).
-  rows: [linux, blocked("linux (Wayland)", " On Linux, the whole screen is X11's for now."), macos, blocked("Windows")],
+  rows: [linux, notRun("linux (Wayland)", WAYLAND_NOT_RUN), macos, notRun("Windows", WINDOWS_NOT_RUN)],
 };
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, `${JSON.stringify(body, null, 2)}\n`);
