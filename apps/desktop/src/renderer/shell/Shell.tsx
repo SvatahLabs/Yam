@@ -1481,6 +1481,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
           id="open-project"
           label={projectLabel === undefined ? "Open a project" : `Project: ${projectLabel}`}
           variant="ghost"
+          // With a project open, its name is the person's, not Yam's words (W5-1363); "Project:" is Yam's one word beside it.
+          {...(projectLabel === undefined ? {} : { data: { yours: "true" } })}
           title={
             projectLabel === undefined
               ? "Choose the project whose flows, bindings and runs Automations and Activity show"
@@ -1512,6 +1514,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
                 label={directory.split("/").filter(Boolean).pop() ?? directory}
                 variant="ghost"
                 title={directory}
+                // The folder's name is the person's, not Yam's words (W5-1363).
+                data={{ yours: "true" }}
                 onPress={() => void props.onOpenProject?.(directory)}
               />
             ))

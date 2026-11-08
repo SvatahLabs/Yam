@@ -97,6 +97,8 @@ export function Welcome({
             id={`project-recent-${at}`}
             label={recentLabel(one)}
             title={one}
+            // The folder's name is the person's, not Yam's words: "portal" in it is theirs (W5-1363).
+            data={{ yours: "true" }}
             onPress={() => void onOpen(one)}
           />
         ))}

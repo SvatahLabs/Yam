@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A project's name is no longer read as Yam's words (W5-1363).** The words check flags "portal", a name from
+  inside Wayland, and on Ubuntu it flagged it inside a recent project's name, "customer-portal-acceptance-tests", so
+  the see pass failed on a word the person chose. The recent projects and the open project's name are marked as the
+  person's own, as a flow's text is, and the words check leaves them out; "Project:" beside the name is still Yam's.
 - **The small window's More answers is no longer drawn over Deny (W5-1361).** With Debian's fonts, at 380×254
   dark, More answers crossed Deny by 7 px. A ghost button that starts a line is drawn 13 px out, and its mark was
   read again only when the bar of answers changed size; a button that grew once drawn (a font in late) moved Deny
