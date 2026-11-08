@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The chip names an application as the request does (W5-1420).** On Linux the chip said "vgc is using chrome",
+  by the name the system keeps for the process, while the request and the audit named it "Chrome". What the
+  person's views are told a batch used is now said in the request's names, the desktop as "the desktop".
 - **A program's screen-saver reset is no longer taken for a person's hand (W5-1400).** On an X11 desktop, a video
   player's or a game's `xset s reset` within 3 seconds before a session opened set every device's idle time at once,
   and Yam refused the agent with "Someone at this computer is using its keyboard or mouse" though no one had touched

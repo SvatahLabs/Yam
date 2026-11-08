@@ -704,7 +704,26 @@ export type Admission =
       readonly decideAgain?: () => Promise<DecidedAgain>;
       /** What the call spent of an *Allow once*: the person's to take back until the call ends, when the broker lets it go (W5-420). */
       readonly spent?: readonly Grant[];
+      /** A person's name for each application the batch's outcomes name as the driver does, where they differ (W5-1420). */
+      readonly named?: Readonly<Record<string, string>>;
     };
+
+/**
+ * A person's name for each application of a batch, by the name the driver
+ * gives it in an outcome (the OS's name for the process), where the two
+ * differ (W5-1420): the chip said "vgc is using chrome" while the request and
+ * the audit named it "Chrome". As the request says it: the desktop as "the
+ * desktop" (W5-412).
+ */
+export function namesAsSaid(plan: InputPlan, apps: readonly JudgedApplication[]): Record<string, string> {
+  const named: Record<string, string> = {};
+  plan.applications.forEach((app, at) => {
+    const judged = apps[at];
+    const said = judged?.said ?? judged?.name;
+    if (app.name !== undefined && said !== undefined && said !== "" && said !== app.name) named[app.name] = said;
+  });
+  return named;
+}
 
 /** The `spent` of an admission: what of an *Allow once* it spent, when it spent any (W5-420). */
 const spentOf = (grants: ReadonlyArray<Grant | undefined>): { spent?: readonly Grant[] } => {
@@ -2174,7 +2193,10 @@ async function admitDisplay(
   // Where its pointer events land on the display, for the mark on the display being driven (PA-19; W4-69).
   const points: PlacedPoint[] = plan.events.flatMap((one) => (one.at === undefined ? [] : [{ index: one.index, at: { x: one.at.x, y: one.at.y }, ...(one.monitor === undefined ? {} : { monitor: one.monitor }) }]));
   const placed = points.length === 0 ? {} : { points, ...(plan.monitors === undefined || plan.monitors.length === 0 ? {} : { monitors: plan.monitors.map(({ x, y, width, height }) => ({ x, y, width, height })) }) };
-  return decided.access === undefined ? { args: admitted, audit, ...placed, decideAgain, ...spentOf(decided.spent) } : { args: admitted, access: decided.access, audit, ...placed, decideAgain, ...spentOf(decided.spent) };
+  // And what the person calls each application, for the chip (W5-1420).
+  const said = namesAsSaid(plan, apps);
+  const named = Object.keys(said).length === 0 ? {} : { named: said };
+  return decided.access === undefined ? { args: admitted, audit, ...placed, ...named, decideAgain, ...spentOf(decided.spent) } : { args: admitted, access: decided.access, audit, ...placed, ...named, decideAgain, ...spentOf(decided.spent) };
 }
 
 /** Where the keyboard went, by why no agent may use it (W5-1078): Yam's own window, the program a person's view runs in, or one never driven. */

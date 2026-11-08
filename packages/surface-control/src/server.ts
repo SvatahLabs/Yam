@@ -2821,7 +2821,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
               ...(last === undefined ? {} : { point: last.at }),
               ...(last?.monitor === undefined ? {} : { monitor: last.monitor }),
               ...(last === undefined || admitted.monitors === undefined ? {} : { monitors: admitted.monitors }),
-              applications: [...new Set(outcomes.filter((one) => one.status === "succeeded" && one.application !== undefined).map((one) => one.application!))],
+              // By the names the request used (W5-1420): the chip said "vgc is using chrome" of what the request called Chrome.
+              applications: [...new Set(outcomes.filter((one) => one.status === "succeeded" && one.application !== undefined).map((one) => admitted.named?.[one.application!] ?? one.application!))],
               at: new Date((options.now ?? Date.now)()).toISOString(),
             };
             views.broadcast("input.dispatched", lastInput);
