@@ -6,15 +6,14 @@
  * once, or always  ›  esc cancels", is wider than 80 columns and took two
  * rows, while the body was given room as if it took one.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { EventEmitter } from "node:events";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { render } from "ink";
 import { fakeService, type FakeResponses, type FakeService } from "@svatah/yam-screens";
 import { App } from "../src/app.js";
-import { twoOfOneName } from "./pty/in-pty.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCREENS = join(HERE, "..", "..", "screens", "test", "fixtures");
