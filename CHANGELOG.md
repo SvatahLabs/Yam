@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **On a Mac without the Command Line Tools, a person's own Terminal is the person again (W5-1430).** W5-1309's fix
+  asked `ps` for the path of Terminal's root `login`, but Terminal starts it as "login" and the person's `ps` cannot
+  read a setuid program's arguments, so the path never came and `yam access status` still said "an unnamed program …
+  Yam could not read which program opened this terminal". Where `ps` gives no path, the table now reads the name the
+  kernel keeps for the program it ran, which is all the remote-login check compares.
 - **`yam access deny` from a remote login says why, as approve does (W5-1433).** From an `ssh -tt` login, deny (and
   taking back a grant) said "Yam could not tell that this came from you", while approve and status said the login is a
   remote one and to answer in Yam's window or a terminal on this computer. Every person-only refusal now says the

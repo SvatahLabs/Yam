@@ -96,6 +96,7 @@ export interface ProcessTable {
    * The programs from `pid` up to the top, nearest first, where `read` cannot
    * read them (macOS: another user's process, such as Terminal's root
    * `login`): each one's parent and the program the kernel says it runs —
+   * its path, or the file's name where only that can be read (W5-1430), and
    * `executable` absent where it will not say. For the remote-login check
    * (design §3.3, W5-1027); never a label a process gives itself.
    */
@@ -785,9 +786,14 @@ export function darwinProcessTableFor(pythons: readonly string[] = DARWIN_PYTHON
     },
     /*
      * By `proc_pidpath`, which the kernel answers of any process (W5-1027).
-     * Without the helper, `ps`'s command name: of another user's process,
-     * which no program of the person's can set; a name that is not a path
-     * says nothing, and the check refuses on it.
+     * Without the helper, `ps`'s command name where it is a path, and
+     * otherwise the name the kernel keeps for the process (`ucomm`, the file
+     * it ran, which the process cannot rename). A remote-login server is told
+     * by its file's name, so that name is enough for the check (W5-1430):
+     * Terminal starts its root `login` as "login", a setuid program whose
+     * arguments the person's `ps` cannot read, and a person's own Terminal was
+     * refused as unread. A process `ps` names neither way says nothing, and
+     * the check refuses on it.
      */
     async programs(pid: number, limit: number): Promise<ProgramFacts[]> {
       if (await helper.available()) {
@@ -799,8 +805,9 @@ export function darwinProcessTableFor(pythons: readonly string[] = DARWIN_PYTHON
         seen.add(at);
         const row = /^\s*(\d+)\s+(.*)$/.exec((await run("/bin/ps", ["-o", "ppid=,comm=", "-p", String(at)]))?.trim() ?? "");
         if (row === null) break;
-        const name = row[2]!.trim();
-        out.push({ pid: at, parent: Number(row[1]), ...(name.startsWith("/") ? { executable: name } : {}) });
+        const said = row[2]!.trim();
+        const name = said.startsWith("/") ? said : ((await run("/bin/ps", ["-o", "ucomm=", "-p", String(at)]))?.trim() ?? "");
+        out.push({ pid: at, parent: Number(row[1]), ...(name === "" ? {} : { executable: name }) });
         at = Number(row[1]);
       }
       return out;

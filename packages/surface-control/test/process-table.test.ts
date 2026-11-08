@@ -19,6 +19,7 @@ import {
   parseNetstat,
   parseStat,
   parseWindowsProcesses,
+  remoteLoginOf,
   stopProcessHelpers,
   windowsChain,
   windowsOwns,
@@ -151,6 +152,22 @@ describe.skipIf(process.platform !== "darwin")("macOS, live: the programs above 
     expect(programs.map((one) => one.pid)).toEqual(((await darwinProcessTable.programs?.(process.pid, 64)) ?? []).map((one) => one.pid));
     expect(programs.at(-1)).toEqual({ pid: 1, parent: 0, executable: "/sbin/launchd" });
   });
+
+  it("without python3, Terminal's root login is named by the kernel, though ps cannot read its arguments (W5-1430)", async () => {
+    // Terminal starts `login` as "login": a setuid root program, whose arguments the person's ps reads as that word alone.
+    const login = spawn("/usr/bin/login", [], { argv0: "login", stdio: ["pipe", "ignore", "ignore"] });
+    try {
+      await new Promise((done) => setTimeout(done, 300));
+      const [named] = await darwinProcessTableFor([]).programs!(login.pid!, 1);
+      expect(named, "ps named nothing").toMatchObject({ pid: login.pid, parent: process.pid });
+      expect(named!.executable, "the kernel's name of root's login was not read").toBeDefined();
+      expect(named!.executable!.split("/").at(-1)).toBe("login");
+      expect(remoteLoginOf(named!.executable!)).toBeUndefined();
+    } finally {
+      login.stdin.end();
+      login.kill("SIGKILL");
+    }
+  }, 20_000);
 });
 
 describe.skipIf(process.platform !== "darwin")("macOS without python3, live: ps and lsof read what the helper reads (W4-10)", () => {
