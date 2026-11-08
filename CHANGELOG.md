@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The X11 drag cases hold under load (W5-1249).** Under concurrent load Chromium let go of its pointer grab more than
+  500 ms after a drag or a menu ended, and the next drag case's first event was refused `HELD_BY_ANOTHER_PROGRAM`
+  (4 of 25 once). Each case and round of `test/x11/drop.test.ts` now waits for no other client to hold the pointer, as
+  the helper judges a grab, after its 500 ms floor. W4-75's clipboard retake that failed once is W5-1250's case: its
+  run had no window manager and a stale `_NET_SUPPORTING_WM_CHECK`.
 - **The X11 suite no longer runs its window-manager cases after the window manager has gone (W5-1250).** A manager
   that exits can leave the root's `_NET_SUPPORTING_WM_CHECK` behind, naming a window that is gone; the suite read the
   property alone, so on an X server whose openbox had ended (as the verify's revert runs left one) the cases that need
