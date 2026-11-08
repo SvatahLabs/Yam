@@ -1733,6 +1733,8 @@ export function App(props: AppProps): React.JSX.Element {
          * project ("yam Session yam", W5-1188; AX-04): it says none is open.
          */
         left={["yam", ui.state.title, configured === false ? "no project open" : folderOf(ui.connection.project)]}
+        /* And kept, the session count and the stream's state giving way for it first (W5-1208). */
+        keepLeft={configured === false}
         /*
          * What gives first when the line is too long for the terminal (W2-43):
          * the subtitle, then who holds the target, then the stream's state —

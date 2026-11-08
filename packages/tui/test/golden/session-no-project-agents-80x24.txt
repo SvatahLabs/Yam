@@ -1,0 +1,24 @@
+ yam Session  no project open       ● 2 agents connected · ^x stop  live  80×24
+ s Session  a Agents and tools  c Access  t Settings  6 more need a project ›
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ 1 Can connect to            │┃ 2 Sessions                                    ┃
+│ A page           unknown    │┃▌  Screen · The whole screen        ready      ┃
+│ An app on this   unknown    │┃   App · gedit                      ready      ┃
+│ computer                    │┃                                               ┃
+│ An API           unknown    │┃                                               ┃
+│ A program        unknown    │┃                                               ┃
+│                             │┃                                               ┃
+│                             │┃                                               ┃
+│                             │┃                                               ┃
+│                             │┃                                               ┃
+│                             │┃                                               ┃
+│                             │┃                                               ┃
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 4 Ways to connect                                                            │
+│ unknown · Yam could not ask · press r to check again                         │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+ The control you choose in a session is hidden · press 3 to show it
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

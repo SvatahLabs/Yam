@@ -547,6 +547,15 @@ function wholeWords(title: string, room: number): string | undefined {
 export function StatusBar(props: {
   readonly width: number;
   readonly left: readonly string[];
+  /**
+   * Whether the left's last part is kept as the title is, the right giving
+   * way for it first (W5-1208; AX-04): "no project open" in the project's
+   * place. At 80x24 with two agents connected and two sessions open it was
+   * the first thing given up, and the header read "yam Session ● 2 agents
+   * connected · ^x stop 2 sessions open live 80×24", nothing saying that
+   * no project was open.
+   */
+  readonly keepLeft?: boolean;
   readonly right: readonly string[];
   /**
    * Right-hand items that may go, first to last, when the line does not fit
@@ -583,7 +592,7 @@ export function StatusBar(props: {
    * line wider than the terminal, and what Ink cut off its end was the size,
    * and at 80 columns "^x stop".
    */
-  const title = columnsOf(props.left[1] ?? "");
+  const title = columnsOf((props.keepLeft === true ? props.left.slice(1) : props.left.slice(1, 2)).join("  "));
   /*
    * A space each side, one after the name, and `gap` between the halves: two
    * where something is given up for them, one where the chip's words that

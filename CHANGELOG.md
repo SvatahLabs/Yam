@@ -658,6 +658,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   the screens needing a project in brackets, "p (API) d (Data)", which said it to nobody. The header now reads "yam
   Session  no project open", and the tab row lists those screens last, after "need a project:", with no brackets
   ("… t Settings  need a project: f Flows  b Bindings …"); where they are past the row's end, "need a project: ›".
+- **At 80x24 with agents connected, the cockpit's header still says "no project open" (W5-1208).** With two agents
+  connected and two sessions open it read "yam Session ● 2 agents connected · ^x stop 2 sessions open live 80×24":
+  "no project open" was the first thing given up. The session count gives way for it now, and the tab row's end, which
+  read "need a project: ›" with nothing after it, reads "6 more need a project ›".
 
 - **The cockpit's Waiting title says one number with a request and an act not sent yet (W5-1187).** At 80x24 it read
   "2 Waiting for you · 1 · 1 not sent yet", two bare numbers, neither saying what it counts. With both waiting it now

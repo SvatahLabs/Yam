@@ -1,5 +1,5 @@
  yam Session  no project open                Nothing connected yet  live  80×24
- s Session  a Agents and tools  c Access  t Settings  need a project: ›
+ s Session  a Agents and tools  c Access  t Settings  6 more need a project ›
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Can connect to            │┃ 2 Sessions                                    ┃
 │ A page           unknown    │┃ no session open · press c to connect          ┃
