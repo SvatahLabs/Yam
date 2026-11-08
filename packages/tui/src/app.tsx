@@ -1561,7 +1561,15 @@ export function App(props: AppProps): React.JSX.Element {
       : wrap(busy ? "working…" : unmarked(ui.message ?? ""), ui.layout.columns - 2).map((line, at) => `${at === 0 ? `${STATUS[messageTone].glyph} ` : "  "}${line}`);
   const messageShown = messageLines.length <= 3 ? messageLines : [...messageLines.slice(0, 2), messageLines.slice(2).join(" ")];
   const messageRows = messageShown.length;
-  const typingRows = ui.typing === undefined ? 0 : 1;
+  /*
+   * The prompt's line in the rows it is drawn in (W5-1321): d's "Deny Claude
+   * Code's request to start bash -c npm run build: once, or always  ›  esc
+   * cancels" is wider than 80 columns and took two rows, while the body was
+   * given room for one, so the frame was a row too tall and the header
+   * scrolled out of the terminal. Kept to three, cut past them.
+   */
+  const typingRows =
+    ui.typing === undefined ? 0 : Math.min(3, wrap(`${ui.typing.label}  › ${ui.typing.text} ${ui.typing.text === "" ? "  esc cancels" : ""}`, ui.layout.columns).length);
   /*
    * The palette takes its rows from the body, not from beyond the bottom of the
    * terminal: a frame that is exactly the terminal has no "beyond" (TV-04).
@@ -1889,13 +1897,15 @@ export function App(props: AppProps): React.JSX.Element {
       )}
 
       {ui.typing === undefined ? null : (
-        <Text>
-          <Text {...ink(CHROME.dim)}>{`${ui.typing.label}  `}</Text>
-          <Text {...ink(CHROME.accent)}>› </Text>
-          {ui.typing.text}
-          <Text inverse> </Text>
-          <Text {...ink(CHROME.dim)}>{ui.typing.text === "" ? "  esc cancels" : ""}</Text>
-        </Text>
+        <Box height={typingRows} flexShrink={0} overflow="hidden">
+          <Text>
+            <Text {...ink(CHROME.dim)}>{`${ui.typing.label}  `}</Text>
+            <Text {...ink(CHROME.accent)}>› </Text>
+            {ui.typing.text}
+            <Text inverse> </Text>
+            <Text {...ink(CHROME.dim)}>{ui.typing.text === "" ? "  esc cancels" : ""}</Text>
+          </Text>
+        </Box>
       )}
 
       {messageShown.map((line, at) => (

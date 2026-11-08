@@ -1083,12 +1083,12 @@ describe("the cockpit draws what wave 3b added (W3B-50)", () => {
       }
     }
     /*
-     * Known and open (W3B-55, the look check's L13; wave 4): at 80 columns the
-     * `w` prompt is wider than the line it is typed on, wraps, and pushes the
-     * status line off the top. Held here as the ledger holds the goldens':
-     * none new, and taken off when fixed.
+     * Held here as the ledger holds the goldens': none new, and taken off when
+     * fixed. W3B-55 (the look check's L13), the `w` prompt wider than its line
+     * pushing the status line off the top at 80 columns, was fixed with
+     * W5-1321: a prompt's line is given the rows it wraps to.
      */
-    const KNOWN = ["controls w 80x24 · size · status line"];
+    const KNOWN: string[] = [];
     const keys = found.map((one) => one.split("\n")[0] ?? "");
     expect(found.filter((_one, at) => !KNOWN.includes(keys[at] ?? "")), "a person would see these").toEqual([]);
     expect(KNOWN.filter((one) => !keys.includes(one)), "fixed: take these off KNOWN").toEqual([]);

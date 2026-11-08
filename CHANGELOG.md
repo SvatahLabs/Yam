@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A long prompt in the cockpit no longer pushes the header off the terminal (W5-1321, W3B-55).** At 80×24, d's
+  deny prompt ("Deny Claude Code's request to start … : once, or always") and w's took two rows while the screen
+  was given room for one, so the frame was a row too tall and the header scrolled out. A prompt's line is given the
+  rows it wraps to, up to three.
 - **The cockpit's header says no project is open while a pause shows (W5-1320).** At 80×24 with no project open
   and "Paused: computer in use" showing, the header gave up "no project open". The chip now says itself in its fewer
   words first, until "no project open" fits beside it.
