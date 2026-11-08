@@ -1418,7 +1418,7 @@ namespace YamScreen {
           case "type": {
             string text = Str(Get(e, "text")) ?? "";
             var held = HeldByOthers();
-            if (held.Count > 0) { var no = Refused(index, type, "KEY_HELD", "Someone is holding " + string.Join(" and ", held.ToArray()) + ", which would change what is typed. Nothing was typed."); no["typed"] = 0; throw new Stop(no); }
+            if (held.Count > 0) { var no = Refused(index, type, "KEY_HELD", "Someone is holding " + string.Join(" and ", held.ToArray()) + ", which would change what is typed. Nothing was typed."); no["typed"] = 0; no["details"] = D("held", "others"); throw new Stop(no); }
             int typed = 0;
             var clusters = StringInfo.GetTextElementEnumerator(text);
             while (clusters.MoveNext()) {

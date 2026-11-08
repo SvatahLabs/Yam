@@ -1600,11 +1600,14 @@ function ranOutWords(request: string, by: HandsWait["by"]): string {
  * A batch refused for a hand on the computer before anything of it was sent
  * (CC-16): its first event refused `CONTROL_BUSY` to wait for release, by the
  * display surface or by the helper's own check, and none of the rest run.
+ * So is a modifier key the person holds (W5-1026): the helper's `KEY_HELD`,
+ * which the display surface gives the same wait for release — a held key
+ * sends one event as it goes down, so the grace can run out while it is held.
  * One refused mid-batch sent what came before, and is answered as it is.
  */
 function handBeforeAnything(outcomes: InputRun["outcomes"]): HandsWait | undefined {
   const [first, ...rest] = outcomes;
-  if (first === undefined || first.index !== 0 || first.status !== "refused" || first.code !== "CONTROL_BUSY" || first.next?.kind !== "wait-for-release") return undefined;
+  if (first === undefined || first.index !== 0 || first.status !== "refused" || (first.code !== "CONTROL_BUSY" && first.code !== "KEY_HELD") || first.next?.kind !== "wait-for-release") return undefined;
   if (rest.some((one) => one.status !== "not-run")) return undefined;
   const details = (first.details ?? {}) as { kind?: unknown; until?: unknown };
   const until = typeof details.until === "string" ? Date.parse(details.until) : Number.NaN;

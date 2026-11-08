@@ -1152,7 +1152,7 @@ function postText(pid, piece) {
 }
 function typeText(text, guard, delayMs) {
   var pieces = graphemes(text);
-  if (heldByOthers()) throw new Refused('KEY_HELD', 'Someone is holding a modifier key, which would change what is typed. Nothing was typed.', { typed: 0 });
+  if (heldByOthers()) throw new Refused('KEY_HELD', 'Someone is holding a modifier key, which would change what is typed. Nothing was typed.', { typed: 0, details: { held: 'others' } });
   if (PRESSED_KEYS.some(function (kc) { return FLAG[kc] !== undefined; })) throw new Refused('KEY_HELD', 'A modifier key this agent pressed is still down, which would change what is typed. Nothing was typed.', { typed: 0 });
   var typed = 0;
   // A refusal at a check, or in the wait between characters (most of a slow batch), says how much was typed first.

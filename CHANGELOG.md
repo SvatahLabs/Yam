@@ -657,6 +657,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A modifier key the person holds is their hand: an act they allowed waits for it, and one refused can be asked
+  again (W5-1026).** With shift held 9 s, a typed act the person had just allowed was refused at 6.1 s "Someone is
+  holding a modifier key, which would change what is typed. Nothing was typed." with `retryable: false`: a held key
+  sends one event as it goes down, so the 3 s grace ran out while it was still held, and the refusal said nothing of
+  what to do. The helpers (macOS, X11, Windows) now mark a key someone else holds, the display surface gives that
+  refusal `next: wait-for-release` (so `retryable: true`), and the broker waits it out as it waits out a hand, within
+  the call's time; one the agent itself holds is unchanged.
 - **The app's "Waiting for you" note says what each number counts (W5-1189).** With a request and an act not sent
   yet it read "1 · 1 not sent yet"; it now reads "1 request · 1 not sent yet". The cockpit's title says one number
   (W5-1187).

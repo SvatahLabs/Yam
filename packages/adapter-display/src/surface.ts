@@ -709,8 +709,25 @@ export class DisplaySurface implements AgentSurface {
     // The helper's own refusal for a person, mid-batch or in the grace (CC-16): what to do next, and until when, as the surface's says.
     // Not the desktop's own layer over the point (W5-866), which no hand holds: its words say what helps, and no wait for a release.
     const byHand = (one: InputRun["outcomes"][number]): boolean => one.code === OUTCOME_CODES.person && one.details?.["kind"] !== "notification";
-    const forPerson = run.outcomes.some(byHand)
-      ? { ...run, outcomes: run.outcomes.map((one) => (byHand(one) ? { ...this.forPerson(), ...one, reason: one.reason ?? (this.lastBy === "another-program" ? PROGRAM_WORDS : PERSON_WORDS) } : one)) }
+    /*
+     * A modifier someone else holds is a person's hand on the keyboard
+     * (W5-1026): it sent one event as it went down, so the grace can run out
+     * while it is held, and the helper refuses to type. What to do next is
+     * what a hand says — wait for its release — so the act a person allowed
+     * waits it out, and one refused for it can be asked again once they let
+     * go. A modifier the agent itself holds is the agent's to let go of.
+     */
+    const keyHeld = (one: InputRun["outcomes"][number]): boolean => one.code === OUTCOME_CODES.modifierHeld && one.details?.["held"] === "others";
+    const forPerson = run.outcomes.some((one) => byHand(one) || keyHeld(one))
+      ? {
+          ...run,
+          outcomes: run.outcomes.map((one) => {
+            if (byHand(one)) return { ...this.forPerson(), ...one, reason: one.reason ?? (this.lastBy === "another-program" ? PROGRAM_WORDS : PERSON_WORDS) };
+            if (!keyHeld(one)) return one;
+            const { next, details } = this.forPerson();
+            return { ...one, next, details: { ...one.details, ...details, kind: "person" } };
+          }),
+        }
       : run;
     /*
      * A drag that was sent is the press, the moves and the release, and no

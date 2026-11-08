@@ -1073,7 +1073,7 @@ export class FakeDriver implements DisplayDriver {
     }
     const held = this.screen.heldByOthers(this.who);
     if (held.length > 0) {
-      throw new Stop(refused(index, "type", OUTCOME_CODES.modifierHeld, `Someone is holding ${held.join(" and ")}, which would change what is typed. Nothing was typed.`, { typed: 0 }));
+      throw new Stop(refused(index, "type", OUTCOME_CODES.modifierHeld, `Someone is holding ${held.join(" and ")}, which would change what is typed. Nothing was typed.`, { typed: 0, details: { held: "others" } }));
     }
     for (const [n, char] of chars.entries()) {
       this.checkKeys(index, "type", guard, n);
