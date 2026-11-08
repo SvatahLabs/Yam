@@ -42,8 +42,11 @@ describe("a person's own names are theirs to the words check (W5-1363)", () => {
       await context.addInitScript(bridgeScript());
       const page = await context.newPage();
       await page.clock.setFixedTime(new Date(SEE_NOW));
-      await open(page, host, state!, "dark");
+      // The portal's project first: the toolbar offers as many recents as fit, and under load it had offered two.
+      const recentsFirst = [...state!.firstRun!.recents].sort((a, b) => Number(b.includes("portal")) - Number(a.includes("portal")));
+      await open(page, host, { ...state!, firstRun: { recents: recentsFirst } }, "dark");
       await settle(page);
+      await page.locator("[id^='project-recent-']", { hasText: "customer-portal" }).first().waitFor({ timeout: 20_000 });
       const recents = await page.evaluate(() =>
         Array.from(document.querySelectorAll("[id^='project-recent-']")).map((one) => ({ id: one.id, words: (one.textContent ?? "").trim(), theirs: one.closest("[data-yours]") !== null })),
       );
