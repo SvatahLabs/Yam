@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **An agent's request for access says each ask once (W5-1324).** A request an agent made for three asks on any app
+  said each of them twice in Access and the watch: under "Wants to" and again, word for word, under "It would". Only a
+  request a call made, for what that call would do, has "It would" lines now.
 - **W4-22's four-line floor in the small window is guarded again (W5-1272).** With the request box's min-height put
   back to 5.5em, every test still passed. small-read.test.ts now reads the box's own floor at both of the window's
   sizes, and fails at 5.5em (72 px).

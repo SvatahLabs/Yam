@@ -637,7 +637,7 @@ type Asked = ReadonlyArray<{ readonly permission: string; readonly scope: readon
  * had them was shown as something it was not, and nothing said why.
  */
 function describe(
-  request: { id: string; principal: string; preview: string[]; risk: string; reason?: { text: string }; label?: string; asks?: Asked },
+  request: { id: string; principal: string; preview: string[]; risk: string; reason?: { text: string }; label?: string; asks?: Asked; batch?: string },
   asker?: { readonly who: string; readonly paired: boolean; readonly mark?: string },
 ): string {
   const words = request.reason === undefined ? "" : `\n    in its words: “${request.reason.text}”`;
@@ -651,7 +651,8 @@ function describe(
           return parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
         });
   // A batch on the screen: what it would do, every line whole, its hidden characters marked (CA-K05).
-  const batch = (request.asks ?? []).some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard.")) ? request.preview : [];
+  // Only a call's request (it names its `batch`) has lines of what it would do: an access_request's preview is its asks again (W5-1324).
+  const batch = request.batch !== undefined && request.batch !== "" && (request.asks ?? []).some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard.")) ? request.preview : [];
   // What Yam does itself is its own sentence after the agent's lines, never one of them (W5-1133).
   // "it would type into …", one sentence, as the app and the cockpit say it (W5-1203).
   const { would: agents, yam } = yamApart(batch);
@@ -1205,7 +1206,8 @@ export function watchLines(
           const parts = said(one.permission, one.scope, one.said);
           return parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
         });
-  const batch = (request.asks ?? []).some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard.")) ? request.preview : [];
+  // Only a call's request (it names its `batch`) has lines of what it would do: an access_request's preview is its asks again (W5-1324).
+  const batch = request.batch !== undefined && request.batch !== "" && (request.asks ?? []).some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard.")) ? request.preview : [];
   const { risks, would: theirs } = risksApart(batch);
   // What Yam does itself ("Yam puts the keyboard back in gedit first.") is its own sentence, after the agent's lines (W5-1133).
   const { would, yam } = yamApart(theirs);

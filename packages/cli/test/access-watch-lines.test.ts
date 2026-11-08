@@ -21,6 +21,8 @@ const LABEL = "p2-agent-screens (MCP) · ~";
 const REQUEST = {
   id: "ar_f3c979f3a0044c9830ca6dd1",
   principal: "p_screens",
+  // A call's request: it names what it would do (its batch), as every request a call makes does (W5-1324).
+  batch: "b_click",
   asks: [
     { permission: "screen.view", scope: ["Terminal"] },
     { permission: "input.pointer", scope: ["Terminal"] },

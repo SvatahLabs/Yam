@@ -798,8 +798,10 @@ function requestRow(
   const agent = record !== "" && record !== principal && (byConnection === UNKNOWN_AGENT || byConnection === UNLISTED_AGENT || byConnection === principal) ? label(record) : byConnection;
   const named = agentName(agent, labels);
   const whileStop = stopped(text(raw["principal"]), named.name, typeof raw["agent"] === "string" && raw["agent"] !== "" ? raw["agent"] : undefined);
-  // A batch of input says what it would do; any other request's preview is its one ask again, said above.
-  const { risks, would: lines } = permissions.some((one) => one.startsWith("input.") || one.startsWith("clipboard.")) ? risksApart(strings(raw["preview"])) : { risks: [], would: [] };
+  // A batch of input says what it would do; any other request's preview is its asks again, said above. An agent's
+  // access_request names no `batch`, and its asks were said twice, under "Wants to" and "It would" (W5-1324).
+  const fromCall = typeof raw["batch"] === "string" && raw["batch"] !== "";
+  const { risks, would: lines } = fromCall && permissions.some((one) => one.startsWith("input.") || one.startsWith("clipboard.")) ? risksApart(strings(raw["preview"])) : { risks: [], would: [] };
   // What Yam does itself, its own sentence after what the agent would do (W5-1133).
   const { would, yam: yamDoes } = yamApart(lines);
   const also = typeof raw["batch"] === "string" && raw["batch"] !== "" ? alsoAsked(list(raw["asks"]).map((one) => ({ permission: text(one["permission"]) })), strings(raw["preview"])) : undefined;
