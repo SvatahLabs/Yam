@@ -17,7 +17,7 @@
  * on purpose: Allow once grows, the bar keeps its three lines.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { chromium, type Browser } from "@playwright/test";
+import { chromium, type Browser, type Page } from "@playwright/test";
 import { bridgeScript, buildRenderer, settle, startHost, type SeeHost } from "./see/host.js";
 import { SEE_NOW, SEE_STATES, SMALL_WINDOW_SIZES } from "./see/states.js";
 
@@ -54,12 +54,12 @@ async function draw(size: { width: number; height: number }, style: string) {
 }
 
 /** Two frames: a mark the bar reads once it is laid out has been read. */
-async function frames(page: import("@playwright/test").Page): Promise<void> {
+async function frames(page: Page): Promise<void> {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }
 
 /** The answers whose boxes cross, as drawn. */
-async function crossing(page: import("@playwright/test").Page): Promise<string[]> {
+async function crossing(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const buttons = Array.from(document.querySelectorAll("#request-panel-answers > .sv-btn"));
     const boxes = buttons.map((one) => ({ id: one.id, box: one.getBoundingClientRect() }));
