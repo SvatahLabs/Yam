@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **With Yam's service gone, the Access chip says what the foot says (W5-1441).** Once the service had gone after
+  it had answered, the chip said "Access not checked" ("Not checked" when narrow) beside the foot's "Yam's service
+  stopped". It now says "Yam's service stopped" ("Service stopped").
 - **A command whose broker is frozen ends in a sentence, not a stack trace (W5-1414).** With Yam's background
   service stopped (SIGSTOP), `yam access status` said it was waiting, then after a minute ended in an uncaught Error
   and a Node stack trace, telling the person to run the developer command `yam surface broker`. It now says the

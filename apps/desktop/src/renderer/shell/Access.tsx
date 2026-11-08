@@ -1239,6 +1239,19 @@ export function lastKnown(state: AccessState): AccessState {
 /** What the chip says from the service's last answer, which is not known once the service is gone (W5-936). */
 const UNKNOWN_WHEN_GONE: ReadonlySet<ChipKind> = new Set<ChipKind>(["none", "agents", "requests", "controlling"]);
 
+/**
+ * The chip with Yam's service gone: what only the service knew is not known
+ * (W5-936), and an unchecked chip says what the foot says (W5-1441): it said
+ * "Access not checked", which says nothing of why (W5-1077), beside the foot's
+ * "Yam's service stopped".
+ */
+export function chipWhenGone(counted: ReturnType<typeof chipOf>, gone: boolean): ReturnType<typeof chipOf> {
+  if (!gone) return counted;
+  if (UNKNOWN_WHEN_GONE.has(counted.kind)) return { kind: "unchecked", words: "Agents not known", count: 0, shorter: ["Not known"] };
+  if (counted.kind === "unchecked") return { kind: "unchecked", words: "Yam's service stopped", count: 0, shorter: ["Service stopped"] };
+  return counted;
+}
+
 export function AccessChip(props: {
   readonly state: AccessState | undefined;
   readonly onOpen: () => void;
@@ -1259,7 +1272,7 @@ export function AccessChip(props: {
    * pause are kept: they are the broker's, and Stop is kept with them all.
    */
   const counted = chipOf(props.state);
-  const checked = props.serviceGone === true && UNKNOWN_WHEN_GONE.has(counted.kind) ? { kind: "unchecked" as const, words: "Agents not known", count: 0, shorter: ["Not known"] } : counted;
+  const checked = chipWhenGone(counted, props.serviceGone === true);
   const chip = waiting === undefined ? checked : { ...checked, words: waiting.short };
   /* "Controlling" for ten seconds after input (CA-K05): drawn again when that ends, with nothing else arriving. */
   const [, redraw] = useState(0);

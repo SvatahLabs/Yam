@@ -947,7 +947,8 @@ export const SEE_STATES: readonly SeeState[] = [
         drawn: "#service-chip[data-service='gone']",
       },
       shows: ["#service-chip[data-service='gone']", ':text("Yam\'s service is not running")'],
-      hides: [':text-matches("connected", "i")', ':text("Yam is running")', ':text("No agents")'],
+      // The chip says what the foot says, never "Access not checked" (W5-1441).
+      hides: [':text-matches("connected", "i")', ':text("Yam is running")', ':text("No agents")', ':text("Access not checked")', ':text("Not checked")'],
       sizes: SERVICE_GONE_SIZES,
     }),
   ),
