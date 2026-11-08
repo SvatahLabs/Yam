@@ -37,4 +37,13 @@ describe("a command in a sentence (W2U-17)", () => {
     expect(container.textContent).not.toContain("`");
     expect([...container.querySelectorAll("code[data-command]")].map((one) => one.textContent)).toEqual(["yam tool serve", "yam run"]);
   });
+  // W5-1419 (the wave 5 re-verify, rg): `yam tool serve --expose` broke between its two hyphens at 1280x800, and a person copying it from the screen got it wrong.
+  it("breaks a command only between its words, never at a hyphen, and copies as written", () => {
+    const { container } = render(<p>{withCommands("Run `yam tool serve --expose` to choose.")}</p>);
+    const code = container.querySelector("code[data-command]")!;
+    expect(code.textContent).toBe("yam tool serve --expose");
+    const words = [...code.querySelectorAll("span")];
+    expect(words.map((one) => one.textContent)).toEqual(["yam", "tool", "serve", "--expose"]);
+    for (const one of words) expect((one as HTMLElement).style.whiteSpace).toBe("nowrap");
+  });
 });

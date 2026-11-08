@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A command in the app's words breaks only between its words (W5-1419).** Agents and tools' empty state broke `yam
+  tool serve --expose` between its two hyphens at 1280x800, so a person copying it from the screen got it wrong. Each
+  word of a command is now kept whole; it is copied as written.
 - **The doctor counts a terminal whose opener Yam could not read as the broker does (W5-1457).** The broker counts such
   a terminal as a remote login and refuses it the rows, with words that start with "Yam"; the doctor lower-cased that
   first letter before asking, did not see a remote login, and said its own process's measurement instead (the symptom

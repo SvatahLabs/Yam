@@ -36,6 +36,16 @@ export function unmarked(text: string): string {
   return text.replace(/`([^`\n]+)`/g, "$1");
 }
 
+/**
+ * A command broken only between its words (W5-1419): Chromium broke
+ * `yam tool serve --expose` after its first hyphen, and a person copying it
+ * from the screen typed "- -expose". Each word is kept whole; what is copied
+ * is the command as written, its spaces included.
+ */
+function unbroken(command: string): ReactNode {
+  return command.split(/( +)/).map((part, at) => (at % 2 === 1 || part === "" ? part : <span key={at} style={{ whiteSpace: "nowrap" }}>{part}</span>));
+}
+
 function marked(text: string, command: boolean): ReactNode {
   const parts = text.split(/`([^`\n]+)`/g);
   if (parts.length === 1) return text;
@@ -44,7 +54,7 @@ function marked(text: string, command: boolean): ReactNode {
       {parts.map((part, at) =>
         at % 2 === 1 ? (
           <code key={at} className="sv-mono" {...(command ? { "data-command": "true" } : {})}>
-            {part}
+            {command ? unbroken(part) : part}
           </code>
         ) : (
           part
