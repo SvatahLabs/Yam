@@ -34,16 +34,16 @@ import type { WindowStatus } from "../../src/driver.js";
 import { ATSPI_PROBE_CHILDREN, NO_ATSPI, atspiElementAt, findPython, firstGVariantString, gvariantReferences, type X11Driver } from "../../src/drivers/x11.js";
 import { createDisplaySurface } from "../../src/index.js";
 import type { GuardSet } from "../../src/scope.js";
-import { x11Bench, x11Here, xEnv } from "./bench.js";
+import { windowManagerRuns, x11Bench, x11Here, xEnv } from "./bench.js";
 
 const here = x11Here();
 const display = here.display ?? ":99";
 const skipped = here.ready ? "" : ` — skipped: ${here.why ?? ""}`;
 
-/** Whether a window manager says it runs on the display (EWMH). */
+/** Whether a window manager runs on the display (EWMH): its check window, not only the root's property, which one that exited can leave (W5-1250). */
 function windowManager(): boolean {
   if (!here.ready) return false;
-  return /window id/.test(spawnSync("xprop", ["-root", "_NET_SUPPORTING_WM_CHECK"], { encoding: "utf8", env: xEnv(display) }).stdout ?? "");
+  return windowManagerRuns(display);
 }
 const managed = windowManager();
 

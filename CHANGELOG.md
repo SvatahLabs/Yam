@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The X11 suite no longer runs its window-manager cases after the window manager has gone (W5-1250).** A manager
+  that exits can leave the root's `_NET_SUPPORTING_WM_CHECK` behind, naming a window that is gone; the suite read the
+  property alone, so on an X server whose openbox had ended (as the verify's revert runs left one) the cases that need
+  a manager ran with none and failed. The suite and `scripts/display-conformance.mjs` now check that the window the
+  root names still exists and names itself, and skip those cases, or report a missing manager, when it does not.
 - **A person's move just before an agent's first keys on X11 now pauses them (W5-1304, W5-1322).** On GNOME on Xorg a
   pointer move about 0.1 s before an agent's 50-key batch let all 50 keys through, `succeeded`, 5 of 5: the display
   session opens at the agent's first call, and the helper heard a person's hand only from the moment it selected raw

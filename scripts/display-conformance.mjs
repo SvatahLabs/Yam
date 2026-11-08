@@ -87,8 +87,11 @@ if (missing.length === 0) {
   if (!have("xclip") && !have("xsel")) missing.push("xclip or xsel (the other program that copies and pastes in the clipboard's cases)");
   if (!have("xcompmgr") && !composited(display)) missing.push("xcompmgr (the compositor the mark's case runs under), or a compositing window manager running");
   if (wm !== undefined) {
-    const check = run("xprop", ["-root", "_NET_SUPPORTING_WM_CHECK"], { DISPLAY: display });
-    const running = /window id/.test(check.stdout);
+    // The window the root names must still exist and name itself: a manager that exited can leave the root's
+    // property behind (W5-1250).
+    const named = (args) => /window id # (0x[0-9a-f]+)/i.exec(run("xprop", args, { DISPLAY: display }).stdout ?? "")?.[1];
+    const checkWindow = named(["-root", "_NET_SUPPORTING_WM_CHECK"]);
+    const running = checkWindow !== undefined && named(["-id", checkWindow, "_NET_SUPPORTING_WM_CHECK"]) === checkWindow;
     if (wm === "none" && running) missing.push(`no window manager on ${display}, and one is running`);
     if (wm !== "none" && !running) missing.push(`a window manager on ${display} (${wm}), and none says it is running`);
   }

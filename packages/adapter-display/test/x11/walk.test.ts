@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { takeFrame } from "../../src/capture.js";
 import { X11Driver } from "../../src/drivers/x11.js";
-import { x11Here } from "./bench.js";
+import { windowManagerRuns, x11Here } from "./bench.js";
 
 const here = x11Here();
 const wanted = process.env["YAM_X11_WALK"] === "1";
@@ -70,7 +70,7 @@ describe.skipIf(!here.ready || !wanted)(`a frame's time with many windows (W3A-9
     for (let i = 0; i < 100 && spawnSync("xdpyinfo", [], { env }).status !== 0; i += 1) await wait(100);
     if (wm === "openbox") {
       started.push(spawn("openbox", ["--sm-disable"], { env, stdio: "ignore" }));
-      for (let i = 0; i < 100 && !/window id/.test(spawnSync("xprop", ["-root", "_NET_SUPPORTING_WM_CHECK"], { env, encoding: "utf8" }).stdout); i += 1) await wait(100);
+      for (let i = 0; i < 100 && !windowManagerRuns(String(env["DISPLAY"])); i += 1) await wait(100);
     }
   }, 60_000);
 

@@ -35,7 +35,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { DRIVER_CASES, Mismatch, runCase } from "../../src/conformance.js";
 import { X11Driver, endHelpersStillHolding, findPython, releaseLeftPressed } from "../../src/drivers/x11.js";
 import { X11_HELPER } from "../../src/drivers/x11-helper.js";
-import { serverPressed, startOf, x11Bench, x11Here, xEnv } from "./bench.js";
+import { serverPressed, startOf, windowManagerRuns, x11Bench, x11Here, xEnv } from "./bench.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "..", "..", "..", "cli", "dist", "bin.js");
@@ -87,8 +87,8 @@ const loadNow = (): string => {
   }
 };
 
-/** Whether a window manager says it runs on `on` (`_NET_SUPPORTING_WM_CHECK` on the root). */
-const windowManagerOn = (on: string): boolean => /window id/.test(spawnSync("xprop", ["-root", "_NET_SUPPORTING_WM_CHECK"], { encoding: "utf8", env: xEnv(on) }).stdout ?? "");
+/** Whether a window manager runs on `on`: its EWMH check window, and not only the root's property naming it (W5-1250). */
+const windowManagerOn = (on: string): boolean => windowManagerRuns(on);
 
 /** Let go of what the press-and-exit client pressed, as a person would. */
 const letGoOf = (on: string): void => void spawnSync("xdotool", ["keyup", "Control_L", "mouseup", "3"], { env: { ...process.env, DISPLAY: on } });
