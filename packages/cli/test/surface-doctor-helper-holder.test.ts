@@ -13,7 +13,7 @@
  */
 import { HELD_BY_THE_HELPER, MACOS_HELPER_WORDS } from "@svatah/yam-contract";
 import { describe, expect, it } from "vitest";
-import { accessOsRows, asTheBrokerSees, type SurfaceCheck } from "../src/commands/surface-doctor.js";
+import { accessOsRows, asTheBrokerSees, fromARemoteLogin, type SurfaceCheck } from "../src/commands/surface-doctor.js";
 
 const TERMINAL = { program: "Terminal", path: "/System/Applications/Utilities/Terminal.app", isYam: false };
 const HELPER = { program: "osascript", path: "/usr/bin/osascript", isYam: false };
@@ -87,5 +87,12 @@ describe("the doctor over ssh, against the same broker (W5-1311)", () => {
       expect(row.detail, name).toContain("pid 3609");
       expect(row.detail, name).not.toContain("The program running Yam");
     }
+  });
+});
+
+describe("which refusal of the broker's rows is a remote login's (W5-1311)", () => {
+  it("is the one whose words for the person say so", () => {
+    expect(fromARemoteLogin("It runs in a remote login over ssh, and Yam does not take answers from one, so nothing was shown or changed. Answer in Yam's window, or in a terminal on this computer itself.")).toBe(true);
+    expect(fromARemoteLogin("Yam could not tell that this came from you, so nothing was shown or changed. Do it again in Yam's window, or with yam access in your own terminal.")).toBe(false);
   });
 });

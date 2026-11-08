@@ -33,7 +33,7 @@ import { HELD_BY_THE_HELPER, MACOS_HELPER_WORDS, heldByTheHelper } from "@svatah
 import { boolOption, stringOption, EXIT, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import { describeRuntime, resolveNodeRuntime, SUPPORTED_NODE_MAJOR } from "@svatah/yam-service/runtime";
 import { fileURLToPath } from "node:url";
-import { accessBroker, brokerState, brokerStateDir, checkAdapterReadiness, discoverBroker, policyPath, probeAdapter, readPolicy, rulesStoppingNothing } from "@svatah/yam-surface-control";
+import { accessBroker, brokerState, isRemoteLoginReason, brokerStateDir, checkAdapterReadiness, discoverBroker, policyPath, probeAdapter, readPolicy, rulesStoppingNothing } from "@svatah/yam-surface-control";
 
 export interface SurfaceCheck {
   readonly adapter: string;
@@ -876,14 +876,24 @@ async function servingBroker(): Promise<BrokerSeen | undefined> {
     if (health.state !== "serving") return undefined;
     const answer = await accessBroker(found, "GET", "/access/os", undefined, { within: 4000 });
     const startedBy = health.startedBy ?? found.startedBy;
-    // Its rows are a person's to read: over ssh the doctor said its own process's instead (W5-1311).
-    if (answer.status === 403) return { rows: [], personOnly: true, ...(startedBy === undefined ? {} : { startedBy }), pid: found.pid };
+    /*
+     * Its rows are a person's to read: from a remote login the doctor said its
+     * own process's instead, which is not the broker's (W5-1311). Elsewhere a
+     * refusal leaves the doctor's own measurement, as before.
+     */
+    const forPerson = (answer.body as { error?: { details?: { forPerson?: unknown } } } | undefined)?.error?.details?.forPerson;
+    if (answer.status === 403 && typeof forPerson === "string" && fromARemoteLogin(forPerson)) return { rows: [], personOnly: true, ...(startedBy === undefined ? {} : { startedBy }), pid: found.pid };
     const rows = (answer.body as { rows?: unknown } | undefined)?.rows;
     if (answer.status !== 200 || !Array.isArray(rows) || rows.length === 0) return undefined;
     return { rows: rows as AccessOsRow[], ...(startedBy === undefined ? {} : { startedBy }), pid: found.pid };
   } catch {
     return undefined;
   }
+}
+
+/** Whether a person-only refusal's words for the person say the caller is in a remote login (W5-1027's reasons, capitalised). */
+export function fromARemoteLogin(forPerson: string): boolean {
+  return isRemoteLoginReason(`${forPerson.charAt(0).toLowerCase()}${forPerson.slice(1)}`.split(", so nothing was shown")[0]);
 }
 
 /** Who started a broker, as a person names them: "the Yam Test app", "a yam command". */
