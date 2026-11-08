@@ -42,6 +42,9 @@ export interface RailEntry {
 /** What the strip says before the screens that need a project, while none is open (W5-1158). */
 export const NEED_A_PROJECT = "need a project:";
 
+/** What the strip's end says of the screens past it that need a project (W5-1208): "6 more need a project". */
+export const moreNeedAProject = (count: number): string => (count === 1 ? "1 more needs a project" : `${count} more need a project`);
+
 /**
  * The letter each destination answers to after `g`.
  *
@@ -174,11 +177,13 @@ export function railRow(
     break;
   }
   /*
-   * Where the shut ones start past the strip's end, their words still say
-   * what is there (W5-1158): at 80 columns from Session, "… t Settings
-   * need a project: ›".
+   * Where the shut ones start past the strip's end, the strip still says
+   * what is there (W5-1158), and how many (W5-1208): at 80 columns from
+   * Session, "… t Settings  6 more need a project ›". "need a project: ›"
+   * named nothing after its colon. Where that does not fit, nothing: the
+   * header says no project is open.
    */
-  const after = all[last + 1]?.lead;
+  const after = all[last + 1]?.lead === undefined ? undefined : moreNeedAProject(all.length - 1 - last);
   return {
     entries: all.slice(first, last + 1),
     more: { left: first > 0, right: last < all.length - 1, ...(after !== undefined && after.length + 1 <= room ? { lead: after } : {}) },

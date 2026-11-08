@@ -1076,10 +1076,11 @@ function agents(state: AgentsState): PaneModel {
         key: one.name,
         cells: [
           text(one.selected ? `▸ ${one.name}` : `  ${one.name}`, { grow: true }),
+          /* In words a person reads (W5-1224): "idempotent" and "side effects" were a programmer's. */
           {
-            text: one.idempotent ? "idempotent" : "side effects",
+            text: one.idempotent ? "safe to repeat" : "changes things",
             tone: one.idempotent ? ("pass" as const) : ("abort" as const),
-            width: 13,
+            width: 15,
           },
         ],
           select: { selected: one.name },
@@ -1110,7 +1111,7 @@ function agents(state: AgentsState): PaneModel {
           ? []
           : [
               kv("story", chosen.story),
-              kv("idempotent", String(chosen.idempotent), chosen.idempotent ? "pass" : "abort"),
+              kv("run again", chosen.idempotent ? "safe to repeat" : "changes things each time", chosen.idempotent ? "pass" : "abort"),
               heading("inputs"),
               ...(chosen.inputs.length === 0
                 ? [{ key: "no-inputs", cells: [dim("none")] }]
@@ -1119,7 +1120,7 @@ function agents(state: AgentsState): PaneModel {
     },
     audit: {
       title: "Refused",
-      empty: "every exposed story is idempotent",
+      empty: "every exposed story is safe to repeat",
       lines: state.refused.map((one, at) => ({
         key: `refused-${at}`,
         cells: [
@@ -1127,7 +1128,8 @@ function agents(state: AgentsState): PaneModel {
           dim(one.reason, { grow: true }),
         ],
       })),
-      footer: dim("yam tool serve exposes them over MCP"),
+      // MCP names how agents reach them, not a label on its own (W5-1224).
+      footer: dim("yam tool serve offers them to agents, over MCP"),
     },
   };
 }

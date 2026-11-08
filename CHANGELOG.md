@@ -658,6 +658,22 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   the screens needing a project in brackets, "p (API) d (Data)", which said it to nobody. The header now reads "yam
   Session  no project open", and the tab row lists those screens last, after "need a project:", with no brackets
   ("… t Settings  need a project: f Flows  b Bindings …"); where they are past the row's end, "need a project: ›".
+- **At 80x24 with agents connected, the cockpit's header still says "no project open" (W5-1208).** With two agents
+  connected and two sessions open it read "yam Session ● 2 agents connected · ^x stop 2 sessions open live 80×24":
+  "no project open" was the first thing given up. The session count gives way for it now, and the tab row's end, which
+  read "need a project: ›" with nothing after it, reads "6 more need a project ›".
+- **The cockpit's stopped chip says its way out in the app's words (W5-1221).** It read "Agents stopped · R on Access
+  resumes", and on Access "R resumes"; the app, the tray and the docs say "Let agents act again". It now reads "R on
+  Access: let agents act again", and on Access "R: let agents act again".
+- **On the cockpit's Access, the request the cursor marks is the one a and d answer (W5-1223).** At 80x24 with three
+  requests waiting, ▌ marked claude-code's request while the line under the panes said "“Request from Gemini” is hidden
+  at this width": the inspector, and a and d with it, held the request chosen with Enter or the first one, so a person
+  reading the marked card and pressing a would have allowed Gemini's. Moving onto a request now chooses it; moving onto
+  a permission under the requests keeps the request chosen before.
+- **The cockpit's Agents and tools says whether a tool is safe to repeat, in words (W5-1224).** It read "idempotent"
+  and "side effects" beside each tool, "idempotent true" in its inspector, "every exposed story is idempotent" under
+  Refused, and "yam tool serve exposes them over MCP". It now reads "safe to repeat" or "changes things", "run again
+  safe to repeat", "every exposed story is safe to repeat", and "yam tool serve offers them to agents, over MCP".
 
 - **The cockpit's Waiting title says one number with a request and an act not sent yet (W5-1187).** At 80x24 it read
   "2 Waiting for you · 1 · 1 not sent yet", two bare numbers, neither saying what it counts. With both waiting it now

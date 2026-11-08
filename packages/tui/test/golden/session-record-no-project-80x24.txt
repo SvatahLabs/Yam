@@ -1,5 +1,5 @@
- yam Record     Nothing recording here · recording needs a project  live  80×24
- s Session  a Agents and tools  c Access  t Settings  need a project: ›
+ yam Record  no project open                                        live  80×24
+ s Session  a Agents and tools  c Access  t Settings  6 more need a project ›
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Who chooses each element  │┃ 2 Record · needs a project                    ┃
 │ nothing to choose until a   │┃ Recording writes a flow into a project, and   ┃

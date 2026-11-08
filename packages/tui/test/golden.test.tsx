@@ -277,6 +277,31 @@ const wave4 = (name: string): FakeResponses => {
   const one = movedBy(WAVE_4_FILE[name], FOUR_MINUTES_BACK) as { status: Record<string, unknown>; agents: unknown; os: unknown };
   return { ...FIXTURES, access: { status: one.status, agents: one.agents, os: one.os } };
 };
+/* W5-1224: two stories exposed as tools, one safe to repeat and one that changes things, and one refused. */
+const AGENTS_TOOLS = {
+  ...FIXTURES,
+  tools: {
+    tools: {
+      tools: [
+        { name: "checkout_happy_path", story: "checkout happy path", idempotent: true, inputs: { email: {} } },
+        { name: "place_order", story: "place order", idempotent: false, inputs: {} },
+      ],
+      refused: [{ story: "delete account", reason: "it deletes data and is not marked safe to repeat" }],
+    },
+    invocations: [],
+  },
+} as FakeResponses;
+/* W5-1208: two agents connected, no project open (g10's g10-a1-nop-80x24.png). */
+const NO_PROJECT_AGENTS = {
+  ...wave4("macReady"),
+  project: (NOT_A_PROJECT as { project?: object }).project,
+  surface: {
+    sessions: { schemaVersion: "1.0", requestId: "req_test", status: "succeeded", result: { sessions: [
+      { sessionId: "s_screen", adapter: "display", kind: "display", label: "The whole screen", status: "ready", mode: "attach" },
+      { sessionId: "s_edit", adapter: "atspi", kind: "native", label: "gedit", status: "ready", mode: "attach" },
+    ] } },
+  },
+} as FakeResponses;
 const askedOf = (name: string): ServiceEventLike => ({ kind: "access.requested", request: ((wave4(name).access as { status: { requests: Array<Record<string, unknown>> } }).status.requests).at(-1) });
 const waysDarwin = (display: Record<string, unknown>): FakeResponses => {
   const targets = TARGETS_DARWIN as { result: { adapters: Array<Record<string, unknown>> } };
@@ -399,6 +424,10 @@ const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readon
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `access-gives-back-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: GIVES_BACK, now: "2026-09-09T18:41:40.000Z" })),
   // No project open: the header says so, and the strip says which screens need one, in words (W5-1188, W5-1158; AX-04).
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `session-no-project-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: NOT_A_PROJECT })),
+  // Two stories exposed as tools: whether each is safe to repeat, in words (W5-1224).
+  ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `agents-tools-${columns}x${rows}`, screen: "agents" as ScreenId, size: [columns, rows] as const, fixtures: AGENTS_TOOLS })),
+  // And with agents connected: "no project open" is kept beside the chip at 80x24 (W5-1208).
+  ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `session-no-project-agents-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: NO_PROJECT_AGENTS, now: "2026-09-09T18:41:00.000Z" })),
   // A request and an act allowed once, not sent yet: Waiting's title says what its number counts (W5-1187).
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `access-waiting-two-kinds-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: WAITING_TWO_KINDS, now: "2026-09-09T18:41:40.000Z" })),
   // An agent that connected and went nine times, one line for it (W5-1116).
@@ -531,12 +560,53 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
       expect(header, `${columns}x${rows}`).toContain("no project open");
       expect(header, `${columns}x${rows}`).not.toContain("yam-fixtures");
       expect(strip, `${columns}x${rows}`).not.toMatch(/[()]/);
-      expect(strip, `${columns}x${rows}`).toMatch(columns === 80 ? /s Session .*need a project: ›$/ : /s Session .*need a project: f Flows/);
+      expect(strip, `${columns}x${rows}`).toMatch(columns === 80 ? /s Session .*6 more need a project ›$/ : /s Session .*need a project: f Flows/);
     }
     // With a project open, its folder's name and no such words.
     const [header = "", strip = ""] = (await frameOf("session", 120, 40)).split("\n");
     expect(header).toContain("yam-fixtures");
     expect(strip).not.toContain("need a project");
+  });
+
+  /*
+   * W5-1224 (p2e continuation 3, "UX seen"): Agents and tools at 80x24 read
+   * "idempotent" beside each tool and in its inspector, "every exposed story
+   * is idempotent" under Refused, and "MCP" alone at the end of a line. Said
+   * in words a person reads: "safe to repeat" or "changes things"; MCP only
+   * where it names how agents reach them. "story" is Yam's own word, kept.
+   */
+  it("says whether a tool is safe to repeat in words, never \"idempotent\" (W5-1224)", async () => {
+    for (const [columns, rows] of [[80, 24], [120, 40]] as const) {
+      for (const fixtures of [AGENTS_TOOLS, FIXTURES]) {
+        const drawn = await frameOf("agents", columns, rows, fixtures);
+        expect(drawn, `${columns}x${rows}`).not.toMatch(/idempotent/i);
+        // MCP said only with what it is for: how the tools reach agents.
+        for (const line of drawn.split("\n").filter((one) => one.includes("MCP"))) expect(line, `${columns}x${rows}`).toContain("to agents, over MCP");
+      }
+      const drawn = await frameOf("agents", columns, rows, AGENTS_TOOLS);
+      expect(drawn, `${columns}x${rows}`).toMatch(/checkout\S*\s+safe to repeat/);
+      expect(drawn, `${columns}x${rows}`).toMatch(/place\S*\s+changes things/);
+    }
+  });
+
+  /*
+   * W5-1208 (AX-04): with agents connected and no project open, at 80x24
+   * the header read "yam Session ● 2 agents connected · ^x stop 2 sessions
+   * open live 80×24", "no project open" the first thing given up, and the
+   * strip ended "need a project: ›" with nothing after it (g10's
+   * g10-a1-nop-80x24.png). The header keeps "no project open" and gives up
+   * the session count first; the strip says what is past its end.
+   */
+  it("keeps \"no project open\" beside agents connected at 80x24, and says what the strip's end hides (W5-1208)", async () => {
+    vi.setSystemTime(new Date("2026-09-09T18:41:00.000Z"));
+    for (const [columns, rows] of [[80, 24], [120, 40]] as const) {
+      const [header = "", strip = ""] = (await frameOf("session", columns, rows, NO_PROJECT_AGENTS)).split("\n");
+      expect(header, `${columns}x${rows}`).toContain("no project open");
+      expect(header, `${columns}x${rows}`).toContain("agents connected · ^x stop");
+      expect(header, `${columns}x${rows}`).toContain(`${columns}×${rows}`);
+      expect(strip, `${columns}x${rows}`).not.toMatch(/: ›$/);
+      expect(strip, `${columns}x${rows}`).toMatch(columns === 80 ? /6 more need a project ›$/ : /need a project: f Flows/);
+    }
   });
 
   /*

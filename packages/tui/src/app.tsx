@@ -69,7 +69,7 @@ import { footerFor, sizeOf, unmarked, wrap, wrapArguments } from "./layout.js";
 import { Regions, cursorAfter, leavesBelow, regionsShowContent, treeFor, viewFor } from "./views.js";
 import { RailStrip, StatusBar, type FrameDrawn } from "./widgets.js";
 import { useAccess } from "./access-state.js";
-import { chosenRequest, cursorLine, pauseIsOwnKeys, requestKey } from "./rows.js";
+import { chosenRequest, cursorLine, pauseIsOwnKeys, requestKey, type Line } from "./rows.js";
 import { CHROME, STATUS, ink } from "./theme.js";
 import type { StatusTone } from "@svatah/yam-screens";
 import { railRow, screenForJump, walk } from "./rail.js";
@@ -133,6 +133,28 @@ function followRequest(before: UiState, after: UiState): UiState {
   if (main === after.cursor.main) return after;
   const { main: _read, ...scroll } = after.lineScroll ?? {};
   return { ...after, cursor: { ...after.cursor, main }, lineScroll: scroll };
+}
+
+/**
+ * On Access's list, the request the cursor comes onto is the chosen one
+ * (W5-1223): the inspector, the line that says it is hidden, and a and d
+ * name the request ▌ marks. They held the one chosen with Enter, or the
+ * first, and at 80x24 ▌ marked claude-code's request while the line under
+ * the panes said "“Request from Gemini” is hidden": a read the marked card
+ * and allowed Gemini's. Off a request (a permission under them, W5-429) the
+ * choice stays where it was.
+ */
+function chooseMarkedRequest(ui: UiState, lines: readonly Line[]): UiState {
+  if (ui.screen !== "access" || ui.focus !== "main") return ui;
+  const state = ui.state as AccessState;
+  const marked = lines[cursorLine(lines, ui.cursor["main"] ?? 0)]?.select;
+  const request = marked?.selected === undefined ? undefined : state.requests.find((one) => one.id === marked.selected && one.broker === marked.broker);
+  if (request === undefined) return ui;
+  const now = chosenRequest(state, ui.params);
+  if (now !== undefined && isThe(now, request)) return ui;
+  const { broker: _before, ...rest } = ui.params as Record<string, unknown>;
+  const params = { ...rest, selected: request.id, ...(request.broker === undefined ? {} : { broker: request.broker }) } as UiState["params"];
+  return { ...ui, params, state: { ...state, selected: request.id } as AccessState };
 }
 
 const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed"]);
@@ -1392,7 +1414,8 @@ export function App(props: AppProps): React.JSX.Element {
       const lines = viewFor(ui.state, undefined, ui.params).panes[ui.focus]?.lines ?? [];
       const line = lines[cursorLine(lines, ui.cursor[ui.focus])]?.key;
       // Past a notice in the list, never onto it (W3B-106).
-      setUi(readInLine(ui, by, drawnIn.current.get(ui.focus), line) ?? moveCursor(ui, by, rowsIn(ui, ui.focus), (at) => lines[at]?.inert === true));
+      const moved = readInLine(ui, by, drawnIn.current.get(ui.focus), line) ?? moveCursor(ui, by, rowsIn(ui, ui.focus), (at) => lines[at]?.inert === true);
+      setUi(chooseMarkedRequest(moved, lines));
       return;
     }
 
@@ -1502,8 +1525,13 @@ export function App(props: AppProps): React.JSX.Element {
     if (now - pauseHeardAt.current < PAUSE_SETTLE_MS) return unpaused();
     return said;
   })();
-  // Where R resumes: on Access, R itself (W5-159), which said "R on Access resumes" to a person already there.
-  const resumes = ui.screen === "access" ? "R resumes" : "R on Access resumes";
+  /*
+   * Where R lets agents act again: on Access, R itself (W5-159), which said
+   * "R on Access resumes" to a person already there. In the words the app,
+   * the tray and the docs say (W5-1221): "resumes" named an act nothing else
+   * names.
+   */
+  const resumes = ui.screen === "access" ? "R: let agents act again" : "R on Access: let agents act again";
   const chipLine = (words: string): string =>
     chip.kind === "stopped" ? `● ${words} · ${resumes}` : chip.kind === "requests" ? `● ${words} · ^o` : `● ${words} · ^x stop`;
   const chipText = chip.kind === "none" ? undefined : chipLine(chip.words);
@@ -1733,6 +1761,8 @@ export function App(props: AppProps): React.JSX.Element {
          * project ("yam Session yam", W5-1188; AX-04): it says none is open.
          */
         left={["yam", ui.state.title, configured === false ? "no project open" : folderOf(ui.connection.project)]}
+        /* And kept, the session count and the stream's state giving way for it first (W5-1208). */
+        keepLeft={configured === false}
         /*
          * What gives first when the line is too long for the terminal (W2-43):
          * the subtitle, then who holds the target, then the stream's state —

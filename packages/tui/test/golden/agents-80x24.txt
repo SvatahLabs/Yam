@@ -16,9 +16,9 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Refused                                                                    │
-│ every exposed story is idempotent                                            │
+│ every exposed story is safe to repeat                                        │
 │                                                                              │
-│ yam tool serve exposes them over MCP                                         │
+│ yam tool serve offers them to agents, over MCP                               │
 └──────────────────────────────────────────────────────────────────────────────┘
  The tool you choose is hidden at this width · press 3 to show it
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit
