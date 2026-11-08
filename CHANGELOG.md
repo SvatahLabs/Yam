@@ -656,6 +656,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **Agents and tools in the app says `yam tool serve` offers its tools to agents, over MCP (W5-1231).** It said
+  "exposes them over MCP", where the cockpit already said it in a person's words (W5-1224).
 
 - **In a window too short to pin it, a waiting request is part of the page and scrolls with it (W5-1205).** At
   GNOME's 1214x550 at scale 2 (a 607x275 page) the request on Session, pinned under the top bar, scrolled as a whole

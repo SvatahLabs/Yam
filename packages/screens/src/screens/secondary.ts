@@ -85,7 +85,7 @@ const agentsScreen: Screen<AgentsState> = {
           `${(tools.tools?.refused ?? []).length} refused`,
           plural((tools.invocations ?? []).length, "invocation"),
         ),
-        "`yam tool serve` exposes them over MCP",
+        "`yam tool serve` offers them to agents, over MCP",
       ),
       screen: "agents",
       tools: exposed.map((one) => ({
