@@ -2910,12 +2910,18 @@ describe("the stopped chip says where R resumes (W5-159)", () => {
   const STOPPED = { ...QUIET, stopped: true, stop: { global: true, agents: [], by: "You (Yam)" } };
   const top = (frame: string): string => plain(frame).split("\n")[0] ?? "";
 
-  it("says R resumes on Access, and R on Access resumes elsewhere", async () => {
+  /*
+   * And in the words the app, the tray and the docs say (W5-1221): "R on
+   * Access resumes" named an act nothing else names. The way out is "Let
+   * agents act again", with its key.
+   */
+  it("says R lets agents act again on Access, and R on Access does elsewhere (W5-1221)", async () => {
     const access = await cockpit("access", STOPPED);
-    expect(top(access.frame())).toContain("Agents stopped · R resumes");
+    expect(top(access.frame())).toContain("Agents stopped · R: let agents act again");
     expect(top(access.frame())).not.toContain("on Access");
     const flows = await cockpit("flows", STOPPED);
-    expect(top(flows.frame())).toContain("Agents stopped · R on Access resumes");
+    expect(top(flows.frame())).toContain("Agents stopped · R on Access: let agents act again");
+    for (const frame of [access.frame(), flows.frame()]) expect(plain(frame)).not.toContain("resumes");
   });
 });
 

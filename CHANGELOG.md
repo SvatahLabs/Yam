@@ -662,6 +662,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   connected and two sessions open it read "yam Session ● 2 agents connected · ^x stop 2 sessions open live 80×24":
   "no project open" was the first thing given up. The session count gives way for it now, and the tab row's end, which
   read "need a project: ›" with nothing after it, reads "6 more need a project ›".
+- **The cockpit's stopped chip says its way out in the app's words (W5-1221).** It read "Agents stopped · R on Access
+  resumes", and on Access "R resumes"; the app, the tray and the docs say "Let agents act again". It now reads "R on
+  Access: let agents act again", and on Access "R: let agents act again".
 
 - **The cockpit's Waiting title says one number with a request and an act not sent yet (W5-1187).** At 80x24 it read
   "2 Waiting for you · 1 · 1 not sent yet", two bare numbers, neither saying what it counts. With both waiting it now

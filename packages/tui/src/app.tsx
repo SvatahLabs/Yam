@@ -1502,8 +1502,13 @@ export function App(props: AppProps): React.JSX.Element {
     if (now - pauseHeardAt.current < PAUSE_SETTLE_MS) return unpaused();
     return said;
   })();
-  // Where R resumes: on Access, R itself (W5-159), which said "R on Access resumes" to a person already there.
-  const resumes = ui.screen === "access" ? "R resumes" : "R on Access resumes";
+  /*
+   * Where R lets agents act again: on Access, R itself (W5-159), which said
+   * "R on Access resumes" to a person already there. In the words the app,
+   * the tray and the docs say (W5-1221): "resumes" named an act nothing else
+   * names.
+   */
+  const resumes = ui.screen === "access" ? "R: let agents act again" : "R on Access: let agents act again";
   const chipLine = (words: string): string =>
     chip.kind === "stopped" ? `● ${words} · ${resumes}` : chip.kind === "requests" ? `● ${words} · ^o` : `● ${words} · ^x stop`;
   const chipText = chip.kind === "none" ? undefined : chipLine(chip.words);

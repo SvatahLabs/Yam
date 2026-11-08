@@ -1,4 +1,4 @@
- yam Access  yam-fixtures                                                                     ● Agents stopped · R resumes  2 agents connected · 0 requests waiting · 0 permissions given  live  200×50
+ yam Access  yam-fixtures                                                       ● Agents stopped · R: let agents act again  2 agents connected · 0 requests waiting · 0 permissions given  live  200×50
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────────┐
 │ 1 Agents · stopped             │┃ 2 What agents may do · 0                                                                                             ┃│ 3 You                                      │

@@ -1,4 +1,4 @@
- yam Access  yam-fixtures             ● Agents stopped · R resumes  live  80×24
+ yam Access             ● Agents stopped · R: let agents act again  live  80×24
 ‹ p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · stopped           │┃ 2 What agents may do · 3                     ┃
