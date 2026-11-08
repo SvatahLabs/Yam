@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **Design §8 quotes another program's refusal as Yam says it (W5-1246).** It quoted "Another program is sending keys
+  or clicks to this computer…"; the shipped sentence is "Another program on this computer is sending keys or clicks.
+  Nothing was sent; try again once it has stopped for 3 seconds."
+
 - **The getting-started page pairs Allow for an hour with `--until 1h` (W5-1266).** It gave `--until 2h`, while the
   app sends 1h.
 
