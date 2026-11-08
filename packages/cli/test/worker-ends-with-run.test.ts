@@ -13,6 +13,13 @@
  * teardown sees. The worker must be gone within seconds, not when its file
  * would have ended.
  *
+ * Within seconds, not at once (W5-1286, the wave 5 verify): the worker ends
+ * itself on its channel's `disconnect` (scripts/vitest-worker.mjs), which Node
+ * emits at the kill, but what this test reads is `ps` every 100 ms until the
+ * process is gone, and on a loaded machine the verify saw 3 s or more. It
+ * holds the worker to 10 s, which a worker left to its file (120 s) or to its
+ * spin (70 to 80 s) never meets.
+ *
  * Shown failing first: without scripts/vitest-worker.mjs in the
  * configuration's setupFiles, the worker was still running 10 s later.
  */
@@ -42,7 +49,7 @@ async function until<T>(read: () => T | undefined, within: number): Promise<T | 
   }
 }
 
-it.runIf(posix)("a worker whose run is killed ends at once, not when its file would have", async () => {
+it.runIf(posix)("a worker whose run is killed ends within seconds of the kill (10 s at most), not when its file would have", async () => {
   const dir = mkdtempSync(join(tmpdir(), "yam-worker-ends-"));
   const pidFile = join(dir, "worker.pid");
   const log = openSync(join(dir, "run.log"), "w");
