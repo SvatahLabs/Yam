@@ -3807,6 +3807,8 @@ def answer(request):
             # Asked as a batch is planned (W5-1418), as check_pointer judges it, after the same wait for an application to let go.
             settle_pointer()
             held = not PRESSED_BUTTONS and grab_held("pointer")
+            # The probe's own grab let go now: nothing else this request sends would flush its ungrab, and the helper would hold the pointer.
+            x11.XSync(dpy, 0)
             result = {"ok": True, "held": (HELD_POINTER_AFTER if time.time() - LAST_BUTTON[0] < SETTLE_S + 0.5 else HELD_POINTER) if held else None}
         elif op == "focused":
             target = key_target()
