@@ -13,6 +13,7 @@
  */
 import { HELD_BY_THE_HELPER, MACOS_HELPER_WORDS } from "@svatah/yam-contract";
 import { describe, expect, it } from "vitest";
+import { REMOTE_LOGIN_INSTEAD, UNREAD_OPENER } from "@svatah/yam-surface-control";
 import { accessOsRows, asTheBrokerSees, fromARemoteLogin, type SurfaceCheck } from "../src/commands/surface-doctor.js";
 
 const TERMINAL = { program: "Terminal", path: "/System/Applications/Utilities/Terminal.app", isYam: false };
@@ -94,5 +95,9 @@ describe("which refusal of the broker's rows is a remote login's (W5-1311)", () 
   it("is the one whose words for the person say so", () => {
     expect(fromARemoteLogin("It runs in a remote login over ssh, and Yam does not take answers from one, so nothing was shown or changed. Answer in Yam's window, or in a terminal on this computer itself.")).toBe(true);
     expect(fromARemoteLogin("Yam could not tell that this came from you, so nothing was shown or changed. Do it again in Yam's window, or with yam access in your own terminal.")).toBe(false);
+  });
+  // W5-1457 (the wave 5 re-verify, rb): the broker counts a terminal whose opener it could not read as a remote login; its words start with "Yam", which the doctor lower-cased.
+  it("counts the terminal whose opener could not be read, as the broker does", () => {
+    expect(fromARemoteLogin(`${UNREAD_OPENER}, so nothing was shown or changed. ${REMOTE_LOGIN_INSTEAD}`)).toBe(true);
   });
 });

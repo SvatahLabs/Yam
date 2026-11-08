@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The doctor counts a terminal whose opener Yam could not read as the broker does (W5-1457).** The broker counts such
+  a terminal as a remote login and refuses it the rows, with words that start with "Yam"; the doctor lower-cased that
+  first letter before asking, did not see a remote login, and said its own process's measurement instead (the symptom
+  W5-1311 fixed for ssh).
 - **`yam access requests` says an app's risk apart from what the batch would do (W5-1417).** It read "it would Chrome
   can open local files and addresses, and a drop puts a file into a page.": the broker says a sensitive app's risk first
   among a batch's lines, and the listing put "it would" before it. The risks are now their own lines before "it would",

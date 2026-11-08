@@ -893,7 +893,9 @@ async function servingBroker(): Promise<BrokerSeen | undefined> {
 
 /** Whether a person-only refusal's words for the person say the caller is in a remote login (W5-1027's reasons, capitalised). */
 export function fromARemoteLogin(forPerson: string): boolean {
-  return isRemoteLoginReason(`${forPerson.charAt(0).toLowerCase()}${forPerson.slice(1)}`.split(", so nothing was shown")[0]);
+  const reason = forPerson.split(", so nothing was shown")[0] ?? "";
+  // As said, or with its first letter as the broker's reason has it: "Yam could not read which program opened this terminal…" starts with a capital there too (W5-1457).
+  return isRemoteLoginReason(reason) || isRemoteLoginReason(`${reason.charAt(0).toLowerCase()}${reason.slice(1)}`);
 }
 
 /** Who started a broker, as a person names them: "the Yam Test app", "a yam command". */
