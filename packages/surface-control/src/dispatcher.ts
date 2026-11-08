@@ -1488,7 +1488,9 @@ function batchEnvelope(requestId: string, session: string, result: InputResult, 
   if (first === undefined) return successEnvelope(requestId, session, result, elapsed);
   const known = new Set<ErrorCode>(["PERMISSION_REQUIRED", "STALE_REFERENCE", "INVALID_ARGUMENT", "CONTROL_BUSY", "ACCESS_STOPPED", "TIMEOUT", "OUTCOME_UNKNOWN", "UNSUPPORTED_OPERATION", ...DRIVER_CODES_IN_CONTRACT]);
   // A driver's own codes (EXCLUDED, UNATTRIBUTABLE, …) stay on the outcome; the envelope's is the contract's, which has NOT_HELD, BUTTON_HELD and OUT_OF_SCOPE as they are (W4-50).
-  const code: ErrorCode = known.has(first.code as ErrorCode) ? (first.code as ErrorCode) : first.status === "refused" ? "PERMISSION_REQUIRED" : "OUTCOME_UNKNOWN";
+  // A modifier someone else holds is a hand (W5-1026, W5-1226): `CONTROL_BUSY` with its wait for release, as a person's input is, never a permission to ask for. The agent's own held key is as it was.
+  const code: ErrorCode =
+    first.code === "KEY_HELD" && first.status === "refused" && first.next?.kind === "wait-for-release" ? "CONTROL_BUSY" : known.has(first.code as ErrorCode) ? (first.code as ErrorCode) : first.status === "refused" ? "PERMISSION_REQUIRED" : "OUTCOME_UNKNOWN";
   const envelope = (first.status === "refused" ? refusedEnvelope(requestId, session, code, first.reason ?? "Refused.") : failedEnvelope(requestId, session, code, first.reason ?? "Failed.")) as Record<string, unknown> & { error: Record<string, unknown> };
   return {
     ...envelope,

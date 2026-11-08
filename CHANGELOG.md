@@ -657,6 +657,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A typed act refused for a key someone else holds says it is a hand, not a missing permission (W5-1226).** An act
+  nobody was asked about, refused because a person held a modifier key, answered `PERMISSION_REQUIRED` (with
+  `details.outcome: "KEY_HELD"` and a wait for release), which sends an agent to ask for a permission no answer gives.
+  It is now `CONTROL_BUSY` with `next: wait-for-release`, as a person's input is and as the allowed act's ran-out
+  refusal already was; `details.outcome` still says `KEY_HELD`. A modifier the agent itself holds is unchanged.
+
 - **An agent's first type after the person allowed its connect in the cockpit types where it was going to (W5-1028).**
   MCP's `computer_type` connects, then types. The person allowed the connect ("see everything on your screen") in the
   cockpit, its key left the keyboard in the cockpit's terminal, and the input, planned into that terminal, was refused

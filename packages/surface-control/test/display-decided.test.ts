@@ -2784,6 +2784,9 @@ describe("what an agent reads of its own request", () => {
       keyHeldUntil = Date.now() + 3_000;
       const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "type", text: "hello" }] })) as Answer & { error?: { retryable?: boolean } };
       expect(answer.status, JSON.stringify(answer)).toBe("refused");
+      // A hand, as a person's input is (§8's table: someone holds the target), never a permission to ask for (W4-50).
+      expect(answer.error?.code).toBe("CONTROL_BUSY");
+      expect((answer.error?.details as { outcome?: string } | undefined)?.outcome).toBe("KEY_HELD");
       expect(answer.error?.next?.kind).toBe("wait-for-release");
       expect(answer.error?.retryable).toBe(true);
       expect(answer.error?.message).toContain("Someone is holding a modifier key");
