@@ -10,8 +10,8 @@
 │                             │┃                Yam puts the keyboard back  ┃│               Yam puts the keyboard     │
 │                             │┃                in gedit first.             ┃│               back in gedit first.      │
 │                             │┃ WHAT AGENTS MAY DO · 3                     ┃│ why           some risk: It types and   │
-│                             │┃ Claude Code    use the app TextEdit        ┃│               presses keys in these     │
-│                             │┃                until it disconnects        ┃│               apps.                     │
+│                             │┃ Claude Code    use the app TextEdit        ┃│               presses keys in this      │
+│                             │┃                until it disconnects        ┃│               app.                      │
 │                             │┃ Claude Code    start git                   ┃│ goes away     in 10 minutes             │
 │                             │┃                its configuration           ┃│                                         │
 │                             │┃ cursor         open                        ┃│                                         │

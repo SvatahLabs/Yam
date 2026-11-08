@@ -1564,7 +1564,7 @@ describe("why a batch's request matters (W3B-54)", () => {
       os: FIXTURE.os,
     });
     expect(state.requests.map((one) => [one.id, one.why])).toEqual([
-      ["ar_type", "It types and presses keys in these apps."],
+      ["ar_type", "It types and presses keys in this app."],
       ["ar_paste", "It reads or pastes what is on your clipboard."],
       ["ar_look", "It sees everything on your screen, every window on it."],
     ]);
@@ -1700,9 +1700,9 @@ describe("why a batch's request matters is what it would do (W3B-103)", () => {
         { id: "ar_scroll", asks: bundle("gedit"), preview: ["move the pointer over gedit", "scroll in gedit"] },
       ]),
     ).toEqual([
-      ["ar_click", "It moves and clicks your pointer in these apps."],
+      ["ar_click", "It moves and clicks your pointer in this app."],
       ["ar_drag", "It moves and clicks your pointer in these apps."],
-      ["ar_scroll", "It moves and clicks your pointer in these apps."],
+      ["ar_scroll", "It moves and clicks your pointer in this app."],
     ]);
   });
 
@@ -1714,7 +1714,7 @@ describe("why a batch's request matters is what it would do (W3B-103)", () => {
         { id: "ar_super", asks: [...bundle("xterm"), { permission: "input.system", scope: ["display::99"] }], preview: ["xterm runs commands as you: allowing it allows everything you can do.", "press super in xterm", "press keys your computer keeps for itself"] },
       ]),
     ).toEqual([
-      ["ar_type", "It types and presses keys in these apps."],
+      ["ar_type", "It types and presses keys in this app."],
       ["ar_middle", "It reads or pastes what is on your clipboard."],
       ["ar_super", "It presses shortcuts your computer keeps for itself, such as opening a launcher."],
     ]);

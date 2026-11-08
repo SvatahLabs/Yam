@@ -243,9 +243,24 @@ export function hasHidden(scope: string): boolean {
 export const HIDDEN_CHARACTERS =
   "What it asks for has characters in it you could not see, that would change the order of what you read, or that look like Yam's own marks. Each is shown where it is, as ⟨U+…⟩.";
 
-/** Why a permission matters, in the second person. */
-export function whyOf(permission: string): string {
-  return (PERMISSION_WORDS as Readonly<Record<string, PermissionWords>>)[permission]?.why ?? "Yam has no words for what this lets it do.";
+/** The singular of each plural a permission's `why` says of what it names (W5-1271). */
+const ONE_OF: ReadonlyArray<readonly [string, string]> = [
+  ["these apps", "this app"],
+  ["these windows", "this app's windows"],
+  ["these pages", "this page"],
+  ["these addresses", "this address"],
+  ["these folders", "this folder"],
+  ["these hosts", "this host"],
+];
+
+/**
+ * Why a permission matters, in the second person; of one thing when `count`
+ * is 1 (W5-1271): a request to type into gedit alone read "It types and
+ * presses keys in these apps."
+ */
+export function whyOf(permission: string, count?: number): string {
+  const why = (PERMISSION_WORDS as Readonly<Record<string, PermissionWords>>)[permission]?.why ?? "Yam has no words for what this lets it do.";
+  return count === 1 ? ONE_OF.reduce((said, [many, one]) => said.replace(many, one), why) : why;
 }
 
 /**

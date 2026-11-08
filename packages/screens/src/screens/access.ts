@@ -809,7 +809,9 @@ function requestRow(
     ...(yamDoes.length === 0 ? {} : { yamDoes }),
     ...(risks.length === 0 ? {} : { risks }),
     ...(also === undefined ? {} : { alsoAsked: also }),
-    why: wholeScreen ? WHOLE_SCREEN_WHY : whyOf(riskiest),
+    why: wholeScreen
+      ? WHOLE_SCREEN_WHY
+      : whyOf(riskiest, new Set(list(raw["asks"]).filter((one) => one["permission"] === riskiest).flatMap((one) => strings(one["scope"]))).size),
     ...(raw["elsewhere"] === true ? { elsewhere: true } : {}),
     ...(typeof raw["broker"] === "string" && raw["broker"] !== "" ? { broker: raw["broker"] } : {}),
     // By the record the broker put on the request, never by the label (W2-13); and an unpaired asker's mark says whose name it uses (W2U-32).

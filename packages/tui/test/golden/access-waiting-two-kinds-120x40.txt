@@ -8,8 +8,8 @@
 │                             │┃                yet: it waits until your    ┃│ it would      type into gedit:          │
 │                             │┃                hands have been off the     ┃│               “second”                  │
 │                             │┃                keyboard and mouse for 3    ┃│ why           some risk: It types and   │
-│                             │┃                seconds.                    ┃│               presses keys in these     │
-│                             │┃ Claude Code    asks to type and press      ┃│               apps.                     │
+│                             │┃                seconds.                    ┃│               presses keys in this      │
+│                             │┃ Claude Code    asks to type and press      ┃│               app.                      │
 │                             │┃                keys in gedit               ┃│ goes away     in 10 minutes             │
 │                             │┃                some risk                   ┃│                                         │
 │                             │┃                it would type into gedit:   ┃│                                         │
