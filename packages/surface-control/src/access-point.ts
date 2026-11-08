@@ -850,6 +850,39 @@ function askRefusal(
   return { ...envelope, error: { ...envelope.error, retryable, next } };
 }
 
+/*
+ * What every one of a permission's scope is, after its verb (W5-1222): "start any program",
+ * "see the windows of any app". The broker wrote `*` as "anything (*)", so a person read the
+ * symbol, and a request for screen.view and input.pointer on it as "use anything (*)" twice.
+ * The words are screens' access-words (W5-1211), so the line and the request's rows agree.
+ */
+const EVERY_ONE: Partial<Record<Permission, string>> = {
+  "program.start": "program",
+  "web.open": "address",
+  "web.attach": "address",
+  "web.script": "page",
+  "app.drive": "app",
+  "screen.view": "app",
+  "input.pointer": "app",
+  "input.keyboard": "app",
+  "window.manage": "app",
+  "file.upload": "folder",
+  "project.run": "project",
+  "project.edit": "project",
+  "http.request": "host",
+};
+
+/** One ask of a request, as its line says it: names as asked, a wildcard in words (design §7.1; W1B-04, W5-1222). */
+export function requestPreviewOf(permission: Permission, scope: readonly string[]): string {
+  const named = scope.filter((one) => one !== "*");
+  if (named.length === scope.length) return previewOf({ permission, target: named.join(", ") });
+  const noun = EVERY_ONE[permission];
+  const every = noun === undefined ? "anything" : `any ${noun}`;
+  const other = noun === undefined ? "anything else" : `any other ${noun}`;
+  // "*" at the end of a list reads as a typo, and it grants everything (W1B-04): said, never shown.
+  return previewOf({ permission, target: named.length === 0 ? every : `${named.join(", ")}, and ${other}` });
+}
+
 /** What a request says a call would do, in a person's words (design §7.1). */
 export function previewOf(check: Check): string {
   switch (check.permission) {
@@ -864,12 +897,16 @@ export function previewOf(check: Check): string {
     case "screen.view":
       // A display itself: what opening a session on it, and a screenshot of it, would show.
       if (check.target.startsWith("display:")) return displayWords(check.target);
-      return `use ${check.target}`;
+      // Each permission in its own verb, as screens' access-words says it (W5-1222): a request
+      // for screen.view and input.pointer read "use TextEdit; use TextEdit".
+      return `see the windows of ${check.target}`;
     case "app.drive":
     case "input.pointer":
     case "input.keyboard":
       // The whole screen by its words, never its key (the wave 4 verification).
       if (check.target.startsWith("display:")) return `use ${screenWords(check.target)}`;
+      if (check.permission === "input.pointer") return `move and click your pointer in ${check.target}`;
+      if (check.permission === "input.keyboard") return `type and press keys in ${check.target}`;
       return `use ${check.target}`;
     // The clipboard is the computer's, not a display's (CA-D06): its words name no display.
     case "clipboard.read":

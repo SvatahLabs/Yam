@@ -657,6 +657,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A request's "it would" line says each ask in its own words, and a wildcard in words (W5-1222).** A request for
+  clipboard.read, screen.view and input.pointer on every app read "read what is on your clipboard; use anything (*);
+  use anything (*)": the broker wrote `*` as "anything (*)", and both screen.view and input.pointer said "use". It now
+  reads "read what is on your clipboard; see the windows of any app; move and click your pointer in any app", and names
+  before a wildcard read "start git, and any other program", in screens' words for the request's rows. Requests already
+  stored keep the line they were asked with.
+
 - **The window's foot follows a resume main wrote with Yam's service gone (W5-1202, the window's half).** After a stop
   and then the tray's "Let agents act again" with the service gone, Access's foot still said "Stopped every agent.":
   no event tells the window. The window now hears main's `onResumedOnDisk`, as it hears a stop main wrote (W5-1063),

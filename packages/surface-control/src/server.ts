@@ -79,7 +79,7 @@ import {
   namesYam,
   ownerOf,
   raisesAccess,
-  previewOf,
+  requestPreviewOf,
   sessionUse,
   visibleTo,
   isDisplaySession,
@@ -1561,8 +1561,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         },
         {
           asks: asks as Array<{ permission: Permission; scope: string[] }>,
-          // A wildcard is said in words: "*" at the end of a list reads as a typo, and it grants everything (W1B-04).
-          preview: asks.map((one) => previewOf({ permission: one.permission, target: (one.scope as string[]).map((each) => (each === "*" ? "anything (*)" : each)).join(", ") })),
+          // A wildcard is said in words, each ask in its own (W1B-04, W5-1222).
+          preview: asks.map((one) => requestPreviewOf(one.permission, one.scope as string[])),
           reason: asked.reason,
         },
       );
