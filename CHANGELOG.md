@@ -656,6 +656,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The doctor, `yam access os` and Access say the same, true thing of a broker no app holds (W5-1311).** On a Mac
+  without the Command Line Tools, a broker a yam command started over ssh has no app above it, so macOS holds Yam's
+  own screen helper (osascript) to the permissions. The doctor in the person's Terminal named "osascript" with a
+  terminal's sentence ("would let every program it starts"), its steps said to switch osascript on in
+  Accessibility, and over ssh the same broker was "macOS did not say which program", of the ssh login's own
+  process. Every row names Yam's own screen helper, the step is the Yam app, and over ssh the doctor names the
+  broker and says its holder is told to a person only.
 - **Keys that were typed are no longer answered as a failure to try again (W5-1305).** Under mutter an approved
   computer_type answered "Yam's mark on the screen could not be hidden from this screenshot in time, so it took
   none. Try again.": the screenshot an input call returns, taken after the keys were sent, failed, and the batch

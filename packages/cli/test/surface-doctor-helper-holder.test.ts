@@ -1,0 +1,91 @@
+/**
+ * One broker, one answer about who macOS holds to its permissions (W5-1311).
+ *
+ * In the macOS guest without the Command Line Tools (vg runH/caseH3.log), a
+ * yam command over ssh started the broker (pid 3609, no app above it), so
+ * macOS held Yam's own screen helper, /usr/bin/osascript, to the permissions.
+ * The doctor in the person's Terminal said "macOS holds osascript to its
+ * permissions … its permissions would let every program it starts point, type
+ * and see the screen": a program nobody started, and a terminal's sentence.
+ * Over ssh, against the same broker, it said "macOS did not say which
+ * program": the broker tells its rows to a person only, so the doctor fell
+ * back on its own process. Both now say what is true of that broker.
+ */
+import { HELD_BY_THE_HELPER, MACOS_HELPER_WORDS } from "@svatah/yam-contract";
+import { describe, expect, it } from "vitest";
+import { accessOsRows, asTheBrokerSees, type SurfaceCheck } from "../src/commands/surface-doctor.js";
+
+const TERMINAL = { program: "Terminal", path: "/System/Applications/Utilities/Terminal.app", isYam: false };
+const HELPER = { program: "osascript", path: "/usr/bin/osascript", isYam: false };
+const UNNAMED = { program: "a program macOS did not name", isYam: false, named: false as const };
+const FIX = "Open the Yam app and use computer control from it; with no session open, Access offers to bring this copy of Yam under the app (yam access adopt-broker).";
+
+const heldBy = (holder: typeof TERMINAL | typeof HELPER, words: string): SurfaceCheck[] => [
+  { adapter: "-", name: "platform", ok: true, detail: "darwin arm64, Node v22.23.2" },
+  { adapter: "display", name: "reachable", ok: false, detail: "Not ready: \"Computer control\" below says what is missing.", fix: FIX },
+  {
+    adapter: "display",
+    name: "holder",
+    ok: false,
+    detail: `macOS holds ${words} to the permissions below, not Yam: its permissions would let every program it starts point, type and see the screen, so Yam refuses computer control here.`,
+    fix: FIX,
+    holder,
+  },
+  { adapter: "display", name: "input-monitoring", ok: true, state: "off", detail: `${words} does not have Input Monitoring: a person's hand is not detectable here, and does not pause an agent. Optional.`, holder },
+  { adapter: "display", name: "secure-input", ok: true, detail: "Secure Event Input is off", holder },
+  { adapter: "display", name: "capture-confirmed", ok: true, state: "not yet", detail: `macOS may ask once whether ${words} may capture the screen, the first time Yam does; the question takes the keys and clicks under it until it is answered.`, holder },
+];
+
+const of = (checks: readonly SurfaceCheck[], name: string): SurfaceCheck | undefined => checks.find((one) => one.adapter === "display" && one.name === name);
+
+describe("the doctor in a person's Terminal, against a broker no app holds (W5-1311)", () => {
+  const terminal = heldBy(TERMINAL, "Terminal");
+  const broker = { rows: accessOsRows(heldBy(HELPER, "osascript").filter((one) => one.holder !== undefined)), startedBy: "@svatah/yam 0.2.0", pid: 3609 };
+  const seen = asTheBrokerSees(terminal, broker);
+
+  it("says macOS holds Yam's own screen helper, in the words Access is given, not a bare osascript", () => {
+    expect(of(seen, "holder")).toMatchObject({ ok: false, detail: HELD_BY_THE_HELPER, holder: HELPER, fix: FIX });
+    const reachable = of(seen, "reachable")!;
+    expect(reachable.ok).toBe(false);
+    expect(reachable.detail).toContain("the broker a yam command started (pid 3609)");
+    expect(reachable.detail).toContain(`No app holds it, so macOS holds ${MACOS_HELPER_WORDS} to its permissions, not Yam`);
+    expect(reachable.detail).toContain("This terminal is held by Terminal.");
+  });
+
+  it("never says a terminal's sentence of the helper, nor osascript alone", () => {
+    for (const one of seen) {
+      expect(one.detail, one.name).not.toContain("every program it starts");
+      expect(one.detail.replaceAll(HELD_BY_THE_HELPER, "").replaceAll(MACOS_HELPER_WORDS, ""), one.name).not.toMatch(/\bosascript\b/);
+    }
+    expect(of(seen, "input-monitoring")?.detail).toBe(`${MACOS_HELPER_WORDS} does not have Input Monitoring: a person's hand is not detectable here, and does not pause an agent. Optional.`);
+    expect(of(seen, "capture-confirmed")?.detail).toContain(`whether ${MACOS_HELPER_WORDS} may capture the screen`);
+  });
+});
+
+describe("the doctor over ssh, against the same broker (W5-1311)", () => {
+  // What the doctor measured in its own process over ssh: macOS named no program.
+  const overSsh: SurfaceCheck[] = heldBy(TERMINAL, "The program running Yam").map((one) => (one.holder === undefined ? one : { ...one, holder: UNNAMED }));
+  // The broker serves, and tells its rows to a person only: an ssh login is not one.
+  const broker = { rows: [], personOnly: true as const, startedBy: "@svatah/yam 0.2.0", pid: 3609 };
+  const seen = asTheBrokerSees(overSsh, broker);
+
+  it("names the broker computer control runs in, and where its holder is said, not this login's own measurement", () => {
+    const reachable = of(seen, "reachable")!;
+    expect(reachable.ok).toBe(false);
+    expect(reachable.detail).toContain("Computer control runs in the broker a yam command started (pid 3609)");
+    expect(reachable.detail).toContain("tells only a person");
+    expect(reachable.fix).toContain("yam surface doctor");
+    const holder = of(seen, "holder")!;
+    expect(holder).toMatchObject({ ok: false, state: "unknown" });
+    for (const one of seen) expect(one.detail, one.name).not.toContain("macOS did not say which program");
+  });
+
+  it("does not give this login's permissions as the broker's", () => {
+    for (const name of ["input-monitoring", "secure-input", "capture-confirmed"]) {
+      const row = of(seen, name)!;
+      expect(row.skipped, name).toBe(true);
+      expect(row.detail, name).toContain("pid 3609");
+      expect(row.detail, name).not.toContain("The program running Yam");
+    }
+  });
+});

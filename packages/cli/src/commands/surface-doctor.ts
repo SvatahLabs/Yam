@@ -29,6 +29,7 @@
  * job can gate a desktop conformance run on it rather than discovering the
  * permission is missing halfway through a suite.
  */
+import { HELD_BY_THE_HELPER, MACOS_HELPER_WORDS, heldByTheHelper } from "@svatah/yam-contract";
 import { boolOption, stringOption, EXIT, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import { describeRuntime, resolveNodeRuntime, SUPPORTED_NODE_MAJOR } from "@svatah/yam-service/runtime";
 import { fileURLToPath } from "node:url";
@@ -592,12 +593,37 @@ export function oneHolder(checks: readonly SurfaceCheck[], platform: NodeJS.Plat
    * and the rows say so for each view to say it (W5-76).
    */
   const held: Holder = answered.path === undefined && !answered.isYam ? { ...answered, named: false } : answered;
+  if (!held.isYam && heldByTheHelper(held)) return heldByHelper(checks, held);
   // The helper gives a path only for a program macOS named (W4-136).
   const who: FixHolder = held.path === undefined ? {} : { name: held.program, path: held.path };
   return checks.map((one) => {
     if (one.holder === undefined) return one;
     const fix = one.adapter !== "ax" ? one.fix : one.name === "accessibility" ? accessibilityFix(who) : one.name === "screen-recording" ? screenRecordingFix(who) : one.fix;
     return { ...one, holder: held, ...(fix === undefined ? {} : { fix }) };
+  });
+}
+
+/** The holder row's step where macOS holds a program that is not Yam, as the screen helper's row gives it. */
+const UNDER_THE_APP = "Open the Yam app and use computer control from it; with no session open, Access offers to bring this copy of Yam under the app (yam access adopt-broker).";
+
+/**
+ * The rows where macOS holds Yam's own screen helper (W5-1311): no app holds
+ * the broker, as where a yam command started it over ssh. "osascript" is no
+ * program a person started; the rows name Yam's helper, the holder row says
+ * why, and no step says to switch the helper on, which would let any
+ * osascript script point, type and see the screen: the step is the app.
+ */
+function heldByHelper(checks: readonly SurfaceCheck[], held: Holder): SurfaceCheck[] {
+  const helper: Holder = { ...held, program: MACOS_HELPER_WORDS };
+  const words = (text: string): string => (text.includes(MACOS_HELPER_WORDS) ? text : text.replace(/\bosascript\b/g, MACOS_HELPER_WORDS));
+  const step = checks.find((one) => one.adapter === "display" && one.name === "holder" && !one.ok)?.fix ?? UNDER_THE_APP;
+  return checks.map((one) => {
+    if (one.holder === undefined) return one;
+    const holderRow = one.adapter === "display" && one.name === "holder";
+    const permission = one.adapter === "ax" && (one.name === "accessibility" || one.name === "screen-recording");
+    const fix = holderRow || permission ? step : one.fix === undefined ? undefined : words(one.fix);
+    const { fix: _fix, ...rest } = one;
+    return { ...rest, holder: helper, detail: holderRow && !one.ok ? HELD_BY_THE_HELPER : words(one.detail), ...(fix === undefined ? {} : { fix }) };
   });
 }
 
@@ -830,6 +856,11 @@ export interface BrokerSeen {
   /** Who started it, as its descriptor says: `Yam.app 0.1.0`, `@svatah/yam 0.1.0`. */
   readonly startedBy?: string;
   readonly pid?: number;
+  /**
+   * The broker serves, and tells its rows to a person only: this process,
+   * an ssh login's say, is not one (W5-1311). Its rows are then empty.
+   */
+  readonly personOnly?: true;
 }
 
 /**
@@ -844,9 +875,11 @@ async function servingBroker(): Promise<BrokerSeen | undefined> {
     const health = await brokerState(found, { timeoutMs: 1500 });
     if (health.state !== "serving") return undefined;
     const answer = await accessBroker(found, "GET", "/access/os", undefined, { within: 4000 });
+    const startedBy = health.startedBy ?? found.startedBy;
+    // Its rows are a person's to read: over ssh the doctor said its own process's instead (W5-1311).
+    if (answer.status === 403) return { rows: [], personOnly: true, ...(startedBy === undefined ? {} : { startedBy }), pid: found.pid };
     const rows = (answer.body as { rows?: unknown } | undefined)?.rows;
     if (answer.status !== 200 || !Array.isArray(rows) || rows.length === 0) return undefined;
-    const startedBy = health.startedBy ?? found.startedBy;
     return { rows: rows as AccessOsRow[], ...(startedBy === undefined ? {} : { startedBy }), pid: found.pid };
   } catch {
     return undefined;
@@ -882,6 +915,36 @@ function rowWords(row: AccessOsRow, holder: string): string {
 }
 
 /**
+ * The doctor's macOS rows where the serving broker tells them to a person
+ * only (W5-1311): over ssh, against a broker a yam command had started, the
+ * doctor said "macOS did not say which program", of its own process, while
+ * the person's Terminal said who macOS holds to the broker's. Computer
+ * control runs in the broker, so this process's permissions are not its:
+ * the rows name the broker, and where its holder is said.
+ */
+function toldAPersonOnly(checks: readonly SurfaceCheck[], who: string): SurfaceCheck[] {
+  const where = "run yam surface doctor in a terminal you sit at, or open Access in the Yam app.";
+  return checks.map((one): SurfaceCheck => {
+    const key = `${one.adapter}/${one.name}`;
+    if (key === "display/reachable") {
+      const { state: _state, ...rest } = one;
+      return {
+        ...rest,
+        ok: false,
+        detail: `Computer control runs in ${who}, which tells only a person which program macOS holds to its permissions, and this login is not one.`,
+        fix: `To see it, ${where}`,
+      };
+    }
+    if (one.holder === undefined) return one;
+    const { fix: _fix, holder: _holder, state: _state, ...rest } = one;
+    if (key === "display/holder") {
+      return { ...rest, ok: false, state: "unknown", detail: `Not known here: ${who} tells only a person which program macOS holds to its permissions.`, fix: `To see it, ${where}` };
+    }
+    return { ...rest, ok: false, skipped: true, detail: `Not read here: this login's own permissions are not ${who}'s, which it tells only a person.` };
+  });
+}
+
+/**
  * The doctor's macOS rows as the serving broker measures them (W5-72, CA-U06).
  *
  * macOS holds a permission to a process's responsible program: the doctor's
@@ -894,16 +957,23 @@ function rowWords(row: AccessOsRow, holder: string): string {
  * broker's holder. Unchanged where the broker's holder is this process's.
  */
 export function asTheBrokerSees(checks: readonly SurfaceCheck[], broker: BrokerSeen): SurfaceCheck[] {
+  const who = `the broker ${starterWords(broker.startedBy)} started${broker.pid === undefined ? "" : ` (pid ${String(broker.pid)})`}`;
+  if (broker.personOnly === true) return toldAPersonOnly(checks, who);
   const there = holderOf(broker.rows);
   const here = holderOf(checks);
   if (there === undefined || here === undefined || sameHolder(here, there)) return [...checks];
+  /*
+   * macOS holds Yam's own screen helper where no app holds the broker
+   * (W5-1311): "osascript" is no program a person started, so its rows name
+   * it as Yam's helper, and its holder row says so, as Access is given it.
+   */
+  const helper = heldByTheHelper(there);
   const named = new RegExp(`\\b${here.program.replace(/[.*+?^$()|{}[\]\\]/g, "\\$&")}\\b`, "g");
-  const swap = (text: string): string => text.replace(named, there.program);
+  const swap = (text: string): string => text.replace(named, helper ? MACOS_HELPER_WORDS : there.program);
   const byCheck = new Map(broker.rows.map((row) => [row.check, row]));
   const holderRow = byCheck.get("display/holder");
   const allowed = holderRow === undefined ? there.isYam : holderRow.state === "granted" && there.isYam;
-  const who = `the broker ${starterWords(broker.startedBy)} started${broker.pid === undefined ? "" : ` (pid ${String(broker.pid)})`}`;
-  const theirs = there.named === false ? "a program macOS did not name" : there.program;
+  const theirs = there.named === false ? "a program macOS did not name" : helper ? MACOS_HELPER_WORDS : there.program;
   return checks.map((one): SurfaceCheck => {
     const key = `${one.adapter}/${one.name}`;
     if (key === "display/reachable") {
@@ -913,7 +983,9 @@ export function asTheBrokerSees(checks: readonly SurfaceCheck[], broker: BrokerS
         : {
             ...rest,
             ok: false,
-            detail: `Computer control runs in ${who}, and macOS holds ${theirs} to its permissions, not Yam, so Yam refuses computer control there. This terminal is held by ${here.program}.`,
+            detail: helper
+              ? `Computer control runs in ${who}. No app holds it, so macOS holds ${theirs} to its permissions, not Yam, and Yam refuses computer control there. This terminal is held by ${here.program}.`
+              : `Computer control runs in ${who}, and macOS holds ${theirs} to its permissions, not Yam, so Yam refuses computer control there. This terminal is held by ${here.program}.`,
             ...(holderRow?.fix === undefined ? {} : { fix: holderRow.fix }),
           };
     }
@@ -926,10 +998,11 @@ export function asTheBrokerSees(checks: readonly SurfaceCheck[], broker: BrokerS
       const state = optional && row.state === "denied" ? "off" : row.state === "prompt-pending" ? "prompt-pending" : row.state === "not-applicable" ? "unsupported" : row.state === "unknown" ? "unknown" : undefined;
       // This terminal's sentence where the broker measured the same, in the broker's holder's name; the broker's state in words where not.
       const same = accessOsRows([one])[0]?.state === row.state;
+      const detail = helper && key === "display/holder" && !allowed ? HELD_BY_THE_HELPER : same ? swap(one.detail) : rowWords(row, theirs);
       return {
         ...rest,
         ok,
-        detail: same ? swap(one.detail) : rowWords(row, theirs),
+        detail,
         ...(row.holder === undefined ? {} : { holder: row.holder }),
         ...(state === undefined ? {} : { state }),
         ...(ok || row.fix === undefined ? {} : { fix: row.fix }),

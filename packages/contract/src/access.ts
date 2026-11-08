@@ -1103,3 +1103,30 @@ export function runsAnyCode(executable: string): boolean {
  */
 export const RUNS_CODE_NOT_ALLOWED =
   "A shell or an interpreter runs whatever code it is handed, so allowing it would allow every agent and script it runs, not one. It can be Ask or Deny but never Allow. Pair the agent to allow it.";
+
+/**
+ * The one interpreter Yam's macOS screen helper runs on (CC-15). macOS holds
+ * it to the permissions itself where no app holds the broker above it: a
+ * broker a yam command started in a login with no app, such as over ssh
+ * (W5-1311). The holder's path then is this one, and "osascript" is no
+ * program a person knows: the words say it is Yam's own helper.
+ */
+export const MACOS_HELPER_INTERPRETER = "/usr/bin/osascript";
+
+/** Yam's macOS screen helper, as a person reads it where macOS holds it to the permissions (W5-1311). */
+export const MACOS_HELPER_WORDS = "Yam's own screen helper (osascript)";
+
+/** Whether macOS holds Yam's own screen helper to the permissions: no app holds the broker (W5-1311). */
+export function heldByTheHelper(holder: { readonly path?: string } | undefined): boolean {
+  return holder?.path === MACOS_HELPER_INTERPRETER;
+}
+
+/**
+ * The holder row where macOS holds Yam's own screen helper (W5-1311): the
+ * doctor named "osascript", a program nobody started, and said its
+ * permissions "would let every program it starts" drive, which is a
+ * terminal's case, not this one. The doctor, `yam access os` and Access say
+ * this sentence.
+ */
+export const HELD_BY_THE_HELPER =
+  "No app holds this copy of Yam, so macOS holds Yam's own screen helper (osascript) to the permissions below, not Yam: allowed, they would let any script osascript runs point, type and see the screen, so Yam refuses computer control here.";
