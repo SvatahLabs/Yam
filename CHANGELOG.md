@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A change of the desktop's colour scheme with Yam's window closed raises no error (W5-1410).** With Yam's window
+  closed and the app staying for a live grant, a change of GNOME's colour scheme raised Electron's "A JavaScript error
+  occurred in the main process: Object has been destroyed" dialog: the main process still held the closed window. It now
+  forgets the window when it closes, and follows the theme only into a window that is still there.
 - **Closing Yam's window after an agent worked is closing the last window (W5-1411).** The mark is a window that is
   hidden between batches, never closed, so once an agent had worked, closing Yam's window never made Electron say every
   window was gone: on GNOME, which has no tray, no small window appeared and the app stayed running with an attended

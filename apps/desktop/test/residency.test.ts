@@ -492,3 +492,19 @@ describe("closing Yam's window with only the mark left is closing the last windo
     expect(main).toMatch(/if \(left\.length === 0 \|\| onlyTheMarkLeft\(left, overlay\)\) createWindow\(\);/);
   });
 });
+
+/*
+ * W5-1410 (the wave 5 re-verify, rg): with Yam's window closed and the app
+ * staying for a live grant, GNOME's colour scheme changing raised Electron's
+ * "Object has been destroyed" dialog: `window_` still named the closed window.
+ */
+describe("nothing is sent to Yam's window once it has closed (W5-1410)", () => {
+  const main = readFileSync(join(process.cwd(), "src", "main", "index.ts"), "utf8");
+  it("forgets the window when it closes", () => {
+    expect(main).toMatch(/window_\.on\("closed", \(\) => \{\n\s*debug\("window\.closed"\);\n\s*if \(window_ === created\) window_ = undefined;/);
+  });
+  it("follows the theme into a window that is still there, and only there", () => {
+    const theme = main.slice(main.indexOf("function announceTheme(): void {"), main.indexOf('nativeTheme.on("updated"'));
+    expect(theme).toMatch(/if \(window_ === undefined \|\| window_\.isDestroyed\(\)\) return;/);
+  });
+});

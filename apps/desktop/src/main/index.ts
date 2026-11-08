@@ -269,9 +269,11 @@ function applyTheme(): void {
  * reach.
  */
 function announceTheme(): void {
+  // Not into a window that has closed (W5-1410): Electron raised "Object has been destroyed".
+  if (window_ === undefined || window_.isDestroyed()) return;
   const dark = nativeTheme.shouldUseDarkColors;
-  window_?.setBackgroundColor(dark ? "#111613" : "#fafbf9");
-  window_?.webContents.send("app:theme", dark ? "dark" : "light");
+  window_.setBackgroundColor(dark ? "#111613" : "#fafbf9");
+  window_.webContents.send("app:theme", dark ? "dark" : "light");
 }
 
 /* The OS changed its appearance while the app was open: follow it (TV-18). */
@@ -708,7 +710,7 @@ function createWindow(): void {
     a11y: process.env["YAM_A11Y"] ?? "",
     variant: process.env["YAM_A11Y_VARIANT"] ?? "0",
   });
-  window_ = new BrowserWindow({
+  const created = new BrowserWindow({
     width: preferences.window.width,
     height: preferences.window.height,
     title: "Yam",
@@ -735,6 +737,7 @@ function createWindow(): void {
       webSecurity: true,
     },
   });
+  window_ = created;
 
   /*
    * No menu bar in the window on Windows and Linux.
@@ -828,6 +831,7 @@ function createWindow(): void {
   window_.on("focus", () => say("window.focus"));
   window_.on("closed", () => {
     debug("window.closed");
+    if (window_ === created) window_ = undefined;
     afterAWindowClosed();
   });
   window_.webContents.on("did-finish-load", () => say("renderer.did-finish-load"));
