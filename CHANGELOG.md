@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **Closing Yam on a GNOME with no tray leaves the small window (W5-1317).** On Ubuntu's GNOME with the AppIndicator
+  extension off, Yam took "ubuntu:GNOME" to mean a tray, so closing it with an attended grant live left it running
+  with no window and no mark anywhere. Whether a tray is seen is now asked of the session bus
+  (org.kde.StatusNotifierWatcher), when the window closes too; the desktop's name decides only when the bus cannot
+  be asked.
 - **A request still waiting after a new login names its agent (W5-1307, W5-1319).** Its connection was gone, and
   Session's card read "an agent Yam does not know asks you to" while the notification named the agent. The card
   names it by the agent's record the request carries; a snapshot no longer shows a connection's id.

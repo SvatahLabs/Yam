@@ -49,7 +49,7 @@ import {
   callService,
   diskFollower,
   followEvents,
-  hasTray,
+  trayIsSeen,
   notificationToShow,
   type NotificationState,
   onLastWindowClosed,
@@ -448,6 +448,15 @@ function iconOption(): { icon?: string } {
   return icon === undefined ? {} : { icon };
 }
 
+/** Whether a name has an owner on the session bus (gdbus, beside gsettings in GLib's tools); undefined when it cannot be asked. */
+function busNameOwned(name: string): Promise<boolean | undefined> {
+  if (process.platform !== "linux") return Promise.resolve(undefined);
+  return new Promise((done) => {
+    const args = ["call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.NameHasOwner", name];
+    execFile("gdbus", args, { timeout: 2_000, encoding: "utf8" }, (error, out) => done(error ? undefined : /\(true,?\)/.test(out) ? true : /\(false,?\)/.test(out) ? false : undefined));
+  });
+}
+
 /** Where the desktop has no tray, Yam stays as a small window (design §8). */
 function openSmallWindow(): void {
   if (small !== undefined && !small.isDestroyed()) {
@@ -649,7 +658,10 @@ function startAccess(): void {
     debug("access.chord", { registered: now, gnome: gnome.map((one) => one.key) });
     void tellChord(now, gnome).catch(() => undefined);
   });
-  if (tray === undefined && hasTray(process.platform)) trayOpening ??= openTray().finally(() => (trayOpening = undefined));
+  if (tray === undefined)
+    trayOpening ??= trayIsSeen(process.platform, process.env, busNameOwned)
+      .then((shown) => (shown ? openTray() : undefined))
+      .finally(() => (trayOpening = undefined));
   void refreshTray();
   following?.abort();
   following = new AbortController();
@@ -1268,7 +1280,12 @@ app.on("window-all-closed", () => {
     const decision = onLastWindowClosed(process.platform, status);
     debug("app.last-window", { decision, tray: tray !== undefined });
     if (decision === "stay") {
+      // A tray nothing on the desktop shows is no tray to stay in (W5-1317): asked again, as the extension can go.
       if (tray === undefined) openSmallWindow();
+      else
+        void trayIsSeen(process.platform, process.env, busNameOwned).then((shown) => {
+          if (!shown) openSmallWindow();
+        });
       return;
     }
     app.quit();

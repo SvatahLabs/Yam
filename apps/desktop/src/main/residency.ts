@@ -399,6 +399,24 @@ export function hasTray(platform: NodeJS.Platform, env: NodeJS.ProcessEnv = proc
   return !/gnome/i.test(desktop) || /ubuntu|unity/i.test(desktop);
 }
 
+/** The session bus's name a tray item is shown through on Linux (StatusNotifierItem); GNOME has it only with an extension. */
+export const TRAY_WATCHER = "org.kde.StatusNotifierWatcher";
+
+/**
+ * Whether a tray Yam opens is seen (W5-1317): on Linux, whether anything on
+ * the session bus watches tray items. Ubuntu's GNOME with its AppIndicator
+ * extension off has nothing that does, and "ubuntu:GNOME" is no tray then;
+ * stock GNOME with such an extension on has one. Where the bus cannot be
+ * asked, the desktop's name decides (hasTray). The small window's switch
+ * wins everywhere.
+ */
+export async function trayIsSeen(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, owned: (name: string) => Promise<boolean | undefined>): Promise<boolean> {
+  if (env["YAM_APP_SMALL_WINDOW"] === "1") return false;
+  if (platform !== "linux") return true;
+  const watched = await owned(TRAY_WATCHER).catch(() => undefined);
+  return watched ?? hasTray(platform, env);
+}
+
 export interface TrayLine {
   readonly id: string;
   readonly label: string;
