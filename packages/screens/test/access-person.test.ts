@@ -173,7 +173,7 @@ describe("the chip says what Access says, in fewer whole words when its room is 
     expect(paused.shorter).toEqual(["Paused: computer in use", "Paused"]);
     const program = chipOf(applyAccessEvent(quiet, { kind: "display.person", session: "s_display", detectable: true, by: "another-program", lastAt: iso(AT), pausedUntil: iso(AT + 3_000) }), AT + 500);
     expect(program.words).toBe(PROGRAM_PAUSED);
-    expect(program.shorter).toEqual(["Paused: another program's input", "Paused"]);
+    expect(program.shorter).toEqual(["Paused: another program's input", "Paused: another program", "Paused"]);
     expect(chipOf(undefined).shorter).toEqual(["Checking…"]);
     for (const one of [stopped, paused, program]) for (const words of one.shorter ?? []) expect(one.words.length).toBeGreaterThan(words.length);
   });
