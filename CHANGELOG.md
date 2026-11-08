@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The see pass draws the pause for another program and Yam's give-back (W5-1263).** No state drew "Paused:
+  another program's input", and "Yam puts the keyboard back in …" was only in its own frame test, so the contact
+  sheet lacked both. Session, Access and the small window draw each now, at every size and in both themes, under the
+  words check.
 - **The ax doctor says macOS may be asking you (W5-1312).** Run in a Terminal, its System Events check raised macOS's
   "Terminal wants access to control System Events" and then printed only "could not be asked… run it again". A check
   that times out now says that macOS may be asking in a window of its own, that the question is the person's to

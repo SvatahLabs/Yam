@@ -69,6 +69,17 @@ const wave4 = (name: string): NonNullable<FakeResponses["access"]> => {
 };
 /* Wave 4's macPaused with the broker's `allowed` on its person row (W5-419; W5-520): its own file, as access-wave-4.json is built from the code. */
 const ALLOWED_WAITS = (read("packages/screens/test/fixtures/access-allowed-waits.json") as Record<string, { status: Raw; agents: Raw; os: Raw }>)["macAllowedWaits"]!;
+/* Wave 5's (W5-1263): the pause for another program's input (W4-51), and a request Yam gives the keyboard back for (W5-1133). */
+const programPaused = (): NonNullable<FakeResponses["access"]> => {
+  const one = wave4("macPaused");
+  const status = one.status as Raw & { presence: Raw[] };
+  return { ...one, status: { ...status, presence: status.presence.map((row) => ({ ...row, by: "another-program" })) } };
+};
+const givesBack = (): NonNullable<FakeResponses["access"]> => {
+  const status = SMALL_BATCH.status as Raw & { requests: Raw[] };
+  const request = { ...status.requests[0], asks: [{ permission: "input.keyboard", scope: ["gedit"] }], preview: ["Yam puts the keyboard back in gedit, then types", "type into gedit: \u201chello\u201d"] };
+  return { ...SMALL_BATCH, status: { ...status, requests: [request] } };
+};
 /** A broker's `GET /targets` on macOS with the whole screen's entry as wave 4 answers it: ready, or held by a terminal. */
 const targetsDarwin = (display: Raw): Raw => {
   const result = TARGETS["result"] as Raw;
@@ -883,6 +894,9 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "access-macos-secure-input", kind: "error", screen: "access", responses: project({ access: wave4("macSecureInput") }), shows: ["#access-os-section"], reach: toOs },
   { name: "session-macos-paused", kind: "one", screen: "session", responses: project({ access: wave4("macPaused") }), shows: ['#access-chip[data-chip="paused"]'] },
   { name: "access-macos-paused", kind: "one", screen: "access", responses: project({ access: wave4("macPaused") }), shows: ["#access-person-paused"], reach: async (page) => goTo(page, "access") },
+  { name: "session-program-paused", kind: "one", screen: "session", responses: project({ access: programPaused() }), shows: ['#access-chip[data-chip="paused"]'] },
+  { name: "access-program-paused", kind: "one", screen: "access", responses: project({ access: programPaused() }), shows: ["#access-person-paused"], reach: async (page) => goTo(page, "access") },
+  { name: "access-gives-back", kind: "request", screen: "access", responses: project({ access: givesBack() }), shows: ["#inspector-request-would"], reach: async (page) => goTo(page, "access") },
   /* The person has just allowed Claude Code's request with a key: its act waits for their hands to be off (W5-419; W5-520), which nothing said. */
   { name: "access-macos-allowed-waits", kind: "one", screen: "access", responses: project({ access: ALLOWED_WAITS }), shows: ["#access-allowed-waits"], reach: async (page) => goTo(page, "access") },
   { name: "session-macos-held", kind: "error", screen: "session", responses: project({ access: wave4("macStillHeld") }), shows: ['#access-chip[data-chip="held"]'] },
@@ -1139,6 +1153,8 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "small-asks-wave-4", kind: "request", screen: "small", responses: project({ access: wave4("asksWave4") }), small: true },
   { name: "small-batch-macos", kind: "request", screen: "small", responses: project({ access: wave4("batchMacos") }), small: true },
   { name: "small-macos-paused", kind: "one", screen: "small", responses: project({ access: wave4("macPaused") }), small: true, shows: ['#access-chip[data-chip="paused"]'] },
+  { name: "small-program-paused", kind: "one", screen: "small", responses: project({ access: programPaused() }), small: true, shows: ['#access-chip[data-chip="paused"]'] },
+  { name: "small-gives-back", kind: "request", screen: "small", responses: project({ access: givesBack() }), small: true, shows: ["#request-panel-would"] },
   { name: "small-macos-held", kind: "error", screen: "small", responses: project({ access: wave4("macStillHeld") }), small: true, shows: ['#access-chip[data-chip="held"]'] },
   /* Three asks under a held notice on X11 (W4-22): the chip took the asks' room, and the box was 73 px, under four lines. */
   { name: "small-asks-wave-4-held", kind: "request", screen: "small", responses: project({ access: wave4("asksWave4Held") }), small: true },
