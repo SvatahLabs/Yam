@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The words check knows Wayland's own names (W5-1262).** Contract step 9 puts the portal, xdg-desktop-portal,
+  PipeWire, D-Bus, mutter, XWayland and the restore token into a drawn string and expects the words pass to fail; no
+  rule knew one of them, so the mutation left it passing. A new rule, wayland-term, flags them.
+
 - **The access log says nothing was sent for an act that named no open session (W5-1313).** A `surface input` with no
   session failed SESSION_NOT_FOUND, and `yam access log` read "An unnamed program, in session : typed 7 characters
   (what came of it is not known). It did not run to the end." It now reads "would have typed 7 characters (not sent).

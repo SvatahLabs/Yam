@@ -112,6 +112,19 @@ export const WORDS_RULES: readonly WordsRule[] = [
   },
   {
     /*
+     * Wayland's own names (W5-1262): contract step 9 puts the portal, its
+     * service and interfaces, PipeWire, D-Bus, the compositor's name,
+     * XWayland and the portal's restore token into a drawn string and expects
+     * the passes to fail, and no rule knew one. A person reads Wayland,
+     * GNOME and the screen-sharing dialog.
+     */
+    id: "wayland-term",
+    what: "a name from inside Wayland and its desktop (the portal, PipeWire, D-Bus, mutter, XWayland)",
+    inCommands: false,
+    pattern: /\b(?:xdg-desktop-portal[\w-]*|portals?|ScreenCast|RemoteDesktop|PipeWire|pipewire|D-Bus|dbus|[Mm]utter|GNOME Shell|X[Ww]ayland|restore[ -]tokens?)\b|\borg\.freedesktop\.[\w.]+/,
+  },
+  {
+    /*
      * An adapter's or a package's own name (W3A-08): "adapter-display" in a
      * sentence passed, because the retired-term rule leaves a word joined to
      * another by a dash alone, and adapter-name lists names, not packages. A

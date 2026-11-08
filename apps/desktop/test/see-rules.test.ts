@@ -425,6 +425,33 @@ describe("the words check", () => {
    * app's pass and the cockpit's drew both and found nothing. A person reads
    * Accessibility, Screen Recording, the main display.
    */
+  /*
+   * Wayland's own names (W5-1262): contract step 9 puts each into a drawn
+   * string and expects the words pass to fail, and no rule knew one of them.
+   * A person reads "the screen-sharing dialog", "GNOME", "Wayland".
+   */
+  it("wayland-term: a name from inside Wayland and its desktop (W5-1262)", () => {
+    for (const said of [
+      "the portal did not answer",
+      "the ScreenCast portal",
+      "xdg-desktop-portal is not running",
+      "PipeWire gave no frame",
+      "pipewire stopped",
+      "D-Bus said no",
+      "no dbus session",
+      "org.freedesktop.portal.RemoteDesktop refused",
+      "mutter refused it",
+      "Mutter's keyboard",
+      "GNOME Shell crashed",
+      "XWayland windows",
+      "the restore token was lost",
+    ]) {
+      expect(rules(said), said).toContain("wayland-term");
+    }
+    for (const said of ["Wayland", "GNOME", "the screen-sharing dialog", "a GNOME Terminal", "Ubuntu on Xorg", "important", "a shell", "a restore point"]) {
+      expect(rules(said).filter((one) => one === "wayland-term"), said).toEqual([]);
+    }
+  });
   it("macos-term: a name from inside macOS (W4-39's mutation)", () => {
     for (const said of [
       "pointing and typing, as kTCCServiceAccessibility allows",
