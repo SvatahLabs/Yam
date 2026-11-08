@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The ax doctor says macOS may be asking you (W5-1312).** Run in a Terminal, its System Events check raised macOS's
+  "Terminal wants access to control System Events" and then printed only "could not be asked… run it again". A check
+  that times out now says that macOS may be asking in a window of its own, that the question is the person's to
+  answer, and where Automation's settings are.
 - **Closing Yam on a GNOME with no tray leaves the small window (W5-1317).** On Ubuntu's GNOME with the AppIndicator
   extension off, Yam took "ubuntu:GNOME" to mean a tray, so closing it with an attended grant live left it running
   with no window and no mark anywhere. Whether a tray is seen is now asked of the session bus

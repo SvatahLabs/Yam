@@ -1464,16 +1464,27 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
         };
       }
       lastPermission = "unknown";
+      /*
+       * A check that timed out may be one macOS is holding while it asks the person whether this program may control
+       * System Events (W5-1312): the question sits over Yam's window and takes clicks, and the row said nothing of it.
+       */
+      const asking = result.timedOut
+        ? "macOS may be asking you, in a window of its own, whether this terminal or app may control System Events. " +
+          "That question is yours to answer. Answer it, then run `yam surface doctor --adapter ax` again; " +
+          "if nothing asks, System Events may only be busy. What a program may control is in System Settings → " +
+          "Privacy & Security → Automation."
+        : "Run `yam surface doctor --adapter ax` again.";
       return {
         state: "unknown",
         advice:
           trusted === true
             ? "macOS says this program is trusted for Accessibility, so this is not that prompt. " +
-              "System Events may be busy, or waiting on an Automation prompt of its own " +
-              "(System Settings → Privacy & Security → Automation). Run `yam surface doctor " +
-              "--adapter ax` again."
-            : "Whether the permission is granted could not be asked either. Run `yam surface " +
-              "doctor --adapter ax` again.",
+              (result.timedOut
+                ? asking
+                : "System Events may be busy, or waiting on an Automation prompt of its own " +
+                  "(System Settings → Privacy & Security → Automation). Run `yam surface doctor " +
+                  "--adapter ax` again.")
+            : `Whether the permission is granted could not be asked either. ${asking}`,
         detail:
           `${what}; ` +
           (trusted === true
