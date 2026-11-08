@@ -982,6 +982,8 @@ export function shortenUntil(text: string, fits: (candidate: string) => boolean,
 const NAME_KEPT = 16;
 /** How much of what an agent is using the chip keeps before the agent's name gives way: a page's site and the start of its path. */
 const USING_KEPT = 40;
+/** What an agent uses that the chip keeps whole before cutting the agent's name further, and in the least of its words: an app's name (W5-1268). */
+const TARGET_WHOLE = 16;
 
 /**
  * The chip's words in the room it has (W3A-47): whole when they fit.
@@ -997,6 +999,9 @@ const USING_KEPT = 40;
  * fewer words, each whole (`shorter`, what may be held), the first that fits
  * is drawn before any is cut, and only the last, the fewest, is ever cut: a
  * held key's sentence kept its subject and lost what to do about it (W4-61).
+ * What an agent uses of sixteen characters or fewer, an app's name, is cut
+ * only after the agent's name has given way for it: "TextE…" named no app
+ * (W5-1268).
  */
 export function fitChipWords(chip: { readonly words: string; readonly agent?: string; readonly target?: string; readonly shorter?: readonly string[] }, fits: (text: string) => boolean): string {
   if (fits(chip.words)) return chip.words;
@@ -1009,6 +1014,11 @@ export function fitChipWords(chip: { readonly words: string; readonly agent?: st
   const kept = shortenUntil(target, () => false, USING_KEPT);
   const who = shortenUntil(agent, (one) => fits(said(one, kept)), NAME_KEPT);
   if (fits(said(who, kept))) return said(who, shortenUntil(target, (one) => fits(said(who, one)), USING_KEPT));
+  // A short app's name stays whole while the agent's name can give way for it (W5-1268).
+  if (target.length <= TARGET_WHOLE) {
+    const named = shortenUntil(agent, (one) => fits(said(one, target)));
+    if (fits(said(named, target))) return said(named, target);
+  }
   const what = shortenUntil(target, (one) => fits(said(who, one)));
   if (fits(said(who, what))) return said(who, what);
   return said(shortenUntil(agent, (one) => fits(said(one, what))), what);
@@ -1034,7 +1044,7 @@ const LEAST_TARGET = 4;
 /**
  * The least of the chip's words that keeps it on the top bar's row (W5-285):
  * the model's fewest; for an agent using something, its name whole and what
- * it uses begun (W5-660), a long name to its first words. The sentence's first twelve characters kept a paired
+ * it uses begun (W5-660), or whole where it is an app's short name (W5-1268), a long name to its first words. The sentence's first twelve characters kept a paired
  * agent's chip beside the crumb at 520 px, where its name then gave way, "Clau…
  * is using gedit", beside Stop. Where the name whole does not fit there, the
  * chip takes a row of its own, as for fewer words.
@@ -1044,7 +1054,8 @@ export function leastChipWords(chip: { readonly words: string; readonly agent?: 
   if (fewest !== undefined) return fewest;
   const { agent, target } = chip;
   if (agent === undefined || target === undefined || !chip.words.startsWith(agent) || !chip.words.endsWith(target)) return chip.words.slice(0, LEAST_CHIP_WORDS);
-  const begun = target.length <= LEAST_TARGET + 1 ? target : `${target.slice(0, LEAST_TARGET)}…`;
+  // A short app's name whole (W5-1268): begun with four characters, "TextE…" kept the chip beside Session's crumb and named no app.
+  const begun = target.length <= TARGET_WHOLE ? target : `${target.slice(0, LEAST_TARGET)}…`;
   // A long name to its first words, as the order the words give way in keeps it (W3A-47); a short one whole.
   const name = agent.length <= NAME_KEPT ? agent : shortenUntil(agent, () => false, NAME_KEPT);
   return `${name}${chip.words.slice(agent.length, chip.words.length - target.length)}${begun}`;

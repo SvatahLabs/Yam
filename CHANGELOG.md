@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The chip names a short app whole at 607×275 at scale 2 (W5-1268).** Session's chip read "Claude Code is using
+  TextE…" where Access's, beside a shorter crumb, read the sentence whole: the least of the chip's words that kept it
+  on the top bar's row began the app's name with four characters, so the chip stayed beside the crumb and cut the
+  name. An app's name of sixteen characters or fewer is now whole in that least, and where the chip's words must give
+  way the agent's name goes before such an app's name.
 - **Agents and tools says what agents can call and what they called, and the cockpit draws each tool's name whole
   (W5-1265).** The screen said "0 exposed · 0 refused · 0 invocations", "Invocations", "invoker", "No story is exposed
   as a tool" and "Each invocation is a deterministic run with an audit record.", a tool server's words, and the words
