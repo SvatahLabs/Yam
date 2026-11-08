@@ -288,6 +288,24 @@ describe("an act that ended before it began, in the log's sentence (W5-865)", ()
     });
   }
 
+  /*
+   * W5-1313: `yam surface input` with no session failed SESSION_NOT_FOUND,
+   * and the log read "An unnamed program, in session : typed 7 characters
+   * (what came of it is not known). It did not run to the end." Nothing could
+   * have been typed, and the session was empty.
+   */
+  it("says nothing was sent for an act that named no open session, and names no empty session (W5-1313)", () => {
+    const unnamed = { id: "p_IKelCus87GPZ", kind: "unattributed", label: "An unnamed program · command line · pid 2618", verified: true };
+    for (const session of ["", "s_gone"]) {
+      const entry = { ...ended("unknown"), principal: unnamed, decisions: [], operation: { name: "input", session, events: [{ type: "type", length: 7, secret: false, outcome: "unknown" }] }, outcome: "failed SESSION_NOT_FOUND" };
+      const said = accessSentence("log", 200, { verified: true, entries: [entry] });
+      expect(said, session).toContain("Nothing was sent: it named no session that is open.");
+      expect(said, session).not.toContain("not known");
+      expect(said, session).not.toContain("did not run to the end");
+      expect(said, session).not.toContain("in session :");
+    }
+  });
+
   it("still says a batch that failed part-way did not run to the end", () => {
     const partWay = { ...ended("succeeded"), outcome: "failed OUTCOME_UNKNOWN" };
     expect(accessSentence("log", 200, { verified: true, entries: [partWay] })).toContain("clicked. It did not run to the end.");

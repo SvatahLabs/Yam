@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The access log says nothing was sent for an act that named no open session (W5-1313).** A `surface input` with no
+  session failed SESSION_NOT_FOUND, and `yam access log` read "An unnamed program, in session : typed 7 characters
+  (what came of it is not known). It did not run to the end." It now reads "would have typed 7 characters (not sent).
+  Nothing was sent: it named no session that is open.", and an empty session is not named.
+
 - **`yam access grant … --agent <name>` grants to the paired agent of that name, or refuses (W5-1326).** `--agent vga`
   answered "Granted g_…" and listed the grant under vga, but its principal was the string "vga", which no agent is, so
   it applied to nobody; by id it held. A paired agent's name now means its id, and a name no paired agent has is

@@ -322,7 +322,8 @@ function batchWords(entry: AuditedBatch): string[] {
   const principal = entry.principal ?? {};
   const who = principal.kind === "person" ? "You" : principal.kind === "unattributed" ? "An unnamed program" : agentName(principal.label ?? "an agent").name;
   const operation = entry.operation ?? {};
-  const session = operation.session === undefined ? "" : `, in session ${operation.session}`;
+  // A call that named no session has none to name (W5-1313): "in session :" was said.
+  const session = operation.session === undefined || operation.session === "" ? "" : `, in session ${operation.session}`;
   const [status = "", code] = String(entry.outcome ?? "").split(" ");
   /*
    * An input batch ends SESSION_CLOSED only before its first event (W5-865):
@@ -333,7 +334,13 @@ function batchWords(entry: AuditedBatch): string[] {
    * the end." for a click nothing sent.
    */
   const unsent = (one: Record<string, unknown>): boolean => ["unknown", "not-run"].includes(String(one["outcome"] ?? "unknown").split(" ")[0] ?? "");
-  const neverBegan = status === "failed" && code === "SESSION_CLOSED" && (operation.events ?? []).every(unsent);
+  /*
+   * And one that named no session that is open (W5-1313): SESSION_NOT_FOUND
+   * is answered before anything is sent, and the log said what came of its
+   * typing was not known.
+   */
+  const noSession = status === "failed" && code === "SESSION_NOT_FOUND";
+  const neverBegan = status === "failed" && (code === "SESSION_CLOSED" || noSession) && (operation.events ?? []).every(unsent);
   const events = (operation.events ?? []).map((one) => eventWords(neverBegan ? { ...one, outcome: "not-sent" } : one)).join("; ");
   // Which of the three ended the wait, and which wait, where the log keeps it: the agent's answer says which (W5-960).
   const endedBy = operation.ended === undefined ? undefined : ENDED_LOG[operation.ended];
@@ -344,7 +351,9 @@ function batchWords(entry: AuditedBatch): string[] {
       : status === "refused"
         ? `Refused: ${refusedBecause(operation.why, operation.events ?? [], code)}.`
         : neverBegan
-          ? endedBy !== undefined
+          ? noSession
+            ? "Nothing was sent: it named no session that is open."
+            : endedBy !== undefined
             ? `Nothing was sent: ${endedBy} while it waited ${waitedFor}.`
             : "Nothing was sent: the agent or its caller went, or its session closed, before it began."
           : status === "failed"
