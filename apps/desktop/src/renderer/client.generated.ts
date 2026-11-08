@@ -109,18 +109,50 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
 export interface ServiceConnection {
   readonly url: string;
   readonly token: string;
+  /** How long a read Access is drawn from may take (W5-1314); for tests. */
+  readonly readWaitMs?: number;
+}
+
+/*
+ * The reads Access is drawn from: a service that took the connection and never
+ * answered (frozen) held them, and the chip's "Yam is running" with them, with no
+ * end (W5-1314). Past the service's own time for its broker (W3A-45, 10 s), so
+ * the service's words come first while it answers.
+ */
+const TIMED_READS: ReadonlySet<string> = new Set(["/access", "/access/agents", "/access/os"]);
+const READ_WAIT_MS = 12_000;
+
+/** A signal that ends a read after `ms`, saying why in a person's words. */
+function abortAfter(ms: number, why: string): AbortSignal {
+  const controller = new AbortController();
+  // Firing after the answer came changes nothing; it keeps no Node process up.
+  const timer: { unref?: () => void } = setTimeout(() => controller.abort(new Error(why)), ms) as unknown as { unref?: () => void };
+  timer.unref?.();
+  return controller.signal;
 }
 
 /** Everything the renderer can ask the service. Nothing else exists. */
 export class GeneratedServiceClient {
   constructor(protected readonly connection: ServiceConnection) {}
 
+  /** How long a read Access is drawn from may take. */
+  protected readWait(): number {
+    return this.connection.readWaitMs ?? READ_WAIT_MS;
+  }
+
   protected async call(
     verb: string,
     path: string,
     options: { body?: unknown; text?: boolean } = {},
   ): Promise<unknown> {
+    const timed = verb === "get" && TIMED_READS.has(path);
+    const ms = this.readWait();
+    const seconds = Math.max(1, Math.round(ms / 1000));
+    const signal = timed
+      ? abortAfter(ms, `Yam's service did not answer within ${String(seconds)} ${seconds === 1 ? "second" : "seconds"}.`)
+      : undefined;
     const response = await fetch(`${this.connection.url}${path}`, {
+      ...(signal === undefined ? {} : { signal }),
       method: verb.toUpperCase(),
       headers: {
         authorization: `Bearer ${this.connection.token}`,
