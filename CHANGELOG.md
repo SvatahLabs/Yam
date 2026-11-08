@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **W5-1285's test asks a broker of its own (W5-1404).** `packages/mcp/test/program-refusal-request.test.ts` assumed a
+  test file is a process of its own, and so a server of its own to the broker. Vitest runs several files in one fork,
+  and after `launch-refusals.test.ts` in the same fork this process already had three requests waiting, so all four
+  refusals named none. The Linux leg failed it in both images. The case now starts a broker in a state directory of its
+  own and gives the package's broker back afterwards.
 - **The X11 drag cases hold under load (W5-1249).** Under concurrent load Chromium let go of its pointer grab more than
   500 ms after a drag or a menu ended, and the next drag case's first event was refused `HELD_BY_ANOTHER_PROGRAM`
   (4 of 25 once). Each case and round of `test/x11/drop.test.ts` now waits for no other client to hold the pointer, as

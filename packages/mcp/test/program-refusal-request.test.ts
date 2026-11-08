@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connectToBroker } from "@svatah/yam";
 import { accessBroker, callBroker, goodbyeBroker } from "@svatah/yam-surface-control";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 /*
- * A file of its own: a test file is a process of its own, and so a server of
- * its own to the broker, which counts the requests each server has waiting.
- * launch-refusals.test.ts's raw and command-line cases ask from theirs.
+ * A broker of this case's own (W5-1404). The broker counts the requests each
+ * server has waiting, and this process is the server. A file of its own was
+ * not enough: vitest runs several files in one fork, and launch-refusals.test.ts,
+ * run first in the same fork, left three requests waiting from this process,
+ * so all four of these named none.
  */
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = JSON.parse(readFileSync(join(HERE, "..", "..", "surface-control", "test", "fixtures", "launch-refusals.json"), "utf8")) as {
@@ -32,7 +36,12 @@ const argsOf = (one: (typeof FIXTURE.cases)[number]): Record<string, unknown> =>
  */
 describe("a program refusal names the request it made, on every path alike (W5-1285)", () => {
   it("asks for launch.path through raw /op as through MCP, and a fourth from one server names none", async () => {
-    const broker = await connectToBroker(io);
+    const state = mkdtempSync(join(tmpdir(), "yam-w5-1285-"));
+    const before = process.env["YAM_BROKER_STATE_DIR"];
+    process.env["YAM_BROKER_STATE_DIR"] = state;
+    // Ended with this file's process, or with the run, however either ends (W4-80).
+    endWithThisProcess({ stateDir: state });
+    const broker = await connectToBroker(io, { registry: join(state, "registry") });
     const byName = new Map<string, (typeof FIXTURE.cases)[number]>(FIXTURE.cases.map((one) => [one.name, one]));
     const order = ["a terminal's program by launch.path", "a terminal's program, nothing allowed", "a terminal's program, another allowed", "a terminal's program by a path the name does not cover"];
     const asked: Array<{ address: Parameters<typeof callBroker>[0]; id?: string; status?: string }> = [];
@@ -52,6 +61,15 @@ describe("a program refusal names the request it made, on every path alike (W5-1
         if (one.id !== undefined) await accessBroker(one.address, "POST", `/access/requests/${one.id}/deny`, {});
         await goodbyeBroker(one.address);
       }
+      try {
+        process.kill(broker.pid, "SIGTERM");
+      } catch {
+        // Gone already.
+      }
+      // The next file in this fork gets this package's own broker back.
+      if (before === undefined) delete process.env["YAM_BROKER_STATE_DIR"];
+      else process.env["YAM_BROKER_STATE_DIR"] = before;
+      rmSync(state, { recursive: true, force: true });
     }
   }, 60_000);
 });
