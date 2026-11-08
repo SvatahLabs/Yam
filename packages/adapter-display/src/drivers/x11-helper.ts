@@ -2684,11 +2684,13 @@ TO_WM = (1 << 19) | (1 << 20)
 # What the helper holds on the clipboard (design §14.1; CC-10). CLIPBOARD only, never PRIMARY: PRIMARY is what a person
 # last selected with the mouse and pastes with a middle click, and the operation is "the clipboard", the one a person
 # copies to and pastes from with keys. X keeps no copy itself: the text lives in the program that owns the selection,
-# here this helper, and is handed to whoever asks until another client takes the selection or the helper ends.
+# here this helper, and is handed to whoever asks until another client takes the selection or the helper ends. A desktop
+# that keeps the clipboard takes a copy then: on GNOME, mutter owns CLIPBOARD after the helper ends (W5-1412).
 CLIP = {"window": None, "text": None, "taken": 0}
 NOTIFIED = []  # SelectionNotify events for the helper's own reads, as the pump meets them
-KEPT = ("Until another program copies something, or this screen session closes: on X11 the text lives in Yam's "
-        "helper, which hands it to any program that pastes, not in the X server.")
+KEPT = ("Until another program copies something. While this screen session is open, Yam's helper holds the text and "
+        "hands it to any program that pastes; when it closes, a desktop that keeps the clipboard, as GNOME does, "
+        "keeps a copy.")
 
 def clip_window():
     """The helper's own window for the clipboard: InputOnly and never mapped, so no window table lists it and no point

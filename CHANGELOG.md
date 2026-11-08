@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A clipboard write on X11 no longer promises the text goes when the session closes (W5-1412).** It said the text
+  was kept "until another program copies something, or this screen session closes … not in the X server", but on
+  GNOME the desktop keeps a copy once Yam's helper ends. It now says the helper holds it while the session is open,
+  and that a desktop that keeps the clipboard, as GNOME does, keeps a copy after.
 - **The chip names an application as the request does (W5-1420).** On Linux the chip said "vgc is using chrome",
   by the name the system keeps for the process, while the request and the audit named it "Chrome". What the
   person's views are told a batch used is now said in the request's names, the desktop as "the desktop".
