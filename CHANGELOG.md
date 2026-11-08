@@ -656,6 +656,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The computer-control getting-started page no longer quotes sentences Yam does not say on Windows and Wayland
+  (W5-1260).** It said Windows answers "Yam cannot control the whole screen on this kind of computer yet." and Wayland
+  "On Linux, the whole screen is X11's for now." On win32 the head picks the Windows driver, no code says the Wayland
+  sentence, and nothing tells a Wayland session apart. The page now says Windows is built and not run on a real
+  computer, and that Wayland is not told apart, so to log in to GNOME on Xorg.
+
 - **The words check knows Wayland's own names (W5-1262).** Contract step 9 puts the portal, xdg-desktop-portal,
   PipeWire, D-Bus, mutter, XWayland and the restore token into a drawn string and expects the words pass to fail; no
   rule knew one of them, so the mutation left it passing. A new rule, wayland-term, flags them.

@@ -5,9 +5,10 @@ has Yam installed and an MCP agent such as Claude Code, and wants that agent to
 use the computer safely. If Yam is not installed yet, start with
 [Install Yam and control something](install-and-first-control.md).
 
-**Windows** is not shipped: Yam says "Yam cannot control the whole screen on
-this kind of computer yet." **Wayland** is not either: "On Linux, the whole
-screen is X11's for now." Pick *GNOME on Xorg* at the login screen. The
+**Windows** is not shipped: its driver is built, but it has not been run on a
+real Windows computer yet, so do not rely on it there. **Wayland** is not
+either, and Yam does not yet tell a Wayland session apart from X11: pick
+*GNOME on Xorg* at the login screen. The
 [support matrix](../reference/generated/support-matrix.md) says what has been run.
 
 ## What computer control is
@@ -206,7 +207,7 @@ yam access log --verify   # says where the chain breaks, if it does
 
 | You see | What to do |
 |---|---|
-| "Yam cannot control the whole screen on this kind of computer yet." | Windows, or Linux under Wayland. On Linux, log in to GNOME on Xorg. |
+| "Yam cannot control the whole screen on this kind of computer yet." | A computer that is not a Mac, Linux or Windows. On Linux, log in to GNOME on Xorg. |
 | "macOS holds iTerm to the permissions for the screen, not Yam, so I cannot point, type or look." | Open Yam, or run `yam access adopt-broker` with no session open. Then grant Yam in `yam access os`. |
 | "GNOME's own shortcut takes these keys, so they may not stop agents; the other ways to stop still work." | Choose **Free the keys from GNOME** on Access, or run the command it gives. |
 | "The display changed since that screenshot was taken. Take a new screenshot and point into it." | Nothing: the agent takes a new screenshot. |
