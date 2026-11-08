@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A frozen broker is said in one wait, by the app and the command line (W5-1300, W5-1314).** With Yam's broker
+  stopped by SIGSTOP and `yam serve` up, Access, the chip and the foot said "Yam is running" 35 s later: the load read
+  the status, the agents and this computer's permissions one after another, each given its 10 s. They are asked
+  together now. `yam access status` waited up to a minute in silence; it now says at once that the service is running
+  and has not answered, and that it waits up to a minute.
 - **A call that leaves out its session is asked to name one (W5-1283).** A clipboard write with no session field
   answered OUTCOME_UNKNOWN "Cannot read properties of undefined (reading 'trim')"; it now answers SESSION_NOT_FOUND
   "No session was named.", as a blank one did (W4-134).

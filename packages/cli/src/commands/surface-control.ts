@@ -287,7 +287,14 @@ export async function connectToBroker(io: CommandIo, options: { readonly registr
         /*
          * Alive, and working for somebody else. Waiting is the whole fix: the
          * previous behaviour was to conclude it was gone and start a rival.
+         *
+         * Said once (W5-1300): a frozen broker held `yam access status` for
+         * up to a minute with no words, which read as a command that hung.
          */
+        if (!announcedWait) {
+          io.err(`Yam's background service is running and has not answered; waiting up to a minute for it (pid ${String(found.pid)}).`);
+          announcedWait = true;
+        }
         await new Promise((done) => setTimeout(done, 250));
         continue;
       }

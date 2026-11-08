@@ -1293,9 +1293,16 @@ const accessScreen: Screen<AccessState> = {
      * (W2-26): the view says it could not ask, rather than drawing the screen
      * of a broker that had nothing to say.
      */
-    const statusAnswer = await sources.answered<Raw>("GET /access", () => service.getAccess(), {});
-    const agentsAnswered = await sources.answered<Raw>("GET /access/agents", () => service.getAccessAgents(), {});
-    const osAnswered = await sources.answered<Raw>("GET /access/os", () => service.getAccessOs(), {});
+    /*
+     * Asked together (W5-1300): one after the other, a broker that never
+     * answered held each read for its whole time, and the load — the chip's
+     * "Yam's service is not running" with it — landed after three waits.
+     */
+    const [statusAnswer, agentsAnswered, osAnswered] = await Promise.all([
+      sources.answered<Raw>("GET /access", () => service.getAccess(), {}),
+      sources.answered<Raw>("GET /access/agents", () => service.getAccessAgents(), {}),
+      sources.answered<Raw>("GET /access/os", () => service.getAccessOs(), {}),
+    ]);
     const status = statusAnswer.value;
     const agentsAnswer = agentsAnswered.value;
     const osAnswer = osAnswered.value;
