@@ -284,6 +284,7 @@ export {
   type WindowsRaw,
   type ProcessFacts,
   type ProcessTable,
+  type ProgramFacts,
 } from "./process-table.js";
 export { isYamAppExecutable, looksLikeYamApp, checkoutOf, YAM_BINARY } from "./yam-app.js";
 export { gate, type GateResult } from "./gate.js";
@@ -383,3 +384,4 @@ export {
   type PolicyRead,
   type PolicySettings,
 } from "./policy.js";
+export { remoteLoginCheck, remoteLoginOf, isRemoteLoginReason, REMOTE_LOGIN_INSTEAD, UNREAD_OPENER } from "./remote-login.js";

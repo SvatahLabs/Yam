@@ -114,6 +114,45 @@ describe("a person's hand wins (CC-16; CA-D04)", () => {
     });
   });
 
+  /*
+   * A modifier a person holds is their hand on the keyboard (W5-1026; p2e's
+   * L1189-1: shift held 9 s, a typed act refused at 6.1 s KEY_HELD with
+   * retryable false). A held key sends one event as it goes down, so the
+   * grace ran out while it was still held, and the helper's refusal said
+   * nothing of what to do: the person who let go and asked again was told it
+   * could not be retried. Now it says wait for release, as a hand does.
+   */
+  it("gives the helper's refusal for a modifier someone else holds a wait for its release, as a person's hand (W5-1026)", async () => {
+    const clock = { t: 1_000_000 };
+    const driver = new WatchingDriver(new FakeScreen());
+    const { surface, frame } = await open(driver, clock);
+    driver.screen.key("Shift_L", true, "person");
+    const answer = await surface.input({ frame: frame.id, events: [{ type: "type", text: "lower case" }] }, { guard: onlyEditor });
+    expect(answer.outcomes[0]).toMatchObject({
+      status: "refused",
+      code: OUTCOME_CODES.modifierHeld,
+      reason: expect.stringContaining("Someone is holding"),
+      typed: 0,
+      next: { kind: "wait-for-release" },
+      details: { kind: "person", held: "others", until: new Date(1_000_000 + PHYSICAL_GRACE_MS).toISOString() },
+    });
+    expect(driver.screen.log.filter((one) => one.kind === "key-press" && one.keysym !== "Shift_L")).toEqual([]);
+  });
+
+  it("leaves a modifier the agent itself holds without a wait: letting go is the agent's to do", async () => {
+    const clock = { t: 1_000_000 };
+    class OwnKey extends WatchingDriver {
+      override async run(batch: DriverBatch): Promise<DriverOutcome[]> {
+        return batch.events.map((event, index) => (index === 0 ? { index, type: event.type, status: "refused" as const, code: OUTCOME_CODES.modifierHeld, reason: "A modifier key this agent pressed is still down, which would change what is typed. Nothing was typed.", typed: 0 } : { index, type: event.type, status: "not-run" as const }));
+      }
+    }
+    const driver = new OwnKey(new FakeScreen());
+    const { surface, frame } = await open(driver, clock);
+    const answer = await surface.input({ frame: frame.id, events: [{ type: "type", text: "x" }] }, { guard: onlyEditor });
+    expect(answer.outcomes[0]?.code).toBe(OUTCOME_CODES.modifierHeld);
+    expect(answer.outcomes[0]?.next).toBeUndefined();
+  });
+
   it("tells the broker as a pause starts and as it ends, not at every event", async () => {
     const clock = { t: 1_000_000 };
     const driver = new WatchingDriver(new FakeScreen());

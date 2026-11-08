@@ -631,5 +631,16 @@ describe("what a person is told when Yam's own call is refused as not theirs (W5
     const refused = personOnlyRefusal("r_1");
     expect(refused.status).toBe("refused");
     expect(refused.error).toMatchObject({ code: "PERMISSION_REQUIRED", message: PERSON_ONLY, retryable: false, details: { kind: "excluded", permissions: [], forPerson: PERSON_ONLY_FOR_PERSON } });
+    // Another reason a terminal was not taken for the person keeps the same words.
+    expect(personOnlyRefusal("r_2", "its output is not a terminal").error.details).toMatchObject({ forPerson: PERSON_ONLY_FOR_PERSON });
+  });
+
+  it("from a remote login, says so and where to answer instead: not 'your own terminal' (W5-1027)", async () => {
+    const { PERSON_ONLY, personOnlyRefusal } = await import("../src/access-point.js");
+    const refused = personOnlyRefusal("r_1", "it runs in a remote login over ssh, and Yam does not take answers from one");
+    expect(refused.error).toMatchObject({ message: PERSON_ONLY, retryable: false });
+    expect(refused.error.details).toMatchObject({
+      forPerson: "It runs in a remote login over ssh, and Yam does not take answers from one, so nothing was shown or changed. Answer in Yam's window, or in a terminal on this computer itself.",
+    });
   });
 });

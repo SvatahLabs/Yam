@@ -9,6 +9,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **A terminal in a remote login no longer answers Yam's requests.**
+  `yam access watch` in an `ssh -tt localhost` session allowed a request,
+  since an ssh terminal looks like any other, so a program that could ssh to
+  this computer could answer for you. Now a terminal with `sshd`,
+  `sshd-session` or `mosh-server` above it, by the program the system says it
+  runs, is not taken for you, nor one where Yam cannot read which program
+  opened the terminal. `yam access watch` and `yam access approve` there say
+  "it runs in a remote login over ssh, and Yam does not take answers from
+  one" and to answer in Yam's window or in a terminal on this computer
+  itself. GNOME Terminal, Terminal and the others still answer (W5-1027).
+
 - **Dropping something onto a terminal counts as typing into it.** An agent
   allowed only to point at a terminal could press on another window and
   release over the terminal. The terminal types what is dropped on it, such
@@ -670,6 +681,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   not agents can use Yam right now" (or the two the other way round): the broker names them "programs you run that are
   not agents", which the banner listed as a name. In either order it now reads "Every agent, and every program you run
   that is not an agent, can use Yam right now", as the broker's terminal refusal says it.
+- **On macOS the menu-bar item is Yam's mark, not a plain dot (W5-1024).** Among a menu bar's other dots a person could
+  not tell which was Yam's without opening each. It is now the brand kit's small mark (leaf, stem and tuber), still a
+  template image so macOS tints it, drawn at 32 px and loaded at scale 2, so it is 16 pt and sharp on a Retina display;
+  it was shrunk to 16 px before. Linux and Windows keep the ringed green dot (W5-53).
+- **A modifier key the person holds is their hand: an act they allowed waits for it, and one refused can be asked
+  again (W5-1026).** With shift held 9 s, a typed act the person had just allowed was refused at 6.1 s "Someone is
+  holding a modifier key, which would change what is typed. Nothing was typed." with `retryable: false`: a held key
+  sends one event as it goes down, so the 3 s grace ran out while it was still held, and the refusal said nothing of
+  what to do. The helpers (macOS, X11, Windows) now mark a key someone else holds, the display surface gives that
+  refusal `next: wait-for-release` (so `retryable: true`), and the broker waits it out as it waits out a hand, within
+  the call's time; one the agent itself holds is unchanged.
 - **The app's "Waiting for you" note says what each number counts (W5-1189).** With a request and an act not sent
   yet it read "1 · 1 not sent yet"; it now reads "1 request · 1 not sent yet". The cockpit's title says one number
   (W5-1187).

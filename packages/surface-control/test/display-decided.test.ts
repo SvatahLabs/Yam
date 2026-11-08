@@ -66,6 +66,8 @@ const cancelledInput: boolean[] = [];
  * this time — and sends nothing. The test lifts it; no clock decides it.
  */
 let personUntil = 0;
+/** A modifier key a person holds, set per test (W5-1026): while set, the display refuses a typed batch `KEY_HELD`, wait for release, until this time. */
+let keyHeldUntil = 0;
 /**
  * The broker's wait for a person's hands to be off (W5-419), held by the test:
  * each wait the broker begins, with the time it waits for, its signal, and the
@@ -180,6 +182,13 @@ function displaySurface(): AgentSurface {
         const details = { kind: "person", until: new Date(personUntil).toISOString() };
         const busy = "Someone at this computer is using its keyboard or mouse. Nothing was sent; try again once they have stopped for 3 seconds.";
         return { outcomes: events.map((one, index) => (index === 0 ? { index, type: one.type, status: "refused" as const, code: "CONTROL_BUSY", reason: busy, next: { kind: "wait-for-release" }, details } : { index, type: one.type, status: "not-run" as const })), verified: false as const };
+      }
+      // A modifier the person holds, as the display surface answers the helper's refusal for it (W5-1026).
+      if (keyHeldUntil > 0) {
+        const events = request.events as Array<{ type: string }>;
+        const details = { held: "others", kind: "person", until: new Date(keyHeldUntil).toISOString() };
+        const held = "Someone is holding a modifier key, which would change what is typed. Nothing was typed.";
+        return { outcomes: events.map((one, index) => (index === 0 ? { index, type: one.type, status: "refused" as const, code: "KEY_HELD", reason: held, typed: 0, next: { kind: "wait-for-release" }, details } : { index, type: one.type, status: "not-run" as const })), verified: false as const };
       }
       cancelledInput.push(options.signal?.aborted === true);
       finished.push(JSON.stringify(request.events));
@@ -1649,6 +1658,7 @@ describe("what an agent reads of its own request", () => {
 
     afterEach(async () => {
       personUntil = 0;
+      keyHeldUntil = 0;
       for (const one of handWaits.splice(0)) one.done();
       stream?.abort();
       stream = undefined;
@@ -2033,7 +2043,7 @@ describe("what an agent reads of its own request", () => {
      * window's process (over SSH), is refused as before.
      */
     describe("gives the keyboard back after an Allow answered in yam access watch, from the terminal that watch runs in (W5-1126)", () => {
-      /** GNOME Terminal (7) runs the watch that answers (31) and a `yam access approve` (34); xterm (8) runs another watch (32); a watch over SSH (33) runs under sshd (9). */
+      /** GNOME Terminal (7) runs the watch that answers (31) and a `yam access approve` (34); xterm (8) runs another watch (32); a watch inside tmux (33) runs under a tmux server (9) that left the terminal it started in. */
       const WINDOWED = [
         proc(7, 1, { executable: "/usr/libexec/gnome-terminal-server", session: 7, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
         proc(11, 7, { executable: "/bin/bash", session: 11 }),
@@ -2042,7 +2052,11 @@ describe("what an agent reads of its own request", () => {
         proc(8, 1, { executable: "/usr/bin/xterm", session: 8, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
         proc(12, 8, { executable: "/bin/bash", session: 12 }),
         proc(32, 12, { session: 12, group: 32, foreground: 32 }),
-        proc(9, 1, { executable: "/usr/sbin/sshd", session: 9, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+        proc(9, 1, { executable: "/usr/bin/tmux", session: 9, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+        // A watch over SSH (38): not the person at all (W5-1027). Its sshd is 15, not 10: 10 is the person's own shell in TREE, which this describe's afterAll would delete.
+        proc(15, 1, { executable: "/usr/sbin/sshd", session: 15, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+        proc(14, 15, { executable: "/bin/bash", session: 14 }),
+        proc(38, 14, { session: 14, group: 38, foreground: 38 }),
         proc(13, 9, { executable: "/bin/bash", session: 13 }),
         proc(33, 13, { session: 13, group: 33, foreground: 33 }),
       ];
@@ -2118,15 +2132,22 @@ describe("what an agent reads of its own request", () => {
         expect(finished).toEqual([]);
       });
 
-      it("refuses as before, nothing typed, when the answering watch runs over SSH and its chain reaches no window's process", async () => {
+      it("refuses as before, nothing typed, when the answering watch runs inside tmux and its chain reaches no window's process", async () => {
         givesBack = "takes";
         await watchIn(31);
-        const overSsh = await watchIn(33);
-        const { answer } = await allowedBy(overSsh, GNOME_TERMINAL);
+        const inTmux = await watchIn(33);
+        const { answer } = await allowedBy(inTmux, GNOME_TERMINAL);
         expect(answer.status, JSON.stringify(answer)).toBe("refused");
         expect(answer.error?.message).toBe(VIEW_REFUSED);
         expect(reached("giveKeyboard")).toEqual([]);
         expect(finished).toEqual([]);
+      });
+
+      it("a watch over SSH is no watch at all: it is not the person (W5-1027)", async () => {
+        const stop = new AbortController();
+        const response = await openAccessEvents(personAt(38), stop.signal, "watch");
+        stop.abort();
+        expect(response.status).toBe(403);
       });
 
       it("refuses as before when the person answered with yam access approve in that terminal, not in a live watch", async () => {
@@ -2195,11 +2216,11 @@ describe("what an agent reads of its own request", () => {
           expect(finished).toEqual([]);
         });
 
-        it("refuses as before, nothing typed, when the answering cockpit runs over SSH and its chain reaches no window's process", async () => {
+        it("refuses as before, nothing typed, when the answering cockpit runs inside tmux and its chain reaches no window's process", async () => {
           givesBack = "takes";
           await cockpitIn(35);
-          const overSsh = await cockpitIn(37);
-          const { answer } = await allowedBy(overSsh, GNOME_TERMINAL);
+          const inTmux = await cockpitIn(37);
+          const { answer } = await allowedBy(inTmux, GNOME_TERMINAL);
           expect(answer.status, JSON.stringify(answer)).toBe("refused");
           expect(answer.error?.message).toBe(VIEW_REFUSED);
           expect(reached("giveKeyboard")).toEqual([]);
@@ -2620,6 +2641,58 @@ describe("what an agent reads of its own request", () => {
           await accessBroker(me(), "POST", "/access/resume", { at: readStop(state).at });
         }
       });
+    });
+
+    /*
+     * A modifier the person holds is their hand on the keyboard (W5-1026;
+     * p2e's L1189-1: shift held 9 s, the typed act refused at 6.1 s KEY_HELD
+     * with retryable false, inside the call's 30 s). A held key sends one
+     * event as it goes down, so the grace ran out while it was held, and the
+     * act was refused for good. Now it waits out the key as it waits out a
+     * hand, and runs once the person lets go.
+     */
+    it("waits out a modifier key the person holds, sending nothing, and types once they let go (W5-1026)", async () => {
+      const typed = [{ type: "type", text: "hello" }];
+      const { held, request, batch } = await askedClick([], typed);
+      keyHeldUntil = Date.now() + 3_000;
+      await approve(request);
+      await waitsFor(1);
+      expect(handWaits[0]!.until).toBe(keyHeldUntil);
+      expect(finished).toEqual([]);
+      keyHeldUntil = 0;
+      handWaits[0]!.done();
+      const answer = await held;
+      expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+      expect(finished).toEqual([batch]);
+    });
+
+    it("is refused for the held key with a wait for release, retryable, when it outlasts the call's deadline (W5-1026)", async () => {
+      const { held, request } = await askedClick([], [{ type: "type", text: "hello" }]);
+      keyHeldUntil = Date.now() + 10 * 60_000;
+      await approve(request);
+      const answer = (await held) as Answer & { error?: { retryable?: boolean } };
+      expect(answer.status, JSON.stringify(answer)).toBe("refused");
+      expect(answer.error?.code).toBe("CONTROL_BUSY");
+      expect(answer.error?.next?.kind).toBe("wait-for-release");
+      expect(answer.error?.retryable).toBe(true);
+      expect(answer.error?.message).toContain("Nothing was sent");
+      expect(finished).toEqual([]);
+    });
+
+    it("says a typed act nobody was asked about, refused for a held key, may be asked again once it is let go (W5-1026)", async () => {
+      if (stream === undefined) await listen();
+      await revokeAll();
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.keyboard"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      keyHeldUntil = Date.now() + 3_000;
+      const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "type", text: "hello" }] })) as Answer & { error?: { retryable?: boolean } };
+      expect(answer.status, JSON.stringify(answer)).toBe("refused");
+      expect(answer.error?.next?.kind).toBe("wait-for-release");
+      expect(answer.error?.retryable).toBe(true);
+      expect(answer.error?.message).toContain("Someone is holding a modifier key");
     });
 
     it("is refused, nothing sent, saying so, when the hand outlasts the call's deadline", async () => {

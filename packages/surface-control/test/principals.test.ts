@@ -235,6 +235,121 @@ describe("the person is proven, never assumed (design §3.3)", () => {
   });
 });
 
+/*
+ * W5-1027: `yam access watch` over `ssh -tt localhost` answered a request.
+ * An ssh pty meets every terminal condition, so a program that can ssh to
+ * this computer answered for the person. A terminal in a remote login is not
+ * the person (design §3.3): no ancestor is a remote-login server, by the
+ * program the system says it runs, and an ancestor up to the program that
+ * opened the terminal whose program the table could not read is not assumed
+ * to be none (W1A-01).
+ */
+describe("a terminal in a remote login is not the person (W5-1027; design §3.3)", () => {
+  type Program = { pid: number; parent: number; executable?: string };
+  /** A table over a tree, where the processes `read` cannot read are known only by `programs`. */
+  const tree = (processes: ProcessFacts[], programs?: Program[]): ProcessTable => {
+    const base = table(processes);
+    if (programs === undefined) return base;
+    return {
+      ...base,
+      async programs(pid: number) {
+        const out: Program[] = [];
+        for (let at = pid; at > 0; ) {
+          const one = programs.find((program) => program.pid === at);
+          if (one === undefined) break;
+          out.push(one);
+          at = one.parent;
+        }
+        return out;
+      },
+    };
+  };
+  const said = async (processes: ProcessFacts[], programs?: Program[]) =>
+    (await whoIs(new Principals({ table: tree(processes, programs), brokerPid: 7 }), 440)).notAPerson;
+  const SYSTEMD = proc(1, 0, { executable: "/usr/lib/systemd/systemd", session: 1, terminal: 0, cannot: { executable: "it cannot say" } });
+  const shell = (parent: number) => proc(430, parent, { executable: "/bin/bash", session: 430 });
+  const yam = proc(440, 430, { session: 430, command: ["node", "/usr/bin/yam", "access", "watch"] });
+  const REMOTE = "it runs in a remote login over ssh, and Yam does not take answers from one";
+  const UNREAD = "Yam could not read which program opened this terminal, so it cannot tell it is not a remote login";
+
+  it("a shell under sshd-session under sshd is refused, by the programs' real paths", async () => {
+    const chain = [
+      SYSTEMD,
+      proc(400, 1, { executable: "/usr/sbin/sshd", session: 400, terminal: 0 }),
+      proc(410, 400, { executable: "/usr/lib/openssh/sshd-session", session: 410, terminal: 0 }),
+      proc(420, 410, { executable: "/usr/lib/openssh/sshd-session", session: 410, terminal: 0 }),
+      shell(420),
+      yam,
+    ];
+    expect(await said(chain)).toBe(REMOTE);
+    // OpenSSH before 9.8 runs the session in `sshd` itself.
+    expect(await said([SYSTEMD, proc(400, 1, { executable: "/usr/sbin/sshd", session: 400, terminal: 0 }), shell(400), yam])).toBe(REMOTE);
+  });
+
+  it("mosh-server is a remote login too", async () => {
+    const chain = [SYSTEMD, proc(420, 1, { executable: "/usr/bin/mosh-server", session: 420, terminal: 0 }), shell(420), yam];
+    expect(await said(chain)).toBe("it runs in a remote login over mosh, and Yam does not take answers from one");
+  });
+
+  it("the same shell under GNOME Terminal is the person", async () => {
+    const chain = [SYSTEMD, proc(300, 1, { executable: "/usr/libexec/gnome-terminal-server", session: 300, terminal: 0 }), shell(300), yam];
+    expect(await said(chain)).toBeUndefined();
+  });
+
+  it("on Linux, an opener whose program cannot be read is refused, in the remote words when it calls itself sshd", async () => {
+    // A user's sshd-session changed user from root: Linux will not say which program it runs.
+    const child = (command: string) =>
+      proc(420, 410, { executable: command, command: [command], session: 410, terminal: 0, cannot: { executable: "the broker could not read which program it runs" } });
+    const root = proc(410, 1, { executable: "sshd-session: me [priv]", session: 410, terminal: 0, cannot: { executable: "it cannot say" } });
+    expect(await said([SYSTEMD, root, child("sshd-session: me@pts/0"), shell(420), yam])).toBe(REMOTE);
+    expect(await said([SYSTEMD, root, child("sshd: me@pts/0"), shell(420), yam])).toBe(REMOTE);
+    // A name is a label: one that names no server is refused all the same.
+    expect(await said([SYSTEMD, root, child("bash"), shell(420), yam])).toBe(UNREAD);
+  });
+
+  it("an unreadable ancestor between the process and its session's leader is refused", async () => {
+    const chain = [
+      SYSTEMD,
+      proc(300, 1, { executable: "/usr/libexec/gnome-terminal-server", session: 300, terminal: 0 }),
+      shell(300),
+      proc(435, 430, { session: 430, cannot: { executable: "it cannot say" } }),
+      proc(440, 435, { session: 430 }),
+    ];
+    expect(await said(chain)).toBe(UNREAD);
+  });
+
+  it("on macOS, Terminal's root login is read by its program, and the person is the person", async () => {
+    // `read` cannot read root's login (W5-172): the chain stops at the shell, whose session login leads.
+    const chain = [proc(430, 600, { executable: "/bin/zsh", session: 600 }), proc(440, 430, { session: 600 })];
+    const terminal = "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal";
+    const programs = [
+      { pid: 600, parent: 500, executable: "/usr/bin/login" },
+      { pid: 500, parent: 1, executable: terminal },
+      { pid: 1, parent: 0, executable: "/sbin/launchd" },
+    ];
+    expect(await said(chain, programs)).toBeUndefined();
+  });
+
+  it("on macOS, an sshd-session the chain cannot read is refused by its program", async () => {
+    const chain = [proc(430, 700, { executable: "/bin/zsh", session: 430 }), proc(440, 430, { session: 430 })];
+    const programs = [
+      { pid: 700, parent: 1, executable: "/usr/libexec/sshd-session" },
+      { pid: 1, parent: 0, executable: "/sbin/launchd" },
+    ];
+    expect(await said(chain, programs)).toBe(REMOTE);
+    // Readable, it is refused by the chain itself.
+    expect(await said([proc(700, 1, { executable: "/usr/libexec/sshd-session", session: 700, terminal: 0 }), ...chain])).toBe(REMOTE);
+  });
+
+  it("a process above its terminal that nothing can name is refused", async () => {
+    const chain = [proc(430, 700, { executable: "/bin/zsh", session: 430 }), proc(440, 430, { session: 430 })];
+    // No way to read it at all, a program the system did not say, and nothing said.
+    expect(await said(chain)).toBe(UNREAD);
+    expect(await said(chain, [{ pid: 700, parent: 1 }, { pid: 1, parent: 0, executable: "/sbin/launchd" }])).toBe(UNREAD);
+    expect(await said(chain, [])).toBe(UNREAD);
+  });
+});
+
 describe("an agent is attributed wherever it reaches (design §3.4)", () => {
   it("names the agent by its client, as an agent, with its directory", async () => {
     const principals = new Principals({ table: table(DESK), brokerPid: 7 });

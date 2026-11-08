@@ -3171,7 +3171,7 @@ def type_text(index, text, guard, delay_ms):
                 mine |= bit
     held = (mask & HELD_MASK) & ~mine
     if held:
-        raise Refused("KEY_HELD", "Someone is holding a modifier key, which would change what is typed. Nothing was typed.", typed=0)
+        raise Refused("KEY_HELD", "Someone is holding a modifier key, which would change what is typed. Nothing was typed.", typed=0, details={"held": "others"})
     caps = bool(mask & 2)
     shift_kc = x11.XKeysymToKeycode(dpy, SHIFT_L)
     for n, ch in enumerate(chars):

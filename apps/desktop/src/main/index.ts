@@ -430,8 +430,9 @@ let trayOpening: Promise<void> | undefined;
 async function openTray(): Promise<void> {
   const status = await accessStatus();
   if (tray !== undefined) return;
-  const { dataUrl, template } = trayIcon(process.platform);
-  const icon = nativeImage.createFromDataURL(dataUrl).resize({ width: 16, height: 16 });
+  const { dataUrl, template, scaleFactor } = trayIcon(process.platform);
+  // At its own scale, so macOS's 32 px mark is 16 pt drawn at 2x, not shrunk to 16 px (W5-1024).
+  const icon = nativeImage.createFromBuffer(Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64"), { scaleFactor });
   if (template) icon.setTemplateImage(true);
   tray = new Tray(icon);
   trayShown = trayMenuFor(tray, { platform: process.platform, build: buildTrayMenu, refresh: () => void refreshTray(), lines: trayMenu(status, traySaid) });

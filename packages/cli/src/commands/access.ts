@@ -56,9 +56,11 @@ import {
   brokerStateDir,
   canonicalStateDir,
   helloBroker,
+  isRemoteLoginReason,
   openAccessEvents,
   registeredBrokers,
   readStop,
+  REMOTE_LOGIN_INSTEAD,
   terminalInertSentence,
   VIEW_HEARTBEAT_MS,
   VIEW_REFUSED_HOLD_MS,
@@ -1309,7 +1311,9 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
     const piped = hello.notAPerson === "its output is not a terminal"
       ? "A watch is yours only while it writes to your terminal itself, not to a pipe or a file such as tee's, because an agent's command in your terminal has its output piped back to the agent. " +
         "Run yam access watch on its own in a terminal of your own; yam access log keeps what agents did."
-      : "Run yam access watch in a terminal of your own.";
+      : isRemoteLoginReason(hello.notAPerson)
+        ? REMOTE_LOGIN_INSTEAD
+        : "Run yam access watch in a terminal of your own.";
     io.err(`This terminal cannot answer requests: ${hello.notAPerson ?? "the broker does not take it for you"}. ${piped}`);
     return EXIT.refused;
   }

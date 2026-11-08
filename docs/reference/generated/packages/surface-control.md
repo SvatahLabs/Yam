@@ -199,6 +199,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `isLoopback` | function | `export function isLoopback(host: string): boolean` | Whether `host` is this machine's loopback, parsed rather than prefix-matched. |
 | `isPrintableKey` | function | `export function isPrintableKey(key: unknown): key is string` | A key that types a character, as against a named key or a shortcut: one character, a key code that types one (`KeyH`, `Digit2`, `Space`), or either with Shift alone held (`Shift+H`). |
 | `isProcessAlive` | function | `export function isProcessAlive(pid: number): boolean` |  |
+| `isRemoteLoginReason` | variable | `isRemoteLoginReason = (reason: string \| undefined): boolean =>` | Whether a reason the person check gave is a remote login's (the CLI says what to do instead). |
 | `isStopped` | function | `export function isStopped(state: StopState, agent: string \| undefined, configuration?: string): boolean` | Whether a principal is stopped by this state: everyone, its connection, or its configuration. |
 | `isYamAppExecutable` | function | `export async function isYamAppExecutable(executable: string): Promise<boolean>` | Whether a real executable path is the app: a packaged build, with its `app.asar` where Electron's packager puts it, or the Electron of a checkout whose `apps/desktop` is Yam's. |
 | `isYamProcess` | function | `export function isYamProcess(facts: ProcessFacts): boolean` | Whether a process is Yam's own app (design §10.2): the packaged executable, or Electron running the desktop app from a checkout. |
@@ -283,6 +284,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `ProcessTable` | interface | `export interface ProcessTable` |  |
 | `processTableFor` | function | `export function processTableFor(platform: NodeJS.Platform = process.platform): ProcessTable` |  |
 | `programAllowed` | function | `export function programAllowed(program: string, allowed: readonly string[], path: string = process.env["PATH"] ?? ""): boolean` | Whether a list a person wrote names this program (SF-15). |
+| `ProgramFacts` | interface | `export interface ProgramFacts` | A process known only by its parent and its program (`ProcessTable.programs`). |
 | `programPlaces` | function | `export function programPlaces(platform: NodeJS.Platform = process.platform, home: string = homedir()): ProgramPlaces` | The places a platform keeps its applications and programs (W5-78). |
 | `ProgramPlaces` | interface | `export interface ProgramPlaces` | Where a program is looked for when an `exe:` names none (W5-78): the folders a system keeps its applications and programs in — never the broker's `PATH`, which an agent's configuration can set. |
 | `programsStarted` | function | `export function programsStarted(input: { adapter?: string; app?: string; launch?: { bundle?: string; path?: string } }): string[]` | Every program an adapter might start for this connect, not the one it reads first. |
@@ -310,6 +312,9 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `registeredBrokers` | function | `export function registeredBrokers(dir: string = registryDir(), unreadable?: (record: string, reason: string) => void): RegisteredBroker[]` | Every registered broker that is still running; a record whose process is gone is removed. |
 | `registerHelper` | function | `export function registerHelper(stateDir: string, record: HelperRecord): () => void` | Register a helper so a stop reaches it without the broker; answers how to remove the record. |
 | `registryDir` | function | `export function registryDir(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): string` | The registry: beside the canonical state, wherever any broker's state is — or a test's own (`testRegistryDir`). |
+| `REMOTE_LOGIN_INSTEAD` | variable | `REMOTE_LOGIN_INSTEAD = "Answer in Yam's window, or in a terminal on this computer itself."` | What a person in a remote login does instead, after the reason. |
+| `remoteLoginCheck` | function | `export async function remoteLoginCheck(chain: readonly ProcessFacts[], table: ProcessTable): Promise<string \| undefined>` | Why a terminal process is in a remote login, or `undefined` when nothing up its line is one. |
+| `remoteLoginOf` | function | `export function remoteLoginOf(executable: string): string \| undefined` | The login a program's real path names, if it is a remote-login server. |
 | `removeBrokerDescriptor` | function | `export function removeBrokerDescriptor(stateDir?: string): void` |  |
 | `removeClient` | function | `export function removeClient(id: string, stateDir?: string): void` | Forget a client. |
 | `renamePaired` | function | `export function renamePaired(stateDir: string, id: string, name: string): boolean` | Rename a paired agent; whether there was one. |
@@ -363,6 +368,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `terminalInertRefusal` | function | `export function terminalInertRefusal(typists: readonly string[]): Record<string, unknown>` | A live terminal view's raising call, refused while an agent may type into a terminal (design §10.2, §16.3; W3B-56). |
 | `terminalInertSentence` | function | `export function terminalInertSentence(typists: readonly string[]): string` | Why a terminal view's answers that allow are off, and where to answer (W3B-56): the views say it in these words too. |
 | `testRegistryDir` | function | `export function testRegistryDir(env: NodeJS.ProcessEnv = process.env): string \| undefined` | A test's own registry (W3A-05, the owner's answer of 2026-10-12, and of 2026-10-14 on what it costs): `YAM_TEST_REGISTRY`, honoured only while `YAM_BROKER_STATE_DIR` moves the broker's state and only when the registry is inside that state — or `1`, its `registry` folder. |
+| `UNREAD_OPENER` | variable | `UNREAD_OPENER = "Yam could not read which program opened this terminal, so it cannot tell it is not a remote login"` |  |
 | `Until` | typealias | `export type Until = "once" \| "disconnect" \| "always" \| { readonly until: string };` |  |
 | `unverifiedProcessTable` | variable | `unverifiedProcessTable: ProcessTable ` | Nothing can be verified: every connection is `verified: false`. |
 | `urlRefusal` | function | `export function urlRefusal(url: string, policy: LaunchPolicy): string \| undefined` | Why an agent may not open this page, or `undefined` when it may. |

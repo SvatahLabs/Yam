@@ -39,6 +39,7 @@ import { capPolicy, launchGrants } from "./decide.js";
 import type { LaunchPolicy } from "./launch-rules.js";
 import { isYamAppExecutable } from "./yam-app.js";
 import { notATerminal, windowsTerminalCheck } from "./windows-console.js";
+import { remoteLoginCheck } from "./remote-login.js";
 
 /** What a client says about itself at `POST /hello`. A claim, checked. */
 export interface HelloDeclaration {
@@ -1033,7 +1034,8 @@ export class Principals {
     if (!self.stdinTerminal || !self.stdoutTerminal) return notATerminal(self.stdinTerminal, self.stdoutTerminal);
     if (self.terminal === 0) return "it has no controlling terminal";
     if (self.group !== self.foreground) return "it is not in the foreground of its terminal";
-    return undefined;
+    // A terminal in a remote login is not the person (design §3.3, W5-1027).
+    return await remoteLoginCheck(chain, this.table);
   }
 }
 
