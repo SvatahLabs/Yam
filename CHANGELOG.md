@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The doctor says who macOS holds once, and no capture question where Yam refuses control (W5-1435).** In a
+  person's Terminal, against a broker Yam's own screen helper holds, "Screen, pointer, keys" and "Computer control"
+  both said the holder, in two wordings, with "This terminal is held by Terminal." beside it, and "Screen capture
+  asked" was still ok, saying macOS may ask whether the helper may capture. The first now points to "Computer
+  control" below, and the capture row is skipped: Yam captures nothing where it refuses control.
 - **A command not on a terminal is told which side, and what to do (W5-1434).** In a person's own Terminal,
   `yam access status | tee f` said "Yam cannot tell which agent or person this is" without the reason, and refusals
   (`yam access os`, `yam pair`) told the person to use "your own terminal", where they were. Status and every

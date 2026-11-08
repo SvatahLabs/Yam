@@ -49,8 +49,17 @@ describe("the doctor in a person's Terminal, against a broker no app holds (W5-1
     const reachable = of(seen, "reachable")!;
     expect(reachable.ok).toBe(false);
     expect(reachable.detail).toContain("the broker a yam command started (pid 3609)");
-    expect(reachable.detail).toContain(`No app holds it, so macOS holds ${MACOS_HELPER_WORDS} to its permissions, not Yam`);
-    expect(reachable.detail).toContain("This terminal is held by Terminal.");
+    expect(reachable.detail).toContain("No app holds it");
+  });
+
+  // W5-1435 (the wave 5 re-verify, rm shots/A-07-sd-term-plain.png): the holder was said twice, in two wordings, with
+  // "This terminal is held by Terminal." beside it, and the capture question was still "ok" where Yam refuses control.
+  it("says who macOS holds once, and asks no capture question where Yam refuses control (W5-1435)", () => {
+    expect(seen.filter((one) => one.detail.includes("macOS holds")).map((one) => one.name)).toEqual(["holder"]);
+    expect(of(seen, "reachable")!.detail).not.toContain("This terminal is held by");
+    expect(of(seen, "capture-confirmed")).toMatchObject({ skipped: true });
+    expect(of(seen, "capture-confirmed")!.detail).toContain("Yam refuses computer control");
+    expect(of(seen, "capture-confirmed")!.detail).not.toContain("may ask");
   });
 
   it("never says a terminal's sentence of the helper, nor osascript alone", () => {
@@ -59,7 +68,6 @@ describe("the doctor in a person's Terminal, against a broker no app holds (W5-1
       expect(one.detail.replaceAll(HELD_BY_THE_HELPER, "").replaceAll(MACOS_HELPER_WORDS, ""), one.name).not.toMatch(/\bosascript\b/);
     }
     expect(of(seen, "input-monitoring")?.detail).toBe(`${MACOS_HELPER_WORDS} does not have Input Monitoring: a person's hand is not detectable here, and does not pause an agent. Optional.`);
-    expect(of(seen, "capture-confirmed")?.detail).toContain(`whether ${MACOS_HELPER_WORDS} may capture the screen`);
   });
 });
 

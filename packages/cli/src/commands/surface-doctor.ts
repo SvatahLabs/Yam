@@ -1012,11 +1012,17 @@ export function asTheBrokerSees(checks: readonly SurfaceCheck[], broker: BrokerS
         : {
             ...rest,
             ok: false,
+            // Who macOS holds is said once, on "Computer control" below (W5-1435): this row said it again, in other words, with this terminal's holder beside it.
             detail: helper
-              ? `Computer control runs in ${who}. No app holds it, so macOS holds ${theirs} to its permissions, not Yam, and Yam refuses computer control there. This terminal is held by ${here.program}.`
-              : `Computer control runs in ${who}, and macOS holds ${theirs} to its permissions, not Yam, so Yam refuses computer control there. This terminal is held by ${here.program}.`,
+              ? `Computer control runs in ${who}. No app holds it: "Computer control" below says why Yam refuses computer control there.`
+              : `Computer control runs in ${who}: "Computer control" below says why Yam refuses computer control there.`,
             ...(holderRow?.fix === undefined ? {} : { fix: holderRow.fix }),
           };
+    }
+    if (key === "display/capture-confirmed" && !allowed) {
+      // Yam refuses computer control in the broker, so it captures nothing, and macOS asks nothing (W5-1435).
+      const { fix: _fix, state: _state, ...rest } = one;
+      return { ...rest, ok: true, skipped: true, detail: `Not asked: Yam refuses computer control in ${who}, so it does not capture the screen there.` };
     }
     const row = byCheck.get(key);
     if (row !== undefined) {
