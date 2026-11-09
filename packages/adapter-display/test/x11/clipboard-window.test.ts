@@ -559,13 +559,19 @@ describe.skipIf(!here.ready)(`the clipboard on X11 (CA-D06)${skipped}`, () => {
       };
       for (let wait = 0; wait < 100 && !gone(); wait += 1) await new Promise((done) => setTimeout(done, 20));
       expect(gone(), "the helper has ended").toBe(true);
-      // A desktop's keeper takes CLIPBOARD once its owner's window goes: a moment for it.
-      await new Promise((done) => setTimeout(done, 500));
-      const owner = spawnSync(findPython() ?? "python3", ["-I", "-c", CLIPBOARD_OWNER], { encoding: "utf8", env: xEnv(display), timeout: 5_000 }).stdout.trim();
+      // A desktop's keeper takes CLIPBOARD once its owner's window goes: up to 2 s for it, read every 100 ms. mutter
+      // took it in 3 runs of 3 of rg's, and in 1 of 5 of e1's: it does not always make a copy, so either way is allowed.
+      const ownerNow = (): string => spawnSync(findPython() ?? "python3", ["-I", "-c", CLIPBOARD_OWNER], { encoding: "utf8", env: xEnv(display), timeout: 5_000 }).stdout.trim();
+      let owner = ownerNow();
+      for (let wait = 0; wait < 20 && owner === "none"; wait += 1) {
+        await new Promise((done) => setTimeout(done, 100));
+        owner = ownerNow();
+      }
       const args = tool === "xclip" ? ["-selection", "clipboard", "-o"] : ["--clipboard", "--output"];
       const read = spawnSync(tool!, args, { encoding: "utf8", env: xEnv(display), timeout: 5_000 });
       if (owner === "none") {
         // Nobody holds CLIPBOARD now, so nothing is pasted.
+        process.stderr.write(`[W5-1412] CLIPBOARD after the helper ended: held by nobody for 2 s, and nothing pastes it\n`);
         expect(read.stdout).not.toBe("gone with the helper");
         return;
       }
