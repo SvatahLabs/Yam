@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The X11 suite's "helper and owner killed together" drag case kills them together (W5-1512).** It killed the
+  helper 600 ms after the drag reached the drop zone and then the owner; under load the owner could outlive its helper
+  long enough to let go for it, and the case then found nothing left to let go of (1 run in 31 under 32 busy shells).
+  It now waits for the middle button to be noted and down, stops the owner before the kill, and checks both buttons
+  stay down until they are let go of.
 - **A terminal in a Dropbear, telnet or Tailscale SSH login is refused as a remote login (W5-1548).** Yam's table of
   remote-login servers named only OpenSSH and mosh, so a terminal under dropbear, in.telnetd or tailscaled was not
   refused by name as a remote login. They are in the table now.
