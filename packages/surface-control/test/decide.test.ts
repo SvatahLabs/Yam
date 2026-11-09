@@ -167,11 +167,20 @@ describe("what a refusal says (design §4, §7.3)", () => {
     expect(decision).toMatchObject({
       effect: "deny",
       code: "PERMISSION_REQUIRED",
-      message:
-        'An agent may not start "python3" through this server. The person who configures it allows programs with ' +
-        "--allow-program <name or path>, or any with --allow-program '*'; none are allowed by default.",
+      // D4 (the owner, 2026-11-09): it needs a person's permission, and says so; the --allow-program sentence is gone.
+      message: 'This needs a person\'s permission: start "python3".',
       next: { kind: "tell-person" },
     });
+  });
+
+  it("names an application to drive only as the sensitive rule lets it (D4, design §7.3)", () => {
+    const said = (target: string, extra: Partial<Check> = {}): string => {
+      const decision = decide(AGENT, check("app.drive", target, extra), ctx());
+      return decision.effect === "deny" ? decision.message : "";
+    };
+    expect(said("gedit")).toBe("This needs a person's permission: drive gedit.");
+    expect(said("Terminal")).toBe("This needs a person's permission: drive a window you may not use.");
+    expect(said("gedit", { excluded: "That would reach a window no agent may use." })).not.toContain("gedit");
   });
 
   it("answers a stop with ACCESS_STOPPED and nothing to retry", () => {
@@ -355,9 +364,21 @@ describe("what an agent is told when a person refused it (W3B-06)", () => {
     expect(refused.effect === "deny" ? refused.message : "").toBe("A person refused this: move and click your pointer in a window you may not use. Nothing was done, and asking again will not change it.");
   });
 
-  it("keeps a permission's own sentence word for word (§18)", () => {
+  it("says a person refused a program, now that starting one needs a person's permission (D4)", () => {
     const refused = decide(AGENT, check("program.start", "bash"), ctx([grant("p_agent", "program.start", ["bash"], { effect: "deny" })]));
+    expect(refused.effect === "deny" ? refused.message : "").toBe('A person refused this: start "bash". Nothing was done, and asking again will not change it.');
+  });
+
+  it("keeps a permission's own sentence word for word (§18)", () => {
+    const refused = decide(AGENT, check("web.open", "file:///etc/passwd"), ctx([grant("p_agent", "web.open", ["file:///etc/passwd"], { effect: "deny" })]));
     expect(refused.effect === "deny" ? refused.message : "").not.toMatch(/A person refused this/);
+  });
+
+  it("says a person refused it for good, and in answer to which request (D4)", () => {
+    const forGood = grant("p_agent", "program.start", ["bash"], { effect: "deny", origin: "policy", reason: "denied for good, request ar_x1" });
+    const refused = decide(AGENT, check("program.start", "bash"), ctx([forGood]));
+    expect(refused).toMatchObject({ effect: "deny", next: { kind: "do-not-retry" } });
+    expect(refused.effect === "deny" ? refused.message : "").toBe('A person refused this for good, answering request ar_x1: start "bash". Nothing was done, and asking again will not change it.');
   });
 });
 

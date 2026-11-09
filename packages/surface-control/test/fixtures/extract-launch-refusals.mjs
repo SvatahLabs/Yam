@@ -79,6 +79,15 @@ if (!held || !closing || !upload) throw new Error(`a handler refusal moved at ${
  * W4-47 (the owner, 2026-10-25, Q11 (a)): "ask them to hand it over" asked an
  * agent for what no tool can do: no tool asks another agent for anything. The
  * holder lets it go, or a person takes it back, and the agent can try again.
+ *
+ * W6H-D4 (the owner, 2026-11-09: Yam as an extension of the harness): starting
+ * a program and driving an application need a person's permission, and a
+ * refusal says who or what refused and why. The rule sentences told an agent
+ * the person who configures its server allows them with --allow-program and
+ * --allow-app, "none are allowed by default"; since D10 those flags allow
+ * nothing until a person confirms them. An amendment of a `rule` rewrites
+ * every case whose message is that rule's old sentence, its `${name}` filled
+ * from the message, and lists the cases it rewrote.
  */
 const AMENDMENTS = [
   {
@@ -88,6 +97,22 @@ const AMENDMENTS = [
     now: '"${holder}" holds a session on this target. It is theirs until they let it go or a person takes it back; try again then.',
     decided: "the owner, 2026-10-25 (wave 5 Q11 (a))",
     changelog: "CHANGELOG.md, Unreleased, Changed: an agent refused a target someone holds is no longer told to ask them to hand it over (W4-47)",
+  },
+  {
+    id: "W6H-D4",
+    rule: "program",
+    was: 'An agent may not start "${name}" through this server. The person who configures it allows programs with --allow-program <name or path>, or any with --allow-program \'*\'; none are allowed by default.',
+    now: 'This needs a person\'s permission: start "${name}".',
+    decided: "the owner, 2026-11-09 (Yam as an extension of the harness, D4)",
+    changelog: "CHANGELOG.md, Unreleased, Changed: an agent refused a program is told it needs a person's permission, not to ask for --allow-program (W6H-D4)",
+  },
+  {
+    id: "W6H-D4",
+    rule: "app",
+    was: 'An agent may not drive "${name}" through this server. The person who configures it allows applications with --allow-app <name>, or any with --allow-app \'*\'; none are allowed by default, because typing into a running application — a terminal — runs anything.',
+    now: "This needs a person's permission: drive ${name}.",
+    decided: "the owner, 2026-11-09 (Yam as an extension of the harness, D4)",
+    changelog: "CHANGELOG.md, Unreleased, Changed: an agent refused an application is told it needs a person's permission, not to ask for --allow-app (W6H-D4)",
   },
 ];
 
@@ -163,7 +188,23 @@ const fixture = {
   amended: AMENDMENTS,
 };
 
-for (const amendment of AMENDMENTS) {
+/** The pattern of a rule's old sentence, with `${name}` as what it names. */
+const ruleSentence = (was) => new RegExp(`^${was.split("${name}").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("(.+)")}$`);
+
+for (const amendment of AMENDMENTS.filter((one) => one.rule !== undefined)) {
+  const pattern = ruleSentence(amendment.was);
+  const rewrote = [];
+  for (const one of fixture.cases) {
+    const named = one.expect === null ? null : pattern.exec(one.expect.message);
+    if (named === null) continue;
+    one.expect.message = amendment.now.replace("${name}", named[1]);
+    rewrote.push(one.name);
+  }
+  if (rewrote.length === 0) throw new Error(`${amendment.id}: no case at ${BASE} says the ${amendment.rule} rule's sentence the amendment names`);
+  amendment.cases = rewrote;
+}
+
+for (const amendment of AMENDMENTS.filter((one) => one.template !== undefined)) {
   const template = fixture.templates[amendment.template];
   if (template?.message !== amendment.was) throw new Error(`${amendment.id}: ${amendment.template} at ${BASE} is not what the amendment says it was`);
   template.message = amendment.now;

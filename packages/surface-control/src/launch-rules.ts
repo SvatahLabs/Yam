@@ -117,15 +117,19 @@ function samePath(left: string, right: string): boolean {
   return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
 }
 
-export const PROGRAM_REFUSAL = (program: string): string =>
-  `An agent may not start "${program}" through this server. The person who configures it ` +
-  "allows programs with --allow-program <name or path>, or any with --allow-program '*'; " +
-  "none are allowed by default.";
+/*
+ * Starting a program and driving an application need a person's permission
+ * (D4, the owner's amendment of 2026-11-09). Until then these sentences told
+ * an agent that the person who configures its server allows programs with
+ * --allow-program and applications with --allow-app, "none are allowed by
+ * default": since D10 those flags allow nothing until a person confirms them,
+ * and the sentence sent the agent to the wrong place. The launch-refusal
+ * oracle carries the amendment.
+ */
+export const PROGRAM_REFUSAL = (program: string): string => `This needs a person's permission: start "${program}".`;
 
-export const APP_REFUSAL = (app: string): string =>
-  `An agent may not drive "${app}" through this server. The person who configures it ` +
-  "allows applications with --allow-app <name>, or any with --allow-app '*'; none are allowed " +
-  "by default, because typing into a running application — a terminal — runs anything.";
+/** `app` as it may be named: the caller names one in the sensitive set or the exclusions as a window the agent may not use (design §7.3). */
+export const APP_REFUSAL = (app: string): string => `This needs a person's permission: drive ${app}.`;
 
 export const ATTACH_REFUSAL = (attach: string): string =>
   `An agent may join a browser on this machine's loopback only; "${attach}" is not one.`;

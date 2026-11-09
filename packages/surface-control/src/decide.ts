@@ -21,7 +21,7 @@ import { readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, normalize, sep } from "node:path";
 import type { Capability, ErrorNext, Grant, KnownEffect, Permission, Principal, SwitchState } from "@svatah/yam-contract";
-import { CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, LINUX_APPLICATIONS, PERMISSION_NAMES, SENSITIVE_APPLICATIONS, applicationSentence, capabilityOf, macApplication, permissionByName, runsAnyCode, sameExecutable } from "@svatah/yam-contract";
+import { CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, LINUX_APPLICATIONS, PERMISSION_NAMES, SENSITIVE_APPLICATIONS, WINDOW_YOU_MAY_NOT_USE, applicationSentence, capabilityOf, macApplication, permissionByName, runsAnyCode, sameExecutable } from "@svatah/yam-contract";
 import {
   APP_REFUSAL,
   ATTACH_REFUSAL,
@@ -603,7 +603,13 @@ function specificity(grant: Grant): number {
 
 const ORIGIN_RANK: Record<Grant["origin"], number> = { approval: 3, policy: 3, launch: 2, default: 1 };
 
-/** Today's refusal for an existing permission's default, byte for byte (design §4, §18). */
+/**
+ * Today's refusal for an existing permission's default, byte for byte (design
+ * §4, §18), as the owner amended it (D4, 2026-11-09): starting a program and
+ * driving an application need a person's permission, and say so. The
+ * sentence that sent an agent to `--allow-program` and `--allow-app` is gone:
+ * those flags allow nothing by themselves until a person confirms them (D10).
+ */
 function todaysRefusal(check: Check): string {
   switch (check.permission) {
     case "web.open":
@@ -613,7 +619,8 @@ function todaysRefusal(check: Check): string {
     case "program.start":
       return PROGRAM_REFUSAL(check.target);
     case "app.drive":
-      return APP_REFUSAL(check.target);
+      // Named only when it may be (design §7.3): one in the sensitive set or the exclusions is a window the agent may not use.
+      return APP_REFUSAL(check.target.trim() === "" || sensitiveCheck(check) || check.excluded !== undefined ? WINDOW_YOU_MAY_NOT_USE : (check.application?.said ?? check.target.trim()));
     case "file.upload":
       return UPLOAD_REFUSAL;
     case "web.script":
@@ -655,10 +662,13 @@ function sensitiveCheck(check: Check): boolean {
  * which, after a person denied a terminal for good, invited the agent to ask
  * again.
  */
-function refusedByAPerson(check: Check): string {
+function refusedByAPerson(check: Check, grant?: Grant): string {
   const sentence = todaysRefusal(check);
   if (!sentence.startsWith("This needs a person's permission: ")) return sentence;
   const what = sentence.slice("This needs a person's permission: ".length).replace(/\.$/, "");
+  // Denied for good in answer to a request (D4): said so, and which request, so the agent does not ask again.
+  const forGood = /^denied for good, request (\S+)$/.exec(grant?.reason ?? "")?.[1];
+  if (forGood !== undefined) return `A person refused this for good, answering request ${forGood}: ${what}. Nothing was done, and asking again will not change it.`;
   return `A person refused this: ${what}. Nothing was done, and asking again will not change it.`;
 }
 
@@ -835,7 +845,7 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
   if (deny !== undefined) {
     // By a pattern only, and not by a name or everything: said so (W4-27).
     const byPattern = deniedByPattern(deny, check) && !deny.scope.some((entry) => !namePattern(entry) && scopeCovers(check.permission, entry, check, true));
-    return denied(check, "grant", byPattern ? refusedByAPattern(check) : refusedByAPerson(check), { kind: "do-not-retry" }, deny);
+    return denied(check, "grant", byPattern ? refusedByAPattern(check) : refusedByAPerson(check, deny), { kind: "do-not-retry" }, deny);
   }
 
   /*
