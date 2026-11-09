@@ -656,6 +656,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A broker frozen behind `yam serve` is said as running and not answering in the app, as serve says it (W5-1536,
+  W5-1520).** With the broker frozen, `yam serve` answers the app's read of Access with 503 BROKER_NOT_ANSWERING, and
+  the app took only a read with no answer at all as unanswered: on macOS and on GNOME it said "Yam's service stopped"
+  and offered "Start Yam's service again" for as long as the broker was frozen. A read that serve answers
+  BROKER_NOT_ANSWERING is now the service running and not answering: the foot says so with Ask it again, and the chip
+  says Not answering.
 - **The chip names an application the request did not list as a person says it (W5-1483).** On GNOME the small
   window's chip said "vgc is using chrome" where the request said Chrome: a click that landed in an application the
   batch's plan did not list kept the name the system gives the process. Such an application is now named from Yam's

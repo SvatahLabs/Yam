@@ -9,12 +9,32 @@
  * (statusUnread, Shell.tsx), whatever the stream and the other reads said.
  * Here the service's answer to `/access` is frozen: the event stream and
  * every other read answer.
+ *
+ * And as `yam serve` says it (W5-1536, W5-1520): since 371a689b and
+ * 0b192553 serve does not leave the read hanging, it answers 503 with the
+ * code BROKER_NOT_ANSWERING. The app read only a read with no HTTP status as
+ * unanswered, so with a real frozen broker, on macOS and on GNOME, it still
+ * said "Yam's service stopped" and offered to start it, for as long as the
+ * broker was frozen.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser } from "@playwright/test";
-import { bridgeScript, buildRenderer, startHost, type SeeHost } from "./see/host.js";
+import { Answered, bridgeScript, buildRenderer, startHost, type SeeHost } from "./see/host.js";
 import { open } from "./see/run.js";
-import { SEE_NOW, SEE_STATES } from "./see/states.js";
+import { QUIET, SEE_NOW, SEE_STATES, goTo, project, type SeeState } from "./see/states.js";
+
+/** What `yam serve` answers for a read its frozen broker does not answer in time (access-routes.ts frozenOr, as Fastify sends it). */
+const NOT_ANSWERING = new Answered(503, {
+  statusCode: 503,
+  code: "BROKER_NOT_ANSWERING",
+  error: "Service Unavailable",
+  message: "Yam's background service (pid 4242) is running but did not answer within 10 seconds.",
+});
+const SERVED: readonly SeeState[] = [
+  { name: "session-not-answering-503", kind: "empty", screen: "session", responses: project({ access: { ...QUIET, status: NOT_ANSWERING } }) },
+  { name: "access-not-answering-503", kind: "empty", screen: "access", responses: project({ access: { ...QUIET, status: NOT_ANSWERING } }), reach: async (page) => goTo(page, "access") },
+];
+const stateOf = (name: string): SeeState => SEE_STATES.find((one) => one.name === name) ?? SERVED.find((one) => one.name === name)!;
 
 let renderer: ReturnType<typeof buildRenderer>;
 let host: SeeHost;
@@ -33,14 +53,14 @@ afterAll(async () => {
 });
 
 describe("a service whose answer is frozen is said as running and not answering, as the CLI says it (W5-1415)", () => {
-  for (const name of ["session-checking", "access-checking"] as const) {
+  for (const name of ["session-checking", "access-checking", "session-not-answering-503", "access-not-answering-503"] as const) {
     it(`${name}: the foot, the chip and Access say it has not answered, with what to do, and offer no start`, async () => {
       const context = await browser.newContext({ viewport: { width: 1100, height: 732 }, colorScheme: "light", reducedMotion: "reduce" });
       await context.addInitScript(bridgeScript());
       const page = await context.newPage();
       try {
         await page.clock.setFixedTime(new Date(SEE_NOW));
-        await open(page, host, SEE_STATES.find((one) => one.name === name)!, "light");
+        await open(page, host, stateOf(name), "light");
         // The read's own wait (12 s) runs out with no answer.
         await page.locator("#service-chip[data-service='gone']").waitFor({ state: "attached", timeout: 30_000 });
         const seen = await page.evaluate(() => ({

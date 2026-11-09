@@ -21,7 +21,7 @@
  * who is connected and what they may do; Activity keeps what they did, and
  * Automations what is exposed as tools.
  */
-import { failureWords } from "../failures.js";
+import { failureWords, readFailure } from "../failures.js";
 import { Sources, dotted, plural } from "../load.js";
 import { actionsForScreen } from "../registry.js";
 import type { Pill, Screen, ScreenParams, ScreenStateBase } from "../types.js";
@@ -1202,6 +1202,20 @@ function notCheckedOf(answer: { readonly why?: string; readonly unanswered?: boo
   return { why, serviceStopped: answer.unanswered === true && failureWords(why).kind === "service-gone" };
 }
 
+/**
+ * Whether a failed status read is the service running and not answering
+ * (W5-1415): the read ran out of its own wait with no HTTP status, or `yam
+ * serve` answered for its frozen broker with BROKER_NOT_ANSWERING (W5-1536,
+ * W5-1520). Serve says so with a 503 since 371a689b and 0b192553, so a frozen
+ * broker behind it reached the app as an answer with a status, and was said as
+ * stopped, with "Start Yam's service again", on macOS and on GNOME.
+ */
+function notAnswering(answer: { readonly why?: string; readonly unanswered?: boolean }): boolean {
+  const why = answer.why ?? "";
+  if (answer.unanswered === true && /did not answer within/.test(why)) return true;
+  return readFailure(why).code === "BROKER_NOT_ANSWERING";
+}
+
 /** A sentence starts with a capital, though a grant to every agent is "every agent" (W3B-56). */
 const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
@@ -1657,7 +1671,7 @@ const accessScreen: Screen<AccessState> = {
         ...(typeof stop["at"] === "string" ? { at: stop["at"] } : {}),
         ...(chord === undefined ? {} : { chord: { keys: text(chord["keys"]), registered: chord["registered"] === true, ...(typeof chord["reason"] === "string" ? { reason: chord["reason"] } : {}) } }),
       },
-      you: { channel, decides, ...(reason === undefined ? {} : { reason }), ...(statusAnswer.failed && statusAnswer.unanswered === true && /did not answer within/.test(statusAnswer.why ?? "") ? { unanswered: true as const } : {}) },
+      you: { channel, decides, ...(reason === undefined ? {} : { reason }), ...(statusAnswer.failed && notAnswering(statusAnswer) ? { unanswered: true as const } : {}) },
       views: { app: views["app"] === true, cockpit: Number(views["cockpit"] ?? 0), watch: Number(views["watch"] ?? 0) },
       brokers,
       agents,
