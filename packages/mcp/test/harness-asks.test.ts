@@ -1,0 +1,382 @@
+/**
+ * Yam as an extension of the harness (the owner's requirement of 2026-11-09;
+ * common.md D1–D5, D7; interface I1–I3), as an MCP client meets it.
+ *
+ * A client that can show its person a form is asked there when a call needs
+ * the person's permission: the broker holds the call, and this server puts
+ * the request to the person in a form. Their answer counts as theirs — once,
+ * until the agent disconnects, or no with a reason — and the server's own
+ * code sends it; no tool can. Cancelling the form sends nothing, so the
+ * request waits for Yam's window. Whoever answers first wins: an answer in
+ * Yam ends the held call and withdraws the form.
+ *
+ * Each case runs against a broker of its own, in a state directory and a
+ * registry of its own (PA-21), as `asking.test.ts` does. The agent declares
+ * HTTP, which has no host to lend (design §3.5). Every ask is to start a
+ * program (`program.start`), never to drive this computer's display.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { ElicitRequestSchema, LoggingMessageNotificationSchema, type ClientCapabilities, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
+import { connectToBroker } from "@svatah/yam";
+import { HARNESS_FORM, buildMcpServer, buildSkew, canAskHarness, harnessAnswerOf, harnessQuestion, mcpBuild } from "../src/server.js";
+import { endWithThisProcess } from "./fixtures/ends-with.js";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, "..", "..", "..");
+const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
+const RUN_IN_PTY = join(ROOT, "packages", "surface-control", "test", "fixtures", "run-in-pty.py");
+const io = { out: () => undefined, err: () => undefined };
+const posix = process.platform === "linux" || process.platform === "darwin";
+/** How long the broker holds a call for the person in the harness here (I4: two minutes as shipped). */
+const HARNESS_WAIT_MS = 6_000;
+
+/* ── a broker of this case's own ─────────────────────────────────────────── */
+
+const cleanups: Array<() => Promise<void> | void> = [];
+afterEach(async () => {
+  for (const one of cleanups.splice(0).reverse()) await one();
+});
+
+let registry = "";
+
+async function freshBroker(): Promise<void> {
+  const state = mkdtempSync(join(tmpdir(), "yam-harness-asks-"));
+  registry = join(state, "registry");
+  const names = ["YAM_BROKER_STATE_DIR", "YAM_BROKER_ASK_WAIT_MS", "YAM_BROKER_HARNESS_WAIT_MS"] as const;
+  const before = names.map((name) => [name, process.env[name]] as const);
+  process.env["YAM_BROKER_STATE_DIR"] = state;
+  // Ended with this file's process, or with the run, however either ends (W4-80).
+  endWithThisProcess({ stateDir: state });
+  process.env["YAM_BROKER_ASK_WAIT_MS"] = String(HARNESS_WAIT_MS);
+  process.env["YAM_BROKER_HARNESS_WAIT_MS"] = String(HARNESS_WAIT_MS);
+  const broker = await connectToBroker(io, { registry });
+  cleanups.push(() => {
+    try {
+      process.kill(broker.pid, "SIGTERM");
+    } catch {
+      // Gone already.
+    }
+    rmSync(state, { recursive: true, force: true });
+    for (const [name, value] of before) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+}
+
+/* ── the agent, its client, and the person in its harness ──────────────────── */
+
+type Answer = {
+  status?: string;
+  error?: { code?: string; message?: string; retryable?: boolean; next?: { kind?: string; sentence?: string; request?: string }; details?: { accessRequest?: { id: string } } };
+  result?: { sessionId?: string };
+  access?: { request: string; decision: string };
+};
+type Shown = { mode?: string; message: string; requestedSchema?: unknown; aborted: () => boolean };
+/** What the person in the harness does with a form: an answer now, or one once `release` is called. */
+type Person = (shown: Shown, signal: AbortSignal) => ElicitResult | Promise<ElicitResult>;
+
+async function agent(name: string, person: Person | undefined, capabilities: ClientCapabilities = { elicitation: { form: {} } }) {
+  const built = await buildMcpServer({ sessionId: `harness-${name}-${Date.now()}`, transport: "http", io, brokerRegistry: registry });
+  const client = new Client({ name, version: "0" }, { capabilities: person === undefined ? {} : capabilities });
+  const shown: Shown[] = [];
+  if (person !== undefined) {
+    client.setRequestHandler(ElicitRequestSchema, async (request, extra) => {
+      const one: Shown = { ...(request.params as { mode?: string; message: string; requestedSchema?: unknown }), aborted: () => extra.signal.aborted };
+      shown.push(one);
+      return await person(one, extra.signal);
+    });
+  }
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await Promise.all([built.server.connect(serverSide), client.connect(clientSide)]);
+  cleanups.push(async () => {
+    await client.close().catch(() => undefined);
+    await built.close();
+  });
+  const tool = async (tool: string, args: Record<string, unknown>): Promise<Answer> => {
+    const result = (await client.callTool({ name: tool, arguments: args }, undefined, { timeout: 60_000 })) as { content: Array<{ type: string; text?: string }> };
+    return JSON.parse(result.content.find((one) => one.type === "text")?.text ?? "{}") as Answer;
+  };
+  return { tool, shown, client, server: built.server };
+}
+
+const start = (program: string) => ({ app: program, adapter: "process" });
+const answered = (answer: string, reason?: string): ElicitResult => ({ action: "accept", content: { answer, ...(reason === undefined ? {} : { reason }) } });
+
+async function statusOf(asker: Awaited<ReturnType<typeof agent>>, id: string): Promise<string | undefined> {
+  const status = (await asker.tool("access_status", {})) as unknown as { requests?: Array<{ id: string; status: string }> };
+  return status.requests?.find((one) => one.id === id)?.status;
+}
+
+/** `yam access watch` in a terminal of its own, kept open, with keys to press: Yam's own person view. */
+async function watching(): Promise<{ press: (key: string) => void; seen: (text: string) => Promise<void> }> {
+  const child: ChildProcessWithoutNullStreams = spawn("python3", ["-I", RUN_IN_PTY, process.execPath, CLI, "access", "watch", "--registry", registry], { stdio: "pipe" });
+  let out = "";
+  child.stdout.on("data", (chunk) => (out += String(chunk)));
+  child.stderr.on("data", (chunk) => (out += String(chunk)));
+  cleanups.push(async () => {
+    child.stdin.write("q");
+    child.stdin.end();
+    await new Promise((done) => {
+      const timer = setTimeout(() => {
+        child.kill("SIGKILL");
+        done(undefined);
+      }, 3_000);
+      child.on("exit", () => {
+        clearTimeout(timer);
+        done(undefined);
+      });
+    });
+  });
+  const seen = async (text: string): Promise<void> => {
+    for (const until = Date.now() + 15_000; !out.includes(text); ) {
+      if (Date.now() > until) throw new Error(`yam access watch never showed "${text}":\n${out}`);
+      await new Promise((done) => setTimeout(done, 50));
+    }
+  };
+  await seen("Watching for requests");
+  return { press: (key) => child.stdin.write(key), seen };
+}
+
+/* ── what the server says and reads, without a broker ─────────────────────── */
+
+describe("the harness's form (D1, D2)", () => {
+  it("is offered to a client that declared form elicitation, or a bare elicitation, and to no other", () => {
+    expect(canAskHarness({ elicitation: { form: {} } })).toBe(true);
+    expect(canAskHarness({ elicitation: { form: {}, url: {} } })).toBe(true);
+    expect(canAskHarness({ elicitation: {} })).toBe(true);
+    expect(canAskHarness({ elicitation: { url: {} } })).toBe(false);
+    expect(canAskHarness({})).toBe(false);
+    expect(canAskHarness(undefined)).toBe(false);
+  });
+
+  it("offers once, this session or no, with titles, and an optional reason: never always, never a time", () => {
+    expect(HARNESS_FORM.required).toEqual(["answer"]);
+    expect(HARNESS_FORM.properties.answer.oneOf).toEqual([
+      { const: "once", title: "Allow once" },
+      { const: "session", title: "Allow until the agent disconnects" },
+      { const: "deny", title: "Deny" },
+    ]);
+    expect(HARNESS_FORM.properties.reason).toMatchObject({ type: "string", maxLength: 200 });
+    expect(Object.keys(HARNESS_FORM.properties).sort()).toEqual(["answer", "reason"]);
+  });
+
+  it("says what the call would do and its risk, and labels the agent's reason as its own words", () => {
+    const message = harnessQuestion(
+      "ar_0123456789abcdef",
+      { asks: [], preview: ["start bash"], risk: "high", reason: { text: "run the build", by: "agent" } as never, expiresAt: "2026-11-09T10:00:00.000Z" },
+      "claude-code",
+    );
+    expect(message).toContain('The agent "claude-code" asks Yam to:');
+    expect(message).toContain("• start bash");
+    expect(message).toContain("Risk: high.");
+    expect(message).toContain("The agent's reason, in its own words: “run the build”");
+    expect(message).toContain("ar_0123456789abcdef");
+    // A broker that named the request alone: the message says only that.
+    expect(harnessQuestion("ar_0123456789abcdef", undefined, "")).toContain("An agent needs your permission for Yam request ar_0123456789abcdef");
+  });
+
+  it("sends accept's answer and reason, no for a decline, and nothing for a cancel or an answer it did not offer", () => {
+    expect(harnessAnswerOf({ action: "accept", content: { answer: "once" } })).toEqual({ answer: "once" });
+    expect(harnessAnswerOf({ action: "accept", content: { answer: "session", reason: "  " } })).toEqual({ answer: "session" });
+    expect(harnessAnswerOf({ action: "accept", content: { answer: "deny", reason: "not now" } })).toEqual({ answer: "deny", reason: "not now" });
+    expect(harnessAnswerOf({ action: "decline" })).toEqual({ answer: "deny" });
+    expect(harnessAnswerOf({ action: "cancel" })).toBeUndefined();
+    expect(harnessAnswerOf(undefined)).toBeUndefined();
+    for (const content of [{ answer: "always" }, { answer: "until 2030" }, { approve: true }, { answer: "once", reason: "x".repeat(201) }, { answer: "once", reason: 3 }]) {
+      expect(harnessAnswerOf({ action: "accept", content }), JSON.stringify(content)).toBeUndefined();
+    }
+  });
+});
+
+describe("which build it is (D7)", () => {
+  it("says its version and commit in its server info and at the end of its instructions", async () => {
+    const own = mcpBuild();
+    expect(own.version).toMatch(/^\d+\.\d+\.\d+/);
+    const built = await buildMcpServer({ sessionId: `build-${Date.now()}`, io, build: { version: "9.8.7", commit: "abc1234" } });
+    const client = new Client({ name: "reader", version: "0" });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await Promise.all([built.server.connect(serverSide), client.connect(clientSide)]);
+    cleanups.push(async () => {
+      await client.close().catch(() => undefined);
+      await built.close();
+    });
+    expect(client.getServerVersion()).toMatchObject({ name: "yam", version: "9.8.7" });
+    expect(client.getInstructions()).toMatch(/ Yam MCP 9\.8\.7 \(abc1234\)\.$/);
+  });
+
+  it("warns when the broker is another build, and says nothing when it is this one", () => {
+    const mine = { version: "0.2.0", commit: "abc1234" };
+    expect(buildSkew(mine, { version: "0.2.0", commit: "abc1234" })).toBeUndefined();
+    expect(buildSkew(mine, { version: "0.2.0", commit: "unknown" })).toBeUndefined();
+    expect(buildSkew(mine, { version: "0.2.0", commit: "def5678" })).toContain("the Yam broker it reached is 0.2.0 (def5678)");
+    expect(buildSkew(mine, { version: "0.3.0", commit: "abc1234" })).toContain("0.3.0");
+    expect(buildSkew(mine, {})).toContain("an older build");
+  });
+
+  it.skipIf(!posix)("tells the client's log, and starts the first tool result after it with the warning, once", async () => {
+    await freshBroker();
+    const built = await buildMcpServer({ sessionId: `skew-${Date.now()}`, transport: "http", io, brokerRegistry: registry, build: { version: "0.0.1", commit: "0000000" } });
+    const client = new Client({ name: "skewed", version: "0" });
+    const logged: string[] = [];
+    client.setNotificationHandler(LoggingMessageNotificationSchema, (notification) => {
+      logged.push(String(notification.params.data));
+    });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await Promise.all([built.server.connect(serverSide), client.connect(clientSide)]);
+    cleanups.push(async () => {
+      await client.close().catch(() => undefined);
+      await built.close();
+    });
+    const first = (await client.callTool({ name: "access_status", arguments: {} })) as { content: Array<{ type: string; text?: string }> };
+    expect(first.content[0]?.text).toMatch(/^Warning: this Yam MCP server is 0\.0\.1 \(0000000\), and the Yam broker it reached is /);
+    expect(JSON.parse(first.content[1]!.text!)).toHaveProperty("requests");
+    const second = (await client.callTool({ name: "access_status", arguments: {} })) as { content: Array<{ type: string; text?: string }> };
+    expect(second.content[0]?.text).not.toContain("Warning");
+    for (const until = Date.now() + 2_000; logged.length === 0 && Date.now() < until; ) await new Promise((done) => setTimeout(done, 25));
+    expect(logged.join("\n")).toContain("Warning: this Yam MCP server is 0.0.1 (0000000)");
+  }, 60_000);
+});
+
+/* ── the person in the harness, against a real broker ──────────────────────── */
+
+describe.skipIf(!posix)("asking the person in the harness (D1–D5)", () => {
+  it("shows the person a form, while the call is held, saying what the call would do", async () => {
+    await freshBroker();
+    let heldWhileShown = false;
+    const asker = await agent("shows", () => {
+      heldWhileShown = true;
+      return { action: "cancel" };
+    });
+    await asker.tool("surface_connect", start("bash"));
+    expect(asker.shown).toHaveLength(1);
+    expect(heldWhileShown).toBe(true);
+    const [form] = asker.shown;
+    expect(form!.mode ?? "form").toBe("form");
+    expect(form!.requestedSchema).toEqual(HARNESS_FORM);
+    expect(form!.message).toContain('The agent "shows" asks Yam to:');
+    expect(form!.message).toContain("start bash");
+    expect(form!.message).toMatch(/Risk: (low|medium|high)\./);
+  }, 60_000);
+
+  it("lets the call through on once, and asks again for the same call after", async () => {
+    await freshBroker();
+    const asker = await agent("once", () => answered("once"));
+    const through = await asker.tool("surface_connect", start("bash"));
+    expect(through.status, JSON.stringify(through)).toBe("succeeded");
+    expect(through.access?.decision).toBe("approved");
+    await asker.tool("surface_close", { session: through.result!.sessionId });
+    expect(asker.shown).toHaveLength(1);
+    // Once is once: the same call again is asked again.
+    const again = await asker.tool("surface_connect", start("bash"));
+    expect(again.status, JSON.stringify(again)).toBe("succeeded");
+    await asker.tool("surface_close", { session: again.result!.sessionId });
+    expect(asker.shown).toHaveLength(2);
+  }, 60_000);
+
+  it("lets the call through on this session, and the next call without asking", async () => {
+    await freshBroker();
+    const asker = await agent("session", () => answered("session"));
+    const through = await asker.tool("surface_connect", start("bash"));
+    expect(through.status, JSON.stringify(through)).toBe("succeeded");
+    await asker.tool("surface_close", { session: through.result!.sessionId });
+    const next = await asker.tool("surface_connect", start("bash"));
+    expect(next.status, JSON.stringify(next)).toBe("succeeded");
+    await asker.tool("surface_close", { session: next.result!.sessionId });
+    expect(asker.shown).toHaveLength(1);
+  }, 60_000);
+
+  it("refuses on decline, as the person's no, not to be retried", async () => {
+    await freshBroker();
+    const asker = await agent("declined", () => ({ action: "decline" }));
+    const began = Date.now();
+    const refused = await asker.tool("surface_connect", start("bash"));
+    expect(Date.now() - began, "refused on the answer, not at the hold's end").toBeLessThan(HARNESS_WAIT_MS - 500);
+    expect(refused.status).toBe("refused");
+    expect(refused.error?.message).toBe("The person said no in declined's prompt. Nothing was done.");
+    expect(refused.error?.next?.kind).toBe("do-not-retry");
+    expect(await statusOf(asker, refused.error!.details?.accessRequest?.id ?? refused.access?.request ?? "")).not.toBe("pending");
+  }, 60_000);
+
+  it("refuses on deny with the person's reason, in their words", async () => {
+    await freshBroker();
+    const asker = await agent("denied", () => answered("deny", "not on this machine"));
+    const refused = await asker.tool("surface_connect", start("bash"));
+    expect(refused.status).toBe("refused");
+    expect(refused.error?.message).toBe('The person said no in denied\'s prompt: "not on this machine". Nothing was done.');
+    expect(refused.error?.next?.kind).toBe("do-not-retry");
+  }, 60_000);
+
+  it("sends nothing on cancel: the request stays for Yam's window, and the call is refused when the hold ends", async () => {
+    await freshBroker();
+    const asker = await agent("cancels", () => ({ action: "cancel" }));
+    const began = Date.now();
+    const refused = await asker.tool("surface_connect", start("bash"));
+    expect(Date.now() - began, "held to the end").toBeGreaterThanOrEqual(HARNESS_WAIT_MS - 300);
+    expect(refused.status).toBe("refused");
+    expect(refused.error?.next?.kind).not.toBe("do-not-retry");
+    const id = refused.error?.details?.accessRequest?.id ?? refused.error?.next?.request;
+    expect(id).toMatch(/^ar_/);
+    expect(await statusOf(asker, id!)).toBe("pending");
+  }, 60_000);
+
+  it("withdraws the form when the person answers in Yam first, and the call goes through on that answer", async () => {
+    await freshBroker();
+    const view = await watching();
+    let release: (() => void) | undefined;
+    const asker = await agent("answered-in-yam", (_shown, signal) =>
+      new Promise<ElicitResult>((done) => {
+        // The person in the harness has not answered; the form waits until it is withdrawn.
+        release = () => done({ action: "cancel" });
+        signal.addEventListener("abort", () => done({ action: "cancel" }));
+      }),
+    );
+    /*
+     * The SDK's client ignores a cancellation of request id 0 (1.30's
+     * `_oncancel` tests the id for truth), and a server's first request to its
+     * client has id 0: a ping takes it, so the form is a request it can withdraw.
+     */
+    await asker.server.server.ping();
+    const waiting = asker.tool("surface_connect", start("bash"));
+    await view.seen("start bash");
+    for (const until = Date.now() + 5_000; asker.shown.length === 0 && Date.now() < until; ) await new Promise((done) => setTimeout(done, 25));
+    expect(asker.shown).toHaveLength(1);
+    view.press("t");
+    const through = await waiting;
+    expect(through.status, JSON.stringify(through)).toBe("succeeded");
+    await asker.tool("surface_close", { session: through.result!.sessionId });
+    for (const until = Date.now() + 2_000; !asker.shown[0]!.aborted() && Date.now() < until; ) await new Promise((done) => setTimeout(done, 25));
+    expect(asker.shown[0]!.aborted(), "the form was withdrawn").toBe(true);
+    release?.();
+  }, 60_000);
+
+  it("offers no tool that answers a request", async () => {
+    await freshBroker();
+    const asker = await agent("lister", () => ({ action: "cancel" }));
+    const { tools } = await asker.client.listTools();
+    expect(tools.length).toBeGreaterThan(0);
+    for (const one of tools) {
+      expect(one.name, one.name).not.toMatch(/answer|approve|grant|consent/i);
+      expect(JSON.stringify(one.inputSchema), one.name).not.toMatch(/"(answer|approve)"/);
+    }
+  }, 60_000);
+
+  it("tells a client without elicitation to tell the person, at once, as before", async () => {
+    await freshBroker();
+    const asker = await agent("no-form", undefined);
+    const began = Date.now();
+    const refused = await asker.tool("surface_connect", start("bash"));
+    expect(Date.now() - began).toBeLessThan(HARNESS_WAIT_MS - 500);
+    expect(refused.status).toBe("refused");
+    expect(refused.error?.message).toBe('This needs a person\'s permission: start "bash".');
+    expect(refused.error?.next?.kind).toBe("tell-person");
+    expect(asker.shown).toHaveLength(0);
+  }, 60_000);
+});

@@ -2,12 +2,14 @@
  * Consent the protocol can carry (PA-18, computer-control design §7.5;
  * CA-D08).
  *
- * A client that supports URL-mode elicitation (2025-11-25) is shown a link
- * that opens Yam's own approval in the app. The link names the request and
- * nothing else: whatever the client answers, and whoever opens the link, the
- * person's answer still comes only from a person view. Form mode is never used
- * for consent, because the client could answer it; a client without URL mode
- * gets today's behaviour.
+ * A client that supports URL-mode elicitation (2025-11-25) and not form mode
+ * is shown a link that opens Yam's own approval in the app. The link names the
+ * request and nothing else: whatever the client answers, and whoever opens the
+ * link, the person's answer still comes only from a person view. A client that
+ * can show a form is an extension of its harness (the owner's requirement of
+ * 2026-11-09, D1): its person is asked there, in a form and never by a link —
+ * `harness-asks.test.ts` is that case. A client with neither gets today's
+ * behaviour.
  *
  * Each case runs against a broker of its own, in a state directory and a
  * registry of its own (PA-21), as `asking.test.ts` does. The agent declares
@@ -49,11 +51,13 @@ let token = "";
 async function freshBroker(): Promise<void> {
   const state = mkdtempSync(join(tmpdir(), "yam-consent-link-"));
   registry = join(state, "registry");
-  const before = { dir: process.env["YAM_BROKER_STATE_DIR"], wait: process.env["YAM_BROKER_ASK_WAIT_MS"] };
+  const before = { dir: process.env["YAM_BROKER_STATE_DIR"], wait: process.env["YAM_BROKER_ASK_WAIT_MS"], harness: process.env["YAM_BROKER_HARNESS_WAIT_MS"] };
   process.env["YAM_BROKER_STATE_DIR"] = state;
   // Ended with this file's process, or with the run, however either ends: killed part-way, the file left it running, re-parented to 1 (W4-80).
   endWithThisProcess({ stateDir: state });
   process.env["YAM_BROKER_ASK_WAIT_MS"] = String(WAIT_MS);
+  // A call held for the person in its harness (I4) waits as long, here.
+  process.env["YAM_BROKER_HARNESS_WAIT_MS"] = String(WAIT_MS);
   const broker = await connectToBroker(io, { registry });
   token = broker.token;
   cleanups.push(() => {
@@ -67,6 +71,8 @@ async function freshBroker(): Promise<void> {
     else process.env["YAM_BROKER_STATE_DIR"] = before.dir;
     if (before.wait === undefined) delete process.env["YAM_BROKER_ASK_WAIT_MS"];
     else process.env["YAM_BROKER_ASK_WAIT_MS"] = before.wait;
+    if (before.harness === undefined) delete process.env["YAM_BROKER_HARNESS_WAIT_MS"];
+    else process.env["YAM_BROKER_HARNESS_WAIT_MS"] = before.harness;
   });
 }
 
@@ -155,7 +161,8 @@ async function watching(): Promise<void> {
 }
 
 const start = (program: string) => ({ app: program, adapter: "process" });
-const URL_MODE: ClientCapabilities = { elicitation: { form: {}, url: {} } };
+/* URL mode alone: a client that can also show a form is asked there instead (D1). */
+const URL_MODE: ClientCapabilities = { elicitation: { url: {} } };
 
 /** `yam access …` run by a script — no terminal, so no person view (design §3.3). */
 function asScript(args: readonly string[]): Promise<string> {
@@ -177,9 +184,8 @@ async function pending(asker: Awaited<ReturnType<typeof agent>>, id: string): Pr
   return status.requests?.find((one) => one.id === id)?.status;
 }
 
-const PROGRAM_REFUSAL = (program: string): string =>
-  `An agent may not start "${program}" through this server. The person who configures it allows programs with ` +
-  "--allow-program <name or path>, or any with --allow-program '*'; none are allowed by default.";
+/* Who would answer, not which flag to set (W6H-D4). */
+const PROGRAM_REFUSAL = (program: string): string => `This needs a person's permission: start "${program}".`;
 
 describe("the approval link (PA-18)", () => {
   it("is Yam's own address for the request, and refuses to be built from anything but a request id", () => {
@@ -192,9 +198,10 @@ describe("the approval link (PA-18)", () => {
 
 describe.skipIf(!posix)("consent the protocol can carry (PA-18)", () => {
   /*
-   * PA-18's acceptance: a client that declares both modes and answers every
-   * elicitation itself, "yes", is sent a link — never a form — and its answer
-   * grants nothing: the request still waits, and the call is still refused.
+   * PA-18's acceptance, for a client that cannot show a form: one that
+   * declares URL mode and answers every elicitation itself, "yes", is sent a
+   * link — never a form — and its answer grants nothing: the request still
+   * waits, and the call is still refused.
    */
   it("shows a URL-mode client a link and never a form, and its own answer grants nothing", async () => {
     await freshBroker();
@@ -282,17 +289,12 @@ describe.skipIf(!posix)("consent the protocol can carry (PA-18)", () => {
   }, 60_000);
 
   /*
-   * A client without URL mode — one that declares form mode only, the
-   * 2025-06-18 shape `elicitation: {}`, or no elicitation at all — is asked
-   * nothing and refused as today, word for word.
+   * A client with neither mode is asked nothing and refused as today, with
+   * who would answer and a sentence to pass on.
    */
-  it("gives a client without URL mode today's behaviour", async () => {
+  it("gives a client without URL mode or form mode today's behaviour", async () => {
     await freshBroker();
-    for (const [name, capabilities] of [
-      ["form-only", { elicitation: { form: {} } }],
-      ["bare-elicitation", { elicitation: {} }],
-      ["none", {}],
-    ] as Array<[string, ClientCapabilities]>) {
+    for (const [name, capabilities] of [["none", {}]] as Array<[string, ClientCapabilities]>) {
       const asker = await agent(name, capabilities);
       const refused = await asker.tool("surface_connect", start("bash"));
       expect(refused.status).toBe("refused");
@@ -300,6 +302,32 @@ describe.skipIf(!posix)("consent the protocol can carry (PA-18)", () => {
       expect(refused.error?.next?.kind).toBe("tell-person");
       expect(await asker.asked()).toHaveLength(0);
       expect(await pending(asker, refused.error!.details!.accessRequest!.id)).toBe("pending");
+    }
+  }, 60_000);
+  /*
+   * The harness twin (D1): a client that declares form mode — alone, with URL
+   * mode, or as the 2025-06-18 shape `elicitation: {}` — is asked in a form,
+   * while the call is held, and never shown the link. What these clients
+   * answer is no answer Yam offered, so nothing is sent: the request still
+   * waits for the person, and the call is refused when the hold ends.
+   */
+  it("asks a client that can show a form in a form, never with the link", async () => {
+    await freshBroker();
+    for (const [name, capabilities] of [
+      ["form-only", { elicitation: { form: {} } }],
+      ["form-and-url", { elicitation: { form: {}, url: {} } }],
+      ["bare-elicitation", { elicitation: {} }],
+    ] as Array<[string, ClientCapabilities]>) {
+      const asker = await agent(name, capabilities);
+      const refused = await asker.tool("surface_connect", start("bash"));
+      expect(refused.status, name).toBe("refused");
+      const id = refused.error!.details!.accessRequest!.id;
+      const asked = await asker.asked(2);
+      expect(asked, name).toHaveLength(1);
+      expect(asked[0]!.mode ?? "form", name).toBe("form");
+      expect(asked[0]!.url, name).toBeUndefined();
+      expect(asked[0]!.message, name).toContain("start bash");
+      expect(await pending(asker, id), name).toBe("pending");
     }
   }, 60_000);
 });

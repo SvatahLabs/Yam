@@ -54,7 +54,16 @@ const FIXTURE = JSON.parse(
     expect: { status: string; code: string; message: string } | null;
   }>;
   templates: Record<"heldTarget" | "closeHeld", { status: string; code: string; message: string }>;
-  amended: Array<{ id: string; template: "heldTarget" | "closeHeld"; was: string; now: string; decided: string; changelog: string }>;
+  /*
+   * An amendment of a template (W4-47), or of a rule's sentence across the
+   * cases it decides (W6H-D4: `rule`, with `${name}` for what it names).
+   */
+  amended: Array<
+    { id: string; was: string; now: string; decided: string; changelog: string } & (
+      | { template: "heldTarget" | "closeHeld" }
+      | { rule: string; cases: string[] }
+    )
+  >;
 };
 
 const io = { out: () => undefined, err: () => undefined };
@@ -145,10 +154,22 @@ describe("the launch-refusal fixture (design §18)", () => {
     const unreleased = changelog.slice(changelog.indexOf("## [Unreleased]"), changelog.indexOf("\n## [", changelog.indexOf("## [Unreleased]") + 1));
     expect(FIXTURE.amended.map((one) => one.id)).toContain("W4-47");
     for (const amendment of FIXTURE.amended) {
-      expect(FIXTURE.templates[amendment.template].message, amendment.id).toBe(amendment.now);
+      if ("template" in amendment) {
+        expect(FIXTURE.templates[amendment.template].message, amendment.id).toBe(amendment.now);
+      } else {
+        // Each case it names is in the fixture and answers the new sentence, for what that case names.
+        expect(amendment.cases.length, amendment.id).toBeGreaterThan(0);
+        for (const name of amendment.cases) {
+          const one = FIXTURE.cases.find((each) => each.name === name);
+          expect(one, `${amendment.id} names "${name}", which is no case`).toBeDefined();
+          const named = /"?(\S+?)"?\.$/.exec(one!.expect?.message ?? "")?.[1] ?? "";
+          expect(one!.expect?.message, `${amendment.id}: "${name}"`).toBe(amendment.now.replace("${name}", named));
+        }
+      }
       expect(amendment.now, amendment.id).not.toBe(amendment.was);
       expect(unreleased, `${amendment.id} has no line in CHANGELOG.md's Unreleased section`).toContain(`(${amendment.id})`);
-      const said = amendment.was.split("${holder}").at(-1)!.replace(/^"\s*/, "");
+      // What follows what the sentence names: the holder's name (W4-47), or the program's or the application's (W6H-D4).
+      const said = amendment.was.split(/\$\{(?:holder|name)\}/).at(-1)!.replace(/^"\s*/, "");
       for (const file of [join(ROOT, "packages", "mcp", "src", "server.ts"), join(ROOT, "packages", "surface-control", "src", "launch-rules.ts")]) {
         expect(readFileSync(file, "utf8"), `${file} still says ${amendment.id}'s old sentence`).not.toContain(said);
       }

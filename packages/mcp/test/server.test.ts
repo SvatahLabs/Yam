@@ -1084,7 +1084,9 @@ const OTHER_SHELL = process.platform === "win32" ? join(dirname(SHELL), "wscript
 
 describe("what an agent may start and open is the person's to say (SF-15)", () => {
   it("starts no program unless the server was told it may", () => {
-    expect(launchRefusal({ adapter: "process", app: SHELL }, {})).toMatch(/--allow-program/);
+    // Who would answer, not which flag to set (W6H-D4): the flags no longer allow anything by themselves.
+    expect(launchRefusal({ adapter: "process", app: SHELL }, {})).toBe(`This needs a person's permission: start "${SHELL}".`);
+    expect(launchRefusal({ adapter: "process", app: SHELL }, {})).not.toMatch(/--allow-program/);
     expect(launchRefusal({ adapter: "process", app: SHELL }, { allowPrograms: [SHELL_NAME] })).toBeUndefined();
     expect(launchRefusal({ adapter: "process", app: SHELL }, { allowPrograms: [SHELL] })).toBeUndefined();
     expect(launchRefusal({ adapter: "process", app: OTHER_SHELL }, { allowPrograms: [SHELL_NAME] })).toMatch(
@@ -1103,12 +1105,13 @@ describe("what an agent may start and open is the person's to say (SF-15)", () =
       ),
     ).toMatch(/cmd\.exe/);
     // A terminal named only by its launch path is still a program started.
-    expect(launchRefusal({ adapter: "process", launch: { path: SHELL } }, {})).toMatch(/--allow-program/);
+    expect(launchRefusal({ adapter: "process", launch: { path: SHELL } }, {})).toBe(`This needs a person's permission: start "${SHELL}".`);
   });
 
   it("drives a running application only when the server was told it may", () => {
     // Typing into a running Terminal starts anything, whatever --allow-program says.
-    expect(launchRefusal({ adapter: "ax", app: "Terminal" }, {})).toMatch(/--allow-app/);
+    expect(launchRefusal({ adapter: "ax", app: "Terminal" }, {})).toBe("This needs a person's permission: drive Terminal.");
+    expect(launchRefusal({ adapter: "ax", app: "Terminal" }, {})).not.toMatch(/--allow-app/);
     expect(launchRefusal({ adapter: "ax", app: "terminal" }, { allowApps: ["Terminal"] })).toBeUndefined();
     expect(launchRefusal({ adapter: "ax", app: "Yam" }, { allowApps: ["*"] })).toBeUndefined();
   });
