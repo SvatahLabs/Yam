@@ -693,7 +693,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   same as for any read past its time, and the app said "Yam's service stopped" and offered to start it, while the
   command line said it was running and had not answered. A read that runs out of time finding a broker that is
   running now fails 503 `BROKER_NOT_ANSWERING`: "Yam's background service (pid N) is running but did not answer
-  within 10 seconds."
+  within 10 seconds." So does a read the broker was found for and then did not answer in its time, which still
+  failed 500 with no code.
 - **The doctor asks no capture question wherever Yam refuses control (W5-1481).** Where the person's Terminal had
   started the broker, or no broker served, the doctor said "Yam refuses computer control here" and still "ok · macOS
   may ask once whether Terminal may capture the screen": W5-1435's fix skipped it only against another program's

@@ -108,6 +108,30 @@ describe("the service's reads of Access, while its broker is running and frozen 
     expect(failure).toMatchObject({ code: "BROKER_NOT_ANSWERING", statusCode: 503 });
   });
 
+  /*
+   * And once it was found (round 8, e2's note): a broker that answers its
+   * introduction and then hangs the read failed 500 with no code, as the app
+   * reads a stopped service. The broker call runs out of time in the same
+   * words; the read says the broker is running and has not answered.
+   */
+  it("say so too where the broker was found and then did not answer the read", async () => {
+    const late = async (): Promise<never> => {
+      throw new Error("Yam's broker did not answer within 1 second.");
+    };
+    const routes = accessRoutes(async () => ({ url: "http://127.0.0.1:9", token: "t" }), { call: late as never, others: async () => [], within: 300, running: () => 4242 });
+    for (const [name, person] of [["status", true], ["status", false], ["agents", true], ["os", true]] as const) {
+      const failure = await routes.find((one) => one.name === name)!.run({}, { person }).then(
+        () => undefined,
+        (error: unknown) => error as Error & { code?: string; statusCode?: number },
+      );
+      expect(failure?.message, `${name}, ${person ? "the person" : "the service"}`).toBe("Yam's background service (pid 4242) is running but did not answer within 1 second.");
+      expect(failure).toMatchObject({ code: "BROKER_NOT_ANSWERING", statusCode: 503 });
+    }
+    // Where it is not running, the read's own failure, as before.
+    const gone = accessRoutes(async () => ({ url: "http://127.0.0.1:9", token: "t" }), { call: late as never, others: async () => [], within: 300, running: () => undefined });
+    await expect(gone.find((one) => one.name === "agents")!.run({}, { person: true })).rejects.toThrow("Yam's broker did not answer within 1 second.");
+  });
+
   it("say what they said where no broker is running", async () => {
     const routes = accessRoutes(async () => await never, { others: async () => [], within: 300, running: () => undefined });
     const failure = await routes.find((one) => one.name === "status")!.run({}, { person: true }).then(

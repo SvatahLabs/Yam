@@ -287,7 +287,9 @@ export function accessRoutes(
        * app's fifteen seconds, whose load then never landed.
        */
       const reads = operation.service.method === "GET" && operation.name !== "log";
-      const broker = reads ? await inTime(start(), within).catch((error: unknown) => Promise.reject(frozenOr(error, running(), within))) : await start();
+      // And a read the broker, once found, does not answer in its time: the same broker, running and not answering (W5-1415).
+      const asked = async <T>(work: Promise<T>): Promise<T> => await work.catch((error: unknown) => Promise.reject(frozenOr(error, running(), within)));
+      const broker = reads ? await asked(inTime(start(), within)) : await start();
       let path = operation.service.path;
       const rest: Record<string, unknown> = { ...args };
       for (const name of path.match(/:([a-zA-Z]+)/g) ?? []) {
@@ -311,7 +313,7 @@ export function accessRoutes(
        */
       const status = async (): Promise<{ status: number; body: unknown }> => {
         // In the time a read is given (W3A-45); each other copy in the time it is waited for, which lets its read go too.
-        const own = await call({ ...broker, hello: AS_APP }, "GET", "/access", undefined, { within });
+        const own = await asked(call({ ...broker, hello: AS_APP }, "GET", "/access", undefined, { within }));
         if (own.status !== 200) return own;
         const body = await withFollowed(
           own.body as Record<string, unknown>,
@@ -369,7 +371,8 @@ export function accessRoutes(
         const query = new URLSearchParams(Object.entries(rest).map(([name, value]): [string, string] => [name, String(value)]));
         // A read in the time a read is given (W3A-45), but the record's export, which a person asked for and watches.
         const limited = reads ? { within } : {};
-        return await call(address, operation.service.method, `${path}${query.size === 0 ? "" : `?${query.toString()}`}`, undefined, limited);
+        const answer = call(address, operation.service.method, `${path}${query.size === 0 ? "" : `?${query.toString()}`}`, undefined, limited);
+        return reads ? await asked(answer) : await answer;
       }
       return await call(address, operation.service.method, path, rest);
     },
