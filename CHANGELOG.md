@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The getting-started page says what the mark says with no chip on the screen, and what to do when the service has
+  not answered (W5-1549).** The page said the mark says "Stop on the chip stops it."; since W5-1416 it says "Open Yam
+  and press Stop to stop it." where no chip is on the screen. And it had no row for "Yam's service is running and has
+  not answered". It now quotes both, and says what to do.
 - **On Linux, Access no longer names a tray a desktop may not have (W5-1521).** With Yam's service down, Access said
   "Stop, the stop keys and the tray's Stop still stop every agent"; GNOME without AppIndicator has no tray. On Linux
   the sentence now names Stop and the stop keys.

@@ -175,7 +175,9 @@ which, under **You**, **Stop every agent**: "with Stop on the chip: GNOME's own
 shortcut for … holds Ctrl+Alt+Shift+Esc". Choose **Free the keys from GNOME**.
 Then it says "The stop keys are Yam's again. To put GNOME's shortcut back,
 run:" and the command that undoes it. Until then, the mark says "Stop on the
-chip stops it." and every other way to stop works.
+chip stops it." while Yam's window is on the screen, or "Open Yam and press
+Stop to stop it." where no chip is on the screen, and every other way to stop
+works.
 
 ## 6. What is refused, and why
 
@@ -212,6 +214,7 @@ yam access log --verify   # says where the chain breaks, if it does
 | "GNOME's own shortcut takes these keys, so they may not stop agents; the other ways to stop still work." | Choose **Free the keys from GNOME** on Access, or run the command it gives. |
 | "The display changed since that screenshot was taken. Take a new screenshot and point into it." | Nothing: the agent takes a new screenshot. |
 | *Agents stopped* on the chip | A stop is in force. **Let agents act again**, or `yam access resume`. |
+| *Not answering* on the chip, and "Yam's service is running and has not answered" at the bottom of the window | Wait, or press **Ask it again**. If it still does not answer, run `yam access status` in a terminal of your own: it names the process that does not answer and how to end it, and Yam then starts a new one. Stop still stops every agent meanwhile. |
 
 `yam surface doctor` checks every adapter and says who holds what. The
 [CLI reference](../reference/generated/cli.md) has every `yam access` command.
