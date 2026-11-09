@@ -19,9 +19,11 @@ the operation tools and write a trajectory there:
 `--http` serves the same tools over Streamable HTTP on loopback behind a bearer
 token, for a client that cannot start a program.
 
-It was `yam mcp`, a subcommand. The MCP SDK is six megabytes against six for
-everything Yam wrote, so every CLI install paid a hundred per cent overhead for a
-feature most never touch. The tools, the flags and the trajectory are unchanged.
+It is its own package because the MCP SDK is six megabytes against six for
+everything Yam wrote, so every CLI install would pay a hundred per cent overhead
+for a feature most never touch. Yam.app carries it beside the CLI, so there
+`yam mcp` runs it, with the same flags; with the npm CLI alone, install this
+package beside it (`npm i -g @svatah/yam-mcp`) or run it with npx.
 
 An agent and a person share one broker, so a session either opens is one both can
 see, and whoever holds a target is named.
