@@ -9,6 +9,28 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **An ask goes to the agent's own app, and its answer counts as yours.**
+  The owner, 2026-11-09: "Yam in mcp mode needs to be an extension of the
+  harness driving it." When the MCP client can show a form (it declared form
+  elicitation, or a bare `elicitation: {}`), a call that needs your permission
+  is held, and the client shows a form: what the call would do, the risk, the
+  agent's reason, and **Allow once**, **Allow until the agent disconnects** or
+  **Deny** with an optional reason. Yam's own window, if open, is asked too,
+  and the first answer wins. The call waits up to two minutes
+  (`YAM_BROKER_HARNESS_WAIT_MS`). A client that can ask counts as you being
+  there, so the screen and the keys need no Yam window for it. This reverses
+  the rule that consent never comes through the agent's channel and that no
+  form counts as approval (PA-07, PA-14 for answers, PA-18). What limits it:
+  the answer is no MCP tool; only the MCP server's own code sends it, for a
+  request its own connection raised, while that call waits, once; it can never
+  allow *always* or for a time, deny for good, or change the policy, the
+  switches or the OS permissions; the policy's denials and the switches apply
+  first; Stop stops it; and the log records it `via: "harness"`, with the
+  reason. Yam cannot tell a harness that asks a person from a program that
+  answers its own form, so a verified agent not started inside another can
+  allow its own requests, once or for its session; the owner accepted that.
+  A client with no form support is unchanged.
+
 - **A terminal in a remote login no longer answers Yam's requests.**
   `yam access watch` in an `ssh -tt localhost` session allowed a request,
   since an ssh terminal looks like any other, so a program that could ssh to
@@ -418,6 +440,19 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **`yam mcp` runs Yam's MCP server again.** `yam mcp [dir] [--profile …]
+  [--http]` runs `@svatah/yam-mcp`, and Yam.app carries it beside the CLI, so
+  `claude mcp add yam -- yam mcp --profile computer` registers the server of
+  the Yam you have. This reverses PK-05, which removed the subcommand; it runs
+  the one server package, not a second copy.
+
+- **The MCP server and the broker say their versions.** The broker's
+  `/health` answers `version` and `commit`, and the MCP server ends its
+  instructions with `Yam MCP <version> (<commit>)`. When the two differ, the
+  server warns once, in a log message and before its first tool result: a
+  server and a broker from different builds refuse each other, and the
+  stale server behind a refusal in the UAT went unnoticed.
+
 - **A getting-started page for computer control.**
   [Let an agent use your computer](docs/getting-started/computer-control.md)
   takes a person on macOS or Linux under X11 from *Connect an agent* to the
@@ -607,6 +642,19 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   its result, and nothing else, to standard output.
 
 ### Changed
+
+- **A refusal says who refused, and why.** An agent driving Yam over MCP was
+  refused with a sentence for whoever configures Yam, telling it to use
+  `--allow-app` or `--allow-program`, "none are allowed by default"; those
+  flags no longer allow anything until a person confirms the configuration.
+  Now each refusal names its source, and its `next` agrees: the person's
+  policy ("A person refused this: …"), a switch, a configuration not yet
+  confirmed, the person in the harness ("The person said no in Claude Code's
+  prompt: '…'. Nothing was done."), or nobody to ask ("This needs a person's
+  permission: start "bash"." and "…: drive gedit"). The launch-refusal
+  fixture's sentences for these were amended, each with the old one and the
+  new. `surface_targets` says, for each target, whether Yam would allow, ask
+  or deny, and who would be asked.
 
 - **A window that waits for the keychain says so.** The app keeps Chromium's
   cookie encryption, so its window's requests wait for the app's "Safe
