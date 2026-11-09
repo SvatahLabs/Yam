@@ -183,11 +183,23 @@ describe("a harness that can ask (D1; I1, I2, I4)", () => {
     expect(ask.preview.length).toBeGreaterThan(0);
     expect(ask.risk).toMatch(/^(low|medium|high)$/);
     expect(Date.parse(ask.expiresAt)).toBeGreaterThan(Date.now());
-    // Unanswered, it waited the harness's budget, and is waiting for a person still.
+    // Unanswered, it waited the harness's budget; with no Yam window open, the person is told how to answer still (HX-03).
     expect(ms).toBeGreaterThanOrEqual(HARNESS_MS - 100);
     expect(answer.status).toBe("refused");
-    expect(answer.error?.next?.kind).toBe("wait-for-person");
+    expect(answer.error?.message).toBe(`Nobody answered the prompt in claude-code in time. Nothing was done, and request ${held[0]!.request} still waits in Yam.`);
+    expect(answer.error?.next?.kind).toBe("tell-person");
     expect(answer.error?.details?.accessRequest?.id).toBe(held[0]!.request);
+  });
+
+  it("waits for the person in Yam when the hold ran out with Yam's window open, as before (HX-03)", async () => {
+    const stop = new AbortController();
+    await openAccessEvents(person(), stop.signal, "watch");
+    try {
+      const { answer, held } = await connectDisplay(harnessAgent(), () => undefined);
+      expect(answer.error?.next).toMatchObject({ kind: "wait-for-person", request: held[0]!.request, checkWith: "access_status" });
+    } finally {
+      stop.abort();
+    }
   });
 
   it("goes ahead once on `once`, and is held again for the same call after", async () => {
@@ -307,6 +319,113 @@ describe("who may answer, and when (D5; I3)", () => {
       expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
     } finally {
       stop.abort();
+    }
+  });
+});
+
+describe("a prompt the person closed unanswered (HX-03)", () => {
+  it("ends the hold at once, nothing done, and the request waits in Yam; with nobody at Yam the person is told how to answer", async () => {
+    const agent = harnessAgent();
+    const dismissed: Array<Record<string, unknown>> = [];
+    const { answer, held, ms } = await connectDisplay(agent, (request) => later(async () => dismissed.push((await answerAs(agent, request, { answer: "dismiss" })).body)));
+    expect(ms, "not held to the budget").toBeLessThan(HARNESS_MS - 1_000);
+    const id = held[0]!.request;
+    expect(dismissed).toEqual([{ request: id, state: "pending" }]);
+    expect(answer.status).toBe("refused");
+    expect(answer.error?.message).toBe(`The person closed the prompt in claude-code without answering. Nothing was done, and request ${id} still waits in Yam.`);
+    expect(answer.error?.next).toEqual({
+      kind: "tell-person",
+      sentence: "You closed the prompt without answering, so nothing was done. You can still answer it: open Yam, or run yam access watch in a terminal, and then I can try again.",
+    });
+    const pending = (await accessBroker(person(), "GET", "/access/requests")) as { body: { requests?: Array<{ id: string }> } };
+    expect((pending.body.requests ?? []).map((one) => one.id)).toContain(id);
+    // A person can still answer it; the harness, no longer holding it, cannot.
+    expect((await answerAs(agent, id, { answer: "once" })).status).toBe(409);
+  });
+
+  it("waits for the person in Yam when its window is open", async () => {
+    const stop = new AbortController();
+    await openAccessEvents(person(), stop.signal, "watch");
+    try {
+      const agent = harnessAgent();
+      const { answer, held, ms } = await connectDisplay(agent, (request) => later(async () => answerAs(agent, request, { answer: "dismiss" })));
+      expect(ms).toBeLessThan(HARNESS_MS - 1_000);
+      expect(answer.error?.next).toEqual({ kind: "wait-for-person", request: held[0]!.request, checkWith: "access_status" });
+    } finally {
+      stop.abort();
+    }
+  });
+
+  it("is only the holder's, while it holds: another agent 403, a missing request 404, after the hold 409", async () => {
+    const agent = harnessAgent();
+    const other = harnessAgent();
+    const tries: number[] = [];
+    const { held } = await connectDisplay(agent, (request) =>
+      later(async () => {
+        tries.push((await answerAs(other, request, { answer: "dismiss" })).status);
+        tries.push((await answerAs(agent, "ar_000000000000000000000000", { answer: "dismiss" })).status);
+        tries.push((await answerAs(agent, request, { answer: "deny" })).status);
+      }),
+    );
+    expect(tries).toEqual([403, 404, 200]);
+    expect((await answerAs(agent, held[0]!.request, { answer: "dismiss" })).status).toBe(409);
+  });
+});
+
+describe("an agent's own request, asked in its harness (HX-01)", () => {
+  const asks = [{ permission: "program.start", scope: ["bash"] }];
+  type Made = { status: number; body: { request?: { id: string; status: string }; message?: string; next?: Record<string, unknown> } };
+  const request = async (address: BrokerAddress, onHeld?: (request: string, ask?: AskerView) => void): Promise<Made & { ms: number; held: Array<{ request: string; ask?: AskerView }> }> => {
+    const held: Array<{ request: string; ask?: AskerView }> = [];
+    const began = Date.now();
+    const made = (await accessBroker(address, "POST", "/access/requests", { asks, reason: "run the build" }, onHeld === undefined ? {} : {
+      onHeld: (one, ask) => {
+        held.push({ request: one, ...(ask === undefined ? {} : { ask }) });
+        onHeld(one, ask);
+      },
+    })) as Made;
+    const ms = Date.now() - began;
+    await Promise.all(answering.splice(0));
+    return { ...made, ms, held };
+  };
+
+  it("is held, with the agent's reason on the held line, and allowed until the agent disconnects", async () => {
+    const agent = harnessAgent();
+    const made = await request(agent, (id) => later(async () => answerAs(agent, id, { answer: "session" })));
+    expect(made.held).toHaveLength(1);
+    expect(made.held[0]!.ask?.reason).toMatchObject({ text: "run the build", by: "agent" });
+    expect(made.status).toBe(200);
+    expect(made.body.request?.status).toBe("approved");
+    expect(made.body.message).toBe("The person allowed it in claude-code's prompt, until this agent disconnects. You may now start bash.");
+  });
+
+  it("says the person's no in their words, not to be retried", async () => {
+    const agent = harnessAgent();
+    const made = await request(agent, (id) => later(async () => answerAs(agent, id, { answer: "deny", reason: "not now" })));
+    expect(made.body.request?.status).toBe("denied");
+    expect(made.body.message).toBe('The person said no in claude-code\'s prompt: "not now". Nothing was done.');
+    expect(made.body.next).toEqual({ kind: "do-not-retry" });
+  });
+
+  it("returns at once when dismissed, the request pending", async () => {
+    const agent = harnessAgent();
+    const made = await request(agent, (id) => later(async () => answerAs(agent, id, { answer: "dismiss" })));
+    expect(made.ms).toBeLessThan(HARNESS_MS - 1_000);
+    expect(made.body.request?.status).toBe("pending");
+    expect(made.body.next?.["kind"]).toBe("tell-person");
+  });
+
+  it("is answered at once, as before, when not streamed or not from a harness that can ask", async () => {
+    for (const [who, address, streamed] of [
+      ["a harness, not streamed", harnessAgent(), false],
+      ["a plain agent, streamed", plainAgent(), true],
+    ] as const) {
+      const made = await request(address, streamed ? () => undefined : undefined);
+      expect(made.held, who).toEqual([]);
+      expect(made.ms, who).toBeLessThan(ASK_MS);
+      expect(made.body.request?.status, who).toBe("pending");
+      expect(made.body.message, who).toBeUndefined();
+      expect(made.body.next, who).toEqual({ kind: "tell-person", sentence: `I asked Yam for access (request ${made.body.request!.id}). Open Yam, or run yam access watch in a terminal, to answer it.` });
     }
   });
 });

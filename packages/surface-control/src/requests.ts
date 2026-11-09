@@ -236,10 +236,10 @@ interface Kept {
   by?: string;
   /**
    * The connections whose calls are held on it now for an answer from their
-   * harness (D5; I3), by token, each with how many of its calls: in memory
-   * only, never saved, and each gone as its wait ends.
+   * harness (D5; I3), by token, each with how to let go of each of its calls'
+   * holds (HX-03): in memory only, never saved, and each gone as its wait ends.
    */
-  readonly harnessHolders: Map<string, number>;
+  readonly harnessHolders: Map<string, Set<() => void>>;
   /** Every connection that ever held it for its harness: one that did, asking after its hold, is told it is too late (409), not that it is not its own (403). */
   readonly harnessHeld: Set<string>;
 }
@@ -551,24 +551,19 @@ export class AccessRequests {
   /**
    * Wait up to `ms` for a request to be answered; answers it as it then stands.
    * Held for a harness (D1; I3), the connection's token may answer it while
-   * this wait lasts, and not after.
+   * this wait lasts, and not after; or dismiss it, which ends the wait now,
+   * unanswered, and calls `onDismissed` (HX-03).
    */
-  async wait(id: string, ms: number, options: { readonly harness?: string } = {}): Promise<AccessRequest | undefined> {
+  async wait(id: string, ms: number, options: { readonly harness?: string; readonly onDismissed?: () => void } = {}): Promise<AccessRequest | undefined> {
     const kept = this.kept.get(id);
     if (kept === undefined || kept.request.status !== "pending") return kept?.request;
     const holder = options.harness;
-    if (holder !== undefined) {
-      kept.harnessHolders.set(holder, (kept.harnessHolders.get(holder) ?? 0) + 1);
-      kept.harnessHeld.add(holder);
-    }
-    // The call is held from here: whoever asked to be told is told which request it waits on, and what it asks as the agent may read it (W4-99; I2).
-    whileHeld.getStore()?.(id, this.askerView(kept.request));
     return await new Promise((done) => {
       const ended = (request: AccessRequest): void => {
         if (holder !== undefined) {
-          const left = (kept.harnessHolders.get(holder) ?? 1) - 1;
-          if (left > 0) kept.harnessHolders.set(holder, left);
-          else kept.harnessHolders.delete(holder);
+          const holds = kept.harnessHolders.get(holder);
+          holds?.delete(dismissed);
+          if (holds?.size === 0) kept.harnessHolders.delete(holder);
         }
         done(request);
       };
@@ -580,7 +575,20 @@ export class AccessRequests {
         clearTimeout(timer);
         ended(request);
       };
+      // The person in the harness closed the prompt unanswered (HX-03): the call ends now, and the request stays pending.
+      const dismissed = (): void => {
+        clearTimeout(timer);
+        kept.waiters.delete(answer);
+        options.onDismissed?.();
+        ended(kept.request);
+      };
       kept.waiters.add(answer);
+      if (holder !== undefined) {
+        kept.harnessHolders.set(holder, (kept.harnessHolders.get(holder) ?? new Set()).add(dismissed));
+        kept.harnessHeld.add(holder);
+      }
+      // The call is held from here: whoever asked to be told is told which request it waits on, and what it asks as the agent may read it (W4-99; I2).
+      whileHeld.getStore()?.(id, this.askerView(kept.request));
     });
   }
 
@@ -602,7 +610,9 @@ export class AccessRequests {
    * approval until the call's batch or the agent's disconnect, and no is a
    * denial with the person's reason. Never always, never a time, and nothing
    * written to the person's policy. Whoever answers first — the harness or
-   * Yam — wins: an answer to a request already settled is refused.
+   * Yam — wins: an answer to a request already settled is refused. A
+   * dismissal answers nothing (HX-03): it lets go of this connection's held
+   * calls on it at once, and the request stays pending for Yam's window.
    *
    * `forbidden` for a token that never held it; `late` for one that did, when
    * it is no longer pending, or no longer held.
@@ -610,7 +620,8 @@ export class AccessRequests {
   answerFromHarness(
     id: string,
     token: string,
-    answer: HarnessAnswer,
+    // Or *dismiss* (HX-03): the person closed the prompt unanswered, so the held call ends now and the request waits on in Yam.
+    answer: HarnessAnswer | "dismiss",
     by: string,
     reason?: string,
   ): { request: AccessRequest; grants: Grant[] } | { refused: string; why: "missing" | "forbidden" | "late" } {
@@ -619,8 +630,14 @@ export class AccessRequests {
     if (kept === undefined) return { refused: `There is no request ${id}.`, why: "missing" };
     if (!kept.harnessHeld.has(token)) return { refused: `Request ${id} is not held for this connection's harness, so it is not this connection's to answer.`, why: "forbidden" };
     if (kept.request.status !== "pending") return { refused: settledWords(id, kept), why: "late" };
-    if ((kept.harnessHolders.get(token) ?? 0) === 0 || kept.waiters.size === 0) {
+    const holds = kept.harnessHolders.get(token);
+    if (holds === undefined || holds.size === 0 || kept.waiters.size === 0) {
       return { refused: `Request ${id} is no longer held for a call, so it can be answered only in Yam.`, why: "late" };
+    }
+    if (answer === "dismiss") {
+      // Not an answer (HX-03): this connection's held calls end now, and the request waits on for Yam's window.
+      for (const release of [...holds]) release();
+      return { request: kept.request, grants: [] };
     }
     if (answer === "deny") {
       const denied = this.deny(id, by, { reason });

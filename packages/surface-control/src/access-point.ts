@@ -836,6 +836,48 @@ function holdFor(ctx: AccessPointContext, connection: Connection, expiresAt: str
   return { ms: Math.max(0, Math.min(ctx.harnessWaitMs ?? HARNESS_WAIT_MS, Number.isFinite(left) ? left : 0)), harness: connection.token };
 }
 
+/**
+ * Hold a call on a request for its answer (I4): for Yam's window, or for the
+ * person in the harness as well. Whether the person closed the harness's
+ * prompt unanswered comes back with it (HX-03): the hold then ended at once.
+ */
+export async function holdForAnswer(
+  ctx: AccessPointContext,
+  connection: Connection,
+  request: AccessRequest,
+): Promise<{ readonly answered: AccessRequest; readonly harness: boolean; readonly dismissed: boolean }> {
+  const hold = holdFor(ctx, connection, request.expiresAt);
+  let dismissed = false;
+  const answered =
+    (await ctx.requests?.wait(request.id, hold.ms, hold.harness === undefined ? {} : { harness: hold.harness, onDismissed: () => (dismissed = true) })) ?? request;
+  return { answered, harness: hold.harness !== undefined, dismissed };
+}
+
+/**
+ * What an agent is told when the prompt in its harness ended unanswered
+ * (HX-03): closed by the person, or left until its time ran out. Nothing was
+ * done, and the request still waits in Yam. With a person view live, the
+ * agent waits for that answer; with none, waiting helps nobody, so it tells
+ * the person how to answer it still. `undefined` where today's words stand: a
+ * hold for Yam's window alone, or one whose time ran out while a view is live.
+ */
+export function harnessUnanswered(
+  agentName: string,
+  request: AccessRequest,
+  held: { readonly harness: boolean; readonly dismissed: boolean },
+  viewLive: boolean,
+): { readonly message: string; readonly next: ErrorNext } | undefined {
+  if (!held.harness || (!held.dismissed && viewLive)) return undefined;
+  const what = held.dismissed ? `The person closed the prompt in ${agentName} without answering.` : `Nobody answered the prompt in ${agentName} in time.`;
+  const message = `${what} Nothing was done, and request ${request.id} still waits in Yam.`;
+  if (viewLive) return { message, next: { kind: "wait-for-person", request: request.id, checkWith: "access_status" } };
+  const told = held.dismissed ? "You closed the prompt without answering" : "Nobody answered the prompt";
+  return {
+    message,
+    next: { kind: "tell-person", sentence: `${told}, so nothing was done. You can still answer it: open Yam, or run yam access watch in a terminal, and then I can try again.` },
+  };
+}
+
 /** What an agent is told when the person in its harness said no (D4): who refused, and their reason, in their words. */
 function harnessNo(agentName: string, request: AccessRequest): string {
   const reason = request.answer?.reason;
@@ -843,7 +885,7 @@ function harnessNo(agentName: string, request: AccessRequest): string {
 }
 
 /** What an agent is told when a person said no: in Yam, or in its harness (D4). */
-function saidNo(agentName: string, request: AccessRequest): string {
+export function saidNo(agentName: string, request: AccessRequest): string {
   return request.answer?.via === "harness" ? harnessNo(agentName, request) : "The person said no. Nothing was done.";
 }
 
@@ -1244,8 +1286,8 @@ export async function decideAsking(
     return { refused: askRefusal(session, told(made.refused), check, quotaNext(made), undefined, made.why === "quota") };
   }
   // Held for Yam's window, or for the person in the harness as well (I4).
-  const hold = holdFor(ctx, connection, made.request.expiresAt);
-  const answered = (await ctx.requests.wait(made.request.id, hold.ms, hold.harness === undefined ? {} : { harness: hold.harness })) ?? made.request;
+  const held = await holdForAnswer(ctx, connection, made.request);
+  const answered = held.answered;
   if (answered.status === "approved") {
     const again = await decideCheck(ctx, connection, asked);
     if (again.effect === "allow") {
@@ -1263,6 +1305,9 @@ export async function decideAsking(
   if (answered.status === "denied") {
     return { refused: askRefusal(session, saidNo(agent.name, answered), check, { kind: "do-not-retry" }, answered, false) };
   }
+  // The harness's prompt closed, or ran out with nobody at Yam (HX-03): said so, and never a wait nobody can end.
+  const unanswered = answered.status === "pending" ? harnessUnanswered(agent.name, answered, held, ctx.personViewLive()) : undefined;
+  if (unanswered !== undefined) return { refused: askRefusal(session, unanswered.message, check, unanswered.next, answered, true) };
   return {
     refused: askRefusal(
       session,
@@ -1685,8 +1730,8 @@ async function decideBatch(
     return waitRefusal(made.refused, quotaNext(made), made.why === "quota");
   }
   // Held for Yam's window, or for the person in the harness as well (I4).
-  const hold = holdFor(ctx, connection, made.request.expiresAt);
-  const answered = (await ctx.requests.wait(made.request.id, hold.ms, hold.harness === undefined ? {} : { harness: hold.harness })) ?? made.request;
+  const held = await holdForAnswer(ctx, connection, made.request);
+  const answered = held.answered;
   if (answered.status === "approved") {
     // Decided again under what the answer made: the entry keeps these, each the request asked about with it.
     const again = await decideAll();
@@ -1706,6 +1751,9 @@ async function decideBatch(
     if (stopped >= 0) return { ...refuse(asDeny(again[stopped]!), checks[stopped]!, answered), decisions: kept({ request: answered, waiting: waitingAt }) };
   }
   if (answered.status === "denied") return waitRefusal(saidNo(agent.name, answered), { kind: "do-not-retry" }, false, answered);
+  // The harness's prompt closed, or ran out with nobody at Yam (HX-03; see decideAsking).
+  const unanswered = answered.status === "pending" ? harnessUnanswered(agent.name, answered, held, ctx.personViewLive()) : undefined;
+  if (unanswered !== undefined) return waitRefusal(unanswered.message, unanswered.next, true, answered);
   return waitRefusal(asked, { kind: "wait-for-person", request: answered.id, checkWith: "access_status" }, true, answered);
 }
 

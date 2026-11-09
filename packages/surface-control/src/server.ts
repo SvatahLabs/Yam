@@ -83,6 +83,10 @@ import {
   raisesAccess,
   requestPreviewOf,
   sessionUse,
+  harnessAsks,
+  harnessUnanswered,
+  holdForAnswer,
+  saidNo,
   visibleTo,
   isDisplaySession,
   nameAsSaid,
@@ -1659,6 +1663,25 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       if ("refused" in made) {
         return [made.why === "unreadable" ? 400 : 429, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", made.refused, { kind: "grant", permissions: asked.asks.map((one) => one.permission) })];
       }
+      /*
+       * Asked in the agent's harness (D1–D3; HX-01): a streamed request from an
+       * MCP connection whose client can show a form is held, as a held call
+       * is, for the harness's budget, and its MCP server asks its person, with
+       * the agent's reason. Yam's window, if open, may answer it too. Any
+       * other caller is answered at once, as before.
+       */
+      if (harnessAsks(connection)) {
+        const held = await holdForAnswer(access, connection, made.request);
+        const answered = held.answered;
+        if (answered.status === "approved") {
+          // The harness answers until the agent disconnects (once is for one held call); Yam's window may have chosen a time.
+          const where = answered.answer?.via === "harness" ? `in ${agent.name}'s prompt, until this agent disconnects` : "in Yam; access_status says for how long";
+          return [200, { request: answered, message: `The person allowed it ${where}. You may now ${answered.preview.join("; ")}.` }];
+        }
+        if (answered.status === "denied") return [200, { request: answered, message: saidNo(agent.name, answered), next: { kind: "do-not-retry" } }];
+        const unanswered = answered.status === "pending" ? harnessUnanswered(agent.name, answered, held, views.live() > 0) : undefined;
+        if (unanswered !== undefined) return [200, { request: answered, message: unanswered.message, next: unanswered.next }];
+      }
       return [
         200,
         {
@@ -1742,7 +1765,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     answer: async (connection, input) => {
       const id = typeof input["id"] === "string" ? input["id"] : "";
       const choice = input["answer"];
-      if (choice !== "once" && choice !== "session" && choice !== "deny") {
+      // Or "dismiss" (HX-03): the person closed the prompt, so the held call ends now and the request waits on in Yam.
+      if (choice !== "once" && choice !== "session" && choice !== "deny" && choice !== "dismiss") {
         return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", 'An answer is "once", "session" or "deny".')];
       }
       const said = input["reason"];
@@ -1750,12 +1774,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A reason is words, at most 200 characters.")];
       }
       const reason = typeof said === "string" ? cleanName(said, 200) : undefined;
-      const answered = requests.answerFromHarness(id, connection.token, choice as HarnessAnswer, `${connection.principal.label}, answered in its harness`, reason === "" ? undefined : reason);
+      const answered = requests.answerFromHarness(id, connection.token, choice as HarnessAnswer | "dismiss", `${connection.principal.label}, answered in its harness`, reason === "" ? undefined : reason);
       if ("refused" in answered) {
         const code = answered.why === "missing" ? 404 : answered.why === "forbidden" ? 403 : 409;
         return [code, failedEnvelope(makeRequestId(), undefined, code === 403 ? "PERMISSION_REQUIRED" : "INVALID_ARGUMENT", answered.refused)];
       }
-      return [200, { request: answered.request.id, state: answered.request.status === "approved" ? "approved" : "denied" }];
+      const state = answered.request.status === "approved" ? "approved" : answered.request.status === "pending" ? "pending" : "denied";
+      return [200, { request: answered.request.id, state }];
     },
 
     /*
@@ -2574,7 +2599,19 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
             return;
           }
         }
-        const [code, body] = await handler(connection, input);
+        /*
+         * An agent's own request, streamed by its MCP connection whose client
+         * can show a form (HX-01; I2): held for the person in its harness, and
+         * told which request as the hold begins, as `/op` is. Every other
+         * access call is decided as before.
+         */
+        const harness = access_.name === "request" && connection.asks === "harness" && (request.headers.accept ?? "").includes(HELD_STREAM);
+        const held = (waiting: string, ask: AskerView): void => {
+          if (!harness || response.writableEnded) return;
+          if (!response.headersSent) response.writeHead(200, { "content-type": HELD_STREAM });
+          response.write(`${JSON.stringify({ held: { request: waiting, ask } })}\n`);
+        };
+        const [code, body] = await askingHarness.run(harness, () => whileHeld.run(held, () => handler(connection, input)));
         // The routes a person or the agent itself may call (deny, revoke) refuse inside their handlers.
         if (code === 403 && connection.principal.kind !== "person") {
           recordRefusedAccess(connection, access_.name, request.url, (body as { requestId?: string }).requestId ?? makeRequestId());
@@ -3236,10 +3273,20 @@ export async function accessBroker(
   method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
   body?: Record<string, unknown>,
-  options: { readonly within?: number } = {},
+  options: {
+    readonly within?: number;
+    /**
+     * Told which request the call is held on, as the hold begins (HX-01; I2):
+     * an agent's own request, held for the person in its harness.
+     */
+    readonly onHeld?: (request: string, ask?: AskerView) => void;
+    /** The caller's own cancellation: aborted, the request is let go. */
+    readonly signal?: AbortSignal;
+  } = {},
 ): Promise<{ status: number; body: unknown }> {
   const limit = options.within === undefined ? undefined : answerWithin(options.within);
-  const signal = limit?.signal;
+  const signals = [limit?.signal, options.signal].filter((one): one is AbortSignal => one !== undefined);
+  const signal = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
   const send = async (): Promise<Response> => {
     const { connection } = await untilAborted(helloBroker(address, signal), signal);
     return await fetch(`${address.url}${path}`, {
@@ -3248,6 +3295,7 @@ export async function accessBroker(
         authorization: `Bearer ${address.token}`,
         [CONNECTION_HEADER]: connection,
         ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...(options.onHeld === undefined ? {} : { accept: `${HELD_STREAM}, application/json` }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       ...(signal === undefined ? {} : { signal }),
@@ -3259,6 +3307,9 @@ export async function accessBroker(
       connections.delete(identityKey(address));
       response = await send();
     }
+    if (options.onHeld !== undefined && response.headers.get("content-type") === HELD_STREAM && response.body !== null) {
+      return { status: response.status, body: await heldAnswer(response.body, options.onHeld) };
+    }
     const text = await response.text();
     try {
       return { status: response.status, body: JSON.parse(text) as unknown };
@@ -3267,7 +3318,7 @@ export async function accessBroker(
     }
   } catch (error) {
     // Let go because the time ran out: said as that, whatever the fetch threw.
-    if (signal?.aborted === true) throw signal.reason;
+    if (limit?.signal.aborted === true) throw limit.signal.reason;
     throw error;
   } finally {
     limit?.clear();
@@ -3361,8 +3412,15 @@ export async function callBroker(
     response = await send();
   }
   if (options.onHeld === undefined || response.headers.get("content-type") !== HELD_STREAM || response.body === null) return (await response.json()) as unknown;
-  // Held for a person: a line naming the request as the hold begins, and the answer last (W4-99).
-  const reader = response.body.getReader();
+  return await heldAnswer(response.body, options.onHeld);
+}
+
+/**
+ * A held call's answer (W4-99; I2): a line naming the request, and what it
+ * asks, as the hold begins, told to `onHeld`, and the answer last.
+ */
+async function heldAnswer(body: ReadableStream<Uint8Array>, onHeld: (request: string, ask?: AskerView) => void): Promise<unknown> {
+  const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffered = "";
   let last: unknown;
@@ -3377,7 +3435,7 @@ export async function callBroker(
         // What it asks, as the agent may read it (I2); a broker before it names the request alone.
         const ask = parsed.held.ask !== null && typeof parsed.held.ask === "object" ? (parsed.held.ask as AskerView) : undefined;
         try {
-          options.onHeld(parsed.held.request, ask);
+          onHeld(parsed.held.request, ask);
         } catch {
           // Telling is a courtesy: the call's answer is what matters.
         }

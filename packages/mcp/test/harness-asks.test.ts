@@ -25,7 +25,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema, LoggingMessageNotificationSchema, type ClientCapabilities, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { connectToBroker } from "@svatah/yam";
-import { HARNESS_FORM, buildMcpServer, buildSkew, canAskHarness, harnessAnswerOf, harnessQuestion, mcpBuild } from "../src/server.js";
+import { HARNESS_FORM, HARNESS_REQUEST_FORM, buildMcpServer, buildSkew, canAskHarness, harnessAnswerOf, harnessQuestion, mcpBuild } from "../src/server.js";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -168,19 +168,47 @@ describe("the harness's form (D1, D2)", () => {
     expect(Object.keys(HARNESS_FORM.properties).sort()).toEqual(["answer", "reason"]);
   });
 
-  it("says what the call would do and its risk, and labels the agent's reason as its own words", () => {
+  it("says what the call would do, its risk and why, and labels the agent's reason as its own words (HX-04)", () => {
     const message = harnessQuestion(
-      "ar_0123456789abcdef",
-      { asks: [], preview: ["start bash"], risk: "high", reason: { text: "run the build", by: "agent" } as never, expiresAt: "2026-11-09T10:00:00.000Z" },
+      {
+        asks: [
+          { permission: "web.open", scope: ["https://example.com"] },
+          { permission: "program.start", scope: ["bash"] },
+        ],
+        preview: ["start bash"],
+        risk: "high",
+        reason: { text: "run the build", by: "agent" } as never,
+        expiresAt: "2026-11-09T10:00:00.000Z",
+      },
       "claude-code",
     );
-    expect(message).toContain('The agent "claude-code" asks Yam to:');
-    expect(message).toContain("• start bash");
-    expect(message).toContain("Risk: high.");
-    expect(message).toContain("The agent's reason, in its own words: “run the build”");
-    expect(message).toContain("ar_0123456789abcdef");
+    expect(message).toBe(
+      [
+        'The agent "claude-code" asks to do this on your computer, through Yam:',
+        "  • start bash",
+        "",
+        "Risk: high, because a program it starts can do anything your account can.",
+        "The agent's reason, in its own words: “run the build”",
+        "",
+        "Allow it once, allow it until the agent disconnects, or deny it.",
+      ].join("\n"),
+    );
+    // For a person new to Yam: no request id, and no timestamp (HX-04).
+    expect(message).not.toMatch(/ar_|\d{4}-\d{2}-\d{2}T/);
     // A broker that named the request alone: the message says only that.
-    expect(harnessQuestion("ar_0123456789abcdef", undefined, "")).toContain("An agent needs your permission for Yam request ar_0123456789abcdef");
+    expect(harnessQuestion(undefined, "")).toBe(
+      "An agent asks for your permission to use this computer through Yam, and Yam did not say for what.\n\nAllow it once, allow it until the agent disconnects, or deny it.",
+    );
+    // An agent's own request has no call to allow once (HX-01).
+    expect(harnessQuestion(undefined, "", { once: false })).toMatch(/Allow it until the agent disconnects, or deny it\.$/);
+  });
+
+  it("offers an agent's own request until it disconnects, or no: no call is held on it to allow once (HX-01)", () => {
+    expect(HARNESS_REQUEST_FORM.properties.answer.oneOf).toEqual([
+      { const: "session", title: "Allow until the agent disconnects" },
+      { const: "deny", title: "Deny" },
+    ]);
+    expect(HARNESS_REQUEST_FORM.properties.reason).toEqual(HARNESS_FORM.properties.reason);
   });
 
   it("sends accept's answer and reason, no for a decline, and nothing for a cancel or an answer it did not offer", () => {
@@ -261,9 +289,10 @@ describe.skipIf(!posix)("asking the person in the harness (D1–D5)", () => {
     const [form] = asker.shown;
     expect(form!.mode ?? "form").toBe("form");
     expect(form!.requestedSchema).toEqual(HARNESS_FORM);
-    expect(form!.message).toContain('The agent "shows" asks Yam to:');
+    expect(form!.message).toContain('The agent "shows" asks to do this on your computer, through Yam:');
     expect(form!.message).toContain("start bash");
-    expect(form!.message).toMatch(/Risk: (low|medium|high)\./);
+    expect(form!.message).toContain("Risk: high, because a program it starts can do anything your account can.");
+    expect(form!.message).not.toMatch(/ar_|\d{4}-\d{2}-\d{2}T/);
   }, 60_000);
 
   it("lets the call through on once, and asks again for the same call after", async () => {
@@ -314,16 +343,50 @@ describe.skipIf(!posix)("asking the person in the harness (D1–D5)", () => {
     expect(refused.error?.next?.kind).toBe("do-not-retry");
   }, 60_000);
 
-  it("sends nothing on cancel: the request stays for Yam's window, and the call is refused when the hold ends", async () => {
+  it("returns at once on cancel, nothing done: the request stays for Yam, and the person is told how to answer it (HX-03)", async () => {
     await freshBroker();
     const asker = await agent("cancels", () => ({ action: "cancel" }));
     const began = Date.now();
     const refused = await asker.tool("surface_connect", start("bash"));
-    expect(Date.now() - began, "held to the end").toBeGreaterThanOrEqual(HARNESS_WAIT_MS - 300);
+    expect(Date.now() - began, "not held after the person closed the prompt").toBeLessThan(2_500);
     expect(refused.status).toBe("refused");
-    expect(refused.error?.next?.kind).not.toBe("do-not-retry");
-    const id = refused.error?.details?.accessRequest?.id ?? refused.error?.next?.request;
+    const id = refused.error?.details?.accessRequest?.id;
     expect(id).toMatch(/^ar_/);
+    expect(refused.error?.message).toBe(`The person closed the prompt in cancels without answering. Nothing was done, and request ${id!} still waits in Yam.`);
+    // Nobody at Yam: no wait that nobody can end.
+    expect(refused.error?.next).toEqual({
+      kind: "tell-person",
+      sentence: "You closed the prompt without answering, so nothing was done. You can still answer it: open Yam, or run yam access watch in a terminal, and then I can try again.",
+    });
+    expect(await statusOf(asker, id!)).toBe("pending");
+  }, 60_000);
+
+  it("on cancel with Yam open, waits for the person there, and the request is still theirs to answer (HX-03)", async () => {
+    await freshBroker();
+    const view = await watching();
+    const asker = await agent("cancels-yam-open", () => ({ action: "cancel" }));
+    const began = Date.now();
+    const refused = await asker.tool("surface_connect", start("bash"));
+    expect(Date.now() - began).toBeLessThan(2_500);
+    const id = refused.error?.details?.accessRequest?.id;
+    expect(refused.error?.next).toEqual({ kind: "wait-for-person", request: id, checkWith: "access_status" });
+    await view.seen("start bash");
+    expect(await statusOf(asker, id!)).toBe("pending");
+  }, 60_000);
+
+  it("tells the person how to answer when nobody answered the prompt in time and Yam is not open (HX-03)", async () => {
+    await freshBroker();
+    // The person never answers: the form stays until the call withdraws it.
+    const asker = await agent("silent", (_shown, signal) => new Promise<ElicitResult>((done) => signal.addEventListener("abort", () => done({ action: "cancel" }))));
+    const began = Date.now();
+    const refused = await asker.tool("surface_connect", start("bash"));
+    expect(Date.now() - began, "held for the harness's budget").toBeGreaterThanOrEqual(HARNESS_WAIT_MS - 300);
+    const id = refused.error?.details?.accessRequest?.id;
+    expect(refused.error?.message).toBe(`Nobody answered the prompt in silent in time. Nothing was done, and request ${id!} still waits in Yam.`);
+    expect(refused.error?.next?.kind).toBe("tell-person");
+    expect(refused.error?.next?.sentence).toBe(
+      "Nobody answered the prompt, so nothing was done. You can still answer it: open Yam, or run yam access watch in a terminal, and then I can try again.",
+    );
     expect(await statusOf(asker, id!)).toBe("pending");
   }, 60_000);
 
@@ -377,6 +440,65 @@ describe.skipIf(!posix)("asking the person in the harness (D1–D5)", () => {
     expect(refused.status).toBe("refused");
     expect(refused.error?.message).toBe('This needs a person\'s permission: start "bash".');
     expect(refused.error?.next?.kind).toBe("tell-person");
+    expect(asker.shown).toHaveLength(0);
+  }, 60_000);
+});
+
+/* ── an agent's own request, ahead of the task (HX-01) ────────────────────── */
+
+describe.skipIf(!posix)("asking for access in the harness (HX-01)", () => {
+  type Made = { request?: { id: string; status: string }; message?: string; next?: { kind?: string; sentence?: string; request?: string; checkWith?: string } };
+  const ask = async (asker: Awaited<ReturnType<typeof agent>>, reason = "run the build"): Promise<Made> =>
+    (await asker.tool("access_request", { asks: [{ permission: "program.start", scope: ["bash"] }], reason })) as unknown as Made;
+
+  it("asks the person in its prompt, with the agent's reason, and what they allow covers the task's calls", async () => {
+    await freshBroker();
+    const asker = await agent("requests", () => answered("session"));
+    const made = await ask(asker);
+    expect(asker.shown).toHaveLength(1);
+    const [form] = asker.shown;
+    expect(form!.requestedSchema).toEqual(HARNESS_REQUEST_FORM);
+    expect(form!.message).toContain("• start bash");
+    expect(form!.message).toContain("The agent's reason, in its own words: “run the build”");
+    expect(made.request?.status, JSON.stringify(made)).toBe("approved");
+    expect(made.message).toBe("The person allowed it in requests's prompt, until this agent disconnects. You may now start bash.");
+    // The task's call goes through on it, without a second request.
+    const through = await asker.tool("surface_connect", start("bash"));
+    expect(through.status, JSON.stringify(through)).toBe("succeeded");
+    await asker.tool("surface_close", { session: through.result!.sessionId });
+    expect(asker.shown).toHaveLength(1);
+  }, 60_000);
+
+  it("is the person's no, with their reason, not to be retried", async () => {
+    await freshBroker();
+    const asker = await agent("request-denied", () => answered("deny", "not today"));
+    const made = await ask(asker);
+    expect(made.request?.status).toBe("denied");
+    expect(made.message).toBe('The person said no in request-denied\'s prompt: "not today". Nothing was done.');
+    expect(made.next).toEqual({ kind: "do-not-retry" });
+  }, 60_000);
+
+  it("returns at once when the person closes the prompt, and the request waits in Yam (HX-03)", async () => {
+    await freshBroker();
+    const asker = await agent("request-cancels", () => ({ action: "cancel" }));
+    const began = Date.now();
+    const made = await ask(asker);
+    expect(Date.now() - began).toBeLessThan(2_500);
+    expect(made.request?.status).toBe("pending");
+    expect(made.message).toBe(`The person closed the prompt in request-cancels without answering. Nothing was done, and request ${made.request!.id} still waits in Yam.`);
+    expect(made.next?.kind).toBe("tell-person");
+    expect(await statusOf(asker, made.request!.id)).toBe("pending");
+  }, 60_000);
+
+  it("is answered at once, as before, for a client that cannot show a form", async () => {
+    await freshBroker();
+    const asker = await agent("request-no-form", undefined);
+    const began = Date.now();
+    const made = await ask(asker);
+    expect(Date.now() - began).toBeLessThan(HARNESS_WAIT_MS - 500);
+    expect(made.request?.status).toBe("pending");
+    expect(made.message).toBeUndefined();
+    expect(made.next).toEqual({ kind: "tell-person", sentence: `I asked Yam for access (request ${made.request!.id}). Open Yam, or run yam access watch in a terminal, to answer it.` });
     expect(asker.shown).toHaveLength(0);
   }, 60_000);
 });

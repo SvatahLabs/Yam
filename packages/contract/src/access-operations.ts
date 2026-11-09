@@ -132,7 +132,11 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     },
     service: { method: "POST", path: "/access/requests" },
     inputSchema: z.object({ asks, until: z.string().optional(), reason: z.string().max(2000) }),
-    outputSchema: z.object({ request: accessRequestSchema, next: errorNextSchema.optional() }),
+    /*
+     * Held for the person in the agent's harness (HX-01), the answer says, in
+     * `message`, what was allowed, who said no and why, or that nobody answered.
+     */
+    outputSchema: z.object({ request: accessRequestSchema, message: z.string().optional(), next: errorNextSchema.optional() }),
   },
   {
     name: "decide",
@@ -187,17 +191,20 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     /*
      * The harness's answer (D1, D2, D5; interface I3). Once or for this
      * session, or no with a reason: never always, never a time, and never a
-     * write to the person's policy. The broker refuses a token that did not
-     * raise this held request (403), and a request that is no longer pending
-     * or no longer held (409).
+     * write to the person's policy. Or *dismiss* (HX-03): the person closed
+     * the prompt unanswered, so the held call ends now and the request stays
+     * pending in Yam. The broker refuses a request it does not have (404), a
+     * token that did not raise this held request (403), and a request that is
+     * no longer pending or no longer held (409, `INVALID_ARGUMENT`: the
+     * contract has no code for a conflict; HX-08).
      */
     name: "answer",
     description: "Answer a request the calling connection's held call raised, as its harness's person answered",
     caller: "asker",
     mutation: true,
     service: { method: "POST", path: "/access/requests/:id/answer" },
-    inputSchema: z.object({ id: z.string(), answer: z.enum(["once", "session", "deny"]), reason: z.string().max(200).optional() }),
-    outputSchema: z.object({ request: z.string(), state: z.enum(["approved", "denied"]) }),
+    inputSchema: z.object({ id: z.string(), answer: z.enum(["once", "session", "deny", "dismiss"]), reason: z.string().max(200).optional() }),
+    outputSchema: z.object({ request: z.string(), state: z.enum(["approved", "denied", "pending"]) }),
   },
   {
     name: "grants",

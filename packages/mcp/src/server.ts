@@ -58,7 +58,7 @@ import {
 } from "@svatah/yam-bindings-cli";
 import { credentialInEnvironment } from "@svatah/yam-gateway";
 import type { LaunchPolicy } from "@svatah/yam-surface-control";
-import { PERMISSION_NAMES, type Permission } from "@svatah/yam-contract";
+import { PERMISSION_NAMES, permissionByName, type Permission } from "@svatah/yam-contract";
 import {
   DECIDED_ELSEWHERE,
   accessBroker,
@@ -296,50 +296,90 @@ const HARNESS_PROMPT_MAX_MS = 10 * 60_000;
 /**
  * The form the harness shows its person (D1, D2): one answer of three, each
  * with its title, and an optional reason. The SDK checks an accepted form
- * against it before this server reads it.
+ * against it before this server reads it. A request no call is held on, as
+ * `access_request` makes, cannot be allowed once (HX-01): its form offers the
+ * other two.
  */
-export const HARNESS_FORM = {
-  type: "object" as const,
-  properties: {
-    answer: {
-      type: "string" as const,
-      title: "Your answer",
-      description: "Whether the agent may do this.",
-      oneOf: HARNESS_ANSWERS.map((one) => ({ const: one.const, title: one.title })),
+function harnessForm(once: boolean) {
+  return {
+    type: "object" as const,
+    properties: {
+      answer: {
+        type: "string" as const,
+        title: "Your answer",
+        description: "Whether the agent may do this.",
+        oneOf: HARNESS_ANSWERS.filter((one) => once || one.const !== "once").map((one) => ({ const: one.const, title: one.title })),
+      },
+      reason: {
+        type: "string" as const,
+        title: "Reason (optional)",
+        description: "Why, in your words. The agent is told it when you deny.",
+        maxLength: HARNESS_REASON_MAX,
+      },
     },
-    reason: {
-      type: "string" as const,
-      title: "Reason (optional)",
-      description: "Why, in your words. The agent is told it when you deny.",
-      maxLength: HARNESS_REASON_MAX,
-    },
-  },
-  required: ["answer"],
-};
+    required: ["answer"],
+  };
+}
+export const HARNESS_FORM = harnessForm(true);
+/** The form for an agent's own request, ahead of the task (HX-01): until it disconnects, or no. */
+export const HARNESS_REQUEST_FORM = harnessForm(false);
 
 /**
- * The message the form carries (D1; risk 4): what the call would do, as the
- * agent may see it, its risk, and the agent's reason labelled as the agent's
- * own words, so the person reads it as a claim and not as Yam's. A broker that
- * named the request alone gets a message that says only that.
+ * Why each permission carries the risk it does, in one plain clause for a
+ * person new to Yam (HX-04): the form's risk line says it after the level.
  */
-export function harnessQuestion(request: string, ask: AskerView | undefined, agent: string): string {
+const RISK_BECAUSE: Readonly<Record<Permission, string>> = {
+  "web.open": "it only opens and moves between web pages at these addresses",
+  "web.attach": "it can read and act in pages already open in your browser, where you may be signed in",
+  "web.script": "it can run its own code inside a web page, with everything that page can reach",
+  "program.start": "a program it starts can do anything your account can",
+  "app.drive": "it can work that application as you would",
+  "file.upload": "it can send files from this computer to a website",
+  "http.request": "it can send requests from this computer to these addresses",
+  "session.observe": "it can watch what happens in a session someone else opened",
+  "project.run": "running a project starts its programs, which can do anything your account can",
+  "project.edit": "it can change a project's files",
+  "screen.view": "it can see everything shown there, private things included",
+  "input.pointer": "it can click anything there as if it were you",
+  "input.keyboard": "it can type anything there as if it were you",
+  "input.system": "system keys can reach any application, not only the one asked for",
+  "clipboard.read": "your clipboard can hold passwords and other private text",
+  "clipboard.write": "what you paste next would be its text, not yours",
+  "window.manage": "it can move, resize or close your windows",
+};
+
+/** The risk line (HX-04): the level, and why, from the ask that carries it. */
+function riskLine(ask: AskerView): string {
+  const order = { low: 0, medium: 1, high: 2 } as const;
+  const riskiest = [...ask.asks].sort((a, b) => order[permissionByName(b.permission)?.risk ?? "high"] - order[permissionByName(a.permission)?.risk ?? "high"])[0];
+  const because = riskiest === undefined ? undefined : RISK_BECAUSE[riskiest.permission];
+  return because === undefined ? `Risk: ${ask.risk}.` : `Risk: ${ask.risk}, because ${because}.`;
+}
+
+/**
+ * The message the form carries (D1; risk 4; HX-04): what the call would do,
+ * as the agent may see it, its risk and why, and the agent's reason labelled
+ * as the agent's own words, so the person reads it as a claim and not as
+ * Yam's. Written for a person new to Yam: no request id and no timestamp. A
+ * broker that named the request alone gets a message that says only that.
+ */
+export function harnessQuestion(ask: AskerView | undefined, agent: string, options: { readonly once?: boolean } = {}): string {
   const who = agent === "" ? "An agent" : `The agent "${agent}"`;
-  if (ask === undefined) {
-    return `${who} needs your permission for Yam request ${request}; Yam did not say what it asks.\n\nAllow it once, allow it until the agent disconnects, or deny it.`;
-  }
-  const lines = [`${who} asks Yam to:`, ...ask.preview.map((one) => `  • ${one}`), "", `Risk: ${ask.risk}.`];
+  const choices = options.once === false ? "Allow it until the agent disconnects, or deny it." : "Allow it once, allow it until the agent disconnects, or deny it.";
+  if (ask === undefined) return `${who} asks for your permission to use this computer through Yam, and Yam did not say for what.\n\n${choices}`;
+  const lines = [`${who} asks to do this on your computer, through Yam:`, ...ask.preview.map((one) => `  • ${one}`), "", riskLine(ask)];
   const reason = (ask.reason as { readonly text?: unknown } | undefined)?.text;
   if (typeof reason === "string" && reason.trim() !== "") lines.push(`The agent's reason, in its own words: “${reason}”`);
-  lines.push("", `Allow it once, allow it until the agent disconnects, or deny it. (Yam request ${request}, open until ${ask.expiresAt}.)`);
+  lines.push("", choices);
   return lines.join("\n");
 }
 
 /**
  * What the harness's answer sends to the broker (D1, D2; I3), or `undefined`
- * for nothing. Accept with a valid answer is that answer, with the reason if
- * one was given; decline is no. Cancel, or content that is not a valid answer,
- * sends nothing, so the request stays for Yam's window.
+ * for no answer. Accept with a valid answer is that answer, with the reason
+ * if one was given; decline is no. Cancel, or content that is not a valid
+ * answer, answers nothing: the server then dismisses the hold (HX-03), so the
+ * call returns now and the request stays for Yam's window.
  */
 export function harnessAnswerOf(result: { readonly action?: unknown; readonly content?: unknown } | undefined): { answer: HarnessAnswer; reason?: string } | undefined {
   if (result?.action === "decline") return { answer: "deny" };
@@ -611,7 +651,7 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
    * it and the person would be left a stale prompt. A ping takes id 0 first.
    */
   let idZeroTaken: Promise<unknown> | undefined;
-  const askHarness = (request: string, ask: AskerView | undefined, signal: AbortSignal): void => {
+  const askHarness = (request: string, ask: AskerView | undefined, signal: AbortSignal, once = true): void => {
     if (!REQUEST_ID.test(request) || askingNow.has(request) || signal.aborted) return;
     askingNow.add(request);
     const call = asked.getStore()?.requestId;
@@ -623,16 +663,26 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       .then(() => {
         if (signal.aborted) throw new Error("withdrawn before it was shown");
         return server.server.elicitInput(
-          { mode: "form", message: harnessQuestion(request, ask, server.server.getClientVersion()?.name ?? ""), requestedSchema: HARNESS_FORM },
+          {
+            mode: "form",
+            message: harnessQuestion(ask, server.server.getClientVersion()?.name ?? "", { once }),
+            requestedSchema: once ? HARNESS_FORM : HARNESS_REQUEST_FORM,
+          },
           { signal, timeout, ...(call === undefined ? {} : { relatedRequestId: call }) },
         );
       })
-      .then(async (result) => {
-        const answer = harnessAnswerOf(result);
-        // Cancelled, or nothing to read: nothing is sent, and the request stays for Yam's window.
-        if (answer === undefined || signal.aborted) return;
-        // Refused 409 when it was answered first, in Yam: that answer stands, and the call has it.
-        await accessCall("POST", `/access/requests/${request}/answer`, answer);
+      // A prompt that failed, or ran out, was closed unanswered too.
+      .then(harnessAnswerOf, () => undefined)
+      .then(async (answer) => {
+        // Withdrawn: the call has its answer already.
+        if (signal.aborted) return;
+        /*
+         * Cancelled, or nothing to read (HX-03): the hold is dismissed, so the
+         * call returns now, saying nothing was done, and the request stays
+         * for Yam's window. Refused 409 when it was answered first, in Yam:
+         * that answer stands, and the call has it.
+         */
+        await accessCall("POST", `/access/requests/${request}/answer`, answer ?? { answer: "dismiss" });
       })
       .catch(() => undefined)
       .finally(() => askingNow.delete(request));
@@ -803,11 +853,16 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     }
   };
   /** One of the broker's access routes, as this agent (design §14.1): only the ones about itself. */
-  const accessCall = async (method: "GET" | "POST", path: string, body?: Record<string, unknown>): Promise<Record<string, unknown>> => {
+  const accessCall = async (
+    method: "GET" | "POST",
+    path: string,
+    body?: Record<string, unknown>,
+    options: { readonly onHeld?: (request: string, ask?: AskerView) => void; readonly signal?: AbortSignal } = {},
+  ): Promise<Record<string, unknown>> => {
     broker ??= connectToBroker(io, brokerOptions);
     introduced = asAgent(await broker);
     await checkBuild(introduced);
-    return (await accessBroker(introduced, method, path, body)).body as Record<string, unknown>;
+    return (await accessBroker(introduced, method, path, body, options)).body as Record<string, unknown>;
   };
   /**
    * Who this agent is to the broker (SF-13): the name its client gave at
@@ -1439,7 +1494,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       description:
         "Ask the person, once, for what a task needs, before you start it: each ask is a permission and " +
         "what it covers (an application, a program, an address), with your reason in your own words. " +
-        "The person answers in Yam; check with access_status. Asking for one of screen.view, " +
+        "The person answers in Yam, or in your client's own prompt when it can show one (then this call waits " +
+        "for their answer); check with access_status. Asking for one of screen.view, " +
         "input.pointer or input.keyboard on an application asks to use that application.",
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       inputSchema: {
@@ -1451,8 +1507,33 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         reason: z.string().max(2000).describe("Why, in your own words; the person sees it labelled as yours"),
       },
     },
-    async ({ asks, until, reason }) =>
-      text(await accessCall("POST", "/access/requests", { asks, reason, ...(until === undefined ? {} : { until }) })),
+    async ({ asks, until, reason }) => {
+      const body = { asks, reason, ...(until === undefined ? {} : { until }) };
+      if (!harness()) return text(await accessCall("POST", "/access/requests", body));
+      /*
+       * Asked in this client's prompt (D1–D3; HX-01), as a held call is: the
+       * broker holds the request, and its person answers with the agent's
+       * reason before them. Until the agent disconnects, or no: no call is
+       * held on it to allow once. Withdrawn when the request returns.
+       */
+      const prompt = new AbortController();
+      const signal = asked.getStore()?.signal;
+      try {
+        return text(
+          await withProgress((note) =>
+            accessCall("POST", "/access/requests", body, {
+              ...(signal === undefined ? {} : { signal }),
+              onHeld: (request, ask) => {
+                askHarness(request, ask, prompt.signal, false);
+                note(`Yam asked the person, in this client's prompt, to approve request ${request}; this call waits for their answer.`);
+              },
+            }),
+          ),
+        );
+      } finally {
+        prompt.abort();
+      }
+    },
   );
 
   /* ── the surface tools, driven from the operation catalogue ──────────── */
