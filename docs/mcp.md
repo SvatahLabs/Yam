@@ -28,12 +28,21 @@ captured (REQ-AGT-2, REQ-BEH-4, LLD §15, §13.4).
 }
 ```
 
-Yam ships the same server. With Yam installed, `yam mcp` runs it, with the
-same options; Yam.app carries it beside the CLI:
+Yam.app ships the same server, beside its CLI. With Yam.app installed, `yam
+mcp` runs the app's copy, with the same options, so the server and Yam are the
+same version:
 
 ```bash
 claude mcp add yam -- yam mcp --profile computer
 ```
+
+The `yam` CLI from npm (`npm i -g @svatah/yam`) does not carry the server:
+`@svatah/yam-mcp` depends on `@svatah/yam`, not the other way round, so that a
+CLI install does not carry the MCP SDK. There `yam mcp` says the server is not
+installed, and stops. Install it beside the CLI, `npm i -g @svatah/yam-mcp`,
+and `yam mcp` runs it; or point the agent at `npx -y @svatah/yam-mcp`, as
+above. Either way the server is the version you installed, which need not be
+Yam's; it checks, as the next paragraph says.
 
 Stdio: no port to collide, no token to leak, and the client owns the process.
 The server's own output goes to stderr, because stdout is the protocol.
@@ -135,8 +144,10 @@ do, the risk, and the agent's reason labelled as the agent's words, and asks:
 
 Allowed, the call goes ahead and its result carries `access`; *this session*
 covers the next call for the same thing too. Denied, or declined, the call is
-refused with `next.kind: "do-not-retry"` and the reason: "The person said no
-in Claude Code's prompt: 'not the terminal'. Nothing was done." Cancelled, or
+refused with `next.kind: "do-not-retry"` and the reason: `The person said no
+in claude-code's prompt: "not the terminal". Nothing was done.` The name is
+the agent's: the one you paired it under, or else the one its client
+introduces itself by (Claude Code's is `claude-code`). Cancelled, or
 closed without an answer, nothing is answered and the request stays for Yam.
 The call waits up to two minutes (`YAM_BROKER_HARNESS_WAIT_MS`); a client
 whose tool timeout is shorter gives up first, and an answer after that is
@@ -152,6 +163,17 @@ is still waiting. If nobody answers in time, the call is refused with
 answer it, and the same call made again then goes ahead. With no form support
 and nobody watching, the refusal is immediate, with `next.kind:
 "tell-person"` — a sentence to repeat to the person as it is.
+
+**One Yam server per harness session.** Yam knows an agent by the program
+that started its MCP server. A second Yam server started by the same program —
+two `yam` entries in one Claude Code session, say — is taken as the first
+agent's, as a server started inside an agent's tree is: that agent's quotas,
+approvals and stops are its own. It is not asked in its harness, even though
+its client can show forms: its asks go to Yam only, so with no Yam window and
+no `yam access watch` open they are refused at once, "Nobody is at Yam to
+approve this. …". This is by design, so that a new server is no way to a
+fresh agent. Give each harness session one Yam server; for more tools, name
+the profiles together in its `--profile` (`--profile computer,automation`).
 
 A request shows the person what the call would do, with every value in its
 `secrets` withheld. So a call that declares as a secret the program it starts,
@@ -180,7 +202,7 @@ to find out.
 | The person's policy | "A person refused this: …" | `do-not-retry` |
 | A switch on Access | that the person turned that capability off | `do-not-retry` |
 | A configuration nobody confirmed yet | that it waits for a person to confirm it once | `wait-for-person` or `tell-person` |
-| The person, in the harness | "The person said no in Claude Code's prompt …", with their reason | `do-not-retry` |
+| The person, in the harness | `The person said no in claude-code's prompt: "…". Nothing was done.`, with their reason | `do-not-retry` |
 | Nobody to ask | "This needs a person's permission: start "bash"." or "…: drive gedit", and how to approve | `tell-person` |
 
 An agent is never told to change `--allow-app` or `--allow-program`: those
@@ -458,7 +480,7 @@ surface an agent explores through, and the file that comes out.
 | | |
 |---|---|
 | `npx -y @svatah/yam-mcp [dir]` | the project; omit for surface-only mode |
-| `yam mcp [dir]` | the same server, as Yam ships it, with the same options |
+| `yam mcp [dir]` | the same server, with the same options: the copy Yam.app carries, or, for a CLI from npm, `@svatah/yam-mcp` installed beside it |
 | `--trajectory <path.jsonl>` | where the trajectory goes; `runs/<session>/trajectory.jsonl` by default. Stdio only |
 | `--session <id>` | fix the session id, so the trajectory's path is predictable. Stdio only |
 | `--allow-program <name>` | a program an agent may start, by path, or by a bare name a shell finds on `PATH`; repeatable, or comma-separated; `'*'` for any. None by default |

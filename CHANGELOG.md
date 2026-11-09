@@ -649,12 +649,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   flags no longer allow anything until a person confirms the configuration.
   Now each refusal names its source, and its `next` agrees: the person's
   policy ("A person refused this: …"), a switch, a configuration not yet
-  confirmed, the person in the harness ("The person said no in Claude Code's
-  prompt: '…'. Nothing was done."), or nobody to ask ("This needs a person's
-  permission: start "bash"." and "…: drive gedit"). The launch-refusal
-  fixture's sentences for these were amended, each with the old one and the
-  new (W6H-D4). `surface_targets` says, for each target, whether Yam would allow, ask
-  or deny, and who would be asked.
+  confirmed, the person in the harness (`The person said no in claude-code's
+  prompt: "…". Nothing was done.`, with the agent's name), or nobody to ask
+  ("This needs a person's permission: start "bash"." and "…: drive gedit").
+  The launch-refusal fixture's sentences for these were amended, each with the
+  old one and the new (W6H-D4). `surface_targets` says, for each target,
+  whether Yam would allow, ask or deny, and who would be asked.
 
 - **A window that waits for the keychain says so.** The app keeps Chromium's
   cookie encryption, so its window's requests wait for the app's "Safe

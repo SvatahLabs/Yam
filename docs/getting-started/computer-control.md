@@ -78,8 +78,13 @@ For Claude Code, register the server Yam ships, in one line:
 claude mcp add yam -- yam mcp --profile computer
 ```
 
-`yam mcp` runs the same server as the configuration above, from your Yam
-install, so the server and Yam are the same version. If they ever differ, the
+With Yam.app installed, `yam mcp` runs the server the app carries, the one the
+configuration above starts, so the server and Yam are the same version. A `yam`
+installed from npm (`npm i -g @svatah/yam`) does not carry the server, and
+there `yam mcp` says it is not installed. Install it beside the CLI with
+`npm i -g @svatah/yam-mcp`, or register
+`npx -y @svatah/yam-mcp --profile computer` instead of
+`yam mcp --profile computer`. If the server and Yam ever differ, the
 server says so in its first answer: update the one that is behind.
 
 To pair from a terminal of your own instead: `yam access agents --pair <name>`.
@@ -125,8 +130,10 @@ in its own words. Pick one:
 - **Allow until the agent disconnects** — this and what follows, for this
   session;
 - **Deny** — with a reason if you like ("not the terminal"). The agent is
-  told "The person said no in Claude Code's prompt: 'not the terminal'.
-  Nothing was done." and does not try again.
+  told `The person said no in claude-code's prompt: "not the terminal".
+  Nothing was done.` and does not try again. (`claude-code` is the name
+  Claude Code introduces itself by; a paired agent is called by the name you
+  gave it.)
 
 Closing the form answers nothing; the request waits in Yam. The agent's call
 waits up to two minutes for you. If your agent's app gives up sooner, ask the
