@@ -91,7 +91,7 @@ import { stoppingWithoutService } from "../stop-without-service.js";
 /** The stops, which go on with the service gone (PA-08; W5-1000). */
 const STOPS = new Set(["access.stop", "access.stop-agent"]);
 import { ACCESS_CHECKING, refusal, useAccess } from "./access-state.js";
-import { longWaitHere, useLongWait } from "./long-wait.js";
+import { SCREEN_STILL_LOADING, longWaitHere, useLongWait } from "./long-wait.js";
 import type { ServiceClient } from "../client.js";
 import { a11yVariant } from "../a11y-variant.js";
 import { bridge, type AppBridge } from "../bridge.js";
@@ -313,8 +313,13 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * title, panel and Requests under "Session / Access" for the read's 10 s.
    */
   const drawn = state?.screen === showing ? state : undefined;
-  /* A first load that waits past the bound says why (W4-133): a keychain or keyring prompt may hold every request. */
+  /*
+   * A load that waits past the bound says why. The window's first load
+   * (W4-133): a keychain or keyring prompt may hold every request. A screen
+   * gone to after one was drawn (W5-1605, W5-1613): the service holds it.
+   */
   const waitedLong = useLongWait(drawn === undefined);
+  const longWait = state === undefined ? longWaitHere() : SCREEN_STILL_LOADING;
   const [tab, setTab] = useState<"editor" | "plan" | "history">("editor");
   const [paletteOpen, setPaletteOpen] = useState(false);
   /* The keys sheet, on `?` and the status bar's "? keys" (W5-191). */
@@ -1712,7 +1717,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
       <main className="sv-workspace" id="workspace" aria-label="Workspace">
         {drawn === undefined ? (
           <p className="sv-empty" id="workspace-loading" role="status">
-            {waitedLong ? longWaitHere().sentence : "Loading…"}
+            {waitedLong ? longWait.sentence : "Loading…"}
           </p>
         ) : drawn.error !== undefined && !(drawn.screen === "session" && failureWords(drawn.error).kind === "service-gone") ? (
           <>
@@ -1743,7 +1748,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
 
       {/* ── inspector ─────────────────────────────────────────────────────── */}
       <aside className="sv-inspector" id="inspector" aria-label="Inspector">
-        {drawn === undefined ? <p className="sv-empty">{waitedLong ? longWaitHere().short : "Loading…"}</p> : inspectorBody()}
+        {drawn === undefined ? <p className="sv-empty">{waitedLong ? longWait.short : "Loading…"}</p> : inspectorBody()}
       </aside>
 
       {/* ── status bar ────────────────────────────────────────────────────── */}

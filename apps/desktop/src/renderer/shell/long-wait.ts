@@ -41,6 +41,18 @@ export function longWaitWords(userAgent: string): { readonly short: string; read
   return { short: "Still loading…", sentence: "Yam is taking longer than usual to load this window. It loads as soon as Yam answers." };
 }
 
+/**
+ * What a screen gone to says past the bound once the window has drawn one
+ * (W5-1605, W5-1613). A keychain or keyring prompt holds every request, so
+ * it holds the window's first load (W4-133); once a screen has been drawn,
+ * what holds the next one is the service, which the chip and the foot name.
+ * It said "type your Mac's login password" of a prompt that was not there.
+ */
+export const SCREEN_STILL_LOADING: { readonly short: string; readonly sentence: string } = {
+  short: "Still loading…",
+  sentence: "Yam is taking longer than usual to load this screen. It loads as soon as Yam's service answers.",
+};
+
 /** The words for this window's own system. */
 export function longWaitHere(): { readonly short: string; readonly sentence: string } {
   return longWaitWords(typeof navigator === "undefined" ? "" : navigator.userAgent);

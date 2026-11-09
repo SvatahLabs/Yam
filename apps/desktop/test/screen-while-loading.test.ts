@@ -89,4 +89,33 @@ describe("a screen whose read has not answered is drawn as that screen, not the 
       }
     }, 240_000);
   }
+
+  /*
+   * W5-1605, W5-1613: past 8 s the page said "Yam is waiting for macOS's
+   * keychain … type your Mac's login password" (on GNOME, the keyring's
+   * Unlock or Continue) of a prompt that was not there, while the chip and the
+   * foot said the service has not answered. A keychain or keyring prompt holds
+   * a window's first load (W4-133); a screen gone to after one was drawn waits
+   * on the service.
+   */
+  it("Access, then Session, with the service not answering, past the long wait: no keychain or keyring, and Session still loading", async () => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: "dark", reducedMotion: "reduce" });
+    await context.addInitScript(bridgeScript());
+    const page = await context.newPage();
+    try {
+      await page.clock.setFixedTime(new Date(SEE_NOW));
+      await open(page, host, FROZEN, "dark");
+      await page.locator("#screen-error").waitFor({ state: "attached", timeout: 30_000 });
+      await page.locator("#rail-session").click();
+      await page.waitForTimeout(9_500);
+      const seen = await page.evaluate(() => ({
+        workspace: (document.querySelector<HTMLElement>("#workspace")?.innerText ?? "").replace(/\s+/g, " ").trim(),
+        inspector: (document.querySelector<HTMLElement>("#inspector")?.innerText ?? "").replace(/\s+/g, " ").trim(),
+      }));
+      expect(`${seen.workspace} | ${seen.inspector}`).not.toMatch(/keychain|keyring|login password|Unlock|Always Allow/i);
+      expect(seen.workspace).toMatch(/loading|longer than usual/i);
+    } finally {
+      await context.close();
+    }
+  }, 240_000);
 });

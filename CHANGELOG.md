@@ -656,6 +656,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A screen gone to that is slow to load no longer asks for a keychain or keyring password (W5-1613, W5-1605).**
+  Since W5-1571, a screen gone to with Yam's service not answering said, after 8 s, "Yam is waiting for macOS's
+  keychain … type your Mac's login password" (on GNOME, the keyring's Unlock or Continue) of a prompt that was not
+  there, while the chip and the foot said the service had not answered. Those words are now kept for the window's
+  first load, which such a prompt holds (W4-133); a screen gone to after one was drawn says "Yam is taking longer than
+  usual to load this screen. It loads as soon as Yam's service answers."
 - **The desktop's service-down tests say each system's words, so the Linux leg passes again (W5-1601).** Since
   W5-1521, Access on Linux names no tray, but two older tests still expected "the tray's Stop" on every system: 4
   tests failed on Linux, where jsdom reports the system it runs on, and passed on a Mac. They now run once as macOS and
