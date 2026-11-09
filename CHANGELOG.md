@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The small window says a stopped service as the main window does (W5-1618).** With Yam's service stopped, the
+  small window's chip said "Access not checked" with "Stop", while the main window's said "Yam's service stopped"
+  with "Stop every agent". W5-1547 had done this only for a service that is running and has not answered.
 - **W5-1570's entry below says what its test counts (W5-1620).** It said Access says the state "once"; the test
   counts the page, and the window's chip and foot name it too. The entry now says the page.
 - **A refused `yam access` command says why on standard error (W5-1616).** `yam access agents --pair <name> >

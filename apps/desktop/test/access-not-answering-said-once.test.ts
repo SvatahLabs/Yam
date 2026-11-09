@@ -140,6 +140,30 @@ describe("Access with Yam's service running and not answering says it once, with
     }, 240_000);
   }
 
+  /*
+   * W5-1618: with Yam's service stopped, the small window's chip said "Access
+   * not checked" with "Stop", where the main window's said "Yam's service
+   * stopped" with "Stop every agent". W5-1547 had made it say only a service
+   * running and not answering as the main window does.
+   */
+  it("the small window, 380×254, with the service stopped: its chip says so, as the main window's does", async () => {
+    const context = await browser.newContext({ viewport: { width: 380, height: 254 }, colorScheme: "light", reducedMotion: "reduce" });
+    await context.addInitScript(bridgeScript());
+    const page = await context.newPage();
+    try {
+      await page.clock.setFixedTime(new Date(SEE_NOW));
+      await open(page, host, { name: "small-stopped", kind: "error", screen: "small", responses: project({ access: { status: REFUSED, agents: REFUSED, os: REFUSED } }), small: true }, "light");
+      const chip = page.locator("#access-chip");
+      await expect.poll(async () => (await chip.innerText().catch(() => "")).replace(/\s+/g, " "), { timeout: 30_000 }).toMatch(/service stopped|not checked/i);
+      await settle(page);
+      const said = (await chip.innerText()).replace(/\s+/g, " ");
+      expect(said).toContain("Yam's service stopped");
+      expect(said).not.toContain("Access not checked");
+    } finally {
+      await context.close();
+    }
+  }, 240_000);
+
   it("the small window, 380×254: the state once, one Stop", async () => {
     const context = await browser.newContext({ viewport: { width: 380, height: 254 }, colorScheme: "dark", reducedMotion: "reduce" });
     await context.addInitScript(bridgeScript());
