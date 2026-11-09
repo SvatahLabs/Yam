@@ -83,6 +83,7 @@ import {
   sessionUse,
   visibleTo,
   isDisplaySession,
+  nameAsSaid,
   type AccessPointContext,
   type BatchAudit,
   type ViewRefused,
@@ -2827,8 +2828,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
               ...(last === undefined ? {} : { point: last.at }),
               ...(last?.monitor === undefined ? {} : { monitor: last.monitor }),
               ...(last === undefined || admitted.monitors === undefined ? {} : { monitors: admitted.monitors }),
-              // By the names the request used (W5-1420): the chip said "vgc is using chrome" of what the request called Chrome.
-              applications: [...new Set(outcomes.filter((one) => one.status === "succeeded" && one.application !== undefined).map((one) => admitted.named?.[one.application!] ?? one.application!))],
+              // By the names the request used (W5-1420), and the platform's for one the plan did not list (W5-1483): the chip said "vgc is using chrome" of what the request called Chrome.
+              applications: [...new Set(outcomes.filter((one) => one.status === "succeeded" && one.application !== undefined).map((one) => nameAsSaid(one.application!, admitted.named, options.platform ?? process.platform)))],
               at: new Date((options.now ?? Date.now)()).toISOString(),
             };
             views.broadcast("input.dispatched", lastInput);

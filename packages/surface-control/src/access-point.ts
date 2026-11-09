@@ -60,7 +60,7 @@ import {
   type NotificationInTheWay,
 } from "./display-access.js";
 import { CONFIRMED_ONLY, UNCONFIRMED, decide, displayWords, heldUntilConfirmed, knownGrants, normalizeScope, primaryDisplay, YAM_NAMES, type Check, type Decision } from "./decide.js";
-import { CAPABILITY_PERMISSIONS, type Capability, type KnownProgram, type SwitchState } from "@svatah/yam-contract";
+import { CAPABILITY_PERMISSIONS, linuxApplication, macApplication, windowsApplication, type Capability, type KnownProgram, type SwitchState } from "@svatah/yam-contract";
 import { codeSigner, knownFor, type SignerOf } from "./known-programs.js";
 import { CLOSE_HELD_REFUSAL, HELD_TARGET_REFUSAL, programsStarted, urlsIn } from "./launch-rules.js";
 import type { Connection, Principals } from "./principals.js";
@@ -723,6 +723,20 @@ export function namesAsSaid(plan: InputPlan, apps: readonly JudgedApplication[])
     if (app.name !== undefined && said !== undefined && said !== "" && said !== app.name) named[app.name] = said;
   });
   return named;
+}
+
+/**
+ * An application a batch's outcome names, as the person says it: by the
+ * plan's own name for it (`namesAsSaid`), else by the platform's table
+ * (W5-1483). A click can land in an application the plan does not list by
+ * that name, and the chip said "vgc is using chrome" of what the request
+ * called Chrome. One the table does not know passes as the driver named it.
+ */
+export function nameAsSaid(name: string, named: Readonly<Record<string, string>> | undefined, platform: NodeJS.Platform): string {
+  const said = named?.[name];
+  if (said !== undefined) return said;
+  const known = platform === "darwin" ? macApplication({ name }) : platform === "win32" ? windowsApplication({ executable: name }) : linuxApplication({ name });
+  return known.name;
 }
 
 /** The `spent` of an admission: what of an *Allow once* it spent, when it spent any (W5-420). */

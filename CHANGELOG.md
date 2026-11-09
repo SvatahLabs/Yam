@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The chip names an application the request did not list as a person says it (W5-1483).** On GNOME the small
+  window's chip said "vgc is using chrome" where the request said Chrome: a click that landed in an application the
+  batch's plan did not list kept the name the system gives the process. Such an application is now named from Yam's
+  own table of applications ("Chrome"), and one the table does not know as the system names it.
 - **On GNOME, a double click, a drag and a click's outcome wait for the desktop to let each press through (W5-1413).**
   mutter holds every click on a window it frames until it has looked at it, 10 to 120 ms in an idle GNOME session, and
   until then the X server has not taken the release or the moves. Yam on X11 sent a double click's second press into
