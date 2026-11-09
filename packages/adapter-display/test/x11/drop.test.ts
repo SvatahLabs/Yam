@@ -51,6 +51,24 @@ const load = (): string => {
   }
 };
 
+/** What a helper's own note in a state names pressed, read as releaseLeftPressed reads it; nothing when there is none. */
+const notedNames = (state: string, pid: number): string[] => {
+  try {
+    return (JSON.parse(readFileSync(join(state, "x11-pressed", `${String(pid)}.json`), "utf8")) as { names?: string[] }).names ?? [];
+  } catch {
+    return [];
+  }
+};
+/** A process's state by /proc ("R", "S", "Z" …), or "gone". Killed, it runs on until it is scheduled to exit. */
+const procState = (pid: number): string => {
+  try {
+    const text = readFileSync(`/proc/${String(pid)}/stat`, "utf8");
+    return text.slice(text.lastIndexOf(")") + 2).split(" ")[0] ?? "?";
+  } catch {
+    return "gone";
+  }
+};
+
 interface Seen {
   type: string;
   target: string;
@@ -514,12 +532,27 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
         const lines = createInterface({ input: owner.stdout! });
         helper = await new Promise<number>((done) => lines.once("line", (line) => done((JSON.parse(line) as { helper: number }).helper)));
         await waitFor("the drag over the drop zone", async () => (await seen()).some((one) => one.type === "dragenter"));
-        await sleep(600);
+        // Killed once the middle is down, by the helper's note and on the server, not after a fixed 600 ms: under 32
+        // busy shells the kill came first 1 run in 33, and the case read what it had not set up (W5-1512).
+        const pid = helper;
+        await waitFor("the middle pressed on the drop zone, noted by the helper and down on the server", () => notedNames(state, pid).includes("button 2") && serverPressed(display).buttons.includes(2), 20_000);
+        // Killed together: the owner stopped first, so it cannot see its helper go and let go for it with a replacement,
+        // as it does (design §8). Killed one after the other, under 32 busy shells the owner outlived its helper 1 run
+        // in 31 and its replacement let go of both and removed the note: the case found nothing noted (W5-1512).
+        owner.kill("SIGSTOP");
+        await waitFor("the owner stopped", () => procState(owner.pid!) === "T", 10_000);
         process.kill(helper, "SIGKILL");
         owner.kill("SIGKILL");
-        await sleep(100);
+        const killed = Date.now();
+        // Let go of only once the helper is gone: a helper killed but not yet exited still runs by /proc, and its note is its own.
+        await waitFor("the killed helper gone", () => ["gone", "Z", "X"].includes(procState(pid)), 10_000);
+        const left = serverPressed(display);
+        note(`drop middle both killed, before the release\thelper ${procState(pid)} ${String(Date.now() - killed)} ms after the kill; noted ${JSON.stringify(notedNames(state, pid))}; down on the server ${JSON.stringify(left)}; load ${load()}`);
+        expect(left.buttons, "a helper killed with its owner lets go of nothing: both buttons stay down on the server").toEqual(expect.arrayContaining([1, 2]));
+        const asked = Date.now();
         const released = await releaseLeftPressed({ stateDir: state, display });
-        expect(released.flatMap((one) => one.names), JSON.stringify(released)).toEqual(expect.arrayContaining(["button 1", "button 2"]));
+        const said = `${JSON.stringify(released)} in ${String(Date.now() - asked)} ms; the note after it ${JSON.stringify(notedNames(state, pid))}; down on the server ${JSON.stringify(serverPressed(display))}`;
+        expect(released.flatMap((one) => one.names), said).toEqual(expect.arrayContaining(["button 1", "button 2"]));
       } finally {
         owner.kill("SIGKILL");
       }
