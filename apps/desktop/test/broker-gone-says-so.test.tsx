@@ -16,6 +16,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { access, mountShell, type Mounted } from "./shell-harness.js";
+import { pinPlatform, type PinnedPlatform } from "./pin-platform.js";
 
 afterEach(cleanup);
 
@@ -37,8 +38,14 @@ function brokerDies(shell: Mounted): void {
   answers["os"] = down;
 }
 
+/** What still stops every agent, as each system says it (W5-1521, W5-1601). */
+const STILL_STOPS: Readonly<Record<PinnedPlatform, string>> = {
+  darwin: "Stop, the stop keys and the tray's Stop still stop every agent.",
+  linux: "Stop and the stop keys still stop every agent.",
+};
+
 /** What must not be said with the service gone, and what must. */
-async function saysServiceGone(shell: Mounted): Promise<void> {
+async function saysServiceGone(shell: Mounted, platform: PinnedPlatform): Promise<void> {
   fireEvent.click(shell.container.querySelector("#rail-access")!);
   await waitFor(() => expect(text(shell, "#service-chip")).not.toContain("Yam is running"));
   await waitFor(() => expect(text(shell, "#workspace")).toContain("Yam's service is not running"));
@@ -47,26 +54,28 @@ async function saysServiceGone(shell: Mounted): Promise<void> {
   const pills = [...shell.container.querySelectorAll("#workspace .sv-pill, #workspace [class*='pill']")].map((one) => (one.textContent ?? "").trim());
   expect(pills).not.toContain("connected");
   expect(text(shell, "#access-chip")).not.toMatch(/connected|No agents/);
-  // What still works is said: the stop keys and the tray stop every agent.
-  expect(all).toMatch(/Yam's service is not running, so no agent can use your computer through Yam\. Stop, the stop keys and the tray's Stop still stop every agent\./);
+  // What still works is said: Stop and the stop keys, and on macOS the tray's Stop (W5-1521: Linux may have no tray).
+  expect(all).toContain(`Yam's service is not running, so no agent can use your computer through Yam. ${STILL_STOPS[platform]}`);
   // The You panel's "with Stop on the chip" only while the chip shows Stop.
   if (text(shell, "#inspector-you").includes("Stop on the chip")) expect(shell.container.querySelector("#access-chip-stop")).not.toBeNull();
 }
 
-describe("with Yam's service gone and yam serve still up, the window says so (W5-1023, W5-1025)", () => {
+describe.each(["darwin", "linux"] as const)("on %s, with Yam's service gone and yam serve still up, the window says so (W5-1023, W5-1025)", (platform) => {
+  pinPlatform(platform);
+
   it("had two agents: nothing says they are connected, or that Yam is running", async () => {
     const shell = await mountShell({ ...access(), agents: TWO });
     await waitFor(() => expect(text(shell, "#access-chip")).toMatch(/2 agents connected/));
     brokerDies(shell);
     shell.fire({ kind: "agent.left", agent: "p_two" });
-    await saysServiceGone(shell);
+    await saysServiceGone(shell, platform);
   });
 
   it("never had one: not 'No agents' or '0 agents connected', which read as none set up", async () => {
     const shell = await mountShell({ ...access(), agents: { agents: [] } }, { answered: false });
     brokerDies(shell);
     shell.fire({ kind: "agent.left", agent: "p_none" });
-    await saysServiceGone(shell);
+    await saysServiceGone(shell, platform);
   });
 
   it("goes back to running once Access reads the status again", async () => {
@@ -74,7 +83,7 @@ describe("with Yam's service gone and yam serve still up, the window says so (W5
     const was = { ...shell.responses.access };
     brokerDies(shell);
     shell.fire({ kind: "agent.left", agent: "p_two" });
-    await saysServiceGone(shell);
+    await saysServiceGone(shell, platform);
     Object.assign(shell.responses.access, was);
     shell.fire({ kind: "agent.connected", agent: "p_two" });
     await waitFor(() => expect(text(shell, "#service-chip")).toContain("Yam is running"));

@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The desktop's service-down tests say each system's words, so the Linux leg passes again (W5-1601).** Since
+  W5-1521, Access on Linux names no tray, but two older tests still expected "the tray's Stop" on every system: 4
+  tests failed on Linux, where jsdom reports the system it runs on, and passed on a Mac. They now run once as macOS and
+  once as Linux, each with that system's sentence.
 - **The X11 suite's no-copy clipboard case accepts only a desktop's own keeper (W5-1513).** Once the helper had
   ended, it passed whoever held CLIPBOARD, so long as it was not the helper itself and a window manager ran: a copy
   left in a child of the helper passed. The holder must now be a desktop's keeper by name (mutter, gnome-shell or a

@@ -14,6 +14,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { access, mountShell, type Mounted } from "./shell-harness.js";
+import { pinPlatform, type PinnedPlatform } from "./pin-platform.js";
 
 afterEach(cleanup);
 
@@ -36,7 +37,15 @@ async function onAccess(): Promise<Mounted> {
   return shell;
 }
 
-describe("with Yam's service gone, Access says not known for what only the service knows (W5-954)", () => {
+/** What still stops every agent, as each system says it (W5-1521, W5-1601). */
+const STILL_STOPS: Readonly<Record<PinnedPlatform, string>> = {
+  darwin: "Stop, the stop keys and the tray's Stop still stop every agent.",
+  linux: "Stop and the stop keys still stop every agent.",
+};
+
+describe.each(["darwin", "linux"] as const)("on %s, with Yam's service gone, Access says not known for what only the service knows (W5-954)", (platform) => {
+  pinPlatform(platform);
+
   it("before: the counts, the connected pills and Nothing is waiting are the service's answer", async () => {
     const shell = await onAccess();
     expect(sub(shell)).toMatch(/\d+ agents? connected · \d+ requests? waiting/);
@@ -53,7 +62,7 @@ describe("with Yam's service gone, Access says not known for what only the servi
     await waitFor(() => expect(sub(shell)).toContain("Yam's service is not running"));
     // As a sentence, with what it means for agents (W5-1023, W5-1025).
     expect(sub(shell)).toBe(
-      `Yam's service is not running, so no agent can use your computer through Yam. Stop, the stop keys and the tray's Stop still stop every agent. Which agents use Yam and what waits for you are not known now; last known: ${given!}.`,
+      `Yam's service is not running, so no agent can use your computer through Yam. ${STILL_STOPS[platform]} Which agents use Yam and what waits for you are not known now; last known: ${given!}.`,
     );
     expect(sub(shell)).not.toMatch(/connected|waiting/);
     // Agents: no count and no green pill, though the rows stay as last read.
