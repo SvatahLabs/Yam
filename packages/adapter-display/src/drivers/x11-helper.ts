@@ -1346,6 +1346,7 @@ HELD_POINTER_AFTER = ("Something still holds the pointer, soon after this batch'
                       "a moment (about 300 ms) and send this again; or a menu it opened, which cannot be used this way, even "
                       "the application's own: choose another way through the application, or ask the person to close it.")
 LAST_BUTTON = [0.0]  # when the helper last pressed or released a button
+BUTTONS_DOWN_MASK = 0x1F00  # Button1Mask to Button5Mask in a pointer query's mask: a button down, whoever's
 # How long, after its own press or release, the helper waits for another client's grab to end before a pointer event.
 # Chromium lets go when its UI thread reads the release: 10-19 ms in every wait measured (idle, and with the X server's
 # machine at load 7.7 and 34.7 on 8 cores, and through the whole X11 suite; over 400 waits), but once in a whole-suite
@@ -3208,16 +3209,48 @@ def press_named(names, guard):
         codes.append(kc)
     return codes
 
+# How long the helper waits for the X server to have processed one of its own button events, or a drag's move, before
+# the next (W5-1413). A window manager's synchronous button grab — mutter's, on GNOME — freezes the pointer from a press
+# until the manager lets the queue go, 10-120 ms in the GNOME guest at load 1: until then the release is not processed
+# (the server's pointer still shows the button down, and the grab is held), a drag's moves pile up and the server keeps
+# only the last, and the window gets nothing yet. Without the wait, a double click's second press met that grab and was
+# refused as another program's, a drag reached its window with no move between the press and the release, and an
+# outcome came back before the window had its click. Bounded, so that a grab that never ends costs no more than this
+# before the helper carries on as it did; and with a timed-out wait, a drag's later moves do not wait again.
+LAND_S = 0.5
+
+def landed(button=None, down=None, at=None, before=None):
+    """Waits, outside any server grab of ours, until the server shows a button event of ours processed (the button's bit
+    in the pointer's mask as it was sent; buttons 1 to 5 have one) or a move processed (the pointer at the point, or at
+    least away from where it was before it). True if it was within LAND_S."""
+    bit = (1 << (7 + button)) if button is not None and 1 <= button <= 5 else 0
+    until = time.time() + LAND_S
+    while True:
+        x, y, mask = pointer_now()
+        if (not bit or bool(mask & bit) == down) and (at is None or (x, y) == at or (before is not None and (x, y) != before)):
+            return True
+        if time.time() >= until:
+            return False
+        pause(2)
+
 def click(button, count, mods, guard, x, y, expect, moved):
     for n in range(count):
         if n > 0:
             pause(30)
-        with Grabbed():
-            check_pointer(x, y, guard, expect)
-            fake_button(button, True)
+        try:
+            with Grabbed():
+                check_pointer(x, y, guard, expect)
+                fake_button(button, True)
+        except Refused as refused:
+            if n == 0:
+                raise
+            # Some of a double or triple click were sent (W5-1413): the agent is told how many, not that nothing was.
+            raise Refused(refused.code, refused.reason.replace("Nothing was sent.", "%d of the %d clicks had been sent; nothing after them was." % (n, count)), **refused.extra)
+        landed(button, True)
         with Grabbed():
             check_pointer(x, y, guard, None)
             fake_button(button, False)
+        landed(button, False)
 
 def type_text(index, text, guard, delay_ms):
     chars = list(text)
@@ -3309,10 +3342,16 @@ def drag(event, guard):
         fake_button(1, True)
     steps = 8
     try:
+        waits = landed(1, True)
         for step in range(1, steps + 1):
             pause(15)
-            move_to(round(fx + (tx - fx) * step / steps), round(fy + (ty - fy) * step / steps))
+            before = pointer_now()[:2]
+            to = (round(fx + (tx - fx) * step / steps), round(fy + (ty - fy) * step / steps))
+            move_to(*to)
             x11.XFlush(dpy)
+            # Each move processed before the next (W5-1413): under a window manager's freeze the server keeps only the last.
+            if waits:
+                waits = landed(at=to, before=before)
         # At the drop zone, a wait before the release, with the pointer nudged a pixel and back (W5-417). A drag-and-drop
         # source drops on its release only once the drop zone has answered a position since the drag entered it
         # (XDND's XdndStatus; Chromium answers its own windows in-process): let go 15 ms after the last move, and on
@@ -3326,6 +3365,7 @@ def drag(event, guard):
         with Grabbed():
             check_pointer(tx, ty, guard, event.get("expectEnd"), image)
             fake_button(1, False)
+        landed(1, False)
     except (Refused, Abandon):
         let_go_of_drag()  # a refusal never becomes a drop (design §12.1)
         raise
@@ -3339,9 +3379,12 @@ def run_event(index, event, guard, delay_ms):
         settle_pointer()
     if kind == "move":
         x, y, _ = point_or_current(event.get("at"))
+        before = pointer_now()[:2] if PRESSED_BUTTONS else None
         with Grabbed():
             check_pointer(x, y, guard, event.get("expect"))
             move_to(x, y)
+        if before is not None:
+            landed(at=(x, y), before=before)  # a drag across calls' move, processed before the next (W5-1413)
         return ok
     if kind == "up" and BUTTONS.get(event.get("button")) in LET_GO_AT_START and BUTTONS.get(event.get("button")) not in PRESSED_BUTTONS:
         # Down until this helper started and let go of it for a helper that was gone, where it went down (design §8): the
@@ -3382,10 +3425,12 @@ def run_event(index, event, guard, delay_ms):
                 check_pointer(x, y, guard, None)
                 drag_began(BUTTONS[event["button"]], x, y, guard)
                 fake_button(BUTTONS[event["button"]], True)
+            landed(BUTTONS[event["button"]], True)
         elif kind == "up":
             with Grabbed():
                 check_pointer(x, y, guard, None)
                 fake_button(BUTTONS[event["button"]], False)
+            landed(BUTTONS[event["button"]], False)
         else:
             for n in range(int(event["amount"])):
                 if n:
@@ -3808,7 +3853,12 @@ def answer(request):
         elif op == "pointerHeld":
             # Asked as a batch is planned (W5-1418), as check_pointer judges it, after the same wait for an application to let go.
             settle_pointer()
-            held = not PRESSED_BUTTONS and grab_held("pointer")
+            # A button down that is not this helper's (W5-1484): the grab the probe meets is that press's own, another
+            # agent's drag across calls, which the broker refuses CONTROL_BUSY naming its holder, or a person's hand, which
+            # the send refuses as theirs. Not a menu's, so not said here: said, it refused another agent's click before the
+            # broker could name the agent holding the button.
+            pressed = not PRESSED_BUTTONS and pointer_now()[2] & BUTTONS_DOWN_MASK
+            held = not PRESSED_BUTTONS and not pressed and grab_held("pointer")
             # The probe's own grab let go now: nothing else this request sends would flush its ungrab, and the helper would hold the pointer.
             x11.XSync(dpy, 0)
             result = {"ok": True, "held": (HELD_POINTER_AFTER if time.time() - LAST_BUTTON[0] < SETTLE_S + 0.5 else HELD_POINTER) if held else None}

@@ -186,6 +186,17 @@ async function clipboardFighter(): Promise<{ pid: number; said: () => Array<{ ev
   return { pid: first.pid!, said: () => lines.slice(1).map((one) => JSON.parse(one) as { ev?: string }) };
 }
 
+/** Who owns CLIPBOARD now, by the X server's word: its window as 0x…, or "none". */
+const CLIPBOARD_OWNER = String.raw`
+import ctypes as C
+x = C.CDLL("libX11.so.6")
+x.XOpenDisplay.restype = C.c_void_p; x.XOpenDisplay.argtypes = [C.c_char_p]
+x.XInternAtom.restype = C.c_ulong; x.XInternAtom.argtypes = [C.c_void_p, C.c_char_p, C.c_int]
+x.XGetSelectionOwner.restype = C.c_ulong; x.XGetSelectionOwner.argtypes = [C.c_void_p, C.c_ulong]
+d = x.XOpenDisplay(None); w = x.XGetSelectionOwner(d, x.XInternAtom(d, b"CLIPBOARD", 0))
+print("0x%x" % w if w else "none")
+`;
+
 /**
  * The pid of the client that owns each window, by the X server's word (X Resource extension), or null where it
  * names none. Written apart from the helper's own attribution, so the oracle does not take Yam's word for it.
@@ -464,14 +475,38 @@ describe.skipIf(!here.ready)(`the clipboard on X11 (CA-D06)${skipped}`, () => {
    */
   it("reads a write back from its own selection only: a program that takes CLIPBOARD back mid-write is never asked for its text, and the write is NOT_TAKEN (W4-75)", async () => {
     const bench = await x11Bench({ display });
-    const { surface, state } = await surfaceOver(bench.x11);
+    /*
+     * Every other write's read-back waits until the other program has taken CLIPBOARD back (W5-1403): a retake after
+     * the write's own check and before its read-back, on any machine. Left to the race alone, under load (32 busy
+     * shells, no WM) the other program woke too late for any of 10 writes, 2 runs of 3, and the case proved nothing of
+     * a retake mid-write. The rest still race it as it comes.
+     */
+    let readBackAfter: (() => Promise<void>) | undefined;
+    const driver = new Proxy(bench.x11, {
+      get(target, key) {
+        if (key === "clipboard") {
+          return async (op: Parameters<X11Driver["clipboard"]>[0]) => {
+            const answer = await target.clipboard(op);
+            if (op.action === "write") await readBackAfter?.();
+            return answer;
+          };
+        }
+        const value: unknown = Reflect.get(target, key, target);
+        return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    const { surface, state } = await surfaceOver(driver);
     try {
       const other = await clipboardFighter();
       const guard = { ...guardFor(undefined), clipboardWrite: true };
       const answers: unknown[] = [];
       // Each write makes the other program take it back; some take it after the write's own check, before its read-back.
       const retook = (): number => other.said().filter((one) => one.ev === "retook").length;
+      const retaken = async (count: number): Promise<void> => {
+        for (let wait = 0; wait < 300 && retook() < count; wait += 1) await new Promise((done) => setTimeout(done, 10));
+      };
       for (let i = 0; i < 10; i += 1) {
+        readBackAfter = i % 2 === 0 ? () => retaken(i + 1) : undefined;
         answers.push(await surface.clipboard({ action: "write", text: `Yam's ${String(i)}` }, { guard }).catch((error: unknown) => ({ threw: String(error) })));
         // The next write once the other program holds it again.
         for (let wait = 0; wait < 100 && retook() < i + 1; wait += 1) await new Promise((done) => setTimeout(done, 10));
@@ -492,21 +527,58 @@ describe.skipIf(!here.ready)(`the clipboard on X11 (CA-D06)${skipped}`, () => {
       // Every answer is a refusal NOT_TAKEN or a write that took — never a throw, even when the helper's own check saw it taken at once.
       for (const one of answers) expect(one).toSatisfy((a: { refused?: { code?: string }; result?: { verified?: boolean } }) => a.refused?.code === "NOT_TAKEN" || a.result?.verified === true);
       expect(answers.some((one) => (one as { refused?: { code?: string } }).refused?.code === "NOT_TAKEN"), JSON.stringify(answers)).toBe(true);
+      // Each write whose read-back came after the retake: NOT_TAKEN, read back from Yam's own selection, the other program not asked.
+      for (let i = 0; i < 10; i += 2) expect((answers[i] as { refused?: { code?: string } }).refused?.code, `write ${String(i)}, read back after the retake: ${JSON.stringify(answers[i])}`).toBe("NOT_TAKEN");
     } finally {
       await bench.dispose();
       rmSync(state, { recursive: true, force: true });
     }
   }, 20_000);
 
-  it.skipIf(tool === undefined)(`keeps no copy in the X server: once the helper ends, nothing pastes what it wrote${tool === undefined ? " — skipped: neither xclip nor xsel is installed" : ""}`, async () => {
+  /*
+   * What the design promises (KEPT, W5-1412): while the session is open the helper holds the text; once it ends, a
+   * desktop that keeps the clipboard, as GNOME's mutter does, keeps a copy. The X server holds none of its own. So who
+   * holds CLIPBOARD once the helper has ended is read from the server: nobody, and nothing pastes what it wrote; or a
+   * desktop's own keeper, never the helper, with a window manager running, said by name. Under mutter the case failed
+   * 3 of 3 while it asserted that nothing pastes: mutter had pasted its copy.
+   */
+  it.skipIf(tool === undefined)(`keeps no copy in the X server: once the helper ends, nobody holds what it wrote, or a desktop's own keeper does (W5-1412)${tool === undefined ? " — skipped: neither xclip nor xsel is installed" : ""}`, async () => {
     const bench = await x11Bench({ display });
     try {
-      await bench.x11.clipboard({ action: "write", text: "gone with the helper" });
+      const wrote = await bench.x11.clipboard({ action: "write", text: "gone with the helper" });
+      expect(wrote.kept, "what the write says of where the text is kept").toMatch(/a desktop that keeps the clipboard, as GNOME does, keeps a copy/);
+      const helper = bench.x11.pid;
       await bench.x11.close();
-      // Nobody holds CLIPBOARD now, so nothing is pasted: what `kept` says.
+      const gone = (): boolean => {
+        try {
+          process.kill(helper!, 0);
+          return false;
+        } catch {
+          return true;
+        }
+      };
+      for (let wait = 0; wait < 100 && !gone(); wait += 1) await new Promise((done) => setTimeout(done, 20));
+      expect(gone(), "the helper has ended").toBe(true);
+      // A desktop's keeper takes CLIPBOARD once its owner's window goes: up to 2 s for it, read every 100 ms. mutter
+      // took it in 3 runs of 3 of rg's, and in 1 of 5 of e1's: it does not always make a copy, so either way is allowed.
+      const ownerNow = (): string => spawnSync(findPython() ?? "python3", ["-I", "-c", CLIPBOARD_OWNER], { encoding: "utf8", env: xEnv(display), timeout: 5_000 }).stdout.trim();
+      let owner = ownerNow();
+      for (let wait = 0; wait < 20 && owner === "none"; wait += 1) {
+        await new Promise((done) => setTimeout(done, 100));
+        owner = ownerNow();
+      }
       const args = tool === "xclip" ? ["-selection", "clipboard", "-o"] : ["--clipboard", "--output"];
       const read = spawnSync(tool!, args, { encoding: "utf8", env: xEnv(display), timeout: 5_000 });
-      expect(read.stdout).not.toBe("gone with the helper");
+      if (owner === "none") {
+        // Nobody holds CLIPBOARD now, so nothing is pasted.
+        process.stderr.write(`[W5-1412] CLIPBOARD after the helper ended: held by nobody for 2 s, and nothing pastes it\n`);
+        expect(read.stdout).not.toBe("gone with the helper");
+        return;
+      }
+      const pid = clientPids([owner])[owner] ?? null;
+      process.stderr.write(`[W5-1412] CLIPBOARD after the helper ended: held by ${commandOf(pid)} (window ${owner}), which pastes ${JSON.stringify(read.stdout.slice(0, 40))}\n`);
+      expect(pid, "held by a program, never the helper that ended").not.toBe(helper);
+      expect(windowManagerRuns(display), `a copy is a desktop's: ${commandOf(pid)} holds it with no window manager running`).toBe(true);
     } finally {
       await bench.dispose();
     }
@@ -628,18 +700,24 @@ describe.skipIf(!here.ready)(`the guard on windows (CA-D06)${skipped}`, () => {
     }
   });
 
+  /*
+   * Its bench (four X clients and a helper) and the lookup's own bound (2.5 s of gdbus) outlast vitest's 5 s under load
+   * (W5-1403: 32 busy shells, no WM, timed out at 5 s). The lookup's own bound is what is checked, with room for load.
+   */
   it("says in words why no element is named at a point where the application publishes no accessibility tree", async () => {
     const bench = await x11Bench({ display });
     try {
       const mine = await bench.open("in", { x: 100, y: 100, width: 300, height: 200 });
       const window = (await bench.x11.windowStatus(mine.id)).window!;
+      const asked = Date.now();
       const found = await bench.x11.elementAt({ x: 200, y: 200 }, window);
       expect(found.element).toBeUndefined();
       expect(Object.values(NO_ATSPI)).toContain(found.unavailable);
+      expect(Date.now() - asked, "within the lookup's own 2.5 s, with room for load").toBeLessThan(6_000);
     } finally {
       await bench.dispose();
     }
-  });
+  }, 30_000);
 });
 
 describe.skipIf(!here.ready || !managed)(`windows through a window manager (CA-D06, EWMH)${here.ready ? (managed ? "" : " — skipped: no window manager runs here; run with --wm openbox") : skipped}`, () => {

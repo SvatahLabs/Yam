@@ -168,7 +168,34 @@ async function waitFor(what: string, test: () => Promise<boolean> | boolean, tim
  */
 async function settled(): Promise<void> {
   await sleep(500);
-  await waitFor("no other client holding the pointer", () => !pointerGrabbed(display), 15_000);
+  try {
+    await waitFor("no other client holding the pointer", () => !pointerGrabbed(display), 15_000);
+  } catch (error) {
+    // What holds it, said (W5-1402): Chromium's drag loop shows as a dragstart with no dragend.
+    throw new Error(`${String(error)}; the page saw ${JSON.stringify(await seen().catch(() => "nothing it could say"))}; down ${JSON.stringify(serverPressed(display))}; load ${load()}`);
+  }
+}
+/*
+ * A drag Chromium begins after the button it began with was let go (W5-1402, W5-1490). Chromium's page starts a drag
+ * on a move with the button down, and its browser process enters the drag loop, which takes the pointer and keyboard,
+ * only once that word comes back from the page. Under load (32 busy shells, no WM) it came after the helper's Escape
+ * and release: the page had a dragstart and no dragend, nothing was down, and the loop held the pointer until an
+ * Escape (shown: settled() timed out 15 s, a later Escape let go at once), so the next four cases' first events were
+ * refused. The helper let go as it should (nothing down, no drop); what is left is Chromium's, ended here as a person
+ * would, with Escape, and said. Answers whether it had to.
+ */
+async function endLateDrag(name: string): Promise<boolean> {
+  const started = Date.now();
+  while (Date.now() - started < 3_000) {
+    if (!pointerGrabbed(display)) return false;
+    await sleep(50);
+  }
+  const got = await seen();
+  if (!(got.some((one) => one.type === "dragstart") && !got.some((one) => one.type === "dragend"))) return false;
+  spawnSync("xdotool", ["key", "Escape"], { env: xEnv(display) });
+  await waitFor("Chromium's late drag loop to end on Escape", () => !pointerGrabbed(display), 5_000);
+  note(`late drag ${name}\tChromium's drag loop began after the release and held the pointer 3 s on; ended with Escape (W5-1490); page ${JSON.stringify(got)}; load ${load()}`);
+  return true;
 }
 const newState = (): string => {
   const state = mkdtempSync(join(tmpdir(), "yam-x11-drop-"));
@@ -687,6 +714,9 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
         await driver.close();
       }
       expect((await seen()).filter((one) => one.type === "drop"), "no drop").toEqual([]);
+      // The move to the middle button's point, with the left down, starts Chromium's drag; under load its loop begins late.
+      await endLateDrag("two buttons (W4-05)");
+      expect((await seen()).filter((one) => one.type === "drop"), "no drop, after it too").toEqual([]);
     }, 60_000);
 
     /*

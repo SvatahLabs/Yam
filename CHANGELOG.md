@@ -656,6 +656,34 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **On GNOME, a double click, a drag and a click's outcome wait for the desktop to let each press through (W5-1413).**
+  mutter holds every click on a window it frames until it has looked at it, 10 to 120 ms in an idle GNOME session, and
+  until then the X server has not taken the release or the moves. Yam on X11 sent a double click's second press into
+  that hold and refused it as another program's, so only one click went; a drag's moves made during the hold reached
+  the window as one; and a click's outcome could come back before the window had the click. Each press, release and
+  drag move now waits, for at most half a second, until the X server has taken it; a refusal in the middle of a double
+  or triple click says how many clicks were sent. The X11 conformance suite failed multi-click, drag and buttons on
+  GNOME, and passes.
+- **The X11 clipboard's no-copy case allows for a desktop that keeps a copy (W5-1412).** Under GNOME's mutter it
+  failed every run: once Yam's helper ended, mutter pasted its own copy, as the write's sentence now says it may. The
+  case reads who holds CLIPBOARD once the helper has ended: nobody, and nothing pastes; or a desktop's keeper, never
+  the helper, with a window manager running, said by name.
+- **The X11 drag cases say what holds the pointer, and end a drag Chromium begins too late (W5-1402).** Under load
+  drop.test.ts failed four cases in a row after 15 s waits for the pointer. What held it was Chromium's drag loop,
+  begun after the two-button case's release: the page had a dragstart and no dragend, nothing was down, and an Escape
+  let go at once. That case now ends such a drag as a person would and says so, and a wait that runs out names what
+  the page saw. A drag Chromium begins after Yam let go is recorded for the driver (W5-1490).
+- **The X11 clipboard's retake case proves a retake mid-write on a loaded machine (W5-1403).** W4-75's case left a
+  retake between a write's own check and its read-back to chance; with 32 busy shells and no window manager the other
+  program woke too late for all 10 writes, 2 runs of 3, and the case failed without having shown it. Every other
+  write's read-back now waits for the retake, and each of those must be NOT_TAKEN with the other program never asked
+  for its text. The AT-SPI no-tree case, whose bench and 2.5 s lookup outran vitest's 5 s under the same load, checks
+  the lookup's own bound instead.
+- **Another agent's click during a drag is refused naming the agent that holds it (W5-1484).** Since W5-1418, on
+  X11 a click while another agent held a mouse button down across calls was refused "Something has taken the pointer
+  for itself, often an open menu", as if a menu held it, instead of CONTROL_BUSY naming that agent: the press's own
+  hold on the pointer was taken for another program's. A button down that is not the helper's is now left to the
+  broker and to the send, which say whose it is; CI's X11 job failed three of its drag-across-calls cases on it.
 - **The cockpit's strip says its letters come after `g` (W5-1421).** It drew "a Agents and tools", "f Flows" and the
   rest as if the letter were the key, and nothing on the screen named `g`: on Session, `a` did nothing a person could
   see. The strip now starts "g then:", wherever it has scrolled; at 80 columns with no project open it gives way to
