@@ -11,6 +11,7 @@
  * two parallel worlds.
  */
 import { OPERATIONS, callBroker, type BrokerOperation } from "@svatah/yam-surface-control";
+import { ACCESS_READ_WAIT_MS, frozenOr, inTime, runningBroker } from "./access-routes.js";
 
 /** One route the service can register, per catalogue operation. */
 export interface SurfaceRoute {
@@ -30,13 +31,32 @@ export interface SurfaceRoute {
 const AS_APP = { kind: "person", channel: "app", transport: "service" } as const;
 const AS_SERVICE = { kind: "unattributed", transport: "service" } as const;
 
+/*
+ * Session's two reads (W5-1614): with the broker registered, running and
+ * frozen, Access's reads said BROKER_NOT_ANSWERING in 10 s (W5-1545) while
+ * these waited for ever, and Session said "Loading…" for as long. They list
+ * what the broker holds, so they get a read's time, as Access's do. Every
+ * other operation may start a browser or an app, and keeps its own wait.
+ */
+const READS = new Set(["GET /targets", "GET /sessions"]);
+
 /**
  * The routes, bound to whichever broker is running.
  *
  * `start` is injected so the service does not decide how a broker comes to
  * exist; in practice it is the same lazy start the CLI does.
  */
-export function surfaceRoutes(start: () => Promise<{ url: string; token: string }>): SurfaceRoute[] {
+export function surfaceRoutes(
+  start: () => Promise<{ url: string; token: string }>,
+  seams: {
+    readonly call?: typeof callBroker;
+    readonly within?: number;
+    readonly running?: () => number | undefined;
+  } = {},
+): SurfaceRoute[] {
+  const call = seams.call ?? callBroker;
+  const within = seams.within ?? ACCESS_READ_WAIT_MS;
+  const running = seams.running ?? runningBroker;
   return OPERATIONS.map((operation) => ({
     name: operation.name,
     method: operation.service.method,
@@ -57,12 +77,17 @@ export function surfaceRoutes(start: () => Promise<{ url: string; token: string 
        * `start` is `connectToBroker`, which discovers, distinguishes busy from
        * gone, and takes an exclusive lock before starting anything.
        */
-      const broker = await start();
-      return await callBroker(
-        { ...broker, hello: caller?.person === true ? AS_APP : AS_SERVICE },
-        operation.name as BrokerOperation,
-        args,
-      );
+      const asked = async (): Promise<unknown> => {
+        const broker = await start();
+        return await call({ ...broker, hello: caller?.person === true ? AS_APP : AS_SERVICE }, operation.name as BrokerOperation, args);
+      };
+      const pid = READS.has(`${operation.service.method} ${operation.service.path}`) ? running() : undefined;
+      if (pid === undefined) return await asked();
+      try {
+        return await inTime(asked(), within);
+      } catch (error) {
+        throw frozenOr(error, pid, within);
+      }
     },
   }));
 }

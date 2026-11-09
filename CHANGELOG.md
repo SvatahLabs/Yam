@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **Session's reads through a frozen broker say it has not answered in a read's time (W5-1614).** With Yam's
+  service running and not answering, Access's reads said so in 10 s (W5-1545), but Session's two, `GET /targets`
+  and `GET /sessions`, waited for ever, so Session said "Loading…" for 76 s and more. With a broker registered and
+  running, those two reads now fail as `BROKER_NOT_ANSWERING` after 10 s, as Access's do, and Session is drawn; a
+  broker still being started, and every other operation, keep their wait.
 - **While a screen gone to loads, the foot, the palette and the letter keys are that screen's too (W5-1621).** W5-1571
   pointed the page, the inspector and the crumb at the screen gone to; the foot still said the screen left's words
   (on Session, Access's "Who may use your sessions, your agents and your computer, and how to take it back."; from

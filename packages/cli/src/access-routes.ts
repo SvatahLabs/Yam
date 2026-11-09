@@ -76,7 +76,7 @@ async function briefly<T>(work: Promise<T>, ms = 2_000): Promise<T | undefined> 
 export const ACCESS_READ_WAIT_MS = 10_000;
 
 /** `work`, or a failure in the words a read past its time fails with (`accessBroker`'s, W3A-45) once `ms` have gone. */
-async function inTime<T>(work: Promise<T>, ms: number): Promise<T> {
+export async function inTime<T>(work: Promise<T>, ms: number): Promise<T> {
   const seconds = Math.max(1, Math.round(ms / 1000));
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, fail) => {
@@ -94,7 +94,7 @@ async function inTime<T>(work: Promise<T>, ms: number): Promise<T> {
  * The pid of the broker this service's state names, where that process is
  * running: a broker SIGSTOPped is running, one killed is not (W5-1415).
  */
-function runningBroker(): number | undefined {
+export function runningBroker(): number | undefined {
   const pid = discoverBroker()?.pid;
   if (pid === undefined) return undefined;
   try {
@@ -112,7 +112,7 @@ function runningBroker(): number | undefined {
  * again by the next read, so "Yam's service stopped, start it" was the app's
  * word for both, and starting another would not mend a frozen one.
  */
-function frozenOr(error: unknown, pid: number | undefined, ms: number): unknown {
+export function frozenOr(error: unknown, pid: number | undefined, ms: number): unknown {
   if (pid === undefined || !(error instanceof Error) || !error.message.startsWith("Yam's broker did not answer within")) return error;
   const seconds = Math.max(1, Math.round(ms / 1000));
   return Object.assign(new Error(`Yam's background service (pid ${String(pid)}) is running but did not answer within ${String(seconds)} ${seconds === 1 ? "second" : "seconds"}.`), {
