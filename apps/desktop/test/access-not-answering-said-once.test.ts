@@ -27,6 +27,15 @@ const NOT_ANSWERING = new Answered(503, {
 const FROZEN = project({ access: { ...QUIET, status: NOT_ANSWERING } });
 const ACCESS: SeeState = { name: "access-not-answering-once", kind: "empty", screen: "access", responses: FROZEN, reach: async (page) => goTo(page, "access") };
 const SMALL: SeeState = { name: "small-not-answering-once", kind: "empty", screen: "small", responses: FROZEN, small: true };
+/** Yam's service stopped: every read of `yam serve` refused (W5-1619). */
+const REFUSED = new Answered(502, { error: "connect ECONNREFUSED 127.0.0.1:53175" });
+const STOPPED: SeeState = {
+  name: "access-stopped-once",
+  kind: "error",
+  screen: "access",
+  responses: project({ access: { status: REFUSED, agents: REFUSED, os: REFUSED } }),
+  reach: async (page) => goTo(page, "access"),
+};
 
 let renderer: ReturnType<typeof buildRenderer>;
 let host: SeeHost;
@@ -54,6 +63,8 @@ const read = (page: Page) =>
       sub: words(document.querySelector("#workspace .sv-toolbar-sub")),
       page: words(main),
       stops: [...document.querySelectorAll<HTMLElement>("button")].filter((one) => seen(one) && /^Stop every agent$/.test(words(one))).map((one) => one.id),
+      // The service's remedy, in the whole window: the page's panel and the foot (W5-1606, W5-1619).
+      remedies: [...document.querySelectorAll<HTMLElement>("button")].filter((one) => seen(one) && /^(Ask it again|Start Yam's service again)$/.test(words(one))).map((one) => one.id || words(one)),
     };
   });
 
@@ -90,12 +101,43 @@ describe("Access with Yam's service running and not answering says it once, with
           if (count(seen.page, /yam access status/) !== 1) faults.push(`"yam access status" ${count(seen.page, /yam access status/)} times on the page`);
           if (count(seen.page, /could not check who may use your computer/) !== 0) faults.push("the panel says the check failed as well as that the service has not answered");
           if (seen.stops.length !== 1) faults.push(`Stop every agent drawn ${seen.stops.length} times: ${seen.stops.join(", ")}`);
+          if (seen.remedies.length !== 1) faults.push(`the remedy drawn ${seen.remedies.length} times: ${seen.remedies.join(", ")}`);
           expect(faults, seen.page).toEqual([]);
         } finally {
           await context.close();
         }
       }, 240_000);
     }
+  }
+
+  /*
+   * And with the service stopped (W5-1606): "Start Yam's service again" was
+   * drawn on the red panel and in the foot, two buttons for one thing to do.
+   * Its page Stop (W2U-24) and its panel's sentence (W5-1185) stay (W5-1619
+   * is the owner's).
+   */
+  for (const size of [
+    { width: 1100, height: 732 },
+    { width: 607, height: 275 },
+  ]) {
+    it(`stopped, ${size.width}×${size.height} at 2.0: its remedy once`, async () => {
+      const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2, colorScheme: "light", reducedMotion: "reduce" });
+      await context.addInitScript(bridgeScript());
+      const page = await context.newPage();
+      try {
+        await page.clock.setFixedTime(new Date(SEE_NOW));
+        await open(page, host, STOPPED, "light");
+        await page.locator("#service-chip[data-service='gone']").waitFor({ state: "attached", timeout: 30_000 });
+        await page.locator("#screen-error").waitFor({ state: "attached", timeout: 30_000 });
+        await settle(page);
+        const seen = await read(page);
+        const faults: string[] = [];
+        if (seen.remedies.length !== 1) faults.push(`the remedy drawn ${seen.remedies.length} times: ${seen.remedies.join(", ")}`);
+        expect(faults, seen.page).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    }, 240_000);
   }
 
   it("the small window, 380×254: the state once, one Stop", async () => {

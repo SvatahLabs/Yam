@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The foot does not offer again what the page's red panel offers (W5-1606).** With Yam's service not answering,
+  Access drew "Ask it again" on its red panel and in the foot; with the service stopped, "Start Yam's service again"
+  twice. Where the page's panel offers the service's remedy, the foot now names the state without a second button.
 - **Session's reads through a frozen broker say it has not answered in a read's time (W5-1614).** With Yam's
   service running and not answering, Access's reads said so in 10 s (W5-1545), but Session's two, `GET /targets`
   and `GET /sessions`, waited for ever, so Session said "Loading…" for 76 s and more. With a broker registered and

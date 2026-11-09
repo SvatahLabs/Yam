@@ -479,6 +479,9 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * and the foot's remedy are these.
    */
   const silent = service === "gone" && stream === "running" && statusUnanswered(access);
+  /* What the page's failure panel offers, when the page draws one (W5-1606): the foot does not offer it again. */
+  const panelRemedy =
+    drawn?.error !== undefined && !(drawn.screen === "session" && failureWords(drawn.error).kind === "service-gone") ? screenFailureAction(drawn.error, silent).label : undefined;
   const goneWords = silent ? SERVICE_SILENT : SERVICE_STOPPED;
   serviceNow.current = service;
   accessNow.current = access;
@@ -1811,7 +1814,12 @@ export function Shell(props: ShellProps): React.JSX.Element {
             had open, the private Surfaces workspace too, which the main
             process neither asks to trust nor remembers (T14).
           */}
-          {service === "gone" ? (
+          {/*
+            Not where the page's panel offers the same (W5-1606):
+            Access drew "Ask it again" (or "Start Yam's service again") on its
+            red panel and here, two buttons for one thing to do.
+          */}
+          {service === "gone" && panelRemedy !== (silent ? ASK_SERVICE_AGAIN : START_SERVICE_AGAIN) ? (
             <Button
               id="service-start-again"
               label={silent ? ASK_SERVICE_AGAIN : START_SERVICE_AGAIN}
@@ -1868,6 +1876,12 @@ export function Shell(props: ShellProps): React.JSX.Element {
  * system said with where the service is — never the path or the address on
  * the screen itself.
  */
+/** The one thing a screen's failure panel offers: with the service running and silent, ask it again (W5-1415). */
+function screenFailureAction(raw: string, silent: boolean): FailureAction {
+  const words = failureWords({ message: raw, source: "load" });
+  return silent && words.action?.label === START_SERVICE_AGAIN ? { id: APP_FIXES.retry, label: ASK_SERVICE_AGAIN } : (words.action ?? { id: APP_FIXES.retry, label: "Try again" });
+}
+
 function ScreenFailure(props: {
   readonly raw: string;
   readonly context: string;
@@ -1882,7 +1896,7 @@ function ScreenFailure(props: {
    * again (W5-1546): Access's red panel offered "Start Yam's service again"
    * beside the foot's "Ask it again". It asks again, as the foot does.
    */
-  const action = props.silent === true && words.action?.label === START_SERVICE_AGAIN ? { id: APP_FIXES.retry, label: ASK_SERVICE_AGAIN } : (words.action ?? { id: APP_FIXES.retry, label: "Try again" });
+  const action = screenFailureAction(props.raw, props.silent === true);
   return (
     <FailureNotice
       id="screen-error"
