@@ -117,6 +117,14 @@ const ROWS: Row[] = [
   // ── attendance, asking and the stop ─────────────────────────────────────
   { when: "computer control needs someone watching", principal: AGENT, check: check("input.pointer", "TextEdit"), context: ctx([grant("p_agent", "input.pointer", ["TextEdit"])]), expect: "deny:unattended" },
   { when: "computer control runs while someone watches", principal: AGENT, check: check("input.pointer", "TextEdit"), context: ctx([grant("p_agent", "input.pointer", ["TextEdit"])], { personViewLive: true }), expect: "allow" },
+  // D3 (2026-11-09): a harness that can ask its person is a person present; its twin with nobody is "needs someone watching" above.
+  { when: "computer control runs while the agent's harness can ask its person", principal: AGENT, check: check("input.pointer", "TextEdit"), context: ctx([grant("p_agent", "input.pointer", ["TextEdit"])], { harnessAsks: true }), expect: "allow" },
+  // D1: an ask is the person's to answer in the harness, as with a Yam window open; with neither, it is refused, and a request made.
+  { when: "an ask is asked while someone watches", principal: AGENT, check: check("program.start", "python3"), context: ctx([], { personViewLive: true }), expect: "ask" },
+  { when: "an ask is asked while the agent's harness can ask its person", principal: AGENT, check: check("program.start", "python3"), context: ctx([], { harnessAsks: true }), expect: "ask" },
+  { when: "an ask with nobody to ask is refused", principal: AGENT, check: check("program.start", "python3"), context: ctx(), expect: "deny:grant" },
+  { when: "a harness that can ask does not lift a person's denial", principal: AGENT, check: check("program.start", "bash"), context: ctx([grant("p_agent", "program.start", ["bash"], { effect: "deny" })], { harnessAsks: true }), expect: "deny:grant" },
+  { when: "a harness that can ask does not lift a switch turned off", principal: AGENT, check: check("program.start", "python3"), context: ctx([], { harnessAsks: true, switches: { programs: "off" } }), expect: "deny:off" },
   { when: "an unattended grant runs with nobody watching, on its display", principal: AGENT, check: check("input.pointer", "TextEdit", { display: ":99" }), context: ctx([grant("p_agent", "input.pointer", ["TextEdit"], { attendance: { unattended: { display: ":99", until: "2026-10-05T02:00:00Z" } } })], { now: Date.parse("2026-10-05T01:00:00Z") }), expect: "allow" },
   // D6 (CA-K05): an unattended grant covers only its display, until its time; elsewhere, or after, it is no grant at all.
   { when: "an unattended grant does not cover another display", principal: AGENT, check: check("input.pointer", "TextEdit", { display: ":98" }), context: ctx([grant("p_agent", "input.pointer", ["TextEdit"], { attendance: { unattended: { display: ":99", until: "2026-10-05T02:00:00Z" } } })], { now: Date.parse("2026-10-05T01:00:00Z") }), expect: "deny:grant" },

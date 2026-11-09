@@ -77,6 +77,13 @@ export interface DecisionContext {
   readonly grants: readonly Grant[];
   /** Whether any person view is live; with none, `ask` is `deny` (§7). */
   readonly personViewLive: boolean;
+  /**
+   * Whether the call can put an *ask* to the person in the harness driving
+   * it (D1, D3): its MCP client can show a form, and the call is held for
+   * its answer. Like a live person view, the call is then attended, and its
+   * `ask` is asked rather than refused.
+   */
+  readonly harnessAsks?: boolean;
   /** The stop state (§8). Wave 1b writes it; wave 1a reads nothing stopped. */
   readonly stopped?: { readonly global: boolean; readonly agents: readonly string[] };
   /** For an attributed connection: the agent connection whose grants it acts under. */
@@ -855,7 +862,9 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
    * attended grant on another application outranked the runner's unattended
    * one, refusing a CI run "nobody is watching").
    */
-  const holdsNow = (grant: Grant): number => (grant.attendance !== "attended" || context.personViewLive ? 1 : 0);
+  // A person is there: at Yam, or in the harness that can ask them (D3).
+  const attended = context.personViewLive || context.harnessAsks === true;
+  const holdsNow = (grant: Grant): number => (grant.attendance !== "attended" || attended ? 1 : 0);
   /*
    * A person's own *ask* comes before an *allow* as narrow. A flag held until
    * its configuration is confirmed (D10) is not one: it is an *allow* waiting
@@ -888,7 +897,7 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
 
   if (effect === "allow") {
     // An unattended grant that is live here covers its display without a person watching (§5.2); every other needs one.
-    if (control && grant !== undefined && grant.attendance === "attended" && !context.personViewLive) {
+    if (control && grant !== undefined && grant.attendance === "attended" && !attended) {
       return denied(check, "unattended", "This needs a person watching, and nobody is. Nothing was done.", NOBODY_TO_ASK, grant);
     }
     return { effect: "allow", because: grant === undefined ? "the catalogue's default" : `grant ${grant.id}`, ...(grant === undefined ? {} : { grant }) };
@@ -899,7 +908,7 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
    * §7.3) — and marked, so the caller still makes the request a person can
    * answer later.
    */
-  if (effect === "ask" && context.personViewLive) {
+  if (effect === "ask" && attended) {
     return { effect: "ask", message: todaysRefusal(check), ...(grant === undefined ? {} : { grant }) };
   }
   /*

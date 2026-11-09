@@ -68,7 +68,7 @@ import type { ProcessFacts, ProcessTable } from "./process-table.js";
 import { checkoutOf, looksLikeYamApp } from "./yam-app.js";
 import { confirmedConfigurations, readPolicy } from "./policy.js";
 import { withheldAt, withoutSecrets } from "./redaction.js";
-import { ASK_WAIT_MS, batchOf, type AccessRequests, type AskerView } from "./requests.js";
+import { ASK_WAIT_MS, askingHarness, batchOf, HARNESS_WAIT_MS, type AccessRequests, type AskerSees } from "./requests.js";
 import { isStopped, type StopState } from "./stop.js";
 import type { AuditLog } from "./audit.js";
 import { targetIdFor, type SessionEntry, type SessionOwner, type SessionStore } from "./sessions.js";
@@ -88,6 +88,8 @@ export interface AccessPointContext {
   readonly requests?: AccessRequests;
   /** How long a call waits for a person while a view is live (design §7.3). */
   readonly askWaitMs?: number;
+  /** How long a call waits for the person in its harness (I4). */
+  readonly harnessWaitMs?: number;
   /** The clock grants that end at a time are read against. */
   readonly now?: () => number;
   /** The stop state, read from disk on every call so a busy broker cannot delay it (design §8). */
@@ -465,6 +467,7 @@ export async function excludedSession(
     const decision = decide(connection.principal, check, {
       grants: grantsFor(ctx, connection).grants,
       personViewLive: ctx.personViewLive(),
+      harnessAsks: harnessAsks(connection),
       ...(connection.principal.actingFor === undefined ? {} : { actingFor: connection.principal.actingFor }),
     });
     if (decision.effect !== "allow") return refusal(asDeny(decision), { ...check, ...(app === undefined ? {} : { target: app }) }, undefined);
@@ -816,6 +819,34 @@ export async function decideFor(
 }
 
 /** One check, decided for this connection with everything that might apply; recorded unless `quietly`. */
+/**
+ * Whether this call can put an *ask* to the person in the harness driving it
+ * (D1, D3): a streamed call of an MCP connection whose client can show a
+ * form, as the broker's `/op` route marks it. It then counts as attended, as
+ * a call with a person view live does.
+ */
+export function harnessAsks(connection: Connection): boolean {
+  return askingHarness.getStore() === true && connection.asks === "harness";
+}
+
+/** How long a call holds for its answer (I4): for the harness, when it asks one; otherwise Yam's window's budget. */
+function holdFor(ctx: AccessPointContext, connection: Connection, expiresAt: string): { readonly ms: number; readonly harness?: string } {
+  if (!harnessAsks(connection)) return { ms: ctx.askWaitMs ?? ASK_WAIT_MS };
+  const left = Date.parse(expiresAt) - (ctx.now ?? Date.now)();
+  return { ms: Math.max(0, Math.min(ctx.harnessWaitMs ?? HARNESS_WAIT_MS, Number.isFinite(left) ? left : 0)), harness: connection.token };
+}
+
+/** What an agent is told when the person in its harness said no (D4): who refused, and their reason, in their words. */
+function harnessNo(agentName: string, request: AccessRequest): string {
+  const reason = request.answer?.reason;
+  return `The person said no in ${agentName}'s prompt${reason === undefined ? "" : `: "${reason}"`}. Nothing was done.`;
+}
+
+/** What an agent is told when a person said no: in Yam, or in its harness (D4). */
+function saidNo(agentName: string, request: AccessRequest): string {
+  return request.answer?.via === "harness" ? harnessNo(agentName, request) : "The person said no. Nothing was done.";
+}
+
 export async function decideCheck(ctx: AccessPointContext, connection: Connection, check: Check, quietly = false): Promise<Decision> {
   const { decision, record } = await judge(ctx, connection, check);
   // Every access decision, with its source (design §9).
@@ -842,6 +873,8 @@ async function judge(ctx: AccessPointContext, connection: Connection, check: Che
   const decision = decide(connection.principal, { ...check, ...(excluded === undefined ? {} : { excluded }) }, {
     grants,
     personViewLive: ctx.personViewLive(),
+    // A harness that can ask its person is there to ask, and counts as attended (D1, D3).
+    harnessAsks: harnessAsks(connection),
     now: (ctx.now ?? Date.now)(),
     switches: controls.switches,
     ...(controls.known === undefined ? {} : { known: { id: controls.known.id, effect: controls.known.effect, label: controls.known.label } }),
@@ -1210,7 +1243,9 @@ export async function decideAsking(
   if ("refused" in made) {
     return { refused: askRefusal(session, told(made.refused), check, quotaNext(made), undefined, made.why === "quota") };
   }
-  const answered = (await ctx.requests.wait(made.request.id, ctx.askWaitMs ?? ASK_WAIT_MS)) ?? made.request;
+  // Held for Yam's window, or for the person in the harness as well (I4).
+  const hold = holdFor(ctx, connection, made.request.expiresAt);
+  const answered = (await ctx.requests.wait(made.request.id, hold.ms, hold.harness === undefined ? {} : { harness: hold.harness })) ?? made.request;
   if (answered.status === "approved") {
     const again = await decideCheck(ctx, connection, asked);
     if (again.effect === "allow") {
@@ -1226,7 +1261,7 @@ export async function decideAsking(
     if (again.effect === "deny" && again.code === "ACCESS_STOPPED") return { refused: refusal(tell(again), check, session) };
   }
   if (answered.status === "denied") {
-    return { refused: askRefusal(session, "The person said no. Nothing was done.", check, { kind: "do-not-retry" }, answered, false) };
+    return { refused: askRefusal(session, saidNo(agent.name, answered), check, { kind: "do-not-retry" }, answered, false) };
   }
   return {
     refused: askRefusal(
@@ -1420,7 +1455,8 @@ async function guardOf(
     // And what this batch was allowed once, spent as it was decided.
     grants: [...grantsFor(ctx, connection, controls).grants, ...(extra.spent ?? [])],
     ...(off.length === 0 ? {} : { off }),
-    personViewLive: ctx.personViewLive(),
+    // Attended, for the guard set (D3): a person view is live, or the call's harness can ask its person.
+    personViewLive: ctx.personViewLive() || harnessAsks(connection),
     display,
     // By any of its names (W5-174): a grant on a Mac's `display:1` is on the main display.
     ...(extra.names === undefined ? {} : { displayNames: extra.names }),
@@ -1537,7 +1573,7 @@ async function decideBatch(
   preview: readonly string[],
   secrets: readonly string[],
   reason: string | undefined,
-  forAsker?: (waiting: readonly Check[], settled: BundleSettled) => Promise<AskerView | undefined>,
+  forAsker?: (waiting: readonly Check[], settled: BundleSettled) => Promise<AskerSees | undefined>,
 ): Promise<
   | { readonly allowed: Set<Permission>; readonly batch?: string; readonly access?: { request: AccessRequest; decision: "approved" }; readonly spent: readonly Grant[]; readonly decisions: ReadonlyArray<Record<string, unknown>> }
   | { readonly refused: Record<string, unknown>; readonly decisions: ReadonlyArray<Record<string, unknown>> }
@@ -1648,7 +1684,9 @@ async function decideBatch(
   if ("refused" in made) {
     return waitRefusal(made.refused, quotaNext(made), made.why === "quota");
   }
-  const answered = (await ctx.requests.wait(made.request.id, ctx.askWaitMs ?? ASK_WAIT_MS)) ?? made.request;
+  // Held for Yam's window, or for the person in the harness as well (I4).
+  const hold = holdFor(ctx, connection, made.request.expiresAt);
+  const answered = (await ctx.requests.wait(made.request.id, hold.ms, hold.harness === undefined ? {} : { harness: hold.harness })) ?? made.request;
   if (answered.status === "approved") {
     // Decided again under what the answer made: the entry keeps these, each the request asked about with it.
     const again = await decideAll();
@@ -1667,7 +1705,7 @@ async function decideBatch(
     const stopped = again.findIndex((one) => one.effect === "deny" && one.code === "ACCESS_STOPPED");
     if (stopped >= 0) return { ...refuse(asDeny(again[stopped]!), checks[stopped]!, answered), decisions: kept({ request: answered, waiting: waitingAt }) };
   }
-  if (answered.status === "denied") return waitRefusal("The person said no. Nothing was done.", { kind: "do-not-retry" }, false, answered);
+  if (answered.status === "denied") return waitRefusal(saidNo(agent.name, answered), { kind: "do-not-retry" }, false, answered);
   return waitRefusal(asked, { kind: "wait-for-person", request: answered.id, checkWith: "access_status" }, true, answered);
 }
 
@@ -1692,7 +1730,7 @@ async function askerView(
   waiting: readonly Check[],
   settled: BundleSettled,
   names?: readonly string[],
-): Promise<AskerView | undefined> {
+): Promise<AskerSees | undefined> {
   const hosts = new Set((await ctx.viewHosts?.()) ?? []);
   const unseen = new Set<string>();
   for (const [at, app] of apps.entries()) {

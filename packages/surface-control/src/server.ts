@@ -94,7 +94,7 @@ import { exeNamesNoProgram, heldUntilConfirmed, launchPolicyRefusal, namesPrinci
 import { withoutSecrets } from "./redaction.js";
 import { confirmedConfigurations, forgetKnown, forgetPaired, pairAgent, pairedByCredential, policyPath, policyWrittenHere, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
 import { allowRefusedFor, asRead, codeSigner, executableLabel, realPathOf } from "./known-programs.js";
-import { ASK_WAIT_MS, AccessRequests, parseUntil, whileHeld } from "./requests.js";
+import { ASK_WAIT_MS, AccessRequests, REQUEST_LIFETIME_MS, askingHarness, harnessWaitMs, parseUntil, whileHeld, type AskerView, type HarnessAnswer } from "./requests.js";
 import { PersonViews, presenceRow, VIEW_REFUSED_HOLD_MS } from "./views.js";
 import { AuditBudget, AuditLog, auditArgs, inputAuditEvents } from "./audit.js";
 import { YamIdentity } from "./display-access.js";
@@ -229,6 +229,12 @@ export interface BrokerOptions {
    * §7.3); at most, and by default, 25 seconds.
    */
   readonly askWaitMs?: number;
+  /**
+   * How long an agent's call waits for the person in its harness (I4): by
+   * default `YAM_BROKER_HARNESS_WAIT_MS`, or two minutes; never past a
+   * request's lifetime.
+   */
+  readonly harnessWaitMs?: number;
   /**
    * How an act a person has just allowed sleeps while it waits out their
    * hand (W5-419; CC-16): until the time given, by a timer. A test hands in
@@ -618,6 +624,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         asks,
         ...(event.by === undefined ? {} : { by: event.by }),
         ...lifetime,
+        // Answered in the asker's harness (D6), with the person's reason there.
+        ...(event.via === undefined ? {} : { via: event.via, ...(event.reason === undefined ? {} : { reason: event.reason }) }),
       });
     },
   });
@@ -755,6 +763,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     shares,
     requests,
     askWaitMs: Math.min(options.askWaitMs ?? ASK_WAIT_MS, ASK_WAIT_MS),
+    harnessWaitMs: Math.min(options.harnessWaitMs ?? harnessWaitMs(), REQUEST_LIFETIME_MS),
     ...(options.now === undefined ? {} : { now: options.now }),
     // Read on every call: a stop written while this broker was busy is in force the moment it is free, and the rest of it is done then (W1B-13).
     stop: () => stopOnDisk(),
@@ -1670,6 +1679,33 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     },
 
     /*
+     * The harness's answer (D1, D2, D5; I3). Only the connection whose call is
+     * held on the request may give it, while that call is held, and once: its
+     * MCP server put the ask to the person in the harness, whose answer counts
+     * as the person's. Once, or until the agent disconnects; or no, with the
+     * person's reason. Never always, never a time, and nothing written to the
+     * person's policy. Whoever answers first, here or in Yam, wins.
+     */
+    answer: async (connection, input) => {
+      const id = typeof input["id"] === "string" ? input["id"] : "";
+      const given = input["answer"];
+      if (given !== "once" && given !== "session" && given !== "deny") {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", 'An answer is "once", "session" or "deny".')];
+      }
+      const said = input["reason"];
+      if (said !== undefined && (typeof said !== "string" || said.length > 200)) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A reason is words, at most 200 characters.")];
+      }
+      const reason = typeof said === "string" ? cleanName(said, 200) : undefined;
+      const answered = requests.answerFromHarness(id, connection.token, given as HarnessAnswer, `${connection.principal.label}, answered in its harness`, reason === "" ? undefined : reason);
+      if ("refused" in answered) {
+        const code = answered.why === "missing" ? 404 : answered.why === "forbidden" ? 403 : 409;
+        return [code, failedEnvelope(makeRequestId(), undefined, code === 403 ? "PERMISSION_REQUIRED" : "INVALID_ARGUMENT", answered.refused)];
+      }
+      return [200, { request: answered.request.id, state: answered.request.status === "approved" ? "approved" : "denied" }];
+    },
+
+    /*
      * No (design §7.2). A person may make it for good, which is a policy grant
      * that refuses without asking; an agent may withdraw a request of its own.
      */
@@ -2399,6 +2435,18 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           send(403, personOnlyRefusal(refusedId, connection.notAPerson));
           return;
         }
+        /*
+         * The asker's answer (I3): only an agent's MCP connection whose harness
+         * can ask. A person answers in Yam, and a shell attributed to an agent
+         * is not its MCP server; the handler then checks the call is this
+         * connection's own, and held.
+         */
+        if (access_.caller === "asker" && (connection.principal.kind !== "agent" || connection.asks !== "harness")) {
+          const refusedId = makeRequestId();
+          recordRefusedAccess(connection, access_.name, request.url, refusedId);
+          send(403, refusedEnvelope(refusedId, undefined, "PERMISSION_REQUIRED", "Only the MCP connection whose call is held on a request may answer it from its harness. A person answers in Yam.", { kind: "grant", permissions: [] }));
+          return;
+        }
         if (access_.name === "watch") {
           // A person view (design §7.1): the stream is the registration, and ends with it.
           const asked = new URL(request.url ?? "/", "http://broker").searchParams.get("view");
@@ -2553,10 +2601,11 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
          * this call, where it showed it after the hold, from the answer.
          */
         const streamed = (request.headers.accept ?? "").includes(HELD_STREAM);
-        const held = (waiting: string): void => {
+        // With the request as the agent may read it (I2): what its MCP server puts to the person in its harness.
+        const held = (waiting: string, ask: AskerView): void => {
           if (!streamed || response.writableEnded) return;
           if (!response.headersSent) response.writeHead(200, { "content-type": HELD_STREAM });
-          response.write(`${JSON.stringify({ held: { request: waiting } })}\n`);
+          response.write(`${JSON.stringify({ held: { request: waiting, ask } })}\n`);
         };
         /*
          * A refusal of a call Yam could not place under one of a host's
@@ -2578,7 +2627,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
          * sees it.
          */
         place = placeFor(sessions, connection, operation as BrokerOperation, body.args ?? {});
-        const admitted = await whileHeld.run(held, () => admit(access, connection, operation as BrokerOperation, body.args ?? {}));
+        /*
+         * Held for the person in the harness too (D1, D3; I4): a streamed call
+         * from an MCP connection whose client can show a form. `/decide`, and a
+         * call that is not streamed, are decided as before.
+         */
+        const harness = streamed && connection.asks === "harness";
+        const admitted = await askingHarness.run(harness, () => whileHeld.run(held, () => admit(access, connection, operation as BrokerOperation, body.args ?? {})));
         const approved = "args" in admitted ? admitted.access : undefined;
         /*
          * What it spent of an Allow once was the person's to take back while
@@ -3163,7 +3218,7 @@ export async function callBroker(
      * Told which request the call is held on, as the hold for a person begins
      * (W4-99; design §7.3, §7.5): the MCP server shows the approval link then.
      */
-    readonly onHeld?: (request: string) => void;
+    readonly onHeld?: (request: string, ask?: AskerView) => void;
   } = {},
 ): Promise<unknown> {
   const send = async (): Promise<Response> => {
@@ -3201,10 +3256,12 @@ export async function callBroker(
     const lines = buffered.split("\n");
     buffered = done ? "" : lines.pop()!;
     for (const line of lines.filter((one) => one.trim() !== "")) {
-      const parsed = JSON.parse(line) as { held?: { request?: unknown } };
+      const parsed = JSON.parse(line) as { held?: { request?: unknown; ask?: unknown } };
       if (typeof parsed.held?.request === "string" && Object.keys(parsed).length === 1) {
+        // What it asks, as the agent may read it (I2); a broker before it names the request alone.
+        const ask = parsed.held.ask !== null && typeof parsed.held.ask === "object" ? (parsed.held.ask as AskerView) : undefined;
         try {
-          options.onHeld(parsed.held.request);
+          options.onHeld(parsed.held.request, ask);
         } catch {
           // Telling is a courtesy: the call's answer is what matters.
         }

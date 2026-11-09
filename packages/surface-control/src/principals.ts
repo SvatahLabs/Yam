@@ -68,6 +68,13 @@ export interface HelloDeclaration {
    * its name, its grants — whatever the client calls itself. Never recorded.
    */
   readonly credential?: string;
+  /**
+   * For an agent: its MCP client can show its person a form (the MCP
+   * elicitation capability, form mode), so an *ask* can be put to the person
+   * in the harness driving it (D1; interface I1). Kept only for a verified
+   * introduction that is not nested inside another agent's tree.
+   */
+  readonly harness?: { readonly form: true };
 }
 
 /** The environment variable every program Yam starts for an agent carries. */
@@ -105,6 +112,12 @@ export interface Connection {
   readonly host?: { readonly pid: number; readonly start: string };
   /** Why a person check failed, for `yam access` to say (design §3.3). */
   readonly notAPerson?: string;
+  /**
+   * Who an *ask* raised by this connection's streamed calls can be put to
+   * besides Yam's own window (D1, D3; I1): `"harness"` for an agent's MCP
+   * server whose client can show a form, introduced verified and not nested.
+   */
+  readonly asks?: "harness";
 }
 
 interface AgentRecord {
@@ -705,7 +718,14 @@ export class Principals {
         live: true,
       });
       this.onAgentConnected?.(principal);
-      return this.issue({ token, principal, holder, ...(hostIdentity === undefined ? {} : { host: hostIdentity }) });
+      /*
+       * Its harness can ask its person (D1; I1) only when the broker read the
+       * process that holds this socket, and it is no server nested inside
+       * another agent's tree: that one is the parent agent, whose harness is
+       * not this one's.
+       */
+      const asks = declared.harness?.form === true && verified && attributed === undefined ? { asks: "harness" as const } : {};
+      return this.issue({ token, principal, holder, ...(hostIdentity === undefined ? {} : { host: hostIdentity }), ...asks });
     }
 
     /* Anything else: attributed to an agent, proven a person, or neither. */

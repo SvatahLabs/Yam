@@ -42,7 +42,30 @@ export const ASK_WAIT_MS = 25_000;
  * as the hold begins, so the caller can show the person the approval link
  * while it still helps.
  */
-export const whileHeld = new AsyncLocalStorage<(request: string) => void>();
+export const whileHeld = new AsyncLocalStorage<(request: string, ask: AskerView) => void>();
+
+/**
+ * Whether the call being decided can put an *ask* to the person in the
+ * harness that drives it (D1, D3; interface I1, I4): the broker's `/op` route
+ * runs a streamed call's admission with this true for a connection whose MCP
+ * client can show a form. `/decide`, and a call that is not streamed, run
+ * without it, as before.
+ */
+export const askingHarness = new AsyncLocalStorage<boolean>();
+
+/** How long a call waits for the person in its harness (I4): by default two minutes, never past the request's lifetime. */
+export const HARNESS_WAIT_MS = 120_000;
+
+/**
+ * The hold budget for a harness, from `YAM_BROKER_HARNESS_WAIT_MS` (I4): a
+ * whole number of milliseconds, at most a request's lifetime; anything else
+ * is the default.
+ */
+export function harnessWaitMs(env: Readonly<Record<string, string | undefined>> = process.env): number {
+  const raw = (env["YAM_BROKER_HARNESS_WAIT_MS"] ?? "").trim();
+  const given = /^\d+$/.test(raw) ? Number(raw) : HARNESS_WAIT_MS;
+  return Math.min(Math.max(given, 0), REQUEST_LIFETIME_MS);
+}
 /** How long a request waits for an answer at all (design §7.1). */
 export const REQUEST_LIFETIME_MS = 10 * 60_000;
 /** Waiting at once, per agent configuration (§7.4), and per unpaired agent's server (W2U-07). */
@@ -113,7 +136,7 @@ export interface AskInput {
    * broker names for a batch every application under its points, and one the
    * agent may not see is "a window not shared with you" here.
    */
-  readonly forAsker?: AskerView;
+  readonly forAsker?: AskerSees;
   /**
    * Its asks are *Use application* as the decision point formed it for a
    * batch (D7; W3B-102): only what is missing, so approving it grants exactly
@@ -123,11 +146,28 @@ export interface AskInput {
   readonly bundled?: true;
 }
 
-/** A request as the agent that asked it reads it (design §7.3): its asks and what it would do, with what it may not see unnamed. */
-export interface AskerView {
+/** What the agent that asks may read of a request it raised (design §7.3): its asks and what it would do, with what it may not see unnamed. */
+export interface AskerSees {
   readonly asks: ReadonlyArray<{ readonly permission: Permission; readonly scope: readonly string[] }>;
   readonly preview: readonly string[];
 }
+
+/**
+ * A held request as its asker reads it (interface I2): what the held line
+ * names, for the MCP server to put to the person in its harness. What it
+ * would do as the agent may see it, its risk, the agent's own reason, and
+ * when it can no longer be answered.
+ */
+export interface AskerView {
+  readonly asks: AccessRequest["asks"];
+  readonly preview: readonly string[];
+  readonly risk: AccessRequest["risk"];
+  readonly reason?: AccessRequest["reason"];
+  readonly expiresAt: string;
+}
+
+/** The harness's answer (D2; I3): once, for this session, or no. Never always, and never a time. */
+export type HarnessAnswer = "once" | "session" | "deny";
 
 export type Asked =
   | { readonly request: AccessRequest; readonly created: boolean }
@@ -173,6 +213,9 @@ export interface RequestEvent {
   readonly secrets?: readonly string[];
   /** How long an answer gave the act for, the grant's `lifetime.kind`, whenever it made a grant (W5-992). */
   readonly lifetime?: Grant["lifetime"]["kind"];
+  /** Where it was answered, when that was the asker's harness (D6), and the reason the person gave there. */
+  readonly via?: "harness";
+  readonly reason?: string;
 }
 
 export interface RequestsOptions {
@@ -187,10 +230,18 @@ interface Kept {
   readonly asker: Asker;
   readonly waiters: Set<(request: AccessRequest) => void>;
   readonly secrets?: readonly string[];
-  readonly forAsker?: AskerView;
+  readonly forAsker?: AskerSees;
   readonly bundled?: true;
   /** Who settled it, where that is not a person: "the stop" (W5-75). */
   by?: string;
+  /**
+   * The connections whose calls are held on it now for an answer from their
+   * harness (D5; I3), by token, each with how many of its calls: in memory
+   * only, never saved, and each gone as its wait ends.
+   */
+  readonly harnessHolders: Map<string, number>;
+  /** Every connection that ever held it for its harness: one that did, asking after its hold, is told it is too late (409), not that it is not its own (403). */
+  readonly harnessHeld: Set<string>;
 }
 
 /** What a stop withdraws a request by, in the views and the audit (W5-75). */
@@ -241,7 +292,7 @@ export class AccessRequests {
     for (const name of readdirSync(this.dir)) {
       if (!name.endsWith(".json")) continue;
       try {
-        const saved = JSON.parse(readFileSync(join(this.dir, name), "utf8")) as { request: unknown; asker: Asker; forAsker?: AskerView; bundled?: unknown };
+        const saved = JSON.parse(readFileSync(join(this.dir, name), "utf8")) as { request: unknown; asker: Asker; forAsker?: AskerSees; bundled?: unknown };
         const request = accessRequestSchema.parse(saved.request);
         if (request.status !== "pending" || Date.parse(request.expiresAt) <= this.now()) {
           rmSync(join(this.dir, name), { force: true });
@@ -251,6 +302,8 @@ export class AccessRequests {
           request,
           asker: saved.asker,
           waiters: new Set(),
+      harnessHolders: new Map(),
+      harnessHeld: new Set(),
           ...(saved.forAsker === undefined ? {} : { forAsker: saved.forAsker }),
           ...(saved.bundled === true ? { bundled: true as const } : {}),
         });
@@ -299,8 +352,9 @@ export class AccessRequests {
     this.approvals = this.approvals.filter((one) => one.lifetime.kind !== "until" || Date.parse(one.lifetime.until) > at);
   }
 
-  private settle(kept: Kept, status: AccessRequest["status"], by?: string, lifetime?: Grant["lifetime"]["kind"]): void {
-    kept.request = { ...kept.request, status };
+  private settle(kept: Kept, status: AccessRequest["status"], by?: string, lifetime?: Grant["lifetime"]["kind"], harness?: { readonly reason?: string }): void {
+    // Answered in the asker's harness (D6): the request says so, with the reason the person gave.
+    kept.request = { ...kept.request, status, ...(harness === undefined ? {} : { answer: { via: "harness" as const, ...(harness.reason === undefined ? {} : { reason: harness.reason }) } }) };
     if (by !== undefined) kept.by = by;
     this.save(kept);
     for (const waiter of kept.waiters) waiter(kept.request);
@@ -311,6 +365,7 @@ export class AccessRequests {
       ...(by === undefined ? {} : { by }),
       ...(kept.secrets === undefined ? {} : { secrets: kept.secrets }),
       ...(lifetime === undefined ? {} : { lifetime }),
+      ...(harness === undefined ? {} : { via: "harness" as const, ...(harness.reason === undefined ? {} : { reason: harness.reason }) }),
     });
   }
 
@@ -480,6 +535,8 @@ export class AccessRequests {
       request,
       asker,
       waiters: new Set(),
+      harnessHolders: new Map(),
+      harnessHeld: new Set(),
       ...(input.secrets === undefined || input.secrets.length === 0 ? {} : { secrets: input.secrets }),
       ...(input.forAsker === undefined ? {} : { forAsker: input.forAsker }),
       ...(input.bundled === true ? { bundled: true as const } : {}),
@@ -491,23 +548,86 @@ export class AccessRequests {
     return { request, created: true };
   }
 
-  /** Wait up to `ms` for a request to be answered; answers it as it then stands. */
-  async wait(id: string, ms: number): Promise<AccessRequest | undefined> {
+  /**
+   * Wait up to `ms` for a request to be answered; answers it as it then stands.
+   * Held for a harness (D1; I3), the connection's token may answer it while
+   * this wait lasts, and not after.
+   */
+  async wait(id: string, ms: number, options: { readonly harness?: string } = {}): Promise<AccessRequest | undefined> {
     const kept = this.kept.get(id);
     if (kept === undefined || kept.request.status !== "pending") return kept?.request;
-    // The call is held from here: whoever asked to be told is told which request it waits on (W4-99).
-    whileHeld.getStore()?.(id);
+    const holder = options.harness;
+    if (holder !== undefined) {
+      kept.harnessHolders.set(holder, (kept.harnessHolders.get(holder) ?? 0) + 1);
+      kept.harnessHeld.add(holder);
+    }
+    // The call is held from here: whoever asked to be told is told which request it waits on, and what it asks as the agent may read it (W4-99; I2).
+    whileHeld.getStore()?.(id, this.askerView(kept.request));
     return await new Promise((done) => {
+      const ended = (request: AccessRequest): void => {
+        if (holder !== undefined) {
+          const left = (kept.harnessHolders.get(holder) ?? 1) - 1;
+          if (left > 0) kept.harnessHolders.set(holder, left);
+          else kept.harnessHolders.delete(holder);
+        }
+        done(request);
+      };
       const timer = setTimeout(() => {
         kept.waiters.delete(answer);
-        done(kept.request);
+        ended(kept.request);
       }, ms);
       const answer = (request: AccessRequest): void => {
         clearTimeout(timer);
-        done(request);
+        ended(request);
       };
       kept.waiters.add(answer);
     });
+  }
+
+  /** A held request as its asker reads it (I2). */
+  askerView(request: AccessRequest): AskerView {
+    const seen = this.forAsker(request);
+    return {
+      asks: seen.asks,
+      preview: seen.preview,
+      risk: seen.risk,
+      ...(seen.reason === undefined ? {} : { reason: seen.reason }),
+      expiresAt: seen.expiresAt,
+    };
+  }
+
+  /**
+   * The harness's answer (D1, D2, D5; I3), given by the connection whose call
+   * is held on the request, while it is: *once* and *for this session* are an
+   * approval until the call's batch or the agent's disconnect, and no is a
+   * denial with the person's reason. Never always, never a time, and nothing
+   * written to the person's policy. Whoever answers first — the harness or
+   * Yam — wins: an answer to a request already settled is refused.
+   *
+   * `forbidden` for a token that never held it; `late` for one that did, when
+   * it is no longer pending, or no longer held.
+   */
+  answerFromHarness(
+    id: string,
+    token: string,
+    answer: HarnessAnswer,
+    by: string,
+    reason?: string,
+  ): { request: AccessRequest; grants: Grant[] } | { refused: string; why: "missing" | "forbidden" | "late" } {
+    this.expire();
+    const kept = this.kept.get(id);
+    if (kept === undefined) return { refused: `There is no request ${id}.`, why: "missing" };
+    if (!kept.harnessHeld.has(token)) return { refused: `Request ${id} is not held for this connection's harness, so it is not this connection's to answer.`, why: "forbidden" };
+    if (kept.request.status !== "pending") return { refused: settledWords(id, kept), why: "late" };
+    if ((kept.harnessHolders.get(token) ?? 0) === 0 || kept.waiters.size === 0) {
+      return { refused: `Request ${id} is no longer held for a call, so it can be answered only in Yam.`, why: "late" };
+    }
+    if (answer === "deny") {
+      const denied = this.deny(id, by, { reason });
+      return "refused" in denied ? { refused: denied.refused, why: "late" } : { request: denied.request, grants: [] };
+    }
+    const approved = this.approve(id, by, answer === "once" ? "once" : "disconnect", { reason });
+    return "refused" in approved ? { ...approved, why: "late" } : approved;
   }
 
   /**
@@ -515,7 +635,7 @@ export class AccessRequests {
    * and typing in it: asking for any of the three grants all three for that
    * application. *Once* is bound to the call that was waiting, by its hash.
    */
-  approve(id: string, by: string, until: Until): { request: AccessRequest; grants: Grant[] } | { refused: string } {
+  approve(id: string, by: string, until: Until, harness?: { readonly reason?: string | undefined }): { request: AccessRequest; grants: Grant[] } | { refused: string } {
     this.expire();
     const kept = this.kept.get(id);
     if (kept === undefined) return { refused: `There is no request ${id}.` };
@@ -566,12 +686,12 @@ export class AccessRequests {
     // Always is the person's policy, which the caller writes; everything else lives here.
     if (lifetime.kind !== "always") this.approvals.push(...grants);
     // The decided line says how long the answer gave the act for: Recent says "once" from it (W5-992).
-    this.settle(kept, "approved", by, lifetime.kind);
+    this.settle(kept, "approved", by, lifetime.kind, harnessAnswer(harness));
     return { request: kept.request, grants };
   }
 
   /** A person denies, or an agent withdraws its own. `always` is the person's, and is a policy grant the caller writes. */
-  deny(id: string, by: string): { request: AccessRequest; asker: Asker } | { refused: string } {
+  deny(id: string, by: string, harness?: { readonly reason?: string | undefined }): { request: AccessRequest; asker: Asker } | { refused: string } {
     this.expire();
     const kept = this.kept.get(id);
     if (kept === undefined) return { refused: `There is no request ${id}.` };
@@ -579,7 +699,7 @@ export class AccessRequests {
     const denied = this.denials.get(kept.asker.configuration) ?? [];
     denied.push({ at: this.now(), label: kept.asker.label });
     this.denials.set(kept.asker.configuration, denied);
-    this.settle(kept, "denied", by);
+    this.settle(kept, "denied", by, undefined, harnessAnswer(harness));
     return { request: kept.request, asker: kept.asker };
   }
 
@@ -703,6 +823,12 @@ const SPENT_ONCE_KEPT = 256;
 /** The *Allow once* answer a grant is of: its agent, the call it is bound to, and when it was given. Nothing for any other grant. */
 function answerOf(grant: Grant): string | undefined {
   return grant.lifetime.kind === "once" ? [grant.principal, grant.lifetime.batch, grant.createdAt].join("\u0000") : undefined;
+}
+
+/** An answer given in the harness, with its reason where there was one. */
+function harnessAnswer(harness: { readonly reason?: string | undefined } | undefined): { readonly reason?: string } | undefined {
+  if (harness === undefined) return undefined;
+  return harness.reason === undefined || harness.reason === "" ? {} : { reason: harness.reason };
 }
 
 /** Why a request can no longer be answered, in a person's words. */

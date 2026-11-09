@@ -338,7 +338,11 @@ export {
   NEW_PER_CONFIGURATION_PER_MINUTE,
   USE_APPLICATION,
   WITHDRAWN_BY_STOP,
+  HARNESS_WAIT_MS,
+  harnessWaitMs,
   type Asker,
+  type AskerView,
+  type HarnessAnswer,
   type AskInput,
   type Until,
 } from "./requests.js";
