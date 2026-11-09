@@ -47,18 +47,30 @@ In the app, open **Session**, then **Connect an agent** in the inspector.
    any client can give."
 3. Choose **Copy configuration** and put it in your agent's settings.
 
-Before pairing, the configuration is this:
+Before pairing, the configuration from Yam.app looks like this:
 
 ```json
 {
   "mcpServers": {
     "yam": {
-      "command": "npx",
-      "args": ["-y", "@svatah/yam-mcp", "--profile", "computer"]
+      "command": "/opt/homebrew/bin/node",
+      "args": [
+        "/Applications/Yam.app/Contents/Resources/yam/dist/bin.js",
+        "mcp",
+        "--profile",
+        "computer"
+      ]
     }
   }
 }
 ```
+
+It starts the MCP server inside Yam.app with the Node.js that runs Yam, so the
+server is the app's own version. The paths differ from computer to computer:
+copy the configuration from the panel, which fills in the right ones, rather
+than typing this one. **Test the connection** starts the same command. Where
+Yam has no server of its own beside it, the panel copies
+`npx -y @svatah/yam-mcp --profile computer` instead.
 
 For Claude Code, register the server Yam ships, in one line:
 

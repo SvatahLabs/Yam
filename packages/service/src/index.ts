@@ -24,9 +24,12 @@ export type { CompileOutcome, ProjectHandle, RunOutcome, ServiceApi } from "./ap
 export { ACCESS_EVENT_KINDS, EventBus, isAccessEvent, SERVICE_EVENT_KINDS, type ServiceEvent } from "./events.js";
 export { openApiDocument, OPENAPI_VERSION } from "./openapi.js";
 export {
+  cliBesideMcpServer,
+  MCP_PROFILE,
   MCP_TEST_COMMAND,
   MCP_TEST_PROTOCOL,
   MCP_TEST_TIMEOUT_MS,
+  mcpServerCommand,
   mcpTestCommand,
   mcpTestTimeout,
   testMcpServer,

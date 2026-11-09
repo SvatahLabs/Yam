@@ -34,11 +34,11 @@ describe("GET /agents/clients answers what it is given (CA-F02)", () => {
       port: 0,
       api: { ...fakeApi(), agentClients: () => [one] },
     });
-    expect(await clients()).toEqual({ clients: [one] });
+    expect(await clients()).toMatchObject({ clients: [one] });
   });
 
   it("lists nobody when it was given no way to read them", async () => {
     service = await createService({ project: "/fake/project", token: TOKEN, port: 0, api: fakeApi() });
-    expect(await clients()).toEqual({ clients: [] });
+    expect(await clients()).toMatchObject({ clients: [] });
   });
 });

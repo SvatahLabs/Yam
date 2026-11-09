@@ -55,8 +55,11 @@ const SURFACE: NonNullable<FakeResponses["surface"]> = {
   image: png(1280, 720),
 };
 
-async function loaded(params: ScreenParams, surface = SURFACE): Promise<SessionState> {
-  return (await screenById("session").load(fakeService({ surface }), { mode: "do", ...params })) as SessionState;
+async function loaded(params: ScreenParams, surface = SURFACE, agentClients?: unknown): Promise<SessionState> {
+  return (await screenById("session").load(fakeService({ surface, ...(agentClients === undefined ? {} : { agentClients }) }), {
+    mode: "do",
+    ...params,
+  })) as SessionState;
 }
 
 describe("Copy command and Copy MCP call (T15, SF-15)", () => {
@@ -229,6 +232,71 @@ describe("the connection test says what the handshake verified (T16, SF-07)", ()
     const panel = container.querySelector("#inspector-agent")?.textContent ?? "";
     expect(panel).toContain("not tried");
     expect(panel).toContain("No MCP handshake has been tried");
+  });
+});
+
+/*
+ * D8: the npm copy of the MCP server can be older than the app, so the service
+ * names the app's own, with full paths, and the panel shows and copies that.
+ */
+describe("Connect an agent copies the server command the service reports (D8)", () => {
+  const NODE = "/opt/homebrew/bin/node";
+  const BIN = "/Applications/Yam.app/Contents/Resources/yam/dist/bin.js";
+  const writeText = vi.fn(async (_text: string) => undefined);
+  beforeEach(() => {
+    writeText.mockClear();
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  });
+
+  it("shows it, copies it, and adds the computer profile when the switch is on", async () => {
+    const state = await loaded({ selected: "s_1" }, SURFACE, { clients: [], command: [NODE, BIN, "mcp", "--profile", "computer"] });
+    const { container } = render(
+      <SessionInspector
+        state={state}
+        params={{ mode: "do", selected: "s_1" }}
+        actions={actionsForScreen("session")}
+        onAction={() => undefined}
+        onParams={() => undefined}
+      />,
+    );
+    type Config = { mcpServers: { yam: { command: string; args: string[] } } };
+    const shown = (): Config => JSON.parse(container.querySelector("#agent-mcp-config")?.textContent ?? "{}") as Config;
+    expect(shown().mcpServers.yam).toEqual({ command: NODE, args: [BIN, "mcp"] });
+
+    fireEvent.click(container.querySelector("#agent-computer-profile")!);
+    expect(shown().mcpServers.yam).toEqual({ command: NODE, args: [BIN, "mcp", "--profile", "computer"] });
+    fireEvent.click(container.querySelector("#agent-copy-config")!);
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(writeText.mock.calls[0]![0]) as Config).toEqual(shown());
+    // The connection test is said to start the same line.
+    expect(container.querySelector("#inspector-agent")?.textContent).toContain(`${NODE} ${BIN} mcp --profile computer`);
+  });
+
+  it("names the same server in a paired configuration, keeping its credential and profile", async () => {
+    const state = await loaded({ selected: "s_1" }, SURFACE, { clients: [], command: [NODE, BIN, "mcp", "--profile", "computer"] });
+    const { container } = render(
+      <SessionInspector
+        state={state}
+        params={{ mode: "do", selected: "s_1" }}
+        actions={actionsForScreen("session")}
+        onAction={() => undefined}
+        onParams={() => undefined}
+        lastOutcome={{
+          id: "access.pair",
+          ok: true,
+          value: {
+            agent: { id: "ag_1", name: "Claude" },
+            configuration: {
+              mcpServers: { yam: { command: "npx", args: ["-y", "@svatah/yam-mcp", "--profile", "computer"], env: { YAM_AGENT_KEY: "key" } } },
+            },
+          },
+        }}
+      />,
+    );
+    const shown = JSON.parse(container.querySelector("#agent-mcp-config")?.textContent ?? "{}") as unknown;
+    expect(shown).toEqual({
+      mcpServers: { yam: { command: NODE, args: [BIN, "mcp", "--profile", "computer"], env: { YAM_AGENT_KEY: "key" } } },
+    });
   });
 });
 

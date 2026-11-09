@@ -69,6 +69,7 @@ export {
   loadSurface,
   TREE_MAX_NODES,
   AGENT_SERVER,
+  withAgentServer,
   agentTestView,
   envelopeError,
   platformGroups,

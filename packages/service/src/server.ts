@@ -33,7 +33,7 @@ import { apiRequestSchema } from "@svatah/yam-schema";
 import type { ProjectHandle, ServiceApi } from "./api.js";
 import { EventBus, isAccessEvent, type ServiceEvent } from "./events.js";
 import { openApiDocument } from "./openapi.js";
-import { mcpTestCommand, mcpTestTimeout, testMcpServer, type McpTestResult } from "./agent-test.js";
+import { mcpServerCommand, mcpTestTimeout, testMcpServer, type McpTestResult } from "./agent-test.js";
 
 export interface ServeOptions {
   /** The project directory. Everything the service reads and writes is under it. */
@@ -1375,15 +1375,22 @@ export async function createService(options: ServeOptions): Promise<RunningServi
    * --http` holds several, and neither of them is this. A record that has gone
    * quiet is dropped by the reader, so this never reports an agent nobody can
    * hand control to.
+   *
+   * `command` is the MCP server an agent is told to use, as words: the agent
+   * panel copies it, and `POST /agents/test` starts it (D8). The service works
+   * it out from its own install, which a window cannot.
    */
-  fastify.get("/agents/clients", async () => ({ clients: api.agentClients?.() ?? [] }));
+  fastify.get("/agents/clients", async () => ({
+    clients: api.agentClients?.() ?? [],
+    command: mcpServerCommand({ env: process.env }),
+  }));
 
   /**
    * Start the MCP server an agent is told to use, and complete a handshake
    * with it (T16, SF-07, SF-15).
    *
-   * The command is `agent-test.ts`'s, or `YAM_MCP_TEST_COMMAND` in this
-   * service's environment; the request carries nothing, so nothing a caller
+   * The command is `mcpServerCommand`'s — the same words `GET /agents/clients`
+   * gives the panel to copy; the request carries nothing, so nothing a caller
    * sends reaches `spawn`. One test at a time: a second press while one is
    * running waits for the same answer rather than starting a second `npx`.
    * The answer is a 200 either way — whether the handshake completed is the
@@ -1392,7 +1399,7 @@ export async function createService(options: ServeOptions): Promise<RunningServi
   let agentTest: Promise<McpTestResult> | undefined;
   fastify.post("/agents/test", async () => {
     agentTest ??= testMcpServer({
-      command: mcpTestCommand(process.env),
+      command: mcpServerCommand({ env: process.env }),
       timeoutMs: mcpTestTimeout(process.env),
       cwd: root,
     }).finally(() => {

@@ -22,6 +22,7 @@ import {
   type FakeResponses,
   type SurfaceActionOffer,
   loadSurface,
+  withAgentServer,
   type SurfaceLoad,
 } from "../src/index.js";
 
@@ -634,6 +635,70 @@ describe("connecting an agent (T16, SF-07)", () => {
     expect(state.agent.brokerReady).toBe(true);
   });
 
+  /*
+   * D8: the npm copy can be older than the app, so in Yam.app the service names
+   * the app's own server, with full paths, and the panel copies that. What the
+   * test starts is the same line.
+   */
+  const APP_SERVER = [
+    "/opt/homebrew/bin/node",
+    "/Applications/Yam.app/Contents/Resources/yam/dist/bin.js",
+    "mcp",
+    "--profile",
+    "computer",
+  ];
+  const withServer = async (agentClients: unknown): Promise<SurfaceLoad> =>
+    await loadSurface(
+      fakeService({ surface: { targets: ok({ adapters: ADAPTERS, targets: [] }), sessions: ok({ sessions: [] }) }, agentClients }),
+      {},
+    );
+
+  it("copies the server command the service reports, with and without the computer profile (D8)", async () => {
+    const state = await withServer({ clients: [], command: APP_SERVER });
+    type Config = { mcpServers: { yam: { command: string; args: string[] } } };
+    const generic = JSON.parse(state.agent.config) as Config;
+    const computer = JSON.parse(state.agent.computerConfig) as Config;
+    expect(generic.mcpServers.yam).toEqual({ command: APP_SERVER[0], args: [APP_SERVER[1], "mcp"] });
+    expect(computer.mcpServers.yam).toEqual({ command: APP_SERVER[0], args: APP_SERVER.slice(1) });
+    // What a test would start is what the computer configuration names.
+    expect(state.agent.command).toBe(APP_SERVER.join(" "));
+    expect(state.agent.checks.join(" ")).toContain(`starts \`${APP_SERVER.join(" ")}\``);
+    expect(state.sources).toContain("GET /agents/clients");
+  });
+
+  it("names the reported server in a paired configuration, keeping its env and profile", async () => {
+    const state = await withServer({ clients: [], command: APP_SERVER });
+    expect(state.agent.server).toEqual({ command: APP_SERVER[0], args: [APP_SERVER[1], "mcp"] });
+    const paired = { mcpServers: { yam: { command: "npx", args: ["-y", "@svatah/yam-mcp", "--profile", "computer"], env: { YAM_AGENT_KEY: "k" } } } };
+    expect(withAgentServer(paired, state.agent.server)).toEqual({
+      mcpServers: { yam: { command: APP_SERVER[0], args: APP_SERVER.slice(1), env: { YAM_AGENT_KEY: "k" } } },
+    });
+    // A surface pairing has no profile, and gets none.
+    const surface = { mcpServers: { yam: { command: "npx", args: ["-y", "@svatah/yam-mcp"], env: {} } } };
+    expect(withAgentServer(surface, state.agent.server)).toEqual({ mcpServers: { yam: { command: APP_SERVER[0], args: [APP_SERVER[1], "mcp"], env: {} } } });
+    expect(withAgentServer({ other: 1 }, state.agent.server)).toEqual({ other: 1 });
+  });
+
+  it("adds the computer profile to a reported command that has none", async () => {
+    const state = await withServer({ clients: [], command: ["node", "/abs/packages/mcp/dist/bin.js"] });
+    const computer = JSON.parse(state.agent.computerConfig) as { mcpServers: { yam: { args: string[] } } };
+    expect(computer.mcpServers.yam.args).toEqual(["/abs/packages/mcp/dist/bin.js", "--profile", "computer"]);
+  });
+
+  it("falls back to the published package when the service does not say", async () => {
+    for (const answer of [{ clients: [] }, { clients: [], command: [] }, { clients: [], command: "node bin.js" }, { clients: [], command: [3] }]) {
+      const state = await withServer(answer);
+      const computer = JSON.parse(state.agent.computerConfig) as { mcpServers: { yam: { command: string; args: string[] } } };
+      expect(computer.mcpServers.yam).toEqual({ command: "npx", args: ["-y", "@svatah/yam-mcp", "--profile", "computer"] });
+    }
+    // A service that refuses the read, or an older one without it, leaves the fallback too.
+    const service = fakeService({ surface: { targets: ok({ adapters: ADAPTERS, targets: [] }), sessions: ok({ sessions: [] }) } });
+    const refused = await loadSurface({ ...service, getAgentsClients: async () => await Promise.reject(new Error("401")) }, {});
+    expect(refused.agent.command).toBe("npx -y @svatah/yam-mcp --profile computer");
+    const older = await loadSurface({ ...service, getAgentsClients: undefined }, {});
+    expect(older.agent.command).toBe("npx -y @svatah/yam-mcp --profile computer");
+  });
+
   it("claims only what it checked", async () => {
     const reachable = await load({ targets: ok({ adapters: ADAPTERS, targets: [] }), sessions: ok({ sessions: [] }) });
     expect(reachable.agent.checks.join(" ")).toContain("reaches the same sessions");
@@ -987,7 +1052,7 @@ describe("the connection test speaks MCP, and says what it verified (T16, SF-07)
 
   it("says on load that no handshake has been tried, and names the command a test would start", async () => {
     const state = await load({ targets, sessions: ok({ sessions: [] }) });
-    expect(state.agent.command).toBe("npx -y @svatah/yam-mcp");
+    expect(state.agent.command).toBe("npx -y @svatah/yam-mcp --profile computer");
     expect(state.agent.handshake.label).toBe("not tried");
     expect(state.agent.checks.join(" ")).toContain("No MCP handshake has been tried");
   });

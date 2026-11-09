@@ -38,6 +38,7 @@ import {
   actionCommands,
   adapterWords,
   agentTestView,
+  withAgentServer,
   connectArgs,
   failureWords,
   kindNotReadyWords,
@@ -1320,7 +1321,12 @@ function AgentPanel(
       ? (props.lastOutcome.value as { agent?: { id?: string; name?: string }; configuration?: unknown } | undefined)
       : undefined;
   const config =
-    pairing?.configuration !== undefined ? JSON.stringify(pairing.configuration, null, 2) : computer ? agent.computerConfig : agent.config;
+    pairing?.configuration !== undefined
+      ? // The broker's, with its credential, naming the server the service reported (D8).
+        JSON.stringify(withAgentServer(pairing.configuration, agent.server), null, 2)
+      : computer
+        ? agent.computerConfig
+        : agent.config;
   /*
    * Pairing raises access (design §10.2; W2U-44): with an agent able to see or
    * drive Yam, it could pair itself here and ask as that paired agent — no
