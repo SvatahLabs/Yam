@@ -1346,6 +1346,7 @@ HELD_POINTER_AFTER = ("Something still holds the pointer, soon after this batch'
                       "a moment (about 300 ms) and send this again; or a menu it opened, which cannot be used this way, even "
                       "the application's own: choose another way through the application, or ask the person to close it.")
 LAST_BUTTON = [0.0]  # when the helper last pressed or released a button
+BUTTONS_DOWN_MASK = 0x1F00  # Button1Mask to Button5Mask in a pointer query's mask: a button down, whoever's
 # How long, after its own press or release, the helper waits for another client's grab to end before a pointer event.
 # Chromium lets go when its UI thread reads the release: 10-19 ms in every wait measured (idle, and with the X server's
 # machine at load 7.7 and 34.7 on 8 cores, and through the whole X11 suite; over 400 waits), but once in a whole-suite
@@ -3808,7 +3809,12 @@ def answer(request):
         elif op == "pointerHeld":
             # Asked as a batch is planned (W5-1418), as check_pointer judges it, after the same wait for an application to let go.
             settle_pointer()
-            held = not PRESSED_BUTTONS and grab_held("pointer")
+            # A button down that is not this helper's (W5-1484): the grab the probe meets is that press's own, another
+            # agent's drag across calls, which the broker refuses CONTROL_BUSY naming its holder, or a person's hand, which
+            # the send refuses as theirs. Not a menu's, so not said here: said, it refused another agent's click before the
+            # broker could name the agent holding the button.
+            pressed = not PRESSED_BUTTONS and pointer_now()[2] & BUTTONS_DOWN_MASK
+            held = not PRESSED_BUTTONS and not pressed and grab_held("pointer")
             # The probe's own grab let go now: nothing else this request sends would flush its ungrab, and the helper would hold the pointer.
             x11.XSync(dpy, 0)
             result = {"ok": True, "held": (HELD_POINTER_AFTER if time.time() - LAST_BUTTON[0] < SETTLE_S + 0.5 else HELD_POINTER) if held else None}

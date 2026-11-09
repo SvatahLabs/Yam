@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **Another agent's click during a drag is refused naming the agent that holds it (W5-1484).** Since W5-1418, on
+  X11 a click while another agent held a mouse button down across calls was refused "Something has taken the pointer
+  for itself, often an open menu", as if a menu held it, instead of CONTROL_BUSY naming that agent: the press's own
+  hold on the pointer was taken for another program's. A button down that is not the helper's is now left to the
+  broker and to the send, which say whose it is; CI's X11 job failed three of its drag-across-calls cases on it.
 - **The cockpit's strip says its letters come after `g` (W5-1421).** It drew "a Agents and tools", "f Flows" and the
   rest as if the letter were the key, and nothing on the screen named `g`: on Session, `a` did nothing a person could
   see. The strip now starts "g then:", wherever it has scrolled; at 80 columns with no project open it gives way to
