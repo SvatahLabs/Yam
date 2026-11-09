@@ -33,7 +33,7 @@ DECISIONS ALREADY MADE:
 - Publish policy (2026-10-19): local main only; no push, PR, tag or publish until the owner certifies the line.
 
 WAVE 6 SCOPE, in order:
-  CARRIED  The owner's UAT findings; the owner's answers to wave 5's open questions (the UAT sheet's questions); W5-1640 with W5-956 and W5-1080 (timing checks under load); W5-1547 and W5-1618 live with an attended grant; W5-1613 live on macOS.
+  CARRIED  The owner's UAT findings; the owner's answers to wave 5's open questions (the UAT sheet's questions); W5-956 and W5-1080 (timing checks under load; W5-1640 was fixed after wave 5's fourth run); W5-1547 and W5-1618 live with an attended grant; W5-1613 live on macOS.
   CA-V01   Each row of design §17 with a test or a stated residual; the review by a fresh agent session.
   CA-V02   The public-interface suite: scenarios 1 to 10 and 13 where a runner can, five consecutive unattended runs per runner.
   CA-V03   Say what shipped: the docs, the getting-started page followed as written, the matrix from this wave's runs, a release review.

@@ -33,6 +33,8 @@ const RUN_IN_PTY = join(ROOT, "packages", "surface-control", "test", "fixtures",
 const io = { out: () => undefined, err: () => undefined };
 const posix = process.platform === "linux" || process.platform === "darwin";
 const WAIT_MS = 4_000;
+/** A second before the hold ends: the link and first progress come well inside it. */
+const HELD_WELL_INSIDE_MS = WAIT_MS - 1_000;
 
 /* ── a broker of this case's own ─────────────────────────────────────────── */
 
@@ -256,9 +258,14 @@ describe.skipIf(!posix)("consent the protocol can carry (PA-18)", () => {
     const [shown] = await asker.asked();
     expect(shown?.url).toBe(`yam://access/requests/${id}`);
     const shownAt = asker.elicitedAt()[0]! - began;
-    expect(shownAt, "the link came this long after the call began, while it was held").toBeLessThan(1_500);
+    // Bound by the hold, not by the clock: before, the link came with the
+    // answer, at the hold's end (>= WAIT_MS - 200). A fixed 1.5 s failed the
+    // cold gate under load (2,095 ms at load 14.9) though the link came well
+    // inside the hold (W5-1640).
+    expect(shownAt, "the link came this long after the call began, while it was held").toBeLessThan(HELD_WELL_INSIDE_MS);
+    expect(shownAt, "the link came before the call was answered").toBeLessThan(answeredAt);
     expect(progress[0]?.message, "the first progress names the request").toContain(id);
-    expect(progress[0]!.at).toBeLessThan(1_500);
+    expect(progress[0]!.at).toBeLessThan(HELD_WELL_INSIDE_MS);
     // Once per request: the answer after the hold offers it no second time.
     expect(await asker.asked(2)).toHaveLength(1);
   }, 60_000);
