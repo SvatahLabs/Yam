@@ -17,7 +17,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   agent's reason, and **Allow once**, **Allow until the agent disconnects** or
   **Deny** with an optional reason. Yam's own window, if open, is asked too,
   and the first answer wins. The call waits up to two minutes
-  (`YAM_BROKER_HARNESS_WAIT_MS`). A client that can ask counts as you being
+  (`YAM_BROKER_HARNESS_WAIT_MS`); a form closed without an answer ends the call
+  at once, with nothing done and the request still waiting in Yam.
+  `access_request` is asked in the form too. A client that can ask counts as you being
   there, so the screen and the keys need no Yam window for it. This reverses
   the rule that consent never comes through the agent's channel and that no
   form counts as approval (PA-07, PA-14 for answers, PA-18). What limits it:

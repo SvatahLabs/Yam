@@ -135,7 +135,9 @@ question goes to the harness**, which shows it to the person.
 (`capabilities.elicitation.form`, or a bare `elicitation: {}`, which the MCP
 specification reads as form), a call that needs the person's permission is
 held, and the server shows a form in the client. It shows what the call would
-do, the risk, and the agent's reason labelled as the agent's words, and asks:
+do, the risk and why (`Risk: high, because a program it starts can do anything
+your account can.`), and the agent's reason labelled as the agent's words, and
+asks:
 
 | Field | Values |
 |---|---|
@@ -148,10 +150,19 @@ refused with `next.kind: "do-not-retry"` and the reason: `The person said no
 in claude-code's prompt: "not the terminal". Nothing was done.` The name is
 the agent's: the one you paired it under, or else the one its client
 introduces itself by (Claude Code's is `claude-code`). Cancelled, or
-closed without an answer, nothing is answered and the request stays for Yam.
-The call waits up to two minutes (`YAM_BROKER_HARNESS_WAIT_MS`); a client
-whose tool timeout is shorter gives up first, and an answer after that is
-refused and left for Yam. A harness that can ask counts as the person present,
+closed without an answer, nothing is answered and the call returns at once:
+nothing was done, and the request still waits in Yam. With nobody at Yam the
+refusal says `next.kind: "tell-person"`: `You closed the prompt without
+answering, so nothing was done. You can still answer it: open Yam, or run yam
+access watch in a terminal, and then I can try again.` With Yam open it says
+`wait-for-person`. An unanswered form waits up to two minutes
+(`YAM_BROKER_HARNESS_WAIT_MS`), then is refused the same way, with `Nobody
+answered the prompt…`; a client whose tool timeout is shorter gives up first,
+and an answer after that is refused and left for Yam.
+
+`access_request` is asked there too. The form offers only **Allow until the
+agent disconnects** and **Deny**, since there is no held call to allow once,
+and the answer says what is now allowed, or the person's no. A harness that can ask counts as the person present,
 so the screen and the keys need no Yam window open for it.
 
 **In Yam.** When someone has `yam access watch`, or Yam, open, Yam asks them
