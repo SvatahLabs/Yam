@@ -32,7 +32,7 @@ afterAll(async () => {
   renderer?.remove();
 });
 
-const said = async (page: Page): Promise<{ words: string; shown: boolean; inWindow: boolean; describes: boolean }> =>
+const said = async (page: Page): Promise<{ words: string; shown: boolean; inWindow: boolean; describes: boolean; opaque: boolean }> =>
   page.evaluate(() => {
     const stop = document.querySelector<HTMLElement>("#access-chip-stop");
     const line = document.querySelector<HTMLElement>("#access-chip-stop-says");
@@ -43,6 +43,8 @@ const said = async (page: Page): Promise<{ words: string; shown: boolean; inWind
       shown,
       inWindow: shown && box!.left >= 0 && box!.right <= innerWidth + 1 && box!.bottom <= innerHeight + 1 && line!.scrollWidth <= line!.clientWidth + 1,
       describes: stop?.getAttribute("aria-describedby") === "access-chip-stop-says",
+      // On a ground of its own: drawn over the window's content, a clear one read as the words over the rows under them.
+      opaque: line !== null && !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(getComputedStyle(line).backgroundColor),
     };
   });
 
@@ -63,12 +65,12 @@ describe("the chip's Stop says what it does inside the window at 607×275 at sca
       if (!before.describes) faults.push("a screen reader does not hear Stop's words");
       await stop.hover();
       const pointed = await said(page);
-      if (!pointed.words.startsWith("Stop every agent.") || !pointed.inWindow) faults.push(`pointing at Stop: ${JSON.stringify(pointed)}`);
+      if (!pointed.words.startsWith("Stop every agent.") || !pointed.inWindow || !pointed.opaque) faults.push(`pointing at Stop: ${JSON.stringify(pointed)}`);
       await page.mouse.move(1, 270);
       if ((await said(page)).shown) faults.push("its words stay after pointing away");
       await stop.focus();
       const focused = await said(page);
-      if (!focused.words.startsWith("Stop every agent.") || !focused.inWindow) faults.push(`moved to Stop: ${JSON.stringify(focused)}`);
+      if (!focused.words.startsWith("Stop every agent.") || !focused.inWindow || !focused.opaque) faults.push(`moved to Stop: ${JSON.stringify(focused)}`);
       expect(faults).toEqual([]);
     } finally {
       await context.close();
