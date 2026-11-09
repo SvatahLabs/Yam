@@ -34,10 +34,11 @@ const NOT_ANSWERING = new Answered(503, {
   error: "Service Unavailable",
   message: "Yam's background service (pid 4242) is running but did not answer within 10 seconds.",
 });
-const SERVED: readonly SeeState[] = [
+const SERVED: SeeState[] = [
   { name: "session-not-answering-503", kind: "empty", screen: "session", responses: project({ access: { ...QUIET, status: NOT_ANSWERING } }) },
   { name: "access-not-answering-503", kind: "empty", screen: "access", responses: project({ access: { ...QUIET, status: NOT_ANSWERING } }), reach: async (page) => goTo(page, "access") },
 ];
+SERVED.push({ name: "small-not-answering-503", kind: "empty", screen: "small", responses: project({ access: { ...QUIET, status: NOT_ANSWERING } }), small: true });
 const stateOf = (name: string): SeeState => SEE_STATES.find((one) => one.name === name) ?? SERVED.find((one) => one.name === name)!;
 
 let renderer: ReturnType<typeof buildRenderer>;
@@ -87,6 +88,29 @@ describe("a service whose answer is frozen is said as running and not answering,
           if (at !== null) faults.push(`the window says "${seen.all.slice(Math.max(0, at.index - 60), at.index + 40).replace(/\s+/g, " ")}"`);
         }
         expect(faults).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    }, 240_000);
+  }
+
+  /*
+   * And the small window (W5-1547): its chip said "Access not checked" while
+   * the main window's said "Not answering" and its foot "Yam's service is
+   * running and has not answered".
+   */
+  for (const name of ["small-checking", "small-not-answering-503"] as const) {
+    it(`${name}: the small window's chip says the service has not answered, as the main window's does`, async () => {
+      const context = await browser.newContext({ viewport: { width: 380, height: 254 }, colorScheme: "light", reducedMotion: "reduce" });
+      await context.addInitScript(bridgeScript());
+      const page = await context.newPage();
+      try {
+        await page.clock.setFixedTime(new Date(SEE_NOW));
+        await open(page, host, stateOf(name), "light");
+        // The read's own wait (12 s) runs out with no answer, or serve answers BROKER_NOT_ANSWERING at once.
+        const chip = page.locator("#access-chip");
+        await expect.poll(async () => (await chip.innerText().catch(() => "")).replace(/\s+/g, " "), { timeout: 30_000 }).toMatch(/answer/i);
+        expect((await chip.innerText()).replace(/\s+/g, " ")).not.toMatch(/not checked|stopped/i);
       } finally {
         await context.close();
       }

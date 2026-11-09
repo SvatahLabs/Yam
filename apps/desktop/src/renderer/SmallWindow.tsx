@@ -10,7 +10,7 @@
  * launch's secret as the main window's do.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { actionById, pausedSentence, pausedUntil, screenById, stillHeldSentence, stoppedSentence, type AccessState } from "@svatah/yam-screens";
+import { actionById, pausedSentence, pausedUntil, screenById, statusUnanswered, stillHeldSentence, stoppedSentence, type AccessState } from "@svatah/yam-screens";
 import type { ServiceClient } from "./client.js";
 import { AccessChip, RequestPanel, isRequestKey } from "./shell/Access.js";
 import { refusal, useAccess } from "./shell/access-state.js";
@@ -101,7 +101,11 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
   }, [paused]);
   return (
     <main className="sv-small" id="small-window" aria-label="Yam access">
-      <AccessChip state={state} onOpen={() => undefined} onAction={onAction} />
+      {/*
+        A service that is running and has not answered (W5-1415) is said here as the main window's chip says it
+        (W5-1547): this chip said "Access not checked" beside the main window's "Not answering".
+      */}
+      <AccessChip state={state} onOpen={() => undefined} onAction={onAction} {...(statusUnanswered(state) ? { serviceGone: true, serviceSilent: true } : {})} />
       {held === undefined || waiting ? null : (
         <p className="sv-small-note sv-small-warn" id="small-window-held" role="note">
           {held}

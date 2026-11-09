@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The small window says a service that has not answered as the main window does (W5-1547).** With Yam's service
+  running and not answering, the small window's chip said "Access not checked" while the main window's chip said "Not
+  answering" and its foot "Yam's service is running and has not answered". It now says the service has not answered
+  too.
 - **A person's approve, deny or resume through a frozen broker says it is running and has not answered (W5-1545).**
   With the broker frozen behind `yam serve`, a write from the app waited a minute and failed 500 with no code, with
   the command line's "End it (kill N) and run this again", which the app read as a stopped service. A write whose
