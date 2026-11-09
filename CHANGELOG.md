@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A service that is running and has not answered is no longer said to have stopped (W5-1415).** With the broker
+  frozen under `yam serve`, Access's read of the person's status ran out of its wait with no answer, and the app said
+  "Yam's service stopped" and offered "Start Yam's service again", while `yam access status` said it is running and has
+  not answered. The foot, the chip and Access now say "Yam's service is running and has not answered", the foot's
+  button asks it again, and its hover says to run `yam access status`, which names the process and how to end it.
 - **What the chip's Stop does is read in the window (W5-1482).** On GNOME at scale 2, in a 607×275 window, Stop said
   what it does only in a native tooltip, which the system drew from the pointer past the window's right edge: "Stop
   every a…". Pointed at or moved to with Tab, Stop's words now show under the chip, right-aligned to it and wrapped

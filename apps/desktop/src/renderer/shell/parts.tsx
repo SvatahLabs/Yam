@@ -27,6 +27,25 @@ export const SERVICE_STOPPED = "Yam's service stopped";
 export const START_SERVICE_AGAIN = "Start Yam's service again";
 
 /**
+ * What the foot's chip says, and what waits on the service says too, when the
+ * service is running and has not answered (W5-1415): a broker frozen under
+ * `yam serve` was "Yam's service stopped" with "Start Yam's service again",
+ * while `yam access status` said it is running and has not answered.
+ */
+export const SERVICE_SILENT = "Yam's service is running and has not answered";
+
+/** What to do then, as the CLI says it: it names the process and how to end it, so Yam starts a new one. */
+export const SERVICE_SILENT_WHAT_TO_DO =
+  "Yam's service is running and has not answered. Wait, or run yam access status in a terminal of your own: it names the process that does not answer and how to end it, so Yam starts a new one.";
+
+/** The foot's button then: ask it again, not start a second one beside it (W5-1415). */
+export const ASK_SERVICE_AGAIN = "Ask it again";
+
+/** What Access says, once, then (W5-1415): as SERVICE_NOT_RUNNING, said of a service that is running and has not answered. */
+export const SERVICE_NOT_ANSWERING =
+  "Yam's service is running and has not answered, so no agent can use your computer through Yam until it does. Stop, the stop keys and the tray's Stop still stop every agent. Run yam access status in a terminal of your own to see why.";
+
+/**
  * What Access says, once, with Yam's service gone (W5-1023, W5-1025): that it
  * is not running, what that means for agents, and what still stops them
  * (PA-08; W5-1000, W5-1063). It said "2 agents connected" or "No agents".

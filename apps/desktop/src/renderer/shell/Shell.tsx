@@ -21,7 +21,7 @@
  * registry. A shell that formatted a duration would be a shell that formats it
  * differently from `yam ui`.
  */
-import { SERVICE_STOPPED, START_SERVICE_AGAIN } from "./parts.js";
+import { ASK_SERVICE_AGAIN, SERVICE_SILENT, SERVICE_SILENT_WHAT_TO_DO, SERVICE_STOPPED, START_SERVICE_AGAIN } from "./parts.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ACTIONS,
@@ -80,6 +80,7 @@ import {
   type RunsState,
   type SettingsState,
   type SessionState,
+  statusUnanswered,
   statusUnread,
 } from "@svatah/yam-screens";
 import { APP_KEYS, acceleratorFor, bindingFor, keyInMode, keyShown, keysFor as appKeysFor, namedKey } from "./keys.js";
@@ -454,6 +455,17 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * Access "2 agents connected" or "No agents". Running again once a read answers.
    */
   const service = stream === "running" && statusUnread(access) ? "gone" : stream;
+  /*
+   * Gone, but running and not answering (W5-1415): with the broker frozen
+   * under `yam serve`, Access's read of the status ran out of its wait with no
+   * answer while the stream stayed open, and that was said as "Yam's service
+   * stopped" with "Start Yam's service again", where `yam access status` said
+   * it is running and has not answered. Every other place keeps the gone
+   * state's behaviour (Stop without the service, what is greyed); the words
+   * and the foot's remedy are these.
+   */
+  const silent = service === "gone" && stream === "running" && statusUnanswered(access);
+  const goneWords = silent ? SERVICE_SILENT : SERVICE_STOPPED;
   serviceNow.current = service;
   accessNow.current = access;
   const waitingCount = access?.requests.length ?? 0;
@@ -1220,7 +1232,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
       onOpenProject: inviteProject,
       ...(lastOutcome === undefined ? {} : { lastOutcome }),
       // What waits on the service says it is gone, and what to do (W5-791).
-      ...(service === "gone" ? { serviceGone: SERVICE_STOPPED } : {}),
+      ...(service === "gone" ? { serviceGone: goneWords } : {}),
     } as const;
     const evidenceProp = evidence === undefined ? {} : { evidence };
 
@@ -1308,7 +1320,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
       onOpenProject: inviteProject,
       ...(lastOutcome === undefined ? {} : { lastOutcome }),
       // What waits on the service says it is gone, and what to do (W5-791).
-      ...(service === "gone" ? { serviceGone: SERVICE_STOPPED } : {}),
+      ...(service === "gone" ? { serviceGone: goneWords } : {}),
     } as const;
     const evidenceProp = evidence === undefined ? {} : { evidence };
 
@@ -1547,7 +1559,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
             setShowing("access");
           }}
           onAction={(id, args) => void runAction(id, args)}
-          {...(service === "gone" ? { serviceGone: true } : {})}
+          {...(service === "gone" ? { serviceGone: true, ...(silent ? { serviceSilent: true } : {}) } : {})}
         />
       </header>
 
@@ -1699,7 +1711,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
               Access that could not be checked keeps Stop every agent above its
               failure (W2U-24): a stop needs no answer from the broker.
             */}
-            {state.screen === "access" ? <AccessUncheckedBar state={state as AccessState} actions={actions} onAction={(id) => void runAction(id)} {...(service === "gone" ? { serviceGone: SERVICE_STOPPED } : {})} /> : null}
+            {state.screen === "access" ? <AccessUncheckedBar state={state as AccessState} actions={actions} onAction={(id) => void runAction(id)} {...(service === "gone" ? { serviceGone: goneWords } : {})} /> : null}
             <ScreenFailure
               raw={state.error}
               context={`Yam's service: ${props.serviceUrl}\nThe project: ${props.project}\nTo start the service by hand: yam serve ${props.project}`}
@@ -1756,13 +1768,15 @@ export function Shell(props: ShellProps): React.JSX.Element {
           data-service={service}
           role="status"
           title={
-            service === "gone"
+            silent
+              ? SERVICE_SILENT_WHAT_TO_DO
+              : service === "gone"
               ? `${props.serviceUrl} does not answer. ${START_SERVICE_AGAIN} starts it; or start it by hand: yam serve ${props.project}`
               : props.serviceUrl
           }
         >
           <span className={`sv-dot ${service === "running" ? "sv-tone-pass" : service === "gone" ? "sv-tone-fail" : "sv-tone-abort"}`} aria-hidden="true" />
-          {service === "running" ? "Yam is running" : service === "gone" ? SERVICE_STOPPED : "Reconnecting to Yam's service…"}
+          {service === "running" ? "Yam is running" : service === "gone" ? goneWords : "Reconnecting to Yam's service…"}
           {/*
             The remedy, once, where the state is said (W5-822): what a
             failure's own button does (APP_FIXES.reopen). In the chip, so it is
@@ -1775,7 +1789,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
           {service === "gone" ? (
             <Button
               id="service-start-again"
-              label={START_SERVICE_AGAIN}
+              label={silent ? ASK_SERVICE_AGAIN : START_SERVICE_AGAIN}
               onPress={() => {
                 if (stream === "gone") void props.onOpenProject?.(props.project);
                 else void Promise.all([loadAccess(), load(screen, params)]);
