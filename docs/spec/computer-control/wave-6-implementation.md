@@ -17,7 +17,7 @@ What exists (as of cfc44557):
 - The self-test suite evals/self and evals/self/yam-on-yam (run.mjs, drivers.mjs, negatives.mjs, oracles.mjs, journey.mjs); the launch-refusal fixture (packages/surface-control/test/fixtures/launch-refusals.json).
 - The see pass (apps/desktop test/see*.test.ts, YAM_SEE_SHOTS) and the contact sheet (EX-07) at cfc44557: .local/reports/2026-11-09-computer-control-wave-5-verify-4/close/sheet/index.html.
 - The getting-started page for computer control (docs/getting-started/computer-control.md), written in wave 5; the security page; docs/mcp.md; the app guide.
-- Guests under Lume: the GNOME guest's UAT base yam-v5l-uat-cfc (Yam at cfc44557, packaged, no pairing, no grant); the macOS guest's yam-v5m-uat-final (Yam at d1ea1206: rebuild Yam and Yam Test at the head in a run copy, re-signed with the guest-only identity); the granted bases yam-v4v-granted and yam-v4v-granted-clt. The Windows guest yam-w5w-ready under QEMU (~/.local/share/yam-qemu/).
+- Guests under Lume: the GNOME guest's UAT base yam-v5l-uat-cfc (Yam at cfc44557, packaged, no pairing, no grant); the macOS guest's yam-v5m-uat-cfc (Yam and Yam Test at cfc44557, Yam Test re-signed with the guest-only identity, no pairing); the granted bases yam-v4v-granted and yam-v4v-granted-clt. The Windows guest yam-w5w-ready under QEMU (~/.local/share/yam-qemu/).
 
 FIRST:
 1. Read progress/wave-5-verification.md: the headline results, the fourth run, "Still open, and whom each waits for", and the Findings tables. Wave 6 starts only after a PASS or PASS WITH FIXES, and after the owner's UAT is recorded or the owner says to start without it.
