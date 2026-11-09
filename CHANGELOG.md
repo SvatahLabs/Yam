@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **On Linux, Access no longer names a tray a desktop may not have (W5-1521).** With Yam's service down, Access said
+  "Stop, the stop keys and the tray's Stop still stop every agent"; GNOME without AppIndicator has no tray. On Linux
+  the sentence now names Stop and the stop keys.
 - **The small window says a service that has not answered as the main window does (W5-1547).** With Yam's service
   running and not answering, the small window's chip said "Access not checked" while the main window's chip said "Not
   answering" and its foot "Yam's service is running and has not answered". It now says the service has not answered

@@ -60,7 +60,7 @@ import {
   type ScreenStateBase,
 } from "@svatah/yam-screens";
 import { bridge } from "../bridge.js";
-import { Breakable, EmptyInspector, SERVICE_NOT_ANSWERING, SERVICE_NOT_RUNNING, SERVICE_SILENT, SERVICE_STOPPED, START_SERVICE_AGAIN, Toolbar, rowId } from "./parts.js";
+import { Breakable, EmptyInspector, SERVICE_SILENT, serviceDownSentence, SERVICE_STOPPED, START_SERVICE_AGAIN, Toolbar, rowId } from "./parts.js";
 import type { ScreenProps } from "./Secondary.js";
 import { longWaitHere, useLongWait } from "./long-wait.js";
 import { namedKey, platformHere } from "./keys.js";
@@ -1235,7 +1235,7 @@ const waitingNotKnown = (gone: string | undefined): string => (gone === SERVICE_
 export function lastKnown(state: AccessState, silent = false): AccessState {
   const kept = state.subtitle.split(" · ").filter((part) => part !== "" && !/^\d+ agents? connected$|^\d+ requests? waiting$/.test(part));
   // Said as a sentence, with what it means for agents (W5-1023, W5-1025).
-  const subtitle = `${silent ? SERVICE_NOT_ANSWERING : SERVICE_NOT_RUNNING} Which agents use Yam and what waits for you are not known now${kept.length === 0 ? "" : `; last known: ${kept.join(", ")}`}.`;
+  const subtitle = `${serviceDownSentence(silent)} Which agents use Yam and what waits for you are not known now${kept.length === 0 ? "" : `; last known: ${kept.join(", ")}`}.`;
   const unknown = { tone: "neutral", label: "not known" } as AccessState["agents"][number]["pill"];
   return { ...state, subtitle, agents: state.agents.map((one) => (one.connected ? { ...one, pill: unknown } : one)) };
 }
@@ -1386,7 +1386,7 @@ export function AccessUncheckedBar(props: Pick<ScreenProps<AccessState>, "state"
     <>
       {bar}
       <p className="sv-access-gone-note" id="access-service-not-running" role="note">
-        {props.serviceGone === SERVICE_SILENT ? SERVICE_NOT_ANSWERING : SERVICE_NOT_RUNNING}
+        {serviceDownSentence(props.serviceGone === SERVICE_SILENT)}
       </p>
     </>
   );

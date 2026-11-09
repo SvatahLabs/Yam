@@ -116,4 +116,33 @@ describe("a service whose answer is frozen is said as running and not answering,
       }
     }, 240_000);
   }
+
+  /*
+   * And on Linux, where a desktop may have no tray at all (W5-1521): on GNOME
+   * without AppIndicator, Access said "Stop, the stop keys and the tray's
+   * Stop still stop every agent" of a control that was not there. The window
+   * cannot see the tray, so on Linux it does not name it.
+   */
+  for (const name of ["access-checking", "access-not-answering-503"] as const) {
+    it(`${name}, on Linux: Access names no tray`, async () => {
+      const context = await browser.newContext({
+        viewport: { width: 1100, height: 732 },
+        colorScheme: "light",
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Yam/0.2.0 Chrome/138.0.0.0 Electron/37.0.0 Safari/537.36",
+      });
+      await context.addInitScript(bridgeScript());
+      const page = await context.newPage();
+      try {
+        await page.clock.setFixedTime(new Date(SEE_NOW));
+        await open(page, host, stateOf(name), "light");
+        await page.locator("#service-chip[data-service='gone']").waitFor({ state: "attached", timeout: 30_000 });
+        const said = (await page.evaluate(() => document.body.innerText)).replace(/\s+/g, " ");
+        expect(said).toContain("still stop every agent");
+        expect(said).not.toMatch(/tray/i);
+      } finally {
+        await context.close();
+      }
+    }, 240_000);
+  }
 });

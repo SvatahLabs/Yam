@@ -13,7 +13,7 @@
 import { Fragment, useState } from "react";
 import { Button, Chip, InspectorSection, ShedBar } from "@svatah/yam-ui";
 import type { Action, ScreenStateBase } from "@svatah/yam-screens";
-import { acceleratorFor, namedKey, type KeyPlatform } from "./keys.js";
+import { acceleratorFor, namedKey, platformHere, type KeyPlatform } from "./keys.js";
 
 /** What the foot's chip says when Yam's service does not answer (W5-730), and what waits on it says too (W5-791). */
 export const SERVICE_STOPPED = "Yam's service stopped";
@@ -52,6 +52,18 @@ export const SERVICE_NOT_ANSWERING =
  */
 export const SERVICE_NOT_RUNNING =
   "Yam's service is not running, so no agent can use your computer through Yam. Stop, the stop keys and the tray's Stop still stop every agent.";
+
+/*
+ * Where a desktop may have no tray (W5-1521): GNOME without AppIndicator has
+ * none, and Access said "the tray's Stop" of a control that was not there. The
+ * window cannot see the tray, so on Linux it names the two it can.
+ */
+const withoutTray = (sentence: string, platform: KeyPlatform | undefined): string =>
+  platform === "linux" ? sentence.replace("Stop, the stop keys and the tray's Stop still stop", "Stop and the stop keys still stop") : sentence;
+
+/** SERVICE_NOT_ANSWERING or SERVICE_NOT_RUNNING, as this desktop can say it (W5-1521). */
+export const serviceDownSentence = (silent: boolean, platform: KeyPlatform | undefined = platformHere()): string =>
+  withoutTray(silent ? SERVICE_NOT_ANSWERING : SERVICE_NOT_RUNNING, platform);
 
 /** `run.stop` → `action-run-stop`: the id a desktop adapter binds to. */
 export const actionId = (id: string): string => `action-${id.replace(/[^a-zA-Z0-9]+/g, "-")}`;
