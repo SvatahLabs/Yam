@@ -21,7 +21,7 @@
  * registry. A shell that formatted a duration would be a shell that formats it
  * differently from `yam ui`.
  */
-import { ASK_SERVICE_AGAIN, SERVICE_SILENT, SERVICE_SILENT_WHAT_TO_DO, SERVICE_STOPPED, START_SERVICE_AGAIN } from "./parts.js";
+import { ASK_SERVICE_AGAIN, SERVICE_SILENT, SERVICE_SILENT_WHAT_TO_DO, SERVICE_STOPPED, START_SERVICE_AGAIN, serviceDownSentence } from "./parts.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ACTIONS,
@@ -304,8 +304,17 @@ export function Shell(props: ShellProps): React.JSX.Element {
   /** The state as last drawn, for the subscription, which is set up once: what an event is folded from to judge the answer (W5-470). */
   const stateRef = useRef(state);
   stateRef.current = state;
+  /*
+   * The state the page, the inspector and the crumb's screen draw: the
+   * screen's own, or none while its read is out (W5-1571). The rail and the
+   * crumb's section follow `showing` at once, and the page followed `state`,
+   * which stays the last screen's until the new one's read answers: with the
+   * service not answering, Session by the palette or the rail drew Access's
+   * title, panel and Requests under "Session / Access" for the read's 10 s.
+   */
+  const drawn = state?.screen === showing ? state : undefined;
   /* A first load that waits past the bound says why (W4-133): a keychain or keyring prompt may hold every request. */
-  const waitedLong = useLongWait(state === undefined);
+  const waitedLong = useLongWait(drawn === undefined);
   const [tab, setTab] = useState<"editor" | "plan" | "history">("editor");
   const [paletteOpen, setPaletteOpen] = useState(false);
   /* The keys sheet, on `?` and the status bar's "? keys" (W5-191). */
@@ -1466,12 +1475,12 @@ export function Shell(props: ShellProps): React.JSX.Element {
             The screen, unless it is the section's own name: "Session / Session"
             said one thing twice (CA-X03).
           */}
-          {state === undefined || state.title === sectionLabel ? null : (
+          {drawn === undefined || drawn.title === sectionLabel ? null : (
             <>
               <span className="sv-crumb-sep" aria-hidden="true">
                 /
               </span>
-              <span id="crumb-screen">{state.title}</span>
+              <span id="crumb-screen">{drawn.title}</span>
             </>
           )}
         </nav>
@@ -1701,22 +1710,30 @@ export function Shell(props: ShellProps): React.JSX.Element {
         and no Record tab: one state read two ways, by the way in.
       */}
       <main className="sv-workspace" id="workspace" aria-label="Workspace">
-        {state === undefined ? (
+        {drawn === undefined ? (
           <p className="sv-empty" id="workspace-loading" role="status">
             {waitedLong ? longWaitHere().sentence : "Loading…"}
           </p>
-        ) : state.error !== undefined && !(state.screen === "session" && failureWords(state.error).kind === "service-gone") ? (
+        ) : drawn.error !== undefined && !(drawn.screen === "session" && failureWords(drawn.error).kind === "service-gone") ? (
           <>
             {/*
               Access that could not be checked keeps Stop every agent above its
               failure (W2U-24): a stop needs no answer from the broker.
             */}
-            {state.screen === "access" ? <AccessUncheckedBar state={state as AccessState} actions={actions} onAction={(id) => void runAction(id)} {...(service === "gone" ? { serviceGone: goneWords } : {})} /> : null}
+            {drawn.screen === "access" ? <AccessUncheckedBar state={drawn as AccessState} actions={actions} onAction={(id) => void runAction(id)} {...(service === "gone" ? { serviceGone: goneWords } : {})} /> : null}
             <ScreenFailure
-              raw={state.error}
+              raw={drawn.error}
               context={`Yam's service: ${props.serviceUrl}\nThe project: ${props.project}\nTo start the service by hand: yam serve ${props.project}`}
               onFix={fix}
               silent={silent}
+              /*
+               * Access with the service running and not answering says that,
+               * once, here (W5-1570): what it means for agents, what still
+               * stops them and the one thing to do. The panel said the check
+               * failed, beside a sentence above it that said the rest, each
+               * ending "Run yam access status in a terminal of your own".
+               */
+              {...(drawn.screen === "access" && silent ? { sentence: serviceDownSentence(true) } : {})}
             />
           </>
         ) : (
@@ -1726,7 +1743,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
 
       {/* ── inspector ─────────────────────────────────────────────────────── */}
       <aside className="sv-inspector" id="inspector" aria-label="Inspector">
-        {state === undefined ? <p className="sv-empty">{waitedLong ? longWaitHere().short : "Loading…"}</p> : inspectorBody()}
+        {drawn === undefined ? <p className="sv-empty">{waitedLong ? longWaitHere().short : "Loading…"}</p> : inspectorBody()}
       </aside>
 
       {/* ── status bar ────────────────────────────────────────────────────── */}
@@ -1844,7 +1861,14 @@ export function Shell(props: ShellProps): React.JSX.Element {
  * system said with where the service is — never the path or the address on
  * the screen itself.
  */
-function ScreenFailure(props: { readonly raw: string; readonly context: string; readonly onFix: (action: FailureAction) => void; readonly silent?: boolean }): React.JSX.Element {
+function ScreenFailure(props: {
+  readonly raw: string;
+  readonly context: string;
+  readonly onFix: (action: FailureAction) => void;
+  readonly silent?: boolean;
+  /** What the panel says in place of the failure's own sentence: Access's, with the service not answering (W5-1570). */
+  readonly sentence?: string;
+}): React.JSX.Element {
   const words = failureWords({ message: props.raw, source: "load" });
   /*
    * A service that is running and has not answered (W5-1415) is not started
@@ -1855,7 +1879,7 @@ function ScreenFailure(props: { readonly raw: string; readonly context: string; 
   return (
     <FailureNotice
       id="screen-error"
-      sentence={words.sentence}
+      sentence={props.sentence ?? words.sentence}
       action={{ id: "screen-error-fix", label: action.label, onPress: () => props.onFix(action) }}
       details={`${words.details}\n\n${props.context}`}
     />

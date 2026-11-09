@@ -665,6 +665,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   long enough to let go for it, and the case then found nothing left to let go of (1 run in 31 under 32 busy shells).
   It now waits for the middle button to be noted and down, stops the owner before the kill, and checks both buttons
   stay down until they are let go of.
+- **A screen gone to is drawn as that screen while its read is out, not as the one left (W5-1571).** With Yam's
+  service not answering, ⌘K (Ctrl+K on GNOME), "Session", Return from Access, or Session in the rail, showed Access's
+  title, red panel and Requests under the crumb "Session / Access", with the rail on Session, until Session's read
+  gave up 10 s later. The page, the inspector and the crumb now wait for the screen gone to, and say "Loading…" until
+  it answers.
+- **Access says once that Yam's service has not answered, with one thing to do and one Stop (W5-1570).** With the
+  service running and not answering, Access said "did not load" under its title, then a grey sentence and a red panel
+  that made the same point, each ending "Run yam access status in a terminal of your own", and on macOS drew "Stop
+  every agent" twice, on the chip and on the page. The red panel now says it once, with what still stops agents and
+  the one command to run; the subtitle and the grey sentence are gone, and the chip's Stop is the one Stop.
 - **A terminal in a Dropbear, telnet or Tailscale SSH login is refused as a remote login (W5-1548).** Yam's table of
   remote-login servers named only OpenSSH and mosh, so a terminal under dropbear, in.telnetd or tailscaled was not
   refused by name as a remote login. They are in the table now.

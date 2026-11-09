@@ -1382,6 +1382,15 @@ export function AccessUncheckedBar(props: Pick<ScreenProps<AccessState>, "state"
    * checked, and nothing said Yam's service was not running.
    */
   if (props.serviceGone === undefined) return bar;
+  /*
+   * With the service running and not answering, said once (W5-1570): the red
+   * panel under the title says it, with its one remedy (Shell.tsx,
+   * ScreenFailure). The subtitle said "did not load" of a page that had, this
+   * sentence said what the panel said, both ending "Run yam access status",
+   * and the bar's Stop every agent stood beside the chip's: the chip's Stop is
+   * in the top bar on every screen, so the page draws none of its own.
+   */
+  if (props.serviceGone === SERVICE_SILENT) return <Toolbar state={{ ...props.state, subtitle: "" }} actions={[]} onAction={props.onAction} />;
   return (
     <>
       {bar}
