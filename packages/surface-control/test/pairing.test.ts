@@ -13,7 +13,7 @@
  * principal each introduction was given.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentSurface } from "@svatah/yam-surface";
@@ -23,6 +23,7 @@ import { readStop,
   createAdapterFactory,
   generateToken,
   helloBroker,
+  ownMcpServer,
   pairedConfiguration,
   policyPath,
   startBroker,
@@ -356,5 +357,38 @@ describe("a configuration reaches the broker that made it (W3B-26)", () => {
       YAM_BROKER_STATE_DIR: "/tmp/yam-test-state",
       YAM_TEST_REGISTRY: "1",
     });
+  });
+});
+
+/*
+ * The server a pairing names is this install's own when it carries one (D8):
+ * the app stages `yam-mcp` beside the CLI, and an npm package older than the
+ * app never asks the person in the harness.
+ */
+describe("a configuration names this install's MCP server (D8)", () => {
+  const yam = (configuration: Record<string, unknown>): { command: string; args: string[] } =>
+    (configuration as { mcpServers: { yam: { command: string; args: string[] } } }).mcpServers.yam;
+
+  it("the CLI's bin.js with yam-mcp beside it: that Node, that bin.js, mcp and the profile", () => {
+    const root = mkdtempSync(join(tmpdir(), "yam-own-mcp-"));
+    try {
+      mkdirSync(join(root, "yam", "dist"), { recursive: true });
+      mkdirSync(join(root, "yam-mcp", "dist"), { recursive: true });
+      writeFileSync(join(root, "yam", "dist", "bin.js"), "");
+      writeFileSync(join(root, "yam-mcp", "dist", "index.js"), "");
+      const server = ownMcpServer(join(root, "yam", "dist", "bin.js"), "/opt/node/bin/node");
+      expect(server?.command).toBe("/opt/node/bin/node");
+      expect(server?.args[1]).toBe("mcp");
+      expect(yam(pairedConfiguration("k_one", "computer", {}, server)).args.slice(1)).toEqual(["mcp", "--profile", "computer"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("no yam-mcp beside it, or no entry: the published package through npx", () => {
+    expect(ownMcpServer(undefined)).toBeUndefined();
+    expect(ownMcpServer(join(tmpdir(), "no-such-yam", "dist", "bin.js"))).toBeUndefined();
+    const shown = yam(pairedConfiguration("k_one", "computer", {}, undefined));
+    expect([shown.command, ...shown.args]).toEqual(["npx", "-y", "@svatah/yam-mcp", "--profile", "computer"]);
   });
 });

@@ -235,6 +235,7 @@ export {
   type BrokerState,
   type BrokerOperation,
   type BrokerOptions,
+  ownMcpServer,
   pairedConfiguration,
   type OsPermissionRow,
   type RunningBroker,

@@ -20,10 +20,10 @@
  * written owner-only into the user's state directory, never into the project.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { dirname, join } from "node:path";
+import { basename, dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   dispatchAct,
@@ -137,7 +137,32 @@ export type BrokerOperation =
  * every agent is told to use, the profile the person chose, and the
  * credential, in the environment its MCP client starts the server with.
  */
-export function pairedConfiguration(credential: string, profile?: string, env: Readonly<Record<string, string | undefined>> = process.env): Record<string, unknown> {
+/**
+ * The MCP server this install carries (D8): the CLI's `bin.js` that started
+ * this broker, when `yam-mcp` was staged beside it as the app does, run by
+ * the Node running it; otherwise `undefined`, and the configuration names the
+ * published package. The service's connection test decides the same way
+ * (`cliBesideMcpServer` in `@svatah/yam-service`), so what is paired is what
+ * the panel tests and copies.
+ */
+export function ownMcpServer(entry: string | undefined = process.argv[1], execPath: string = process.execPath): { command: string; args: readonly string[] } | undefined {
+  if (entry === undefined || entry === "") return undefined;
+  let bin: string;
+  try {
+    bin = realpathSync(resolvePath(entry));
+  } catch {
+    return undefined;
+  }
+  if (basename(bin) !== "bin.js" || !existsSync(join(dirname(bin), "..", "..", "yam-mcp", "dist", "index.js"))) return undefined;
+  return { command: execPath, args: [bin, "mcp"] };
+}
+
+export function pairedConfiguration(
+  credential: string,
+  profile?: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  server: { command: string; args: readonly string[] } | undefined = ownMcpServer(),
+): Record<string, unknown> {
   /*
    * A broker whose state was moved — a suite's, or the test build's own
    * (W3B-26) — is not the one an agent's server finds by itself: the agent
@@ -150,8 +175,8 @@ export function pairedConfiguration(credential: string, profile?: string, env: R
   return {
     mcpServers: {
       yam: {
-        command: "npx",
-        args: ["-y", "@svatah/yam-mcp", ...(profile === undefined || profile === "surface" ? [] : ["--profile", profile])],
+        command: server?.command ?? "npx",
+        args: [...(server?.args ?? ["-y", "@svatah/yam-mcp"]), ...(profile === undefined || profile === "surface" ? [] : ["--profile", profile])],
         env: { [AGENT_KEY_VARIABLE]: credential, ...moved },
       },
     },
