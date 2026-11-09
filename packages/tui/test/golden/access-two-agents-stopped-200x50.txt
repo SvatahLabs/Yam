@@ -47,4 +47,4 @@
 │ 2 minutes ago   p2b-agent-screens-2  tried to use the program where you answer Yam's requests, and was refused                                                                                       │
 │                                                                                                                                                                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  G allow an agent to do something  R let agents act again  c check this computer's permissions again  q quit
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  g go to  G allow an agent to do something  R let agents act again  c check this computer's permissions again  q quit

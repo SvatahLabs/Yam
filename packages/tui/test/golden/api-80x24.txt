@@ -21,4 +21,4 @@
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
  The answer to your request is hidden at this width · press 3 to show it
-^K commands  1-4 pane  Tab next  j k move  Enter send  [ ] screen  q quit
+^K commands  1-4 pane  j k move  Enter send  g go to  ? keys  q quit

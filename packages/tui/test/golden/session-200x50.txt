@@ -47,4 +47,4 @@
 │                                                                                                                                                                                                      │
 │                                                                                                                                                                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  c connect  r check what you can connect to again  q quit
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  g go to  c connect  r check what you can connect to again  q quit

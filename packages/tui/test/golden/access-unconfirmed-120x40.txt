@@ -37,4 +37,4 @@
 │                                configured agent is not paired — this is the name it gives itself                   ░ │
 │                                                                                                                    ░ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r take back the permission  q quit
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  g go to  r take back the permission  q quit

@@ -47,4 +47,4 @@
 │  v   Verify all bindings                                                                                                                                                                             │
 │ 30 elements · 0 unverified                                                                                                                                                                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  v dry-resolve every binding  q quit
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  g go to  v dry-resolve every binding  q quit

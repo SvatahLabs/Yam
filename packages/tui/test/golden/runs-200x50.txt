@@ -47,4 +47,4 @@
 │                                                                                                                                                                                                      │
 │                                                                                                                                                                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-^K commands  1-4 pane  Tab next  j k move  Enter open run  [ ] screen  h heal the selected run  q quit
+^K commands  1-4 pane  Tab next  j k move  Enter open run  [ ] screen  g go to  h heal the selected run  q quit

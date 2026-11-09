@@ -37,4 +37,4 @@
 │                                press keys in xterm; press shortcuts your computer keeps for itself; it is not      ░ │
 │                                paired — this is the name it gives itself                                           ░ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  a allow the request  d deny the request  q quit
+^K commands  1-4 pane  j k move  Enter open  g go to  a allow the request  d deny the request  ? keys  q quit
