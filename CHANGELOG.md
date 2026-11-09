@@ -656,6 +656,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **On GNOME, a double click, a drag and a click's outcome wait for the desktop to let each press through (W5-1413).**
+  mutter holds every click on a window it frames until it has looked at it, 10 to 120 ms in an idle GNOME session, and
+  until then the X server has not taken the release or the moves. Yam on X11 sent a double click's second press into
+  that hold and refused it as another program's, so only one click went; a drag's moves made during the hold reached
+  the window as one; and a click's outcome could come back before the window had the click. Each press, release and
+  drag move now waits, for at most half a second, until the X server has taken it; a refusal in the middle of a double
+  or triple click says how many clicks were sent. The X11 conformance suite failed multi-click, drag and buttons on
+  GNOME, and passes.
 - **The X11 clipboard's no-copy case allows for a desktop that keeps a copy (W5-1412).** Under GNOME's mutter it
   failed every run: once Yam's helper ended, mutter pasted its own copy, as the write's sentence now says it may. The
   case reads who holds CLIPBOARD once the helper has ended: nobody, and nothing pastes; or a desktop's keeper, never

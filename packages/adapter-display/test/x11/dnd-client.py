@@ -16,12 +16,13 @@ XInput 2 XIGrabKeycode/XIGrabButton, on the root or on any window; whatever
 the grab delivers to it is logged as "grabbed". With "replay", an XInput 2 button
 grab is synchronous and gives each press back to the server to go on to the window
 below it, as a window manager's click-to-focus grab does (mutter's, which holds the
-button with any modifier: W5-410); that press is logged as "replayed".
+button with any modifier: W5-410); that press is logged as "replayed". With "replayAfterMs" too, it gives each press back only that long after it
+came, as mutter does when it is slow to (10-120 ms on GNOME, idle: W5-1413), and the pointer is frozen until then.
 
 JSON lines on stdin, one answer each on stdout, as oracle-client.py. It imports
 nothing of the display helper's.
 """
-import ctypes, json, os, select, sys
+import ctypes, json, os, select, sys, time
 
 x11 = ctypes.CDLL("libX11.so.6")
 xi = ctypes.CDLL("libXi.so.6")
@@ -106,6 +107,7 @@ KeyPress, ButtonPress, ButtonRelease, MotionNotify, ClientMessage = 2, 4, 5, 6, 
 LOG = []
 ROLE = {}     # window -> "source" | "target"
 REPLAY = []   # set when a grab gives its presses back (XIReplayDevice)
+REPLAY_AFTER = [0.0]  # how long after each press it does, in seconds
 DRAG = {}     # the drag in progress: window, image, cancelled
 
 def hexid(w):
@@ -191,6 +193,8 @@ def handle_event(ev):
     k = ev.xkey
     if t == 35:
         if REPLAY:
+            if REPLAY_AFTER[0]:
+                time.sleep(REPLAY_AFTER[0])
             xi.XIAllowEvents(dpy, 2, 2, 0)
             x11.XSync(dpy, 0)
             LOG.append({"kind": "replayed", "window": "xi2"})
@@ -269,6 +273,7 @@ def answer(cmd):
             else:
                 if cmd.get("replay"):
                     REPLAY.append(True)
+                    REPLAY_AFTER[0] = float(cmd.get("replayAfterMs", 0)) / 1000.0
                 failed = xi.XIGrabButton(dpy, 2, int(cmd["button"]), on, 0, 0 if cmd.get("replay") else 1, 1, 0, byref(mask), 1, m)
             out["status"] = failed
         elif op == "grabKey":

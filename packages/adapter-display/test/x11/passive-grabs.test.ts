@@ -147,4 +147,45 @@ describe.skipIf(!here.ready)(`passive grabs${here.ready ? "" : ` — skipped: ${
       await bench.dispose();
     }
   }, 60_000);
+
+  it("double-clicks and drags through a click-to-focus grab that gives each press back late, as mutter can: the next event waits for the last to be processed (W5-1413)", async () => {
+    const bench = await x11Bench({ display });
+    const holder = await DndClient.start(display);
+    try {
+      const mine = await bench.open("in", { x: 100, y: 100, width: 400, height: 300 });
+      const scope = { pids: [bench.apps.in.pid] };
+      const guard = { view: scope, pointer: scope, keyboard: scope, excluded: {} };
+      await bench.focus(mine);
+      // Synchronous, any modifier, each press given back 120 ms after it came: until then the server holds the pointer
+      // frozen, the release is not processed and moves pile up. On GNOME, mutter's own grab is the one under test.
+      await holder.ask({ op: "grabButton", id: mine.id, button: 1, mods: ANY_MODIFIER, xi2: true, replay: true, replayAfterMs: 120 });
+      const at = { x: mine.box.x + 200, y: mine.box.y + 150 };
+      await bench.clear();
+      const double = await bench.driver.run({ events: [{ type: "click", at, button: "left", count: 2, modifiers: [] }], guard });
+      // Before the fix: the second press met the frozen grab and was refused HELD_BY_ANOTHER_PROGRAM.
+      expect(double[0]).toMatchObject({ status: "succeeded" });
+      // The outcome comes once the click is processed: the window has both presses when it is read.
+      const presses = (await bench.received(mine)).filter((one) => one.kind === "button-press");
+      expect(presses).toHaveLength(2);
+      expect(presses[1]!.at - presses[0]!.at).toBeLessThanOrEqual(400); // within a desktop's double-click time (GNOME's 400 ms)
+      expect(await bench.pressed()).toEqual({ keys: [], buttons: [] });
+      await bench.clear();
+      const from = { x: mine.box.x + 60, y: mine.box.y + 60 };
+      const to = { x: mine.box.x + 340, y: mine.box.y + 240 };
+      const dragged = await bench.driver.run({ events: [{ type: "drag", from, to, button: "left", modifiers: [] }], guard });
+      expect(dragged[0]).toMatchObject({ status: "succeeded" });
+      const got = await bench.received(mine);
+      const press = got.findIndex((one) => one.kind === "button-press");
+      const release = got.findIndex((one) => one.kind === "button-release");
+      expect(press).toBeGreaterThanOrEqual(0);
+      expect(release).toBeGreaterThan(press);
+      // Before the fix: the moves made while the pointer was frozen reached the window as one, at the end.
+      const between = got.slice(press, release).filter((one) => one.kind === "motion" && one.x !== from.x && one.x !== to.x);
+      expect(between.length).toBeGreaterThanOrEqual(2);
+      expect(await bench.pressed()).toEqual({ keys: [], buttons: [] });
+    } finally {
+      holder.end();
+      await bench.dispose();
+    }
+  }, 60_000);
 });
