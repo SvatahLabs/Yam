@@ -24,9 +24,12 @@ What it never does without you:
   No MCP tool does it, and a shell an agent started counts as that agent.
 - Nothing runs while nobody can see it. The screen, the pointer and the keys
   work only while a person view is open: the app, the cockpit or
-  `yam access watch`.
-- An agent's answer is never yours. A request is answered in Yam, not in the
-  agent's chat.
+  `yam access watch`, or while the agent's own app can ask you (below).
+- You answer where you work. When the agent needs a permission, its own app
+  (Claude Code, for one) asks you, and Yam asks you too if it is open. That
+  answer is yours: the agent's app may allow once or until the agent
+  disconnects, or deny. *Always*, your settings and the switches are answered
+  only in Yam.
 - Yam's own windows are not driven unless you name Yam yourself, and the
   window where you answer never is.
 - What it would type is shown to you, every character but a declared secret,
@@ -57,11 +60,15 @@ Before pairing, the configuration is this:
 }
 ```
 
-For Claude Code, the same server is one line:
+For Claude Code, register the server Yam ships, in one line:
 
 ```bash
-claude mcp add yam -- npx -y @svatah/yam-mcp --profile computer
+claude mcp add yam -- yam mcp --profile computer
 ```
+
+`yam mcp` runs the same server as the configuration above, from your Yam
+install, so the server and Yam are the same version. If they ever differ, the
+server says so in its first answer: update the one that is behind.
 
 To pair from a terminal of your own instead: `yam access agents --pair <name>`.
 **Test the connection** checks that Yam answers and the server starts.
@@ -96,7 +103,30 @@ the only gate, so they are the ones below.
 
 ## 3. The first request
 
-When the agent first wants an application, Yam asks you. The request appears:
+When the agent first wants an application, you are asked.
+
+**In the agent's app.** Claude Code, and any client that can show a form,
+shows a short form: what the agent would do, the risk, and the agent's reason
+in its own words. Pick one:
+
+- **Allow once** — this call only;
+- **Allow until the agent disconnects** — this and what follows, for this
+  session;
+- **Deny** — with a reason if you like ("not the terminal"). The agent is
+  told "The person said no in Claude Code's prompt: 'not the terminal'.
+  Nothing was done." and does not try again.
+
+Closing the form answers nothing; the request waits in Yam. The agent's call
+waits up to two minutes for you. If your agent's app gives up sooner, ask the
+agent to try again, or answer in Yam.
+
+The agent's app is trusted as you, and so is its auto mode, if you turned one
+on: what it allows, Yam does. It can never allow *always*, deny for good, or
+change your settings. Every answer it gives is in `yam access log`, marked as
+answered in the agent's app.
+
+**In Yam.** If Yam is open, the same request appears there too, and the first
+answer counts. It appears:
 
 - in the app, as a panel over whatever screen you are on, Session included,
   and in the requests on **Access** (**Read and allow**);
@@ -180,6 +210,11 @@ Stop to stop it." where no chip is on the screen, and every other way to stop
 works.
 
 ## 6. What is refused, and why
+
+Every refusal says who refused and why: your settings ("A person refused
+this: …"), a switch on Access, a configuration you have not confirmed yet, you
+in the agent's app (with your reason), or nobody to ask ("This needs a
+person's permission: drive gedit", and how to answer).
 
 - **Terminals and other sensitive applications**, unless you allow them by
   name. A grant for every application does not cover them. Their request says

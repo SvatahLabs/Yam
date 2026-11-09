@@ -28,8 +28,21 @@ captured (REQ-AGT-2, REQ-BEH-4, LLD §15, §13.4).
 }
 ```
 
+Yam ships the same server. With Yam installed, `yam mcp` runs it, with the
+same options; Yam.app carries it beside the CLI:
+
+```bash
+claude mcp add yam -- yam mcp --profile computer
+```
+
 Stdio: no port to collide, no token to leak, and the client owns the process.
 The server's own output goes to stderr, because stdout is the protocol.
+
+The server says its version and commit at the end of its `instructions`
+(`Yam MCP 0.2.0 (b0e67075)`). After it first reaches Yam, it compares them with
+Yam's own. When they differ it warns, once, in a log message and before its
+first tool result, because a server and a Yam from different builds refuse each
+other: update the one that is behind.
 
 ## The surface tools
 
@@ -104,15 +117,41 @@ tool runs asks before these.
 
 ### Asking the person
 
-When a call needs a person's permission and someone has `yam access watch`, or
-Yam, open, Yam asks them, and the call waits up to 25 seconds for the answer;
-a client that sends a progress token hears every five seconds that it is still
-waiting. Approved, the call goes ahead and its result carries `access`. If
-nobody answers in time, the call is refused with `next.kind: "wait-for-person"`
-and the request's id: the person can still answer it, and the same call made
-again then goes ahead. With nobody watching the refusal is immediate, with the
-message it always had and `next.kind: "tell-person"` — a sentence to repeat to
-the person as it is.
+Yam in MCP mode is an extension of the harness that drives it (the owner,
+2026-11-09). What the person allowed runs, what they denied is refused with the
+reason, and what they said to be asked about is asked. **By default the
+question goes to the harness**, which shows it to the person.
+
+**In the harness.** When the client declared form elicitation
+(`capabilities.elicitation.form`, or a bare `elicitation: {}`, which the MCP
+specification reads as form), a call that needs the person's permission is
+held, and the server shows a form in the client. It shows what the call would
+do, the risk, and the agent's reason labelled as the agent's words, and asks:
+
+| Field | Values |
+|---|---|
+| `answer` | **Allow once** (`once`), **Allow until the agent disconnects** (`session`), **Deny** (`deny`) |
+| `reason` | optional, up to 200 characters, said back to the agent with a denial |
+
+Allowed, the call goes ahead and its result carries `access`; *this session*
+covers the next call for the same thing too. Denied, or declined, the call is
+refused with `next.kind: "do-not-retry"` and the reason: "The person said no
+in Claude Code's prompt: 'not the terminal'. Nothing was done." Cancelled, or
+closed without an answer, nothing is answered and the request stays for Yam.
+The call waits up to two minutes (`YAM_BROKER_HARNESS_WAIT_MS`); a client
+whose tool timeout is shorter gives up first, and an answer after that is
+refused and left for Yam. A harness that can ask counts as the person present,
+so the screen and the keys need no Yam window open for it.
+
+**In Yam.** When someone has `yam access watch`, or Yam, open, Yam asks them
+too, and whichever answers first wins; an answer in Yam closes the form. A
+client with no form support is asked only there, and the call waits up to 25
+seconds; a client that sends a progress token hears every five seconds that it
+is still waiting. If nobody answers in time, the call is refused with
+`next.kind: "wait-for-person"` and the request's id: the person can still
+answer it, and the same call made again then goes ahead. With no form support
+and nobody watching, the refusal is immediate, with `next.kind:
+"tell-person"` — a sentence to repeat to the person as it is.
 
 A request shows the person what the call would do, with every value in its
 `secrets` withheld. So a call that declares as a secret the program it starts,
@@ -128,10 +167,41 @@ query, fragment or user part, is withheld and asked about as usual.
 | `access_status` | What this agent may do, the requests it is waiting on, whether agents are stopped, and whether anyone is watching |
 | `access_request` | Ask the person, once, for what a task needs, with the agent's reason; the reason is shown as the agent's own words |
 
-Nothing over MCP grants, approves, revokes, stops or resumes, and nothing the
-client answers counts as the person's answer: Yam never asks the agent's own
-client to consent. An agent has at most three requests waiting, however often
-it reconnects.
+`surface_targets` says, for each target, what Yam would do if the agent asked:
+`access: {permission, effect, source, asks}`, where `effect` is `allow`, `ask`
+or `deny` and `asks` is `yam`, `harness`, `both` or `nobody`. Nothing is asked
+to find out.
+
+**Who refused, and why.** Every refusal says who or what refused, and its
+`next` agrees:
+
+| Refused by | The agent reads | `next.kind` |
+|---|---|---|
+| The person's policy | "A person refused this: …" | `do-not-retry` |
+| A switch on Access | that the person turned that capability off | `do-not-retry` |
+| A configuration nobody confirmed yet | that it waits for a person to confirm it once | `wait-for-person` or `tell-person` |
+| The person, in the harness | "The person said no in Claude Code's prompt …", with their reason | `do-not-retry` |
+| Nobody to ask | "This needs a person's permission: start "bash"." or "…: drive gedit", and how to approve | `tell-person` |
+
+An agent is never told to change `--allow-app` or `--allow-program`: those
+flags no longer allow anything until a person confirms the configuration.
+
+**What stays the person's.** No tool grants, approves, revokes, stops,
+resumes or shares; the harness's answer is not a tool either. The server's own
+code sends it, for a request its own connection raised, while that call waits,
+and once. The harness cannot allow *always* or for a time, deny for good,
+confirm a configuration, or change the policy, the switches or the OS
+permissions: those are answered in Yam, on a person channel. Every harness
+answer is in `yam access log`, marked as answered in the harness. An agent has
+at most three requests waiting, however often it reconnects.
+
+**What this trusts.** Yam cannot tell a harness that asks a person from a
+program that answers its own form. Any program Yam can verify that says it is
+an MCP server whose client has forms, and that was not started inside another
+agent, can allow its own requests, once or for its session. The owner chose this: the harness, or the auto mode the person gave
+it, speaks for the person. What still holds: the policy's denials and the
+switches apply before anything is asked, Stop stops every agent, nothing is
+allowed for good, and the log says who answered.
 
 #### A link to the request, where the client can show one
 
@@ -143,9 +213,10 @@ the person answers in Yam, from a person view, and the request id in the link,
 taken to Yam by the agent's process or a script, answers nothing (`yam access
 approve` from a script is refused: only a person can). What the client answers
 to the elicitation is not read; *accept* means only that the person was willing
-to open the link. Yam never sends a form elicitation for consent, because the
-client fills a form in, and a client without URL mode — form mode only, or no
-elicitation at all — is asked nothing and gets the refusal described above.
+to open the link. A client with form mode is asked in a form instead, as
+above, and is not sent the link. Until 2026-11-09 Yam never sent a form for
+consent, because the client fills a form in; the owner reversed that, so that
+Yam in MCP mode answers to the harness that drives it.
 
 The `yam://` address is the desktop app's to open, on its Access screen. Where
 nothing on the machine opens it, the link opens nothing, and the refusal's
@@ -170,9 +241,9 @@ This is written down here and not built. When the pin moves:
   One presented by another agent, for another operation, altered, or late is
   refused; a state never grants by being presented — it only says which
   request to look up again.
-- No `inputRequests` entry is ever a form for consent, and nothing a client
-  sends back in its answers counts as the person's: the person still answers
-  in Yam.
+- The form of *In the harness* becomes a form `inputRequests` entry, with the
+  same fields and the same limits: once or this session, or deny with a
+  reason; never *always*. The `requestState` itself still answers nothing.
 - The URL elicitation sent beside a call, as today, is no longer needed for a
   client on the new revision; a client that negotiates 2025-11-25 keeps it.
 
@@ -387,6 +458,7 @@ surface an agent explores through, and the file that comes out.
 | | |
 |---|---|
 | `npx -y @svatah/yam-mcp [dir]` | the project; omit for surface-only mode |
+| `yam mcp [dir]` | the same server, as Yam ships it, with the same options |
 | `--trajectory <path.jsonl>` | where the trajectory goes; `runs/<session>/trajectory.jsonl` by default. Stdio only |
 | `--session <id>` | fix the session id, so the trajectory's path is predictable. Stdio only |
 | `--allow-program <name>` | a program an agent may start, by path, or by a bare name a shell finds on `PATH`; repeatable, or comma-separated; `'*'` for any. None by default |

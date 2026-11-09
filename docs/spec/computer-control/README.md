@@ -34,8 +34,8 @@ Computer control uses **the person's own pointer and keyboard**. While an agent 
 | The broker decides; a transport may only ask earlier. | PA-01, design §1, §5 |
 | The person is proven, never assumed; what Yam cannot attribute is never the person. | PA-02, design §3 |
 | What may be granted is one catalogue; what is granted is one file the person owns. | PA-03–PA-05, design §4–§6 |
-| Consent comes from a person view, never from the agent's channel. | PA-07, PA-18, design §7 |
-| Nothing runs unseen unless a person said so, for a display and a time. | PA-09, design §5.2, §8 |
+| Consent comes from a person view, or, since 2026-11-09, from the harness driving the agent, for its own requests, once or for its session (the owner's reversal). | PA-07, PA-18, design §7 |
+| Nothing runs unseen unless a person said so, for a display and a time; a harness that can ask counts as the person present (2026-11-09). | PA-09, design §5.2, §8 |
 | One action stops everything, without the broker's help, and nothing is left pressed. | PA-08, CC-05, design §8 |
 | An event reaches a window only if the process that owns it is granted, checked next to the injection. | CC-06, CC-07, design §12.4 |
 | A point belongs to the frame it was read from. | CC-08, design §11 |

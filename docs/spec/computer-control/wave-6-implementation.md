@@ -4,6 +4,8 @@ Wave 6, "Prove it, then say so", is the specification's last wave. It holds CA-V
 
 It was written after [wave 5's verification](progress/wave-5-verification.md), whose fourth run, at `cfc44557` on 2026-11-09, was **PASS WITH FIXES**. It starts from what was moved out of wave 5's draft on 2026-10-30 (the tracker's `prompts/wave-6-seed.md`), brought up to that head. **The owner's UAT comes first.** The owner holds it (CA-V05's second half, scenario 11 as amended) on the verified head, from the tracker's `prompts/wave-5-uat-owner.md`, before this wave's implementation starts. Its findings are filed as W5-<nn> or W6-<nn> with a task, and this wave carries them. Windows, Wayland, CI and real hardware come after the UAT (the owner: "We can do windows later", 2026-11-01; Wayland's portal sitting is later; "Once it is ready I will test in on real Mac and Windows hardware", 2026-10-30).
 
+**Done ahead of this wave: Yam as an extension of the harness** (the owner, 2026-11-09; [requirements](requirements.md#yam-as-an-extension-of-the-harness-the-owner-2026-11-09), H1–H8). An ask goes to the harness driving the agent, as a form, and its answer counts as the person's: once, until the agent disconnects, or deny with a reason. A harness that can ask counts as the person present. Every refusal says who refused and why. The MCP server reports its version and commit, and `yam mcp` runs it from Yam. This is the "Ask for permission" half of the owner's note of 2026-11-04, answered in the harness ("Answer inside the harness"). **What remains for this wave** from that note: the levels — "Let the LLM decide" (pure pass-through: every act runs unasked, the audit records it, Stop still stops it) beside "Ask for permission" — and the per-application switches, a person's list of connected applications and surfaces, each on or off, for every agent. Both are the person's settings, in the policy file, set from no agent or harness. Wave 6 also decides whether a person can turn harness answers off (design §17, T1). Spec first, after the UAT; the owner checks it.
+
 ---
 
 ## Wave 6 prompt
@@ -31,6 +33,7 @@ DECISIONS ALREADY MADE:
 - CA-V01's review is made by a fresh agent session with no history, which is not an external review; the record says so.
 - 2026-11-01: Windows later; the ax adapter's app-session cases skipped ("Skip it for now"). 2026-11-03: the macOS notifications banner stays unanswered. 2026-11-08: W5-1303, "Leave it to my UAT" (the macOS suite in the VM and macOS screen-capture cases go to the UAT).
 - Publish policy (2026-10-19): local main only; no push, PR, tag or publish until the owner certifies the line.
+- 2026-11-04: permission levels, "Let the LLM decide" ("Pure pass-through": only recording and Stop stay) and "Ask for permission" ("Answer inside the harness"), plus per-app switches, after the UAT, spec first. 2026-11-09: the harness half is built ahead of this wave (requirements, H1–H8); the levels and the switches are this wave's.
 
 WAVE 6 SCOPE, in order:
   CARRIED  The owner's UAT findings; the owner's answers to wave 5's open questions (the UAT sheet's questions); W5-956 and W5-1080 (timing checks under load; W5-1640 was fixed after wave 5's fourth run); W5-1547 and W5-1618 live with an attended grant; W5-1613 live on macOS.
@@ -38,6 +41,7 @@ WAVE 6 SCOPE, in order:
   CA-V02   The public-interface suite: scenarios 1 to 10 and 13 where a runner can, five consecutive unattended runs per runner.
   CA-V03   Say what shipped: the docs, the getting-started page followed as written, the matrix from this wave's runs, a release review.
   CA-V05   A real host and model, counted for refusal loops; the owner's UAT as recorded.
+  LEVELS   The permission levels and the per-app switches (2026-11-04): spec first, checked by the owner, then built. Every W5 safety test that assumes an ask or attendance gets a level-aware twin, not a deletion. The harness asks (H1–H8, 2026-11-09) are already built: scenario 14 joins CA-V02's list.
 
 WHAT EACH TASK HAS TO ANSWER:
 - CA-V01 (PA-14, PA-20): design §17 row by row — each mitigation's tests by name, run at this head; each "What remains" a stated residual or a test. The rows with neither: T1's one-line escape (W1B-15), T6's stop with a blocked loop (W4-18, built in wave 5) and a SIGKILLed server's held button (W4-77), T8's unaudited identity refusals (W1B-29), T15, W4-19's case. Each new residual into §17 and the security page. PA-14: each escalation path's guard reverted and its test seen failing, path by path, in a table. PA-20: each regression test failing at e5cd7c2, or the repository check. W1B-29, W1B-30, W1B-15, W2U-36 and W2U-78 each decided with its date. The review: a fresh agent session, your brief (the diff from e5cd7c2 to this head, design §17, PA-14 and PA-20, and the instruction to break the claims), its report kept whole, each finding filed and fixed failing-first or named.
