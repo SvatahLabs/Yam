@@ -156,8 +156,9 @@ refusal says `next.kind: "tell-person"`: `You closed the prompt without
 answering, so nothing was done. You can still answer it: open Yam, or run yam
 access watch in a terminal, and then I can try again.` With Yam open it says
 `wait-for-person`. An unanswered form waits up to two minutes
-(`YAM_BROKER_HARNESS_WAIT_MS`), then is refused the same way, with `Nobody
-answered the prompt…`; a client whose tool timeout is shorter gives up first,
+(`YAM_BROKER_HARNESS_WAIT_MS`), then is refused the same way: with nobody at
+Yam, `Nobody answered the prompt…` and `tell-person`; with Yam open,
+`wait-for-person`; a client whose tool timeout is shorter gives up first,
 and an answer after that is refused and left for Yam.
 
 `access_request` is asked there too. The form offers only **Allow until the

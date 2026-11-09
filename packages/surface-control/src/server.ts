@@ -1621,7 +1621,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     /*
      * An agent asks, once, for what a task needs, with its reason (PA-07,
      * `access_request`). Answered at once with the request: the person answers
-     * it in their own time, and the agent checks with `access_status`.
+     * it in their own time, and the agent checks with `access_status`. A
+     * harness connection's streamed request is held and asked in its form
+     * instead, as a call is (HX-01).
      */
     request: async (connection, input) => {
       const agent = principals.agentOf(connection);
