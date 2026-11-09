@@ -25,7 +25,7 @@
  *   application publishes no tree, it says so in words.
  */
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -225,6 +225,48 @@ function clientPids(windows: readonly string[]): Record<string, number | null> {
   if (windows.length === 0) return {};
   const read = spawnSync(findPython() ?? "python3", ["-I", "-c", PIDS, ...windows], { encoding: "utf8", env: xEnv(display), timeout: 5_000 });
   return JSON.parse(read.stdout || "{}") as Record<string, number | null>;
+}
+
+/**
+ * The programs a desktop keeps the clipboard with, by the name the kernel gives each process (/proc/<pid>/comm, 15
+ * characters at most): GNOME's mutter, standalone or inside gnome-shell, and the clipboard managers desktops ship.
+ */
+const KEEPERS = ["gnome-shell", "mutter", "gpaste-daemon", "klipper", "plasmashell", "xfce4-clipman", "clipit", "parcellite", "copyq", "diodon", "glipper", "greenclip"];
+
+/** Every process now, by /proc: its parent, its start (clock ticks after boot) and its name. */
+function processTable(): Map<number, { ppid: number; start: number; comm: string }> {
+  const table = new Map<number, { ppid: number; start: number; comm: string }>();
+  for (const name of readdirSync("/proc").filter((one) => /^\d+$/.test(one))) {
+    try {
+      const text = readFileSync(`/proc/${name}/stat`, "utf8");
+      const rest = text.slice(text.lastIndexOf(")") + 2).split(" ");
+      table.set(Number(name), { ppid: Number(rest[1]), start: Number(rest[19]), comm: text.slice(text.indexOf("(") + 1, text.lastIndexOf(")")) });
+    } catch {
+      // Gone meanwhile.
+    }
+  }
+  return table;
+}
+
+/** A process and the processes it started, and theirs, from a table. */
+function family(root: number, table: ReturnType<typeof processTable>): Set<number> {
+  const out = new Set([root]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [pid, one] of table) {
+      if (out.has(pid) || !out.has(one.ppid)) continue;
+      out.add(pid);
+      grew = true;
+    }
+  }
+  return out;
+}
+
+/** A process and its parents, up to the first, from a table: "comm(pid) < comm(pid) < …". */
+function lineage(pid: number, table: ReturnType<typeof processTable>): number[] {
+  const out: number[] = [];
+  for (let at: number | undefined = pid; at !== undefined && at > 0 && !out.includes(at); at = table.get(at)?.ppid) out.push(at);
+  return out;
 }
 
 /** What a process is, by its command line, for a message. */
@@ -540,7 +582,8 @@ describe.skipIf(!here.ready)(`the clipboard on X11 (CA-D06)${skipped}`, () => {
    * desktop that keeps the clipboard, as GNOME's mutter does, keeps a copy. The X server holds none of its own. So who
    * holds CLIPBOARD once the helper has ended is read from the server: nobody, and nothing pastes what it wrote; or a
    * desktop's own keeper, never the helper, with a window manager running, said by name. Under mutter the case failed
-   * 3 of 3 while it asserted that nothing pastes: mutter had pasted its copy.
+   * 3 of 3 while it asserted that nothing pastes: mutter had pasted its copy. The keeper is a desktop's own by name,
+   * started before the helper, and none of Yam's processes (W5-1513): any program but the helper passed before.
    */
   it.skipIf(tool === undefined)(`keeps no copy in the X server: once the helper ends, nobody holds what it wrote, or a desktop's own keeper does (W5-1412)${tool === undefined ? " — skipped: neither xclip nor xsel is installed" : ""}`, async () => {
     const bench = await x11Bench({ display });
@@ -548,6 +591,11 @@ describe.skipIf(!here.ready)(`the clipboard on X11 (CA-D06)${skipped}`, () => {
       const wrote = await bench.x11.clipboard({ action: "write", text: "gone with the helper" });
       expect(wrote.kept, "what the write says of where the text is kept").toMatch(/a desktop that keeps the clipboard, as GNOME does, keeps a copy/);
       const helper = bench.x11.pid;
+      // Yam's processes while the helper runs: this one, which drives it, and every process either started, and theirs.
+      const before = processTable();
+      const yams = new Set([...family(process.pid, before), ...family(helper!, before)]);
+      const helperStart = before.get(helper!)?.start;
+      expect(helperStart, "the helper's start, by /proc").toBeTypeOf("number");
       await bench.x11.close();
       const gone = (): boolean => {
         try {
@@ -567,6 +615,9 @@ describe.skipIf(!here.ready)(`the clipboard on X11 (CA-D06)${skipped}`, () => {
         await new Promise((done) => setTimeout(done, 100));
         owner = ownerNow();
       }
+      // Who holds it, read before anything pastes: a holder that pastes once and ends would be gone by then.
+      const pid = owner === "none" ? null : (clientPids([owner])[owner] ?? null);
+      const now = processTable();
       const args = tool === "xclip" ? ["-selection", "clipboard", "-o"] : ["--clipboard", "--output"];
       const read = spawnSync(tool!, args, { encoding: "utf8", env: xEnv(display), timeout: 5_000 });
       if (owner === "none") {
@@ -575,10 +626,19 @@ describe.skipIf(!here.ready)(`the clipboard on X11 (CA-D06)${skipped}`, () => {
         expect(read.stdout).not.toBe("gone with the helper");
         return;
       }
-      const pid = clientPids([owner])[owner] ?? null;
-      process.stderr.write(`[W5-1412] CLIPBOARD after the helper ended: held by ${commandOf(pid)} (window ${owner}), which pastes ${JSON.stringify(read.stdout.slice(0, 40))}\n`);
-      expect(pid, "held by a program, never the helper that ended").not.toBe(helper);
-      expect(windowManagerRuns(display), `a copy is a desktop's: ${commandOf(pid)} holds it with no window manager running`).toBe(true);
+      // A copy is only a desktop's own keeper's (W5-1513): a program the server names, never the helper, any process it
+      // started (a child it left holding a copy is reparented once it ends, so the start says it too: a desktop's keeper
+      // ran before the helper did) or any other of Yam's; and a keeper by name, with a window manager running.
+      const line = pid === null ? [] : lineage(pid, now);
+      const said = line.map((one) => `${now.get(one)?.comm ?? "?"}(${String(one)})`).join(" < ");
+      const name = pid === null ? undefined : now.get(pid)?.comm;
+      process.stderr.write(`[W5-1412] CLIPBOARD after the helper ended: held by ${name ?? "no process"} (${commandOf(pid)}, window ${owner}; ${said}), which pastes ${JSON.stringify(read.stdout.slice(0, 40))}\n`);
+      expect(pid, `held by a program the X server names (window ${owner})`).not.toBeNull();
+      expect(pid, "never the helper that ended").not.toBe(helper);
+      expect(line.filter((one) => yams.has(one)), `held by none of Yam's processes, nor one they started: ${said}`).toEqual([]);
+      expect((now.get(pid!)?.start ?? Infinity) < helperStart!, `held by a program that ran before the helper did, as a desktop's keeper does: ${said}`).toBe(true);
+      expect(KEEPERS, `held by a desktop's own keeper (${KEEPERS.join(", ")}), not ${name ?? "?"}: ${said}`).toContain(name);
+      expect(windowManagerRuns(display), `a copy is a desktop's: ${name ?? "?"} holds it with no window manager running`).toBe(true);
     } finally {
       await bench.dispose();
     }

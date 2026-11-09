@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The X11 suite's no-copy clipboard case accepts only a desktop's own keeper (W5-1513).** Once the helper had
+  ended, it passed whoever held CLIPBOARD, so long as it was not the helper itself and a window manager ran: a copy
+  left in a child of the helper passed. The holder must now be a desktop's keeper by name (mutter, gnome-shell or a
+  clipboard manager), started before the helper, and none of Yam's processes or theirs; the case names it.
 - **The X11 suite's "helper and owner killed together" drag case kills them together (W5-1512).** It killed the
   helper 600 ms after the drag reached the drop zone and then the owner; under load the owner could outlive its helper
   long enough to let go for it, and the case then found nothing left to let go of (1 run in 31 under 32 busy shells).
