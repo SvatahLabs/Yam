@@ -124,7 +124,8 @@ describe.skipIf(!posix)("what Yam may control, from the command line (D12)", () 
   it("cannot set a name an agent gives itself to Allow, and says why; Ask and Deny it can", async () => {
     const allow = await asPerson(["access", "known", "allow", "--name", "Claude Code"]);
     expect(allow.code, allow.out + allow.err).not.toBe(0);
-    expect(allow.out.replace(/\s+/g, " ")).toContain(NAME_NOT_ALLOWED);
+    // A refusal says why on standard error (W5-1616).
+    expect(allow.err.replace(/\s+/g, " ")).toContain(NAME_NOT_ALLOWED);
     expect(readPolicy(state).known).toEqual([]);
     const deny = await asPerson(["access", "known", "deny", "--name", "Claude Code"]);
     expect(deny.code, deny.out + deny.err).toBe(0);
@@ -141,7 +142,7 @@ describe.skipIf(!posix)("what Yam may control, from the command line (D12)", () 
     for (const program of [process.execPath, "/bin/sh"]) {
       const allow = await asPerson(["access", "known", "allow", "--program", program]);
       expect(allow.code, `${program}: ${allow.out}${allow.err}`).not.toBe(0);
-      expect(allow.out.replace(/\s+/g, " ")).toContain(RUNS_CODE_NOT_ALLOWED);
+      expect(allow.err.replace(/\s+/g, " ")).toContain(RUNS_CODE_NOT_ALLOWED);
     }
     expect(readPolicy(state).known).toEqual([]);
     const ask = await asPerson(["access", "known", "ask", "--program", process.execPath]);

@@ -79,6 +79,17 @@ export const ACCESS_SUBCOMMANDS = new Map(
 );
 
 /** The answer's exit code: 0 when it was done, the access refusal's when it was not. */
+/*
+ * A command's answer, said where it belongs (W5-1616): a refusal or a failure
+ * on standard error, as the rest of the command line says them. With its
+ * output in a file, `yam access agents --pair <name> > pair.json` wrote why it
+ * was refused into the file, and the person's terminal showed nothing.
+ */
+function sayAnswer(io: { out(line: string): void; err(line: string): void }, status: number, body: unknown, sentence: string): void {
+  if (exitFor(status, body) === EXIT.ok) io.out(sentence);
+  else io.err(sentence);
+}
+
 function exitFor(status: number, body: unknown): ExitCode {
   if (status >= 200 && status < 300) return EXIT.ok;
   const code = (body as { error?: { code?: string } } | undefined)?.error?.code;
@@ -717,7 +728,7 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
     const profile = stringOption(args, "profile");
     const answer = await accessBroker(broker, "POST", "/access/agents", { name: pairing, ...(profile === undefined ? {} : { profile }) });
     if (json) io.out(JSON.stringify(answer.body, null, 2));
-    else io.out(accessSentence("pair", answer.status, answer.body));
+    else sayAnswer(io, answer.status, answer.body, accessSentence("pair", answer.status, answer.body));
     return exitFor(answer.status, answer.body);
   }
   /*
@@ -728,7 +739,7 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
   if (unlisting !== undefined) {
     const answer = await accessBroker(broker, "DELETE", `/access/controls/known/${encodeURIComponent(unlisting)}`);
     if (json) io.out(JSON.stringify(answer.body, null, 2));
-    else io.out(accessSentence("forget-known", answer.status, answer.body));
+    else sayAnswer(io, answer.status, answer.body, accessSentence("forget-known", answer.status, answer.body));
     return exitFor(answer.status, answer.body);
   }
   const renaming = operation.name === "agents" ? stringOption(args, "rename") : undefined;
@@ -749,7 +760,7 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
       changed.answer.body = { ...(changed.answer.body as object), opened: openSetting((changed.answer.body as { settings?: unknown }).settings) };
     }
     if (json) io.out(JSON.stringify(changed.answer.body, null, 2));
-    else io.out(accessSentence(changed.name, changed.answer.status, changed.answer.body));
+    else sayAnswer(io, changed.answer.status, changed.answer.body, accessSentence(changed.name, changed.answer.status, changed.answer.body));
     return exitFor(changed.answer.status, changed.answer.body);
   }
   const { path, body } = requestFor(operation, args);
@@ -765,7 +776,7 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
     writeFileSync(resolve(exportTo), entries === "" ? "" : `${entries}\n`, { mode: 0o600 });
   }
   if (json) io.out(JSON.stringify(answer.body, null, 2));
-  else io.out(accessSentence(operation.name, answer.status, answer.body) + (exportTo === undefined ? "" : `\nWritten to ${resolve(exportTo)}.`));
+  else sayAnswer(io, answer.status, answer.body, accessSentence(operation.name, answer.status, answer.body) + (exportTo === undefined ? "" : `\nWritten to ${resolve(exportTo)}.`));
   if (operation.name === "log" && (answer.body as { verified?: boolean }).verified === false) return EXIT.failed;
   return exitFor(answer.status, answer.body);
 }

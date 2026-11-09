@@ -69,6 +69,21 @@ function asPerson(...args: string[]): string {
 
 const labels = (): string[] => ((JSON.parse(asPerson("agents")) as { agents: Array<{ label: string }> }).agents ?? []).map((one) => one.label);
 
+/*
+ * W5-1616 (the wave 5 verify, fourth run, um/run/d/d10-pairfile.txt): `yam
+ * access agents --pair umC > c.json` exited 10 with standard error empty and
+ * the reason inside c.json, so a person who typed it saw only the exit code.
+ * A refusal's sentence goes to standard error; standard output stays empty.
+ */
+describe("a refused yam access command says why on standard error (W5-1616)", () => {
+  it.runIf(posix)("--pair with its output in a file: exit 10, the reason on standard error, nothing in the file", () => {
+    const ran = spawnSync(process.execPath, [CLI, "access", "agents", "--pair", "into a file", "--registry", registry], { encoding: "utf8", env: process.env, timeout: 60_000 });
+    expect(ran.status).toBe(10);
+    expect(ran.stdout).toBe("");
+    expect(ran.stderr).toMatch(/not a terminal, so nothing was shown or changed\./);
+  }, 120_000);
+});
+
 describe("yam access agents --rename, --forget (CA-U02)", () => {
   it.runIf(posix)("renames an agent, then forgets it", () => {
     expect(labels().some((one) => one.startsWith("renamable"))).toBe(true);

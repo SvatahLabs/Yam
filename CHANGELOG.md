@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A refused `yam access` command says why on standard error (W5-1616).** `yam access agents --pair <name> >
+  pair.json` exited 10 with the reason inside pair.json and nothing in the terminal. A refused or failed `yam
+  access` command's sentence now goes to standard error; `--json` answers stay on standard output.
 - **The foot does not offer again what the page's red panel offers (W5-1606).** With Yam's service not answering,
   Access drew "Ask it again" on its red panel and in the foot; with the service stopped, "Start Yam's service again"
   twice. Where the page's panel offers the service's remedy, the foot now names the state without a second button.

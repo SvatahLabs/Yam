@@ -14,7 +14,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -61,14 +61,21 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-/** The command line as a person: in a terminal of its own, standard error dropped. */
-function asPerson(...args: string[]): { status: number | null; out: string } {
-  const ran = spawnSync("python3", ["-I", RUN_IN_PTY, "/bin/sh", "-c", 'exec "$@" 2>/dev/null', "sh", process.execPath, CLI, "access", ...args, "--registry", registry], {
+/** The command line as a person: in a terminal of its own, standard error kept apart. */
+function asPerson(...args: string[]): { status: number | null; out: string; err: string } {
+  const errFile = join(root, `err-${String(Math.random()).slice(2)}`);
+  const ran = spawnSync("python3", ["-I", RUN_IN_PTY, "/bin/sh", "-c", 'exec "$@" 2>"$YAM_TEST_ERR"', "sh", process.execPath, CLI, "access", ...args, "--registry", registry], {
     encoding: "utf8",
-    env: process.env,
+    env: { ...process.env, YAM_TEST_ERR: errFile },
     timeout: 60_000,
   });
-  return { status: ran.status, out: (ran.stdout ?? "").replace(/\r\n/g, "\n") };
+  let err = "";
+  try {
+    err = readFileSync(errFile, "utf8");
+  } catch {
+    // Nothing written.
+  }
+  return { status: ran.status, out: (ran.stdout ?? "").replace(/\r\n/g, "\n"), err };
 }
 
 /** The doctor's rows for what Access shows: the desktop adapter's, and the whole screen's on Linux (CA-K04) and on macOS (W4-142). */
@@ -108,7 +115,8 @@ describe("yam access os is the doctor's answer (PA-12, CA-U06)", () => {
     if (missing === undefined) return;
     const asked = asPerson("os", "--request", missing.permission);
     expect(asked.status).not.toBe(0);
-    expect(asked.out).toContain("yam access adopt-broker");
+    // A refusal says why on standard error (W5-1616).
+    expect(asked.err).toContain("yam access adopt-broker");
   }, 120_000);
 
   it.runIf(posix)("adopt-broker sends the broker away, so that the app can start the next under itself", async () => {
