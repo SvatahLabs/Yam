@@ -206,7 +206,15 @@ export interface SurfaceAgentSetup {
    * profile, and the agent asks for an application with `access_request`.
    */
   readonly computerConfig: string;
-  /** The server command in that configuration, as one line: what the connection test starts. */
+  /**
+   * The server those name, without a profile: what a paired configuration's
+   * command is set to ({@link withAgentServer}).
+   */
+  readonly server: { readonly command: string; readonly args: readonly string[] };
+  /**
+   * The server command the service reported (D8), as one line: what the
+   * connection test starts, and what the computer configuration names.
+   */
   readonly command: string;
   /** Whether the broker an agent would share answered just now. */
   readonly brokerReady: boolean;
@@ -858,15 +866,64 @@ export function surfaceOutcomeView(value: unknown): SurfaceOutcomeView | undefin
 }
 
 /**
- * The server command an agent is told to use (SF-07, PK-05).
+ * The server command an agent is told to use when the service has not said
+ * (SF-07, PK-05, D8).
  *
- * `@svatah/yam-mcp`, its own package since PK-05: the MCP SDK is six megabytes
- * against six for everything Yam wrote, so a CLI install no longer carries it.
- * `npx -y` fetches on demand and installs nothing. The service's connection
- * test starts exactly this (`MCP_TEST_COMMAND` in `@svatah/yam-service`), so
- * what is tested is what is copied.
+ * The service says, in `GET /agents/clients`'s `command`: in Yam.app that is
+ * the app's own server, `node …/Resources/yam/dist/bin.js mcp --profile
+ * computer`, which only the service can name because only it knows where it
+ * was installed. This is the fallback, and the service's own when no server
+ * was staged beside its CLI (`MCP_TEST_COMMAND` in `@svatah/yam-service`):
+ * `@svatah/yam-mcp` from npm, which `npx -y` fetches on demand. Either way
+ * the connection test starts what the panel copies.
  */
-export const AGENT_SERVER = { command: "npx", args: ["-y", "@svatah/yam-mcp"] } as const;
+export const AGENT_SERVER = { command: "npx", args: ["-y", "@svatah/yam-mcp", "--profile", "computer"] } as const;
+
+/** The server command as words, from the service's answer, when it is one. */
+function reportedServer(answer: unknown): { command: string; args: readonly string[] } | undefined {
+  const words = (answer as { command?: unknown } | null | undefined)?.command;
+  if (!Array.isArray(words) || words.length === 0 || !words.every((one) => typeof one === "string" && one !== "")) return undefined;
+  const [command, ...args] = words as string[];
+  return { command: command!, args };
+}
+
+/**
+ * A paired configuration, naming the same server as the bare one (D8).
+ *
+ * Pairing answers a configuration from the broker, with the agent's own
+ * credential in `env`, and the broker cannot know where this copy of Yam keeps
+ * its MCP server — only the service can. So the panel keeps the broker's `env`
+ * and the profile it was paired for, and sets the command to the one the
+ * service reported. Anything not shaped like a configuration is left alone.
+ */
+export function withAgentServer(
+  configuration: unknown,
+  server: { readonly command: string; readonly args: readonly string[] },
+): unknown {
+  const yam = (configuration as { mcpServers?: { yam?: unknown } } | null | undefined)?.mcpServers?.yam;
+  if (yam === null || typeof yam !== "object") return configuration;
+  const given = (yam as { args?: unknown }).args;
+  const args = Array.isArray(given) ? given.filter((one): one is string => typeof one === "string") : [];
+  const at = args.indexOf("--profile");
+  const profile = at >= 0 && args[at + 1] !== undefined ? ["--profile", args[at + 1]!] : [];
+  return {
+    ...(configuration as Record<string, unknown>),
+    mcpServers: {
+      ...(configuration as { mcpServers: Record<string, unknown> }).mcpServers,
+      yam: { ...(yam as Record<string, unknown>), command: server.command, args: [...server.args, ...profile] },
+    },
+  };
+}
+
+/** The arguments without a `--profile` and its value, wherever they stand. */
+function withoutProfile(args: readonly string[]): string[] {
+  const kept: string[] = [];
+  for (let at = 0; at < args.length; at += 1) {
+    if (args[at] === "--profile") at += 1;
+    else if (!args[at]!.startsWith("--profile=")) kept.push(args[at]!);
+  }
+  return kept;
+}
 
 /** What a connection test came to, for the agent panel (T16, SF-07). */
 export interface AgentTestView {
@@ -1039,6 +1096,26 @@ export async function loadSurface(
         : false;
     const rows = sessionRows(succeededResult(sessions), params.selected, unpaired, stopped);
     const anyConnectable = adapters.some((one) => one.available);
+    /*
+     * The MCP server command, as the service worked it out from its own
+     * install (D8): in Yam.app the app's own server, not the npm copy, which
+     * can be older. Never waited on for long, as the reads above: a service
+     * that does not say leaves the fallback.
+     */
+    const getAgentsClients = service.getAgentsClients?.bind(service);
+    if (getAgentsClients !== undefined) sources.note("GET /agents/clients");
+    const server =
+      (getAgentsClients === undefined
+        ? undefined
+        : await Promise.race([
+            getAgentsClients().then(reportedServer, () => undefined),
+            new Promise<undefined>((done) => {
+              const timer = setTimeout(() => done(undefined), 1_500);
+              (timer as { unref?: () => void }).unref?.();
+            }),
+          ])) ?? AGENT_SERVER;
+    const serverArgs = withoutProfile(server.args);
+    const serverLine = [server.command, ...server.args].join(" ");
 
     const discoveryError =
       discovery === "error"
@@ -1227,20 +1304,18 @@ export async function loadSurface(
       agent: {
         /*
          * The generic configuration, not a Yam-specific one (SF-07): any
-         * compatible client takes this shape, and the command is the published
-         * package rather than a path out of this checkout.
+         * compatible client takes this shape. The command is the one the
+         * service reported (D8) — in Yam.app, this copy's own server with
+         * full paths — and the published package only when it did not say.
          */
-        config: JSON.stringify(
-          { mcpServers: { yam: { command: AGENT_SERVER.command, args: [...AGENT_SERVER.args] } } },
-          null,
-          2,
-        ),
+        config: JSON.stringify({ mcpServers: { yam: { command: server.command, args: serverArgs } } }, null, 2),
         computerConfig: JSON.stringify(
-          { mcpServers: { yam: { command: AGENT_SERVER.command, args: [...AGENT_SERVER.args, "--profile", "computer"] } } },
+          { mcpServers: { yam: { command: server.command, args: [...serverArgs, "--profile", "computer"] } } },
           null,
           2,
         ),
-        command: [AGENT_SERVER.command, ...AGENT_SERVER.args].join(" "),
+        server: { command: server.command, args: serverArgs },
+        command: serverLine,
         brokerReady: discovery === "ready",
         handshake: { tone: "neutral", label: "not tried" },
         checks: [
@@ -1252,7 +1327,7 @@ export async function loadSurface(
            * handshake starts a process, which is a thing a person asks for with
            * Test the connection rather than a side effect of opening a screen.
            */
-          `No MCP handshake has been tried. Test the connection starts \`${[AGENT_SERVER.command, ...AGENT_SERVER.args].join(" ")}\` as a client would, completes the handshake and counts its tools; it calls none of them.`,
+          `No MCP handshake has been tried. Test the connection starts \`${serverLine}\` as a client would, completes the handshake and counts its tools; it calls none of them.`,
         ],
       },
       ...(session === undefined ? {} : { session }),

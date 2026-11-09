@@ -1,8 +1,8 @@
 /**
  * The connection test that speaks MCP (T16, SF-07, SF-15).
  *
- * "Connect an agent" hands a person a configuration — `npx -y @svatah/yam-mcp`
- * — and the test beside it used to check only the broker that configuration
+ * "Connect an agent" hands a person a configuration — the MCP server's
+ * command — and the test beside it used to check only the broker that configuration
  * would share, because completing a handshake needs a process and a renderer
  * cannot start one. The service can, so this does what a client does with that
  * configuration and nothing more: start the command, send `initialize`,
@@ -10,10 +10,13 @@
  *
  * ## What it is careful about
  *
- * - **The command is fixed here** (SF-15). It is the configuration's own, or
- *   `YAM_MCP_TEST_COMMAND` in the service's environment — which is how a test
- *   points it at a local build instead of the registry. Nothing in a request
- *   reaches `spawn`, so the route cannot be talked into running anything else.
+ * - **The command is fixed here** (SF-15, D8). It is worked out from this
+ *   service's own install by {@link mcpServerCommand}, and the agent panel
+ *   copies the same words from `GET /agents/clients`, so what is tested is
+ *   what is copied. `YAM_MCP_TEST_COMMAND` in the service's environment
+ *   overrides it — which is how a test points it at a local build. Nothing in
+ *   a request reaches `spawn`, so the route cannot be talked into running
+ *   anything else.
  * - **No tool is called.** A handshake proves the server starts, speaks the
  *   protocol and publishes tools. It does not open a session or touch a
  *   surface, and the answer does not claim it did.
@@ -26,10 +29,61 @@
  *   protocol implementation.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 
-/** What the agent panel tells people to run (`AGENT_SERVER` in `@svatah/yam-screens`). */
-export const MCP_TEST_COMMAND: readonly string[] = ["npx", "-y", "@svatah/yam-mcp"];
+/** The profile the agent panel is about: an agent that may ask to use this computer. */
+export const MCP_PROFILE: readonly string[] = ["--profile", "computer"];
+
+/**
+ * The command when this install carries no MCP server of its own: the
+ * published package (`AGENT_SERVER` in `@svatah/yam-screens`). The npm copy
+ * can lag the app's, which is why it is only the fallback (D8).
+ */
+export const MCP_TEST_COMMAND: readonly string[] = ["npx", "-y", "@svatah/yam-mcp", ...MCP_PROFILE];
+
+/**
+ * The running CLI's `bin.js`, when Yam.app staged its MCP server beside it.
+ *
+ * The service runs inside `yam serve`, so the process's entry is the CLI's
+ * `dist/bin.js`. `scripts/stage-app-cli.mjs` puts the CLI at `Resources/yam`
+ * and the server at `Resources/yam-mcp`, and `yam mcp` looks for it at
+ * `<cli dist>/../../yam-mcp` (`packages/cli/src/yam-mcp.ts`); this asks the
+ * same question, so it names `yam mcp` only where `yam mcp` would find it.
+ */
+export function cliBesideMcpServer(entry: string | undefined): string | undefined {
+  if (entry === undefined || entry === "") return undefined;
+  let bin: string;
+  try {
+    bin = realpathSync(resolve(entry));
+  } catch {
+    return undefined;
+  }
+  if (basename(bin) !== "bin.js") return undefined;
+  return existsSync(join(dirname(bin), "..", "..", "yam-mcp", "dist", "index.js")) ? bin : undefined;
+}
+
+/**
+ * The MCP server command an agent is told to use, and the one the connection
+ * test starts (D8, SF-15):
+ *
+ * 1. `YAM_MCP_TEST_COMMAND`, when the service's environment sets one;
+ * 2. this install's own server — the Node running this service, the CLI's
+ *    `bin.js`, `mcp --profile computer` — when it was staged beside the CLI;
+ * 3. otherwise {@link MCP_TEST_COMMAND}, the published package through `npx`.
+ *
+ * `entry` and `execPath` are parameters so a test can lay out an install.
+ */
+export function mcpServerCommand({
+  env = process.env,
+  entry = process.argv[1],
+  execPath = process.execPath,
+}: { env?: NodeJS.ProcessEnv; entry?: string | undefined; execPath?: string } = {}): readonly string[] {
+  const given = overrideCommand(env);
+  if (given !== undefined) return given;
+  const bin = cliBesideMcpServer(entry);
+  return bin === undefined ? MCP_TEST_COMMAND : [execPath, bin, "mcp", ...MCP_PROFILE];
+}
 
 /** Long enough for `npx -y` to fetch the package on a first run. */
 export const MCP_TEST_TIMEOUT_MS = 60_000;
@@ -60,16 +114,24 @@ export type McpTestResult =
     };
 
 /**
- * The command the service starts: the configuration's, unless its own
- * environment says otherwise.
- *
- * `YAM_MCP_TEST_COMMAND` is a JSON array of words, or a line split on
- * whitespace — `node /abs/packages/mcp/dist/bin.js`. It is read from the
- * service's environment, which a request cannot set.
+ * The command the service starts: {@link mcpServerCommand}'s, for this
+ * environment and this process.
  */
-export function mcpTestCommand(env: NodeJS.ProcessEnv = process.env): readonly string[] {
+export function mcpTestCommand(
+  env: NodeJS.ProcessEnv = process.env,
+  from: { entry?: string | undefined; execPath?: string } = {},
+): readonly string[] {
+  return mcpServerCommand({ env, ...from });
+}
+
+/**
+ * `YAM_MCP_TEST_COMMAND`, when the environment sets it: a JSON array of words,
+ * or a line split on whitespace — `node /abs/packages/mcp/dist/bin.js`. It is
+ * read from the service's environment, which a request cannot set.
+ */
+function overrideCommand(env: NodeJS.ProcessEnv): readonly string[] | undefined {
   const given = env["YAM_MCP_TEST_COMMAND"]?.trim();
-  if (given === undefined || given === "") return MCP_TEST_COMMAND;
+  if (given === undefined || given === "") return undefined;
   if (given.startsWith("[")) {
     try {
       const words = JSON.parse(given) as unknown;

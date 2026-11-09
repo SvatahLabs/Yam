@@ -11,13 +11,14 @@
  * stdio pipes, and never against the network.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   createService,
   MCP_TEST_COMMAND,
+  mcpServerCommand,
   mcpTestCommand,
   mcpTestTimeout,
   openApiDocument,
@@ -198,9 +199,53 @@ describe("the MCP connection test (T16, SF-07, SF-15)", () => {
   });
 
   describe("the command", () => {
+    /** An install laid out as Yam.app lays it: `Resources/yam/dist/bin.js` and, unless told not to, `Resources/yam-mcp`. */
+    const app = (name: string, withServer = true): { bin: string; resources: string } => {
+      const resources = join(scratch, name, "Contents", "Resources");
+      mkdirSync(join(resources, "yam", "dist"), { recursive: true });
+      writeFileSync(join(resources, "yam", "dist", "bin.js"), "");
+      if (withServer) {
+        mkdirSync(join(resources, "yam-mcp", "dist"), { recursive: true });
+        writeFileSync(join(resources, "yam-mcp", "dist", "index.js"), "");
+      }
+      return { bin: realpathSync(join(resources, "yam", "dist", "bin.js")), resources };
+    };
+
+    it("is this install's own server when Yam.app staged one beside the CLI (D8)", () => {
+      const { bin } = app("Yam.app");
+      const node = "/opt/node/bin/node";
+      expect(mcpServerCommand({ env: {}, entry: bin, execPath: node })).toEqual([node, bin, "mcp", "--profile", "computer"]);
+      // A link to the CLI, as a `yam` on PATH is, names the file it links to.
+      const link = join(scratch, "yam-link.js");
+      symlinkSync(bin, link);
+      expect(mcpServerCommand({ env: {}, entry: link, execPath: node })).toEqual([node, bin, "mcp", "--profile", "computer"]);
+      // What the test starts is the same.
+      expect(mcpTestCommand({}, { entry: bin, execPath: node })).toEqual([node, bin, "mcp", "--profile", "computer"]);
+    });
+
+    it("is the published package through npx when no server is beside the CLI", () => {
+      const { bin } = app("Bare.app", false);
+      expect(mcpServerCommand({ env: {}, entry: bin, execPath: "/opt/node/bin/node" })).toEqual([
+        "npx",
+        "-y",
+        "@svatah/yam-mcp",
+        "--profile",
+        "computer",
+      ]);
+      expect(mcpServerCommand({ env: {}, entry: undefined })).toEqual(MCP_TEST_COMMAND);
+      expect(mcpServerCommand({ env: {}, entry: join(scratch, "nowhere", "bin.js") })).toEqual(MCP_TEST_COMMAND);
+    });
+
+    it("is YAM_MCP_TEST_COMMAND when the service's environment sets it, even beside a staged server", () => {
+      const { bin } = app("Overridden.app");
+      expect(
+        mcpServerCommand({ env: { YAM_MCP_TEST_COMMAND: "node /abs/packages/mcp/dist/bin.js" }, entry: bin, execPath: "/opt/node/bin/node" }),
+      ).toEqual(["node", "/abs/packages/mcp/dist/bin.js"]);
+    });
+
     it("is the one the agent configuration names, unless the service's environment says otherwise", () => {
-      expect(MCP_TEST_COMMAND).toEqual(["npx", "-y", "@svatah/yam-mcp"]);
-      expect(mcpTestCommand({})).toEqual(["npx", "-y", "@svatah/yam-mcp"]);
+      expect(MCP_TEST_COMMAND).toEqual(["npx", "-y", "@svatah/yam-mcp", "--profile", "computer"]);
+      expect(mcpTestCommand({}, { entry: undefined })).toEqual(["npx", "-y", "@svatah/yam-mcp", "--profile", "computer"]);
       expect(mcpTestCommand({ YAM_MCP_TEST_COMMAND: "node /abs/packages/mcp/dist/bin.js" })).toEqual([
         "node",
         "/abs/packages/mcp/dist/bin.js",
@@ -315,6 +360,18 @@ describe("the MCP connection test (T16, SF-07, SF-15)", () => {
       const body = (await response.json()) as Record<string, unknown>;
       expect(body).toMatchObject({ ok: true, server: { name: "fake-yam", version: "9.9.9" }, tools: 3 });
       expect(String(body["command"])).toContain("fake-mcp-server.mjs");
+      expect(await stopped(file)).toBe(true);
+    }, 20_000);
+
+    it("starts exactly the command GET /agents/clients gives the panel to copy (D8)", async () => {
+      file = pidFile();
+      process.env["YAM_MCP_TEST_COMMAND"] = JSON.stringify([process.execPath, FAKE_SERVER, file]);
+      const listed = (await (
+        await fetch(`${service.url}/agents/clients`, { headers: { authorization: `Bearer ${TOKEN}` } })
+      ).json()) as { command: string[] };
+      expect(listed.command).toEqual([process.execPath, FAKE_SERVER, file]);
+      const body = (await (await post()).json()) as Record<string, unknown>;
+      expect(body["command"]).toBe(listed.command.join(" "));
       expect(await stopped(file)).toBe(true);
     }, 20_000);
 

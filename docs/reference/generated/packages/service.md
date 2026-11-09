@@ -14,15 +14,18 @@ Local HTTP and event-stream service (yam serve)
 |---|---|---|---|
 | `ACCESS_EVENT_KINDS` | variable | `ACCESS_EVENT_KINDS = [` | The access events (design §16.4): the broker's, rebroadcast to the person's subscribers only. |
 | `APP_SECRET_HEADER` | variable | `APP_SECRET_HEADER = "x-yam-app"` | The header the app's main process adds to its renderer's requests (design §3.3). |
+| `cliBesideMcpServer` | function | `export function cliBesideMcpServer(entry: string \| undefined): string \| undefined` | The running CLI's `bin.js`, when Yam.app staged its MCP server beside it. |
 | `CompileOutcome` | interface | `export interface CompileOutcome` |  |
 | `createService` | function | `export async function createService(options: ServeOptions): Promise<RunningService>` |  |
 | `EventBus` | class | `export class EventBus` | Fan-out to whoever is listening. |
 | `isAccessEvent` | function | `export function isAccessEvent(event: { readonly kind: string }): boolean` |  |
 | `keepRedacted` | function | `export function keepRedacted(` | Merge an edited data tree over the file's own, keeping every secret as it was. |
-| `MCP_TEST_COMMAND` | variable | `MCP_TEST_COMMAND: readonly string[] = ["npx", "-y", "@svatah/yam-mcp"]` | What the agent panel tells people to run (`AGENT_SERVER` in `@svatah/yam-screens`). |
+| `MCP_PROFILE` | variable | `MCP_PROFILE: readonly string[] = ["--profile", "computer"]` | The profile the agent panel is about: an agent that may ask to use this computer. |
+| `MCP_TEST_COMMAND` | variable | `MCP_TEST_COMMAND: readonly string[] = ["npx", "-y", "@svatah/yam-mcp", ...MCP_PROFILE]` | The command when this install carries no MCP server of its own: the published package (`AGENT_SERVER` in `@svatah/yam-screens`). |
 | `MCP_TEST_PROTOCOL` | variable | `MCP_TEST_PROTOCOL = "2025-11-25"` | The protocol this client asks for; the server answers with the one it speaks. |
 | `MCP_TEST_TIMEOUT_MS` | variable | `MCP_TEST_TIMEOUT_MS = 60_000` | Long enough for `npx -y` to fetch the package on a first run. |
-| `mcpTestCommand` | function | `export function mcpTestCommand(env: NodeJS.ProcessEnv = process.env): readonly string[]` | The command the service starts: the configuration's, unless its own environment says otherwise. |
+| `mcpServerCommand` | function | `export function mcpServerCommand(` | The MCP server command an agent is told to use, and the one the connection test starts (D8, SF-15): |
+| `mcpTestCommand` | function | `export function mcpTestCommand(` | The command the service starts: {@link mcpServerCommand}'s, for this environment and this process. |
 | `McpTestResult` | typealias | `export type McpTestResult ` |  |
 | `McpTestStage` | typealias | `export type McpTestStage = "start" \| "initialize" \| "tools/list";` | Where a failed test stopped. |
 | `mcpTestTimeout` | function | `export function mcpTestTimeout(env: NodeJS.ProcessEnv = process.env): number` | The deadline, from `YAM_MCP_TEST_TIMEOUT_MS` when the service's environment sets one. |

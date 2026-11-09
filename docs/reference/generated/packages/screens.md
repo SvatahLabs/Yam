@@ -30,7 +30,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `ADAPTER_WORDS` | variable | `ADAPTER_WORDS: Readonly<Record<string, string>> ` | Each adapter in words: what "Connect using" offers and a list names (EX-04). |
 | `adapterWords` | function | `export function adapterWords(adapter: string): string` | An adapter's name in words, or a plain fallback for one this build does not know. |
 | `addressLabel` | function | `export function addressLabel(address: string): string` | An address as a label: the host and the path. |
-| `AGENT_SERVER` | variable | `AGENT_SERVER = { command: "npx", args: ["-y", "@svatah/yam-mcp"] } as const` | The server command an agent is told to use (SF-07, PK-05). |
+| `AGENT_SERVER` | variable | `AGENT_SERVER = { command: "npx", args: ["-y", "@svatah/yam-mcp", "--profile", "computer"] } as const` | The server command an agent is told to use when the service has not said (SF-07, PK-05, D8). |
 | `agentName` | function | `export function agentName(label: string, others: readonly string[] = []): { readonly name: string; readonly folder?: string }` | An agent's label as a person reads it (EX-04). |
 | `agentResumedSentence` | function | `export function agentResumedSentence(name: string, by?: string, platform?: string): string` | One agent's stop lifted (W5-201): said once, by its name, as its stop was. |
 | `AgentsState` | interface | `export interface AgentsState extends ScreenStateBase` |  |
@@ -291,6 +291,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `waitingNote` | function | `export function waitingNote(state: AccessState, now: number = Date.now()): string` | What Waiting's title says beside it (W5-740): the requests, and the acts allowed that are not sent yet; "nothing" with neither. |
 | `whileStopped` | function | `export function whileStopped(` | What an answer does while its agent is stopped, in words (design §8; W1B-06; W2U-12): nothing yet. |
 | `whyOf` | function | `export function whyOf(permission: string, count?: number, place?: string): string` | Why a permission matters, in the second person; of one thing when `count` is 1 (W5-1271): a request to type into gedit alone read "It types and presses keys in these apps." |
+| `withAgentServer` | function | `export function withAgentServer(` | A paired configuration, naming the same server as the bare one (D8). |
 | `withSessionsReadAgain` | function | `export async function withSessionsReadAgain(service: ScreenService, params: ScreenParams = {}): Promise<(state: SessionState) => SessionState>` | Session's surface half read again, as a fold into the state Session holds when it answers (W5-531): the record half, its sentences and its Stop, as they stand, and the bar said again from the new list. |
 | `WORDS_RULES` | variable | `WORDS_RULES: readonly WordsRule[] = [` |  |
 | `WordsFinding` | interface | `export interface WordsFinding` | One finding: which rule, the words that matched, and the string they were in. |

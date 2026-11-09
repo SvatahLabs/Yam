@@ -565,17 +565,32 @@ export function openApiDocument(version: string): Record<string, unknown> {
             "An MCP server is its own process — `yam mcp` over stdio, `yam mcp --http` over " +
             "Streamable HTTP — so a connection is recorded in the user's state directory and " +
             "read from there. A record that has gone quiet is dropped, so this never reports " +
-            "an agent nobody can hand control to (TV-M05, SF-07, SF-08, SF-13).",
+            "an agent nobody can hand control to (TV-M05, SF-07, SF-08, SF-13).\n\n" +
+            "`command` is the MCP server an agent is told to use, as words: the agent panel copies " +
+            "it and `POST /agents/test` starts it. In Yam.app it is the Node running this service, the " +
+            "CLI's `bin.js` and `mcp --profile computer`; where no server was staged beside the CLI, " +
+            "`npx -y @svatah/yam-mcp --profile computer`; `YAM_MCP_TEST_COMMAND` overrides both (D8).",
           security: bearer,
-          responses: { 200: { description: "The connected clients", ...json({ type: "object" }) } },
+          responses: {
+            200: {
+              description: "The connected clients, and the server command an agent is told to use",
+              ...json({
+                type: "object",
+                properties: {
+                  clients: { type: "array", items: { type: "object" } },
+                  command: { type: "array", items: { type: "string" }, description: "The MCP server command, as words." },
+                },
+              }),
+            },
+          },
         },
       },
       "/agents/test": {
         post: {
           summary: "Start the MCP server an agent is told to use, and complete a handshake with it",
           description:
-            "Starts `npx -y @svatah/yam-mcp` — the command the agent configuration names — or " +
-            "`YAM_MCP_TEST_COMMAND` from the service's own environment, and speaks JSON-RPC over its " +
+            "Starts the command the agent configuration names — `command` from `GET /agents/clients`, " +
+            "which `YAM_MCP_TEST_COMMAND` from the service's own environment overrides — and speaks JSON-RPC over its " +
             "stdio: `initialize`, `notifications/initialized`, `tools/list`. Then it stops the process. " +
             "No tool is called, so a completed handshake says the server starts, speaks MCP and " +
             "publishes its tools, and nothing about a surface. The command is fixed in the service and " +
