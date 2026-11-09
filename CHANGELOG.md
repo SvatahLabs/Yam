@@ -721,7 +721,7 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   what it does only in a native tooltip, which the system drew from the pointer past the window's right edge: "Stop
   every a…". Pointed at or moved to with Tab, Stop's words now show under the chip, right-aligned to it and wrapped
   inside the window on a ground of their own, and a screen reader hears them as Stop's description; Stop has no native
-  tooltip.
+  tooltip. The words take no clicks: a click aimed at what they cover lands there.
 - **The cockpit's strip says its letters come after `g` (W5-1421).** It drew "a Agents and tools", "f Flows" and the
   rest as if the letter were the key, and nothing on the screen named `g`: on Session, `a` did nothing a person could
   see. The strip now starts "g then:", wherever it has scrolled; at 80 columns with no project open it gives way to

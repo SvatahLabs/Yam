@@ -32,7 +32,7 @@ afterAll(async () => {
   renderer?.remove();
 });
 
-const said = async (page: Page): Promise<{ words: string; shown: boolean; inWindow: boolean; describes: boolean; opaque: boolean }> =>
+const said = async (page: Page): Promise<{ words: string; shown: boolean; inWindow: boolean; describes: boolean; opaque: boolean; clickThrough: boolean }> =>
   page.evaluate(() => {
     const stop = document.querySelector<HTMLElement>("#access-chip-stop");
     const line = document.querySelector<HTMLElement>("#access-chip-stop-says");
@@ -45,6 +45,8 @@ const said = async (page: Page): Promise<{ words: string; shown: boolean; inWind
       describes: stop?.getAttribute("aria-describedby") === "access-chip-stop-says",
       // On a ground of its own: drawn over the window's content, a clear one read as the words over the rows under them.
       opaque: line !== null && !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(getComputedStyle(line).backgroundColor),
+      // Words only, out of the flow over what is under them: a click aimed there lands there (CA-X02).
+      clickThrough: line !== null && getComputedStyle(line).pointerEvents === "none",
     };
   });
 
@@ -65,7 +67,7 @@ describe("the chip's Stop says what it does inside the window at 607×275 at sca
       if (!before.describes) faults.push("a screen reader does not hear Stop's words");
       await stop.hover();
       const pointed = await said(page);
-      if (!pointed.words.startsWith("Stop every agent.") || !pointed.inWindow || !pointed.opaque) faults.push(`pointing at Stop: ${JSON.stringify(pointed)}`);
+      if (!pointed.words.startsWith("Stop every agent.") || !pointed.inWindow || !pointed.opaque || !pointed.clickThrough) faults.push(`pointing at Stop: ${JSON.stringify(pointed)}`);
       await page.mouse.move(1, 270);
       if ((await said(page)).shown) faults.push("its words stay after pointing away");
       await stop.focus();

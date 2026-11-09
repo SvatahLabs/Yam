@@ -34,6 +34,7 @@ const ALLOWED: Record<string, string> = {
   ".sv-topbar::after": "a fade under the pinned top bar's foot, drawn only while the page is scrolled, taking no clicks (W5-981): at 1214x550 at 200 % a button was cut through by the bar's edge",
   '.sv-statusbar[data-now] > .sv-status-line::before, .sv-statusbar > .sv-statusbar-service[data-service="gone"]::before': "a fade over the pinned foot's top edge, drawn only, taking no clicks (W5-761): the page went under the foot with a box's edge or half a word showing above it",
   ".sv-preview-box": "the highlight drawn over the preview picture of a page, not a control (pointer-events: none)",
+  ".sv-access-chip-says": "the chip's Stop words under it (W5-1482): drawn in the window, right-aligned to the chip, in place of a native title the window cut; words only, taking no clicks, so a click aimed under them lands there",
   "#inspector-request > #inspector-request-heading::after": "a fade under the inspector's pinned \"Request from …\" heading, drawn only while the request has scrolled under it, taking no clicks (W5-1183): at 1214x550 at 200 % a strip of text fragments showed under the heading",
 };
 

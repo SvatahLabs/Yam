@@ -1443,9 +1443,9 @@
 .sv-access-chip-open > .sv-dot { flex: none; }
 .sv-access-chip-words { min-width: 0; overflow: hidden; }
 .sv-access-chip .sv-btn { height: 26px; padding: 0 10px; font-size: 12.5px; flex: none; }
-/* Stop's words under the chip, in the window (W5-1482): right-aligned to the chip and wrapped, never past the window's edge as a native title ran. */
+/* Stop's words under the chip, in the window (W5-1482): right-aligned to the chip and wrapped, never past the window's edge as a native title ran; they take no clicks, so a click aimed at what they cover lands there (CA-X02). */
 .sv-access-chip-stopwrap { position: relative; display: inline-flex; flex: none; }
-.sv-access-chip-says { position: absolute; top: calc(100% + 6px); right: -4px; z-index: 40; width: max-content; max-width: min(300px, calc(100vw - 32px)); padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg1); color: var(--fg); font-size: 12.5px; line-height: 1.35; white-space: normal; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18); }
+.sv-access-chip-says { position: absolute; top: calc(100% + 6px); right: -4px; z-index: 40; width: max-content; max-width: min(300px, calc(100vw - 32px)); padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg1); color: var(--fg); font-size: 12.5px; line-height: 1.35; white-space: normal; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18); pointer-events: none; }
 .sv-access-chip-says[hidden] { display: none; }
 .sv-access-chip-quiet { color: var(--fg2); padding: 0 10px; }
 .sv-access-chip-ask { border-color: color-mix(in srgb, var(--abort) 45%, transparent); background: var(--abort-soft); }
