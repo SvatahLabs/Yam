@@ -38,7 +38,9 @@ describe("the stop chord in words (W5-152)", () => {
     expect(stop, chip.innerHTML).not.toBeNull();
     expect(stop!.textContent).toBe("Stop");
     expect(stop!.textContent).not.toMatch(GLYPHS);
-    expect(stop!.getAttribute("title")).toMatch(/Control-Option-Shift-Escape/);
+    // Said in the window, as its description, not in a native title a narrow window cuts (W5-1482).
+    expect(stop!.getAttribute("title")).toBeNull();
+    expect(document.getElementById(stop!.getAttribute("aria-describedby") ?? "")?.textContent).toMatch(/Control-Option-Shift-Escape/);
   });
 
   it("says on Access how to stop every agent, in those words", async () => {

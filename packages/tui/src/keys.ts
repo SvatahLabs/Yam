@@ -90,10 +90,16 @@ export const COMMAND_KEYS: readonly CommandKey[] = [
   { key: "?", command: "help.open", label: "this list", footer: "keys", narrow: "joins" },
   { key: "1-4", command: "region.focus", label: "focus a region" , footer: "pane" },
   { key: "Tab", command: "region.next", label: "next region" , footer: "next", narrow: 1 },
-  { key: "j k", command: "cursor.move", label: "row down / up" , footer: "move", narrow: 2 },
+  { key: "j k", command: "cursor.move", label: "row down / up" , footer: "move", narrow: 3 },
   { key: "Enter", command: "row.open", label: "open what the cursor is on" , footer: "open" },
   { key: "[ ]", command: "screen.walk", label: "previous / next screen" , footer: "screen", narrow: 1 },
-  { key: "g", command: "screen.jump", label: "go to a screen by its rail letter" },
+  /*
+   * Named in the footer (W5-1421): the rail draws "a Agents and tools", a
+   * letter works only after `g`, and the strip says "g then:"; the footer, the
+   * line read for the keys, did not name `g`. It outlasts Tab and `[ ]`, and gives
+   * way before `j k`, which a 60-column footer kept before `g` joined it.
+   */
+  { key: "g", command: "screen.jump", label: "go to a screen by its rail letter", footer: "go to", narrow: 2 },
   /*
    * `m`, and not `1`/`2`/`3` — a deviation from the `TUI-Session` board, on
    * purpose (TV-15).

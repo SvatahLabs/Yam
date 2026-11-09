@@ -1,0 +1,65 @@
+/**
+ * A service that is running and has not answered is not said to have stopped
+ * (W5-1415; rg's second run, a broker frozen with SIGSTOP and `yam serve` up).
+ * The app said "Yam's service stopped" and offered "Start Yam's service
+ * again", while `yam access status` said the service is running and has not
+ * answered (649e6573, W5-1300). The trigger: Access's read of the person's
+ * status, which `yam serve` holds while it waits on the frozen broker, ran
+ * out of its wait with no answer, and an unread status was the service gone
+ * (statusUnread, Shell.tsx), whatever the stream and the other reads said.
+ * Here the service's answer to `/access` is frozen: the event stream and
+ * every other read answer.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { chromium, type Browser } from "@playwright/test";
+import { bridgeScript, buildRenderer, startHost, type SeeHost } from "./see/host.js";
+import { open } from "./see/run.js";
+import { SEE_NOW, SEE_STATES } from "./see/states.js";
+
+let renderer: ReturnType<typeof buildRenderer>;
+let host: SeeHost;
+let browser: Browser;
+
+beforeAll(async () => {
+  renderer = buildRenderer();
+  host = await startHost(renderer.dir);
+  browser = await chromium.launch();
+}, 240_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await host?.close();
+  renderer?.remove();
+});
+
+describe("a service whose answer is frozen is said as running and not answering, as the CLI says it (W5-1415)", () => {
+  for (const name of ["session-checking", "access-checking"] as const) {
+    it(`${name}: the foot, the chip and Access say it has not answered, with what to do, and offer no start`, async () => {
+      const context = await browser.newContext({ viewport: { width: 1100, height: 732 }, colorScheme: "light", reducedMotion: "reduce" });
+      await context.addInitScript(bridgeScript());
+      const page = await context.newPage();
+      try {
+        await page.clock.setFixedTime(new Date(SEE_NOW));
+        await open(page, host, SEE_STATES.find((one) => one.name === name)!, "light");
+        // The read's own wait (12 s) runs out with no answer.
+        await page.locator("#service-chip[data-service='gone']").waitFor({ state: "attached", timeout: 30_000 });
+        const seen = await page.evaluate(() => ({
+          foot: document.querySelector<HTMLElement>("#service-chip")?.innerText ?? "",
+          footWhy: document.querySelector<HTMLElement>("#service-chip")?.title ?? "",
+          start: document.querySelector<HTMLElement>("#service-start-again")?.innerText ?? "",
+          chip: document.querySelector<HTMLElement>("#access-chip")?.innerText ?? "",
+          page: document.querySelector<HTMLElement>("main, #main, .sv-main")?.innerText ?? document.body.innerText,
+        }));
+        const faults: string[] = [];
+        if (/stopped|not running/i.test(seen.foot) || !/running and has not answered/.test(seen.foot)) faults.push(`foot: "${seen.foot}"`);
+        if (!/yam access status/.test(seen.footWhy)) faults.push(`foot's what to do: "${seen.footWhy}"`);
+        if (/Start/i.test(seen.start)) faults.push(`offers to start it: "${seen.start}"`);
+        if (/stopped/i.test(seen.chip)) faults.push(`chip: "${seen.chip}"`);
+        if (/service stopped|service is not running/i.test(seen.page)) faults.push(`the page says it stopped: "${(/[^\n]*(service stopped|service is not running)[^\n]*/i.exec(seen.page) ?? [""])[0]}"`);
+        expect(faults).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    }, 240_000);
+  }
+});

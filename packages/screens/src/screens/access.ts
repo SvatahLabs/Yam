@@ -159,7 +159,12 @@ export interface AccessState extends ScreenStateBase {
    * Why this view can or cannot decide (design §16.1). `decides` is false off
    * a person channel, and on the app while an agent may drive Yam (§10.2).
    */
-  readonly you: { readonly channel: "app" | "terminal" | "none"; readonly decides: boolean; readonly reason?: string };
+  /**
+   * `unanswered`: the person's status went unread because the service gave no answer in the read's wait, not
+   * because it answered with a failure (W5-1415): a service that is running and has not answered, as a broker frozen
+   * under `yam serve` is, which `yam access status` says is running.
+   */
+  readonly you: { readonly channel: "app" | "terminal" | "none"; readonly decides: boolean; readonly reason?: string; readonly unanswered?: true };
   readonly views: { readonly app: boolean; readonly cockpit: number; readonly watch: number };
   readonly brokers: ReadonlyArray<{
     readonly pid: number;
@@ -1276,6 +1281,13 @@ function whoDecides(person: boolean, channel: AccessState["you"]["channel"], yam
  */
 export const statusUnread = (state: AccessState | undefined): boolean => state?.you.reason === UNREACHED;
 
+/**
+ * Whether that read went unanswered (W5-1415): the service took the ask and
+ * gave no answer in the read's wait — running, and not answering — where one
+ * that answered with a failure, or could not be reached, is said as stopped.
+ */
+export const statusUnanswered = (state: AccessState | undefined): boolean => statusUnread(state) && state?.you.unanswered === true;
+
 const UNREACHED =
   "Yam could not check who may use your computer, so this view cannot show what is waiting for you. " +
   "Stopping every agent still works, without that check. Run yam access status in a terminal of your own to see why.";
@@ -1645,7 +1657,7 @@ const accessScreen: Screen<AccessState> = {
         ...(typeof stop["at"] === "string" ? { at: stop["at"] } : {}),
         ...(chord === undefined ? {} : { chord: { keys: text(chord["keys"]), registered: chord["registered"] === true, ...(typeof chord["reason"] === "string" ? { reason: chord["reason"] } : {}) } }),
       },
-      you: { channel, decides, ...(reason === undefined ? {} : { reason }) },
+      you: { channel, decides, ...(reason === undefined ? {} : { reason }), ...(statusAnswer.failed && statusAnswer.unanswered === true && /did not answer within/.test(statusAnswer.why ?? "") ? { unanswered: true as const } : {}) },
       views: { app: views["app"] === true, cockpit: Number(views["cockpit"] ?? 0), watch: Number(views["watch"] ?? 0) },
       brokers,
       agents,

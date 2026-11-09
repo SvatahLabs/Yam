@@ -700,6 +700,20 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   login, so status still said "Yam cannot tell which agent or person this is". Status now carries the reason for a
   command whose input or output is not a terminal too, and says "Its output is not a terminal, so Yam does not take
   it for you" and to run it on its own, with its output not piped.
+- **The cockpit's footer names `g` (W5-1421).** The rail draws "a Agents and tools" and a letter works only after `g`;
+  the strip said "g then:", but the footer, the line read for the keys, did not name `g`. It now says "g go to" at
+  80, 111 and 120 columns, giving way after Tab and `[ ]` and before `j k`, so a 60-column footer, and Access's
+  80-column footer with a request selected, still say `j k move`.
+- **A service that is running and has not answered is no longer said to have stopped (W5-1415).** With the broker
+  frozen under `yam serve`, Access's read of the person's status ran out of its wait with no answer, and the app said
+  "Yam's service stopped" and offered "Start Yam's service again", while `yam access status` said it is running and has
+  not answered. The foot, the chip and Access now say "Yam's service is running and has not answered", the foot's
+  button asks it again, and its hover says to run `yam access status`, which names the process and how to end it.
+- **What the chip's Stop does is read in the window (W5-1482).** On GNOME at scale 2, in a 607×275 window, Stop said
+  what it does only in a native tooltip, which the system drew from the pointer past the window's right edge: "Stop
+  every a…". Pointed at or moved to with Tab, Stop's words now show under the chip, right-aligned to it and wrapped
+  inside the window on a ground of their own, and a screen reader hears them as Stop's description; Stop has no native
+  tooltip.
 - **The cockpit's strip says its letters come after `g` (W5-1421).** It drew "a Agents and tools", "f Flows" and the
   rest as if the letter were the key, and nothing on the screen named `g`: on Session, `a` did nothing a person could
   see. The strip now starts "g then:", wherever it has scrolled; at 80 columns with no project open it gives way to
