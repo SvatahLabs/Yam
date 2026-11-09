@@ -18,6 +18,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { boolOption, EXIT, stringOption, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import { compileTrajectory, readTrajectory, writeProposal } from "@svatah/yam-trajectory";
+import { loadYamMcp } from "../yam-mcp.js";
 
 /**
  * The MCP server, resolved on use (PK-05).
@@ -51,19 +52,8 @@ import { compileTrajectory, readTrajectory, writeProposal } from "@svatah/yam-tr
 async function buildMcpServer(
   options: Record<string, unknown>,
 ): Promise<{ server: { connect(transport: Transport): Promise<void> }; close(): Promise<void> }> {
-  let mcp: { buildMcpServer: (o: unknown) => Promise<unknown> };
-  try {
-    /* By a computed specifier, so the bundler leaves the optional peer alone. */
-    mcp = (await import(/* @vite-ignore */ "@svatah/yam" + "-mcp")) as {
-      buildMcpServer: (o: unknown) => Promise<unknown>;
-    };
-  } catch (cause) {
-    throw new Error(
-      "`yam explore` serves the MCP surface, which is `@svatah/yam-mcp`. Run " +
-        "`npm i @svatah/yam-mcp` — it is an optional peer so that a `yam` install does not " +
-        `carry the MCP SDK. (${cause instanceof Error ? cause.message : String(cause)})`,
-    );
-  }
+  /* Found as `yam mcp` finds it: by YAM_MCP_DIR, beside this CLI, or by name. */
+  const mcp = await loadYamMcp("yam explore");
   return (await mcp.buildMcpServer(options)) as {
     server: { connect(transport: Transport): Promise<void> };
     close(): Promise<void>;

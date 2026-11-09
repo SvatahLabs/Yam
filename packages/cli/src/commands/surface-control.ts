@@ -22,7 +22,7 @@
  * or stdin — are read here, where that file and that stdin exist.
  */
 import { macReleaseLeftPressed, releaseLeftPressed } from "@svatah/yam-adapter-display";
-import { VERSION } from "../version.js";
+import { COMMIT, VERSION } from "../version.js";
 import { catalogueFingerprint } from "@svatah/yam-contract";
 import { copyFileSync, readFileSync, rmSync } from "node:fs";
 import { spawn } from "node:child_process";
@@ -68,8 +68,14 @@ import { brokerOsHooks } from "./surface-doctor.js";
  * `YAM_STARTED_BY` so that the application can say `Yam.app 0.1.0` rather than
  * the name of the CLI it stages — the whole point is telling three installables
  * apart, and two of them are this same binary run from different places.
+ *
+ * With its commit when the build stamped one (I5, D7): two builds of one
+ * release are told apart by the commit alone.
  */
-const STARTED_BY = process.env["YAM_STARTED_BY"] ?? `@svatah/yam ${VERSION}`;
+export const startedBy = (version: string = VERSION, commit: string = COMMIT): string =>
+  `@svatah/yam ${version}${commit === "unknown" ? "" : ` (${commit})`}`;
+
+const STARTED_BY = process.env["YAM_STARTED_BY"] ?? startedBy();
 
 const IDLE_MS = 15 * 60 * 1000;
 

@@ -4,6 +4,12 @@
  *
  *   node scripts/stage-app-cli.mjs [--out apps/desktop/.stage/yam]
  *
+ * And the MCP server, `@svatah/yam-mcp`, beside it in `.stage/yam-mcp` (D8):
+ * `yam mcp` from the app's CLI finds it at `../yam-mcp` from its own
+ * directory, so an agent configured with the app's `yam mcp` needs nothing
+ * from npm. Its own deployment rather than a dependency of the CLI's, because
+ * the server depends on the CLI and the reverse is a cycle (PK-05).
+ *
  * §13.6: "on project open, locate the bundled CLI (or a configured one)". Phase
  * 7 packaged an app with no CLI in it at all — `Resources/yam/bin.js` did not
  * exist — so a packaged app launched with no environment could not open a
@@ -40,12 +46,16 @@ const args = process.argv.slice(2);
 const at = args.indexOf("--out");
 const out = resolve(at < 0 ? join(ROOT, "apps", "desktop", ".stage", "yam") : args[at + 1]);
 
-if (!existsSync(join(ROOT, "packages", "cli", "dist", "bin.js"))) {
-  process.stderr.write("Run `pnpm -r build` first: there is no CLI to stage.\n");
-  process.exit(1);
+const mcpOut = join(dirname(out), "yam-mcp");
+for (const [name, dir] of [
+  ["CLI", "cli"],
+  ["MCP server", "mcp"],
+]) {
+  if (!existsSync(join(ROOT, "packages", dir, "dist", "bin.js"))) {
+    process.stderr.write(`Run \`pnpm -r build\` first: there is no ${name} to stage.\n`);
+    process.exit(1);
+  }
 }
-
-rmSync(out, { recursive: true, force: true });
 
 /*
  * `--legacy` because this workspace does not inject workspace packages, and
@@ -60,22 +70,25 @@ rmSync(out, { recursive: true, force: true });
  * flat layout is 157 at the deepest, has no virtual store to link through, and
  * the CLI resolves its dependencies from it the same way.
  */
-const deploy = spawnPnpmSync(
-  ["deploy", "--filter", "@svatah/yam", "--prod", "--legacy", "--config.node-linker=hoisted", out],
-  { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" },
-);
-
-if (deploy.status !== 0) {
-  process.stderr.write(deploy.stdout ?? "");
-  process.stderr.write(deploy.stderr ?? "");
-  process.stderr.write(`\n\`pnpm deploy\` failed with ${deploy.status}.\n`);
-  process.exit(1);
-}
-
-const entry = join(out, "dist", "bin.js");
-if (!existsSync(entry)) {
-  process.stderr.write(`\`pnpm deploy\` wrote nothing at ${entry}.\n`);
-  process.exit(1);
+function deploy(filter, to) {
+  rmSync(to, { recursive: true, force: true });
+  const done = spawnPnpmSync(["deploy", "--filter", filter, "--prod", "--legacy", "--config.node-linker=hoisted", to], {
+    cwd: ROOT,
+    stdio: ["ignore", "pipe", "pipe"],
+    encoding: "utf8",
+  });
+  if (done.status !== 0) {
+    process.stderr.write(done.stdout ?? "");
+    process.stderr.write(done.stderr ?? "");
+    process.stderr.write(`\n\`pnpm deploy --filter ${filter}\` failed with ${done.status}.\n`);
+    process.exit(1);
+  }
+  const entry = join(to, "dist", "bin.js");
+  if (!existsSync(entry)) {
+    process.stderr.write(`\`pnpm deploy\` wrote nothing at ${entry}.\n`);
+    process.exit(1);
+  }
+  pruneLinksOut(to);
 }
 
 /*
@@ -93,25 +106,30 @@ if (!existsSync(entry)) {
  * really leads, which on Windows, where pnpm links directories with
  * junctions, is also the only comparison that means anything.
  */
-const root = realpathSync(out);
-const within = (path) => {
-  const [a, b] = process.platform === "win32" ? [path.toLowerCase(), root.toLowerCase()] : [path, root];
-  return a === b || a.startsWith(b + sep);
-};
-function* links(dir) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isSymbolicLink()) yield join(dir, entry.name);
-    else if (entry.isDirectory()) yield* links(join(dir, entry.name));
+function pruneLinksOut(out) {
+  const root = realpathSync(out);
+  const within = (path) => {
+    const [a, b] = process.platform === "win32" ? [path.toLowerCase(), root.toLowerCase()] : [path, root];
+    return a === b || a.startsWith(b + sep);
+  };
+  function* links(dir) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isSymbolicLink()) yield join(dir, entry.name);
+      else if (entry.isDirectory()) yield* links(join(dir, entry.name));
+    }
   }
-}
-for (const link of [...links(out)]) {
-  let target;
-  try {
-    target = realpathSync(link);
-  } catch {
-    // Already leads nowhere, which is the same defect.
+  for (const link of [...links(out)]) {
+    let target;
+    try {
+      target = realpathSync(link);
+    } catch {
+      // Already leads nowhere, which is the same defect.
+    }
+    if (target === undefined || !within(target)) rmSync(link);
   }
-  if (target === undefined || !within(target)) rmSync(link);
 }
 
+deploy("@svatah/yam", out);
 process.stdout.write(`staged the yam CLI for packaging at ${out}\n`);
+deploy("@svatah/yam-mcp", mcpOut);
+process.stdout.write(`staged the yam MCP server for packaging at ${mcpOut}\n`);
