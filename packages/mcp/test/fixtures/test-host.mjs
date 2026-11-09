@@ -16,8 +16,8 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 const [mcpBin, command, ...flags] = process.argv.slice(2);
 const transport = new StdioClientTransport({
   command: process.execPath,
-  // The server's flags: what the person who configured it allowed (bash, unless told otherwise).
-  args: [mcpBin, ...(flags.length > 0 ? flags : ["--allow-program", "bash"])],
+  // The server's flags: what the person who configured it allowed (bash, unless told otherwise, or told these exactly, none included: W5-1456).
+  args: [mcpBin, ...(flags.length > 0 || process.env.YAM_TEST_HOST_FLAGS === "exact" ? flags : ["--allow-program", "bash"])],
   env: Object.fromEntries(Object.entries(process.env).filter(([, value]) => value !== undefined)),
   stderr: "ignore",
 });
