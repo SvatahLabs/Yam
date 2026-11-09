@@ -22,3 +22,23 @@ const read = (): string => {
 };
 
 export const VERSION: string = read();
+
+/**
+ * Which commit this build is (I5, D7): `dist/build-info.json`, which the build
+ * stamps with `git rev-parse --short HEAD` (`scripts/stamp-build-info.mjs`).
+ *
+ * "unknown" when there is none — a run from source, or a build outside git —
+ * because a version alone cannot tell two builds of one release apart, and a
+ * guess would be worse than saying so. `../dist/` rather than `./` so that the
+ * same path answers from `dist/` and from `src/`.
+ */
+const readCommit = (): string => {
+  try {
+    const info = createRequire(import.meta.url)("../dist/build-info.json") as { commit?: unknown };
+    return typeof info.commit === "string" && info.commit !== "" ? info.commit : "unknown";
+  } catch {
+    return "unknown";
+  }
+};
+
+export const COMMIT: string = readCommit();

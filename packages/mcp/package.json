@@ -33,7 +33,7 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "build": "tsup --config ./tsup.config.ts",
+    "build": "tsup --config ./tsup.config.ts && node ../../scripts/stamp-build-info.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

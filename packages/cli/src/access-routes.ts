@@ -153,7 +153,24 @@ function namingTheStop(args: Record<string, unknown>): Record<string, unknown> {
   return shown === undefined ? args : { ...args, at: shown };
 }
 
-/** Every access operation the service serves: all but the event stream, which it rebroadcasts on its own. */
+/**
+ * Whether the service relays an access operation to the broker.
+ *
+ * Not the event stream, which it rebroadcasts on its own. And never an
+ * operation for the `asker` caller (I3, D5): the harness's answer to a held
+ * request is the MCP server's own call, with its own token, for a request that
+ * connection raised. Relayed, it would arrive with the service's token — a
+ * different principal from the one that raised the request, so the broker
+ * would refuse it, and a service that offered it would be offering an answer
+ * route to everything that can reach the service.
+ *
+ * A string comparison so that it holds before and after the contract names
+ * `"asker"`.
+ */
+export const relayedByTheService = (operation: { readonly caller: string; readonly service: { readonly path: string } }): boolean =>
+  operation.service.path !== "/access/events" && operation.caller !== "asker";
+
+/** Every access operation the service serves: see {@link relayedByTheService}. */
 export function accessRoutes(
   start: () => Promise<{ url: string; token: string }>,
   /** For a test: the broker call, what opens a setting, the other brokers on the account, and how long a read is given. */
@@ -230,7 +247,7 @@ export function accessRoutes(
     const error = (first.body as { error?: object } | undefined)?.error ?? {};
     return { status: first.status, body: { ...(first.body as object), error: { ...error, message: `${where}${sentence}${late}` }, resumed, waiting } };
   };
-  return ACCESS_OPERATIONS.filter((one) => one.service.path !== "/access/events").map((operation) => ({
+  return ACCESS_OPERATIONS.filter(relayedByTheService).map((operation) => ({
     name: operation.name,
     method: operation.service.method,
     path: operation.service.path,

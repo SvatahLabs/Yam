@@ -305,13 +305,17 @@ const config: ForgeConfig = {
      * *spawns* the CLI, and a program inside an asar has no path a `spawn` can
      * use. Phase 7 shipped an application with nothing here, which is why a
      * packaged app could not open a project even with a Node to hand (P7-F1).
+     *
+     * And the MCP server beside it, `Resources/yam-mcp` (D8): `yam mcp` from the
+     * bundled CLI looks for it at `../yam-mcp`, so an agent pointed at the app's
+     * CLI needs nothing from npm. Staged by the same script.
      */
     /*
      * And on Linux, the app's icon, which a window there carries only when it
      * is given one (W5-1058, `src/main/app-icon.ts`): GNOME drew a generic gear
      * for Yam in its dock. macOS and Windows take theirs from the bundle.
      */
-    extraResource: [".stage/yam", ...(process.platform === "linux" ? [`${appIcon}.png`] : [])],
+    extraResource: [".stage/yam", ".stage/yam-mcp", ...(process.platform === "linux" ? [`${appIcon}.png`] : [])],
     /*
      * Present only when the environment asked for them (see "Signing" above).
      * Spread rather than set to `undefined`, so an unsigned configuration has no
