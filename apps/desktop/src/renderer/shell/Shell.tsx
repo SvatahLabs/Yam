@@ -1049,7 +1049,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
         return;
       }
       // Nothing under the palette or the keys sheet runs while it is open.
-      if (paletteOpen || keysOpen || state === undefined) return;
+      // Over the screen in view, not the one left while its read is out (W5-1621).
+      if (paletteOpen || keysOpen || drawn === undefined) return;
       if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
         event.preventDefault();
         /*
@@ -1062,7 +1063,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
          * greyed out, which is the dead end this task removes.
          */
         const primary = actionsForScreen(screen).find(
-          (one) => acceleratorFor(one.id) === namedKey("primary") && one.availableWhen(state),
+          (one) => acceleratorFor(one.id) === namedKey("primary") && one.availableWhen(drawn),
         );
         if (primary !== undefined) void runAction(primary.id);
         return;
@@ -1076,7 +1077,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
       if (target !== null && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
       if (event.metaKey || event.ctrlKey || event.altKey || event.key.length !== 1) return;
       // Of the screen's actions on this letter, the one for the mode in front (W5-193).
-      const binding = bindingFor(screen, event.key, state);
+      const binding = bindingFor(screen, event.key, drawn);
       if (binding !== undefined) {
         event.preventDefault();
         void runAction(binding.action);
@@ -1084,7 +1085,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [keysOpen, paletteOpen, runAction, screen, service, state]);
+  }, [keysOpen, paletteOpen, runAction, screen, service, drawn]);
 
   /*
    * The appearance is the document root's (TV-18, TV-A06), set by `useThemeRoot`
@@ -1103,7 +1104,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
        */
       ACTIONS.map((action: Action) => {
         // An Access action over another screen is judged by what Access holds (W5-450): "Nothing is stopped." greyed the resume under "Agents stopped".
-        const over = state === undefined ? undefined : stateFor(action, state, access);
+        // While the screen gone to has not answered, its actions wait for it; Access's are judged by Access (W5-1621).
+        const over = drawn !== undefined ? stateFor(action, drawn, access) : access !== undefined && action.screen === "access" ? access : undefined;
         // With Yam's service gone, what goes through it is greyed with why (W5-950); only Go to stays live.
         // Stop goes on without the service (PA-08; W5-1000): the main process writes it.
         const gone = service === "gone" && action.group !== "Go to" && !STOPS.has(action.id);
@@ -1130,7 +1132,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
           ...(available && action.id === "go.run" ? { detail: "the newest run" } : {}),
         };
       }).sort((a, b) => Number(actionById(b.id)?.screen === showing) - Number(actionById(a.id)?.screen === showing)),
-    [state, showing, service],
+    [drawn, access, showing, service],
   );
 
   const goTo = useCallback(
@@ -1773,7 +1775,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
            * written as one where it is made, in the screens' model.
            */
           // With the service gone, a screen's description ("… and press Connect") is not drawn: the chip says what is so (W5-715).
-          message={message ?? (service === "gone" && !saysWhatHappened(state) ? "" : ((state?.screen === "session" ? footSaid(state as SessionState) : undefined) ?? state?.status ?? ""))}
+          message={message ?? (service === "gone" && !saysWhatHappened(drawn) ? "" : ((drawn?.screen === "session" ? footSaid(drawn as SessionState) : undefined) ?? drawn?.status ?? ""))}
           {...(failure === undefined ? {} : { tone: "fail" as const })}
           {...(failure === undefined || failure.details === failure.sentence ? {} : { details: failure.details })}
           {...(failure?.action === undefined

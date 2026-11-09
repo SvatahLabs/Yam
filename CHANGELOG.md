@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **While a screen gone to loads, the foot, the palette and the letter keys are that screen's too (W5-1621).** W5-1571
+  pointed the page, the inspector and the crumb at the screen gone to; the foot still said the screen left's words
+  (on Session, Access's "Who may use your sessions, your agents and your computer, and how to take it back."; from
+  Runs, the run's name), and the palette and the letter keys judged Session's actions over the screen left. Now the
+  screen gone to's actions wait for it, and Access's, Stop every agent among them, stay as Access holds them.
 - **A screen gone to that is slow to load no longer asks for a keychain or keyring password (W5-1613, W5-1605).**
   Since W5-1571, a screen gone to with Yam's service not answering said, after 8 s, "Yam is waiting for macOS's
   keychain … type your Mac's login password" (on GNOME, the keyring's Unlock or Continue) of a prompt that was not

@@ -33,6 +33,13 @@ const FROZEN: SeeState = {
   reach: async (page) => goTo(page, "access"),
 };
 
+/** The service running and answering, and Session's read out (W5-1621). */
+const SLOW: SeeState = {
+  ...FROZEN,
+  name: "access-then-session-slow",
+  responses: project({ access: QUIET, surface: { ...SURFACE_EMPTY, sessions: new Promise<never>(() => undefined) } }),
+};
+
 let renderer: ReturnType<typeof buildRenderer>;
 let host: SeeHost;
 let browser: Browser;
@@ -89,6 +96,42 @@ describe("a screen whose read has not answered is drawn as that screen, not the 
       }
     }, 240_000);
   }
+
+  /*
+   * W5-1621: the page, the inspector and the crumb waited for Session, but the
+   * foot still said Access's "Who may use your sessions, your agents and your
+   * computer, and how to take it back." (from Flows, the flow's file; from
+   * Runs, the run's name), and the palette and the letter keys were judged
+   * over the screen left. Stop every agent stays live in the palette.
+   */
+  it("Access, then Session, with its read out: the foot says nothing of Access, Session's actions wait for it, and Stop stays live", async () => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: "dark", reducedMotion: "reduce" });
+    await context.addInitScript(bridgeScript());
+    const page = await context.newPage();
+    try {
+      await page.clock.setFixedTime(new Date(SEE_NOW));
+      await open(page, host, SLOW, "dark");
+      await page.locator("#access-chip").waitFor({ state: "attached", timeout: 30_000 });
+      await page.waitForFunction(() => document.querySelector("#toolbar-title")?.textContent === "Access", undefined, { timeout: 30_000 });
+      await page.locator("#rail-session").click();
+      await page.waitForTimeout(1500);
+      const foot = (await page.locator("#status-context").innerText()).replace(/\s+/g, " ").trim();
+      expect(foot).not.toMatch(/Who may use your sessions|how to take it back/);
+      await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+      await page.keyboard.type("Check again");
+      const check = page.locator(".sv-palette button", { hasText: "Check again" }).first();
+      await check.waitFor({ state: "attached", timeout: 10_000 });
+      expect(await check.isDisabled()).toBe(true);
+      await page.keyboard.press("Escape");
+      await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+      await page.keyboard.type("Stop every agent");
+      const stop = page.locator(".sv-palette button", { hasText: "Stop every agent" }).first();
+      await stop.waitFor({ state: "attached", timeout: 10_000 });
+      expect(await stop.isDisabled()).toBe(false);
+    } finally {
+      await context.close();
+    }
+  }, 240_000);
 
   /*
    * W5-1605, W5-1613: past 8 s the page said "Yam is waiting for macOS's
