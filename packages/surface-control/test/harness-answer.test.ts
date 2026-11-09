@@ -20,6 +20,7 @@ import { join } from "node:path";
 import type { AgentSurface } from "@svatah/yam-surface";
 import {
   accessBroker,
+  brokerHealth,
   callBroker,
   createAdapterFactory,
   decideBroker,
@@ -385,5 +386,42 @@ describe("attendance (D3)", () => {
     const plain = await connectDisplay(agent, undefined, display);
     expect(plain.answer.status).toBe("refused");
     expect(plain.answer.error?.message).toBe("This needs a person watching, and nobody is. Nothing was done.");
+  });
+});
+
+describe("targets (I6)", () => {
+  type Listed = { status?: string; result?: { targets?: Array<{ adapter: string; access?: Record<string, unknown> }> } };
+  const accessOf = async (address: BrokerAddress): Promise<Record<string, unknown> | undefined> =>
+    ((await callBroker(address, "targets", {})) as Listed).result?.targets?.find((one) => one.adapter === "display")?.access;
+
+  it("say what an agent would be told about each now, and who it would ask, without asking", async () => {
+    expect(await accessOf(harnessAgent())).toEqual({ permission: "screen.view", effect: "ask", source: "default", asks: "harness" });
+    expect(await accessOf(plainAgent())).toEqual({ permission: "screen.view", effect: "ask", source: "default", asks: "nobody" });
+    const stop = new AbortController();
+    await openAccessEvents(person(), stop.signal, "watch");
+    try {
+      expect((await accessOf(harnessAgent()))?.["asks"]).toBe("both");
+      expect((await accessOf(plainAgent()))?.["asks"]).toBe("yam");
+    } finally {
+      stop.abort();
+    }
+    // Asking nobody: no request was made.
+    const waiting = (await accessBroker(person(), "GET", "/access/requests")) as { body: { requests?: unknown[] } };
+    expect(waiting.body.requests).toEqual([]);
+  });
+
+  it("say nothing of access to a person", async () => {
+    const listed = (await callBroker(person(), "targets", {})) as Listed;
+    expect(listed.result?.targets?.find((one) => one.adapter === "display")?.access).toBeUndefined();
+  });
+});
+
+describe("versions (D7; I5)", () => {
+  it("says the broker's version and commit on /health", async () => {
+    const health = await brokerHealth({ url: broker.url, token });
+    expect(health.alive).toBe(true);
+    expect(health.version).toMatch(/^\d+\.\d+\.\d+/);
+    expect(typeof health.commit).toBe("string");
+    expect(health.commit).not.toBe("");
   });
 });

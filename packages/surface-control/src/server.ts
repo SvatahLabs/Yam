@@ -24,6 +24,7 @@ import { existsSync, mkdirSync, readFileSync, unwatchFile, watchFile, writeFileS
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   dispatchAct,
   dispatchCapabilities,
@@ -71,6 +72,7 @@ import {
   accessRouteOf,
   admit,
   decideAsking,
+  decideCheck,
   drivesYam,
   excludedSession,
   auditPrincipal,
@@ -97,7 +99,7 @@ import { allowRefusedFor, asRead, codeSigner, executableLabel, realPathOf } from
 import { ASK_WAIT_MS, AccessRequests, REQUEST_LIFETIME_MS, askingHarness, harnessWaitMs, parseUntil, whileHeld, type AskerView, type HarnessAnswer } from "./requests.js";
 import { PersonViews, presenceRow, VIEW_REFUSED_HOLD_MS } from "./views.js";
 import { AuditBudget, AuditLog, auditArgs, inputAuditEvents } from "./audit.js";
-import { YamIdentity } from "./display-access.js";
+import { YamIdentity, displayTarget } from "./display-access.js";
 import { ViewHosts } from "./view-hosts.js";
 import { registerBroker, registeredBrokers, registryDir } from "./registry.js";
 import { isStopped, NOT_STOPPED, readStop, signalHelpers, stopPath, writeResume, writeStop, type StopState } from "./stop.js";
@@ -1296,6 +1298,32 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     };
   };
 
+  /*
+   * Each target as an agent would be told about it now (I6): the permission
+   * its adapter needs, decided quietly — asking nobody and recording nothing
+   * — and who an *ask* would go to: Yam's window, the agent's harness, both,
+   * or nobody. A page adapter with no address names nothing to decide.
+   */
+  const withAccess = async (connection: Connection, answer: unknown): Promise<unknown> => {
+    const listed = answer as { result?: { targets?: unknown } };
+    if (!Array.isArray(listed.result?.targets)) return answer;
+    const harness = connection.asks === "harness";
+    const yamLive = views.live() > 0;
+    const asks = yamLive && harness ? "both" : yamLive ? "yam" : harness ? "harness" : "nobody";
+    const targets = await Promise.all(
+      (listed.result.targets as Array<Record<string, unknown>>).map(async (target) => {
+        const check = targetCheck(target);
+        if (check === undefined) return target;
+        const decision = await askingHarness.run(harness, () => decideCheck(access, connection, check, true));
+        // Refused only because nobody can be asked: it asks, of nobody.
+        const effect = decision.effect === "deny" && decision.asked === true ? "ask" : decision.effect;
+        const source = decision.grant?.id ?? (decision.effect === "allow" ? decision.because : decision.effect === "deny" && decision.kind === "off" ? "switch" : "default");
+        return { ...target, access: { permission: check.permission, effect, source, asks } };
+      }),
+    );
+    return { ...listed, result: { ...listed.result, targets } };
+  };
+
   const ACCESS_HANDLERS: Record<string, AccessHandler> = {
     controls: async () => [200, controlsNow()],
 
@@ -2307,6 +2335,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           sessions: sessions.list().length,
           contract: catalogueFingerprint(),
           startedBy: options.startedBy ?? "an unnamed build of Yam",
+          // Which build this is (D7, I5): the MCP server warns when its own differs.
+          ...brokerBuild(),
           pid: process.pid,
           /*
            * Whether the person's policy is in force (PA-05). A file others can
@@ -2818,6 +2848,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           ended();
         }
         answer = visibleOnly(connection, operation as BrokerOperation, args, answer);
+        // What an agent would be told about each target now (I6), decided quietly.
+        if (operation === "targets" && connection.principal.kind === "agent") answer = await withAccess(connection, answer);
         if (operation === "connect" && connection.principal.kind === "agent") {
           const sessionId = (answer as { result?: { sessionId?: unknown } }).result?.sessionId;
           const opened = typeof sessionId === "string" ? sessions.get(sessionId)?.surface : undefined;
@@ -3003,6 +3035,65 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
  * person at a terminal — which the broker grants only to a process that proves
  * it (§3.3) and answers as unattributed otherwise.
  */
+let build: { readonly version: string; readonly commit: string } | undefined;
+
+/**
+ * The version and commit of the build this broker runs from (D7, I5): the
+ * `package.json` of the package it was bundled into, nearest above this file,
+ * and the commit its build stamped into `dist/build-info.json` beside it.
+ * "unknown" for either it cannot read.
+ */
+export function brokerBuild(from?: string): { readonly version: string; readonly commit: string } {
+  if (build !== undefined && from === undefined) return build;
+  let version = "unknown";
+  let commit = "unknown";
+  for (let dir = from ?? dirname(fileURLToPath(import.meta.url)), up = 0; up < 6; dir = dirname(dir), up += 1) {
+    const manifest = join(dir, "package.json");
+    if (!existsSync(manifest)) {
+      if (dirname(dir) === dir) break;
+      continue;
+    }
+    try {
+      const read = JSON.parse(readFileSync(manifest, "utf8")) as { version?: unknown };
+      if (typeof read.version === "string" && read.version !== "") version = read.version;
+    } catch {
+      // Unreadable: "unknown".
+    }
+    try {
+      const stamped = JSON.parse(readFileSync(join(dir, "dist", "build-info.json"), "utf8")) as { commit?: unknown };
+      if (typeof stamped.commit === "string" && stamped.commit.trim() !== "") commit = stamped.commit.trim();
+    } catch {
+      // Not stamped: "unknown".
+    }
+    break;
+  }
+  const found = { version, commit };
+  if (from === undefined) build = found;
+  return found;
+}
+
+/** The permission a target's adapter needs, and what it is checked against (I6); nothing for an adapter with nothing to name. */
+function targetCheck(target: Record<string, unknown>): { permission: Permission; target: string } | undefined {
+  const adapter = typeof target["adapter"] === "string" ? target["adapter"] : "";
+  const named = typeof target["application"] === "string" ? target["application"] : "*";
+  switch (adapter) {
+    case "ax":
+    case "uia":
+    case "atspi":
+    case "appium":
+      return { permission: "app.drive", target: named };
+    case "process":
+      return { permission: "program.start", target: named };
+    case "display":
+      return { permission: "screen.view", target: displayTarget("primary") };
+    case "playwright":
+    case "bidi":
+      return typeof target["url"] === "string" ? { permission: "web.open", target: target["url"] } : undefined;
+    default:
+      return undefined;
+  }
+}
+
 export interface BrokerAddress {
   readonly url: string;
   readonly token: string;
@@ -3282,17 +3373,20 @@ export async function callBroker(
  */
 export async function brokerHealth(
   descriptor: { url: string; token: string },
-): Promise<{ alive: boolean; contract?: string }> {
+): Promise<{ alive: boolean; contract?: string; version?: string; commit?: string }> {
   try {
     const response = await fetch(`${descriptor.url}/health`, {
       headers: { authorization: `Bearer ${descriptor.token}` },
       signal: AbortSignal.timeout(2000),
     });
     if (!response.ok) return { alive: false };
-    const body = (await response.json()) as { contract?: unknown };
+    const body = (await response.json()) as { contract?: unknown; version?: unknown; commit?: unknown };
     return {
       alive: true,
       ...(typeof body.contract === "string" ? { contract: body.contract } : {}),
+      // Which build it is (D7, I5); a broker before it says neither.
+      ...(typeof body.version === "string" ? { version: body.version } : {}),
+      ...(typeof body.commit === "string" ? { commit: body.commit } : {}),
     };
   } catch {
     return { alive: false };

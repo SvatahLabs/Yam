@@ -230,6 +230,7 @@ export {
   type BrokerAddress,
   brokerAlive,
   brokerHealth,
+  brokerBuild,
   brokerState,
   type BrokerState,
   type BrokerOperation,
