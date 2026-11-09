@@ -464,14 +464,38 @@ describe.skipIf(!here.ready)(`the clipboard on X11 (CA-D06)${skipped}`, () => {
    */
   it("reads a write back from its own selection only: a program that takes CLIPBOARD back mid-write is never asked for its text, and the write is NOT_TAKEN (W4-75)", async () => {
     const bench = await x11Bench({ display });
-    const { surface, state } = await surfaceOver(bench.x11);
+    /*
+     * Every other write's read-back waits until the other program has taken CLIPBOARD back (W5-1403): a retake after
+     * the write's own check and before its read-back, on any machine. Left to the race alone, under load (32 busy
+     * shells, no WM) the other program woke too late for any of 10 writes, 2 runs of 3, and the case proved nothing of
+     * a retake mid-write. The rest still race it as it comes.
+     */
+    let readBackAfter: (() => Promise<void>) | undefined;
+    const driver = new Proxy(bench.x11, {
+      get(target, key) {
+        if (key === "clipboard") {
+          return async (op: Parameters<X11Driver["clipboard"]>[0]) => {
+            const answer = await target.clipboard(op);
+            if (op.action === "write") await readBackAfter?.();
+            return answer;
+          };
+        }
+        const value: unknown = Reflect.get(target, key, target);
+        return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    const { surface, state } = await surfaceOver(driver);
     try {
       const other = await clipboardFighter();
       const guard = { ...guardFor(undefined), clipboardWrite: true };
       const answers: unknown[] = [];
       // Each write makes the other program take it back; some take it after the write's own check, before its read-back.
       const retook = (): number => other.said().filter((one) => one.ev === "retook").length;
+      const retaken = async (count: number): Promise<void> => {
+        for (let wait = 0; wait < 300 && retook() < count; wait += 1) await new Promise((done) => setTimeout(done, 10));
+      };
       for (let i = 0; i < 10; i += 1) {
+        readBackAfter = i % 2 === 0 ? () => retaken(i + 1) : undefined;
         answers.push(await surface.clipboard({ action: "write", text: `Yam's ${String(i)}` }, { guard }).catch((error: unknown) => ({ threw: String(error) })));
         // The next write once the other program holds it again.
         for (let wait = 0; wait < 100 && retook() < i + 1; wait += 1) await new Promise((done) => setTimeout(done, 10));
@@ -492,6 +516,8 @@ describe.skipIf(!here.ready)(`the clipboard on X11 (CA-D06)${skipped}`, () => {
       // Every answer is a refusal NOT_TAKEN or a write that took — never a throw, even when the helper's own check saw it taken at once.
       for (const one of answers) expect(one).toSatisfy((a: { refused?: { code?: string }; result?: { verified?: boolean } }) => a.refused?.code === "NOT_TAKEN" || a.result?.verified === true);
       expect(answers.some((one) => (one as { refused?: { code?: string } }).refused?.code === "NOT_TAKEN"), JSON.stringify(answers)).toBe(true);
+      // Each write whose read-back came after the retake: NOT_TAKEN, read back from Yam's own selection, the other program not asked.
+      for (let i = 0; i < 10; i += 2) expect((answers[i] as { refused?: { code?: string } }).refused?.code, `write ${String(i)}, read back after the retake: ${JSON.stringify(answers[i])}`).toBe("NOT_TAKEN");
     } finally {
       await bench.dispose();
       rmSync(state, { recursive: true, force: true });
@@ -628,18 +654,24 @@ describe.skipIf(!here.ready)(`the guard on windows (CA-D06)${skipped}`, () => {
     }
   });
 
+  /*
+   * Its bench (four X clients and a helper) and the lookup's own bound (2.5 s of gdbus) outlast vitest's 5 s under load
+   * (W5-1403: 32 busy shells, no WM, timed out at 5 s). The lookup's own bound is what is checked, with room for load.
+   */
   it("says in words why no element is named at a point where the application publishes no accessibility tree", async () => {
     const bench = await x11Bench({ display });
     try {
       const mine = await bench.open("in", { x: 100, y: 100, width: 300, height: 200 });
       const window = (await bench.x11.windowStatus(mine.id)).window!;
+      const asked = Date.now();
       const found = await bench.x11.elementAt({ x: 200, y: 200 }, window);
       expect(found.element).toBeUndefined();
       expect(Object.values(NO_ATSPI)).toContain(found.unavailable);
+      expect(Date.now() - asked, "within the lookup's own 2.5 s, with room for load").toBeLessThan(6_000);
     } finally {
       await bench.dispose();
     }
-  });
+  }, 30_000);
 });
 
 describe.skipIf(!here.ready || !managed)(`windows through a window manager (CA-D06, EWMH)${here.ready ? (managed ? "" : " — skipped: no window manager runs here; run with --wm openbox") : skipped}`, () => {

@@ -656,6 +656,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The X11 clipboard's retake case proves a retake mid-write on a loaded machine (W5-1403).** W4-75's case left a
+  retake between a write's own check and its read-back to chance; with 32 busy shells and no window manager the other
+  program woke too late for all 10 writes, 2 runs of 3, and the case failed without having shown it. Every other
+  write's read-back now waits for the retake, and each of those must be NOT_TAKEN with the other program never asked
+  for its text. The AT-SPI no-tree case, whose bench and 2.5 s lookup outran vitest's 5 s under the same load, checks
+  the lookup's own bound instead.
 - **Another agent's click during a drag is refused naming the agent that holds it (W5-1484).** Since W5-1418, on
   X11 a click while another agent held a mouse button down across calls was refused "Something has taken the pointer
   for itself, often an open menu", as if a menu held it, instead of CONTROL_BUSY naming that agent: the press's own
