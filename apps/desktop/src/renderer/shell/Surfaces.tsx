@@ -55,7 +55,7 @@ import {
   type SurfaceTreeLine,
   bindRunning,
 } from "@svatah/yam-screens";
-import { Breakable, Toolbar, EmptyInspector, actionId } from "./parts.js";
+import { Breakable, Toolbar, EmptyInspector, SERVICE_SILENT, actionId } from "./parts.js";
 import type { ScreenProps } from "./Secondary.js";
 import { acceleratorFor } from "./keys.js";
 
@@ -348,7 +348,7 @@ export function SurfacesScreen(
               label="Connect"
               variant={bind || (connectFailure?.action !== undefined && props.onFix !== undefined) ? "default" : "primary"}
               {...(connect === undefined || acceleratorFor(connect.id) === undefined ? {} : { accelerator: acceleratorFor(connect.id)! })}
-              {...(props.serviceGone === undefined ? {} : { title: SERVICE_GONE_CONNECT })}
+              {...(props.serviceGone === undefined ? {} : { title: SERVICE_GONE_CONNECT(props.serviceGone) })}
               disabled={props.serviceGone !== undefined || (connect === undefined ? false : !connect.availableWhen(state as never))}
               onPress={doConnect}
             />
@@ -360,7 +360,7 @@ export function SurfacesScreen(
           */}
           {props.serviceGone === undefined ? null : (
             <p className="sv-hint" id="connect-service-gone" role="status">
-              {SERVICE_GONE_CONNECT}
+              {SERVICE_GONE_CONNECT(props.serviceGone)}
             </p>
           )}
           {/*
@@ -506,7 +506,7 @@ export function SurfacesScreen(
           />
           {props.serviceGone === undefined || state.sessions.length === 0 ? null : (
             <p className="sv-hint sv-section-pad" id="surfaces-sessions-not-known">
-              {SERVICE_GONE_SESSIONS}
+              {SERVICE_GONE_SESSIONS(props.serviceGone)}
             </p>
           )}
           {/*
@@ -552,18 +552,24 @@ export function SurfacesScreen(
  * it is the command that would actually work rather than a description of the
  * condition.
  */
+/*
+ * Until when (W5-1546): a service that is running and has not answered
+ * (SERVICE_SILENT, W5-1415) does not "start again", and Session said so
+ * beside the foot's "Yam's service is running and has not answered".
+ */
+const untilBack = (gone: string | undefined): string => (gone === SERVICE_SILENT ? "while Yam's service does not answer" : "until Yam's service starts again");
 /** What Session says, with Yam's service gone, of Connect and of what can be connected (W5-791). */
 // Short, with the remedy once in the foot (W5-822): at 200 % the long sentence was cut under the foot's fade.
-const SERVICE_GONE_CONNECT = "Nothing can be connected until Yam's service starts again.";
+const SERVICE_GONE_CONNECT = (gone: string | undefined): string => `Nothing can be connected ${untilBack(gone)}.`;
 /*
  * The sessions listed are the service's last answer (W5-916): whether each is
  * still open, and who holds it, is not known while the service is gone. The
  * row said "in use by you · State ready" beside "Yam's service stopped".
  */
-const SERVICE_GONE_SESSIONS = "Whether these sessions are still open is not known until Yam's service starts again.";
-const SERVICE_GONE_SESSION = "Whether this session is still open, and who holds it, is not known until Yam's service starts again.";
+const SERVICE_GONE_SESSIONS = (gone: string | undefined): string => `Whether these sessions are still open is not known ${untilBack(gone)}.`;
+const SERVICE_GONE_SESSION = (gone: string | undefined): string => `Whether this session is still open, and who holds it, is not known ${untilBack(gone)}.`;
 /** Under What you connected to, with the service gone (W5-955): what is drawn is as last read. */
-const SERVICE_GONE_TREE = "As last read. Whether this session is still open is not known until Yam's service starts again.";
+const SERVICE_GONE_TREE = (gone: string | undefined): string => `As last read. Whether this session is still open is not known ${untilBack(gone)}.`;
 /** What Session's subtitle adds with the service gone and sessions listed (W5-916): at 200 % the rows' "not known" was below the fold. */
 export const sessionsNotKnown = (count: number): string | undefined =>
   count === 0 ? undefined : count === 1 ? "1 session, its state not known" : `${String(count)} sessions, their state not known`;
@@ -572,7 +578,7 @@ const notKnown = (row: SurfaceLoad["sessions"][number]): SurfaceLoad["sessions"]
   return { ...rest, heldByYou: false, pill: { tone: "neutral", label: "not known" } };
 };
 const CONNECT_WHILE_BINDING = "Connect opens a session of its own. Binding targets still waits for your click in the browser it opened.";
-const SERVICE_GONE_KINDS = "What you can connect to is not known until Yam's service starts again.";
+const SERVICE_GONE_KINDS = (gone: string | undefined): string => `What you can connect to is not known ${untilBack(gone)}.`;
 
 /**
  * The service's readiness, as the last Connect showed it (W5-1088). The list is
@@ -623,7 +629,7 @@ function Discovery(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
          * gone, "ready" beside each kind said what nobody knows.
          */
         <p className="sv-empty" id="surfaces-discovery-unknown">
-          {SERVICE_GONE_KINDS}
+          {SERVICE_GONE_KINDS(props.serviceGone)}
         </p>
       ) : all.length === 0 ? (
         <p className="sv-empty" id="surfaces-discovery-empty">
@@ -738,7 +744,7 @@ function SurfaceBody(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
       */}
       {props.serviceGone === undefined ? null : (
         <p className="sv-hint sv-section-pad" id="surfaces-tree-not-known">
-          {SERVICE_GONE_TREE}
+          {SERVICE_GONE_TREE(props.serviceGone)}
         </p>
       )}
       <Preview {...props} />
@@ -1082,7 +1088,7 @@ export function SurfacesInspector(props: ScreenProps<DrawnSurfaceLoad>): React.J
         />
         {gone ? (
           <p className="sv-hint" id="inspector-session-not-known">
-            {SERVICE_GONE_SESSION}
+            {SERVICE_GONE_SESSION(props.serviceGone)}
           </p>
         ) : (
         <div className="sv-inspector-actions">

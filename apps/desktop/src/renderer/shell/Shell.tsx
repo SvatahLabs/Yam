@@ -1716,6 +1716,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
               raw={state.error}
               context={`Yam's service: ${props.serviceUrl}\nThe project: ${props.project}\nTo start the service by hand: yam serve ${props.project}`}
               onFix={fix}
+              silent={silent}
             />
           </>
         ) : (
@@ -1843,9 +1844,14 @@ export function Shell(props: ShellProps): React.JSX.Element {
  * system said with where the service is — never the path or the address on
  * the screen itself.
  */
-function ScreenFailure(props: { readonly raw: string; readonly context: string; readonly onFix: (action: FailureAction) => void }): React.JSX.Element {
+function ScreenFailure(props: { readonly raw: string; readonly context: string; readonly onFix: (action: FailureAction) => void; readonly silent?: boolean }): React.JSX.Element {
   const words = failureWords({ message: props.raw, source: "load" });
-  const action = words.action ?? { id: APP_FIXES.retry, label: "Try again" };
+  /*
+   * A service that is running and has not answered (W5-1415) is not started
+   * again (W5-1546): Access's red panel offered "Start Yam's service again"
+   * beside the foot's "Ask it again". It asks again, as the foot does.
+   */
+  const action = props.silent === true && words.action?.label === START_SERVICE_AGAIN ? { id: APP_FIXES.retry, label: ASK_SERVICE_AGAIN } : (words.action ?? { id: APP_FIXES.retry, label: "Try again" });
   return (
     <FailureNotice
       id="screen-error"

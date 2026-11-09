@@ -16,6 +16,10 @@
  * unanswered, so with a real frozen broker, on macOS and on GNOME, it still
  * said "Yam's service stopped" and offered to start it, for as long as the
  * broker was frozen.
+ *
+ * And nowhere else in the window (W5-1546): the foot was right, but Access's
+ * red panel still offered "Start Yam's service again", and Session said
+ * nothing can be connected "until Yam's service starts again".
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser } from "@playwright/test";
@@ -69,6 +73,7 @@ describe("a service whose answer is frozen is said as running and not answering,
           start: document.querySelector<HTMLElement>("#service-start-again")?.innerText ?? "",
           chip: document.querySelector<HTMLElement>("#access-chip")?.innerText ?? "",
           page: document.querySelector<HTMLElement>("main, #main, .sv-main")?.innerText ?? document.body.innerText,
+          all: document.body.innerText,
         }));
         const faults: string[] = [];
         if (/stopped|not running/i.test(seen.foot) || !/running and has not answered/.test(seen.foot)) faults.push(`foot: "${seen.foot}"`);
@@ -76,6 +81,11 @@ describe("a service whose answer is frozen is said as running and not answering,
         if (/Start/i.test(seen.start)) faults.push(`offers to start it: "${seen.start}"`);
         if (/stopped/i.test(seen.chip)) faults.push(`chip: "${seen.chip}"`);
         if (/service stopped|service is not running/i.test(seen.page)) faults.push(`the page says it stopped: "${(/[^\n]*(service stopped|service is not running)[^\n]*/i.exec(seen.page) ?? [""])[0]}"`);
+        // Nowhere in the window, not only the foot (W5-1546): Access's red panel offered to start it, and Session said nothing can be connected "until Yam's service starts again".
+        for (const stopped of [/Start Yam's service again/, /until Yam's service starts again/]) {
+          const at = stopped.exec(seen.all);
+          if (at !== null) faults.push(`the window says "${seen.all.slice(Math.max(0, at.index - 60), at.index + 40).replace(/\s+/g, " ")}"`);
+        }
         expect(faults).toEqual([]);
       } finally {
         await context.close();

@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **Access's red panel and Session no longer say a service that has not answered must start again (W5-1546).** With
+  Yam's service running and not answering, the foot said so, but Access's red panel still offered "Start Yam's service
+  again", and Session said nothing can be connected, and what can be, "until Yam's service starts again". The panel
+  now offers Ask it again, as the foot does, and Session says "while Yam's service does not answer".
 - **A broker frozen behind `yam serve` is said as running and not answering in the app, as serve says it (W5-1536,
   W5-1520).** With the broker frozen, `yam serve` answers the app's read of Access with 503 BROKER_NOT_ANSWERING, and
   the app took only a read with no answer at all as unanswered: on macOS and on GNOME it said "Yam's service stopped"
