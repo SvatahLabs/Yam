@@ -139,7 +139,8 @@ describe("macOS's rows, one check each (W2-01, W3B-01)", () => {
       });
       expect(of("screen-recording")?.fix).toBe("Turn on Yam, or the terminal or app you started it from, in System Settings → Privacy & Security → Screen & System Audio Recording.");
       expect(of("input-monitoring")?.fix).toBe("Turn on Yam, or the terminal or app you started it from, in System Settings → Privacy & Security → Input Monitoring.");
-      expect(of("capture-confirmed")?.detail).toMatch(/^macOS may ask once whether the program running Yam may capture the screen, /);
+      // Yam refuses computer control where it cannot tell, so macOS asks nothing (W5-1481).
+      expect(of("capture-confirmed")).toMatchObject({ skipped: true, detail: "Not asked: Yam refuses computer control here, so it does not capture the screen." });
     }
   });
 

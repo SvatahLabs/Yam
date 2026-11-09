@@ -198,9 +198,18 @@ describe.skipIf(process.platform === "win32")("the macOS driver's owner, against
      * asks of the program it holds to the permission, as the other rows name it.
      */
     const capture = terminal.checks!.find((one) => one.name === "capture-confirmed")!;
-    expect(capture.detail).toMatch(/whether Terminal may capture the screen/);
     expect(capture.detail).not.toMatch(/whether Yam may/);
     expect(capture).toMatchObject({ holder: { program: "Terminal", isYam: false } });
+    /*
+     * W5-1481: and where macOS holds Terminal, Yam refuses computer control,
+     * so it captures nothing and macOS asks nothing. The row said "macOS may
+     * ask once whether Terminal may capture the screen" beside the refusal;
+     * the doctor hid it, but Access reads the broker's own rows.
+     */
+    expect(capture).toMatchObject({ ok: true, skipped: true, detail: "Not asked: Yam refuses computer control here, so it does not capture the screen." });
+    expect(capture.detail).not.toMatch(/may ask/);
+    expect(capture).not.toHaveProperty("state");
+    expect(capture).not.toHaveProperty("fix");
   });
 
   it("names every row the design asks for, with Input Monitoring optional and the capture not yet confirmed", async () => {

@@ -699,6 +699,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   may ask once whether Terminal may capture the screen": W5-1435's fix skipped it only against another program's
   broker. "Screen capture asked" is now skipped wherever macOS holds a program that is not Yam: "Not asked: Yam
   refuses computer control here, so it does not capture the screen."
+- **Access asks no capture question wherever Yam refuses control (W5-1481, Access's half).** Access reads the
+  broker's own rows, and the broker's capture row still said "macOS may ask once whether Terminal may capture the
+  screen" beside "Yam refuses computer control here". That row is now not asked wherever macOS holds a program that
+  is not Yam, or names none, so Access shows no capture question there, and the doctor says the same.
 - **`yam access status | tee` in the person's own Terminal says why it is not them (W5-1480).** The CLI had the
   words for a piped output (W5-1434), but the broker's status carried the person check's reason only for a remote
   login, so status still said "Yam cannot tell which agent or person this is". Status now carries the reason for a

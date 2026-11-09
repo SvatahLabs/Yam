@@ -815,9 +815,16 @@ export async function macReadiness(options: { readonly stateDir?: string; readon
         ? row("secure-input", false, "A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam types nothing until it is closed.", "Close the password field, or the program holding it; in Terminal, turn off Secure Keyboard Entry.", "on")
         : row("secure-input", true, "Secure Event Input is off"),
     ),
-    // macOS asks of the program it holds to Screen Recording, named as the rows above name it (W4-13).
+    /*
+     * macOS asks of the program it holds to Screen Recording, named as the
+     * rows above name it (W4-13). Where the holder row refuses, Yam captures
+     * nothing and macOS asks nothing (W5-1481): Access reads these rows, and
+     * said "macOS may ask" beside the refusal, as the doctor did.
+     */
     given(
-      captureConfirmed(options.stateDir)
+      !yam
+        ? { name: "capture-confirmed", ok: true, skipped: true, detail: "Not asked: Yam refuses computer control here, so it does not capture the screen." }
+        : captureConfirmed(options.stateDir)
         ? row("capture-confirmed", true, "A screenshot has been taken without macOS asking")
         : row(
             "capture-confirmed",
