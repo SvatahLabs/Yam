@@ -4,6 +4,8 @@ Verifier: separate sessions, not the implementer's, run as one workflow by the c
 
 **Second run, 2026-11-08:** round 7's fixes (`b6f49c01..20a426c5`) and the second run's own (`20a426c5..fd3d9c6c`) were re-verified by a second workflow; local `main` is at `fd3d9c6c`. See [The second run](#the-second-run-2026-11-08). The text above that section is the first run's.
 
+**Third run, 2026-11-09:** what changed since `20a426c5` (round 8, `fd3d9c6c..4a55943e`, included) was re-verified by a third workflow, which fixed seven of its own findings (`4a55943e..c440e105`); local `main` is at `c440e105`. See [The third run](#the-third-run-2026-11-09). The second run's section and the first run's text are as they were.
+
 Method: the [verification contract](../wave-5-implementation.md#wave-5-verification-contract), steps 1 to 12, under the owner's answers for this run. Every claim about who may do what, what reached the display, where it landed and what is still down was read from an oracle Yam did not write:
 - on X11 in Docker: `xinput query-state`, `xinput test-xi2 --root` (XI2 raw events and the device each came from), `xev`, `xprop`, `xwininfo` and the checkers' own clients;
 - on the Linux desktop (GNOME 46 on Xorg, mutter): `xev` on a window of its own, an xterm running `cat > file`, `xprop`/`xwininfo`/`xinput`, vg's own X selection owner (`vin/xsel.py`), `gdbus` for the session bus, its own MCP client (`vin/mcpc.mjs`) and its own VNC client for a person's hand (`guest/vnc.mjs`, through Lume's VNC server);
@@ -21,6 +23,8 @@ The parts, each with its own worktree, containers and files:
 - **close** (this record): the fixes re-checked where they run, the final gate, STEP 4 to STEP 6 and the owner's UAT sheet.
 
 ## The headline results
+
+**The third run, at `c440e105`: FAIL.** Nothing high is open. Round 8 fixed every finding the second run left open and fixable, and each holds by revert and, where it shows on a desktop, live (the X11 suite under mutter passes, 3 runs; CI's X11 job passes). Round 8's W5-1415 app half did not hold live; this run fixed it (W5-1520, W5-1536, W5-1545, W5-1546, W5-1547) and it holds at `c440e105` on GNOME and in the macOS guest at 2.0. The wave still fails on four low findings that are open and fixable: W5-1512, W5-1513, W5-1570 and W5-1571. The second run's and the first run's headline results follow as they were.
 
 **The second run, at `fd3d9c6c`: FAIL.** Nothing high is open: W5-1411 and W5-1430 (high, found by the second run) are fixed and pass live. Every round 7 fix's test failed reverted and passed restored. The wave still fails, because W5-1413 (the X11 suite under mutter), W5-1402 and W5-1403 (W5-1249's fix does not hold under load), W5-1412's suite case, W5-1415, W5-1456's test and W5-1480 to W5-1484 are open and fixable. The macOS suite and the macOS screen-capture cases are NOT RUN by the owner's word (W5-1303, "Leave it to my UAT"). The first run's headline results, at `3bb20e8d`, follow as they were.
 
@@ -46,6 +50,122 @@ The parts, each with its own worktree, containers and files:
   - **CC-16 inside the typing:** at most 1 key after the move, then CONTROL_BUSY, 4 of 4 and 6 of 6. **L1226-1:** shift held 9 s through VNC; a granted type answered CONTROL_BUSY, KEY_HELD, wait-for-release (vg).
   - **W5-1027:** a remote login is refused as the person on both guests, for the watch and for approve (vg). Its Linux hole through `script(1)` inside ssh, W5-1280, is fixed. close re-ran it in the GNOME guest at `3bb20e8d`. `script -qc 'yam access approve <id>'` inside an ssh login was refused with the remote-login words, and the request stayed pending. The xterm oracle got nothing. A person's GNOME Terminal then denied it (`close/lin/runC/1280-approve-ssh-script.txt`).
   - **The views' and words' W4 fixes:** 26 of the 27 vw tried PASS. **The broker's and MCP's:** every one vb tried PASSES, W4-17 aside (inconclusive). **The driver's, the mask's and the policy's:** 16 PASS on Xvfb (vx).
+
+## The third run (2026-11-09)
+
+Verifier: separate sessions, run as one workflow ("wave 5's verification, run a third time"), none of which wrote wave 5 or its fixes. Subject: what changed since `20a426c5`: the second run's fixes (`20a426c5..fd3d9c6c`) and round 8's (parts e1, e2, e3 and f1, `fd3d9c6c..4a55943e`, 23 commits); the regression legs; and the live re-checks the second run still owed. Local `main` went from `4a55943e` to `c440e105` with this run's fixes (7 commits, by the fix part). Nothing was pushed.
+
+**The head.** The checkers (tx, tg, tm, tw) ran at `4a55943e`, where the coordinator's cold gate had passed every step (9,540 passed, 274 skipped, 0 failed in 38 package summaries; `package:test` 0; `.local/reports/2026-11-08-computer-control-wave-5-fixes-3/gate-4a55943e/`). The fix part fixed seven of their findings and moved local `main` to `c440e105`. The close part re-ran at `c440e105` what those fixes touched: the reverts, the cold gate, `package:test`, both guests.
+
+**Verdict: FAIL.** Nothing high is open, and every finding the second run left open and fixable was fixed in round 8 and holds, by revert and, where it shows on a desktop, live. Round 8's W5-1415 app half (`7e910118`) did not hold live (W5-1520, W5-1536, W5-1546, W5-1547) and its serve half covered reads only (W5-1545): this run's fix part fixed them, and they hold live at `c440e105` on GNOME and in the macOS guest at 2.0. By the prompt's rule the wave still fails, because these stay open and are fixable:
+- **W5-1512** (low): drop.test.ts's W3B-68 killed-together case under 32 busy shells, 1 run in 33 (tx).
+- **W5-1513** (low): the X11 no-copy case accepts any program holding CLIPBOARD once a window manager runs (tx, read from the code).
+- **W5-1570** and **W5-1571** (low, this close): the words of Access when the service has not answered, and the palette's "Session" landing on Access.
+
+An open owner question does not fail the wave: W5-1510, W5-1511, W5-1535, W5-1550, and round 8's W5-1490 and W5-1491, join the standing ones. NOT RUN by the owner's word does not fail it either: Windows, Wayland (CA-V04), the ax adapter's app-session cases, the macOS notifications banner, W5-1303 (the macOS suite in the VM and every macOS case where Yam captures the screen, "Leave it to my UAT", 2026-11-08), `shell.spec.ts` packaged on this Mac's display, CI, x86_64, and real Mac and Windows hardware.
+
+### Where each part ran
+
+| Part | Where | Load | Images, bases, scale |
+|---|---|---|---|
+| tx | colima `yam` (8 CPUs, 8 GiB): Linux X11 in Docker, Xvfb with openbox and with no WM, Xephyr in Xvfb | container 0.3 to 33 (32 busy shells on purpose), Mac 6 to 9 | `yam-v5tx-x11`, `-x11ci`, `-linux`, `-linux-full`, built from the record's recipes; one RandR monitor (`MONITORS=2` did not take) |
+| tg | the GNOME guest: run copy `yam-v5l-tgrun1` of `yam-v5l-uat`, Yam rebuilt at `4a55943e`; GNOME 46 on Xorg, mutter | guest 0.0 to 2.3, Mac 3 to 5 | scale 1, item 4 at a real scale 2 (gdm3 restarted, Xft.dpi 192); new base `yam-v5l-uat-tgnew` (Yam `4a55943e`, packaged, no pairing, no grant) |
+| tm | the macOS guest: run copies `yam-v5t-run1`, `-run2` of `yam-v4v-granted` (no CLT) and `-granted-clt`, Yam at `4a55943e` | guest 1 to 2 (16 at boot), Mac 3 to 7 | backingScaleFactor 2.0 by the guest's report; new base `yam-v5m-uat` (`yam-v4v-granted` plus Yam and Yam Test at `4a55943e`) |
+| tw | this Mac: unit, component and headless-Chromium tests, a live `yam serve` with its own state | 4.7 to 10.4 | the contact sheet at `4a55943e` |
+| fix | this Mac: unit, jsdom and headless-Chromium tests | 4.5 to 12.4 | — |
+| close | this Mac (reverts, gate, package); `yam-v5l-closerun` (a run copy of `yam-v5l-uat-tgnew`, Yam rebuilt at `c440e105`, GNOME on Xorg, `loginctl` Type=x11 Remote=no, scale 1); `yam-v5t-run9` (a run copy of `yam-v5m-uat`, machine id kept, Yam built at `c440e105`, Yam Test packaged on this Mac at `c440e105` and re-signed with the guest-only identity, no CLT, backingScaleFactor 2) | Mac 2.5 to 61 (61 while the reverts ran beside the gate's tests), guests 0.1 to 3.4 (16.8 at the macOS build) | both run copies deleted after |
+
+### The gate at `c440e105` (close)
+
+`gate.sh` in a clean worktree, cold (`close/gate/gate-steps.txt`): install, browsers, build, typecheck, lint, docs, licenses, clients and the tree's status 0; **test 1**: 9,550 passed, 274 skipped, 1 failed in 39 summaries. The one failure was `packages/mcp/test/consent-link.test.ts`'s W4-99 timing case ("the link came this long after the call began … expected 1928 to be less than 1500"), at a load of 45 to 61, which close's own reverts beside the gate caused. Re-run alone at load 3.8 to 4.9: 6 of 6, three times, and the whole MCP package 203 passed, 11 skipped, 0 failed (`close/gate/rerun-*.log`). Not a finding: it is a 1.5 s bound missed on a machine loaded past 40, as W5-956 and W5-1080 are. `package:test` 0 (20 s). The tree stayed clean. The owner's `~/Library/Application Support/yam`: `brokers/` empty and its time unchanged (Nov 8 19:59), every audit and access file's md5 the same before and after (`close/yamfolder-{before,after}.txt`).
+
+### This run's fixes, re-verified (close)
+
+Each fix's source was reverted at `c440e105` in a throwaway worktree, its test run, the source restored and the test run again (`close/rev/rev.out`, the logs beside it; load 6 to 56). Then each was seen where it shows.
+
+| Finding | Commit | Revert (red, then green) | Live, where it shows | Result |
+|---|---|---|---|---|
+| W5-1536 (= W5-1520's cause) | `75de3b97` | service-silent-not-stopped: 3 of 8 failed, then 8 of 8 | **macOS guest, 2.0:** the broker under the app's own `yam serve` (pid 1790, child of serve 1787, child of Yam Test) SIGSTOPped. At 30 s and 81 s, Access: the chip "Yam's service has not answered", the foot "Yam's service is running and has not answered" with **Ask it again**, the panel "Yam could not check who may use your computer…" with **Ask it again**; no "Start Yam's service again" anywhere (`close/mac/shots/m-access-frozen-{30,81}.png`). After SIGCONT, Access is live again in 20 s. **GNOME:** the same, broker 4340 under the app's serve 4263 (`close/lin/run/c5-fr/`) | **PASS** |
+| W5-1546 | `1dfb83dd` | 4 of 8 failed, then 8 of 8 | GNOME: Access's panel offers **Ask it again**; Session says "Yam's service is running and has not answered" under its title and "Nothing can be connected while Yam's service does not answer." (`c5-fr2/session-frozen-64.png`). After SIGCONT and a VNC click on the foot's Ask it again, Session is live in 6 s and the chip says "No agents" (`session-thawed-16.png`) | **PASS** |
+| W5-1545 | `6def84d7` | access-routes-wait: 1 of 8 failed, then 8 of 8 | GNOME, a `yam serve` of close's own on the same state, the broker frozen (`vin/wr.sh`): GET /access, POST approve, deny and /access/resume each **503 `BROKER_NOT_ANSWERING`** "Yam's background service (pid 4340) is running but did not answer within 10 seconds." in 10.02 to 10.03 s. tw saw HTTP 500 with no code after 60.9 s before the fix | **PASS** |
+| W5-1547 | `9beef20c` | 2 of 8 failed, then 8 of 8 | NOT SHOWN live: with no attended grant, closing Yam's last window on Linux quits the app and its service by design (T3.6; `app.last-window decision=quit`), so the small window does not come up in that state. Shown by the headless-Chromium test only | **PASS** (test only) |
+| W5-1521 | `39a12d4f` | 2 of 8 failed, then 8 of 8 | GNOME: "Stop and the stop keys still stop every agent", no tray named (`c5-fr2/session-frozen-30.png`). macOS keeps "Stop, the stop keys and the tray's Stop" with the tray in the menu bar (`m-access-frozen-81.png`) | **PASS** |
+| W5-1549 | `00354810` | getting-started-says-the-window: 2 of 2 failed, then 2 of 2 | the page's row for *Not answering* says to wait or press Ask it again, then run `yam access status` (line 217) | **PASS** |
+| W5-1548 | `c440e105` | principals: 1 of 54 failed, then 54 of 54 | GNOME: `dropbear-bin` installed in the run copy, `/usr/sbin/dropbear -R -p 2222`. Over `ssh -tt -p 2222`, `yam access status` says "It runs in a remote login over ssh, and Yam does not take answers from one…", and `yam access approve` refuses with the same words, exit 10; OpenSSH `-tt` the same (`c5-db2/`, `run/db2.log`) | **PASS** |
+
+### Round 8's fixes and the second run's, as the third run found them
+
+| Finding | Commits | Checked by | Observed | Result |
+|---|---|---|---|---|
+| W5-1484 (medium) | `1f8a53b0` | tx, tg | reverted: held-pointer-plan 1 failed, x11-computer 3 of 11 (HELD_BY_ANOTHER_PROGRAM for CONTROL_BUSY); restored 2 of 2 and 11 of 11, no WM and openbox. GNOME: vgd refused CONTROL_BUSY while vgc held the button; the oracle page saw only vgc's down and up | **PASS** |
+| W5-1413 | `0435c730` | tx, tg | reverted passive-grabs 1 failed, restored 4 of 4. The X11 suite under mutter: 251 passed, 13 skipped, 0 failed, 3 runs; MCP 11 of 11; double, drag and triple clicks into gedit through MCP read back by PRIMARY | **PASS** |
+| W5-1412 | `71b8797a`, `3fdfa927`, `dbaaf030` | tx, tg | under mutter, "CLIPBOARD after the helper ended: held by nobody for 2 s, and nothing pastes it", 3 of 3. On Xvfb the revert proves nothing (mutter's keeper was the failure); the case's acceptance is wider than the design (W5-1513) | **PASS** live; W5-1513 open |
+| W5-1402 | `867b5934` | tx | reverted, 4 failed in each of 3 runs ("timed out waiting for no other client holding the pointer", 15.5 s); restored, no 15 s hold in 33 runs. Under 32 busy shells drop.test.ts still failed 4 of 25 and 3 of 8 warm, in other forms: W5-1491, W5-1511 and W5-1512 | **PASS** for its own form |
+| W5-1403 | `2dd43486` | tx | reverted 1 of 3 and 1 of 6 failed; restored 3 of 3 and 10 of 10 warm (load 11 to 32) | **PASS** |
+| W5-1400 | `100123e7` | tx | reverted, x11-physical 1 of 26 failed, and Xephyr's `xset s reset` with no hand gave CONTROL_BUSY 2 of 2; restored 26 of 26, succeeded with 50 keys 2 of 2. A hand 0.3 to 1.5 s before the reset: 50 keys typed 5 of 5 (W5-1510, for the owner) | **PASS**; W5-1510 open |
+| W5-1418 | `46c4ce8c`, `3fad7221` | tx, tg | reverted 1 failed and the oracle's grab refused 20 of 20; restored. GNOME, gnome-shell's menu open: vgc (granted) and vge (no grant) both refused HELD_BY_ANOTHER_PROGRAM, and nothing asked of the person | **PASS** (the second run's GNOME re-check, now run) |
+| W5-1415 | `7e910118`, `371a689b`, `0b192553` | tw, tg, tm | the tests red then green; the reads 503 in 10 s live. But the app half did not hold live (W5-1520 GNOME, W5-1536 macOS, W5-1546 headless; W5-1547), and writes waited 60.9 s for a 500 (W5-1545) | **FAIL**, then fixed by this run (above) |
+| W5-1414 | `655c5807` | tw, tg, tm | revert red then green. Live: `yam access status` with the broker frozen, "running and has not answered; waiting up to a minute", then "…has not answered for a minute, so nothing was done. End it (kill N)…", exit 1 after 62 s, no stack trace, on GNOME and in the macOS guest | **PASS** (the second run's live re-check, now run) |
+| W5-1416 | `94dd4bc4` | tw, tg | revert 3 of 33 red. GNOME, Yam minimised: "vgc is using this screen. Open Yam and press Stop to stop it." | **PASS** (now live) |
+| W5-1417 | `09555468` | tw, tg | revert red. GNOME, vge clicks in Chrome with no grant: "…move and click your pointer in Chrome; type and press keys in Chrome (risk high) / Chrome can open local files… / it would click in Chrome" | **PASS** (now live) |
+| W5-1483 (W5-1420's rest) | `26f854e5` | tw, tg | revert 2 of 3 red. GNOME: the small window's chip "vgc is using Chrome" | **PASS** |
+| W5-1482, CA-X02 | `89ecbd2f`, `ddca2095`, `e7c7dbcb`, `24a2362c` | tw, tg, tm | reverts red then green. GNOME at 607×275 @2 and the macOS guest: "Stop every agent." in the window under the chip, no native tooltip. At 380×254 the words box covers the request's text while Stop is hovered (a hover's cost, in the UX list) | **PASS** |
+| W5-1480 | `a295c046` | tw, tm | revert 1 of 98 red. macOS guest: `status \| tee`, `\| cat`, `< /dev/null`, `> file`, by LaunchServices and by hand through VNC: the not-a-terminal words each time | **PASS** |
+| W5-1481 | `6894d081`, `2c5fd9bd` | tw, tm | reverts red. macOS guest: the doctor skips the capture row where the holder is not Yam; Access shows no capture row | **PASS** |
+| W5-1430 (high), W5-1431, W5-1433, W5-1434, W5-1435 | `5c7ff112`; `ce276e86`; `429b962b`; `cc425750`; `f3585ef4` | tw, tm | reverts red then green. macOS guest: person=yes and pairing exit 0 from a Terminal by hand; the remote-login words over ssh and `-tt`; approve and deny on a request that was waiting refused exit 10 from ssh, `-tt` and a pipe, and the person's deny in Terminal works; the holder named once | **PASS** |
+| W5-1411 (high), W5-1410 | `4af0a931`; `061a5abd` | tw, tg | reverts red. GNOME: VNC Alt+F4 with a grant live, `app.last-window decision=stay tray=false`, the small window up; prefer-dark with the window closed, no error | **PASS** |
+| W5-1421 | `6d9bd7b1`, `fd3d9c6c`, `c01fe576`, `3d5dfe18` | tw, tg | reverts red. `yam ui` in a GNOME Terminal at 80×24 and 120×40: "g go to" in the footer, "g then: s Session f Flows…" on the strip | **PASS** |
+| W5-1405, W5-1422, W5-1419, W5-1457, W5-1441 | `a9579ea8`; `2ea49ea3`; `cedb0500`; `65441e7c`; `05a93abe` | tw | each test red reverted, green restored. W5-1441's Playwright state NOT RUN (packaged `shell.spec.ts` on this Mac's display, by the owner's word) | **PASS** |
+| W5-1456, W4-47 | `212a9b00` | tw | refusal-envelopes 20 of 20 (70.7 s); tw's own client: 18 of 18 identical on MCP, the CLI (exit 22, empty stderr) and raw /op, and the same as the fixture | **PASS** |
+| W5-1304 / W5-1322 | `100123e7` and earlier | tg | CC-16 on GNOME (d1's case.sh): a VNC move, then 3 of 3 CONTROL_BUSY and no key after it; without the move, 50 of 50 keys in xev, 3 of 3 | **PASS** |
+
+The X11 regression legs at `4a55943e` (tx): the X11 suite under openbox 254 passed, 10 skipped, 0 failed, MCP 11 of 11; with no WM 255, 9, 0 and 11 of 11; CI's X11 job steps (`ci-steps.sh`) none 0, openbox 0, scenarios 0, evidence 0, the tree clean; the Linux leg in `yam-v5tx-x11` and in `yam-v5tx-linux-full`: install, browsers, build, typecheck and test 0 in 38 summaries, see passes passed. This run's fixes touched no X11 code (renderer, screens, the CLI's routes, the remote-login table, the page), so these legs were not re-run at `c440e105`; the GNOME guest ran the touched paths live on Linux.
+
+### What the earlier runs left NOT RUN, as it stands
+
+- **The X11 suite under mutter:** RUN (tg), PASS, 3 runs at `4a55943e`.
+- **W4-48 and W4-82 under mutter:** RUN (tg), PASS. The mark is override-redirect at -1,-1 with a one-pixel input shape off the display; vgc's click through it reached the oracle page.
+- **W5-1414, W5-1416, W5-1417, W5-1418 live:** RUN, PASS (above). **W5-1441's Playwright state:** NOT RUN, by the owner's word (`shell.spec.ts` on this Mac's display).
+- **The service-gone state on Access at scale 2:** NOT RUN: serve starts a new broker at once when its broker is SIGKILLed, so the state does not last (tg).
+- **The X11 suite with two RandR monitors:** NOT RUN: `MONITORS=2` did not take in tx's run, as in rx's.
+- **The macOS suite in the VM, and every macOS screen-capture case (W5-1303); W5-1312:** NOT RUN, by the owner's word, for the UAT. No part raised the bypass prompt.
+- **W5-1483, W5-1416 and W5-1417 on macOS:** NOT RUN: each needs an agent driving on macOS, which W5-1303 leaves to the UAT.
+- **W5-1547 live (the small window, the service not answering):** NOT SHOWN (above).
+
+### Where the third run ran (contract step 11)
+
+| Step | macOS (this Mac) | macOS VM | Linux desktop, Xorg | Linux X11, openbox | Linux X11, no WM | Wayland, Windows, CI |
+|---|---|---|---|---|---|---|
+| 1. Gate and suites | the coordinator's at `4a55943e` PASS; close's at `c440e105`: every step 0 but test (1 timing case at load 61; re-run PASS); `package:test` PASS | the build PASS at `4a55943e` (tm) and `c440e105` (close); the suite NOT RUN (W5-1303, the owner) | the X11 suite PASS, 3 runs (tg, `4a55943e`) | PASS (tx) | PASS (tx) | NOT RUN (the owner) |
+| 2. Fixes re-verified | tw and close: every revert red, then green | W5-1430 to W5-1435, W5-1480, W5-1481 PASS (tm); W5-1415 FAIL (W5-1536), then fixed and PASS at `c440e105` (close) | W5-1484, 1413, 1418, 1411, 1410, 1416, 1417, 1483, 1421 PASS (tg); W5-1415 FAIL (W5-1520), then fixed and PASS at `c440e105` (close) | W5-1400, 1402, 1403, 1413, 1418, 1484 PASS; W5-1412 inconclusive on Xvfb (tx) | the same | NOT RUN |
+| 4. Real X11 desktop | — | — | CC-16 PASS; W4-48 and W4-82 PASS | — | — | — |
+| 9. What it draws | contact sheet at `4a55943e` (tw); W5-1546, W5-1547, W5-1549 FAIL, then fixed | tm's frames; close's at `c440e105` (W5-1570, W5-1571) | tg's frames at 1 and 2; close's at `c440e105` | — | — | NOT RUN |
+| 10. Try to break it | tw: W5-1545 (writes), W5-1550 | W5-1535 | W5-1548 live through dropbear PASS at `c440e105` | W5-1510, W5-1511, W5-1512 under load | — | NOT RUN |
+
+The contact sheet at `4a55943e`, for the owner's EX-07 sign-off: `.local/reports/2026-11-09-computer-control-wave-5-verify-3/tw/sheet/index.html` (945 images, 129 cockpit frames). This run's fixes changed screens after it (Access, Session, the small window, the foot); their states are in close's guest frames (`close/lin/run/c5-fr*/`, `close/mac/shots/`) and in the fix part's headless-Chromium frames.
+
+### The third run's findings (W5-1510 to W5-1571)
+
+| Id | Sev | Finding | Found by | State |
+|---|---|---|---|---|
+| W5-1510 | medium | a program's screen-saver reset within 3 s after a person's hand erases the hand: a 50-key batch is typed (5 of 5), where CC-16 pauses agent input for 3 s after the last physical event | tx | open: the owner (which wins, W5-1400 or CC-16) |
+| W5-1511 | low-medium | under 32 busy shells, a click and a drag right after a drag in one batch are reported `succeeded` while the page never gets the click, and once not the second drop | tx | open: the owner (with W5-1490: may an unreceived click be `succeeded`?) |
+| W5-1512 | low | under 32 busy shells, 1 of 33 drop.test.ts runs failed W3B-68's killed-together case: nothing noted to release, as the helper is killed 600 ms after dragenter | tx | open: fixable (needs Xvfb runs) |
+| W5-1513 | low | once the helper has ended, the no-copy case accepts any program holding CLIPBOARD under a WM, not only a desktop's keeper as the design says | tx | open: fixable |
+| W5-1520 | medium | on GNOME at `4a55943e`, a SIGSTOPped broker behind the app's live `yam serve` is said to be stopped, with "Start Yam's service again" | tg | fixed `75de3b97` (W5-1536's cause); re-verified live on GNOME at `c440e105` |
+| W5-1521 | low | on GNOME with no tray, Access names "the tray's Stop" | tg | fixed `39a12d4f`; re-verified live |
+| W5-1535 | low-medium | Yam advises granting Accessibility and Screen Recording to Terminal while saying it refuses control under Terminal (a sibling of W5-1432) | tm | open: the owner |
+| W5-1536 | medium | `7e910118` does not hold live on macOS: a frozen broker, the app's own under `yam serve` included, is "Yam's service stopped" with "Start Yam's service again" for over a minute; serve's 503 `BROKER_NOT_ANSWERING` was read as gone | tm | fixed `75de3b97`; re-verified live in the macOS guest at 2.0 at `c440e105` |
+| W5-1545 | low-medium | with the broker frozen behind `yam serve`, approve, deny and resume wait 60.9 s and fail HTTP 500 with no code | tw | fixed `6def84d7`; re-verified live on GNOME (503 in 10 s) |
+| W5-1546 | low-medium | `7e910118` does not hold on Access's body or Session: "Start Yam's service again" and "until Yam's service starts again" for a service that is running and has not answered; the CHANGELOG said more than the screens | tw | fixed `1dfb83dd`; re-verified live on GNOME and macOS |
+| W5-1547 | low | the small window says "Access not checked" while the main window says the service has not answered | tw | fixed `9beef20c` (test only; not shown live) |
+| W5-1548 | low | the remote-login table misses dropbear, telnetd and Tailscale SSH | tw | fixed `c440e105`; re-verified live through dropbear |
+| W5-1549 | low | the getting-started page quotes the mark's old words and has no row for the "not answering" state | tw | fixed `00354810` |
+| W5-1550 | low | a `YAM_TEST_REGISTRY` outside `YAM_BROKER_STATE_DIR` is ignored without a word, and the broker registers in the account's own registry (tw's runs moved the owner's `brokers/` time; nothing else changed) | tw | open: the owner |
+| W5-1570 | low | with the service running and not answering, Access says it three times: the subtitle "did not load" beside a page that loaded and explains itself; the grey sentence and the red panel make the same point and both say "Run yam access status in a terminal of your own"; on macOS "Stop every agent" twice (chip and page). The fix part named it and left it | close (the fix part's note) | open: fixable (`close/mac/shots/small-m-access-frozen-81.png`, `close/lin/run/c5-fr/crop-session-frozen-75.png`) |
+| W5-1571 | low | PLAUSIBLE: ⌘K (Ctrl+K on GNOME), "Session", Return, with the service not answering, shows Access under the crumb "Session / Access" with the rail on Session, on both platforms; the cause is not traced | close | open: fixable (`close/mac/shots/small-m-session-frozen-76.png`, `close/lin/run/c5-fr/crop-session-frozen-75.png`) |
+
+Round 8's W5-1490 and W5-1491 (progress/wave-5.md) stay open for the owner (R8/f1's Q1 and Q2), with the driver unchanged.
 
 ## The second run (2026-11-08)
 
@@ -95,42 +215,42 @@ Each was reverted in a throwaway tree, its tests run red, restored, and run gree
 
 | Id | Sev | Finding | Found by | State |
 |---|---|---|---|---|
-| W5-1400 | low | a program's screen-saver reset (`xset s reset`) within 3 s before a session opens was counted as a person's hand: CONTROL_BUSY, and the watch said "Paused while you use the keyboard or mouse" | rx | fixed `100123e7` (live on Xephyr by fix) |
+| W5-1400 | low | a program's screen-saver reset (`xset s reset`) within 3 s before a session opens was counted as a person's hand: CONTROL_BUSY, and the watch said "Paused while you use the keyboard or mouse" | rx | fixed `100123e7` (live on Xephyr by fix) · **third run: revert red then green on Xephyr (tx); a hand before the reset is W5-1510, for the owner** |
 | W5-1401 | low | W5-1304 has only a Python unit test; Xephyr in Xvfb shows it live, so CI could hold a live case with xserver-xephyr on its apt line | rx | open: the owner (CI's apt line) |
-| W5-1402 | low | W5-1249's fix does not hold: drop.test.ts failed 8 of 19 runs under 32 busy shells, the pointer never let go within settled()'s 15 s | rx | page corrected `cd2b04a3`; the defect open, fixable |
-| W5-1403 | low | with no WM and the 32-shell load, W4-75's clipboard case failed 2 of 3, which the record had put down to W5-1250 | rx | page corrected `21ac7d83`; the defect open, fixable |
+| W5-1402 | low | W5-1249's fix does not hold: drop.test.ts failed 8 of 19 runs under 32 busy shells, the pointer never let go within settled()'s 15 s | rx | page corrected `cd2b04a3`; the defect open, fixable · **third run: fixed `867b5934`; revert red (4 failed in each of 3 runs), restored no 15 s hold in 33 runs (tx); other forms under load: W5-1491, W5-1511, W5-1512** |
+| W5-1403 | low | with no WM and the 32-shell load, W4-75's clipboard case failed 2 of 3, which the record had put down to W5-1250 | rx | page corrected `21ac7d83`; the defect open, fixable · **third run: fixed `2dd43486`; revert red then green, 10 of 10 warm (tx)** |
 | W5-1404 | medium | W5-1285's test fails the Linux leg: in one fork after launch-refusals.test.ts, its server already has three requests waiting | rx | fixed `fb15317b`; re-verified in colima at `fd3d9c6c` (one fork, 2 of 2) |
-| W5-1405 | medium | a regression of W5-718 on Linux: at 1280×800 @2, Access's waiting request moves 31 px as the pause comes and goes | rx | fixed `a9579ea8`; re-verified in colima at `fd3d9c6c` (3 of 3) |
-| W5-1410 | medium | with the main window closed, a colour-scheme change raises Electron's "A JavaScript error occurred in the main process" dialog | rg | fixed `061a5abd`; re-verified live at `fd3d9c6c` |
-| W5-1411 | **high** | W5-1317's fix does not hold once an agent has worked: the mark is a hidden window, so closing Yam's window leaves nothing on screen on GNOME | rg | fixed `4af0a931`; re-verified live at `fd3d9c6c` |
-| W5-1412 | low-medium | on GNOME, mutter keeps a copy of what an agent wrote to CLIPBOARD after the helper ends; the "kept" sentence said more than holds, and the suite's no-copy case fails 3 of 3 under mutter | rg | sentence fixed `71b8797a`; the mutter-aware suite case open, fixable |
-| W5-1413 | low | the X11 suite does not pass on the GNOME desktop: multi-click, drag and buttons | rg | page corrected `e0ef2078`; the defect open, fixable (cause not traced) |
-| W5-1414 | low | with the broker frozen, `yam access status` ends after 60 s in a Node stack trace and names `yam surface broker` | rg | fixed `655c5807` (unit) |
-| W5-1415 | low | for a frozen broker the app says "Yam's service stopped" and offers to start it, while the CLI says it is running and has not answered | rg | open: fixable, not traced |
-| W5-1416 | medium | the mark says "Stop on the chip stops it." where no chip is on screen | rg | fixed `94dd4bc4` (unit; the minimised case not shown live) |
-| W5-1417 | low | a request read "it would Chrome can open local files…" in `yam access requests` | rg | fixed `09555468` (unit; Chrome's case not shown live) |
-| W5-1418 | medium | while gnome-shell held the pointer, a shift-click asked the person for GNOME Shell and "click in Chrome" | rg | fixed `46c4ce8c`, `3fad7221` (live on Xvfb by fix; GNOME not re-run) |
-| W5-1419 | low | `yam tool serve --expose` wrapped between its hyphens | rg | fixed `cedb0500` |
-| W5-1420 | low | the chip names the app by its executable ("vgc is using chrome") where the request says "Chrome" | rg | reopened: `d8ba672d` does not hold in the small window (W5-1483) |
-| W5-1421 | low | the cockpit's rail draws "a Agents and tools" but a letter works only after g | rg | fixed `6d9bd7b1`, `fd3d9c6c`; re-verified live ("g then:"); the footer does not name g |
-| W5-1422 | low | a click on the desktop said "high risk · It types and presses keys in this app." | rg | fixed `2ea49ea3`, `c188f5c7`; re-verified live at `fd3d9c6c` |
-| W5-1430 | **high** | W5-1309's fix does not hold live: without the CLT, a Terminal typed into by hand is "an unnamed program" and pairing is refused | rm | fixed `5c7ff112`; re-verified live at `fd3d9c6c` |
-| W5-1431 | medium | over plain ssh with a broker serving, the doctor says macOS did not say which program it holds | rm | fixed `ce276e86`, `c1be3d3d`; re-verified live |
-| W5-1432 | medium | Access offers "Open the setting" for Accessibility and Input Monitoring while osascript holds the broker | rm | open: the owner |
-| W5-1433 | low | deny over `ssh -tt` says the generic words where approve says "remote login" | rm | fixed `429b962b`; re-verified live |
-| W5-1434 | low | `yam access status \| tee` in a person's Terminal says "Yam cannot tell…" without the reason | rm | fixed in part `cc425750`, `3f975ace`: the refusals' half holds live; the status half does not (W5-1480) |
-| W5-1435 | low | the doctor says the holder twice and still reports "ok Screen capture asked" where Yam refuses | rm | fixed in part `f3585ef4`: the holder is said once; the capture row stays where Terminal holds the broker (W5-1481) |
+| W5-1405 | medium | a regression of W5-718 on Linux: at 1280×800 @2, Access's waiting request moves 31 px as the pause comes and goes | rx | fixed `a9579ea8`; re-verified in colima at `fd3d9c6c` (3 of 3) · **third run: revert red then green (tw)** |
+| W5-1410 | medium | with the main window closed, a colour-scheme change raises Electron's "A JavaScript error occurred in the main process" dialog | rg | fixed `061a5abd`; re-verified live at `fd3d9c6c` · **third run: revert red then green (tw); live on GNOME (tg)** |
+| W5-1411 | **high** | W5-1317's fix does not hold once an agent has worked: the mark is a hidden window, so closing Yam's window leaves nothing on screen on GNOME | rg | fixed `4af0a931`; re-verified live at `fd3d9c6c` · **third run: revert red then green (tw); live on GNOME, decision=stay (tg)** |
+| W5-1412 | low-medium | on GNOME, mutter keeps a copy of what an agent wrote to CLIPBOARD after the helper ends; the "kept" sentence said more than holds, and the suite's no-copy case fails 3 of 3 under mutter | rg | sentence fixed `71b8797a`; the mutter-aware suite case open, fixable · **third run: fixed `3fdfa927`, `dbaaf030`; under mutter 3 of 3 (tg); the case's acceptance is W5-1513** |
+| W5-1413 | low | the X11 suite does not pass on the GNOME desktop: multi-click, drag and buttons | rg | page corrected `e0ef2078`; the defect open, fixable (cause not traced) · **third run: fixed `0435c730`; revert red then green (tx); the X11 suite under mutter 251/13/0, 3 runs (tg)** |
+| W5-1414 | low | with the broker frozen, `yam access status` ends after 60 s in a Node stack trace and names `yam surface broker` | rg | fixed `655c5807` (unit) · **third run: revert red then green (tw); live on GNOME and macOS (tg, tm)** |
+| W5-1415 | low | for a frozen broker the app says "Yam's service stopped" and offers to start it, while the CLI says it is running and has not answered | rg | open: fixable, not traced · **third run: fixed `7e910118`, `371a689b`, `0b192553`, which did not hold live (W5-1520, W5-1536, W5-1545, W5-1546, W5-1547); those fixed `75de3b97`, `1dfb83dd`, `6def84d7`, `9beef20c`, and re-verified live on GNOME and in the macOS guest at `c440e105` (close)** |
+| W5-1416 | medium | the mark says "Stop on the chip stops it." where no chip is on screen | rg | fixed `94dd4bc4` (unit; the minimised case not shown live) · **third run: revert red then green (tw); the minimised case live on GNOME (tg)** |
+| W5-1417 | low | a request read "it would Chrome can open local files…" in `yam access requests` | rg | fixed `09555468` (unit; Chrome's case not shown live) · **third run: revert red then green (tw); Chrome's request live on GNOME (tg)** |
+| W5-1418 | medium | while gnome-shell held the pointer, a shift-click asked the person for GNOME Shell and "click in Chrome" | rg | fixed `46c4ce8c`, `3fad7221` (live on Xvfb by fix; GNOME not re-run) · **third run: reverts red then green (tx); live on GNOME with gnome-shell's menu open (tg)** |
+| W5-1419 | low | `yam tool serve --expose` wrapped between its hyphens | rg | fixed `cedb0500` · **third run: revert red then green (tw)** |
+| W5-1420 | low | the chip names the app by its executable ("vgc is using chrome") where the request says "Chrome" | rg | reopened: `d8ba672d` does not hold in the small window (W5-1483) · **third run: W5-1483 fixed `26f854e5`, live on GNOME (tg)** |
+| W5-1421 | low | the cockpit's rail draws "a Agents and tools" but a letter works only after g | rg | fixed `6d9bd7b1`, `fd3d9c6c`; re-verified live ("g then:"); the footer does not name g · **third run: fixed `c01fe576`, `3d5dfe18`; reverts red then green (tw); live in a GNOME Terminal (tg)** |
+| W5-1422 | low | a click on the desktop said "high risk · It types and presses keys in this app." | rg | fixed `2ea49ea3`, `c188f5c7`; re-verified live at `fd3d9c6c` · **third run: revert red then green (tw)** |
+| W5-1430 | **high** | W5-1309's fix does not hold live: without the CLT, a Terminal typed into by hand is "an unnamed program" and pairing is refused | rm | fixed `5c7ff112`; re-verified live at `fd3d9c6c` · **third run: revert red then green (tw); live (tm)** |
+| W5-1431 | medium | over plain ssh with a broker serving, the doctor says macOS did not say which program it holds | rm | fixed `ce276e86`, `c1be3d3d`; re-verified live · **third run: revert red then green (tw); live (tm)** |
+| W5-1432 | medium | Access offers "Open the setting" for Accessibility and Input Monitoring while osascript holds the broker | rm | open: the owner · **third run: its sibling W5-1535, for the owner** |
+| W5-1433 | low | deny over `ssh -tt` says the generic words where approve says "remote login" | rm | fixed `429b962b`; re-verified live · **third run: revert red then green (tw); live on a waiting request (tm)** |
+| W5-1434 | low | `yam access status \| tee` in a person's Terminal says "Yam cannot tell…" without the reason | rm | fixed in part `cc425750`, `3f975ace`: the refusals' half holds live; the status half does not (W5-1480) · **third run: revert red then green (tw); live (tm); the status half is W5-1480** |
+| W5-1435 | low | the doctor says the holder twice and still reports "ok Screen capture asked" where Yam refuses | rm | fixed in part `f3585ef4`: the holder is said once; the capture row stays where Terminal holds the broker (W5-1481) · **third run: revert red then green (tw); live (tm); the capture row is W5-1481** |
 | W5-1440 | low | two paired agents of one name are named once in "may type into a terminal" | rw | open: the owner (= W5-1455) |
-| W5-1441 | low | with the service gone, the chip says "Access not checked" while the foot says the service stopped | rw | fixed `05a93abe` (unit; the Playwright state not run) |
+| W5-1441 | low | with the service gone, the chip says "Access not checked" while the foot says the service stopped | rw | fixed `05a93abe` (unit; the Playwright state not run) · **third run: revert red then green (tw); the Playwright state NOT RUN (the owner's word)** |
 | W5-1442 | low | the getting-started page quotes the chip as "1 waiting" | rw | fixed `3ce72de9` |
 | W5-1455 | low | the list of who may type into a terminal is deduped by its label | rb | open: the owner (= W5-1440) |
-| W5-1456 | low | W5-1285's cause left out the request-a-minute limit, and no test compares whole envelopes across MCP, the CLI and raw /op | rb | page corrected `557d455b`; the test open, fixable |
-| W5-1457 | low | the doctor does not take UNREAD_OPENER for a remote login, as the broker does | rb | fixed `65441e7c` |
-| W5-1480 | low | `cc425750` does not hold live: `yam access status \| tee` (or `\| cat`) in the person's own Terminal, macOS without the CLT, still says "Yam cannot tell which agent or person this is.". `status --json` has no `notAPerson`, so the new sentence is never reached | close | open: fixable (`close/mac/run/c14-teej.json.txt`, `cases-a.log`) |
-| W5-1481 | low | `f3585ef4` skips "Screen capture asked" only for another program's broker: where the person's Terminal started the broker, the doctor says "Yam refuses computer control here" and still "ok · macOS may ask once whether Terminal may capture the screen, the first time Yam does" | close | open: fixable (`close/mac/run/cases-a.log`) |
-| W5-1482 | low | `97d11866` (W5-1325) fixed the connect choices' tooltips, but at 607×275 @2 Stop's tooltip "Stop every a…" still runs past the window's right edge | rg's frame, filed by close | open: fixable (`rg/lin/run/app-s2b/c-s2-tooltip-a.png`) |
-| W5-1483 | low | `d8ba672d` (W5-1420) does not hold live: on GNOME at `fd3d9c6c`, the small window's chip says "vgc is using chrome" | close | open: fixable (`close/lin/run/c3-p2/mark-closed.png`) |
-| W5-1484 | medium | at `fd3d9c6c`, CI's X11 job fails with no WM and under openbox: 3 of `x11-computer.test.ts`'s "a drag across calls, on an X server (CA-K11)" cases are refused `HELD_BY_ANOTHER_PROGRAM` ("Something has taken the pointer for itself…") while the agent's own button is down, where `CONTROL_BUSY` and a clean let-go are expected; both runs, low load. `46c4ce8c` (W5-1418, "a pointer another program holds is refused before anyone is asked") is the first suspect, not traced; whether the button stays down was not checked | close | open: fixable (`close/x11/out/yam-v5rc-ci/ci/none.txt`, `openbox.txt`) |
+| W5-1456 | low | W5-1285's cause left out the request-a-minute limit, and no test compares whole envelopes across MCP, the CLI and raw /op | rb | page corrected `557d455b`; the test open, fixable · **third run: fixed `212a9b00`; 20 of 20, and tw's own client 18 of 18 whole on three paths** |
+| W5-1457 | low | the doctor does not take UNREAD_OPENER for a remote login, as the broker does | rb | fixed `65441e7c` · **third run: revert red then green (tw)** |
+| W5-1480 | low | `cc425750` does not hold live: `yam access status \| tee` (or `\| cat`) in the person's own Terminal, macOS without the CLT, still says "Yam cannot tell which agent or person this is.". `status --json` has no `notAPerson`, so the new sentence is never reached | close | open: fixable (`close/mac/run/c14-teej.json.txt`, `cases-a.log`) · **third run: fixed `a295c046`; revert red (tw); live in the macOS guest (tm)** |
+| W5-1481 | low | `f3585ef4` skips "Screen capture asked" only for another program's broker: where the person's Terminal started the broker, the doctor says "Yam refuses computer control here" and still "ok · macOS may ask once whether Terminal may capture the screen, the first time Yam does" | close | open: fixable (`close/mac/run/cases-a.log`) · **third run: fixed `6894d081`, `2c5fd9bd`; reverts red (tw); live (tm)** |
+| W5-1482 | low | `97d11866` (W5-1325) fixed the connect choices' tooltips, but at 607×275 @2 Stop's tooltip "Stop every a…" still runs past the window's right edge | rg's frame, filed by close | open: fixable (`rg/lin/run/app-s2b/c-s2-tooltip-a.png`) · **third run: fixed `89ecbd2f`, `ddca2095`, `e7c7dbcb`, `24a2362c`; reverts red (tw); live on GNOME and macOS (tg, tm)** |
+| W5-1483 | low | `d8ba672d` (W5-1420) does not hold live: on GNOME at `fd3d9c6c`, the small window's chip says "vgc is using chrome" | close | open: fixable (`close/lin/run/c3-p2/mark-closed.png`) · **third run: fixed `26f854e5`; revert red (tw); live on GNOME, "vgc is using Chrome" (tg)** |
+| W5-1484 | medium | at `fd3d9c6c`, CI's X11 job fails with no WM and under openbox: 3 of `x11-computer.test.ts`'s "a drag across calls, on an X server (CA-K11)" cases are refused `HELD_BY_ANOTHER_PROGRAM` ("Something has taken the pointer for itself…") while the agent's own button is down, where `CONTROL_BUSY` and a clean let-go are expected; both runs, low load. `46c4ce8c` (W5-1418, "a pointer another program holds is refused before anyone is asked") is the first suspect, not traced; whether the button stays down was not checked | close | open: fixable (`close/x11/out/yam-v5rc-ci/ci/none.txt`, `openbox.txt`) · **third run: fixed `1f8a53b0`; revert red (tx); CI's X11 job steps PASS; live on GNOME (tg)** |
 | W5-1263 (the service-gone state) | `d2b23347` | rw: red 3, then green 4 | rw: the window still says it three ways (W5-1441, fixed `05a93abe`) | **PASS**, with W5-1441 |
 | W5-1362 | `c35a768f` | rb: 1 failed in each, then 23 of 23 and 124 of 124 | rg, GNOME: `script -qc` status and approve inside ssh say "remote login"; rm, macOS: status and approve over `ssh -tt` say it, and deny did not (W5-1433, fixed `429b962b`; close saw deny and approve over `-tt` give the remote-login words, exit 10) | fixed `c35a768f`, `429b962b` (W5-1433); re-verified live (second run) |
 | W5-1329 | `86c66d3b` | rw: red 3, then green 3 | rg (GNOME) and rm (macOS): Ctrl+K or ⌘K, "Access", Return went to Access with a request waiting, and showed no "For how long" | fixed `86c66d3b`; re-verified live (second run) |
@@ -477,6 +597,12 @@ The calls the owner may reverse at the UAT stand: W5-1027 (a remote login is not
 
 ## Still open, and whom each waits for
 
+**After the third run, at `c440e105`:**
+- **Fixable, for the next fix session** (they keep the wave FAIL): W5-1512 (drop.test.ts's W3B-68 case under load; needs Xvfb runs), W5-1513 (the no-copy case's acceptance), W5-1570 (Access's words when the service has not answered), W5-1571 (the palette's "Session" landing on Access; trace first).
+- **Live re-checks still owed:** W5-1547 (the small window with the service not answering; it needs an attended grant so the small window stays), W5-1441's Playwright state (by the owner's word, not here).
+- **The owner:** W5-1510 (a screen-saver reset after a hand), W5-1511 with W5-1490 (Chromium's late drag loop; may an unreceived click be `succeeded`), W5-1491 (the settle bound under load), W5-1535 (grant advice for a holder Yam refuses), W5-1550 (a test registry outside the state directory); and the second run's list below, which stands. W5-1303's answer: "Leave it to my UAT".
+- **Outside this line:** W5-1245 (CI) and W5-1282 (Windows).
+
 **After the second run, at `fd3d9c6c`:**
 - **Fixable, for the next fix session** (they keep the wave FAIL):
   - W5-1413: the X11 suite under mutter. Trace whether the bench or the driver fails.
@@ -519,6 +645,8 @@ The first run's list, as it was at `3bb20e8d`:
 CA-X10 (the owner's rounds) and EX-08 fold into the owner's UAT, which is wave 6's CA-V05 (the owner, 2026-10-25). CA-X09's screens below 1100×760 stand as wave 4's verification left them. This run added W5-1264, W5-1268 and W5-1325 at 607×275 @2x, and W5-1267 at 380×254.
 
 ## Where it ran (step 11)
+
+The third run's table is in [The third run](#where-the-third-run-ran-contract-step-11); the second run's is in its own section. The table below is the first run's.
 
 Each cell is PASS, FAIL or NOT RUN, with the reason. "macOS" is this Mac, where nothing injects. Windows is the Windows guest, arm64 (the owner, 2026-10-30).
 
