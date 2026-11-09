@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The doctor asks no capture question wherever Yam refuses control (W5-1481).** Where the person's Terminal had
+  started the broker, or no broker served, the doctor said "Yam refuses computer control here" and still "ok · macOS
+  may ask once whether Terminal may capture the screen": W5-1435's fix skipped it only against another program's
+  broker. "Screen capture asked" is now skipped wherever macOS holds a program that is not Yam: "Not asked: Yam
+  refuses computer control here, so it does not capture the screen."
 - **`yam access status | tee` in the person's own Terminal says why it is not them (W5-1480).** The CLI had the
   words for a piped output (W5-1434), but the broker's status carried the person check's reason only for a remote
   login, so status still said "Yam cannot tell which agent or person this is". Status now carries the reason for a

@@ -124,7 +124,7 @@ export async function surfaceDoctorCommand(
    * started for it.
    */
   const broker = process.platform === "darwin" && (only === undefined || only === "ax" || only === "display") ? await deps.broker() : undefined;
-  const checks = broker === undefined ? [...measured] : asTheBrokerSees(measured, broker);
+  const checks = broker === undefined ? withoutRefusedCapture(measured) : asTheBrokerSees(measured, broker);
   // A denial that names no program, wherever computer control is asked about (W5-78).
   const policy = only === undefined || COMPUTER_CONTROL.has(only) ? policyCheck() : undefined;
   if (policy !== undefined) checks.push(policy);
@@ -974,6 +974,24 @@ function toldAPersonOnly(checks: readonly SurfaceCheck[], who: string, refused: 
 }
 
 /**
+ * The rows with no capture question where macOS holds a program that is not
+ * Yam to the permissions (W5-1481): Yam refuses computer control there, so it
+ * captures nothing and macOS asks nothing. f3585ef4 skipped it only against
+ * another program's broker; where the person's Terminal started the broker,
+ * or no broker serves, the doctor said "Yam refuses computer control here"
+ * and still "ok · macOS may ask once whether Terminal may capture the screen".
+ */
+export function withoutRefusedCapture(checks: readonly SurfaceCheck[], where?: string): SurfaceCheck[] {
+  const holder = checks.find((one) => one.adapter === "display" && one.name === "holder");
+  if (holder === undefined || holder.ok || holder.holder?.isYam !== false) return [...checks];
+  return checks.map((one): SurfaceCheck => {
+    if (one.adapter !== "display" || one.name !== "capture-confirmed" || one.skipped === true) return one;
+    const { fix: _fix, state: _state, ...rest } = one;
+    return { ...rest, ok: true, skipped: true, detail: `Not asked: Yam refuses computer control ${where === undefined ? "here" : `in ${where}`}, so it does not capture the screen.` };
+  });
+}
+
+/**
  * The doctor's macOS rows as the serving broker measures them (W5-72, CA-U06).
  *
  * macOS holds a permission to a process's responsible program: the doctor's
@@ -990,7 +1008,7 @@ export function asTheBrokerSees(checks: readonly SurfaceCheck[], broker: BrokerS
   if (broker.personOnly === true) return toldAPersonOnly(checks, who, broker.refused);
   const there = holderOf(broker.rows);
   const here = holderOf(checks);
-  if (there === undefined || here === undefined || sameHolder(here, there)) return [...checks];
+  if (there === undefined || here === undefined || sameHolder(here, there)) return withoutRefusedCapture(checks, who);
   /*
    * macOS holds Yam's own screen helper where no app holds the broker
    * (W5-1311): "osascript" is no program a person started, so its rows name

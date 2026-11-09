@@ -67,9 +67,13 @@ describe("the doctor measures where computer control runs (W5-72)", () => {
     expect(seen.filter((one) => one !== reachable && one.holder !== undefined && JSON.stringify(one).includes("Terminal"))).toEqual([]);
   });
 
-  it("changes nothing where the broker's holder is this process's own", () => {
+  // But the capture question, where that holder is refused: Yam captures nothing there (W5-1481).
+  it("changes nothing where the broker's holder is this process's own, but the capture question Yam refuses", () => {
     const same = { rows: accessOsRows(here.filter((one) => one.holder !== undefined)), startedBy: "yam surface connect", pid: 77 };
-    expect(asTheBrokerSees(here, same)).toEqual(here);
+    const seen = asTheBrokerSees(here, same);
+    const asked = (one: SurfaceCheck): boolean => one.adapter === "display" && one.name === "capture-confirmed";
+    expect(seen.filter((one) => !asked(one))).toEqual(here.filter((one) => !asked(one)));
+    for (const one of seen.filter(asked)) expect(one).toMatchObject({ ok: true, skipped: true });
   });
 
   it("refuses as the broker does where the broker's holder is not Yam", () => {
