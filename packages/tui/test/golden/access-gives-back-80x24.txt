@@ -21,4 +21,4 @@
 │                                paired — this is the name it gives itself   ░ │
 └──────────────────────────────────────────────────────────────────────────────┘
  “Request from Claude Code” is hidden at this width · press 3 to show it
-^K commands  1-4 pane  Enter open  a allow  d deny  ? keys  q quit
+^K commands  1-4 pane  j k move  Enter open  a allow  d deny  ? keys  q quit

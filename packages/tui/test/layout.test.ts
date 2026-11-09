@@ -192,14 +192,21 @@ describe("the footer fits the terminal (P10-F9)", () => {
     }
   });
 
-  it("keeps the six keys and `q` where they fit", () => {
-    expect(footerFor(73, actions).map((one) => one.key)).toEqual(["^K", "1-4", "Tab", "j k", "Enter", "[ ]", "q"]);
+  it("keeps the seven keys and `q` where they fit", () => {
+    // `g go to` is the seventh (W5-1421): the line is 82 columns with it.
+    expect(footerFor(82, actions).map((one) => one.key)).toEqual(["^K", "1-4", "Tab", "j k", "Enter", "[ ]", "g", "q"]);
   });
 
   it("narrower, leaves out the keys that repeat another way, says where every key is, and keeps `q` (W3A-87)", () => {
-    for (const columns of [60, 72]) {
+    // From 68 columns `g` stays (W5-1421); below, it gives way before `j k`, and `?` lists it.
+    for (const [columns, kept] of [
+      [60, ["^K", "1-4", "j k", "Enter", "?", "q"]],
+      [67, ["^K", "1-4", "j k", "Enter", "?", "q"]],
+      [68, ["^K", "1-4", "j k", "Enter", "g", "?", "q"]],
+      [80, ["^K", "1-4", "j k", "Enter", "g", "?", "q"]],
+    ] as const) {
       const keys = footerFor(columns, []);
-      expect(keys.map((one) => one.key), `${columns} columns`).toEqual(["^K", "1-4", "j k", "Enter", "?", "q"]);
+      expect(keys.map((one) => one.key), `${columns} columns`).toEqual(kept);
       expect(keys.find((one) => one.key === "?")?.label).toBe("keys");
     }
     // A screen's own Enter is a longer word: Runs' "open run" at 60 columns, and then the arrows do what j k does.

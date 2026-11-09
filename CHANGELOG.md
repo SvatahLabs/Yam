@@ -658,7 +658,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 ### Fixed
 - **The cockpit's footer names `g` (W5-1421).** The rail draws "a Agents and tools" and a letter works only after `g`;
   the strip said "g then:", but the footer, the line read for the keys, did not name `g`. It now says "g go to" at
-  80, 111 and 120 columns, giving way after Tab and `[ ]`.
+  80, 111 and 120 columns, giving way after Tab and `[ ]` and before `j k`, so a 60-column footer, and Access's
+  80-column footer with a request selected, still say `j k move`.
 - **A service that is running and has not answered is no longer said to have stopped (W5-1415).** With the broker
   frozen under `yam serve`, Access's read of the person's status ran out of its wait with no answer, and the app said
   "Yam's service stopped" and offered "Start Yam's service again", while `yam access status` said it is running and has

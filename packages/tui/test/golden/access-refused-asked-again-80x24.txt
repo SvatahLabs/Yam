@@ -21,4 +21,4 @@
 │                                keys in xterm; press shortcuts your         ░ │
 └──────────────────────────────────────────────────────────────────────────────┘
  “Request from cursor 9” is hidden at this width · press 3 to show it
-^K commands  1-4 pane  Enter open  a allow  d deny  ? keys  q quit
+^K commands  1-4 pane  j k move  Enter open  a allow  d deny  ? keys  q quit
