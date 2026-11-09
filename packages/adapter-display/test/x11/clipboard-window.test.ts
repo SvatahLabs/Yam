@@ -186,6 +186,17 @@ async function clipboardFighter(): Promise<{ pid: number; said: () => Array<{ ev
   return { pid: first.pid!, said: () => lines.slice(1).map((one) => JSON.parse(one) as { ev?: string }) };
 }
 
+/** Who owns CLIPBOARD now, by the X server's word: its window as 0x…, or "none". */
+const CLIPBOARD_OWNER = String.raw`
+import ctypes as C
+x = C.CDLL("libX11.so.6")
+x.XOpenDisplay.restype = C.c_void_p; x.XOpenDisplay.argtypes = [C.c_char_p]
+x.XInternAtom.restype = C.c_ulong; x.XInternAtom.argtypes = [C.c_void_p, C.c_char_p, C.c_int]
+x.XGetSelectionOwner.restype = C.c_ulong; x.XGetSelectionOwner.argtypes = [C.c_void_p, C.c_ulong]
+d = x.XOpenDisplay(None); w = x.XGetSelectionOwner(d, x.XInternAtom(d, b"CLIPBOARD", 0))
+print("0x%x" % w if w else "none")
+`;
+
 /**
  * The pid of the client that owns each window, by the X server's word (X Resource extension), or null where it
  * names none. Written apart from the helper's own attribution, so the oracle does not take Yam's word for it.
@@ -524,15 +535,44 @@ describe.skipIf(!here.ready)(`the clipboard on X11 (CA-D06)${skipped}`, () => {
     }
   }, 20_000);
 
-  it.skipIf(tool === undefined)(`keeps no copy in the X server: once the helper ends, nothing pastes what it wrote${tool === undefined ? " — skipped: neither xclip nor xsel is installed" : ""}`, async () => {
+  /*
+   * What the design promises (KEPT, W5-1412): while the session is open the helper holds the text; once it ends, a
+   * desktop that keeps the clipboard, as GNOME's mutter does, keeps a copy. The X server holds none of its own. So who
+   * holds CLIPBOARD once the helper has ended is read from the server: nobody, and nothing pastes what it wrote; or a
+   * desktop's own keeper, never the helper, with a window manager running, said by name. Under mutter the case failed
+   * 3 of 3 while it asserted that nothing pastes: mutter had pasted its copy.
+   */
+  it.skipIf(tool === undefined)(`keeps no copy in the X server: once the helper ends, nobody holds what it wrote, or a desktop's own keeper does (W5-1412)${tool === undefined ? " — skipped: neither xclip nor xsel is installed" : ""}`, async () => {
     const bench = await x11Bench({ display });
     try {
-      await bench.x11.clipboard({ action: "write", text: "gone with the helper" });
+      const wrote = await bench.x11.clipboard({ action: "write", text: "gone with the helper" });
+      expect(wrote.kept, "what the write says of where the text is kept").toMatch(/a desktop that keeps the clipboard, as GNOME does, keeps a copy/);
+      const helper = bench.x11.pid;
       await bench.x11.close();
-      // Nobody holds CLIPBOARD now, so nothing is pasted: what `kept` says.
+      const gone = (): boolean => {
+        try {
+          process.kill(helper!, 0);
+          return false;
+        } catch {
+          return true;
+        }
+      };
+      for (let wait = 0; wait < 100 && !gone(); wait += 1) await new Promise((done) => setTimeout(done, 20));
+      expect(gone(), "the helper has ended").toBe(true);
+      // A desktop's keeper takes CLIPBOARD once its owner's window goes: a moment for it.
+      await new Promise((done) => setTimeout(done, 500));
+      const owner = spawnSync(findPython() ?? "python3", ["-I", "-c", CLIPBOARD_OWNER], { encoding: "utf8", env: xEnv(display), timeout: 5_000 }).stdout.trim();
       const args = tool === "xclip" ? ["-selection", "clipboard", "-o"] : ["--clipboard", "--output"];
       const read = spawnSync(tool!, args, { encoding: "utf8", env: xEnv(display), timeout: 5_000 });
-      expect(read.stdout).not.toBe("gone with the helper");
+      if (owner === "none") {
+        // Nobody holds CLIPBOARD now, so nothing is pasted.
+        expect(read.stdout).not.toBe("gone with the helper");
+        return;
+      }
+      const pid = clientPids([owner])[owner] ?? null;
+      process.stderr.write(`[W5-1412] CLIPBOARD after the helper ended: held by ${commandOf(pid)} (window ${owner}), which pastes ${JSON.stringify(read.stdout.slice(0, 40))}\n`);
+      expect(pid, "held by a program, never the helper that ended").not.toBe(helper);
+      expect(windowManagerRuns(display), `a copy is a desktop's: ${commandOf(pid)} holds it with no window manager running`).toBe(true);
     } finally {
       await bench.dispose();
     }

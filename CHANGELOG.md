@@ -656,6 +656,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The X11 clipboard's no-copy case allows for a desktop that keeps a copy (W5-1412).** Under GNOME's mutter it
+  failed every run: once Yam's helper ended, mutter pasted its own copy, as the write's sentence now says it may. The
+  case reads who holds CLIPBOARD once the helper has ended: nobody, and nothing pastes; or a desktop's keeper, never
+  the helper, with a window manager running, said by name.
 - **The X11 drag cases say what holds the pointer, and end a drag Chromium begins too late (W5-1402).** Under load
   drop.test.ts failed four cases in a row after 15 s waits for the pointer. What held it was Chromium's drag loop,
   begun after the two-button case's release: the page had a dragstart and no dragend, nothing was down, and an Escape
