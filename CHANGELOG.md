@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The see pass draws Access with the service not answering, and a screen gone to whose read is out (W5-1622).**
+  Round 9's two changed screens (W5-1570, W5-1571) had none of the pass's overlap rules and were not on the contact
+  sheet. Both are now states of the pass, at 1100×732 and 607×275 at scale 2, in both themes.
 - **The small window says a stopped service as the main window does (W5-1618).** With Yam's service stopped, the
   small window's chip said "Access not checked" with "Stop", while the main window's said "Yam's service stopped"
   with "Stop every agent". W5-1547 had done this only for a service that is running and has not answered.

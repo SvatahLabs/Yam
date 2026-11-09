@@ -532,6 +532,13 @@ const TWO_CONNECTED = {
 };
 /** What `yam serve` answers for a read of Access once the broker behind it is killed. */
 const serviceDown = (): Answered => new Answered(502, { error: "The surface broker did not start within 10 s." });
+/** What `yam serve` answers for a read its frozen broker does not answer in time (access-routes.ts frozenOr; W5-1622). */
+const NOT_ANSWERING = new Answered(503, {
+  statusCode: 503,
+  code: "BROKER_NOT_ANSWERING",
+  error: "Service Unavailable",
+  message: "Yam's background service (pid 4242) is running but did not answer within 10 seconds.",
+});
 
 export const SEE_STATES: readonly SeeState[] = [
   /* Session */
@@ -952,6 +959,38 @@ export const SEE_STATES: readonly SeeState[] = [
       sizes: SERVICE_GONE_SIZES,
     }),
   ),
+  /*
+   * W5-1622: the see pass drew no state with the service running and not
+   * answering, and no screen gone to whose read is still out, so round 9's two
+   * changed screens (W5-1570, W5-1571) had none of its rules and were not on
+   * the contact sheet.
+   */
+  {
+    name: "access-service-not-answering",
+    kind: "error",
+    screen: "access",
+    responses: project({ access: { ...QUIET, status: NOT_ANSWERING } }),
+    reach: async (page) => goTo(page, "access"),
+    shows: ["#service-chip[data-service='gone']", "#screen-error", ':text("has not answered")'],
+    hides: [':text("did not load")', ':text("Access not checked")', ':text("Start Yam\'s service again")'],
+    sizes: SERVICE_GONE_SIZES,
+  },
+  {
+    name: "session-loading-after-access",
+    kind: "empty",
+    screen: "access",
+    responses: project({ surface: { ...SURFACE_EMPTY, sessions: new Promise<never>(() => undefined) } }),
+    unanswered: "/sessions",
+    reach: async (page) => {
+      await goTo(page, "access");
+      await page.waitForFunction(() => document.querySelector("#toolbar-title")?.textContent === "Access", undefined, { timeout: 30_000 });
+      await page.locator("#rail-session").click();
+    },
+    shows: ["#workspace-loading"],
+    // The screen left's words are not drawn over the one gone to (W5-1571, W5-1621).
+    hides: ['#workspace :text("Requests")', ':text("Who may use your sessions")'],
+    sizes: SERVICE_GONE_SIZES,
+  },
   /* The person has just allowed Claude Code's request with a key: its act waits for their hands to be off (W5-419; W5-520), which nothing said. */
   { name: "access-macos-allowed-waits", kind: "one", screen: "access", responses: project({ access: ALLOWED_WAITS }), shows: ["#access-allowed-waits"], reach: async (page) => goTo(page, "access") },
   { name: "session-macos-held", kind: "error", screen: "session", responses: project({ access: wave4("macStillHeld") }), shows: ['#access-chip[data-chip="held"]'] },

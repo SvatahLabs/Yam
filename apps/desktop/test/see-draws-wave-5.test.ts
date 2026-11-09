@@ -23,7 +23,12 @@ const WAVE_5: ReadonlyArray<{ what: string; state: string; shows: string }> = [
   { what: "the same, in the small window", state: "small-gives-back", shows: "#request-panel-would" },
   { what: "Yam's service gone with yam serve up, after two agents (W5-1023)", state: "access-service-gone", shows: "#service-chip[data-service='gone']" },
   { what: "the same, with no agent ever connected", state: "access-service-gone-never-one", shows: "#service-chip[data-service='gone']" },
+  // Round 9's two screens (W5-1622): the service running and not answering (W5-1570), and a screen gone to whose read is out (W5-1571).
+  { what: "Access with Yam's service running and not answering", state: "access-service-not-answering", shows: "#screen-error" },
+  { what: "Session gone to from Access, its read still out", state: "session-loading-after-access", shows: "#workspace-loading" },
 ];
+
+const ROUND_9 = ["access-service-not-answering", "session-loading-after-access"];
 
 const GONE = ["access-service-gone", "access-service-gone-never-one"];
 
@@ -49,6 +54,13 @@ describe("the pass draws what wave 5 added (W5-1263)", () => {
 
   it("the service gone is drawn with no finding: it says so, and nothing says connected or No agents", async () => {
     const report = await seeAll({ only: (name) => GONE.includes(name) });
+    expect(report.planned).toBe(8);
+    expect(report.measured).toBe(report.planned);
+    expect(report.findings.map((one) => `${one.key}\n    ${one.detail} [${one.seen.join(", ")}]`)).toEqual([]);
+  }, 300_000);
+
+  it("round 9's two screens are drawn with no finding, at the service-down sizes, in both themes (W5-1622)", async () => {
+    const report = await seeAll({ only: (name) => ROUND_9.includes(name) });
     expect(report.planned).toBe(8);
     expect(report.measured).toBe(report.planned);
     expect(report.findings.map((one) => `${one.key}\n    ${one.detail} [${one.seen.join(", ")}]`)).toEqual([]);
