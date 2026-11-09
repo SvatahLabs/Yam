@@ -1296,6 +1296,7 @@ export function AccessChip(props: {
    * turns.
    */
   const stopped = chip.kind === "stopped";
+  const [stopSays, setStopSays] = useState(false);
   const turned = useRef<{ stopped: boolean; at: number }>({ stopped, at: 0 });
   if (turned.current.stopped !== stopped) turned.current = { stopped, at: Date.now() };
   const pressed = (id: string) => (): void => {
@@ -1332,7 +1333,20 @@ export function AccessChip(props: {
          */
         // Live with the service gone too: the main process writes the stop as `yam stop` does (PA-08; W5-1000).
         // Then beside "Yam's service stopped", "Stop" read as stopping the service; it says whom it stops (W5-1315).
-        <Button id="access-chip-stop" label={unreached ? "Stop every agent" : "Stop"} variant="danger" title={stopTitle(props.state)} data={{ "in-view": "true" }} onPress={pressed("access.stop")} />
+        /*
+         * What Stop does, in the window (W5-1482): it was a native title, which
+         * GNOME at scale 2 drew from the pointer past a 607 px window's right
+         * edge, "Stop every a…", as the connect choices' were (W5-1325). Pointed
+         * at or moved to, its words show under the chip, right-aligned to it and
+         * wrapped inside the window; a screen reader hears them as Stop's
+         * description.
+         */
+        <span className="sv-access-chip-stopwrap" onMouseEnter={() => setStopSays(true)} onMouseLeave={() => setStopSays(false)} onFocus={() => setStopSays(true)} onBlur={() => setStopSays(false)}>
+          <Button id="access-chip-stop" label={unreached ? "Stop every agent" : "Stop"} variant="danger" describedBy="access-chip-stop-says" data={{ "in-view": "true" }} onPress={pressed("access.stop")} />
+          <span className="sv-access-chip-says" id="access-chip-stop-says" role="tooltip" hidden={!stopSays}>
+            {stopTitle(props.state)}
+          </span>
+        </span>
       )}
     </span>
   );

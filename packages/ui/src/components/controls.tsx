@@ -30,6 +30,13 @@ export interface ButtonProps extends Named {
   readonly icon?: ReactNode;
   readonly title?: string;
   /**
+   * The id of an element in the window that says what the button does
+   * (W5-1482): what a native `title` said, which the system draws from the
+   * pointer and a narrow window cuts. A screen reader hears it as the button's
+   * description.
+   */
+  readonly describedBy?: string;
+  /**
    * `data-*` attributes the caller needs on the element itself.
    *
    * One caller and one reason: the app's toolbar marks its secondary buttons so
@@ -58,6 +65,7 @@ export function Button(props: ButtonProps): React.JSX.Element {
       disabled={props.disabled === true}
       onClick={props.onPress}
       {...(props.title === undefined ? {} : { title: props.title })}
+      {...(props.describedBy === undefined ? {} : { "aria-describedby": props.describedBy })}
       {...Object.fromEntries(
         Object.entries(props.data ?? {}).map(([name, value]) => [`data-${name}`, value]),
       )}
