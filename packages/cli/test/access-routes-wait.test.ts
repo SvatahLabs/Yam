@@ -14,6 +14,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type Server } from "node:http";
 import type { Socket } from "node:net";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { ACCESS_READ_WAIT_MS, accessRoutes } from "../src/access-routes.js";
 
 const held: Socket[] = [];
@@ -140,5 +143,47 @@ describe("the service's reads of Access, while its broker is running and frozen 
     );
     expect(failure?.message).toBe("Yam's broker did not answer within 1 second.");
     expect(failure?.code).toBeUndefined();
+  });
+});
+
+/*
+ * W5-1545 (the wave 5 verify, third run, tw): with the broker frozen behind
+ * `yam serve`, a write — approve, deny, resume — waited out the command
+ * line's minute for the broker and failed 500 with no code, carrying the
+ * command line's "End it (kill N) and run this again": the app read it as a
+ * stopped service. 371a689b and 0b192553 mapped reads only. A write whose
+ * broker is registered and running is given a read's time to find it, and
+ * says what a read says.
+ */
+describe("the service's writes of Access, while its broker is running and frozen (W5-1545)", () => {
+  const never = new Promise<{ url: string; token: string }>(() => undefined);
+  const dir = mkdtempSync(join(tmpdir(), "yam-w5-1545-"));
+  const before = process.env["YAM_BROKER_STATE_DIR"];
+  beforeAll(() => {
+    process.env["YAM_BROKER_STATE_DIR"] = dir;
+  });
+  afterAll(() => {
+    if (before === undefined) delete process.env["YAM_BROKER_STATE_DIR"];
+    else process.env["YAM_BROKER_STATE_DIR"] = before;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("say the broker is running and has not answered, as BROKER_NOT_ANSWERING, in a read's time", async () => {
+    const routes = accessRoutes(async () => await never, { others: async () => [], within: 300, running: () => 4242 });
+    for (const [name, args] of [["approve", { id: "r_000000000000" }], ["deny", { id: "r_000000000000" }], ["resume", {}]] as const) {
+      const failure = await within(
+        routes.find((one) => one.name === name)!.run({ ...args }, { person: true }).then(
+          () => ({ status: 200 }),
+          (error: unknown) => Promise.reject(Object.assign(new Error(`${String((error as { code?: string }).code)} ${String((error as { statusCode?: number }).statusCode)}: ${(error as Error).message}`))),
+        ),
+        3_000,
+      );
+      expect(failure, name).toBe("failed: BROKER_NOT_ANSWERING 503: Yam's background service (pid 4242) is running but did not answer within 1 second.");
+    }
+  });
+
+  it("still wait for a broker being started where none is running", async () => {
+    const routes = accessRoutes(async () => await never, { others: async () => [], within: 300, running: () => undefined });
+    expect(await within(routes.find((one) => one.name === "approve")!.run({ id: "r_000000000000" }, { person: true }), 1_000)).toBe("still waiting");
   });
 });

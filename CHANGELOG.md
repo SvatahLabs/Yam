@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A person's approve, deny or resume through a frozen broker says it is running and has not answered (W5-1545).**
+  With the broker frozen behind `yam serve`, a write from the app waited a minute and failed 500 with no code, with
+  the command line's "End it (kill N) and run this again", which the app read as a stopped service. A write whose
+  broker is registered and running is now given a read's time, ten seconds, and fails 503 BROKER_NOT_ANSWERING, as a
+  read does.
 - **Access's red panel and Session no longer say a service that has not answered must start again (W5-1546).** With
   Yam's service running and not answering, the foot said so, but Access's red panel still offered "Start Yam's service
   again", and Session said nothing can be connected, and what can be, "until Yam's service starts again". The panel

@@ -289,7 +289,15 @@ export function accessRoutes(
       const reads = operation.service.method === "GET" && operation.name !== "log";
       // And a read the broker, once found, does not answer in its time: the same broker, running and not answering (W5-1415).
       const asked = async <T>(work: Promise<T>): Promise<T> => await work.catch((error: unknown) => Promise.reject(frozenOr(error, running(), within)));
-      const broker = reads ? await asked(inTime(start(), within)) : await start();
+      /*
+       * And a write whose broker is registered and running (W5-1545): with it
+       * frozen, approve, deny and resume waited out the command line's minute
+       * and failed 500 with no code, carrying "End it (kill N) and run this
+       * again", which the app read as a stopped service. Given a read's time,
+       * it says what a read says. With none running, a write still waits for
+       * the broker it starts.
+       */
+      const broker = reads || running() !== undefined ? await asked(inTime(start(), within)) : await start();
       let path = operation.service.path;
       const rest: Record<string, unknown> = { ...args };
       for (const name of path.match(/:([a-zA-Z]+)/g) ?? []) {
