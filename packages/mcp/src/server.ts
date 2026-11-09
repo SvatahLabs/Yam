@@ -604,6 +604,13 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
    */
   const harness = (): boolean => canAskHarness(server.server.getClientCapabilities());
   const askingNow = new Set<string>();
+  /*
+   * The MCP SDK's client (1.30) ignores a cancellation of request id 0 — its
+   * `_oncancel` tests the id for truth — and a server's first request to its
+   * client has id 0. Were that the form, an answer in Yam could not withdraw
+   * it and the person would be left a stale prompt. A ping takes id 0 first.
+   */
+  let idZeroTaken: Promise<unknown> | undefined;
   const askHarness = (request: string, ask: AskerView | undefined, signal: AbortSignal): void => {
     if (!REQUEST_ID.test(request) || askingNow.has(request) || signal.aborted) return;
     askingNow.add(request);
@@ -611,11 +618,15 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     // Open while the request can be answered, and withdrawn sooner: when the call held on it returns.
     const left = ask === undefined ? Number.NaN : Date.parse(ask.expiresAt) - Date.now();
     const timeout = Number.isFinite(left) ? Math.min(Math.max(left, 1_000), HARNESS_PROMPT_MAX_MS) : HARNESS_PROMPT_MAX_MS;
-    void server.server
-      .elicitInput(
-        { mode: "form", message: harnessQuestion(request, ask, server.server.getClientVersion()?.name ?? ""), requestedSchema: HARNESS_FORM },
-        { signal, timeout, ...(call === undefined ? {} : { relatedRequestId: call }) },
-      )
+    idZeroTaken ??= server.server.ping().catch(() => undefined);
+    void idZeroTaken
+      .then(() => {
+        if (signal.aborted) throw new Error("withdrawn before it was shown");
+        return server.server.elicitInput(
+          { mode: "form", message: harnessQuestion(request, ask, server.server.getClientVersion()?.name ?? ""), requestedSchema: HARNESS_FORM },
+          { signal, timeout, ...(call === undefined ? {} : { relatedRequestId: call }) },
+        );
+      })
       .then(async (result) => {
         const answer = harnessAnswerOf(result);
         // Cancelled, or nothing to read: nothing is sent, and the request stays for Yam's window.
@@ -814,10 +825,10 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
 
   const project = async (): Promise<LoadedProject> => {
     if (root === undefined) {
-    /* The command that starts this server, which is no longer `yam mcp` (PK-05). */
+    /* The command that starts this server: `yam mcp` again (D8, 2026-11-09). */
     throw new Error(
       "This tool requires a project. Start the server with a directory: " +
-        "npx -y @svatah/yam-mcp <project-dir>",
+        "yam mcp <project-dir>",
     );
   }
     /*

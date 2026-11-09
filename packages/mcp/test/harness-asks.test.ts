@@ -340,10 +340,10 @@ describe.skipIf(!posix)("asking the person in the harness (D1–D5)", () => {
     );
     /*
      * The SDK's client ignores a cancellation of request id 0 (1.30's
-     * `_oncancel` tests the id for truth), and a server's first request to its
-     * client has id 0: a ping takes it, so the form is a request it can withdraw.
+     * `_oncancel` tests the id for truth). The server pings before its first
+     * form, so the form is a request the client can withdraw; nothing here
+     * takes id 0 for it.
      */
-    await asker.server.server.ping();
     const waiting = asker.tool("surface_connect", start("bash"));
     await view.seen("start bash");
     for (const until = Date.now() + 5_000; asker.shown.length === 0 && Date.now() < until; ) await new Promise((done) => setTimeout(done, 25));
