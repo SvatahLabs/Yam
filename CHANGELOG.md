@@ -656,6 +656,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A terminal in a Dropbear, telnet or Tailscale SSH login is refused as a remote login (W5-1548).** Yam's table of
+  remote-login servers named only OpenSSH and mosh, so a terminal under dropbear, in.telnetd or tailscaled was not
+  refused by name as a remote login. They are in the table now.
 - **The getting-started page says what the mark says with no chip on the screen, and what to do when the service has
   not answered (W5-1549).** The page said the mark says "Stop on the chip stops it."; since W5-1416 it says "Open Yam
   and press Stop to stop it." where no chip is on the screen. And it had no row for "Yam's service is running and has

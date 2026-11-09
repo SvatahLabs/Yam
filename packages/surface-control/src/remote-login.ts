@@ -21,11 +21,21 @@
  */
 import type { ProcessFacts, ProcessTable } from "./process-table.js";
 
-/** The programs that log a person in from another computer, by file name, and what the person calls each. */
+/**
+ * The programs that log a person in from another computer, by file name, and
+ * what the person calls each. Not only OpenSSH and mosh (W5-1548): Dropbear
+ * (alone, or as dropbearmulti), telnetd as each system names it, and
+ * Tailscale SSH, whose sessions tailscaled serves itself.
+ */
 const SERVERS: ReadonlyMap<string, string> = new Map([
   ["sshd", "ssh"],
   ["sshd-session", "ssh"],
+  ["dropbear", "ssh"],
+  ["dropbearmulti", "ssh"],
   ["mosh-server", "mosh"],
+  ["in.telnetd", "telnet"],
+  ["telnetd", "telnet"],
+  ["tailscaled", "Tailscale SSH"],
 ]);
 
 const fileName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);

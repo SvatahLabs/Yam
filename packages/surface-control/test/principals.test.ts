@@ -291,6 +291,25 @@ describe("a terminal in a remote login is not the person (W5-1027; design §3.3)
     expect(await said(chain)).toBe("it runs in a remote login over mosh, and Yam does not take answers from one");
   });
 
+  /*
+   * And the other servers that log a person in from another computer
+   * (W5-1548): the table named only OpenSSH and mosh, so a terminal under
+   * Dropbear, telnetd or Tailscale SSH (which tailscaled serves itself) was
+   * not refused as a remote login.
+   */
+  it("Dropbear, telnetd and Tailscale SSH are remote logins too", async () => {
+    for (const [executable, over] of [
+      ["/usr/sbin/dropbear", "ssh"],
+      ["/usr/bin/dropbearmulti", "ssh"],
+      ["/usr/sbin/in.telnetd", "telnet"],
+      ["/usr/sbin/telnetd", "telnet"],
+      ["/usr/sbin/tailscaled", "Tailscale SSH"],
+    ] as const) {
+      const chain = [SYSTEMD, proc(420, 1, { executable, session: 420, terminal: 0 }), shell(420), yam];
+      expect(await said(chain), executable).toBe(`it runs in a remote login over ${over}, and Yam does not take answers from one`);
+    }
+  });
+
   it("the same shell under GNOME Terminal is the person", async () => {
     const chain = [SYSTEMD, proc(300, 1, { executable: "/usr/libexec/gnome-terminal-server", session: 300, terminal: 0 }), shell(300), yam];
     expect(await said(chain)).toBeUndefined();
