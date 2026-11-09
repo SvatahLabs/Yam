@@ -14,7 +14,7 @@
 import { HELD_BY_THE_HELPER, MACOS_HELPER_WORDS } from "@svatah/yam-contract";
 import { describe, expect, it } from "vitest";
 import { PERSON_ONLY_FOR_PERSON, REMOTE_LOGIN_INSTEAD, UNREAD_OPENER } from "@svatah/yam-surface-control";
-import { accessOsRows, asTheBrokerSees, fromARemoteLogin, personOnlyOf, type SurfaceCheck } from "../src/commands/surface-doctor.js";
+import { accessOsRows, asTheBrokerSees, fromARemoteLogin, personOnlyOf, withoutRefusedCapture, type SurfaceCheck } from "../src/commands/surface-doctor.js";
 
 const TERMINAL = { program: "Terminal", path: "/System/Applications/Utilities/Terminal.app", isYam: false };
 const HELPER = { program: "osascript", path: "/usr/bin/osascript", isYam: false };
@@ -131,5 +131,40 @@ describe("the doctor with no terminal, against a broker that tells only a person
       expect(one.detail, one.name).not.toContain("login");
       expect(one.fix ?? "", one.name).not.toContain("Open the Yam app");
     }
+  });
+});
+
+/*
+ * W5-1481 (the wave 5 re-verify's close, macOS guest, close/mac/run/cases-a.log):
+ * f3585ef4 skipped "Screen capture asked" only against another program's
+ * broker. Where the person's Terminal had started the broker, so macOS held
+ * Terminal to both, the doctor said "Yam refuses computer control here" and
+ * still "ok · macOS may ask once whether Terminal may capture the screen".
+ */
+describe("the doctor where Terminal holds this terminal and the broker both (W5-1481)", () => {
+  const terminal = heldBy(TERMINAL, "Terminal");
+  const asked = (checks: readonly SurfaceCheck[]): SurfaceCheck => of(checks, "capture-confirmed")!;
+
+  it("asks no capture question against a broker the person's Terminal started", () => {
+    const broker = { rows: accessOsRows(terminal.filter((one) => one.holder !== undefined)), startedBy: "@svatah/yam 0.2.0", pid: 1721 };
+    const seen = asTheBrokerSees(terminal, broker);
+    expect(of(seen, "holder")!.detail).toContain("Yam refuses computer control here");
+    expect(asked(seen)).toMatchObject({ ok: true, skipped: true });
+    expect(asked(seen).detail).toContain("Yam refuses computer control");
+    expect(asked(seen).detail).not.toContain("may ask");
+    expect(asked(seen).fix).toBeUndefined();
+  });
+
+  it("asks none where no broker serves and this terminal's holder is refused", () => {
+    const seen = withoutRefusedCapture(terminal);
+    expect(asked(seen)).toMatchObject({ ok: true, skipped: true });
+    expect(asked(seen).detail).toBe("Not asked: Yam refuses computer control here, so it does not capture the screen.");
+  });
+
+  it("still says macOS may ask where the holder is Yam", () => {
+    const yam = { program: "Yam", path: "/Applications/Yam.app", isYam: true };
+    const held = terminal.map((one): SurfaceCheck => (one.holder === undefined ? one : { ...one, holder: yam }));
+    const ready = held.map((one): SurfaceCheck => (one.name === "holder" ? { ...one, ok: true, detail: "macOS holds Yam to the permissions below, and it is Yam" } : one));
+    expect(asked(withoutRefusedCapture(ready))).toEqual(asked(ready));
   });
 });

@@ -684,6 +684,22 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   for itself, often an open menu", as if a menu held it, instead of CONTROL_BUSY naming that agent: the press's own
   hold on the pointer was taken for another program's. A button down that is not the helper's is now left to the
   broker and to the send, which say whose it is; CI's X11 job failed three of its drag-across-calls cases on it.
+- **`yam serve` tells the app a frozen broker from a stopped one (W5-1415, the service's half).** With the broker
+  frozen behind a live `yam serve`, Access's reads failed with "Yam's broker did not answer within 10 seconds.", the
+  same as for any read past its time, and the app said "Yam's service stopped" and offered to start it, while the
+  command line said it was running and had not answered. A read that runs out of time finding a broker that is
+  running now fails 503 `BROKER_NOT_ANSWERING`: "Yam's background service (pid N) is running but did not answer
+  within 10 seconds."
+- **The doctor asks no capture question wherever Yam refuses control (W5-1481).** Where the person's Terminal had
+  started the broker, or no broker served, the doctor said "Yam refuses computer control here" and still "ok · macOS
+  may ask once whether Terminal may capture the screen": W5-1435's fix skipped it only against another program's
+  broker. "Screen capture asked" is now skipped wherever macOS holds a program that is not Yam: "Not asked: Yam
+  refuses computer control here, so it does not capture the screen."
+- **`yam access status | tee` in the person's own Terminal says why it is not them (W5-1480).** The CLI had the
+  words for a piped output (W5-1434), but the broker's status carried the person check's reason only for a remote
+  login, so status still said "Yam cannot tell which agent or person this is". Status now carries the reason for a
+  command whose input or output is not a terminal too, and says "Its output is not a terminal, so Yam does not take
+  it for you" and to run it on its own, with its output not piped.
 - **The cockpit's strip says its letters come after `g` (W5-1421).** It drew "a Agents and tools", "f Flows" and the
   rest as if the letter were the key, and nothing on the screen named `g`: on Session, `a` did nothing a person could
   see. The strip now starts "g then:", wherever it has scrolled; at 80 columns with no project open it gives way to

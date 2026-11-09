@@ -17,7 +17,7 @@
  */
 import { ACCESS_OPERATIONS } from "@svatah/yam-contract";
 import { STOPPED_BY, stopKeysBy, stopKeysShown } from "@svatah/yam-screens";
-import { accessBroker, brokerStateDir, inertRefusal, openAccessEvents, raisesAccess, readStop, type BrokerAddress } from "@svatah/yam-surface-control";
+import { accessBroker, brokerStateDir, discoverBroker, inertRefusal, openAccessEvents, raisesAccess, readStop, type BrokerAddress } from "@svatah/yam-surface-control";
 import { resolve } from "node:path";
 import { accessSentence, followedBrokers, followedUnreadable, resumeWords } from "./commands/access.js";
 import { triggerStop } from "./commands/stop.js";
@@ -90,6 +90,38 @@ async function inTime<T>(work: Promise<T>, ms: number): Promise<T> {
   }
 }
 
+/**
+ * The pid of the broker this service's state names, where that process is
+ * running: a broker SIGSTOPped is running, one killed is not (W5-1415).
+ */
+function runningBroker(): number | undefined {
+  const pid = discoverBroker()?.pid;
+  if (pid === undefined) return undefined;
+  try {
+    process.kill(pid, 0);
+    return pid;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A read that ran out of time finding a broker that is running (W5-1415): it
+ * is frozen, not stopped, and is said so, by its pid, as the command line says
+ * it (W5-1414), with a code the app reads. A broker that is gone is started
+ * again by the next read, so "Yam's service stopped, start it" was the app's
+ * word for both, and starting another would not mend a frozen one.
+ */
+function frozenOr(error: unknown, pid: number | undefined, ms: number): unknown {
+  if (pid === undefined || !(error instanceof Error) || !error.message.startsWith("Yam's broker did not answer within")) return error;
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  return Object.assign(new Error(`Yam's background service (pid ${String(pid)}) is running but did not answer within ${String(seconds)} ${seconds === 1 ? "second" : "seconds"}.`), {
+    code: "BROKER_NOT_ANSWERING",
+    statusCode: 503,
+    pid,
+  });
+}
+
 /** What a resume names on each broker, read as the route begins (W5-334): the service's own stop, and each other broker's own. */
 interface ResumePlan {
   readonly agent: string | undefined;
@@ -130,12 +162,15 @@ export function accessRoutes(
     readonly open?: (url: unknown) => boolean;
     readonly others?: (own: { url: string }) => Promise<Followed[]>;
     readonly within?: number;
+    /** The pid of the broker that is registered and running, answering or not (W5-1415). */
+    readonly running?: () => number | undefined;
   } = {},
 ): AccessRoute[] {
   const call = seams.call ?? accessBroker;
   const others = seams.others ?? otherBrokers;
   const open = seams.open ?? ((url: unknown) => openSetting(url));
   const within = seams.within ?? ACCESS_READ_WAIT_MS;
+  const running = seams.running ?? runningBroker;
   /*
    * A resume reaches every broker the stop reached (W5-334; PA-08, PA-21).
    * The service's stop is a trigger like `yam stop`, written into every
@@ -252,7 +287,7 @@ export function accessRoutes(
        * app's fifteen seconds, whose load then never landed.
        */
       const reads = operation.service.method === "GET" && operation.name !== "log";
-      const broker = reads ? await inTime(start(), within) : await start();
+      const broker = reads ? await inTime(start(), within).catch((error: unknown) => Promise.reject(frozenOr(error, running(), within))) : await start();
       let path = operation.service.path;
       const rest: Record<string, unknown> = { ...args };
       for (const name of path.match(/:([a-zA-Z]+)/g) ?? []) {
