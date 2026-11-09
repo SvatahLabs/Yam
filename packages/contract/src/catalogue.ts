@@ -185,6 +185,19 @@ const targetsOutputSchema = resultEnvelopeSchema.extend({
         application: z.string().optional(),
         ready: z.boolean(),
         reason: z.string().optional(),
+        /**
+         * For an agent: what it would be told about this target now (I6),
+         * decided quietly, without asking anyone. `asks` says who would be
+         * asked: Yam's window, the agent's harness, both, or nobody.
+         */
+        access: z
+          .object({
+            permission: z.string(),
+            effect: z.enum(["allow", "ask", "deny"]),
+            source: z.string(),
+            asks: z.enum(["yam", "harness", "both", "nobody"]),
+          })
+          .optional(),
       }),
     ),
     adapters: z.array(

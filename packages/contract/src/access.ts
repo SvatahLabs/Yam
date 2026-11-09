@@ -934,6 +934,12 @@ export const accessRequestSchema = z.object({
   status: z.enum(["pending", "approved", "denied", "expired", "cancelled"]),
   createdAt: z.string(),
   expiresAt: z.string(),
+  /**
+   * Where it was answered, when not in Yam (D6): in the harness of the agent
+   * that asked, whose MCP server elicited the person's answer, with the
+   * reason they gave for a no.
+   */
+  answer: z.object({ via: z.literal("harness"), reason: z.string().optional() }).optional(),
 });
 export type AccessRequest = z.infer<typeof accessRequestSchema>;
 

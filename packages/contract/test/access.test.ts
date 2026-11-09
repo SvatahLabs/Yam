@@ -77,6 +77,28 @@ describe("the access operations (design §14.1)", () => {
     expect(caller("approve")).toBe("person");
   });
 
+  /*
+   * The harness's answer (D5, I3): the caller whose held call raised the
+   * request, and nothing an agent can list or a person can type. The two
+   * tools above stay the only two.
+   */
+  it("answer a held request only as its asker, with no tool and no command", () => {
+    const answer = ACCESS_OPERATIONS.find((one) => one.name === "answer")!;
+    expect(answer.caller).toBe("asker");
+    expect(answer.mcp).toBeUndefined();
+    expect(answer.cli).toBeUndefined();
+    expect(answer.service).toEqual({ method: "POST", path: "/access/requests/:id/answer" });
+    const input = answer.inputSchema;
+    expect(input.safeParse({ id: "ar_1", answer: "once" }).success).toBe(true);
+    expect(input.safeParse({ id: "ar_1", answer: "session", reason: "fine" }).success).toBe(true);
+    expect(input.safeParse({ id: "ar_1", answer: "deny", reason: "x".repeat(200) }).success).toBe(true);
+    expect(input.safeParse({ id: "ar_1", answer: "deny", reason: "x".repeat(201) }).success, "a reason past 200").toBe(false);
+    expect(input.safeParse({ id: "ar_1", answer: "always" }).success, "always is the person's").toBe(false);
+    expect(input.safeParse({ id: "ar_1", answer: "1h" }).success, "a time is the person's").toBe(false);
+    expect(answer.outputSchema.safeParse({ request: "ar_1", state: "approved" }).success).toBe(true);
+    expect(ACCESS_OPERATIONS.filter((one) => one.caller === "asker").map((one) => one.name)).toEqual(["answer"]);
+  });
+
   it("are covered by the fingerprint, so a broker without them is refused", () => {
     const before = catalogueFingerprint();
     const list = ACCESS_OPERATIONS as AccessOperationDescriptor[];

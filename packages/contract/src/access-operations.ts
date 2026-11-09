@@ -26,7 +26,15 @@ export type AccessCaller =
   /** An agent about itself; a person about anyone. */
   | "self"
   /** Anyone: a stop only lowers access. */
-  | "anyone";
+  | "anyone"
+  /**
+   * The MCP connection whose call is held on the request, while it is held,
+   * once (the owner's requirement of 2026-11-09: Yam in MCP mode is an
+   * extension of the harness driving it). Its MCP server asked its harness, and
+   * the harness's answer counts as the person's. Never an MCP tool and never a
+   * command: only the server's own code calls it, with its own token.
+   */
+  | "asker";
 
 export interface AccessOperationDescriptor {
   readonly name: string;
@@ -174,6 +182,22 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     service: { method: "POST", path: "/access/requests/:id/deny" },
     inputSchema: z.object({ id: z.string(), always: z.boolean().optional() }),
     outputSchema: z.object({ request: accessRequestSchema }),
+  },
+  {
+    /*
+     * The harness's answer (D1, D2, D5; interface I3). Once or for this
+     * session, or no with a reason: never always, never a time, and never a
+     * write to the person's policy. The broker refuses a token that did not
+     * raise this held request (403), and a request that is no longer pending
+     * or no longer held (409).
+     */
+    name: "answer",
+    description: "Answer a request the calling connection's held call raised, as its harness's person answered",
+    caller: "asker",
+    mutation: true,
+    service: { method: "POST", path: "/access/requests/:id/answer" },
+    inputSchema: z.object({ id: z.string(), answer: z.enum(["once", "session", "deny"]), reason: z.string().max(200).optional() }),
+    outputSchema: z.object({ request: z.string(), state: z.enum(["approved", "denied"]) }),
   },
   {
     name: "grants",
