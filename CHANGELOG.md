@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A screen gone to is drawn as that screen while its read is out, not as the one left (W5-1571).** With Yam's
+  service not answering, ⌘K (Ctrl+K on GNOME), "Session", Return from Access, or Session in the rail, showed Access's
+  title, red panel and Requests under the crumb "Session / Access", with the rail on Session, until Session's read
+  gave up 10 s later. The page, the inspector and the crumb now wait for the screen gone to, and say "Loading…" until
+  it answers.
 - **Access says once that Yam's service has not answered, with one thing to do and one Stop (W5-1570).** With the
   service running and not answering, Access said "did not load" under its title, then a grey sentence and a red panel
   that made the same point, each ending "Run yam access status in a terminal of your own", and on macOS drew "Stop
