@@ -656,6 +656,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **`yam serve` tells the app a frozen broker from a stopped one (W5-1415, the service's half).** With the broker
+  frozen behind a live `yam serve`, Access's reads failed with "Yam's broker did not answer within 10 seconds.", the
+  same as for any read past its time, and the app said "Yam's service stopped" and offered to start it, while the
+  command line said it was running and had not answered. A read that runs out of time finding a broker that is
+  running now fails 503 `BROKER_NOT_ANSWERING`: "Yam's background service (pid N) is running but did not answer
+  within 10 seconds."
 - **The doctor asks no capture question wherever Yam refuses control (W5-1481).** Where the person's Terminal had
   started the broker, or no broker served, the doctor said "Yam refuses computer control here" and still "ok · macOS
   may ask once whether Terminal may capture the screen": W5-1435's fix skipped it only against another program's

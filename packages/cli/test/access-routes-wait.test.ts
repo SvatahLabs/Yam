@@ -50,7 +50,7 @@ async function within(answer: Promise<{ status: number }>, ms: number): Promise<
 
 describe("the service's reads of Access, of a broker that never answers (W3A-45)", () => {
   it("end in the time each is given, for the person's status, the agents and this computer's permissions", async () => {
-    const routes = accessRoutes(async () => ({ url, token: "the-service" }), { others: async () => [], within: 300 });
+    const routes = accessRoutes(async () => ({ url, token: "the-service" }), { others: async () => [], within: 300, running: () => undefined });
     const route = (name: string) => routes.find((one) => one.name === name)!;
     for (const name of ["status", "agents", "os"]) {
       expect(await within(route(name).run({}, { person: true }), 3_000), `${name}: the read waited on a broker that never answers`).toBe(
@@ -75,12 +75,46 @@ describe("the service's reads of Access, of a broker that never answers (W3A-45)
 describe("the service's reads of Access, while its broker is not found (W3B-80)", () => {
   it("end in the time each is given, finding the broker included", async () => {
     const never = new Promise<{ url: string; token: string }>(() => undefined);
-    const routes = accessRoutes(async () => await never, { others: async () => [], within: 300 });
+    // No broker running: another file's broker in this run is not this test's (W5-1415).
+    const routes = accessRoutes(async () => await never, { others: async () => [], within: 300, running: () => undefined });
     const route = (name: string) => routes.find((one) => one.name === name)!;
     for (const name of ["status", "agents", "os"]) {
       expect(await within(route(name).run({}, { person: true }), 3_000), `${name}: the read waited for the broker to be found`).toBe(
         "failed: Yam's broker did not answer within 1 second.",
       );
     }
+  });
+});
+
+/*
+ * W5-1415 (the wave 5 re-verify, rg): with the broker frozen (SIGSTOP) behind
+ * a live `yam serve`, the app said "Yam's service stopped" and offered to
+ * start it, while the command line said it was running and had not answered.
+ * The service gave the app one failure for both, "Yam's broker did not answer
+ * within 10 seconds.": a broker killed is started again on the next read,
+ * and one frozen is waited for. Now a read that ran out of time finding a
+ * broker that is running says so, by its pid, with a code the app can read.
+ */
+describe("the service's reads of Access, while its broker is running and frozen (W5-1415)", () => {
+  const never = new Promise<{ url: string; token: string }>(() => undefined);
+
+  it("say the broker is running and has not answered, by its pid, as BROKER_NOT_ANSWERING", async () => {
+    const routes = accessRoutes(async () => await never, { others: async () => [], within: 300, running: () => 4242 });
+    const failure = await routes.find((one) => one.name === "status")!.run({}, { person: true }).then(
+      () => undefined,
+      (error: unknown) => error as Error & { code?: string; statusCode?: number },
+    );
+    expect(failure?.message).toBe("Yam's background service (pid 4242) is running but did not answer within 1 second.");
+    expect(failure).toMatchObject({ code: "BROKER_NOT_ANSWERING", statusCode: 503 });
+  });
+
+  it("say what they said where no broker is running", async () => {
+    const routes = accessRoutes(async () => await never, { others: async () => [], within: 300, running: () => undefined });
+    const failure = await routes.find((one) => one.name === "status")!.run({}, { person: true }).then(
+      () => undefined,
+      (error: unknown) => error as Error & { code?: string },
+    );
+    expect(failure?.message).toBe("Yam's broker did not answer within 1 second.");
+    expect(failure?.code).toBeUndefined();
   });
 });
