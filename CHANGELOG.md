@@ -656,6 +656,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **W5-1570's entry below says what its test counts (W5-1620).** It said Access says the state "once"; the test
+  counts the page, and the window's chip and foot name it too. The entry now says the page.
 - **A refused `yam access` command says why on standard error (W5-1616).** `yam access agents --pair <name> >
   pair.json` exited 10 with the reason inside pair.json and nothing in the terminal. A refused or failed `yam
   access` command's sentence now goes to standard error; `--json` answers stay on standard output.
@@ -696,11 +698,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   title, red panel and Requests under the crumb "Session / Access", with the rail on Session, until Session's read
   gave up 10 s later. The page, the inspector and the crumb now wait for the screen gone to, and say "Loading…" until
   it answers.
-- **Access says once that Yam's service has not answered, with one thing to do and one Stop (W5-1570).** With the
+- **Access's page says once that Yam's service has not answered, with one thing to do and one Stop (W5-1570).** With the
   service running and not answering, Access said "did not load" under its title, then a grey sentence and a red panel
   that made the same point, each ending "Run yam access status in a terminal of your own", and on macOS drew "Stop
   every agent" twice, on the chip and on the page. The red panel now says it once, with what still stops agents and
-  the one command to run; the subtitle and the grey sentence are gone, and the chip's Stop is the one Stop.
+  the one command to run; the subtitle and the grey sentence are gone, and the chip's Stop is the one Stop. The top
+  bar's chip and the foot still name the state, as they do on every screen; since W5-1606 the foot offers no second
+  "Ask it again".
 - **A terminal in a Dropbear, telnet or Tailscale SSH login is refused as a remote login (W5-1548).** Yam's table of
   remote-login servers named only OpenSSH and mosh, so a terminal under dropbear, in.telnetd or tailscaled was not
   refused by name as a remote login. They are in the table now.
