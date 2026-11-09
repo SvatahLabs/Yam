@@ -26,6 +26,7 @@ import { randomUUID } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, unwatchFile, watchFile } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -61,6 +62,8 @@ import { PERMISSION_NAMES, type Permission } from "@svatah/yam-contract";
 import {
   DECIDED_ELSEWHERE,
   accessBroker,
+  brokerBuild,
+  brokerHealth,
   brokerStateDir,
   callBroker,
   decideBroker,
@@ -75,7 +78,9 @@ import {
   stopPath,
   type BrokerAddress,
   type BrokerDescriptor,
+  type AskerView,
   type BrokerOperation,
+  type HarnessAnswer,
 } from "@svatah/yam-surface-control";
 import { registerAllAdapters } from "@svatah/yam";
 import { connectToBroker } from "@svatah/yam";
@@ -137,6 +142,11 @@ export function agentHolder(clientName: string | undefined): string {
  *
  * A program that is allowed still runs as the user: an allowed shell can read
  * whatever the user can. The lists are the boundary, and they say so.
+ *
+ * Since D10 the two flags allow nothing by themselves: what they name is
+ * asked about until a person confirms the configuration. And an agent refused
+ * is told who refused and why — "This needs a person's permission: start
+ * "bash"." — never which flag to set (W6H-D4): the flags are the person's.
  */
 /*
  * The rules themselves moved into the broker's package (computer-control
@@ -262,6 +272,115 @@ export function approvalLink(request: string): string | undefined {
 }
 
 /**
+ * Whether the client can show its person a form (D1; interface I1): it
+ * declared form elicitation, or a bare `elicitation: {}`, which the MCP
+ * specification reads as form. Such a server is an extension of its harness:
+ * an ask is put to the person there, and their answer counts as theirs.
+ */
+export function canAskHarness(capabilities: { readonly elicitation?: object } | undefined): boolean {
+  const elicitation = capabilities?.elicitation as { readonly form?: unknown } | undefined;
+  if (elicitation === undefined || elicitation === null || typeof elicitation !== "object") return false;
+  return elicitation.form !== undefined || Object.keys(elicitation).length === 0;
+}
+
+/** What the person in the harness may answer (D2): once, for this session, or no. Never always, never a time. */
+const HARNESS_ANSWERS: ReadonlyArray<{ readonly const: HarnessAnswer; readonly title: string }> = [
+  { const: "once", title: "Allow once" },
+  { const: "session", title: "Allow until the agent disconnects" },
+  { const: "deny", title: "Deny" },
+];
+const HARNESS_REASON_MAX = 200;
+/* The longest a prompt stays open: a request's lifetime (requests.ts), which the broker's hold never passes (I4). */
+const HARNESS_PROMPT_MAX_MS = 10 * 60_000;
+
+/**
+ * The form the harness shows its person (D1, D2): one answer of three, each
+ * with its title, and an optional reason. The SDK checks an accepted form
+ * against it before this server reads it.
+ */
+export const HARNESS_FORM = {
+  type: "object" as const,
+  properties: {
+    answer: {
+      type: "string" as const,
+      title: "Your answer",
+      description: "Whether the agent may do this.",
+      oneOf: HARNESS_ANSWERS.map((one) => ({ const: one.const, title: one.title })),
+    },
+    reason: {
+      type: "string" as const,
+      title: "Reason (optional)",
+      description: "Why, in your words. The agent is told it when you deny.",
+      maxLength: HARNESS_REASON_MAX,
+    },
+  },
+  required: ["answer"],
+};
+
+/**
+ * The message the form carries (D1; risk 4): what the call would do, as the
+ * agent may see it, its risk, and the agent's reason labelled as the agent's
+ * own words, so the person reads it as a claim and not as Yam's. A broker that
+ * named the request alone gets a message that says only that.
+ */
+export function harnessQuestion(request: string, ask: AskerView | undefined, agent: string): string {
+  const who = agent === "" ? "An agent" : `The agent "${agent}"`;
+  if (ask === undefined) {
+    return `${who} needs your permission for Yam request ${request}; Yam did not say what it asks.\n\nAllow it once, allow it until the agent disconnects, or deny it.`;
+  }
+  const lines = [`${who} asks Yam to:`, ...ask.preview.map((one) => `  • ${one}`), "", `Risk: ${ask.risk}.`];
+  const reason = (ask.reason as { readonly text?: unknown } | undefined)?.text;
+  if (typeof reason === "string" && reason.trim() !== "") lines.push(`The agent's reason, in its own words: “${reason}”`);
+  lines.push("", `Allow it once, allow it until the agent disconnects, or deny it. (Yam request ${request}, open until ${ask.expiresAt}.)`);
+  return lines.join("\n");
+}
+
+/**
+ * What the harness's answer sends to the broker (D1, D2; I3), or `undefined`
+ * for nothing. Accept with a valid answer is that answer, with the reason if
+ * one was given; decline is no. Cancel, or content that is not a valid answer,
+ * sends nothing, so the request stays for Yam's window.
+ */
+export function harnessAnswerOf(result: { readonly action?: unknown; readonly content?: unknown } | undefined): { answer: HarnessAnswer; reason?: string } | undefined {
+  if (result?.action === "decline") return { answer: "deny" };
+  if (result?.action !== "accept" || result.content === null || typeof result.content !== "object") return undefined;
+  const { answer, reason } = result.content as { answer?: unknown; reason?: unknown };
+  if (!HARNESS_ANSWERS.some((one) => one.const === answer)) return undefined;
+  if (reason !== undefined && (typeof reason !== "string" || reason.length > HARNESS_REASON_MAX)) return undefined;
+  const said = typeof reason === "string" ? reason.trim() : "";
+  return { answer: answer as HarnessAnswer, ...(said === "" ? {} : { reason: said }) };
+}
+
+/**
+ * The build this server is (D7): the version in the `package.json` nearest
+ * above this file, and the commit its build stamped into `dist/build-info.json`
+ * beside it, read the way the broker reads its own so that the two compare.
+ */
+export function mcpBuild(): { readonly version: string; readonly commit: string } {
+  return brokerBuild(dirname(fileURLToPath(import.meta.url)));
+}
+
+/**
+ * The warning a server gives when the broker it reached is another build (D7;
+ * risk 6), or `undefined` when the two agree. A commit either side cannot read
+ * is not compared; a broker that names no version predates the field.
+ */
+export function buildSkew(
+  mine: { readonly version: string; readonly commit: string },
+  broker: { readonly version?: string; readonly commit?: string },
+): string | undefined {
+  const known = (commit: string | undefined): commit is string => commit !== undefined && commit !== "unknown";
+  const differs =
+    broker.version === undefined || broker.version !== mine.version || (known(broker.commit) && known(mine.commit) && broker.commit !== mine.commit);
+  if (!differs) return undefined;
+  const theirs = broker.version === undefined ? "an older build that does not say its version" : `${broker.version} (${broker.commit ?? "unknown"})`;
+  return (
+    `Warning: this Yam MCP server is ${mine.version} (${mine.commit}), and the Yam broker it reached is ${theirs}. ` +
+    "Calls may be refused or misread until both come from the same build; the person can restart whichever is behind."
+  );
+}
+
+/**
  * The request a tool's answer leaves waiting on the person, if any: a
  * refusal's `details.accessRequest`, a `wait-for-person` next step, or the
  * request `access_request` made. One a person already answered, or that
@@ -320,6 +439,12 @@ export interface McpServerOptions extends LaunchPolicy {
    * the HTTP server's environment, which is the person's.
    */
   readonly agentKey?: string;
+  /**
+   * The build this server says it is (D7). Read from its `package.json` and
+   * `dist/build-info.json` by default; a test names another to meet a broker
+   * of a different build.
+   */
+  readonly build?: { readonly version: string; readonly commit: string };
 }
 
 /** The profiles a server can offer (design §14.2). */
@@ -366,9 +491,13 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
 
   registerAllAdapters();
 
+  const build = options.build ?? mcpBuild();
   const server = new McpServer(
-    { name: "yam", version: "0.2.0" },
+    // Which build this is (D7): `yam surface` and a broker of another build can disagree about the contract.
+    { name: "yam", version: build.version },
     {
+      // A warning that the broker is another build goes out as a log message (D7).
+      capabilities: { logging: {} },
       instructions:
         (root === undefined
           ? "Yam is a deterministic automation runtime. The `surface_*` tools drive a live target " +
@@ -381,14 +510,19 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         "trajectory.jsonl so the exploration can be compiled into a flow. Pass the values " +
         "that must not be recorded, such as passwords, in `secrets`." +
         /*
-         * Three sentences about asking (computer-control design §7.3): what is
-         * refused by default, how to ask once for a task, and that a
-         * tell-person sentence is the person's to read.
+         * Asking (the owner's requirement of 2026-11-09; D1–D4): what the
+         * person's settings allow is done, what they deny is refused with who
+         * refused and why, and what they ask about is put to the person — in
+         * this client's own prompt when it can show a form, and in Yam. The
+         * answer is never the agent's to give: there is no tool for it.
          */
-        " Programs, applications and anything your configuration does not allow need a person's " +
-        "approval, which Yam asks for and you wait on. Use `access_request` once, with your reason, " +
-        "to ask for what a task needs before you start, and `access_status` to see what you may do. " +
-        "When a refusal's `next` says `tell-person`, repeat its sentence to the person as it is.",
+        " What the person's Yam settings allow is done; what they deny is refused, and the refusal says who " +
+        "refused and why. Anything else needs the person's permission: Yam asks them, in this client's prompt " +
+        "when it can show one and in Yam's own window, and the call waits for their answer. Use `access_request` " +
+        "once, with your reason, to ask for what a task needs before you start, and `access_status` to see what " +
+        "you may do. A refusal whose `next` says `do-not-retry` is the person's answer: do not ask again. When " +
+        "`next` says `tell-person`, repeat its sentence to the person as it is." +
+        ` Yam MCP ${build.version} (${build.commit}).`,
     },
   );
 
@@ -408,10 +542,22 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
   }>();
   const registerTool = server.registerTool.bind(server) as (...args: unknown[]) => unknown;
   (server as unknown as { registerTool: (...args: unknown[]) => unknown }).registerTool = (name: unknown, config: unknown, handler: unknown) =>
-    registerTool(name, config, (...args: unknown[]) => {
+    registerTool(name, config, async (...args: unknown[]) => {
       const extra = args[args.length - 1] as Parameters<typeof asked.run>[0];
-      return asked.run(extra, () => (handler as (...inner: unknown[]) => unknown)(...args));
+      return withSkew(await asked.run(extra, () => (handler as (...inner: unknown[]) => unknown)(...args)));
     });
+  /*
+   * The first tool result after the broker was found to be another build
+   * starts with the warning (D7): an agent reads its results, not the
+   * client's log. Once.
+   */
+  const withSkew = (result: unknown): unknown => {
+    const warning = skewToSay;
+    const content = (result as { content?: unknown } | null)?.content;
+    if (warning === undefined || !Array.isArray(content)) return result;
+    skewToSay = undefined;
+    return { ...(result as object), content: [{ type: "text", text: warning }, ...content] };
+  };
   /*
    * `note` sends one progress message now, in the same count as the timer's,
    * so a call held for a person can name its request at once (W4-99).
@@ -434,20 +580,53 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
   };
 
   /*
-   * Consent the protocol can carry (PA-18, design §7.5; CA-D08). When an
-   * answer leaves a request waiting on the person and the client declared
-   * URL-mode elicitation (2025-11-25), the client is shown a link that opens
-   * Yam's approval in the app — once per request, so a call refused again
-   * does not ask again.
+   * Consent the protocol can carry (D1–D3, D5; PA-18, design §7.5).
    *
-   * Only URL mode, never a form: a form is answered by the client, and the
-   * client is the agent's. Whatever the client answers — accept, decline,
-   * cancel, an error, nothing — is not read: "accept" means only that the
-   * person was willing to open the link, and the broker's decision, from a
-   * person view, stays the only answer. Sent beside the tool call, so it
-   * reaches an HTTP client on that call's stream, and not awaited, so the
-   * call's own answer is not held back by the client's.
+   * A client that can show its person a form is an extension of the harness
+   * driving it (the owner's requirement of 2026-11-09, which reverses PA-18's
+   * "never a form"). When the broker holds a call on an ask, the person is
+   * asked in the client's own prompt: what the call would do, its risk, and
+   * the agent's reason as the agent's own words. Their answer counts as
+   * theirs: once, until the agent disconnects, or no with their reason. Only
+   * this server's code sends it, for a request its own connection's call is
+   * held on, while it is held, and once; the broker refuses anything else,
+   * and no tool can send it. Yam's window, if open, is asked too, and the
+   * first answer wins: an answer there ends the held call, and the prompt is
+   * withdrawn with it.
+   *
+   * A client with URL mode and no form is shown a link instead, which opens
+   * Yam's approval in the app, once per request. What it answers is not
+   * read: "accept" means only that the person was willing to open the link.
+   * A client with neither is asked nothing, and its refusal says whom to
+   * tell. Both are sent beside the tool call, so they reach an HTTP client on
+   * that call's stream, and not awaited, so the call's own answer is not held
+   * back by the client's.
    */
+  const harness = (): boolean => canAskHarness(server.server.getClientCapabilities());
+  const askingNow = new Set<string>();
+  const askHarness = (request: string, ask: AskerView | undefined, signal: AbortSignal): void => {
+    if (!REQUEST_ID.test(request) || askingNow.has(request) || signal.aborted) return;
+    askingNow.add(request);
+    const call = asked.getStore()?.requestId;
+    // Open while the request can be answered, and withdrawn sooner: when the call held on it returns.
+    const left = ask === undefined ? Number.NaN : Date.parse(ask.expiresAt) - Date.now();
+    const timeout = Number.isFinite(left) ? Math.min(Math.max(left, 1_000), HARNESS_PROMPT_MAX_MS) : HARNESS_PROMPT_MAX_MS;
+    void server.server
+      .elicitInput(
+        { mode: "form", message: harnessQuestion(request, ask, server.server.getClientVersion()?.name ?? ""), requestedSchema: HARNESS_FORM },
+        { signal, timeout, ...(call === undefined ? {} : { relatedRequestId: call }) },
+      )
+      .then(async (result) => {
+        const answer = harnessAnswerOf(result);
+        // Cancelled, or nothing to read: nothing is sent, and the request stays for Yam's window.
+        if (answer === undefined || signal.aborted) return;
+        // Refused 409 when it was answered first, in Yam: that answer stands, and the call has it.
+        await accessCall("POST", `/access/requests/${request}/answer`, answer);
+      })
+      .catch(() => undefined)
+      .finally(() => askingNow.delete(request));
+  };
+
   const offered = new Set<string>();
   const offerApproval = (value: unknown): void => {
     const request = waitingRequest(value);
@@ -457,10 +636,11 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
    * Offered as soon as it is known: from an answer, or — while the broker
    * holds the call for the person, up to 25 s — as the hold begins, when the
    * broker names the request (W4-99). From the answer alone it came after
-   * the hold, too late to help the person approve this call in time.
+   * the hold, too late to help the person approve this call in time. Never
+   * to a client that can show a form: its person is asked there.
    */
   const offerRequest = (request: string): void => {
-    if (offered.has(request)) return;
+    if (offered.has(request) || harness()) return;
     const url = approvalLink(request);
     if (url === undefined || server.server.getClientCapabilities()?.elicitation?.url === undefined) return;
     offered.add(request);
@@ -532,10 +712,31 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         ...(client?.name === undefined ? {} : { client: { name: client.name, ...(client.version === undefined ? {} : { version: client.version }) } }),
         // Paired (PA-16): the credential names the agent; the client's name does not.
         ...(options.agentKey === undefined || options.agentKey === "" ? {} : { credential: options.agentKey }),
+        // Its client can ask its person (D1; I1): the broker holds an ask for that prompt, as for Yam's window.
+        ...(harness() ? { harness: { form: true as const } } : {}),
       },
     };
   };
   let introduced: BrokerAddress | undefined;
+  /*
+   * Whether the broker is this server's build (D7), asked once, at the first
+   * connection. A broker of another build can read the contract differently
+   * (risk 6), so the client's log is told, and so is the agent, at the start
+   * of the first tool result after it was found.
+   */
+  let buildChecked: Promise<void> | undefined;
+  let skewToSay: string | undefined;
+  const checkBuild = (address: BrokerAddress): Promise<void> =>
+    (buildChecked ??= brokerHealth(address).then((health) => {
+      if (!health.alive) {
+        buildChecked = undefined;
+        return;
+      }
+      const skew = buildSkew(build, health);
+      if (skew === undefined) return;
+      skewToSay = skew;
+      void server.server.sendLoggingMessage({ level: "warning", logger: "yam", data: skew }).catch(() => undefined);
+    }));
   const call = async (
     operation: BrokerOperation,
     args: Record<string, unknown>,
@@ -549,18 +750,34 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
      * been told the call was cancelled. A cancelled call is never sent again.
      */
     const signal = asked.getStore()?.signal;
-    // Held for a person: the link offered and the request named now, not when the hold ends (W4-99).
-    const sent = (to: BrokerAddress) =>
-      withProgress((note) =>
-        callBroker(to, operation, args, signal, {
-          onHeld: (request) => {
-            offerRequest(request);
-            note(`Yam asked the person at this computer to approve request ${request}; this call waits for their answer.`);
-          },
-        }),
-      );
+    /*
+     * Held for a person: asked in this client's prompt, or the link offered,
+     * and the request named, now and not when the hold ends (W4-99). The
+     * prompt is withdrawn when the call returns, however it was answered.
+     */
+    const sent = async (to: BrokerAddress) => {
+      const prompt = new AbortController();
+      try {
+        return await withProgress((note) =>
+          callBroker(to, operation, args, signal, {
+            onHeld: (request, ask) => {
+              if (harness()) {
+                askHarness(request, ask, prompt.signal);
+                note(`Yam asked the person, in this client's prompt, to approve request ${request}; this call waits for their answer.`);
+              } else {
+                offerRequest(request);
+                note(`Yam asked the person at this computer to approve request ${request}; this call waits for their answer.`);
+              }
+            },
+          }),
+        );
+      } finally {
+        prompt.abort();
+      }
+    };
     try {
       introduced = asAgent(await broker);
+      await checkBuild(introduced);
       return (await sent(introduced)) as Record<string, unknown>;
     } catch (first) {
       if (signal?.aborted === true) throw first;
@@ -578,6 +795,7 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
   const accessCall = async (method: "GET" | "POST", path: string, body?: Record<string, unknown>): Promise<Record<string, unknown>> => {
     broker ??= connectToBroker(io, brokerOptions);
     introduced = asAgent(await broker);
+    await checkBuild(introduced);
     return (await accessBroker(introduced, method, path, body)).body as Record<string, unknown>;
   };
   /**
@@ -1252,7 +1470,7 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       description:
         "Open a new surface session against a target. Returns a session ID for subsequent calls. " +
         "No project needed. A terminal program, or an application launched by bundle or path, " +
-        "starts only when the server allows it (--allow-program); pages open over http and https.",
+        "starts only when the person allows it, in their Yam settings or when Yam asks them; pages open over http and https.",
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
       inputSchema: {
         url: z.string().optional().describe("URL to connect to; launches a browser"),

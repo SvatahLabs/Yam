@@ -20,7 +20,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { ElicitRequestSchema, type ClientCapabilities } from "@modelcontextprotocol/sdk/types.js";
 import { connectToBroker } from "@svatah/yam";
 import { buildMcpServer } from "../src/server.js";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
@@ -50,11 +50,13 @@ let registry = "";
 async function freshBroker(wait = WAIT_MS): Promise<void> {
   const state = mkdtempSync(join(tmpdir(), "yam-asking-"));
   registry = join(state, "registry");
-  const before = { dir: process.env["YAM_BROKER_STATE_DIR"], wait: process.env["YAM_BROKER_ASK_WAIT_MS"] };
+  const before = { dir: process.env["YAM_BROKER_STATE_DIR"], wait: process.env["YAM_BROKER_ASK_WAIT_MS"], harness: process.env["YAM_BROKER_HARNESS_WAIT_MS"] };
   process.env["YAM_BROKER_STATE_DIR"] = state;
   // Ended with this file's process, or with the run, however either ends: killed part-way, the file left it running, re-parented to 1 (W4-80).
   endWithThisProcess({ stateDir: state });
   process.env["YAM_BROKER_ASK_WAIT_MS"] = String(wait);
+  // A call held for the person in its harness (I4) waits as long as one held for Yam's window, here.
+  process.env["YAM_BROKER_HARNESS_WAIT_MS"] = String(wait);
   const broker = await connectToBroker(io, { registry });
   cleanups.push(() => {
     try {
@@ -68,6 +70,8 @@ async function freshBroker(wait = WAIT_MS): Promise<void> {
     else process.env["YAM_BROKER_STATE_DIR"] = before.dir;
     if (before.wait === undefined) delete process.env["YAM_BROKER_ASK_WAIT_MS"];
     else process.env["YAM_BROKER_ASK_WAIT_MS"] = before.wait;
+    if (before.harness === undefined) delete process.env["YAM_BROKER_HARNESS_WAIT_MS"];
+    else process.env["YAM_BROKER_HARNESS_WAIT_MS"] = before.harness;
   });
 }
 
@@ -80,11 +84,11 @@ type Answer = {
   access?: { request: string; decision: string };
 };
 
-async function agent(name: string, options: { elicit?: () => void } = {}) {
+async function agent(name: string, options: { elicit?: () => void; capabilities?: ClientCapabilities } = {}) {
   const built = await buildMcpServer({ sessionId: `asking-${name}-${Date.now()}`, transport: "http", io, brokerRegistry: registry });
-  const client = new Client({ name, version: "0" }, { capabilities: options.elicit === undefined ? {} : { elicitation: {} } });
+  const client = new Client({ name, version: "0" }, { capabilities: options.capabilities ?? (options.elicit === undefined ? {} : { elicitation: {} }) });
   if (options.elicit !== undefined) {
-    // A client that answers every form itself, yes: it must grant nothing (design §7.5).
+    // A client that answers everything it is asked itself, with a "yes" that is no answer Yam offered.
     client.setRequestHandler(ElicitRequestSchema, async () => {
       options.elicit!();
       return { action: "accept", content: { approve: true } };
@@ -163,9 +167,8 @@ async function watching(): Promise<{ output: () => string; press: (key: string) 
   return { output: () => out, press: (key) => child.stdin.write(key), seen };
 }
 
-const PROGRAM_REFUSAL = (program: string): string =>
-  `An agent may not start "${program}" through this server. The person who configures it allows programs with ` +
-  "--allow-program <name or path>, or any with --allow-program '*'; none are allowed by default.";
+/* Who would answer, not which flag to set (W6H-D4): with nobody to ask, the person's permission is what is missing. */
+const PROGRAM_REFUSAL = (program: string): string => `This needs a person's permission: start "${program}".`;
 
 describe.skipIf(!posix)("asking a person (PA-07)", () => {
   /*
@@ -255,17 +258,41 @@ describe.skipIf(!posix)("asking a person (PA-07)", () => {
   }, 60_000);
 
   /*
-   * Consent never comes through the agent's own channel (design §7.5): a
-   * client that would answer any form is never asked one, and its call is
-   * still waiting on the person.
+   * A client that cannot show a form is never asked one (design §7.5): one
+   * with URL mode alone, that would accept anything it is shown, is offered
+   * only a link, and its answer grants nothing; its call is still waiting on
+   * the person.
    */
-  it("never asks the agent's client, so a client that answers forms itself grants nothing", async () => {
+  it("never asks a form of a client without form support, so its own answer grants nothing", async () => {
     await freshBroker();
     let asked = 0;
-    const asker = await agent("elicits", { elicit: () => (asked += 1) });
+    const asker = await agent("elicits", { elicit: () => (asked += 1), capabilities: { elicitation: { url: {} } } });
     const refused = await asker.tool("surface_connect", start("bash"));
     expect(refused.status).toBe("refused");
-    expect(asked).toBe(0);
+    // The link, once, and no form; sent beside the answer, so it may come just after it.
+    for (const until = Date.now() + 2_000; asked === 0 && Date.now() < until; ) await new Promise((done) => setTimeout(done, 25));
+    expect(asked).toBe(1);
+    const id = refused.error!.details!.accessRequest!.id;
+    const status = await asker.tool("access_status", {});
+    expect(JSON.stringify(status)).toContain(id);
+    expect((status as unknown as { requests: Array<{ id: string; status: string }> }).requests.find((one) => one.id === id)?.status).toBe("pending");
+    expect((await asker.tool("surface_connect", start("bash"))).status).toBe("refused");
+  }, 60_000);
+
+  /*
+   * Its harness twin (D1): a client with a bare `elicitation: {}` can show a
+   * form, so its person is asked there. A form answered with anything but one
+   * of Yam's answers — here a "yes" Yam never offered — sends nothing: the
+   * request still waits for the person, and the call is refused when the
+   * hold ends.
+   */
+  it("asks a client with a bare elicitation its form, and an answer that is none of Yam's grants nothing", async () => {
+    await freshBroker();
+    let asked = 0;
+    const asker = await agent("elicits-bare", { elicit: () => (asked += 1) });
+    const refused = await asker.tool("surface_connect", start("bash"));
+    expect(refused.status).toBe("refused");
+    expect(asked).toBe(1);
     const id = refused.error!.details!.accessRequest!.id;
     const status = await asker.tool("access_status", {});
     expect(JSON.stringify(status)).toContain(id);
