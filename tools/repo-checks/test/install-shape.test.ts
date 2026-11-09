@@ -54,24 +54,16 @@ describe("the MCP server is separate", () => {
   });
 
   /*
-   * And `yam mcp` is gone from the command line, not aliased. Two entry points
-   * to one server is how the app and the CLI ended up with two copies of
-   * everything else (REQ-TUI-1, Draft 2.26).
+   * And `yam mcp` is back (the harness extension, D8, 2026-11-09), reversing
+   * PK-05: an agent pointed at the app's CLI gets the app's own MCP server, not
+   * whatever npm last published. It is one server still: the CLI resolves
+   * `@svatah/yam-mcp` at run time and carries no copy of it.
    */
-  it("leaves no `mcp` subcommand behind", () => {
+  it("starts the one MCP server from `yam mcp`, with no copy in the CLI", () => {
     const help = readFileSync(fromRoot("packages/cli/src/help.ts"), "utf8");
-    expect(help).not.toContain('name: "mcp"');
-    /*
-     * And not in the *words* either.
-     *
-     * The structural half of this passed while `yam help`'s own first screen
-     * still ended "More, one level down: yam bindings · workflow · tool · mcp ·
-     * …" — so the front door advertised a command that answers "it has moved".
-     * A check that reads a source marker and not the sentence a person reads is
-     * a check of the shape of the fix rather than of the fix.
-     */
-    const front = /More, one level down:([^`\n]*)/.exec(help)?.[1] ?? "";
-    expect(front, "the top-level help still lists mcp").not.toMatch(/(^|·)\s*mcp\s*(·|$)/);
+    expect(help).toContain('name: "mcp"');
+    const cli = JSON.parse(readFileSync(fromRoot("packages/cli/package.json"), "utf8")) as { dependencies?: Record<string, string> };
+    expect(Object.keys(cli.dependencies ?? {})).not.toContain("@svatah/yam-mcp");
   });
 });
 

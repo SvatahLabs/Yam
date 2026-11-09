@@ -20,8 +20,12 @@ import { ACCESS_EVENT_KINDS, ACCESS_OPERATIONS } from "@svatah/yam-surface-contr
 
 const toOpenApiPath = (path: string): string => path.replace(/:(\w+)/g, "{$1}");
 
-/** The event stream is the service's own `/events/sse`, rebroadcast; every other access operation is a route. */
-const SERVED = ACCESS_OPERATIONS.filter((one) => one.service.path !== "/access/events");
+/**
+ * The event stream is the service's own `/events/sse`, rebroadcast; the harness's
+ * answer is the broker's alone (caller "asker", never relayed by the service);
+ * every other access operation is a route.
+ */
+const SERVED = ACCESS_OPERATIONS.filter((one) => one.service.path !== "/access/events" && (one.caller as string) !== "asker");
 
 describe("the OpenAPI document describes every access operation (PA-11)", () => {
   const document = openApiDocument("0.1.0") as { paths: Record<string, Record<string, unknown>> };

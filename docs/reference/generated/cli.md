@@ -57,6 +57,19 @@ Let an agent write the first draft. Serves the MCP surface for one exploration a
 Exit codes: 0 ok · 64 usage · 1 failed
 ```
 
+### `yam mcp`
+
+```text
+yam mcp [dir] [--profile <profile>] [--http]
+
+Yam's MCP server, for an agent host's server list: the same server as `npx -y @svatah/yam-mcp`, which this finds in Yam.app, beside yam, or at YAM_MCP_DIR. With a project directory it adds the operation tools and records the trajectory. Every other flag is the server's own.
+
+  --profile <profile>  the tool profiles it lists: surface, computer or automation, comma-separated
+  --http               serve Streamable HTTP on 127.0.0.1 instead of stdio
+
+Exit codes: 0 ok · 64 usage · 1 failed
+```
+
 ### `yam check`
 
 ```text

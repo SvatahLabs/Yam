@@ -1716,8 +1716,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
      */
     answer: async (connection, input) => {
       const id = typeof input["id"] === "string" ? input["id"] : "";
-      const given = input["answer"];
-      if (given !== "once" && given !== "session" && given !== "deny") {
+      const choice = input["answer"];
+      if (choice !== "once" && choice !== "session" && choice !== "deny") {
         return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", 'An answer is "once", "session" or "deny".')];
       }
       const said = input["reason"];
@@ -1725,7 +1725,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A reason is words, at most 200 characters.")];
       }
       const reason = typeof said === "string" ? cleanName(said, 200) : undefined;
-      const answered = requests.answerFromHarness(id, connection.token, given as HarnessAnswer, `${connection.principal.label}, answered in its harness`, reason === "" ? undefined : reason);
+      const answered = requests.answerFromHarness(id, connection.token, choice as HarnessAnswer, `${connection.principal.label}, answered in its harness`, reason === "" ? undefined : reason);
       if ("refused" in answered) {
         const code = answered.why === "missing" ? 404 : answered.why === "forbidden" ? 403 : 409;
         return [code, failedEnvelope(makeRequestId(), undefined, code === 403 ? "PERMISSION_REQUIRED" : "INVALID_ARGUMENT", answered.refused)];

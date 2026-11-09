@@ -47,6 +47,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `applicationCheck` | function | `export function applicationCheck(permission: Permission, app: JudgedApplication, display: string, displayNames?: readonly string[]): Check` | One check about one application on a display (design §4). |
 | `ASK_WAIT_MS` | variable | `ASK_WAIT_MS = 25_000` | How long a call waits for a person while a view is live (design §7.3, the "ask wait" budget). |
 | `Asker` | interface | `export interface Asker` | Who is asking, as a request records it. |
+| `AskerView` | interface | `export interface AskerView` | A held request as its asker reads it (interface I2): what the held line names, for the MCP server to put to the person in its harness. |
 | `AskInput` | interface | `export interface AskInput` |  |
 | `AUDIT_MAX_BYTES` | variable | `AUDIT_MAX_BYTES = 100 * 1024 * 1024` |  |
 | `AUDIT_RETENTION_DAYS` | variable | `AUDIT_RETENTION_DAYS = 30` |  |
@@ -60,8 +61,9 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `batchChecks` | function | `export function batchChecks(plan: InputPlan, apps: readonly JudgedApplication[], displayNames?: readonly string[]): Check[]` | Every check a batch needs (design §4, §12.1): `input.pointer` on each application a pointer event would land on, `input.keyboard` on each one a key or a pointer event's modifiers would reach, and the chords' and the middle click's own permissions on the display. |
 | `batchOf` | function | `export function batchOf(agent: string, operation: string, args: Record<string, unknown>): string` | What one call would do, as a hash: what *allow once* is bound to (§5.1). |
 | `batchPreview` | function | `export function batchPreview(plan: InputPlan, apps: readonly JudgedApplication[], secrets: readonly string[]): string[]` |  |
-| `BrokerAddress` | interface | `export interface BrokerAddress` | A broker reached under a declared identity (design §3.2). |
+| `BrokerAddress` | interface | `export interface BrokerAddress` |  |
 | `brokerAlive` | function | `export async function brokerAlive(descriptor: { url: string; token: string }): Promise<boolean>` | Whether a broker is answering at this descriptor *and* speaks this contract. |
+| `brokerBuild` | function | `export function brokerBuild(from?: string): { readonly version: string; readonly commit: string }` | The version and commit of the build this broker runs from (D7, I5): the `package.json` of the package it was bundled into, nearest above this file, and the commit its build stamped into `dist/build-info.json` beside it. |
 | `BrokerDescriptor` | interface | `export interface BrokerDescriptor` |  |
 | `brokerEnvironment` | function | `export function brokerEnvironment(` | The environment a broker starts with (design §6): the names it needs, by allowlist, and a `PATH` of fixed directories — the system's, and the one the Node that runs the broker is in. |
 | `brokerHealth` | function | `export async function brokerHealth(` | What a broker at this descriptor is: alive, and what contract it speaks. |
@@ -118,7 +120,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `decide` | function | `export function decide(principal: Principal, check: Check, context: DecisionContext): Decision` | Whether `principal` may use `check.permission` on `check.target` (design §5.2). |
 | `decideAsking` | function | `export async function decideAsking(` | Decide one check, asking the person when the answer is theirs (PA-07, design §7). |
 | `decideBroker` | function | `export async function decideBroker(` | Ask the decision point about an operation that runs outside the broker — a project's run, record or heal (design §4). |
-| `decideCheck` | function | `export async function decideCheck(ctx: AccessPointContext, connection: Connection, check: Check, quietly = false): Promise<Decision>` | One check, decided for this connection with everything that might apply; recorded unless `quietly`. |
+| `decideCheck` | function | `export async function decideCheck(ctx: AccessPointContext, connection: Connection, check: Check, quietly = false): Promise<Decision>` |  |
 | `DECIDED_ELSEWHERE` | variable | `DECIDED_ELSEWHERE: readonly DecidedElsewhere[]` | Every service route and MCP tool that runs a project's code or changes it, or starts a program, without going through the broker's dispatcher. |
 | `DecidedAgain` | typealias | `export type DecidedAgain ` | A batch decided again after a wait (W5-566): still allowed, with the guard set made now, or refused with what now decides it — its code, what to do next, and whether calling again could go otherwise (§7: true exactly when nothing was sent and an answer could change it). |
 | `DecidedElsewhere` | interface | `interface DecidedElsewhere` |  |
@@ -186,6 +188,9 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `guardFor` | function | `export function guardFor(ctx: GuardContext): DisplayGuardSet` | The guard set the driver checks every event and every screenshot against (design §12.4), from the principal's live grants: what each of `screen.view`, `input.pointer` and `input.keyboard` allows, less what a grant denies; the hard exclusions — Yam by identity, what is never driven, the terminals hosting a person's view — whatever they say; and the sensitive set outside every wildcard. |
 | `HandsWait` | interface | `export interface HandsWait` | An allowed act waiting for a person's hands, or another program's input, to be off the keyboard and mouse for the grace (W5-419). |
 | `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS: readonly [` | Never driven, whatever is granted (design §10.2). |
+| `HARNESS_WAIT_MS` | variable | `HARNESS_WAIT_MS = 120_000` | How long a call waits for the person in its harness (I4): by default two minutes, never past the request's lifetime. |
+| `HarnessAnswer` | typealias | `export type HarnessAnswer = "once" \| "session" \| "deny";` | The harness's answer (D2; I3): once, for this session, or no. |
+| `harnessWaitMs` | function | `export function harnessWaitMs(env: Readonly<Record<string, string \| undefined>> = process.env): number` | The hold budget for a harness, from `YAM_BROKER_HARNESS_WAIT_MS` (I4): a whole number of milliseconds, at most a request's lifetime; anything else is the default. |
 | `hashInput` | function | `function hashInput(input: unknown): string` |  |
 | `hashOf` | function | `export function hashOf(prev: string, entry: Omit<AuditEntry, "hash">): string` |  |
 | `hasSecret` | function | `export function hasSecret(policy: RedactionPolicy, value: string, session?: string): boolean` |  |

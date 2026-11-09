@@ -38,7 +38,8 @@ function withoutPermission(ops: readonly Surface[]): string[] {
 
 /** Rule 2: every access operation says who may call it. */
 function withoutCaller(ops: ReadonlyArray<Partial<AccessOperationDescriptor> & { name: string }>): string[] {
-  const callers = new Set(["person", "person-or-self", "self", "anyone"]);
+  // "asker": the harness's answer to a request its own held call raised (D5, 2026-11-09).
+  const callers = new Set(["person", "person-or-self", "self", "anyone", "asker"]);
   return ops.filter((op) => op.caller === undefined || !callers.has(op.caller)).map((op) => op.name);
 }
 

@@ -37,14 +37,6 @@ const RETIRED: Readonly<Record<string, string>> = {
   "Surfaces screen": "the Session screen (Draft 2.27)",
   Explorer: "Flows (Draft 2.11)",
   "Project screen": "Settings (Draft 2.11 removed the Project tabs)",
-  /*
-   * A command, not a screen — and the same defect one layer down.
-   *
-   * `yam mcp` was removed by PK-05 and the server it became still greeted every
-   * agent host with it, and printed it in the handshake an HTTP client parses.
-   * Both were rendered strings naming something that answers "it has moved".
-   */
-  "yam mcp": "`npx -y @svatah/yam-mcp` (PK-05 removed the subcommand)",
 };
 
 /** The directories whose strings reach a person. */
@@ -103,7 +95,6 @@ function sources(dir: string): string[] {
  * is an exemption that grows.
  */
 const EXPLAINS_THE_MOVE: Readonly<Record<string, string>> = {
-  "packages/cli/src/cli.ts": "`yam mcp` answers with where it moved to, and must say what you typed",
 };
 
 describe("no rendered sentence names a screen that is gone (EX-06)", () => {

@@ -286,7 +286,7 @@ describe("Yam's icon on Linux (W5-1058)", () => {
     expect(icon, "no app-icon.png among the extra resources").toBeDefined();
     expect(existsSync(icon!)).toBe(true);
     const mac = await configWith({}, "darwin");
-    expect((mac.packagerConfig["extraResource"] ?? []) as string[]).toEqual([".stage/yam"]);
+    expect((mac.packagerConfig["extraResource"] ?? []) as string[]).toEqual([".stage/yam", ".stage/yam-mcp"]);
   });
 
   it("names the window's class in the Debian package's desktop entry", async () => {
