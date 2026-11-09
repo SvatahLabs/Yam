@@ -21,7 +21,7 @@
  * registry. A shell that formatted a duration would be a shell that formats it
  * differently from `yam ui`.
  */
-import { ASK_SERVICE_AGAIN, SERVICE_SILENT, SERVICE_SILENT_WHAT_TO_DO, SERVICE_STOPPED, START_SERVICE_AGAIN } from "./parts.js";
+import { ASK_SERVICE_AGAIN, SERVICE_SILENT, SERVICE_SILENT_WHAT_TO_DO, SERVICE_STOPPED, START_SERVICE_AGAIN, serviceDownSentence } from "./parts.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ACTIONS,
@@ -1717,6 +1717,14 @@ export function Shell(props: ShellProps): React.JSX.Element {
               context={`Yam's service: ${props.serviceUrl}\nThe project: ${props.project}\nTo start the service by hand: yam serve ${props.project}`}
               onFix={fix}
               silent={silent}
+              /*
+               * Access with the service running and not answering says that,
+               * once, here (W5-1570): what it means for agents, what still
+               * stops them and the one thing to do. The panel said the check
+               * failed, beside a sentence above it that said the rest, each
+               * ending "Run yam access status in a terminal of your own".
+               */
+              {...(state.screen === "access" && silent ? { sentence: serviceDownSentence(true) } : {})}
             />
           </>
         ) : (
@@ -1844,7 +1852,14 @@ export function Shell(props: ShellProps): React.JSX.Element {
  * system said with where the service is — never the path or the address on
  * the screen itself.
  */
-function ScreenFailure(props: { readonly raw: string; readonly context: string; readonly onFix: (action: FailureAction) => void; readonly silent?: boolean }): React.JSX.Element {
+function ScreenFailure(props: {
+  readonly raw: string;
+  readonly context: string;
+  readonly onFix: (action: FailureAction) => void;
+  readonly silent?: boolean;
+  /** What the panel says in place of the failure's own sentence: Access's, with the service not answering (W5-1570). */
+  readonly sentence?: string;
+}): React.JSX.Element {
   const words = failureWords({ message: props.raw, source: "load" });
   /*
    * A service that is running and has not answered (W5-1415) is not started
@@ -1855,7 +1870,7 @@ function ScreenFailure(props: { readonly raw: string; readonly context: string; 
   return (
     <FailureNotice
       id="screen-error"
-      sentence={words.sentence}
+      sentence={props.sentence ?? words.sentence}
       action={{ id: "screen-error-fix", label: action.label, onPress: () => props.onFix(action) }}
       details={`${words.details}\n\n${props.context}`}
     />
