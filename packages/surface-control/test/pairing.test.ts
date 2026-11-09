@@ -13,7 +13,7 @@
  * principal each introduction was given.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentSurface } from "@svatah/yam-surface";
@@ -389,6 +389,34 @@ describe("a configuration names this install's MCP server (D8)", () => {
     expect(ownMcpServer(undefined)).toBeUndefined();
     expect(ownMcpServer(join(tmpdir(), "no-such-yam", "dist", "bin.js"))).toBeUndefined();
     const shown = yam(pairedConfiguration("k_one", "computer", {}, undefined));
+    expect([shown.command, ...shown.args]).toEqual(["npx", "-y", "@svatah/yam-mcp", "--profile", "computer"]);
+  });
+
+  /*
+   * And the pairing route asks for it itself (HX-06): a broker started from
+   * the app's CLI pairs an agent with the server beside it, not the published
+   * package. The route names no server; the one this broker runs from does.
+   */
+  it("a pairing made by a broker run from a CLI with yam-mcp beside it names that server (HX-06)", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yam-own-mcp-"));
+    const entry = process.argv[1];
+    try {
+      mkdirSync(join(root, "yam", "dist"), { recursive: true });
+      mkdirSync(join(root, "yam-mcp", "dist"), { recursive: true });
+      writeFileSync(join(root, "yam", "dist", "bin.js"), "");
+      writeFileSync(join(root, "yam-mcp", "dist", "index.js"), "");
+      process.argv[1] = join(root, "yam", "dist", "bin.js");
+      const made = await accessBroker(person(), "POST", "/access/agents", { name: "Own server", profile: "computer" });
+      expect(made.status, JSON.stringify(made.body)).toBe(200);
+      const shown = yam((made.body as { configuration: Record<string, unknown> }).configuration);
+      expect([shown.command, ...shown.args]).toEqual([process.execPath, realpathSync(join(root, "yam", "dist", "bin.js")), "mcp", "--profile", "computer"]);
+    } finally {
+      process.argv[1] = entry!;
+      rmSync(root, { recursive: true, force: true });
+    }
+    // Run from anything else, the same route names the published package.
+    const plain = await accessBroker(person(), "POST", "/access/agents", { name: "Published server", profile: "computer" });
+    const shown = yam((plain.body as { configuration: Record<string, unknown> }).configuration);
     expect([shown.command, ...shown.args]).toEqual(["npx", "-y", "@svatah/yam-mcp", "--profile", "computer"]);
   });
 });
