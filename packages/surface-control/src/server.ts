@@ -88,6 +88,7 @@ import {
   type ViewRefused,
 } from "./access-point.js";
 import { isRemoteLoginReason } from "./remote-login.js";
+import { notATerminalInstead } from "./windows-console.js";
 import { exeNamesNoProgram, heldUntilConfirmed, launchPolicyRefusal, namesPrincipal, normalizeScope, rulesStoppingNothing, scopeNeverHolds, terminalName, wildcardEntry } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
 import { confirmedConfigurations, forgetKnown, forgetPaired, pairAgent, pairedByCredential, policyPath, policyWrittenHere, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
@@ -1503,8 +1504,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
             // Its own configuration, by fingerprint: what a person confirms for it (§5.3, D10), and what it can tell them to.
             ...(agent === undefined ? {} : { configuration: agent.configuration }),
             ...(connection.principal.channel === undefined ? {} : { channel: connection.principal.channel }),
-            // From a remote login, the reason approve's refusal gives: one caller, one answer (W5-1362, W5-1027).
-            ...(connection.principal.kind !== "person" && isRemoteLoginReason(connection.notAPerson) ? { notAPerson: connection.notAPerson } : {}),
+            /*
+             * From a remote login, or a command whose input or output is not
+             * a terminal, the reason approve's refusal gives: one caller, one
+             * answer (W5-1362, W5-1027). The piped one was left out, so the
+             * CLI's words for it were never reached (W5-1480).
+             */
+            ...(connection.principal.kind !== "person" && (isRemoteLoginReason(connection.notAPerson) || notATerminalInstead(connection.notAPerson) !== undefined) ? { notAPerson: connection.notAPerson } : {}),
           },
           stopped,
           /*

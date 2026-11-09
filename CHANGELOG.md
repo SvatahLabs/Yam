@@ -656,6 +656,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **`yam access status | tee` in the person's own Terminal says why it is not them (W5-1480).** The CLI had the
+  words for a piped output (W5-1434), but the broker's status carried the person check's reason only for a remote
+  login, so status still said "Yam cannot tell which agent or person this is". Status now carries the reason for a
+  command whose input or output is not a terminal too, and says "Its output is not a terminal, so Yam does not take
+  it for you" and to run it on its own, with its output not piped.
 - **The cockpit's strip says its letters come after `g` (W5-1421).** It drew "a Agents and tools", "f Flows" and the
   rest as if the letter were the key, and nothing on the screen named `g`: on Session, `a` did nothing a person could
   see. The strip now starts "g then:", wherever it has scrolled; at 80 columns with no project open it gives way to

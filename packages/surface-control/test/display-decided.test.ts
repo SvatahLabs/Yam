@@ -2064,6 +2064,8 @@ describe("what an agent reads of its own request", () => {
         proc(39, 16, { session: 39, group: 39, foreground: 39 }),
         proc(13, 9, { executable: "/bin/bash", session: 13 }),
         proc(33, 13, { session: 13, group: 33, foreground: 33 }),
+        // `yam access status | tee f` in the person's own GNOME Terminal (51): its output is a pipe (W5-1480).
+        proc(51, 11, { session: 11, group: 51, foreground: 51, stdoutTerminal: false }),
       ];
       const GNOME_TERMINAL = { pid: 7, start: "t7", executable: "/usr/libexec/gnome-terminal-server", name: "gnome-terminal-server", ancestors: ["7@t7", "1@t1"] };
       const XTERM = { pid: 8, start: "t8", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["8@t8", "1@t1"] };
@@ -2176,6 +2178,25 @@ describe("what an agent reads of its own request", () => {
         const own = (await accessBroker(personAt(34), "GET", "/access")).body as { you: { kind: string; notAPerson?: string } };
         expect(own.you.kind).toBe("person");
         expect(own.you.notAPerson).toBeUndefined();
+      });
+
+      /*
+       * W5-1480 (the wave 5 re-verify's close, macOS guest, c14-teej.json.txt):
+       * `yam access status | tee` in the person's own Terminal still said "Yam
+       * cannot tell which agent or person this is": the CLI had the words for
+       * a piped output (cc425750), but status carried the person check's
+       * reason only for a remote login, so the CLI never had it to say.
+       */
+      it("a status with its output piped in the person's own terminal says why, as its approve does (W5-1480)", async () => {
+        const piped = personAt(51);
+        const status = await accessBroker(piped, "GET", "/access");
+        expect(status.status).toBe(200);
+        const you = (status.body as { you: { kind: string; notAPerson?: string } }).you;
+        expect(you).toMatchObject({ kind: "unattributed", notAPerson: "its output is not a terminal" });
+        const approve = await accessBroker(piped, "POST", "/access/requests/ar_none/approve", { until: "once" });
+        expect(approve.status).toBe(403);
+        const forPerson = (approve.body as { error?: { details?: { forPerson?: string } } }).error?.details?.forPerson ?? "";
+        expect(forPerson.startsWith("Its output is not a terminal"), forPerson).toBe(true);
       });
 
       it("refuses as before when the person answered with yam access approve in that terminal, not in a live watch", async () => {
