@@ -759,6 +759,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   serving broker labels only the rows the broker measured with its holder (Automation stays this terminal's, said as
   such), and no longer rewrites a program's name inside a path ("/Applications/iTerm.app" stays whole).
 
+- **Yam did not say when it was not the installed copy (D3; YB-07).** Two
+  copies with one bundle id, the installed one and a build run from a checkout
+  or a second download, are one app to macOS: a person could give a
+  permission to one and watch the other refuse, and nothing said which copy
+  ran. At start on macOS, Yam now looks for another copy with its bundle id and
+  checks that it runs from `/Applications`; when either is not so, its window
+  says once, above the screen, where this copy runs and where the other is,
+  and what to do. It blocks nothing.
+
 - **The broker was started by whoever called first, and a second build fought
   the first (D3; YB-04, YB-06, YB-07).** A terminal or an agent's MCP server
   started a missing broker under itself, so macOS held that program to the

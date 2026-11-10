@@ -136,9 +136,11 @@ describe("the preload bridge is four functions and two listeners (LLD §13.6)", 
   /*
    * And the setup panel's (D3): "Connect Claude Code", which takes nothing
    * from the window and runs only `claude mcp add-json` for Yam's own server;
-   * where the broker runs; and the window's return to the front.
+   * where the broker runs; and the window's return to the front. And,
+   * once a run, whether this Yam is the installed copy (YB-07), which takes
+   * nothing from the window.
    */
-  it("exposes exactly the four calls, the stop, freeing the stop keys, the setup panel's two, and the seven listeners", () => {
+  it("exposes exactly the four calls, the stop, freeing the stop keys, the setup panel's two, the copy warning, and the seven listeners", () => {
     const exposed = [...preload.matchAll(/^\s{2}(\w+):/gm)].map((match) => match[1]);
     expect(exposed).toEqual([
       "openProject",
@@ -149,6 +151,7 @@ describe("the preload bridge is four functions and two listeners (LLD §13.6)", 
       "freeStopKeys",
       "connectClaudeCode",
       "setupStatus",
+      "copyWarning",
       "onFront",
       "onTheme",
       "onServiceLog",
@@ -173,6 +176,7 @@ describe("the preload bridge is four functions and two listeners (LLD §13.6)", 
       "access:free-stop-keys",
       "app:connectClaudeCode",
       "app:setupStatus",
+      "app:copyWarning",
     ]);
   });
 
