@@ -59,7 +59,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `Grant` | typealias | `export type Grant = z.infer<typeof grantSchema>;` |  |
 | `grantLifetimeSchema` | variable | `grantLifetimeSchema = z.discriminatedUnion("kind", [` |  |
 | `grantSchema` | variable | `grantSchema = z.object(` |  |
-| `HANDOVER_KEEPS` | variable | `HANDOVER_KEEPS ` | What a handover leaves as it was (D2), in a person's words. |
+| `HANDOVER_KEEPS` | variable | `HANDOVER_KEEPS ` | What a handover leaves as it was, and what it does not cover (D2, HM-06), in words a person and an agent both read: the form, Yam's window and the answer. |
 | `HANDOVER_PERMISSIONS` | variable | `HANDOVER_PERMISSIONS: readonly Permission[] = [` | What a handover gives an agent (D2): every permission it uses to act on this computer, with scope `*`, until it disconnects or a person stops it. |
 | `HANDOVER_WORDS` | variable | `HANDOVER_WORDS: readonly string[] = [` | What a handover lets an agent do, in a person's words, one line each (D2): the form and Yam's window say all of it. |
 | `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS = [` | Never driven, whatever is granted (design §10.2). |

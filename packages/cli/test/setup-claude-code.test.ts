@@ -7,12 +7,12 @@
  */
 import { describe, expect, it } from "vitest";
 import { isAbsolute, join } from "node:path";
-import { addJsonArgv, claudeCodeServer, connectClaudeCode, copyLine, findClaude } from "@svatah/yam-service/claude-code";
+import { addJsonArgv, claudeCodeServer, connectClaudeCode, copyLine, findClaude, type ClaudeRunner } from "@svatah/yam-service/claude-code";
 import { parseArgs } from "@svatah/yam-bindings-cli";
 import { setupCommand } from "../src/commands/setup.js";
 
 describe("Connect Claude Code (D3)", () => {
-  it("runs exactly `claude mcp add-json --scope user yam <json>`, with a server that needs no node on PATH", () => {
+  it("runs exactly `claude mcp remove --scope user yam`, then `claude mcp add-json --scope user yam <json>`, with a server that needs no node on PATH", () => {
     const ran: Array<readonly string[]> = [];
     const connected = connectClaudeCode({
       runtime: "/Applications/Yam.app/Contents/Resources/node",
@@ -25,6 +25,7 @@ describe("Connect Claude Code (D3)", () => {
     });
     expect(connected.connected).toBe(true);
     expect(ran).toEqual([
+      ["/Users/someone/.claude/local/claude", "mcp", "remove", "--scope", "user", "yam"],
       [
         "/Users/someone/.claude/local/claude",
         "mcp",
@@ -35,7 +36,7 @@ describe("Connect Claude Code (D3)", () => {
         JSON.stringify({ type: "stdio", command: "/Applications/Yam.app/Contents/Resources/node", args: ["/Applications/Yam.app/Contents/Resources/yam/dist/bin.js", "mcp", "--profile", "computer"] }),
       ],
     ]);
-    const entry = JSON.parse(ran[0]![6]!) as { command: string; args: string[] };
+    const entry = JSON.parse(ran[1]![6]!) as { command: string; args: string[] };
     // By path: Claude Code's own PATH needs no `node`, `npx` or `yam`.
     expect(isAbsolute(entry.command)).toBe(true);
     expect(entry.command).not.toBe("node");
@@ -48,9 +49,25 @@ describe("Connect Claude Code (D3)", () => {
     expect(ran).toEqual([]);
     expect(connected.connected).toBe(false);
     expect(connected.copy).toBe(
-      `claude mcp add-json --scope user yam '{"type":"stdio","command":"/opt/node/bin/node","args":["/opt/yam/dist/bin.js","mcp","--profile","computer"]}'`,
+      `claude mcp remove --scope user yam 2>/dev/null; claude mcp add-json --scope user yam '{"type":"stdio","command":"/opt/node/bin/node","args":["/opt/yam/dist/bin.js","mcp","--profile","computer"]}'`,
     );
     expect(connected.said).toContain("Run this line in your own terminal");
+  });
+
+  it("a second click connects again: an earlier `yam` entry is replaced, not refused (HM-05)", () => {
+    // A fake `claude` that, like Claude Code, refuses `add-json` for a name it already has.
+    const servers = new Map<string, string>([["yam", "a hand-made `claude mcp add yam …`"]]);
+    const claude: ClaudeRunner = (argv) => {
+      const [, , verb, , , name, json] = argv;
+      if (verb === "remove") return servers.delete(name!) ? { status: 0, stdout: "", stderr: "" } : { status: 1, stdout: "", stderr: `No MCP server named ${name}` };
+      if (servers.has(name!)) return { status: 1, stdout: "", stderr: `MCP server ${name} already exists in user config` };
+      servers.set(name!, json!);
+      return { status: 0, stdout: "", stderr: "" };
+    };
+    const click = () => connectClaudeCode({ runtime: "/opt/node/bin/node", cli: "/opt/yam/dist/bin.js", find: () => "/usr/local/bin/claude", run: claude });
+    expect(click().connected).toBe(true);
+    expect(click().connected).toBe(true);
+    expect(JSON.parse(servers.get("yam")!)).toMatchObject({ command: "/opt/node/bin/node" });
   });
 
   it("quotes a path with a quote in it so the copied line still parses", () => {
@@ -73,7 +90,7 @@ describe("Connect Claude Code (D3)", () => {
       run: (argv) => (ran.push(argv), { status: 0, stdout: "", stderr: "" }),
     });
     expect(code).toBe(0);
-    const entry = JSON.parse(ran[0]![6]!) as { command: string; args: string[] };
+    const entry = JSON.parse(ran[1]![6]!) as { command: string; args: string[] };
     expect(entry.command).toBe(process.execPath);
     expect(entry.args.slice(1)).toEqual(["mcp", "--profile", "computer"]);
     expect(entry.args[0]).toMatch(/bin\.js$/);
@@ -83,6 +100,6 @@ describe("Connect Claude Code (D3)", () => {
     const said: string[] = [];
     const code = await setupCommand(parseArgs(["setup", "claude-code"]), { out: (line) => void said.push(line), err: (line) => void said.push(line) }, { find: () => undefined });
     expect(code).toBe(1);
-    expect(said[1]).toMatch(/^claude mcp add-json --scope user yam '/);
+    expect(said[1]).toMatch(/^claude mcp remove --scope user yam 2>\/dev\/null; claude mcp add-json --scope user yam '/);
   });
 });

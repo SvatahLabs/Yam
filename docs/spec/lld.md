@@ -662,7 +662,7 @@ yam — describe a behaviour once, bind it to the real application, replay it wi
   yam <command> --help   options and exit codes of one command
   yam help <topic>       flows · bindings · exit-codes · session · adapters · agents
 
-More, one level down: yam bindings · workflow · tool · eval · surface · migrate · repl · trajectory · host
+More, one level down: yam setup · bindings · workflow · tool · eval · surface · migrate · repl · trajectory · host
 ```
 
 **Per-command help** (`yam <command> --help`, exit 0): a one-line synopsis, the command's own options with one line each and the session group referred to as "session options: see `yam help session`", and the command's exit codes. `yam <noun>` alone lists that noun's verbs the same way. The usage-and-exit-64 path remains only for a command that does not exist, and it prints the top-level help.

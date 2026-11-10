@@ -27,7 +27,7 @@ export const TOP_LEVEL = `yam — describe a behaviour once, bind it to the real
   yam <command> --help   options and exit codes of one command
   yam help <topic>       flows · bindings · exit-codes · session · adapters · agents
 
-More, one level down: yam bindings · workflow · tool · eval · surface · migrate · repl · trajectory · host
+More, one level down: yam setup · bindings · workflow · tool · eval · surface · migrate · repl · trajectory · host
 `;
 
 /** What each exit code means, in the words `yam help exit-codes` prints. */
@@ -106,7 +106,7 @@ export const COMMANDS: readonly CommandHelp[] = [
   { name: "access status", synopsis: "yam access status [--json]", description: "Who you are to the broker, whether agents are stopped, whether anyone is watching, and — to a person — every grant, request and broker on this account.", options: [json], exits: [EXIT.ok, EXIT.failed] },
   { name: "access watch", synopsis: "yam access watch [--json]", description: "The smallest person view: requests as they arrive, answered with a key — o once (only for a request a waiting call made), t until it disconnects, A always (only for an agent you paired), n deny, N deny for good — and ^x to stop every agent. It runs only in a terminal of your own: a script, or a terminal a script opened, is refused. A script reads its own calls' answers, and yam access status --json, instead.", options: [["--json", "each event as one JSON line on stdout, in place of the words; the keys still answer"]], exits: [EXIT.ok, EXIT.refused] },
   { name: "access requests", synopsis: "yam access requests [--json]", description: "Requests waiting for a person.", options: [json], exits: [EXIT.ok, EXIT.refused] },
-  { name: "access approve", synopsis: "yam access approve <request> [--until once|disconnect|2h] [--json]", description: "Allow a request: once (only a request a waiting call made), until the agent disconnects, or for a time. Always is for paired agents only.", options: [["--until <once|disconnect|2h>", "how long (default: until it disconnects)"], json], exits: [EXIT.ok, EXIT.refused] },
+  { name: "access approve", synopsis: "yam access approve <request> [--until once|disconnect|2h] [--handover] [--json]", description: "Allow a request: once (only a request a waiting call made), until the agent disconnects, or for a time. Always is for paired agents only.", options: [["--until <once|disconnect|2h>", "how long (default: until it disconnects)"], ["--handover", "hand this computer over to the agent until it disconnects: one answer for everything it asks"], json], exits: [EXIT.ok, EXIT.refused] },
   { name: "access deny", synopsis: "yam access deny <request> [--always] [--json]", description: "Deny a request; --always denies it for good.", options: [["--always", "deny it for good"], json], exits: [EXIT.ok, EXIT.refused] },
   { name: "access grants", synopsis: "yam access grants [--json]", description: "Every grant, by agent and permission.", options: [json], exits: [EXIT.ok, EXIT.refused] },
   { name: "access grant", synopsis: "yam access grant <permission> <scope> --agent <id|unattributed> [--until <2h|disconnect|always>] [--unattended --display <id>] [--json]", description: "Grant a permission. A grant of a shell, a terminal or an interpreter is a grant of everything you can do.", options: [["--agent <id>", "an agent, unattributed for every script, or *"], ["--until <when>", "how long"], ["--unattended --display <id>", "usable with nobody watching, on that display only"], json], exits: [EXIT.ok, EXIT.refused] },
@@ -171,6 +171,7 @@ export const COMMANDS: readonly CommandHelp[] = [
 
 /** The nouns, and the verbs under each, for `yam <noun>` alone. */
 export const NOUNS: ReadonlyArray<readonly [string, string]> = [
+  ["setup", "connect an agent's app to Yam in one step: claude-code"],
   ["bindings", "the store: list, show, verify, prune"],
   ["workflow", "a story as a function: run"],
   ["tool", "stories as MCP tools: serve"],

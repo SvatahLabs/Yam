@@ -1699,12 +1699,13 @@ function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: 
         {status === undefined ? null : (
           <>
             <p id="access-setup-broker">{status.broker}</p>
+            {status.missing.length === 0 && status.underYam ? <p id="access-setup-ready">You are set: nothing else is in the way of an agent using this computer.</p> : null}
             {status.missing.length === 0 ? null : (
               <ul id="access-setup-missing">
                 {status.missing.map((one) => (
                   <li key={one.permission}>
-                    {`macOS has not given Yam ${one.permission}. `}
-                    <Button id={rowId("access-setup-settings", one.permission)} label="Open System Settings" title={`Open System Settings at ${one.permission}`} onPress={() => onAction("access.os-settings", { permission: one.permission })} />
+                    {`Yam needs ${one.permission} ${one.use}. `}
+                    <Button id={rowId("access-setup-settings", one.permission)} label="Open the setting" title={`Open System Settings at ${one.permission}`} onPress={() => onAction("access.os-settings", { permission: one.permission })} />
                   </li>
                 ))}
               </ul>

@@ -20,6 +20,14 @@ export const MAC_PANES: Readonly<Record<(typeof MAC_PERMISSIONS)[number], string
   Automation: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
 };
 
+/** What each one is for, in a person's words (HM-08): a permission named alone does not say why Yam needs it. */
+export const MAC_USES: Readonly<Record<(typeof MAC_PERMISSIONS)[number], string>> = {
+  Accessibility: "to click, type and drive applications",
+  "Screen Recording": "to see the screen",
+  "Input Monitoring": "to notice when you take the keyboard or mouse back",
+  Automation: "to reach other applications through System Events",
+};
+
 export interface BrokerUnder {
   readonly under: "yam" | "other" | "none";
   readonly where?: string;
@@ -32,22 +40,22 @@ export interface SetupStatus {
   /** Whether that is under Yam. */
   readonly underYam: boolean;
   /** Each missing macOS permission, once, with its pane. */
-  readonly missing: ReadonlyArray<{ readonly permission: string; readonly settings: string }>;
+  readonly missing: ReadonlyArray<{ readonly permission: string; readonly settings: string; readonly use: string }>;
 }
 
 export function setupStatus(os: AccessState["os"], broker: BrokerUnder): SetupStatus {
   const sentence =
     broker.under === "yam"
-      ? "Yam's background service runs under Yam, so macOS asks about Yam."
+      ? "Computer control runs inside Yam, so the macOS permissions it needs are Yam's."
       : broker.under === "other"
-        ? `Yam's background service was started by ${broker.where ?? "another program"}, not Yam, so macOS asks about that program. With no session open, Yam takes it over when it next starts.`
-        : "Yam's background service is not running yet; Yam starts it under itself.";
+        ? `Computer control was started by ${broker.where ?? "another program"}, not Yam, so macOS checks that program's permissions instead of Yam's. End the agent's session there, then quit and reopen Yam: Yam takes it over.`
+        : "Computer control is not running yet. Yam starts it inside itself when an agent first connects.";
   if (broker.platform !== "darwin") return { broker: sentence, underYam: broker.under === "yam", missing: [] };
-  const missing: Array<{ permission: string; settings: string }> = [];
+  const missing: Array<{ permission: string; settings: string; use: string }> = [];
   for (const permission of MAC_PERMISSIONS) {
     const rows = os.filter((row) => row.permission === permission);
     if (rows.length === 0 || rows.every((row) => row.state === "granted" || row.state === "not-applicable")) continue;
-    missing.push({ permission, settings: rows.find((row) => row.settings !== undefined)?.settings ?? MAC_PANES[permission] });
+    missing.push({ permission, settings: rows.find((row) => row.settings !== undefined)?.settings ?? MAC_PANES[permission], use: MAC_USES[permission] });
   }
   return { broker: sentence, underYam: broker.under === "yam", missing };
 }

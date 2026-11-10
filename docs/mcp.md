@@ -157,7 +157,7 @@ asks:
 
 | Field | Values |
 |---|---|
-| `answer` | **Hand over: let claude-code use this computer until it disconnects** (`handover`), **Allow once** (`once`), **Allow until the agent disconnects (this ask only)** (`session`), **Deny** (`deny`) |
+| `answer` | **Hand over: let claude-code use this computer until it disconnects** (`handover`), **Allow once** (`once`), **Allow until it disconnects (this ask only)** (`session`), **Deny** (`deny`) |
 | `reason` | optional, up to 200 characters, said back to the agent with a denial |
 
 Allowed, the call goes ahead and its result carries `access`; *this session*
@@ -172,11 +172,15 @@ and type, press the system keys, read and replace the clipboard, manage
 windows, drive applications through their accessibility interface, start
 programs as you and run its own script in web pages, each everywhere (`*`). It
 keeps everything else: your switches and denials still refuse, Yam's own
-windows, terminals and the applications Yam never hands over stay out of
-reach, `yam stop` still stops it and ends the handover, the on-screen mark and
+windows, typing into terminals and the applications Yam never hands over stay
+out of reach, `yam stop` still stops it and ends the handover, the on-screen mark and
 the wait for your hands still apply, and Yam records each action as covered by
 the handover (`handover: true`, `via: "harness"`). It is never *always*: it
-ends when the agent disconnects. Denied, or declined, the call is
+ends when the agent disconnects. It does not cover sending web requests
+(`http.request`), uploading files (`file.upload`), opening or attaching to web
+pages outside the places already allowed (`web.open`, `web.attach`) or
+watching another session (`session.observe`): those are still asked each time,
+and the form says so. Denied, or declined, the call is
 refused with `next.kind: "do-not-retry"` and the reason: `The person said no
 in claude-code's prompt: "not the terminal". Nothing was done.` The name is
 the agent's: the one you paired it under, or else the one its client
@@ -184,8 +188,8 @@ introduces itself by (Claude Code's is `claude-code`). Cancelled, or
 closed without an answer, nothing is answered and the call returns at once:
 nothing was done, and the request still waits in Yam. With nobody at Yam the
 refusal says `next.kind: "tell-person"`: `You closed the prompt without
-answering, so nothing was done. You can still answer it: open Yam, or run yam
-access watch in a terminal, and then I can try again.` With Yam open it says
+answering, so nothing was done. You can still answer it in Yam's window, or
+with yam access watch in your own terminal, and then I can try again.` With Yam open it says
 `wait-for-person`. An unanswered form waits as long as the request lives, ten
 minutes (`YAM_BROKER_HARNESS_WAIT_MS` overrides it), then is taken back, and
 the agent is told so whether or not Yam is open: `Nobody answered the prompt
@@ -194,7 +198,7 @@ request ar_… has expired.` A client whose tool timeout is shorter gives up
 first, and an answer after that is refused and left for Yam.
 
 `access_request` is asked there too. The form offers **Hand over**, **Allow
-until the agent disconnects** and **Deny**, since there is no held call to
+until it disconnects (this ask only)** and **Deny**, since there is no held call to
 allow once, and the answer says what is now allowed, or the person's no. At the
 start of a task on this computer an agent asks once with `handover: true` (its
 `asks` are then optional): the form lists everything a handover covers and

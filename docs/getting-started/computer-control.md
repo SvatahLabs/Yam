@@ -78,15 +78,17 @@ the same Node.js and the same server the configuration above starts, by their
 paths, so Claude Code needs no `node` of its own:
 
 ```bash
-claude mcp add-json --scope user yam '{"type":"stdio","command":"/opt/homebrew/bin/node","args":["/Applications/Yam.app/Contents/Resources/yam/dist/bin.js","mcp","--profile","computer"]}'
+claude mcp remove --scope user yam 2>/dev/null; claude mcp add-json --scope user yam '{"type":"stdio","command":"/opt/homebrew/bin/node","args":["/Applications/Yam.app/Contents/Resources/yam/dist/bin.js","mcp","--profile","computer"]}'
 ```
 
 When Yam cannot find the `claude` command, it shows that line for you to copy
 into your own terminal instead. From a terminal, without the app's window,
-`yam setup claude-code` does the same. The panel also says where Yam's
-background service runs and lists each macOS permission still missing, with
-**Open System Settings** for its pane; it checks again when you come back to
-Yam.
+`yam setup claude-code` does the same. Connecting again replaces Yam's earlier
+entry, so choose it again after Yam or your Node.js moves. The panel also says
+whether computer control runs inside Yam, and what to do when it does not;
+lists each macOS permission still missing and what it is for, with **Open the
+setting** for its pane; and says **You are set** when nothing is in the way. It
+checks again when you come back to Yam.
 
 Or register the server Yam ships by hand, in one line:
 
@@ -151,23 +153,35 @@ the only gate, so they are the ones below.
 
 ## 3. The first request
 
-When the agent first wants an application, you are asked.
+When the agent first wants an application, you are asked, once, in the
+agent's own app.
 
 **In the agent's app.** Claude Code, and any client that can show a form,
 shows a short form: what the agent would do, the risk, and the agent's reason
 in its own words. Pick one:
 
+- **Hand over** — let the agent use this computer until it disconnects: see
+  the screen, move the pointer, type, use the clipboard, manage windows, drive
+  applications and start programs, with no further questions. An agent can
+  also ask for this up front, before its first step;
 - **Allow once** — this call only;
-- **Allow until the agent disconnects** — this and what follows, for this
-  session;
+- **Allow until it disconnects (this ask only)** — this and the same ask
+  again, for this session;
 - **Deny** — with a reason if you like ("not the terminal"). The agent is
   told `The person said no in claude-code's prompt: "not the terminal".
   Nothing was done.` and does not try again. (`claude-code` is the name
   Claude Code introduces itself by; a paired agent is called by the name you
   gave it.)
 
+A handover keeps your switches, your denials and **Stop**: Yam's own
+windows, terminals and the applications you have switched off stay out of
+reach, and **Stop** ends the handover. It does not cover sending web
+requests, uploading files, opening or attaching to web pages outside the
+places already allowed, or watching another session: those are still asked
+each time.
+
 Closing the form answers nothing; the request waits in Yam. The agent's call
-waits up to two minutes for you. If your agent's app gives up sooner, ask the
+waits up to ten minutes for you. If your agent's app gives up sooner, ask the
 agent to try again, or answer in Yam.
 
 The agent's app is trusted as you, and so is its auto mode, if you turned one
@@ -175,8 +189,10 @@ on: what it allows, Yam does. It can never allow *always*, deny for good, or
 change your settings. Every answer it gives is in `yam access log`, marked as
 answered in the agent's app.
 
-**In Yam.** If Yam is open, the same request appears there too, and the first
-answer counts. It appears:
+**In Yam.** A request being asked in the agent's app does not notify you or
+bring Yam forward: it is listed in Yam as *Being asked in claude-code's
+prompt*, and you can answer it there instead; the first answer counts. A
+request from an agent that cannot show a form is asked in Yam. It appears:
 
 - in the app, as a panel over whatever screen you are on, Session included,
   and in the requests on **Access** (**Read and allow**);

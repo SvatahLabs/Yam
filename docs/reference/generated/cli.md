@@ -21,7 +21,7 @@ yam — describe a behaviour once, bind it to the real application, replay it wi
   yam <command> --help   options and exit codes of one command
   yam help <topic>       flows · bindings · exit-codes · session · adapters · agents
 
-More, one level down: yam bindings · workflow · tool · eval · surface · migrate · repl · trajectory · host
+More, one level down: yam setup · bindings · workflow · tool · eval · surface · migrate · repl · trajectory · host
 ```
 
 ## Commands
@@ -264,11 +264,12 @@ Exit codes: 0 ok · 10 refused
 ### `yam access approve`
 
 ```text
-yam access approve <request> [--until once|disconnect|2h] [--json]
+yam access approve <request> [--until once|disconnect|2h] [--handover] [--json]
 
 Allow a request: once (only a request a waiting call made), until the agent disconnects, or for a time. Always is for paired agents only.
 
   --until <once|disconnect|2h>  how long (default: until it disconnects)
+  --handover                    hand this computer over to the agent until it disconnects: one answer for everything it asks
   --json                        one JSON document on stdout, nothing else
 
 Exit codes: 0 ok · 10 refused

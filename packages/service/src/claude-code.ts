@@ -32,6 +32,15 @@ export function claudeCodeServer(runtime: string, cli: string): McpServerEntry {
   return { type: "stdio", command: runtime, args: [cli, "mcp", "--profile", "computer"] };
 }
 
+/**
+ * `claude mcp remove --scope user yam`, as an argv: run first, and its failure
+ * ignored, because `add-json` refuses a name that is already there — a second
+ * click, an earlier hand-made `claude mcp add yam …`, or a Node that moved.
+ */
+export function removeArgv(claude: string): readonly string[] {
+  return [claude, "mcp", "remove", "--scope", "user", CLAUDE_CODE_SERVER_NAME];
+}
+
 /** `claude mcp add-json --scope user yam '<json>'`, as an argv (D3). */
 export function addJsonArgv(claude: string, entry: McpServerEntry): readonly string[] {
   return [claude, "mcp", "add-json", "--scope", "user", CLAUDE_CODE_SERVER_NAME, JSON.stringify(entry)];
@@ -42,9 +51,9 @@ function quoted(word: string): string {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`;
 }
 
-/** The one line a person copies into their own terminal when `claude` was not found (D3). */
+/** The one line a person copies into their own terminal when `claude` was not found (D3); it replaces an earlier `yam` entry, as the click does. */
 export function copyLine(entry: McpServerEntry): string {
-  return addJsonArgv("claude", entry).map(quoted).join(" ");
+  return `${removeArgv("claude").join(" ")} 2>/dev/null; ${addJsonArgv("claude", entry).map(quoted).join(" ")}`;
 }
 
 /**
@@ -107,8 +116,10 @@ export function connectClaudeCode(options: {
       copy,
     };
   }
+  const run = options.run ?? runClaude;
+  run(removeArgv(claude));
   const argv = addJsonArgv(claude, entry);
-  const ran = (options.run ?? runClaude)(argv);
+  const ran = run(argv);
   if (ran.status === 0) {
     return {
       connected: true,

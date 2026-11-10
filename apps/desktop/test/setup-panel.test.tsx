@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { actionsForScreen, fakeService, screenById, type AccessState } from "@svatah/yam-screens";
 import { AccessScreen } from "../src/renderer/shell/Access.js";
-import { MAC_PANES, setupStatus } from "../src/renderer/shell/setup-status.js";
+import { MAC_PANES, MAC_USES, setupStatus } from "../src/renderer/shell/setup-status.js";
 import { brokerUnder, recordAppOwner } from "../src/main/service.js";
 import { access } from "./shell-harness.js";
 
@@ -35,20 +35,22 @@ describe("the setup status (D3)", () => {
       { under: "yam", platform: "darwin" },
     );
     expect(status.missing).toEqual([
-      { permission: "Accessibility", settings: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" },
-      { permission: "Input Monitoring", settings: MAC_PANES["Input Monitoring"] },
-      { permission: "Automation", settings: MAC_PANES.Automation },
+      { permission: "Accessibility", settings: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility", use: MAC_USES.Accessibility },
+      { permission: "Input Monitoring", settings: MAC_PANES["Input Monitoring"], use: MAC_USES["Input Monitoring"] },
+      { permission: "Automation", settings: MAC_PANES.Automation, use: MAC_USES.Automation },
     ]);
     expect(MAC_PANES["Input Monitoring"]).toContain("Privacy_ListenEvent");
     expect(MAC_PANES["Screen Recording"]).toContain("Privacy_ScreenCapture");
     expect(status.underYam).toBe(true);
-    expect(status.broker).toBe("Yam's background service runs under Yam, so macOS asks about Yam.");
+    expect(status.broker).toBe("Computer control runs inside Yam, so the macOS permissions it needs are Yam's.");
   });
 
   it("says who holds the broker when it is not Yam", () => {
     const status = setupStatus([], { under: "other", where: "@svatah/yam 0.2.0 (/opt/yam/dist/bin.js)", platform: "darwin" });
     expect(status.underYam).toBe(false);
     expect(status.broker).toContain("started by @svatah/yam 0.2.0 (/opt/yam/dist/bin.js), not Yam");
+    // A next step, not only a state (HM-08).
+    expect(status.broker).toContain("quit and reopen Yam");
   });
 
   it("lists no macOS permission off macOS", () => {
@@ -72,7 +74,7 @@ describe("the setup panel (D3)", () => {
     const asked: Array<[string, unknown]> = [];
     const drawn = { ...state, os: [row("Screen Recording", "denied"), row("Accessibility", "granted")] };
     const { container } = render(<AccessScreen state={drawn} params={{}} actions={actionsForScreen("access")} onAction={(id, args) => void asked.push([id, args])} onParams={() => undefined} />);
-    await waitFor(() => expect(container.querySelector("#access-setup-broker")?.textContent).toContain("runs under Yam"));
+    await waitFor(() => expect(container.querySelector("#access-setup-broker")?.textContent).toContain("runs inside Yam"));
     const missing = container.querySelector("#access-setup-missing");
     expect(missing?.textContent).toContain("Screen Recording");
     expect(missing?.textContent).not.toContain("Accessibility");

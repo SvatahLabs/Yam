@@ -233,9 +233,12 @@ export const HANDOVER_WORDS: readonly string[] = [
   "run its own script inside web pages",
 ];
 
-/** What a handover leaves as it was (D2), in a person's words. */
+/**
+ * What a handover leaves as it was, and what it does not cover (D2, HM-06), in
+ * words a person and an agent both read: the form, Yam's window and the answer.
+ */
 export const HANDOVER_KEEPS =
-  "Your switches, your denials, Yam's own windows, terminals and the other applications Yam never hands over still apply, Stop still stops it, and Yam records everything it does.";
+  "Yam's own windows, typing into terminals, and anything switched off or denied stay out of reach; Stop ends the handover at once, and Yam records everything done under it. Sending web requests, uploading files, opening web pages Yam has not already allowed and watching other sessions are still asked each time.";
 
 /** What a refusal says in place of an application it may not name (design §7.3). */
 export const WINDOW_YOU_MAY_NOT_USE = "a window you may not use";
