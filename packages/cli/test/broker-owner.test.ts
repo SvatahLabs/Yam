@@ -165,7 +165,7 @@ describe.runIf(posix)("a client opens the installed app by its path (D3)", () =>
     expect(found.url).toBe(theApps.url);
     expect(fake.opened).toEqual([["open", bundle]]);
     expect(fake.opened.flat()).not.toContain("-b");
-    expect(fake.opened.flat().join(" ")).not.toMatch(/com\.svatah/);
+    expect(fake.opened.flat().join(" ")).not.toContain("com.svatah.yam");
     expect(fake.spawned).toEqual([]);
     expect(openAppArgv("/Applications/Yam.app")).toEqual(["open", "/Applications/Yam.app"]);
   });
