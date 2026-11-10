@@ -34,6 +34,7 @@ import { openDebugLog, type DebugLog } from "./debug.js";
 import { testBuildBroker } from "../../build/packaged-name.js";
 import { DEBUGGING_SWITCHES, debuggingRefusal, developerSetting, developerSettingPath } from "./debugging.js";
 import { APP_SECRET, brokerUnder, recordAppOwner, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
+import { notInstalledCopy, onceOnly, type NotInstalled } from "./installed-copy.js";
 import { connectClaudeCode, findClaude, type Connected } from "@svatah/yam-service/claude-code";
 import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
@@ -1023,6 +1024,16 @@ ipcMain.handle("app:connectClaudeCode", (): Connected => {
 /** The setup panel's status (D3): whether Yam's broker runs under this app. */
 ipcMain.handle("app:setupStatus", () => ({ ...brokerUnder(), platform: process.platform }));
 
+/*
+ * Whether this Yam is the installed copy (D3, YB-07): found at start, and
+ * handed to the window once, the first time it asks, so it is said once a run.
+ */
+let copyWarning: () => Promise<NotInstalled | undefined> = () => Promise.resolve(undefined);
+ipcMain.handle("app:copyWarning", async () => {
+  const found = await copyWarning();
+  return found === undefined ? null : { said: found.said, here: found.here, others: found.others };
+});
+
 ipcMain.handle("app:serviceInfo", () =>
   service === undefined ? null : { ...service.connection, projectless: projectless_ },
 );
@@ -1237,6 +1248,15 @@ void app.whenReady().then(() => {
   preferences = readPreferences(preferencesPath(app.getPath("userData")));
   // This app is here, at this path (D3): clients wait for its broker, or open it.
   owner_ = recordAppOwner({ packaged: app.isPackaged, executable: process.execPath });
+  // And whether it is the installed copy (YB-07): looked for now, said in the window once it asks.
+  copyWarning = onceOnly(
+    notInstalledCopy({ platform: process.platform, packaged: app.isPackaged, executable: process.execPath })
+      .then((found) => {
+        if (found !== undefined) debug("app.not-installed-copy", { here: found.here, others: found.others.join(", ") });
+        return found;
+      })
+      .catch(() => undefined),
+  );
 
   // REQ-ADE-6: the app is the desktop conformance target, and an Electron app
   // has to be told to publish its accessibility tree before UIA or AX can see it.

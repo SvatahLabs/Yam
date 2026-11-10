@@ -21,7 +21,7 @@
  * registry. A shell that formatted a duration would be a shell that formats it
  * differently from `yam ui`.
  */
-import { ASK_SERVICE_AGAIN, SERVICE_SILENT, SERVICE_SILENT_WHAT_TO_DO, SERVICE_STOPPED, START_SERVICE_AGAIN, serviceDownSentence } from "./parts.js";
+import { ASK_SERVICE_AGAIN, CopyNote, SERVICE_SILENT, SERVICE_SILENT_WHAT_TO_DO, SERVICE_STOPPED, START_SERVICE_AGAIN, serviceDownSentence, useCopyWarning } from "./parts.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ACTIONS,
@@ -324,6 +324,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
   const [paletteOpen, setPaletteOpen] = useState(false);
   /* The keys sheet, on `?` and the status bar's "? keys" (W5-191). */
   const [keysOpen, setKeysOpen] = useState(false);
+  // Whether this Yam is the installed copy (YB-07): said above the screen once a run, and gone once read.
+  const [copyWarning, copyRead] = useCopyWarning();
   /* Whether a request's notification reaches the person, as the main process last heard from the system (W2-36). */
   const [notifying, setNotifying] = useState<"on" | "off" | "unknown" | undefined>(undefined);
   // Why Yam shows no mark on the screen here, as the main process says it (W4-53).
@@ -1720,6 +1722,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         and no Record tab: one state read two ways, by the way in.
       */}
       <main className="sv-workspace" id="workspace" aria-label="Workspace">
+        {copyWarning === undefined ? null : <CopyNote said={copyWarning} onDone={copyRead} />}
         {drawn === undefined ? (
           <p className="sv-empty" id="workspace-loading" role="status">
             {waitedLong ? longWait.sentence : "Loading…"}

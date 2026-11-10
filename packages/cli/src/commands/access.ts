@@ -15,7 +15,7 @@
  * lists requests as they arrive and answers them with a key.
  */
 import { openSetting } from "../open-setting.js";
-import { ACCESS_OPERATIONS, CAPABILITY_WORDS, SWITCH_WORDS, type AccessOperationDescriptor, type Capability, type SwitchState } from "@svatah/yam-contract";
+import { ACCESS_OPERATIONS, CAPABILITY_WORDS, HANDOVER_KEEPS, HANDOVER_WORDS, SWITCH_WORDS, type AccessOperationDescriptor, type Capability, type SwitchState } from "@svatah/yam-contract";
 
 /** A known program's setting, as a person reads it (D12). */
 const KNOWN_WORDS: Readonly<Record<"allow" | "ask" | "deny", string>> = {
@@ -1008,6 +1008,10 @@ interface Waiting {
   readonly asks?: Asked;
   /** The paired agent's record, for a paired agent's request (W2-13): a stop of it names this (W3A-24). */
   readonly agent?: string;
+  /** It asks for a handover (D2): answered by handing over, or no. */
+  readonly handover?: true;
+  /** Asked in the agent's harness, the person's one place for it (D1): listed here, and said so. */
+  readonly askedIn?: { readonly harness: string };
 }
 
 /**
@@ -1048,6 +1052,8 @@ export function answeredLine(key: string, name: string, request: { readonly prev
   if (key === "o") return `Allowed once: ${name} may ${what}.`;
   if (key === "t") return `Allowed until it disconnects: ${name} may ${what}.`;
   if (key === "A") return `Allowed always: ${name} may ${what}.`;
+  // Everything a handover gives, and what it leaves as it was, as the form and Yam's window say it (D2).
+  if (key === "h") return `Handed over until it disconnects: ${name} may ${HANDOVER_WORDS.join("; ")}. ${HANDOVER_KEEPS}`;
   return `${key === "N" ? "Refused for good" : "Refused"}: ${name} may not ${what}.`;
 }
 
@@ -1058,9 +1064,10 @@ export const TAKE_BACK_KEY = "[b] takes it back.";
 export const STOPPED_KEYS = "  [R] let agents act again  [q] leave";
 export const TAKEN_BACK_WAITING = "Taken back: it will not run.";
 
-export function approveLine(request: string, columns: number | undefined): string[] {
-  const lead = "    To allow it from another terminal:";
-  const command = `yam access approve ${request}`;
+export function approveLine(request: string, columns: number | undefined, handover = false): string[] {
+  // A request for a handover is answered by one (D2), from another terminal as with [h].
+  const lead = handover ? "    To hand over from another terminal:" : "    To allow it from another terminal:";
+  const command = `yam access approve ${request}${handover ? " --handover" : ""}`;
   // The command whole on a line, to be copied as it is: never "yam access approve" on one and its id on the next.
   return columns === undefined || lead.length + 1 + command.length <= columns ? [`${lead} ${command}`] : [lead, `      ${command}`];
 }
@@ -1079,11 +1086,24 @@ export function usingLine(name: string, mark: string, apps: readonly string[]): 
  * §16.3). `[o]` only for a request a waiting call made (W2U-11): the broker
  * binds *once* to that call by its hash and refuses it for a request an agent
  * asked ahead, which the watch offered it for, and the request stayed waiting.
- * `[A]` only for a paired agent's (W2-30).
+ * `[A]` only for a paired agent's (W2-30). `[h]` hands the computer over
+ * (D2), as Yam's window offers it: first among the answers past allow and no,
+ * as it is first under its More answers; and, for a request that asks for a
+ * handover, in the place of `[t]`, with no other allow.
  */
-export function answerKeys(request: { readonly batch?: string }, paired: boolean): string {
+export function answerKeys(request: { readonly batch?: string; readonly handover?: true }, paired: boolean): string {
+  if (request.handover === true) return "  [h] hand over until it disconnects  [n] no  [N] no, for good  [^x] stop every agent  [q] leave";
   const once = typeof request.batch === "string" && request.batch !== "";
-  return `  ${once ? "[o] allow once  " : ""}[t] allow until it disconnects${paired ? "  [A] allow always" : ""}  [n] no  [N] no, for good  [^x] stop every agent  [q] leave`;
+  return `  ${once ? "[o] allow once  " : ""}[t] allow until it disconnects  [n] no  [h] hand over until it disconnects${paired ? "  [A] allow always" : ""}  [N] no, for good  [^x] stop every agent  [q] leave`;
+}
+
+/**
+ * Where a request asked in the agent's harness is answered (D1): there, its
+ * one place, or here. Said under it, and nothing more: the watch neither rings
+ * nor raises for it, as Yam's window lists it without a notification.
+ */
+export function askedInLine(harness: string): string {
+  return `    Being asked in ${harness}'s prompt. You can answer it there, or here.`;
 }
 
 /** How long a request that replaced another on screen waits before a key can answer it (W1B-09). */
@@ -1225,7 +1245,7 @@ const WOULD = "    it would ";
  * (W3B-54), as the app and the cockpit say it.
  */
 export function watchLines(
-  request: Parameters<typeof describe>[0] & { readonly batch?: string },
+  request: Parameters<typeof describe>[0] & { readonly batch?: string; readonly askedIn?: { readonly harness: string } },
   asker: { readonly who: string; readonly paired: boolean; readonly mark?: string; readonly others?: readonly string[] } | undefined,
   options: { readonly columns?: number; readonly waiting?: number } = {},
 ): string[] {
@@ -1267,6 +1287,7 @@ export function watchLines(
   if (also !== undefined) lines.push(...fitLine(`    ${also}`, columns, 4));
   if (request.reason !== undefined) lines.push(...fitLine(`    in its words: “${request.reason.text}”`, columns));
   if ((request.asks ?? []).some((one) => one.scope.some(hasHidden)) || batch.some(hasHidden)) lines.push(...fitLine(`    ${HIDDEN_CHARACTERS}`, columns));
+  if (typeof request.askedIn?.harness === "string") lines.push(...fitLine(askedInLine(request.askedIn.harness), columns, 4));
   return lines;
 }
 
@@ -1300,7 +1321,7 @@ function askerOf(
  * The smallest person view (design §7.1, §16.3): requests as they arrive,
  * from every broker on this account (PA-21), answered with a key — `o` once,
  * `t` until the agent disconnects, `A` always (a paired agent's request only),
- * `n` no, `N` no for good — `^x` to stop every agent, `R` to resume, and `q`
+ * `h` hand over until it disconnects (D2), `n` no, `N` no for good — `^x` to stop every agent, `R` to resume, and `q`
  * to leave. It is a view only where its terminal proves itself; otherwise it
  * says why and stops.
  */
@@ -1558,7 +1579,7 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
       for (const line of fitLine(`    ${typingWords(typing, first.request.id)}`, columns)) human.out(line);
     } else {
       for (const line of fitKeys(answerKeys(first.request, first.paired), columns)) human.out(line);
-      for (const line of approveLine(first.request.id, columns)) human.out(line);
+      for (const line of approveLine(first.request.id, columns, first.request.handover === true)) human.out(line);
     }
   };
   const answer = async (key: string): Promise<void> => {
@@ -1569,7 +1590,7 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
       return;
     }
     // Nothing that allows while an agent may type here (W3B-56), asked before which allowing it would be.
-    if ((key === "o" || key === "t" || key === "A") && (await typistsNow()).length > 0) {
+    if ((key === "o" || key === "t" || key === "A" || key === "h") && (await typistsNow()).length > 0) {
       human.out(terminalInertSentence(typing));
       return;
     }
@@ -1580,6 +1601,11 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
      * to find that out from a refusal.
      */
     const once = typeof first.request.batch === "string" && first.request.batch !== "";
+    // A request for a handover is answered by one, or no (D2), as Yam's window offers it: its other allows send nothing.
+    if (first.request.handover === true && (key === "o" || key === "t" || key === "A")) {
+      human.out("It asks for a handover, which lasts until it disconnects: [h] hands this computer over, [n] refuses.");
+      return;
+    }
     if (key === "A" && !first.paired) {
       human.out(`Always is only for an agent you paired, and this one is not: ${once ? "[o] or [t]" : "[t]"} allows it for now.`);
       return;
@@ -1589,9 +1615,10 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
       human.out("Once is only for a request made by a call that is waiting, and this one was asked ahead: [t] allows it until it disconnects.");
       return;
     }
-    const approve = key === "o" || key === "t" || key === "A";
+    const approve = key === "o" || key === "t" || key === "A" || key === "h";
     const path =`/access/requests/${encodeURIComponent(first.request.id)}/${approve ? "approve" : "deny"}`;
-    const body = approve ? { until: key === "o" ? "once" : key === "A" ? "always" : "disconnect" } : { always: key === "N" };
+    // A handover is Yam's window's approve with its handover (D2), recorded as given in Yam.
+    const body = key === "h" ? { until: "disconnect", handover: true } : approve ? { until: key === "o" ? "once" : key === "A" ? "always" : "disconnect" } : { always: key === "N" };
     /*
      * A copy of Yam that does not answer is said in words (W3A-55): it printed
      * "That did not go through: fetch failed", and nothing said whether the
@@ -1666,7 +1693,7 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
           .catch(failed);
         continue;
       }
-      if ("otAnN".includes(key)) void answer(key).catch(failed);
+      if ("otAnNh".includes(key)) void answer(key).catch(failed);
     }
   };
   if (stdin.isTTY) stdin.setRawMode(true);

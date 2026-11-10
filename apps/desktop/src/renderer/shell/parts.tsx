@@ -10,10 +10,11 @@
  * strings the model produced. That is the same rule `@svatah/yam-ui` keeps one layer
  * down, applied to this application's own layout.
  */
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Button, Chip, InspectorSection, ShedBar } from "@svatah/yam-ui";
 import type { Action, ScreenStateBase } from "@svatah/yam-screens";
 import { acceleratorFor, namedKey, platformHere, type KeyPlatform } from "./keys.js";
+import type { AppBridge } from "../bridge.js";
 
 /** What the foot's chip says when Yam's service does not answer (W5-730), and what waits on it says too (W5-791). */
 export const SERVICE_STOPPED = "Yam's service stopped";
@@ -419,5 +420,41 @@ export function Breakable({ text, keep = 0 }: { readonly text: string; readonly 
         </Fragment>
       ))}
     </>
+  );
+}
+
+/*
+ * Whether this Yam is the installed copy (D3, YB-07), said in the window once.
+ * Main looks at start, and hands what it found to the first window that asks;
+ * the note sits above the screen, names where this copy runs and where the
+ * other is, and goes when the person has read it. It blocks nothing: every
+ * screen works under it.
+ */
+/** What main found at start, asked once: nothing when this is the installed copy, or the bridge has no such call. */
+export function useCopyWarning(): readonly [string | undefined, () => void] {
+  const [said, setSaid] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    const ask = (window as { readonly yam?: Partial<AppBridge> }).yam?.copyWarning;
+    if (ask !== undefined) {
+      void ask()
+        .then((found) => {
+          if (live && found !== null) setSaid(found.said);
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      live = false;
+    };
+  }, []);
+  return [said, () => setSaid(undefined)];
+}
+
+export function CopyNote(props: { readonly said: string; readonly onDone: () => void }): React.JSX.Element {
+  return (
+    <div className="sv-copy-note sv-tone-skip" id="copy-warning" role="note">
+      <p>{props.said}</p>
+      <Button id="copy-warning-ok" label="OK" variant="ghost" onPress={props.onDone} />
+    </div>
   );
 }

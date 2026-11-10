@@ -33,6 +33,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   click and type in TextEdit."). `access_request` no longer takes `until`,
   which it accepted and dropped: the person chooses how long.
 
+- **`yam access watch` hands the computer over too (D1, D2).** The watch
+  offered no handover, so a person who answers in a terminal had to type
+  `yam access approve <id> --handover` in another one. It now offers **[h]
+  hand over until it disconnects** after allow and no, as Yam's window offers
+  it first under More answers, and in the place of **[t]** for a request that
+  asks for a handover, whose other allows send nothing. `[h]` sends the
+  window's approve with its handover, recorded as given in Yam, and says
+  everything it gave. A request asked in the agent's own prompt says so under
+  it: "Being asked in claude-code's prompt. You can answer it there, or here."
+
 - **An ask goes to the agent's own app, and its answer counts as yours.**
   The owner, 2026-11-09: "Yam in mcp mode needs to be an extension of the
   harness driving it." When the MCP client can show a form (it declared form
@@ -766,6 +776,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   serving broker labels only the rows the broker measured with its holder (Automation stays this terminal's, said as
   such), and no longer rewrites a program's name inside a path ("/Applications/iTerm.app" stays whole).
 
+- **Yam did not say when it was not the installed copy (D3; YB-07).** Two
+  copies with one bundle id, the installed one and a build run from a checkout
+  or a second download, are one app to macOS: a person could give a
+  permission to one and watch the other refuse, and nothing said which copy
+  ran. At start on macOS, Yam now looks for another copy with its bundle id and
+  checks that it runs from `/Applications`; when either is not so, its window
+  says once, above the screen, where this copy runs and where the other is,
+  and what to do. It blocks nothing.
 
 - **The broker was started by whoever called first, and a second build fought
   the first (D3; YB-04, YB-06, YB-07).** A terminal or an agent's MCP server

@@ -2512,3 +2512,20 @@ body {
     view-timeline-inset: var(--topbar-now, var(--topbar-h)) 0px;
   }
 }
+
+/* Not the installed copy (YB-07): a note above the screen, its words beside the button that puts it away. */
+.sv-copy-note {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 12px 16px 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sv-copy-note p {
+  flex: 1;
+  margin: 0;
+}

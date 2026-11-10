@@ -45,6 +45,8 @@ export interface AppBridge {
   connectClaudeCode?(): Promise<{ readonly connected: boolean; readonly said: string; readonly copy?: string }>;
   /** Whether Yam's broker runs under this app (D3). */
   setupStatus?(): Promise<{ readonly under: "yam" | "other" | "none"; readonly where?: string; readonly platform: string }>;
+  /** Whether this Yam is not the installed copy (YB-07), once a run. Optional: a window without it says nothing. */
+  copyWarning?(): Promise<{ readonly said: string; readonly here: string; readonly others: readonly string[] } | null>;
   /** The window came back to the front (D3). */
   onFront?(listener: () => void): () => void;
   onServiceLog(listener: (line: string) => void): () => void;
