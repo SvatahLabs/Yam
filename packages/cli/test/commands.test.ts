@@ -42,7 +42,7 @@ describe("help and unknown commands", () => {
     const { out } = await cli("help");
     expect(out).toContain("yam check");
     expect(out).toContain("yam run");
-    expect(out).toContain("yam bindings");
+    expect(out).toContain("yam setup · bindings");
   });
 
   it("names the subcommand a built command wants", async () => {

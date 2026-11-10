@@ -135,7 +135,7 @@ describe("the watch's keys for a handover (D2)", () => {
   it("says, once handed over, everything it gives and what it leaves as it was", () => {
     const said = answeredLine("h", "claude-code", REQUEST);
     expect(said).toMatch(/^Handed over until it disconnects: claude-code may see everything on your screen; .*start programs as you/);
-    expect(said).toContain("Stop still stops it");
+    expect(said).toContain("Stop ends the handover");
   });
 });
 
