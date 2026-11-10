@@ -516,8 +516,14 @@ const NOT_SHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u28
 
 export function notificationFor(event: StreamEvent): { title: string; body: string } | undefined {
   if (event.kind !== "access.requested") return undefined;
-  const request = (event["request"] ?? {}) as { principal?: string; agent?: string; preview?: string[]; status?: string; asks?: Array<{ scope?: unknown }> };
+  const request = (event["request"] ?? {}) as { principal?: string; agent?: string; preview?: string[]; status?: string; asks?: Array<{ scope?: unknown }>; askedIn?: { harness?: unknown } };
   if (request.status !== undefined && request.status !== "pending") return undefined;
+  /*
+   * Asked in the prompt of the harness that drives the agent (D1): that is the
+   * person's one place, so Yam neither notifies nor comes forward for it. Its
+   * window lists it, and says where it is asked.
+   */
+  if (typeof request.askedIn?.harness === "string") return undefined;
   const label = typeof event["label"] === "string" && event["label"] !== "" ? event["label"] : "An agent";
   const name = (label.split(" · ")[0] ?? label).replace(/\s*\((MCP|mcp)\)$/, "").trim() || "An agent";
   const lines = (request.preview ?? []).map((line) => line.replace(new RegExp(NOT_SHOWN.source, "gu"), ""));
@@ -571,6 +577,20 @@ export function notificationFor(event: StreamEvent): { title: string; body: stri
  */
 export function notificationToShow(event: StreamEvent, where: { readonly focused: boolean }): { title: string; body: string } | undefined {
   return where.focused ? undefined : notificationFor(event);
+}
+
+/**
+ * Whether Yam steps back once a request it came forward for is answered
+ * (YB-13): the person clicked its notification, answered in Yam, and the app
+ * they were in — the one the agent works in — should be in front again, or
+ * the agent's next click lands on Yam. Only on macOS, where hiding the app
+ * hands activation back to the one before it; only for that request, and only
+ * once it is decided.
+ */
+export function stepBackAfter(event: StreamEvent, raisedFor: string | undefined, platform: NodeJS.Platform = process.platform): boolean {
+  if (platform !== "darwin" || raisedFor === undefined || event.kind !== "access.decided") return false;
+  const request = (event["request"] ?? {}) as { id?: unknown; status?: unknown };
+  return request.id === raisedFor && request.status !== "pending";
 }
 
 /** Whether a notification reached the person, as far as the system says (W2-36). */
