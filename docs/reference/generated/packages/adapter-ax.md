@@ -23,6 +23,7 @@ macOS Accessibility adapter: the Yam agent surface over AXUIElement
 | `AxBridgeError` | class | `export class AxBridgeError extends Error` |  |
 | `AxCheckContext` | interface | `export interface AxCheckContext` |  |
 | `AxCommand` | typealias | `export type AxCommand ` | An action the bridge performs on one element, addressed by its path. |
+| `AxHolder` | interface | `export interface AxHolder` | The program macOS holds to its per-program permissions here, as the screen helper answered it (D4, YB-10, RC-2): a program's name, its path where macOS gave one, and whether it is Yam. |
 | `AxIdentity` | interface | `export interface AxIdentity` | Who a running application actually is (native-feedback D4). |
 | `AxNode` | interface | `export interface AxNode` | One accessibility element, flattened (LLD §7.5). |
 | `AxPermission` | interface | `export interface AxPermission` |  |
@@ -38,6 +39,7 @@ macOS Accessibility adapter: the Yam agent surface over AXUIElement
 | `convertTree` | function | `export function convertTree(nodes: readonly AxNode[], options: ConvertOptions): AxSnapshotNode[]` | Flatten one window's tree into snapshot nodes. |
 | `createAxSurface` | function | `export function createAxSurface(config:` | The factory the registry calls (LLD §2.4). |
 | `evaluateAxPredicate` | function | `export function evaluateAxPredicate(` |  |
+| `forgetScreenHelperHolder` | function | `export function forgetScreenHelperHolder(): void` | For a test: ask the screen helper again. |
 | `GrantRunner` | interface | `export interface GrantRunner` | How this module reaches the host; replaced in tests. |
 | `insideList` | function | `export function insideList(nodes: readonly AxNode[], index: number): boolean` | Whether this node is inside a list (see `roleOf`). |
 | `insidePopUp` | function | `export function insidePopUp(nodes: readonly AxNode[], index: number): boolean` | Whether this node is inside a pop-up button's menu (see `roleOf`). |
@@ -63,6 +65,7 @@ macOS Accessibility adapter: the Yam agent surface over AXUIElement
 | `roleOf` | function | `export function roleOf(` | `AXRole` → an ARIA role, with the subrole consulted first. |
 | `runOsascript` | function | `export async function runOsascript(` | Run one JXA script, with a hard deadline. |
 | `saidBy` | function | `export function saidBy(node:` | The words an element itself puts on the screen (native-feedback D3). |
+| `screenHelperHolder` | function | `export async function screenHelperHolder(platform: NodeJS.Platform = process.platform): Promise<AxHolder \| undefined>` | Who macOS checks for this process's `osascript` children, as the screen helper answers it (D4, YB-10). |
 | `screenRecordingGranted` | function | `export async function screenRecordingGranted(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean \| undefined>` | Is Screen Recording granted? |
 | `statesOf` | function | `export function statesOf(node: AxNode): NodeState[]` | The states LLD §2.2 lists, from the attributes macOS exposes. |
 | `synthesise` | function | `export function synthesise(` | The candidate bundle for one element, best first (REQ-REC-3, LLD §3.3). |

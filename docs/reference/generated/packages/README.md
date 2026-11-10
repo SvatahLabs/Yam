@@ -9,7 +9,7 @@ One page per workspace package, generated from its entry point. `@svatah/yam` is
 | [`@svatah/yam`](cli.md) | 67 | The yam CLI and MCP server |
 | [`@svatah/yam-adapter-appium`](adapter-appium.md) | 43 | Appium adapter: Android Chrome and native |
 | [`@svatah/yam-adapter-atspi`](adapter-atspi.md) | 30 | Linux AT-SPI accessibility adapter |
-| [`@svatah/yam-adapter-ax`](adapter-ax.md) | 55 | macOS Accessibility adapter: the Yam agent surface over AXUIElement |
+| [`@svatah/yam-adapter-ax`](adapter-ax.md) | 58 | macOS Accessibility adapter: the Yam agent surface over AXUIElement |
 | [`@svatah/yam-adapter-bidi`](adapter-bidi.md) | 42 | WebDriver BiDi adapter (independence proof) |
 | [`@svatah/yam-adapter-display`](adapter-display.md) | 172 | The display surface: frames, masking, input and the platform drivers that inject and capture |
 | [`@svatah/yam-adapter-http`](adapter-http.md) | 22 | HTTP/API adapter |

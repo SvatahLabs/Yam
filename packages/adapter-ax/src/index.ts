@@ -22,8 +22,11 @@ export {
   type AxSession,
   type AxSnapshotCost,
   type AxWindow,
+  type AxHolder,
   type OsascriptLanguage,
   type OsascriptBridgeOptions,
+  forgetScreenHelperHolder,
+  screenHelperHolder,
 } from "./bridge.js";
 export {
   AX_SUBROLE_MAP,

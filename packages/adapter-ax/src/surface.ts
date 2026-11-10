@@ -71,9 +71,12 @@ import {
   type SnapshotNode,
 } from "@svatah/yam-surface";
 import {
+  heldByTheHelper,
   osascriptBridge,
+  screenHelperHolder,
   AxBridgeError,
   type AxBridge,
+  type AxHolder,
   type AxSnapshotCost,
   type AxWindow,
 } from "./bridge.js";
@@ -170,6 +173,11 @@ export interface AxAdapterOptions {
    * "could not ask". Injected by the tests.
    */
   readonly screenRecordingGranted?: () => boolean | undefined | Promise<boolean | undefined>;
+  /**
+   * Who macOS holds to its permissions here (D4, YB-10): `screenHelperHolder`
+   * unless given, the screen helper's answer. Injected by the tests.
+   */
+  readonly osHolder?: () => Promise<AxHolder | undefined>;
 }
 
 export class AxSurface implements AgentSurface {
@@ -205,7 +213,19 @@ export class AxSurface implements AgentSurface {
    */
   private lastRead: { interactiveOnly?: boolean; maxNodes?: number } = {};
 
+  /** Who macOS holds to its permissions for this session, as the screen helper said at open (D4). */
+  private heldBy: AxHolder | undefined;
+
   constructor(private readonly options: AxAdapterOptions = {}) {}
+
+  /**
+   * The program macOS holds to its permissions, and whether it is Yam (D4,
+   * RC-2): the screen helper's, so the broker refuses this session as it
+   * refuses the screen's while it is not Yam (design §13.3).
+   */
+  osHolder(): AxHolder | undefined {
+    return this.heldBy;
+  }
 
   capabilities(): Capabilities {
     return { ...AX_CAPABILITIES };
@@ -230,7 +250,8 @@ export class AxSurface implements AgentSurface {
      * Windows to set `app.processName` is the wrong advice: the host is the
      * problem, and the process name would not fix it.
      */
-    const permission = await this.bridge.permission();
+    const [permission, heldBy] = await Promise.all([this.bridge.permission(), (this.options.osHolder ?? screenHelperHolder)()]);
+    this.heldBy = heldBy;
     /*
      * Three answers that are not "granted", and only one of them is a
      * permission to go and grant (SF-14).
@@ -255,33 +276,34 @@ export class AxSurface implements AgentSurface {
     }
     if (permission.state !== "granted") {
       /*
-       * Name the program the grant is actually about (T18, SF-17).
+       * Name the program the grant is actually about (T18, SF-17), as the
+       * screen helper names it (D4, YB-10).
        *
-       * macOS gives the Accessibility permission to a *program*, and the
-       * program asking here is whichever one started the session — which, for
-       * a `yam surface` command, is the **broker**, and the broker is started
-       * by the first client that needs one. On a machine where the desktop
-       * application got there first, that program is the copy of the CLI staged
-       * inside `Yam.app`, and the grant a person gave their terminal does not
-       * apply to it.
-       *
-       * Measured while writing T18: `yam surface doctor` in a terminal said
-       * **granted** and `yam surface connect --adapter ax` said **denied**, on
-       * the same machine, a second apart. Both were true. Without the path
-       * below there is no way to tell that from a bug, and nothing a person can
-       * usefully do about it.
+       * macOS gives the Accessibility permission to a *program*: the one it
+       * holds responsible for the bridge's `osascript` child, which is the one
+       * it holds for the screen helper's. This named `process.argv[1]`, a
+       * ".../dist/bin.js" nobody can find in System Settings, beside advice for
+       * the broker's own pid, "switch it on for Yam", while macOS checked
+       * another program: a person followed it several times to no effect.
+       * Where the helper did not answer, the bridge's advice says who.
        *
        * A `PermissionError` rather than the plain `SessionError` it was (SF-14):
-       * the broker told the caller `CONNECT_FAILED`, which sends a person to the
-       * application, and the application is fine. `PERMISSION_REQUIRED` sends
-       * them to System Settings, which is the only place the fix is.
+       * `PERMISSION_REQUIRED` sends a person to System Settings, which is
+       * where the fix is. The broker says the screen's refusal instead where
+       * the holder is not Yam (dispatcher's `osRefusal`).
        */
-      const program = process.argv[1] ?? process.execPath;
+      const held =
+        heldBy === undefined
+          ? "the program running Yam"
+          : heldByTheHelper(heldBy)
+            ? "Yam's own screen helper (osascript)"
+            : heldBy.path === undefined
+              ? heldBy.program
+              : `${heldBy.program} (${heldBy.path})`;
       throw new PermissionError(
-        `The macOS Accessibility permission is not granted (${permission.state}) to the ` +
-          `program that is driving: ${program}. ${permission.advice} ` +
-          "Grant it to that program — `yam surface doctor` reports the permission of whatever " +
-          "program *it* runs as, which is not always this one.",
+        `The macOS Accessibility permission is not granted (${permission.state}) to ${held}, ` +
+          `the program macOS checks here. ${permission.advice} Access in Yam's window, or ` +
+          "yam surface doctor in your own terminal, says which program that is.",
         { adapter: "ax" },
       );
     }

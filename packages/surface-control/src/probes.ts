@@ -35,7 +35,7 @@
  */
 import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
-import { adapterDriver, adapterProbe, SurfaceError } from "@svatah/yam-surface";
+import { adapterDriver, adapterProbe, SurfaceError, type AdapterProbeAnswer } from "@svatah/yam-surface";
 import { existsSync } from "node:fs";
 import { platform } from "node:os";
 
@@ -189,6 +189,46 @@ export async function probeAdapter(adapter: string): Promise<AdapterProbe> {
 /** For a test that wants a fresh answer. */
 export function forgetProbes(): void {
   cache.clear();
+  displayAsked = undefined;
+}
+
+/**
+ * The display adapter's own answer, asked once for the screen's readiness and
+ * the holder's (D4): each ask starts the screen helper. Believed as long as a
+ * probe that found nothing is.
+ */
+let displayAsked: { readonly at: number; readonly answer: Promise<AdapterProbeAnswer> } | undefined;
+
+function displayAnswer(): Promise<AdapterProbeAnswer> | undefined {
+  const own = adapterProbe("display");
+  if (own === undefined) return undefined;
+  if (displayAsked === undefined || Date.now() - displayAsked.at >= ABSENT_PROBE_MS) displayAsked = { at: Date.now(), answer: own() };
+  return displayAsked.answer;
+}
+
+/** The adapters whose sessions the broker refuses while macOS holds a program that is not Yam (D4): the screen's, and the accessibility adapter's. */
+const HELD_BY_YAM_ONLY = new Set(["ax"]);
+
+/**
+ * Why `adapter` is not ready in this broker, where macOS holds a program that
+ * is not Yam to its permissions (D4, RC-2, YB-10): the broker refuses its
+ * sessions as it refuses the screen's, and `surface_targets` said
+ * `ready: true` for the accessibility adapter under a terminal, because its
+ * probe asked only whether macOS answered. The holder is the screen helper's,
+ * the one macOS checks. Nothing where it is Yam, where no helper answered, or
+ * off macOS. The broker's question, not the doctor's: a terminal's own test
+ * run drives under that terminal's grant.
+ */
+export async function heldByAnotherReason(adapter: string, on: NodeJS.Platform = platform()): Promise<string | undefined> {
+  if (!HELD_BY_YAM_ONLY.has(adapter) || on !== "darwin") return undefined;
+  const answer = await displayAnswer()?.catch(() => undefined);
+  const row = answer?.checks?.find((one) => one.name === "holder" && one.holder !== undefined);
+  if (row?.holder === undefined || row.holder.isYam) return undefined;
+  return (
+    `macOS holds ${row.holder.program} to Accessibility here, not Yam, so Yam does not drive an ` +
+    "application under its permissions. In Yam's window, with no session open, Access offers to " +
+    "bring the broker under Yam; or run yam access adopt-broker in your own terminal."
+  );
 }
 
 /** What a launch says when the browser it drives is not installed, in Playwright's words (adapter-playwright's surface.ts keeps them). */
@@ -454,9 +494,8 @@ async function runProbe(adapter: string): Promise<AdapterProbe> {
        * adapter registered how it answers; one that has not registered in this
        * process cannot be asked.
        */
-      const own = adapterProbe("display");
-      if (own === undefined) return { present: false, reason: "the display adapter is not registered in this process." };
-      const answer = await own();
+      const answer = await displayAnswer();
+      if (answer === undefined) return { present: false, reason: "the display adapter is not registered in this process." };
       return {
         present: answer.present,
         ...(answer.version === undefined ? {} : { version: answer.version }),

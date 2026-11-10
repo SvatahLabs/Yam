@@ -61,7 +61,8 @@
  */
 import { spawn } from "node:child_process";
 import { statSync, unlinkSync } from "node:fs";
-import { accessibilityGranted, nameFor, responsibleProgram } from "./grant.js";
+import { adapterProbe } from "@svatah/yam-surface";
+import { accessibilityGranted, nameFor, responsibleProgram, type ResponsibleProgram } from "./grant.js";
 import { availableParallelism, loadavg } from "node:os";
 
 /**
@@ -1436,7 +1437,7 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
           detail.includes("assistive access"));
       if (denied) {
         lastPermission = "denied";
-        return { state: "denied", advice: await deniedAdvice(), ...(detail === "" ? {} : { detail }) };
+        return { state: "denied", advice: await deniedAdvice(platform), ...(detail === "" ? {} : { detail }) };
       }
       /*
        * A timeout, or a failure with neither code: is it the prompt? (SF-14)
@@ -1459,7 +1460,7 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
         lastPermission = "prompt-pending";
         return {
           state: "prompt-pending",
-          advice: await promptAdvice(),
+          advice: await promptAdvice(platform),
           ...(detail === "" ? {} : { detail }),
         };
       }
@@ -1895,8 +1896,9 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
  * `responsibleProgram` answers it, so the sentence names a bundle a person can
  * find (see `grant.ts`).
  */
-async function promptAdvice(): Promise<string> {
-  const who = await responsibleProgram();
+async function promptAdvice(platform: NodeJS.Platform): Promise<string> {
+  const who = await checkedProgram(platform);
+  if (who === HELPER) return HELPER_ADVICE;
   return (
     `The Accessibility permission has not been granted to ${nameFor(who)}. ` +
     `Run \`yam surface grant\` to be asked for it, or open System Settings → Privacy & ` +
@@ -1921,8 +1923,9 @@ const SCREEN_RECORDING_ADVICE =
  * service, so a program that was refused can only be fixed in System Settings.
  * `yam surface grant` is deliberately not offered here.
  */
-async function deniedAdvice(): Promise<string> {
-  const who = await responsibleProgram();
+async function deniedAdvice(platform: NodeJS.Platform): Promise<string> {
+  const who = await checkedProgram(platform);
+  if (who === HELPER) return HELPER_ADVICE;
   return (
     `The Accessibility permission was refused for ${nameFor(who)}. macOS shows that prompt ` +
     "once per application and will not show it again, so this cannot be re-asked: open System " +
@@ -1930,4 +1933,77 @@ async function deniedAdvice(): Promise<string> {
     `${who.isApplication ? who.name : "that program"}, and restart it — macOS does not re-read ` +
     "the setting for a process that is already running."
   );
+}
+
+/**
+ * The program macOS holds to its per-program permissions here, as the screen
+ * helper answered it (D4, YB-10, RC-2): a program's name, its path where
+ * macOS gave one, and whether it is Yam.
+ */
+export interface AxHolder {
+  readonly program: string;
+  readonly path?: string;
+  readonly isYam: boolean;
+}
+
+/** Where macOS holds the screen helper itself to the permissions: no app holds this copy of Yam (W5-1311). */
+const HELPER_PATH = "/usr/bin/osascript";
+
+let helperAnswer: Promise<AxHolder | undefined> | undefined;
+
+/**
+ * Who macOS checks for this process's `osascript` children, as the screen
+ * helper answers it (D4, YB-10).
+ *
+ * The bridge's checks run in an `osascript` child, as the screen helper does,
+ * so the helper's answer is the one macOS applies to both. This adapter asked
+ * about the broker's own pid instead, and named "Yam" while macOS checked the
+ * helper; the screen and the accessibility adapter said two different
+ * programs. Asked of the display adapter's registered readiness, so nothing
+ * here imports an adapter (LLD §1); none where it is not registered in this
+ * process, or the helper named nobody. Kept for the process's life once
+ * answered: a process's responsible program does not change.
+ */
+export async function screenHelperHolder(platform: NodeJS.Platform = process.platform): Promise<AxHolder | undefined> {
+  if (platform !== "darwin") return undefined;
+  const ask = adapterProbe("display");
+  if (ask === undefined) return undefined;
+  helperAnswer ??= ask().then(
+    (answer) => answer.checks?.find((one) => one.name === "holder" && one.holder !== undefined)?.holder,
+    () => undefined,
+  );
+  const held = await helperAnswer;
+  if (held === undefined) helperAnswer = undefined;
+  return held;
+}
+
+/** For a test: ask the screen helper again. */
+export function forgetScreenHelperHolder(): void {
+  helperAnswer = undefined;
+}
+
+/** Whether macOS holds Yam's own screen helper (osascript): no app holds this copy of Yam (W5-1311). */
+export function heldByTheHelper(holder: { readonly path?: string } | undefined): boolean {
+  return holder?.path === HELPER_PATH;
+}
+
+const HELPER: ResponsibleProgram = { name: "Yam's own screen helper (osascript)", isApplication: false };
+
+/**
+ * The advice where macOS holds the helper (W5-1311, D4): switching
+ * Accessibility on for osascript would let any script it runs drive this
+ * computer, so the step is the app, said where to take it.
+ */
+const HELPER_ADVICE =
+  "No app holds this copy of Yam, so macOS checks Yam's own screen helper (osascript) for the " +
+  "Accessibility permission. Do not switch it on for osascript: any script osascript runs would then " +
+  "drive this computer. Open the Yam app and drive from it.";
+
+/** The program the advice names: the screen helper's holder where it answered, this process's responsible program otherwise. */
+async function checkedProgram(platform: NodeJS.Platform): Promise<ResponsibleProgram> {
+  const held = await screenHelperHolder(platform);
+  if (held === undefined) return await responsibleProgram();
+  if (heldByTheHelper(held)) return HELPER;
+  const app = held.path !== undefined && held.path.endsWith(".app");
+  return { name: held.program, isApplication: app, ...(app ? { bundlePath: held.path } : {}) };
 }

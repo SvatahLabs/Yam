@@ -1,7 +1,7 @@
 import type { AgentSurface, DisplayGuardSet, DisplayPresence, DisplayRefusal, InputHit, InputRun } from "@svatah/yam-surface";
 import type { InputEvent, InputResult, PointRequest, WindowRequest } from "@svatah/yam-schema";
 import type { ReadKind, CheckSubject, Ref, ActArgs } from "@svatah/yam-schema";
-import { SurfaceError, UnsupportedError } from "@svatah/yam-surface";
+import { PermissionError, SurfaceError, UnsupportedError } from "@svatah/yam-surface";
 import { ACTION_FORMS, REDACTED_VALUE } from "@svatah/yam-schema";
 import { makeRequestId, successEnvelope, failedEnvelope, refusedEnvelope } from "./envelope.js";
 import { notificationsInTheWay, NOTIFICATION_HAS_THE_KEYBOARD, NOTIFICATION_LOOK_MS, NOTIFICATION_OVER_THE_POINT, NOTIFICATION_TELL_PERSON, type NotificationInTheWay } from "./display-access.js";
@@ -15,7 +15,7 @@ import {
 import type { ReferenceStore } from "./references.js";
 import type { CoordinationStore } from "./coordination.js";
 import { hashInput } from "./coordination.js";
-import { forgetReadyAfter } from "./probes.js";
+import { forgetReadyAfter, heldByAnotherReason } from "./probes.js";
 import type { EventStore } from "./events.js";
 import type { RedactionPolicy } from "./redaction.js";
 import type { PromotionStore } from "./promotion.js";
@@ -478,7 +478,12 @@ export async function dispatchTargets(
    * version the host said and the reason it could not be asked — and its
    * targets are ready by the same probe, not by the table beside it.
    */
-  const adapters = await probeAdapters(input.registeredAdapters ?? []);
+  const probed = await probeAdapters(input.registeredAdapters ?? []);
+  // Not ready while macOS holds another program, as connect refuses then (D4, YB-10).
+  const adapters = await Promise.all(probed.map(async (one) => {
+    const held = one.available ? await heldByAnotherReason(one.adapter) : undefined;
+    return held === undefined ? one : { ...one, available: false, reason: held };
+  }));
   const targets = discoverTargets(input.registeredAdapters, {
     url: input.url,
     adapter: input.adapter,
@@ -540,7 +545,7 @@ export async function dispatchConnect(
    * — a browser that will not launch — must take it out again: it was left,
    * and every list showed it *ready* for a browser that never started.
    */
-  let opening: { sessionId: string; surface: AgentSurface } | undefined;
+  let opening: { sessionId: string; surface: AgentSurface; display?: boolean } | undefined;
   try {
     /*
      * One target, named once (SF-04, T18).
@@ -629,7 +634,7 @@ export async function dispatchConnect(
       ...(input.owner === undefined ? {} : { owner: input.owner }),
       ...(label === undefined ? {} : { label }),
     });
-    opening = { sessionId, surface };
+    opening = { sessionId, surface, display: onDisplay };
     // What it declared is the session's from here on: the address it opens is in its answers and events (W2U-55).
     declare(ctx, sessionId, input.secrets);
 
@@ -676,6 +681,14 @@ export async function dispatchConnect(
       await surface.act("navigate", undefined, { url: input.url });
     }
 
+    // Not under another program's permissions (D4): the accessibility adapter's holder is the screen helper's.
+    const notYam = onDisplay ? undefined : osRefusal(requestId, undefined, { surface }, ["app.drive"], "No session was opened.");
+    if (notYam !== undefined) {
+      ctx.sessions.remove(sessionId);
+      if (ctx.redaction) forgetSecrets(ctx.redaction, sessionId);
+      await surface.close().catch(() => undefined);
+      return { ...notYam, timing: { totalMs: Date.now() - start } };
+    }
     opening = undefined;
     const caps = surface.capabilities();
     const elapsed = Date.now() - start;
@@ -693,6 +706,7 @@ export async function dispatchConnect(
     }, elapsed);
     return maybeRedact(ctx, envelope, sessionId);
   } catch (err) {
+    const failed = opening !== undefined && !opening.display ? opening.surface : undefined;
     if (opening !== undefined) {
       ctx.sessions.remove(opening.sessionId);
       if (ctx.redaction) forgetSecrets(ctx.redaction, opening.sessionId);
@@ -701,6 +715,9 @@ export async function dispatchConnect(
     // A browser missing at launch: the probe's cached "ready" is dropped, so the next readiness read asks again (W5-1172).
     forgetReadyAfter(err);
     const elapsed = Date.now() - start;
+    // A permission refused while macOS holds another program: the screen's refusal, not "switch it on for" that program (D4, YB-10).
+    const notYam = failed !== undefined && err instanceof PermissionError ? osRefusal(requestId, undefined, { surface: failed }, ["app.drive"], "No session was opened.") : undefined;
+    if (notYam !== undefined) return { ...notYam, timing: { totalMs: elapsed } };
     return handleError(ctx, requestId, undefined, err, elapsed, true, input.secrets);
   }
 }
@@ -1439,17 +1456,20 @@ function isDisplay(entry: { adapter: string; targetId?: string }): boolean {
  * its permissions is Yam (design §13.3; scenario 8): another holder's grants
  * would let every program it starts point, type and see the screen. Every
  * input and screenshot is refused `kind: "os"` until the broker runs under
- * the app, and the refusal says how to get there.
+ * the app, and the refusal says how to get there, and where (D4: "Open Yam,
+ * or run yam access adopt-broker" sent a person to type into the agent's
+ * shell). The accessibility adapter's session is refused in the same words
+ * at connect: its holder is the screen helper's (D4, YB-10).
  */
-function osRefusal(requestId: string, sessionId: string, entry: { surface: AgentSurface }, permissions: readonly string[], nothing: string): Record<string, unknown> | undefined {
+function osRefusal(requestId: string, sessionId: string | undefined, entry: { surface: AgentSurface }, permissions: readonly string[], nothing: string): Record<string, unknown> | undefined {
   const holder = entry.surface.osHolder?.();
   if (holder === undefined || holder.isYam) return undefined;
-  const sentence = `macOS holds ${holder.program} to the permissions for the screen, not Yam, so I cannot point, type or look. Open Yam, or run yam access adopt-broker with no session open, then I can try again.`;
+  const sentence = `macOS holds ${holder.program} to the permissions for the screen, not Yam, so I cannot point, type or look. In Yam's window, with no session open, Access offers to bring the broker under Yam; or run yam access adopt-broker in your own terminal. Then I can try again.`;
   const envelope = refusedEnvelope(
     requestId,
     sessionId,
     "PERMISSION_REQUIRED",
-    `macOS holds ${holder.program} to Accessibility and Screen Recording here, not Yam: its permissions would reach every program it starts. ${nothing} Move the broker under Yam (yam access adopt-broker), then try again.`,
+    `macOS holds ${holder.program} to Accessibility and Screen Recording here, not Yam: its permissions would reach every program it starts. ${nothing} The person moves the broker under Yam: in Yam's window (Access), or with yam access adopt-broker in their own terminal; then try again.`,
     { kind: "os", permissions: [...permissions], holder: holder.program },
   );
   return { ...envelope, error: { ...envelope.error, next: { kind: "tell-person", sentence } } };
