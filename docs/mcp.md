@@ -192,7 +192,8 @@ in claude-code's prompt. You can answer it there, or here.` — and whichever
 answers first wins; an answer in Yam closes the form. A client with no form
 support is asked only in Yam, which notifies and offers **Hand over until it
 disconnects** beside its other answers (`yam access approve <id>
---handover`); once you answer a request whose notification brought Yam to
+--handover`, or **[h]** in `yam access watch`, which also says when a request
+is being asked in the harness); once you answer a request whose notification brought Yam to
 the front, Yam steps back on macOS. For such a client the call waits up to 25
 seconds; a client that sends a progress token hears every five seconds that it
 is still waiting. If nobody answers in time, the call is refused with
