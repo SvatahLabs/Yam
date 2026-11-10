@@ -131,7 +131,13 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
       annotations: { title: "Ask for access", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     service: { method: "POST", path: "/access/requests" },
-    inputSchema: z.object({ asks, until: z.string().optional(), reason: z.string().max(2000) }),
+    /*
+     * No `until` (RC-3): a harness answers once or until the agent disconnects,
+     * and a person in Yam's window chooses their own time; a time the agent
+     * named was read and dropped. `handover` asks for the computer until the
+     * agent disconnects (D2), and then `asks` may be left out.
+     */
+    inputSchema: z.object({ asks: asks.optional(), handover: z.boolean().optional(), reason: z.string().max(2000) }),
     /*
      * Held for the person in the agent's harness (HX-01), the answer says, in
      * `message`, what was allowed, who said no and why, or that nobody answered.
@@ -172,9 +178,13 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     description: "Approve a request",
     caller: "person",
     mutation: true,
-    cli: { command: "access approve", flags: [flag("id", "string", "The request", true), UNTIL] },
+    cli: {
+      command: "access approve",
+      flags: [flag("id", "string", "The request", true), UNTIL, flag("handover", "boolean", "Hand the computer over to the agent until it disconnects")],
+    },
     service: { method: "POST", path: "/access/requests/:id/approve" },
-    inputSchema: z.object({ id: z.string(), until: z.string().optional() }),
+    // Or hand over (D2): everything an agent uses to act on this computer, until it disconnects.
+    inputSchema: z.object({ id: z.string(), until: z.string().optional(), handover: z.boolean().optional() }),
     outputSchema: z.object({ request: accessRequestSchema }),
   },
   {
@@ -189,8 +199,8 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
   },
   {
     /*
-     * The harness's answer (D1, D2, D5; interface I3). Once or for this
-     * session, or no with a reason: never always, never a time, and never a
+     * The harness's answer (D1, D2, D5; interface I3). A handover (D2), once
+     * or for this session, or no with a reason: never always, never a time, and never a
      * write to the person's policy. Or *dismiss* (HX-03): the person closed
      * the prompt unanswered, so the held call ends now and the request stays
      * pending in Yam. The broker refuses a request it does not have (404), a
@@ -203,7 +213,7 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     caller: "asker",
     mutation: true,
     service: { method: "POST", path: "/access/requests/:id/answer" },
-    inputSchema: z.object({ id: z.string(), answer: z.enum(["once", "session", "deny", "dismiss"]), reason: z.string().max(200).optional() }),
+    inputSchema: z.object({ id: z.string(), answer: z.enum(["handover", "once", "session", "deny", "dismiss"]), reason: z.string().max(200).optional() }),
     outputSchema: z.object({ request: z.string(), state: z.enum(["approved", "denied", "pending"]) }),
   },
   {

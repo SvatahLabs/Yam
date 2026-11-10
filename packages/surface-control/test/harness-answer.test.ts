@@ -186,7 +186,8 @@ describe("a harness that can ask (D1; I1, I2, I4)", () => {
     // Unanswered, it waited the harness's budget; with no Yam window open, the person is told how to answer still (HX-03).
     expect(ms).toBeGreaterThanOrEqual(HARNESS_MS - 100);
     expect(answer.status).toBe("refused");
-    expect(answer.error?.message).toBe(`Nobody answered the prompt in claude-code in time. Nothing was done, and request ${held[0]!.request} still waits in Yam.`);
+    // Taken back, and said so (YB-08), with until when the request still waits.
+    expect(answer.error?.message).toMatch(new RegExp(`^Nobody answered the prompt in claude-code within 3 seconds, so it was taken back\\. Nothing was done, and request ${held[0]!.request} still waits in Yam until \\d\\d:\\d\\d\\.$`));
     expect(answer.error?.next?.kind).toBe("tell-person");
     expect(answer.error?.details?.accessRequest?.id).toBe(held[0]!.request);
   });
@@ -332,10 +333,10 @@ describe("a prompt the person closed unanswered (HX-03)", () => {
     const id = held[0]!.request;
     expect(dismissed).toEqual([{ request: id, state: "pending" }]);
     expect(answer.status).toBe("refused");
-    expect(answer.error?.message).toBe(`The person closed the prompt in claude-code without answering. Nothing was done, and request ${id} still waits in Yam.`);
+    expect(answer.error?.message).toMatch(new RegExp(`^The person closed the prompt in claude-code without answering\\. Nothing was done, and request ${id} still waits in Yam until \\d\\d:\\d\\d\\.$`));
     expect(answer.error?.next).toEqual({
       kind: "tell-person",
-      sentence: "You closed the prompt without answering, so nothing was done. You can still answer it: open Yam, or run yam access watch in a terminal, and then I can try again.",
+      sentence: "You closed the prompt without answering, so nothing was done. You can still answer it in Yam's window, or with yam access watch in your own terminal, and then I can try again.",
     });
     const pending = (await accessBroker(person(), "GET", "/access/requests")) as { body: { requests?: Array<{ id: string }> } };
     expect((pending.body.requests ?? []).map((one) => one.id)).toContain(id);

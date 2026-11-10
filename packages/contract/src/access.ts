@@ -199,6 +199,44 @@ export function permissionByName(name: string): PermissionDescriptor | undefined
   return (PERMISSIONS as readonly PermissionDescriptor[]).find((one) => one.name === name);
 }
 
+/**
+ * What a handover gives an agent (D2): every permission it uses to act on
+ * this computer, with scope `*`, until it disconnects or a person stops it.
+ * Not `web.open` or `web.attach`, which are allowed by default where they are
+ * safe and whose refusals elsewhere a `*` grant would lift; not
+ * `session.observe`, another principal's session rather than this computer;
+ * not `file.upload` or `http.request`, which send what is here elsewhere; and
+ * not a project's permissions. A `*` never covers the sensitive set or the hard
+ * exclusions, and the person's switches, denials and Stop still decide first.
+ */
+export const HANDOVER_PERMISSIONS: readonly Permission[] = [
+  "screen.view",
+  "input.pointer",
+  "input.keyboard",
+  "input.system",
+  "clipboard.read",
+  "clipboard.write",
+  "window.manage",
+  "app.drive",
+  "program.start",
+  "web.script",
+];
+
+/** What a handover lets an agent do, in a person's words, one line each (D2): the form and Yam's window say all of it. */
+export const HANDOVER_WORDS: readonly string[] = [
+  "see everything on your screen",
+  "click, type, and press the keys your computer keeps for itself, in any application",
+  "read and replace what is on your clipboard",
+  "move, resize and close windows",
+  "use applications through their accessibility interface",
+  "start programs as you",
+  "run its own script inside web pages",
+];
+
+/** What a handover leaves as it was (D2), in a person's words. */
+export const HANDOVER_KEEPS =
+  "Your switches, your denials, Yam's own windows, terminals and the other applications Yam never hands over still apply, Stop still stops it, and Yam records everything it does.";
+
 /** What a refusal says in place of an application it may not name (design §7.3). */
 export const WINDOW_YOU_MAY_NOT_USE = "a window you may not use";
 
@@ -896,6 +934,8 @@ export const grantSchema = z.object({
   createdBy: z.string(),
   createdAt: z.string(),
   reason: z.string().optional(),
+  /** Made by a handover (D2): where the person handed over, which the audit records with every decision it makes. */
+  handover: z.object({ via: z.enum(["harness", "yam"]) }).optional(),
 });
 export type Grant = z.infer<typeof grantSchema>;
 
@@ -940,6 +980,14 @@ export const accessRequestSchema = z.object({
    * reason they gave for a no.
    */
   answer: z.object({ via: z.literal("harness"), reason: z.string().optional() }).optional(),
+  /** It asks for a handover (D2): approving it hands the computer to the agent until it disconnects. */
+  handover: z.literal(true).optional(),
+  /**
+   * Where the person is asked (D1): in the prompt of the harness that drives
+   * the agent, by the client's name. Yam's window lists it without notifying
+   * or coming forward, since that prompt is the person's one place.
+   */
+  askedIn: z.object({ harness: z.string() }).optional(),
 });
 export type AccessRequest = z.infer<typeof accessRequestSchema>;
 

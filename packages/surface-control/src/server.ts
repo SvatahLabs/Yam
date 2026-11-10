@@ -109,7 +109,7 @@ import { registerBroker, registeredBrokers, registryDir } from "./registry.js";
 import { isStopped, NOT_STOPPED, readStop, signalHelpers, stopPath, writeResume, writeStop, type StopState } from "./stop.js";
 import { randomBytes } from "node:crypto";
 import type { Capability, Grant, KnownIdentity, KnownProgram, Permission } from "@svatah/yam-contract";
-import { CAPABILITIES, CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, NAME_NOT_ALLOWED, OPERATIONS, PERMISSION_NAMES, RUNS_CODE_NOT_ALLOWED, SWITCH_WORDS, accessOperationByName, permissionByName, runsAnyCode } from "@svatah/yam-contract";
+import { CAPABILITIES, CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, HANDOVER_KEEPS, HANDOVER_PERMISSIONS, HANDOVER_WORDS, NAME_NOT_ALLOWED, OPERATIONS, PERMISSION_NAMES, RUNS_CODE_NOT_ALLOWED, SWITCH_WORDS, accessOperationByName, permissionByName, runsAnyCode } from "@svatah/yam-contract";
 import type { Socket } from "node:net";
 import { createRedactionPolicy, type RedactionPolicy } from "./redaction.js";
 import { failedEnvelope, makeRequestId, refusedEnvelope } from "./envelope.js";
@@ -646,7 +646,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       // With who asks, as a person reads it: a notification names the agent (W2-36). Views are the person's (design §16.4).
       // An answer that made a grant says how long for, the grant's lifetime kind: "once" is one act (W5-992).
       const lifetime = event.lifetime === undefined ? {} : { lifetime: event.lifetime };
-      views.broadcast(event.kind, { request, ...(event.label === undefined ? {} : { label: event.label }), ...(event.by === undefined ? {} : { by: event.by }), ...lifetime });
+      // A handover (D2) is said as one, in the views and the record.
+      const handover = event.handover === true ? { handover: true as const } : {};
+      views.broadcast(event.kind, { request, ...(event.label === undefined ? {} : { label: event.label }), ...(event.by === undefined ? {} : { by: event.by }), ...lifetime, ...handover });
       record("access", {
         event: event.kind,
         request: event.request.id,
@@ -655,6 +657,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         asks,
         ...(event.by === undefined ? {} : { by: event.by }),
         ...lifetime,
+        ...handover,
         // Answered in the asker's harness (D6), with the person's reason there.
         ...(event.via === undefined ? {} : { via: event.via, ...(event.reason === undefined ? {} : { reason: event.reason }) }),
       });
@@ -1630,13 +1633,22 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       if (agent === undefined) {
         return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Only an agent asks for access; a person grants it.")];
       }
-      const parsed = accessOperationByName("request")!.inputSchema.safeParse(input);
-      if (!parsed.success) {
-        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A request names what it asks for, each a permission and a scope, and a reason.")];
+      /*
+       * A time the agent names is not read (RC-3): it was parsed and dropped,
+       * so an agent that asked for an hour was allowed until it disconnected.
+       * The person chooses how long, in their prompt or in Yam's window.
+       */
+      if (input["until"] !== undefined) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "access_request takes no until: the person chooses how long when they answer. Leave until out. Nothing was asked.")];
       }
-      const asked = parsed.data as { asks: Array<{ permission: Permission; scope: string[] }>; reason: string };
+      const parsed = accessOperationByName("request")!.inputSchema.safeParse(input);
+      const handover = parsed.success && (parsed.data as { handover?: boolean }).handover === true;
+      if (!parsed.success || ((parsed.data as { asks?: unknown }).asks === undefined && !handover)) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A request names what it asks for, each a permission and a scope, or asks for a handover; and a reason.")];
+      }
+      const asked = parsed.data as { asks?: Array<{ permission: Permission; scope: string[] }>; reason: string };
       // Asked as it will be granted and shown: trimmed, dot segments resolved, and no entry that reads as nothing (W1B-19).
-      const asks = asked.asks.map((one) => ({ permission: one.permission, scope: one.scope.map((entry) => normalizeScope(one.permission, entry)) }));
+      const asks = (asked.asks ?? []).map((one) => ({ permission: one.permission, scope: one.scope.map((entry) => normalizeScope(one.permission, entry)) }));
       if (asks.some((one) => one.scope.length === 0 || one.scope.some((entry) => entry === undefined))) {
         return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A request cannot name an empty scope: the person would read nothing, and it would cover more than they read.")];
       }
@@ -1656,14 +1668,27 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           ...(agent.server === undefined ? {} : { server: agent.server }),
         },
         {
-          asks: asks as Array<{ permission: Permission; scope: string[] }>,
-          // A wildcard is said in words, each ask in its own (W1B-04, W5-1222).
-          preview: asks.map((one) => requestPreviewOf(one.permission, one.scope as string[])),
+          /*
+           * A handover asks for everything it gives (D2), each `*`, after what
+           * the agent named, so the person reads all of it before answering.
+           */
+          asks: [
+            ...(asks as Array<{ permission: Permission; scope: string[] }>),
+            ...(handover ? HANDOVER_PERMISSIONS.filter((permission) => !asks.some((one) => one.permission === permission && one.scope.includes("*"))).map((permission) => ({ permission, scope: ["*"] })) : []),
+          ],
+          // A wildcard is said in words, each ask in its own (W1B-04, W5-1222); a handover in a person's words, until the agent disconnects.
+          preview: [
+            ...(handover ? [`use this computer until it disconnects: ${HANDOVER_WORDS.join("; ")}`] : []),
+            ...asks.map((one) => requestPreviewOf(one.permission, one.scope as string[])),
+          ],
           reason: asked.reason,
+          ...(handover ? { handover: true as const } : {}),
+          // Asked in the harness's prompt, its person's one place (D1).
+          ...(harnessAsks(connection) ? { askedIn: agent.name } : {}),
         },
       );
       if ("refused" in made) {
-        return [made.why === "unreadable" ? 400 : 429, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", made.refused, { kind: "grant", permissions: asked.asks.map((one) => one.permission) })];
+        return [made.why === "unreadable" ? 400 : 429, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", made.refused, { kind: "grant", permissions: (asked.asks ?? []).map((one) => one.permission) })];
       }
       /*
        * Asked in the agent's harness (D1–D3; HX-01): a streamed request from an
@@ -1677,10 +1702,16 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         const answered = held.answered;
         if (answered.status === "approved") {
           // The harness answers until the agent disconnects (once is for one held call); Yam's window may have chosen a time.
-          const where = answered.answer?.via === "harness" ? `in ${agent.name}'s prompt, until this agent disconnects` : "in Yam; access_status says for how long";
-          return [200, { request: answered, message: `The person allowed it ${where}. You may now ${answered.preview.join("; ")}.` }];
+          const where = answered.answer?.via === "harness" ? `in ${agent.name}'s prompt` : "in Yam";
+          // Handed over (D2): what it may do now, and what still holds.
+          if (requests.grants().some((one) => one.principal === agent.id && one.handover !== undefined)) {
+            return [200, { request: answered, message: `The person handed this computer over to you ${where}, until you disconnect: you may ${HANDOVER_WORDS.join("; ")}, without asking again. ${HANDOVER_KEEPS}` }];
+          }
+          const how = answered.answer?.via === "harness" ? ", until this agent disconnects" : "; access_status says for how long";
+          return [200, { request: answered, message: `The person allowed it ${where}${how}. You may now ${answered.preview.join("; ")}.` }];
         }
         if (answered.status === "denied") return [200, { request: answered, message: saidNo(agent.name, answered), next: { kind: "do-not-retry" } }];
+        // Unanswered: the prompt was closed, or taken back when its time ran out (HX-03, YB-08).
         const unanswered = answered.status === "pending" ? harnessUnanswered(agent.name, answered, held, views.live() > 0) : undefined;
         if (unanswered !== undefined) return [200, { request: answered, message: unanswered.message, next: unanswered.next }];
       }
@@ -1721,6 +1752,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const now = (options.now ?? Date.now)();
       const until = parseUntil(typeof input["until"] === "string" ? input["until"] : undefined, now);
       if (typeof until === "object" && "invalid" in until) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", until.invalid)];
+      // Handed over in Yam (D2): for a client whose only place is Yam's window, as the harness's form offers it.
+      const handing = input["handover"] === true || input["handover"] === "true";
       /*
        * Allowing a request makes a grant, so one that names Yam lasts an hour
        * at most here too, unless the agent that asked is paired (W2-35, the
@@ -1739,7 +1772,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           if (await namesYam(table, one)) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", YAM_FOR_AN_HOUR)];
         }
       }
-      const answered = requests.approve(id, connection.principal.label, until);
+      const answered = requests.approve(id, connection.principal.label, until, undefined, handing ? "yam" : undefined);
       if ("refused" in answered) {
         return [requests.get(id) === undefined ? 404 : 409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", answered.refused)];
       }
@@ -1768,8 +1801,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const id = typeof input["id"] === "string" ? input["id"] : "";
       const choice = input["answer"];
       // Or "dismiss" (HX-03): the person closed the prompt, so the held call ends now and the request waits on in Yam.
-      if (choice !== "once" && choice !== "session" && choice !== "deny" && choice !== "dismiss") {
-        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", 'An answer is "once", "session" or "deny".')];
+      // Or "handover" (D2), under the same checks: this connection's held request, while it is held, and once.
+      if (choice !== "handover" && choice !== "once" && choice !== "session" && choice !== "deny" && choice !== "dismiss") {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", 'An answer is "handover", "once", "session" or "deny".')];
       }
       const said = input["reason"];
       if (said !== undefined && (typeof said !== "string" || said.length > 200)) {

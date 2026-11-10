@@ -28,7 +28,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { accessRequestSchema, permissionByName, type AccessRequest, type Grant, type Permission } from "@svatah/yam-contract";
+import { HANDOVER_PERMISSIONS, accessRequestSchema, permissionByName, type AccessRequest, type Grant, type Permission } from "@svatah/yam-contract";
 import { cleanName } from "./principals.js";
 import { isStopped, readStop, type StopState } from "./stop.js";
 
@@ -53,8 +53,16 @@ export const whileHeld = new AsyncLocalStorage<(request: string, ask: AskerView)
  */
 export const askingHarness = new AsyncLocalStorage<boolean>();
 
-/** How long a call waits for the person in its harness (I4): by default two minutes, never past the request's lifetime. */
-export const HARNESS_WAIT_MS = 120_000;
+/** How long a request waits for an answer at all (design §7.1). */
+export const REQUEST_LIFETIME_MS = 10 * 60_000;
+
+/**
+ * How long a call waits for the person in its harness (I4): as long as its
+ * request lives (D1). The harness is the person's one place, and a prompt
+ * taken back after two minutes left the request waiting eight more in a Yam
+ * window nobody was told about (YB-08).
+ */
+export const HARNESS_WAIT_MS = REQUEST_LIFETIME_MS;
 
 /**
  * The hold budget for a harness, from `YAM_BROKER_HARNESS_WAIT_MS` (I4): a
@@ -66,8 +74,6 @@ export function harnessWaitMs(env: Readonly<Record<string, string | undefined>> 
   const given = /^\d+$/.test(raw) ? Number(raw) : HARNESS_WAIT_MS;
   return Math.min(Math.max(given, 0), REQUEST_LIFETIME_MS);
 }
-/** How long a request waits for an answer at all (design §7.1). */
-export const REQUEST_LIFETIME_MS = 10 * 60_000;
 /** Waiting at once, per agent configuration (§7.4), and per unpaired agent's server (W2U-07). */
 export const PENDING_PER_CONFIGURATION = 3;
 /** New requests a minute, across every agent (§7.4). */
@@ -144,6 +150,10 @@ export interface AskInput {
    * or switched off.
    */
   readonly bundled?: true;
+  /** It asks for a handover (D2): the request's asks are what a handover gives. */
+  readonly handover?: true;
+  /** Asked in this client's prompt (D1): the client's name. Yam's window lists it without notifying. */
+  readonly askedIn?: string;
 }
 
 /** What the agent that asks may read of a request it raised (design §7.3): its asks and what it would do, with what it may not see unnamed. */
@@ -164,10 +174,14 @@ export interface AskerView {
   readonly risk: AccessRequest["risk"];
   readonly reason?: AccessRequest["reason"];
   readonly expiresAt: string;
+  /** Its asks are the whole of what allowing grants (D7): otherwise one of *Use application* on an application grants all three (T2's note). */
+  readonly bundled?: true;
+  /** It asks for a handover (D2). */
+  readonly handover?: true;
 }
 
-/** The harness's answer (D2; I3): once, for this session, or no. Never always, and never a time. */
-export type HarnessAnswer = "once" | "session" | "deny";
+/** The harness's answer (D2; I3): a handover, once, for this session, or no. Never always, and never a time. */
+export type HarnessAnswer = "handover" | "once" | "session" | "deny";
 
 export type Asked =
   | { readonly request: AccessRequest; readonly created: boolean }
@@ -216,6 +230,8 @@ export interface RequestEvent {
   /** Where it was answered, when that was the asker's harness (D6), and the reason the person gave there. */
   readonly via?: "harness";
   readonly reason?: string;
+  /** The answer handed the computer over (D2). */
+  readonly handover?: true;
 }
 
 export interface RequestsOptions {
@@ -352,7 +368,7 @@ export class AccessRequests {
     this.approvals = this.approvals.filter((one) => one.lifetime.kind !== "until" || Date.parse(one.lifetime.until) > at);
   }
 
-  private settle(kept: Kept, status: AccessRequest["status"], by?: string, lifetime?: Grant["lifetime"]["kind"], harness?: { readonly reason?: string }): void {
+  private settle(kept: Kept, status: AccessRequest["status"], by?: string, lifetime?: Grant["lifetime"]["kind"], harness?: { readonly reason?: string }, handover = false): void {
     // Answered in the asker's harness (D6): the request says so, with the reason the person gave.
     kept.request = { ...kept.request, status, ...(harness === undefined ? {} : { answer: { via: "harness" as const, ...(harness.reason === undefined ? {} : { reason: harness.reason }) } }) };
     if (by !== undefined) kept.by = by;
@@ -366,6 +382,7 @@ export class AccessRequests {
       ...(kept.secrets === undefined ? {} : { secrets: kept.secrets }),
       ...(lifetime === undefined ? {} : { lifetime }),
       ...(harness === undefined ? {} : { via: "harness" as const, ...(harness.reason === undefined ? {} : { reason: harness.reason }) }),
+      ...(handover ? { handover: true as const } : {}),
     });
   }
 
@@ -530,6 +547,9 @@ export class AccessRequests {
       status: "pending",
       createdAt: new Date(at).toISOString(),
       expiresAt: new Date(at + REQUEST_LIFETIME_MS).toISOString(),
+      ...(input.handover === true ? { handover: true } : {}),
+      // Asked in the harness's prompt (D1): Yam's window lists it, and does not notify.
+      ...(input.askedIn === undefined ? {} : { askedIn: { harness: input.askedIn } }),
     });
     const kept: Kept = {
       request,
@@ -601,6 +621,8 @@ export class AccessRequests {
       risk: seen.risk,
       ...(seen.reason === undefined ? {} : { reason: seen.reason }),
       expiresAt: seen.expiresAt,
+      ...(this.kept.get(request.id)?.bundled === true ? { bundled: true as const } : {}),
+      ...(request.handover === true ? { handover: true as const } : {}),
     };
   }
 
@@ -643,7 +665,8 @@ export class AccessRequests {
       const denied = this.deny(id, by, { reason });
       return "refused" in denied ? { refused: denied.refused, why: "late" } : { request: denied.request, grants: [] };
     }
-    const approved = this.approve(id, by, answer === "once" ? "once" : "disconnect", { reason });
+    // A handover (D2) is until the agent disconnects, and gives it the rest of what it uses to act on this computer as well.
+    const approved = this.approve(id, by, answer === "once" ? "once" : "disconnect", { reason }, answer === "handover" ? "harness" : undefined);
     return "refused" in approved ? { ...approved, why: "late" } : approved;
   }
 
@@ -652,11 +675,26 @@ export class AccessRequests {
    * and typing in it: asking for any of the three grants all three for that
    * application. *Once* is bound to the call that was waiting, by its hash.
    */
-  approve(id: string, by: string, until: Until, harness?: { readonly reason?: string | undefined }): { request: AccessRequest; grants: Grant[] } | { refused: string } {
+  approve(
+    id: string,
+    by: string,
+    until: Until,
+    harness?: { readonly reason?: string | undefined },
+    // Handed over (D2), and where: in the asker's harness, or in Yam.
+    handover?: "harness" | "yam",
+  ): { request: AccessRequest; grants: Grant[] } | { refused: string } {
     this.expire();
     const kept = this.kept.get(id);
     if (kept === undefined) return { refused: `There is no request ${id}.` };
     if (kept.request.status !== "pending") return { refused: settledWords(id, kept) };
+    // A request for a handover is answered by one (D2); a handover is never always, and never a time.
+    if (kept.request.handover === true && handover === undefined && until !== "disconnect") {
+      return { refused: "This request asks for a handover, which lasts until the agent disconnects: hand it over, or deny it." };
+    }
+    if (handover !== undefined && until !== "disconnect") {
+      return { refused: "A handover lasts until the agent disconnects, never once, for a time, or always." };
+    }
+    const handing = handover ?? (kept.request.handover === true ? "yam" : undefined);
     if (until === "once" && kept.request.batch === undefined) {
       return { refused: "This request is not for one waiting call, so it cannot be allowed once; allow it until the agent disconnects, or for a time." };
     }
@@ -687,7 +725,16 @@ export class AccessRequests {
       const bundle = USE_APPLICATION.includes(one.permission) && !whole && kept.bundled !== true ? USE_APPLICATION : [one.permission];
       for (const permission of bundle) asks.set(`${permission}\u0000${one.scope.join("\u0000")}`, { permission, scope: [...one.scope] });
     }
-    const grants: Grant[] = [...asks.values()].map((one) => ({
+    // And a handover (D2): every permission an agent uses to act on this computer, `*`, which never covers the sensitive set or the exclusions.
+    const handed = new Set<string>();
+    if (handing !== undefined) {
+      for (const permission of HANDOVER_PERMISSIONS) {
+        const key = `${permission}\u0000*`;
+        asks.set(key, { permission, scope: ["*"] });
+        handed.add(key);
+      }
+    }
+    const grants: Grant[] = [...asks.entries()].map(([key, one]) => ({
       id: `g_${randomBytes(9).toString("base64url")}`,
       // Until it disconnects: this connection's agent. For a time: its configuration, which a reconnect keeps. Always: the paired agent.
       principal: lifetime.kind === "always" ? kept.asker.paired! : lifetime.kind === "until" ? kept.asker.configuration : kept.asker.agent,
@@ -699,11 +746,12 @@ export class AccessRequests {
       origin: "approval",
       createdBy: by,
       createdAt: at,
+      ...(handing !== undefined && handed.has(key) ? { handover: { via: handing } } : {}),
     }));
     // Always is the person's policy, which the caller writes; everything else lives here.
     if (lifetime.kind !== "always") this.approvals.push(...grants);
     // The decided line says how long the answer gave the act for: Recent says "once" from it (W5-992).
-    this.settle(kept, "approved", by, lifetime.kind, harnessAnswer(harness));
+    this.settle(kept, "approved", by, lifetime.kind, harnessAnswer(harness), handing !== undefined);
     return { request: kept.request, grants };
   }
 
