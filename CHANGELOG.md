@@ -706,6 +706,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **One answer to "which program does macOS hold" (D4, YB-10, YB-11).** The accessibility adapter refused a connect
+  naming `.../dist/bin.js` and advised switching Accessibility on for "Yam", while the screen said macOS held another
+  program; `surface_targets` said it was ready. It now takes the screen helper's holder: its refusal names that
+  program, and never sends a person to switch on `osascript`. In the broker, an accessibility session is refused at
+  connect with the screen's refusal while the holder is not Yam, and its target is `ready: false` with the reason.
+  The screen's refusal says where to act: in Yam's window, or in your own terminal. `yam surface doctor` against a
+  serving broker labels only the rows the broker measured with its holder (Automation stays this terminal's, said as
+  such), and no longer rewrites a program's name inside a path ("/Applications/iTerm.app" stays whole).
 - **The see pass draws Access with the service not answering, and a screen gone to whose read is out (W5-1622).**
   Round 9's two changed screens (W5-1570, W5-1571) had none of the pass's overlap rules and were not on the contact
   sheet. Both are now states of the pass, at 1100×732 and 607×275 at scale 2, in both themes.
