@@ -47,6 +47,7 @@ export const APP_SECRET = randomBytes(32).toString("base64url");
 const SECRET_FD = 3;
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { bundlePathOf, discoverBroker, writeAppOwner, type AppOwner, type BrokerDescriptor } from "@svatah/yam-surface-control";
 
 export interface ServiceConnection {
   readonly url: string;
@@ -160,6 +161,8 @@ export interface StartOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** What the broker should call this starter: `Yam.app 0.1.0` (PK-08). */
   readonly startedBy?: string;
+  /** The app's bundle, which the broker its service starts records (D3). */
+  readonly appPath?: string;
   readonly onLog?: (line: string) => void;
   /** How long the handshake may take before the spawn is abandoned. */
   readonly timeoutMs?: number;
@@ -239,6 +242,13 @@ export async function startOrAdopt(options: StartOptions): Promise<RunningServic
        * message exists.
        */
       YAM_STARTED_BY: options.startedBy ?? "Yam.app",
+      /*
+       * Whose service this is (D3): the app's pid, which the service checks
+       * is its parent, and the bundle. The broker it starts records both, and
+       * no terminal or agent stops it while this app runs.
+       */
+      YAM_BROKER_APP_PID: String(process.pid),
+      YAM_BROKER_APP_PATH: options.appPath ?? "",
       // Where the secret arrives; the secret itself never goes in here.
       YAM_APP_SECRET_FD: String(SECRET_FD),
     },
@@ -330,4 +340,48 @@ async function stopChild(child: ChildProcess): Promise<void> {
     });
     child.kill("SIGTERM");
   });
+}
+
+/**
+ * The app's owner record (D3, RC-1): this app is here, at this path. Beside
+ * `broker.json`, so a terminal or an agent's MCP server waits for this app's
+ * broker instead of starting one under itself, and once the app has quit,
+ * opens it by this path. Only a packaged app writes it: a development build
+ * is not the copy a client should open.
+ */
+export function recordAppOwner(options: {
+  readonly packaged: boolean;
+  readonly executable: string;
+  readonly write?: (owner: AppOwner) => void;
+}): AppOwner | undefined {
+  if (!options.packaged) return undefined;
+  const appPath = bundlePathOf(options.executable);
+  const owner: AppOwner = {
+    pid: process.pid,
+    startedAt: new Date().toISOString(),
+    executable: options.executable,
+    ...(appPath === undefined ? {} : { appPath }),
+  };
+  try {
+    (options.write ?? ((one: AppOwner) => void writeAppOwner(one)))(owner);
+  } catch {
+    // A state directory it cannot write: clients start the broker as before.
+    return undefined;
+  }
+  return owner;
+}
+
+/** Where Yam's broker is, for the Access screen's setup panel (D3). */
+export interface BrokerUnder {
+  /** `yam`: this app's service started it; `other`: a terminal or an agent did; `none`: none is running. */
+  readonly under: "yam" | "other" | "none";
+  /** For `other`: who started it, and from where. */
+  readonly where?: string;
+}
+
+export function brokerUnder(appPid: number = process.pid, read: () => BrokerDescriptor | undefined = () => discoverBroker()): BrokerUnder {
+  const found = read();
+  if (found === undefined) return { under: "none" };
+  if (found.appPid === appPid) return { under: "yam" };
+  return { under: "other", where: `${found.startedBy ?? "another program"}${found.bin === undefined ? "" : ` (${found.bin})`}` };
 }

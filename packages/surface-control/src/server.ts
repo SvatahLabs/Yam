@@ -2236,7 +2236,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
        */
       for (const unregister of unregisters) unregister();
       options.onAdopt();
-      return [200, { ok: true, note: "This broker is going; the next call through Yam starts one under the app." }];
+      /*
+       * What happens next, said truly (D3, YB-06): it said "the next call
+       * through Yam starts one under the app", which was false whenever the
+       * app was not running.
+       */
+      return [200, { ok: true, note: "This background service is going. The Yam app starts the next one under itself when it is open; while it is not, the next call from a terminal or an agent opens it, when it is installed, or starts one under that program." }];
     },
 
     /* Only a person resumes (PA-08); the caller check above has seen to that. */

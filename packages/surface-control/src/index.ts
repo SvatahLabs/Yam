@@ -95,6 +95,14 @@ export {
   type BrokerDescriptor,
   type StartLock,
 } from "./broker.js";
+export {
+  APP_OWNER_FILE,
+  appOwnerPath,
+  bundlePathOf,
+  readAppOwner,
+  writeAppOwner,
+  type AppOwner,
+} from "./app-owner.js";
 
 export {
   probeAdapter,
