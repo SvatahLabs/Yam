@@ -18,7 +18,7 @@ The yam CLI and MCP server
 | `COMMANDS` | variable | `COMMANDS: readonly CommandHelp[] = [` | Every command, with its own help. |
 | `compileProject` | function | `export function compileProject(` | Compile a loaded project with the grammar alone. |
 | `CONFIG_FILES` | variable | `CONFIG_FILES: string[]` |  |
-| `connectToBroker` | function | `export async function connectToBroker(io: CommandIo, options: { readonly registry?: string } = {}): Promise<BrokerDescriptor>` |  |
+| `connectToBroker` | function | `export async function connectToBroker(io: CommandIo, options: { readonly registry?: string; readonly owner?: BrokerOwnerSeams } = {}): Promise<BrokerDescriptor>` |  |
 | `defaultCasesPath` | function | `export function defaultCasesPath(): string` | Where the cases live, relative to the repository this package is built in. |
 | `depthOf` | function | `export function depthOf(` | How much colour this process should send. |
 | `diagnostic` | function | `export function diagnostic<C extends DiagnosticCode>(code: C, ...params: Parameters<(typeof CATALOGUE)[C]>): Diagnostic` | A row of the catalogue, with its parameters filled in. |
