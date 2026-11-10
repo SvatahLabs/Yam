@@ -749,7 +749,6 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   serving broker labels only the rows the broker measured with its holder (Automation stays this terminal's, said as
   such), and no longer rewrites a program's name inside a path ("/Applications/iTerm.app" stays whole).
 
-
 - **The broker was started by whoever called first, and a second build fought
   the first (D3; YB-04, YB-06, YB-07).** A terminal or an agent's MCP server
   started a missing broker under itself, so macOS held that program to the
