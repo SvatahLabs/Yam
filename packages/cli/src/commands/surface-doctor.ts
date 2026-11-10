@@ -1015,8 +1015,7 @@ export function asTheBrokerSees(checks: readonly SurfaceCheck[], broker: BrokerS
    * it as Yam's helper, and its holder row says so, as Access is given it.
    */
   const helper = heldByTheHelper(there);
-  const named = new RegExp(`\\b${here.program.replace(/[.*+?^$()|{}[\]\\]/g, "\\$&")}\\b`, "g");
-  const swap = (text: string): string => text.replace(named, helper ? MACOS_HELPER_WORDS : there.program);
+  const swap = (text: string): string => renamed(text, here, helper ? { program: MACOS_HELPER_WORDS } : there);
   const byCheck = new Map(broker.rows.map((row) => [row.check, row]));
   const holderRow = byCheck.get("display/holder");
   const allowed = holderRow === undefined ? there.isYam : holderRow.state === "granted" && there.isYam;
@@ -1062,8 +1061,32 @@ export function asTheBrokerSees(checks: readonly SurfaceCheck[], broker: BrokerS
       };
     }
     if (one.holder === undefined) return one;
+    /*
+     * A permission the broker did not measure is this terminal's, and stays so
+     * (D4, YB-11): Automation, asked only here, was labelled with the broker's
+     * holder, and the doctor said "allowed" and "refused" for one helper.
+     */
+    if (PERMISSION_ROWS[key] !== undefined) return { ...one, detail: `${one.detail} (measured in this terminal, ${here.program}, not in ${who})` };
     return { ...one, holder: there, detail: swap(one.detail), ...(one.fix === undefined ? {} : { fix: swap(one.fix) }) };
   });
+}
+
+/**
+ * A sentence of this terminal's holder said of another (D4, YB-11): its name
+ * where it is a word, and its name with its path where the two are said
+ * together, from the holders' own fields. Never inside a path or a quoted
+ * span: a find-and-replace of "iTerm" made "/Applications/iTerm.app" into
+ * "/Applications/Yam's own screen helper (osascript).app".
+ */
+function renamed(text: string, from: Holder, to: { readonly program: string; readonly path?: string }): string {
+  const toWords = to.path === undefined ? to.program : `${to.program} (\`${to.path}\`)`;
+  const withPath = from.path === undefined ? text : text.split(`${from.program} (\`${from.path}\`)`).join(toWords);
+  const name = from.program.replace(/[.*+?^$()|{}[\]\\]/g, "\\$&");
+  const word = new RegExp(`(?<![\\w/.-])${name}(?![\\w/-]|\\.app\\b)`, "g");
+  return withPath
+    .split(/(`[^`]*`)/)
+    .map((part) => (part.startsWith("`") && part.endsWith("`") && part.length > 1 ? part : part.replace(word, to.program)))
+    .join("");
 }
 
 /** The desktop adapter this platform's OS permissions belong to. */
