@@ -132,6 +132,14 @@ export interface AccessRequestRow {
    */
   readonly allowOnce: boolean;
   /**
+   * Where the person is asked, when that is the prompt of the harness that
+   * drives the agent (D1): the client's name. Yam lists it without notifying
+   * or coming forward; that prompt is the person's one place.
+   */
+  readonly askedIn?: string;
+  /** It asks for a handover (D2): answered by handing over, or no. */
+  readonly handover?: true;
+  /**
    * While the agent that asks is stopped — every agent, or this one — what an
    * answer does then, in words, said above the answers (design §8; W2U-12).
    */
@@ -849,6 +857,9 @@ function requestRow(
     expiresAt: text(raw["expiresAt"]),
     // By the call's hash the broker keeps on the request (W2U-11), never by what it asks for.
     allowOnce: typeof raw["batch"] === "string" && raw["batch"] !== "",
+    // Asked in the harness's prompt (D1), and for a handover (D2), as the broker keeps it.
+    ...(typeof (raw["askedIn"] as { harness?: unknown } | undefined)?.harness === "string" ? { askedIn: (raw["askedIn"] as { harness: string }).harness } : {}),
+    ...(raw["handover"] === true ? { handover: true as const } : {}),
     ...(whileStop === undefined ? {} : { stopped: whileStop }),
     ...(saidAsks.some((one) => hasHidden(one.scope)) || would.some(hasHidden) || yamDoes.some(hasHidden) || risks.some(hasHidden) ? { hidden: HIDDEN_CHARACTERS } : {}),
   };

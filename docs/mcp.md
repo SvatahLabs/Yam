@@ -141,11 +141,26 @@ asks:
 
 | Field | Values |
 |---|---|
-| `answer` | **Allow once** (`once`), **Allow until the agent disconnects** (`session`), **Deny** (`deny`) |
+| `answer` | **Hand over: let claude-code use this computer until it disconnects** (`handover`), **Allow once** (`once`), **Allow until the agent disconnects (this ask only)** (`session`), **Deny** (`deny`) |
 | `reason` | optional, up to 200 characters, said back to the agent with a denial |
 
 Allowed, the call goes ahead and its result carries `access`; *this session*
-covers the next call for the same thing too. Denied, or declined, the call is
+covers the next call for the same thing too. When the permission the call needs
+comes with others — an application granted for clicking is granted for seeing
+and typing too — the form says so: `Allowing it lets it see, click and type in
+TextEdit.`
+
+**Hand over** is the first answer. It allows the call and lets the agent use
+this computer until it disconnects without asking again: see the screen, click
+and type, press the system keys, read and replace the clipboard, manage
+windows, drive applications through their accessibility interface, start
+programs as you and run its own script in web pages, each everywhere (`*`). It
+keeps everything else: your switches and denials still refuse, Yam's own
+windows, terminals and the applications Yam never hands over stay out of
+reach, `yam stop` still stops it and ends the handover, the on-screen mark and
+the wait for your hands still apply, and Yam records each action as covered by
+the handover (`handover: true`, `via: "harness"`). It is never *always*: it
+ends when the agent disconnects. Denied, or declined, the call is
 refused with `next.kind: "do-not-retry"` and the reason: `The person said no
 in claude-code's prompt: "not the terminal". Nothing was done.` The name is
 the agent's: the one you paired it under, or else the one its client
@@ -155,20 +170,30 @@ nothing was done, and the request still waits in Yam. With nobody at Yam the
 refusal says `next.kind: "tell-person"`: `You closed the prompt without
 answering, so nothing was done. You can still answer it: open Yam, or run yam
 access watch in a terminal, and then I can try again.` With Yam open it says
-`wait-for-person`. An unanswered form waits up to two minutes
-(`YAM_BROKER_HARNESS_WAIT_MS`), then is refused the same way: with nobody at
-Yam, `Nobody answered the prompt…` and `tell-person`; with Yam open,
-`wait-for-person`; a client whose tool timeout is shorter gives up first,
-and an answer after that is refused and left for Yam.
+`wait-for-person`. An unanswered form waits as long as the request lives, ten
+minutes (`YAM_BROKER_HARNESS_WAIT_MS` overrides it), then is taken back, and
+the agent is told so whether or not Yam is open: `Nobody answered the prompt
+in claude-code within 10 minutes, so it was taken back. Nothing was done, and
+request ar_… has expired.` A client whose tool timeout is shorter gives up
+first, and an answer after that is refused and left for Yam.
 
-`access_request` is asked there too. The form offers only **Allow until the
-agent disconnects** and **Deny**, since there is no held call to allow once,
-and the answer says what is now allowed, or the person's no. A harness that can ask counts as the person present,
+`access_request` is asked there too. The form offers **Hand over**, **Allow
+until the agent disconnects** and **Deny**, since there is no held call to
+allow once, and the answer says what is now allowed, or the person's no. At the
+start of a task on this computer an agent asks once with `handover: true` (its
+`asks` are then optional): the form lists everything a handover covers and
+offers **Hand over** and **Deny**. `access_request` takes no `until`: the
+person chooses how long. A harness that can ask counts as the person present,
 so the screen and the keys need no Yam window open for it.
 
-**In Yam.** When someone has `yam access watch`, or Yam, open, Yam asks them
-too, and whichever answers first wins; an answer in Yam closes the form. A
-client with no form support is asked only there, and the call waits up to 25
+**In Yam.** A request asked in the harness is asked in one place: Yam does not
+notify, sound or come to the front for it. Its window lists it — `Being asked
+in claude-code's prompt. You can answer it there, or here.` — and whichever
+answers first wins; an answer in Yam closes the form. A client with no form
+support is asked only in Yam, which notifies and offers **Hand over until it
+disconnects** beside its other answers (`yam access approve <id>
+--handover`); once you answer a request whose notification brought Yam to
+the front, Yam steps back on macOS. For such a client the call waits up to 25
 seconds; a client that sends a progress token hears every five seconds that it
 is still waiting. If nobody answers in time, the call is refused with
 `next.kind: "wait-for-person"` and the request's id: the person can still

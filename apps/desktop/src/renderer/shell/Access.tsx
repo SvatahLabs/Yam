@@ -344,6 +344,10 @@ function unreadWords(unread: Unread, short = false): string {
   return [asks, lines].filter((one) => one !== undefined).join(" and ");
 }
 
+/** What Hand over covers and keeps, said on its button (D2). */
+const HAND_OVER_TITLE =
+  "Let this agent see, click, type, use applications and start programs until it disconnects, without asking again. Your switches, your denials and Stop still apply.";
+
 function Decisions(props: {
   readonly prefix: string;
   readonly state: AccessState;
@@ -435,15 +439,32 @@ function Decisions(props: {
         is about. Over them, it is also under what is left to read.
       */}
       {props.noteUnder === true ? null : unreadNote}
+      {/*
+        Asked in the harness's prompt, the person's one place (D1): listed here
+        without a notification, and said so, so the person knows where it is.
+      */}
+      {request.askedIn === undefined ? null : (
+        <p className="sv-request-inert" id={`${props.prefix}-asked-in`} role="note">
+          Being asked in {request.askedIn}&apos;s prompt. You can answer it there, or here.
+        </p>
+      )}
       <div className="sv-request-acts sv-access-decide" id={`${props.prefix}-answers`} ref={answers}>
-        <Button
-          id={`${props.prefix}-allow-disconnect`}
-          label="Allow until it disconnects"
-          disabled={inert || unread > 0}
-          {...(holdWhy === undefined ? {} : { title: holdWhy })}
-          {...inView}
-          onPress={decide("access.approve", { until: "disconnect" })}
-        />
+        {/*
+          A request that asks for a handover (D2) is answered with one, or
+          denied: Hand over takes the place of Allow until it disconnects.
+        */}
+        {request.handover === true ? (
+          <Button id={`${props.prefix}-hand-over`} label="Hand over until it disconnects" disabled={inert || unread > 0} title={holdWhy ?? HAND_OVER_TITLE} {...inView} onPress={decide("access.approve", { handover: true })} />
+        ) : (
+          <Button
+            id={`${props.prefix}-allow-disconnect`}
+            label="Allow until it disconnects"
+            disabled={inert || unread > 0}
+            {...(holdWhy === undefined ? {} : { title: holdWhy })}
+            {...inView}
+            onPress={decide("access.approve", { until: "disconnect" })}
+          />
+        )}
         {/*
           Once only for a request a waiting call made (design §7.2; W2U-11): the
           broker binds it to that call by its hash, and refuses it for a request
@@ -453,10 +474,16 @@ function Decisions(props: {
           <Button id={`${props.prefix}-allow-once`} label="Allow once" disabled={inert || unread > 0} {...(holdWhy === undefined ? {} : { title: holdWhy })} {...inView} onPress={decide("access.approve", { until: "once" })} />
         ) : null}
         <Button id={`${props.prefix}-deny`} label="Deny" variant="danger" {...inView} onPress={decide("access.deny", { for: "once" })} />
-        <Button id={`${props.prefix}-more`} label={more ? "Fewer answers" : "More answers"} variant="ghost" {...inView} onPress={() => setMore((open) => !open)} />
+        {request.handover === true ? null : <Button id={`${props.prefix}-more`} label={more ? "Fewer answers" : "More answers"} variant="ghost" {...inView} onPress={() => setMore((open) => !open)} />}
       </div>
-      {more ? (
+      {more && request.handover !== true ? (
         <div className="sv-request-acts sv-access-decide">
+          {/*
+            Hand over (D2): what the harness's form offers first, here for a
+            client whose only place is Yam's window, first among the more
+            answers so the small window's first row keeps its room.
+          */}
+          <Button id={`${props.prefix}-hand-over`} label="Hand over until it disconnects" disabled={inert || unread > 0} title={holdWhy ?? HAND_OVER_TITLE} {...inView} onPress={decide("access.approve", { handover: true })} />
           <Button id={`${props.prefix}-allow-hour`} label="Allow for an hour" disabled={inert || unread > 0} {...(holdWhy === undefined ? {} : { title: holdWhy })} {...inView} onPress={decide("access.approve", { until: "1h" })} />
           {paired ? <Button id={`${props.prefix}-allow-always`} label="Allow always" disabled={inert || unread > 0} {...(holdWhy === undefined ? {} : { title: holdWhy })} {...inView} onPress={decide("access.approve", { until: "always" })} /> : null}
           <Button id={`${props.prefix}-deny-always`} label="Deny always" variant="danger" {...inView} onPress={decide("access.deny", { for: "always" })} />

@@ -9,6 +9,30 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **Hand the computer over to an agent once, and be asked in one place.**
+  An agent driving the computer asked for each application and each kind of
+  act in turn, and each ask notified Yam and brought its window to the front
+  while the same question sat in the agent's own prompt (D1, D2). Now every
+  form in the agent's app offers **Hand over: let <agent> use this computer
+  until it disconnects** first: it allows the call and grants the agent every
+  computer-control permission everywhere until it disconnects, and keeps your
+  switches, your denials, the applications Yam never hands over, Stop, the
+  on-screen mark, the wait for your hands and the record (each covered act is
+  logged with `handover: true`). It is never *always*. `access_request` takes
+  `handover: true`, and the MCP instructions tell an agent to ask that once at
+  the start of a task; its form lists everything a handover covers. Yam's
+  window offers **Hand over until it disconnects** to a client that cannot
+  show a form (`yam access approve <id> --handover`). For an agent whose app
+  asks, Yam no longer notifies or comes to the front: its window lists the
+  request as being asked in that app's prompt. A hold in the agent's app now
+  lasts as long as the request, ten minutes, and when it runs out the agent is
+  told the prompt was taken back even with Yam open, where before it was told
+  nothing about the prompt (YB-08). Yam steps back on macOS once you answer a
+  request whose notification raised it (YB-13). The form now says what else an
+  answer allows when a grant comes in a bundle ("Allowing it lets it see,
+  click and type in TextEdit."). `access_request` no longer takes `until`,
+  which it accepted and dropped: the person chooses how long.
+
 - **An ask goes to the agent's own app, and its answer counts as yours.**
   The owner, 2026-11-09: "Yam in mcp mode needs to be an extension of the
   harness driving it." When the MCP client can show a form (it declared form

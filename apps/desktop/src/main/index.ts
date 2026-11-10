@@ -53,6 +53,7 @@ import {
   onlyTheMarkLeft,
   trayIsSeen,
   notificationToShow,
+  stepBackAfter,
   type NotificationState,
   onLastWindowClosed,
   readGnomeShortcuts,
@@ -300,6 +301,8 @@ let small: BrowserWindow | undefined;
 let following: AbortController | undefined;
 /** Whether Yam's notifications reach the person, as the system last answered (W2-36). In memory: it is the system's to say. */
 let notifications: { state: NotificationState; reason?: string } = { state: "unknown" };
+/** The request whose notification brought Yam's window forward, until it is answered (YB-13). */
+let raisedFor: string | undefined;
 
 const door = (): ServiceDoor | undefined =>
   service === undefined ? undefined : { url: service.connection.url, token: service.connection.token, secret: APP_SECRET };
@@ -681,6 +684,11 @@ function startAccess(): void {
       if (marked === "hide") overlay?.hide();
       else if (marked !== undefined) markScreen(marked.agent, overlayPoint(event), overlayMonitor(event), overlayMonitors(event), marked.waits);
       if (event.kind === "access.stopped") overlay?.hide();
+      // Answered in Yam after its notification brought it forward: the app the person was in comes back to the front (YB-13).
+      if (stepBackAfter(event, raisedFor)) {
+        raisedFor = undefined;
+        app.hide();
+      }
       // A request, when no Yam window has focus (design §7.1): the person may be anywhere.
       const said = notificationToShow(event, { focused: BrowserWindow.getFocusedWindow() !== null });
       if (said !== undefined && Notification.isSupported()) {
@@ -691,7 +699,12 @@ function startAccess(): void {
          * signed is refused here, which is why its notification was never seen.
          */
         const note = new Notification({ title: said.title, body: said.body });
-        note.on("click", () => showMainWindow());
+        // Brought forward for this request, Yam steps back once it is answered (YB-13).
+        const asked = ((event["request"] ?? {}) as { id?: unknown }).id;
+        note.on("click", () => {
+          raisedFor = typeof asked === "string" ? asked : undefined;
+          showMainWindow();
+        });
         note.on("show", () => {
           notifications = { state: "on" };
         });

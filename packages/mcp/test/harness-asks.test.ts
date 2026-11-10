@@ -25,7 +25,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema, LoggingMessageNotificationSchema, type ClientCapabilities, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { connectToBroker } from "@svatah/yam";
-import { HARNESS_FORM, HARNESS_REQUEST_FORM, buildMcpServer, buildSkew, canAskHarness, harnessAnswerOf, harnessQuestion, mcpBuild } from "../src/server.js";
+import { HARNESS_FORM, HARNESS_REQUEST_FORM, buildMcpServer, buildSkew, canAskHarness, harnessAnswerOf, harnessForm, harnessQuestion, mcpBuild } from "../src/server.js";
+import { HANDOVER_KEEPS, HANDOVER_PERMISSIONS, HANDOVER_WORDS } from "@svatah/yam-contract";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -157,13 +158,16 @@ describe("the harness's form (D1, D2)", () => {
     expect(canAskHarness(undefined)).toBe(false);
   });
 
-  it("offers once, this session or no, with titles, and an optional reason: never always, never a time", () => {
+  it("offers a handover first, then once, this ask until it disconnects, or no, with titles, and an optional reason: never always, never a time (D2)", () => {
     expect(HARNESS_FORM.required).toEqual(["answer"]);
     expect(HARNESS_FORM.properties.answer.oneOf).toEqual([
+      { const: "handover", title: "Hand over: let the agent use this computer until it disconnects" },
       { const: "once", title: "Allow once" },
-      { const: "session", title: "Allow until the agent disconnects" },
+      { const: "session", title: "Allow until it disconnects (this ask only)" },
       { const: "deny", title: "Deny" },
     ]);
+    // Named for the agent the client is.
+    expect(harnessForm("call", "claude-code").properties.answer.oneOf[0]).toEqual({ const: "handover", title: "Hand over: let claude-code use this computer until it disconnects" });
     expect(HARNESS_FORM.properties.reason).toMatchObject({ type: "string", maxLength: 200 });
     expect(Object.keys(HARNESS_FORM.properties).sort()).toEqual(["answer", "reason"]);
   });
@@ -190,22 +194,69 @@ describe("the harness's form (D1, D2)", () => {
         "Risk: high, because a program it starts can do anything your account can.",
         "The agent's reason, in its own words: “run the build”",
         "",
-        "Allow it once, allow it until the agent disconnects, or deny it.",
+        `Hand over lets claude-code, until it disconnects and without asking again: ${HANDOVER_WORDS.join("; ")}. ${HANDOVER_KEEPS}`,
+        "",
+        "Hand it over, allow it once, allow it until the agent disconnects, or deny it.",
       ].join("\n"),
     );
     // For a person new to Yam: no request id, and no timestamp (HX-04).
     expect(message).not.toMatch(/ar_|\d{4}-\d{2}-\d{2}T/);
     // A broker that named the request alone: the message says only that.
-    expect(harnessQuestion(undefined, "")).toBe(
-      "An agent asks for your permission to use this computer through Yam, and Yam did not say for what.\n\nAllow it once, allow it until the agent disconnects, or deny it.",
+    expect(harnessQuestion(undefined, "")).toMatch(
+      /^An agent asks for your permission to use this computer through Yam, and Yam did not say for what\.\n\nHand over lets the agent, until it disconnects .*\n\nHand it over, allow it once, allow it until the agent disconnects, or deny it\.$/s,
     );
     // An agent's own request has no call to allow once (HX-01).
-    expect(harnessQuestion(undefined, "", { once: false })).toMatch(/Allow it until the agent disconnects, or deny it\.$/);
+    expect(harnessQuestion(undefined, "", { once: false })).toMatch(/Hand it over, allow it until the agent disconnects, or deny it\.$/);
   });
 
-  it("offers an agent's own request until it disconnects, or no: no call is held on it to allow once (HX-01)", () => {
+  it("says what allowing a click grants: seeing, clicking and typing in that application (T2's note)", () => {
+    const ask = {
+      asks: [
+        { permission: "screen.view" as const, scope: ["TextEdit"] },
+        { permission: "input.pointer" as const, scope: ["TextEdit"] },
+        { permission: "input.keyboard" as const, scope: ["TextEdit"] },
+      ],
+      preview: ["click in TextEdit"],
+      risk: "high" as const,
+      expiresAt: "2026-11-09T10:00:00.000Z",
+      bundled: true as const,
+    };
+    expect(harnessQuestion(ask, "claude-code")).toContain("  • click in TextEdit\nAllowing it lets it see, click and type in TextEdit.\n");
+    // Asked for one of the three, not bundled: allowing grants all three, and it says so.
+    expect(harnessQuestion({ ...ask, asks: [ask.asks[0]!], bundled: undefined } as never, "claude-code")).toContain("Allowing it lets it see, click and type in TextEdit.");
+    // Bundled with only the pointer missing: just that.
+    expect(harnessQuestion({ ...ask, asks: [ask.asks[1]!] }, "claude-code")).toContain("Allowing it lets it click in TextEdit.");
+    // A whole display is no application (W3B-05): seeing it is all, and no bundle line.
+    expect(harnessQuestion({ ...ask, asks: [{ permission: "screen.view" as const, scope: ["display:primary"] }], preview: ["see everything on your screen"] }, "claude-code")).not.toContain("Allowing it lets it");
+  });
+
+  it("for a request for a handover, lists everything it gives in one form, answered by a handover or no (D2)", () => {
+    const message = harnessQuestion(
+      {
+        asks: HANDOVER_PERMISSIONS.map((permission) => ({ permission, scope: ["*"] })),
+        preview: [`use this computer until it disconnects: ${HANDOVER_WORDS.join("; ")}`],
+        risk: "high",
+        reason: { text: "fix the build in Xcode", by: "agent" } as never,
+        expiresAt: "2026-11-09T10:00:00.000Z",
+        handover: true,
+      },
+      "claude-code",
+    );
+    expect(message.split("\n")[0]).toBe('The agent "claude-code" asks you to hand this computer over to it, through Yam, until it disconnects. It could then, without asking again:');
+    for (const line of HANDOVER_WORDS) expect(message).toContain(`  • ${line}\n`);
+    expect(message).toContain(HANDOVER_KEEPS);
+    expect(message).toContain("The agent's reason, in its own words: “fix the build in Xcode”");
+    expect(message).toMatch(/Hand it over until the agent disconnects, or deny it\.$/);
+    expect(harnessForm("handover", "claude-code").properties.answer.oneOf).toEqual([
+      { const: "handover", title: "Hand over: let claude-code use this computer until it disconnects" },
+      { const: "deny", title: "Deny" },
+    ]);
+  });
+
+  it("offers an agent's own request a handover, until it disconnects, or no: no call is held on it to allow once (HX-01)", () => {
     expect(HARNESS_REQUEST_FORM.properties.answer.oneOf).toEqual([
-      { const: "session", title: "Allow until the agent disconnects" },
+      { const: "handover", title: "Hand over: let the agent use this computer until it disconnects" },
+      { const: "session", title: "Allow until it disconnects (this ask only)" },
       { const: "deny", title: "Deny" },
     ]);
     expect(HARNESS_REQUEST_FORM.properties.reason).toEqual(HARNESS_FORM.properties.reason);
@@ -213,6 +264,7 @@ describe("the harness's form (D1, D2)", () => {
 
   it("sends accept's answer and reason, no for a decline, and nothing for a cancel or an answer it did not offer", () => {
     expect(harnessAnswerOf({ action: "accept", content: { answer: "once" } })).toEqual({ answer: "once" });
+    expect(harnessAnswerOf({ action: "accept", content: { answer: "handover" } })).toEqual({ answer: "handover" });
     expect(harnessAnswerOf({ action: "accept", content: { answer: "session", reason: "  " } })).toEqual({ answer: "session" });
     expect(harnessAnswerOf({ action: "accept", content: { answer: "deny", reason: "not now" } })).toEqual({ answer: "deny", reason: "not now" });
     expect(harnessAnswerOf({ action: "decline" })).toEqual({ answer: "deny" });
@@ -288,7 +340,7 @@ describe.skipIf(!posix)("asking the person in the harness (D1–D5)", () => {
     expect(heldWhileShown).toBe(true);
     const [form] = asker.shown;
     expect(form!.mode ?? "form").toBe("form");
-    expect(form!.requestedSchema).toEqual(HARNESS_FORM);
+    expect(form!.requestedSchema).toEqual(harnessForm("call", "shows"));
     expect(form!.message).toContain('The agent "shows" asks to do this on your computer, through Yam:');
     expect(form!.message).toContain("start bash");
     expect(form!.message).toContain("Risk: high, because a program it starts can do anything your account can.");
@@ -352,11 +404,11 @@ describe.skipIf(!posix)("asking the person in the harness (D1–D5)", () => {
     expect(refused.status).toBe("refused");
     const id = refused.error?.details?.accessRequest?.id;
     expect(id).toMatch(/^ar_/);
-    expect(refused.error?.message).toBe(`The person closed the prompt in cancels without answering. Nothing was done, and request ${id!} still waits in Yam.`);
+    expect(refused.error?.message).toMatch(new RegExp(`^The person closed the prompt in cancels without answering\\. Nothing was done, and request ${id!} still waits in Yam until \\d\\d:\\d\\d\\.$`));
     // Nobody at Yam: no wait that nobody can end.
     expect(refused.error?.next).toEqual({
       kind: "tell-person",
-      sentence: "You closed the prompt without answering, so nothing was done. You can still answer it: open Yam, or run yam access watch in a terminal, and then I can try again.",
+      sentence: "You closed the prompt without answering, so nothing was done. You can still answer it in Yam's window, or with yam access watch in your own terminal, and then I can try again.",
     });
     expect(await statusOf(asker, id!)).toBe("pending");
   }, 60_000);
@@ -382,10 +434,11 @@ describe.skipIf(!posix)("asking the person in the harness (D1–D5)", () => {
     const refused = await asker.tool("surface_connect", start("bash"));
     expect(Date.now() - began, "held for the harness's budget").toBeGreaterThanOrEqual(HARNESS_WAIT_MS - 300);
     const id = refused.error?.details?.accessRequest?.id;
-    expect(refused.error?.message).toBe(`Nobody answered the prompt in silent in time. Nothing was done, and request ${id!} still waits in Yam.`);
+    // Taken back, and said so (YB-08).
+    expect(refused.error?.message).toMatch(new RegExp(`^Nobody answered the prompt in silent within 6 seconds, so it was taken back\\. Nothing was done, and request ${id!} still waits in Yam until \\d\\d:\\d\\d\\.$`));
     expect(refused.error?.next?.kind).toBe("tell-person");
     expect(refused.error?.next?.sentence).toBe(
-      "Nobody answered the prompt, so nothing was done. You can still answer it: open Yam, or run yam access watch in a terminal, and then I can try again.",
+      "Nobody answered the prompt, so nothing was done. You can still answer it in Yam's window, or with yam access watch in your own terminal, and then I can try again.",
     );
     expect(await statusOf(asker, id!)).toBe("pending");
   }, 60_000);
@@ -457,12 +510,31 @@ describe.skipIf(!posix)("asking for access in the harness (HX-01)", () => {
     const made = await ask(asker);
     expect(asker.shown).toHaveLength(1);
     const [form] = asker.shown;
-    expect(form!.requestedSchema).toEqual(HARNESS_REQUEST_FORM);
+    expect(form!.requestedSchema).toEqual(harnessForm("request", "requests"));
     expect(form!.message).toContain("• start bash");
     expect(form!.message).toContain("The agent's reason, in its own words: “run the build”");
     expect(made.request?.status, JSON.stringify(made)).toBe("approved");
     expect(made.message).toBe("The person allowed it in requests's prompt, until this agent disconnects. You may now start bash.");
     // The task's call goes through on it, without a second request.
+    const through = await asker.tool("surface_connect", start("bash"));
+    expect(through.status, JSON.stringify(through)).toBe("succeeded");
+    await asker.tool("surface_close", { session: through.result!.sessionId });
+    expect(asker.shown).toHaveLength(1);
+  }, 60_000);
+
+  it("with handover: true, shows one form listing everything it covers, and its answer covers the task's calls (D2)", async () => {
+    await freshBroker();
+    const asker = await agent("hands-over", () => answered("handover"));
+    const made = (await asker.tool("access_request", { handover: true, reason: "fix the build" })) as unknown as Made;
+    expect(asker.shown).toHaveLength(1);
+    const [form] = asker.shown;
+    expect(form!.requestedSchema).toEqual(harnessForm("handover", "hands-over"));
+    expect(form!.message).toMatch(/^The agent "hands-over" asks you to hand this computer over to it/);
+    for (const line of HANDOVER_WORDS) expect(form!.message).toContain(`  • ${line}`);
+    expect(form!.message).toContain(HANDOVER_KEEPS);
+    expect(made.request?.status, JSON.stringify(made)).toBe("approved");
+    expect(made.message).toMatch(/^The person handed this computer over to you in hands-over's prompt, until you disconnect: /);
+    // Starting a program after it is not asked again.
     const through = await asker.tool("surface_connect", start("bash"));
     expect(through.status, JSON.stringify(through)).toBe("succeeded");
     await asker.tool("surface_close", { session: through.result!.sessionId });
@@ -485,7 +557,7 @@ describe.skipIf(!posix)("asking for access in the harness (HX-01)", () => {
     const made = await ask(asker);
     expect(Date.now() - began).toBeLessThan(2_500);
     expect(made.request?.status).toBe("pending");
-    expect(made.message).toBe(`The person closed the prompt in request-cancels without answering. Nothing was done, and request ${made.request!.id} still waits in Yam.`);
+    expect(made.message).toMatch(new RegExp(`^The person closed the prompt in request-cancels without answering\\. Nothing was done, and request ${made.request!.id} still waits in Yam until \\d\\d:\\d\\d\\.$`));
     expect(made.next?.kind).toBe("tell-person");
     expect(await statusOf(asker, made.request!.id)).toBe("pending");
   }, 60_000);

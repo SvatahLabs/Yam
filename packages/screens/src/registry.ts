@@ -1888,13 +1888,15 @@ const ACCESS_ACTIONS: readonly Action[] = [
       async run(service, args) {
         const id = argText(args, "request", "selected");
         if (id === undefined) return refused("Choose a request to allow first.");
-        const until = argText(args, "until") ?? "disconnect";
+        // Handed over (D2): until the agent disconnects, and nothing else.
+        const handover = args["handover"] === true;
+        const until = handover ? "disconnect" : (argText(args, "until") ?? "disconnect");
         // Where it waits, for a request on another copy of Yam (W2U-10): its id alone is not where to send the answer.
         const broker = argText(args, "broker");
         // Once for a request no call waits on is refused before anything is sent (W3A-23), in the broker's words.
         if (until === "once" && (await waitingCall(service, id, broker)) === false) return refused(ONCE_REFUSED);
         const said = answeredWords("allowed", await askerOf(service, id));
-        const answered = await accessCall(() => service.postAccessRequestsByIdApprove(id, { until, ...(broker === undefined ? {} : { broker }) }), said);
+        const answered = await accessCall(() => service.postAccessRequestsByIdApprove(id, { until, ...(handover ? { handover: true } : {}), ...(broker === undefined ? {} : { broker }) }), said);
         if (!answered.ok) return answered;
         // Allowed during a stop is allowed for later, and says so (W2U-12).
         const stopped = await stoppedAfter(service, answered.value);

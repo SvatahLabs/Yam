@@ -58,7 +58,7 @@ import {
 } from "@svatah/yam-bindings-cli";
 import { credentialInEnvironment } from "@svatah/yam-gateway";
 import type { LaunchPolicy } from "@svatah/yam-surface-control";
-import { PERMISSION_NAMES, permissionByName, type Permission } from "@svatah/yam-contract";
+import { HANDOVER_KEEPS, HANDOVER_WORDS, PERMISSION_NAMES, permissionByName, type Permission } from "@svatah/yam-contract";
 import {
   DECIDED_ELSEWHERE,
   accessBroker,
@@ -283,24 +283,37 @@ export function canAskHarness(capabilities: { readonly elicitation?: object } | 
   return elicitation.form !== undefined || Object.keys(elicitation).length === 0;
 }
 
-/** What the person in the harness may answer (D2): once, for this session, or no. Never always, never a time. */
-const HARNESS_ANSWERS: ReadonlyArray<{ readonly const: HarnessAnswer; readonly title: string }> = [
-  { const: "once", title: "Allow once" },
-  { const: "session", title: "Allow until the agent disconnects" },
-  { const: "deny", title: "Deny" },
-];
+/**
+ * What the person in the harness may answer (D2): hand the computer over,
+ * once, this ask until the agent disconnects, or no. Never always, never a
+ * time. The handover is first: it is the one answer that stops the agent
+ * asking again for the rest of its task.
+ */
+function harnessAnswers(kind: HarnessFormKind, agent: string): Array<{ readonly const: HarnessAnswer; readonly title: string }> {
+  const who = agent === "" ? "the agent" : agent;
+  const all: Array<{ readonly const: HarnessAnswer; readonly title: string }> = [
+    { const: "handover", title: `Hand over: let ${who} use this computer until it disconnects` },
+    { const: "once", title: "Allow once" },
+    { const: "session", title: "Allow until it disconnects (this ask only)" },
+    { const: "deny", title: "Deny" },
+  ];
+  // Once only for a held call (HX-01); a request for a handover is answered by one, or no.
+  return all.filter((one) => (kind === "call" || one.const !== "once") && (kind !== "handover" || one.const === "handover" || one.const === "deny"));
+}
+const HARNESS_ANSWER_NAMES: readonly HarnessAnswer[] = ["handover", "once", "session", "deny"];
 const HARNESS_REASON_MAX = 200;
-/* The longest a prompt stays open: a request's lifetime (requests.ts), which the broker's hold never passes (I4). */
+/* The longest a prompt stays open: a request's lifetime (requests.ts), which the broker's hold now lasts (D1, I4). */
 const HARNESS_PROMPT_MAX_MS = 10 * 60_000;
 
+/** Which form (D2): a held call's, an agent's own request's (HX-01), or a request for a handover. */
+export type HarnessFormKind = "call" | "request" | "handover";
+
 /**
- * The form the harness shows its person (D1, D2): one answer of three, each
- * with its title, and an optional reason. The SDK checks an accepted form
- * against it before this server reads it. A request no call is held on, as
- * `access_request` makes, cannot be allowed once (HX-01): its form offers the
- * other two.
+ * The form the harness shows its person (D1, D2): one answer, each with its
+ * title, and an optional reason. The SDK checks an accepted form against it
+ * before this server reads it.
  */
-function harnessForm(once: boolean) {
+export function harnessForm(kind: HarnessFormKind = "call", agent = "") {
   return {
     type: "object" as const,
     properties: {
@@ -308,7 +321,7 @@ function harnessForm(once: boolean) {
         type: "string" as const,
         title: "Your answer",
         description: "Whether the agent may do this.",
-        oneOf: HARNESS_ANSWERS.filter((one) => once || one.const !== "once").map((one) => ({ const: one.const, title: one.title })),
+        oneOf: harnessAnswers(kind, agent).map((one) => ({ const: one.const, title: one.title })),
       },
       reason: {
         type: "string" as const,
@@ -320,9 +333,9 @@ function harnessForm(once: boolean) {
     required: ["answer"],
   };
 }
-export const HARNESS_FORM = harnessForm(true);
-/** The form for an agent's own request, ahead of the task (HX-01): until it disconnects, or no. */
-export const HARNESS_REQUEST_FORM = harnessForm(false);
+export const HARNESS_FORM = harnessForm("call");
+/** The form for an agent's own request, ahead of the task (HX-01): a handover, until it disconnects, or no. */
+export const HARNESS_REQUEST_FORM = harnessForm("request");
 
 /**
  * Why each permission carries the risk it does, in one plain clause for a
@@ -356,21 +369,82 @@ function riskLine(ask: AskerView): string {
   return because === undefined ? `Risk: ${ask.risk}.` : `Risk: ${ask.risk}, because ${because}.`;
 }
 
+/** What *Use application* lets an agent do, by permission, as the bundle line says it (T2's note). */
+const BUNDLE_VERBS: ReadonlyArray<readonly [Permission, string]> = [
+  ["screen.view", "see"],
+  ["input.pointer", "click"],
+  ["input.keyboard", "type"],
+];
+
 /**
- * The message the form carries (D1; risk 4; HX-04): what the call would do,
- * as the agent may see it, its risk and why, and the agent's reason labelled
- * as the agent's own words, so the person reads it as a claim and not as
- * Yam's. Written for a person new to Yam: no request id and no timestamp. A
- * broker that named the request alone gets a message that says only that.
+ * What allowing grants where it is more than the preview says (T2's note): a
+ * click's request asks for the whole *Use application* bundle — see, click and
+ * type in that application — and the form said only "click in TextEdit", so a
+ * person who allowed it there allowed typing they never read. One line per
+ * application; a whole display is no application, and seeing it is all (W3B-05).
+ */
+function bundleLines(ask: AskerView): string[] {
+  const byScope = new Map<string, Set<Permission>>();
+  for (const one of ask.asks) {
+    if (!BUNDLE_VERBS.some(([permission]) => permission === one.permission)) continue;
+    const scope = one.scope.join(", ");
+    if (one.scope.some((entry) => entry.trim().startsWith("display:") || entry.trim() === "*")) continue;
+    const seen = byScope.get(scope) ?? new Set<Permission>();
+    // Not bundled already, one of the three grants all three (requests.ts, D7).
+    if (ask.bundled === true) seen.add(one.permission);
+    else for (const [permission] of BUNDLE_VERBS) seen.add(permission);
+    byScope.set(scope, seen);
+  }
+  return [...byScope.entries()].map(([scope, seen]) => {
+    const verbs = BUNDLE_VERBS.filter(([permission]) => seen.has(permission)).map(([, verb]) => verb);
+    const said = verbs.length === 1 ? verbs[0]! : `${verbs.slice(0, -1).join(", ")} and ${verbs[verbs.length - 1]!}`;
+    return `Allowing it lets it ${said} in ${scope}.`;
+  });
+}
+
+/** What the *Hand over* answer gives, in a person's words (D2): every form says all of it. */
+function handoverParagraph(who: string): string {
+  return `Hand over lets ${who}, until it disconnects and without asking again: ${HANDOVER_WORDS.join("; ")}. ${HANDOVER_KEEPS}`;
+}
+
+/**
+ * The message the form carries (D1, D2; risk 4; HX-04): what the call would
+ * do, as the agent may see it, and what allowing it grants where that is more;
+ * its risk and why; the agent's reason labelled as the agent's own words, so
+ * the person reads it as a claim and not as Yam's; and what handing over
+ * would give. Written for a person new to Yam: no request id and no
+ * timestamp. A broker that named the request alone gets a message that says
+ * only that, and what a handover gives.
  */
 export function harnessQuestion(ask: AskerView | undefined, agent: string, options: { readonly once?: boolean } = {}): string {
   const who = agent === "" ? "An agent" : `The agent "${agent}"`;
-  const choices = options.once === false ? "Allow it until the agent disconnects, or deny it." : "Allow it once, allow it until the agent disconnects, or deny it.";
-  if (ask === undefined) return `${who} asks for your permission to use this computer through Yam, and Yam did not say for what.\n\n${choices}`;
-  const lines = [`${who} asks to do this on your computer, through Yam:`, ...ask.preview.map((one) => `  • ${one}`), "", riskLine(ask)];
+  const short = agent === "" ? "the agent" : agent;
+  const handover = ask?.handover === true;
+  const choices = handover
+    ? "Hand it over until the agent disconnects, or deny it."
+    : options.once === false
+      ? "Hand it over, allow it until the agent disconnects, or deny it."
+      : "Hand it over, allow it once, allow it until the agent disconnects, or deny it.";
+  if (ask === undefined) return `${who} asks for your permission to use this computer through Yam, and Yam did not say for what.\n\n${handoverParagraph(short)}\n\n${choices}`;
   const reason = (ask.reason as { readonly text?: unknown } | undefined)?.text;
-  if (typeof reason === "string" && reason.trim() !== "") lines.push(`The agent's reason, in its own words: “${reason}”`);
-  lines.push("", choices);
+  const said = typeof reason === "string" && reason.trim() !== "" ? [`The agent's reason, in its own words: “${reason}”`] : [];
+  if (handover) {
+    // A request for the computer (D2): everything it gives, one line each, and what it leaves as it was.
+    const also = ask.preview.slice(1);
+    return [
+      `${who} asks you to hand this computer over to it, through Yam, until it disconnects. It could then, without asking again:`,
+      ...HANDOVER_WORDS.map((one) => `  • ${one}`),
+      ...(also.length === 0 ? [] : ["It also asks to:", ...also.map((one) => `  • ${one}`)]),
+      HANDOVER_KEEPS,
+      "",
+      riskLine(ask),
+      ...said,
+      "",
+      choices,
+    ].join("\n");
+  }
+  const lines = [`${who} asks to do this on your computer, through Yam:`, ...ask.preview.map((one) => `  • ${one}`), ...bundleLines(ask), "", riskLine(ask), ...said];
+  lines.push("", handoverParagraph(short), "", choices);
   return lines.join("\n");
 }
 
@@ -385,7 +459,7 @@ export function harnessAnswerOf(result: { readonly action?: unknown; readonly co
   if (result?.action === "decline") return { answer: "deny" };
   if (result?.action !== "accept" || result.content === null || typeof result.content !== "object") return undefined;
   const { answer, reason } = result.content as { answer?: unknown; reason?: unknown };
-  if (!HARNESS_ANSWERS.some((one) => one.const === answer)) return undefined;
+  if (!HARNESS_ANSWER_NAMES.includes(answer as HarnessAnswer)) return undefined;
   if (reason !== undefined && (typeof reason !== "string" || reason.length > HARNESS_REASON_MAX)) return undefined;
   const said = typeof reason === "string" ? reason.trim() : "";
   return { answer: answer as HarnessAnswer, ...(said === "" ? {} : { reason: said }) };
@@ -557,10 +631,11 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
          * answer is never the agent's to give: there is no tool for it.
          */
         " What the person's Yam settings allow is done; what they deny is refused, and the refusal says who " +
-        "refused and why. Anything else needs the person's permission: Yam asks them, in this client's prompt " +
-        "when it can show one and in Yam's own window, and the call waits for their answer. Use `access_request` " +
-        "once, with your reason, to ask for what a task needs before you start, and `access_status` to see what " +
-        "you may do. A refusal whose `next` says `do-not-retry` is the person's answer: do not ask again. When " +
+        "refused and why. Anything else needs the person's permission: Yam asks them in this client's prompt " +
+        "when it can show one, and otherwise in Yam's own window, and the call waits for their answer. At the " +
+        "start of a task that uses this computer, call `access_request` once with `handover: true` and your " +
+        "reason: one answer then lets you see, click, type, drive applications and start programs until you " +
+        "disconnect, and the person is not asked again for each step. Use `access_status` to see what you may do. A refusal whose `next` says `do-not-retry` is the person's answer: do not ask again. When " +
         "`next` says `tell-person`, repeat its sentence to the person as it is." +
         ` Yam MCP ${build.version} (${build.commit}).`,
     },
@@ -666,7 +741,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           {
             mode: "form",
             message: harnessQuestion(ask, server.server.getClientVersion()?.name ?? "", { once }),
-            requestedSchema: once ? HARNESS_FORM : HARNESS_REQUEST_FORM,
+            // Hand over first (D2), named for this client's agent; a request for a handover is answered by one, or no.
+            requestedSchema: harnessForm(ask?.handover === true ? "handover" : once ? "call" : "request", server.server.getClientVersion()?.name ?? ""),
           },
           { signal, timeout, ...(call === undefined ? {} : { relatedRequestId: call }) },
         );
@@ -1517,23 +1593,34 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     {
       title: "Ask for access",
       description:
-        "Ask the person, once, for what a task needs, before you start it: each ask is a permission and " +
-        "what it covers (an application, a program, an address), with your reason in your own words. " +
-        "The person answers in Yam, or in your client's own prompt when it can show one (then this call waits " +
-        "for their answer); check with access_status. Asking for one of screen.view, " +
-        "input.pointer or input.keyboard on an application asks to use that application.",
+        "Ask the person, once, for what a task needs, before you start it, with your reason in your own words. " +
+        "At the start of a task on this computer, ask with handover: true: the person can then hand you the " +
+        "computer until you disconnect — seeing the screen, clicking, typing, driving applications and starting " +
+        "programs without being asked again — in one answer. Or name asks, each a permission and what it covers " +
+        "(an application, a program, an address). The person answers in your client's own prompt when it can " +
+        "show one (then this call waits for their answer), and otherwise in Yam; check with access_status. " +
+        "Asking for one of screen.view, input.pointer or input.keyboard on an application asks to use that application. " +
+        "The person chooses how long when they answer.",
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       inputSchema: {
         asks: z
           .array(z.object({ permission: z.enum(PERMISSION_NAMES as [Permission, ...Permission[]]), scope: z.array(z.string()).min(1) }))
           .min(1)
-          .describe("What the task needs"),
-        until: z.string().optional().describe("How long: disconnect (the default), or a duration such as 2h"),
+          .optional()
+          .describe("What the task needs; may be left out with handover"),
+        // No until (RC-3): it was read and dropped. The person chooses how long when they answer.
+        handover: z
+          .boolean()
+          .optional()
+          .describe("Ask the person to hand you this computer until you disconnect, in one answer: everything you use to act on it"),
         reason: z.string().max(2000).describe("Why, in your own words; the person sees it labelled as yours"),
       },
     },
-    async ({ asks, until, reason }) => {
-      const body = { asks, reason, ...(until === undefined ? {} : { until }) };
+    async ({ asks, handover, reason }) => {
+      if (asks === undefined && handover !== true) {
+        return text({ error: { code: "INVALID_ARGUMENT", message: "Name what the task needs in asks, or ask for the computer with handover: true. Nothing was asked." } });
+      }
+      const body = { reason, ...(asks === undefined ? {} : { asks }), ...(handover === true ? { handover: true } : {}) };
       if (!harness()) return text(await accessCall("POST", "/access/requests", body));
       /*
        * Asked in this client's prompt (D1–D3; HX-01), as a held call is: the
