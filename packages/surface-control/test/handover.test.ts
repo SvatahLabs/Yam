@@ -17,7 +17,6 @@ import type { AgentSurface } from "@svatah/yam-surface";
 import { HANDOVER_PERMISSIONS, type Grant } from "@svatah/yam-contract";
 import {
   accessBroker,
-  brokerHealth,
   callBroker,
   createAdapterFactory,
   decideBroker,
@@ -84,8 +83,6 @@ const TREE = [
 ];
 const byPid = new Map(TREE.map((one) => [one.pid, one]));
 const table: ProcessTable = { verifies: true, read: async (pid) => byPid.get(pid), ownsConnection: async (pid) => byPid.has(pid) };
-/** The same machine, where the broker cannot read which process holds a socket. */
-const unverifying: ProcessTable = { verifies: false, read: async (pid) => byPid.get(pid), ownsConnection: async () => false };
 
 const ASK_MS = 1_500;
 const HARNESS_MS = 2_500;
