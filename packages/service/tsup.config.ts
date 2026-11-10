@@ -10,7 +10,7 @@ import { defineConfig } from "tsup";
  * the app's import to the twelve-kilobyte thing it actually wants.
  */
 export default defineConfig({
-  entry: ["src/index.ts", "src/runtime.ts"],
+  entry: ["src/index.ts", "src/runtime.ts", "src/claude-code.ts"],
   format: ["esm"],
   target: "node22",
   platform: "node",

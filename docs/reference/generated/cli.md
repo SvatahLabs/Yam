@@ -499,6 +499,18 @@ The same as yam ui --tmux.
 Exit codes: 0 ok · 64 usage
 ```
 
+### `yam setup claude-code`
+
+```text
+yam setup claude-code [--json]
+
+Connect Claude Code to Yam, as the app's Connect Claude Code button does: registers Yam's MCP server for every project with claude mcp add-json --scope user yam, run by this Node and this yam by their paths, or prints that line to copy when claude is not found.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 1 failed
+```
+
 ### `yam trust`
 
 ```text

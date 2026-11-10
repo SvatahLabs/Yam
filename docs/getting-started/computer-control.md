@@ -72,7 +72,23 @@ than typing this one. **Test the connection** starts the same command. Where
 Yam has no server of its own beside it, the panel copies
 `npx -y @svatah/yam-mcp --profile computer` instead.
 
-For Claude Code, register the server Yam ships, in one line:
+For Claude Code, one click: open **Access** in Yam and choose **Connect Claude
+Code** under **Set up**. Yam registers its own server for every project, with
+the same Node.js and the same server the configuration above starts, by their
+paths, so Claude Code needs no `node` of its own:
+
+```bash
+claude mcp add-json --scope user yam '{"type":"stdio","command":"/opt/homebrew/bin/node","args":["/Applications/Yam.app/Contents/Resources/yam/dist/bin.js","mcp","--profile","computer"]}'
+```
+
+When Yam cannot find the `claude` command, it shows that line for you to copy
+into your own terminal instead. From a terminal, without the app's window,
+`yam setup claude-code` does the same. The panel also says where Yam's
+background service runs and lists each macOS permission still missing, with
+**Open System Settings** for its pane; it checks again when you come back to
+Yam.
+
+Or register the server Yam ships by hand, in one line:
 
 ```bash
 claude mcp add yam -- yam mcp --profile computer
@@ -110,8 +126,23 @@ refuses computer control there. The doctor says so:
 > Computer control runs in the broker … started, and macOS holds iTerm to its
 > permissions, not Yam, so Yam refuses computer control there.
 
-Run `yam access adopt-broker` with no session open, or choose **Move the
-broker under Yam** on Access. The app starts the next one under itself.
+The Yam app owns that part of Yam, its background service. While the app is
+running, a terminal or an agent never starts one of its own: it waits for the
+app's, for about 15 seconds. When the app is installed and not running, a
+terminal or an agent on macOS opens it, by the path it was last opened from,
+and waits for it. Only with no Yam app on the computer does the first terminal
+or agent start the service under itself. When Yam opens and finds one a
+terminal or an agent started, it takes it over, without asking, if no session
+is open on it.
+
+To move one by hand, run `yam access adopt-broker` in your own terminal with no
+session open, or choose **Move the broker under Yam** on Access. It ends the one
+running and says what happens next: Yam, when it is running, starts the next
+one under itself; when it is installed and not running, the command opens it;
+with no Yam app, the next terminal or agent starts one under itself.
+
+When two builds of Yam disagree, the message names both by their paths. A
+running app's service is never stopped by a terminal or an agent.
 
 **On Linux under X11** there is nothing to grant. The X server lets the
 programs of your session point and type through its XTEST extension; Yam needs

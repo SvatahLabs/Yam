@@ -27,6 +27,11 @@
       "import": "./dist/runtime.js",
       "default": "./dist/runtime.js"
     },
+    "./claude-code": {
+      "types": "./dist/claude-code.d.ts",
+      "import": "./dist/claude-code.js",
+      "default": "./dist/claude-code.js"
+    },
     "./openapi.json": "./openapi.json"
   },
   "files": [

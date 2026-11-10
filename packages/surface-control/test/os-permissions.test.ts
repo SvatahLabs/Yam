@@ -175,6 +175,12 @@ describe("the operating system's permissions (PA-12, CA-U06)", () => {
     await callBroker(opener, "close", { session });
     const answer = await accessBroker(person(), "POST", "/access/broker/adopt", {});
     expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+    // What happens next, said truly (D3, YB-06): with no app open, nothing "through Yam" starts one under the app.
+    const note = (answer.body as { note?: string }).note ?? "";
+    expect(note).not.toContain("the next call through Yam starts one under the app");
+    expect(note).toBe(
+      "This background service is going. The Yam app starts the next one under itself when it is open; while it is not, the next call from a terminal or an agent opens it, when it is installed, or starts one under that program.",
+    );
     await new Promise((done) => setTimeout(done, 120));
     expect(adopted).toBe(1);
   });

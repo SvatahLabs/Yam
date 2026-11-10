@@ -442,6 +442,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **Connect Claude Code, in one click (D3).** Access has a **Set up** panel
+  with **Connect Claude Code**: it runs `claude mcp add-json --scope user yam`
+  for Yam's own MCP server, run by the Node and the CLI the app already uses,
+  by their paths, or shows the line to copy when `claude` is not found. The
+  panel says whether Yam's background service runs under Yam and lists each
+  missing macOS permission (Accessibility, Screen Recording, Input Monitoring,
+  Automation) with **Open System Settings** for its pane, and checks again when
+  Yam comes back to the front. `yam setup claude-code` does the same from a
+  terminal.
+
 - **`yam mcp` runs Yam's MCP server again.** `yam mcp [dir] [--profile …]
   [--http]` runs `@svatah/yam-mcp`, and Yam.app carries it beside the CLI, so
   `claude mcp add yam -- yam mcp --profile computer` registers the server of
@@ -714,6 +724,24 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   The screen's refusal says where to act: in Yam's window, or in your own terminal. `yam surface doctor` against a
   serving broker labels only the rows the broker measured with its holder (Automation stays this terminal's, said as
   such), and no longer rewrites a program's name inside a path ("/Applications/iTerm.app" stays whole).
+
+
+- **The broker was started by whoever called first, and a second build fought
+  the first (D3; YB-04, YB-06, YB-07).** A terminal or an agent's MCP server
+  started a missing broker under itself, so macOS held that program to the
+  permissions; a client of another build stopped the running broker and
+  started its own, and the app's retry and the MCP server's took turns at it.
+  The Yam app now owns the broker on macOS: it records itself beside
+  `broker.json`; while it runs, a client waits for its broker and never stops
+  it; when it is installed and not running, a client opens it by its path
+  (`open <path>`, never by bundle id) and waits; with no app, a client starts
+  one as before. The app takes over, at start, a broker it does not hold when
+  no session is open. "Another build" names both builds by path.
+  `yam access adopt-broker` no longer says "the next call through Yam starts
+  one under the app" when nothing would: it opens the app by path when it is
+  not running and says which of these happened. The MCP server's access tools
+  reconnect when the broker is replaced, rather than answering "fetch failed"
+  until the client restarts.
 - **The see pass draws Access with the service not answering, and a screen gone to whose read is out (W5-1622).**
   Round 9's two changed screens (W5-1570, W5-1571) had none of the pass's overlap rules and were not on the contact
   sheet. Both are now states of the pass, at 1100×732 and 607×275 at scale 2, in both themes.

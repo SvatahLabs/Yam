@@ -69,7 +69,7 @@ import {
 } from "@svatah/yam-surface-control";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { connectToBroker } from "./surface-control.js";
+import { adoptBroker, connectToBroker } from "./surface-control.js";
 import { briefly, brokersOnAccount, registryInUse, stop, triggerStop, useRegistry } from "./stop.js";
 import { WHY_GONE, WHY_SILENT, WHY_UNREADABLE, openedWithin, unreachedSentence, waitingKey, type Unreached } from "../follow-brokers.js";
 
@@ -709,6 +709,12 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
   }
   if (operation.name === "stop") return await stop(stringOption(args, "agent"), json, io);
   if (operation.name === "resume") return await resume(stringOption(args, "agent"), json, io);
+  // Moves the broker under the app, opening the app by its path when it is not running (D3).
+  if (operation.name === "adopt-broker") {
+    const adopted = await adoptBroker(io, json);
+    if (json) io.out(JSON.stringify(adopted.body, null, 2));
+    return exitFor(adopted.status, adopted.body);
+  }
   const broker = await connectToBroker(io);
   if (operation.name === "watch") return await watch(broker, io, json);
   /*

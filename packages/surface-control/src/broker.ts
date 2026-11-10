@@ -19,6 +19,15 @@ export interface BrokerDescriptor {
   startedAt: string;
   /** Who started it: `@svatah/yam 0.1.0`, `Yam.app 0.1.0` (PK-08). */
   startedBy?: string;
+  /**
+   * Where it runs from (D3, YB-07): the CLI entry point the broker is, so that
+   * "another build" names a path a person can find, not only a label.
+   */
+  bin?: string;
+  /** The Yam app's pid when the app's own service started it (D3): a client never stops it. */
+  appPid?: number;
+  /** That app's bundle, when it said (D3). */
+  appPath?: string;
 }
 
 const APP_NAME = "yam";

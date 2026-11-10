@@ -44,7 +44,10 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `AGENT_SUFFIX` | variable | `AGENT_SUFFIX = " (MCP)"` | The suffix that marks an agent's holder, so no spelling passes for a person's client. |
 | `AgentClient` | interface | `export interface AgentClient` | One connected MCP client, as a person reads it. |
 | `ancestry` | function | `export async function ancestry(table: ProcessTable, pid: number, limit = 64): Promise<ProcessFacts[]>` | The chain from a process up to the first one the table cannot read, nearest first. |
+| `APP_OWNER_FILE` | variable | `APP_OWNER_FILE = "app.json"` |  |
 | `applicationCheck` | function | `export function applicationCheck(permission: Permission, app: JudgedApplication, display: string, displayNames?: readonly string[]): Check` | One check about one application on a display (design §4). |
+| `AppOwner` | interface | `export interface AppOwner` |  |
+| `appOwnerPath` | function | `export function appOwnerPath(stateDir?: string): string` |  |
 | `ASK_WAIT_MS` | variable | `ASK_WAIT_MS = 25_000` | How long a call waits for a person while a view is live (design §7.3, the "ask wait" budget). |
 | `Asker` | interface | `export interface Asker` | Who is asking, as a request records it. |
 | `AskerView` | interface | `export interface AskerView` | A held request as its asker reads it (interface I2): what the held line names, for the MCP server to put to the person in its harness. |
@@ -72,6 +75,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `brokerState` | function | `export async function brokerState(` |  |
 | `BrokerState` | typealias | `export type BrokerState = "serving" \| "busy" \| "mismatched" \| "gone";` | What the broker at a descriptor *is*, in the three answers that lead to three different actions (T00, SF-05). |
 | `brokerStateDir` | function | `export function brokerStateDir(): string` |  |
+| `bundlePathOf` | function | `export function bundlePathOf(executable: string): string \| undefined` | The `.app` bundle an executable sits in (`…/Yam.app/Contents/MacOS/Yam` → `…/Yam.app`). |
 | `callBroker` | function | `export async function callBroker(` | Ask a running broker to perform one operation, as whoever `address.hello` says. |
 | `canonicalStateDir` | function | `export function canonicalStateDir(platform: NodeJS.Platform = process.platform): string` | Where a broker keeps its state when nothing in the environment moves it (design §6). |
 | `CAPABILITIES` | variable | `CAPABILITIES: readonly CapabilityFlag[]` | Every capability flag, so a client can render a readiness list. |
@@ -300,6 +304,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `raisesAccess` | function | `export function raisesAccess(name: string, input: Readonly<Record<string, unknown>>): boolean` | Whether this access call raises what an agent may do (W2U-69). |
 | `RAISING_ACCESS` | variable | `RAISING_ACCESS: ReadonlySet<string> = new Set(["approve", "grant", "share", "confirm", "resume", "pair", "rename-agent", "adopt-broker", "os-request", "switch",` | The access operations that raise what an agent may do (W2U-69). |
 | `reachesTheDisplay` | function | `export function reachesTheDisplay(ctx: Pick<AccessPointContext, "sessions">, operation: BrokerOperation, args: Record<string, unknown>): boolean` | Whether a call would reach the display (computer-control design §10–§12): a connect that names a display or the display adapter — with a target or none, since the broker opens a connect that names no target — `input` on a display session, and a screenshot or a snapshot of one. |
+| `readAppOwner` | function | `export function readAppOwner(stateDir?: string): AppOwner \| undefined` |  |
 | `readBrokerDescriptor` | function | `export function readBrokerDescriptor(stateDir?: string): BrokerDescriptor \| undefined` |  |
 | `readClients` | function | `export function readClients(stateDir?: string, now: number = Date.now()): AgentClient[]` | Everyone connected, newest first, without the ones that have gone quiet. |
 | `readInputSchema` | variable | `readInputSchema: z.ZodObject<` |  |
@@ -395,6 +400,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `WITHDRAWN_BY_STOP` | variable | `WITHDRAWN_BY_STOP = "the stop"` | What a stop withdraws a request by, in the views and the audit (W5-75). |
 | `withholdFieldValues` | function | `export function withholdFieldValues<T>(answer: T, describe: unknown): T` | What a call about a secret field may keep of the field's own value (SF-15). |
 | `withholdSecrets` | function | `export function withholdSecrets(` | An action's arguments as they may be kept: in a trajectory, in the promotion store, in a proposal (SF-15). |
+| `writeAppOwner` | function | `export function writeAppOwner(owner: AppOwner, stateDir?: string): string` |  |
 | `writeBrokerDescriptor` | function | `export function writeBrokerDescriptor(` |  |
 | `writeClient` | function | `export function writeClient(client: AgentClient, stateDir?: string): string` | Record a client, or refresh one. |
 | `writePolicy` | function | `export function writePolicy(` | Replace the person's grants, keeping their settings, paired agents, switches and known programs unless given new ones: owner-only, whole, atomically. |

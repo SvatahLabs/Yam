@@ -1,0 +1,103 @@
+// @vitest-environment jsdom
+/**
+ * The Access screen's setup panel (D3): one button, "Connect Claude Code",
+ * where Yam's background service runs, and each missing macOS permission
+ * with the System Settings pane that grants it. And the app's owner record,
+ * which makes a terminal or an agent wait for the app's broker, or open the
+ * app by its path.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { actionsForScreen, fakeService, screenById, type AccessState } from "@svatah/yam-screens";
+import { AccessScreen } from "../src/renderer/shell/Access.js";
+import { MAC_PANES, setupStatus } from "../src/renderer/shell/setup-status.js";
+import { brokerUnder, recordAppOwner } from "../src/main/service.js";
+import { access } from "./shell-harness.js";
+
+afterEach(() => {
+  cleanup();
+  delete (window as unknown as { yam?: unknown }).yam;
+});
+
+type Row = AccessState["os"][number];
+const row = (permission: string, state: Row["state"], settings?: string): Row => ({ permission, state, enables: [], canRequest: false, ...(settings === undefined ? {} : { settings }) });
+
+describe("the setup status (D3)", () => {
+  it("lists each missing macOS permission once, with its System Settings pane", () => {
+    const status = setupStatus(
+      [
+        row("Accessibility", "denied", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"),
+        row("Screen Recording", "granted"),
+        row("Input Monitoring", "unknown"),
+        row("Automation", "denied"),
+        row("Automation", "granted"),
+      ],
+      { under: "yam", platform: "darwin" },
+    );
+    expect(status.missing).toEqual([
+      { permission: "Accessibility", settings: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" },
+      { permission: "Input Monitoring", settings: MAC_PANES["Input Monitoring"] },
+      { permission: "Automation", settings: MAC_PANES.Automation },
+    ]);
+    expect(MAC_PANES["Input Monitoring"]).toContain("Privacy_ListenEvent");
+    expect(MAC_PANES["Screen Recording"]).toContain("Privacy_ScreenCapture");
+    expect(status.underYam).toBe(true);
+    expect(status.broker).toBe("Yam's background service runs under Yam, so macOS asks about Yam.");
+  });
+
+  it("says who holds the broker when it is not Yam", () => {
+    const status = setupStatus([], { under: "other", where: "@svatah/yam 0.2.0 (/opt/yam/dist/bin.js)", platform: "darwin" });
+    expect(status.underYam).toBe(false);
+    expect(status.broker).toContain("started by @svatah/yam 0.2.0 (/opt/yam/dist/bin.js), not Yam");
+  });
+
+  it("lists no macOS permission off macOS", () => {
+    expect(setupStatus([row("Accessibility", "denied")], { under: "yam", platform: "linux" }).missing).toEqual([]);
+  });
+});
+
+describe("the setup panel (D3)", () => {
+  it("connects Claude Code on one click, shows the line to copy when it could not, and opens each missing pane", async () => {
+    let connects = 0;
+    (window as unknown as { yam: unknown }).yam = {
+      setupStatus: async () => ({ under: "yam", platform: "darwin" }),
+      connectClaudeCode: async () => {
+        connects += 1;
+        return { connected: false, said: "Claude Code's `claude` command was not found on this computer.", copy: "claude mcp add-json --scope user yam '{}'" };
+      },
+      onFront: () => () => undefined,
+    };
+    const answers = access({});
+    const state = (await screenById("access").load(fakeService({ access: answers }), {})) as AccessState;
+    const asked: Array<[string, unknown]> = [];
+    const drawn = { ...state, os: [row("Screen Recording", "denied"), row("Accessibility", "granted")] };
+    const { container } = render(<AccessScreen state={drawn} params={{}} actions={actionsForScreen("access")} onAction={(id, args) => void asked.push([id, args])} onParams={() => undefined} />);
+    await waitFor(() => expect(container.querySelector("#access-setup-broker")?.textContent).toContain("runs under Yam"));
+    const missing = container.querySelector("#access-setup-missing");
+    expect(missing?.textContent).toContain("Screen Recording");
+    expect(missing?.textContent).not.toContain("Accessibility");
+    fireEvent.click(missing!.querySelector("button")!);
+    expect(asked).toContainEqual(["access.os-settings", { permission: "Screen Recording" }]);
+    fireEvent.click(container.querySelector("#access-connect-claude-code")!);
+    await waitFor(() => expect(container.querySelector("#access-connect-copy")?.textContent).toBe("claude mcp add-json --scope user yam '{}'"));
+    expect(connects).toBe(1);
+  });
+});
+
+describe("the app's owner record (D3)", () => {
+  it("records the bundle a packaged app runs from, and nothing for a development build", () => {
+    const written: unknown[] = [];
+    expect(recordAppOwner({ packaged: false, executable: "/x/Electron.app/Contents/MacOS/Electron", write: (one) => void written.push(one) })).toBeUndefined();
+    expect(written).toEqual([]);
+    const owner = recordAppOwner({ packaged: true, executable: "/Applications/Yam.app/Contents/MacOS/Yam", write: (one) => void written.push(one) });
+    expect(owner).toMatchObject({ pid: process.pid, appPath: "/Applications/Yam.app", executable: "/Applications/Yam.app/Contents/MacOS/Yam" });
+    expect(written).toHaveLength(1);
+  });
+
+  it("tells a broker under this app from one a terminal started", () => {
+    const base = { url: "http://127.0.0.1:1", token: "t", pid: 1, startedAt: "" };
+    expect(brokerUnder(42, () => ({ ...base, appPid: 42 }))).toEqual({ under: "yam" });
+    expect(brokerUnder(42, () => ({ ...base, startedBy: "@svatah/yam 0.2.0", bin: "/opt/yam/dist/bin.js" }))).toEqual({ under: "other", where: "@svatah/yam 0.2.0 (/opt/yam/dist/bin.js)" });
+    expect(brokerUnder(42, () => undefined)).toEqual({ under: "none" });
+  });
+});
