@@ -173,17 +173,26 @@ export function rectangles(bitmap: Uint8Array, width: number, height: number): B
   return done.sort((a, b) => a.y - b.y || a.x - b.x);
 }
 
-/** At most this many masked rectangles in a frame: past it, the area is cut on a coarser grid. */
-export const MASKED_REGIONS_MAX = 64;
+/**
+ * At most this many masked rectangles in a frame: past it, the area is cut on
+ * a coarser grid (YB-09). It was 64, and a menu bar's gaps between the items
+ * it shares came back as 45 to 64 strips, 8 to 10 thousand characters an
+ * agent read with every frame and could do nothing with.
+ */
+export const MASKED_REGIONS_MAX = 16;
+
+/** The first coarser grid, in frame pixels (YB-09): a cell of two or four still kept a menu bar's strips apart. */
+export const MASKED_CELL_MIN = 8;
 
 /**
  * The masked area of a frame of `region` (display units) at `plan`, as
  * disjoint rectangles in frame pixels (W3A-13): a frame pixel is masked when
  * any display pixel it is made from is, so a pixel the scaler blended with a
  * masked one counts as masked. Past `MASKED_REGIONS_MAX` rectangles — a shaped
- * window's curve is a rectangle a row — the area is cut on a grid of two,
- * four, … frame pixels instead, each cell masked when any pixel in it is: a
- * coarser outline, never a smaller one.
+ * window's curve is a rectangle a row, a menu bar's gaps a strip each — the
+ * area is cut on a grid of `MASKED_CELL_MIN`, then twice that, … frame pixels
+ * instead, each cell masked when any pixel in it is: a coarser outline, never
+ * a smaller one.
  */
 export function frameMasked(masked: Pick<Masked, "withheld"> & { readonly image: Pick<RawImage, "width" | "height"> }, origin: { readonly x: number; readonly y: number }, region: Box, plan: FramePlan): Array<{ box: [number, number, number, number]; reason: MaskReason }> {
   const { width } = masked.image;
@@ -212,7 +221,7 @@ export function frameMasked(masked: Pick<Masked, "withheld"> & { readonly image:
   let cell = 1;
   let boxes = rectangles(frame, fw, fh);
   while (boxes.length > MASKED_REGIONS_MAX && cell < Math.max(fw, fh)) {
-    cell *= 2;
+    cell = cell === 1 ? MASKED_CELL_MIN : cell * 2;
     const cw = Math.ceil(fw / cell);
     const ch = Math.ceil(fh / cell);
     const coarse = new Uint8Array(cw * ch);

@@ -86,6 +86,22 @@ the agent, and the person hands it back from the desktop or the terminal. The
 same is true of a shell the agent runs — one it opened through Yam, or its
 host's own shell tool: `yam` run there is the agent, not you.
 
+### What `surface_connect`'s fields mean, adapter by adapter
+
+Each field's description says this too; the agent reads nothing else (RC-5).
+
+| Field | `ax` (macOS) | `uia` (Windows) | `process` (a terminal) |
+|---|---|---|---|
+| `app` | The process name to drive, such as `TextEdit`; needed with `launch` too | The same | The program to run, such as `bash` |
+| `launch.bundle` | The path of the `.app` to start, not a bundle id. A copy running with no window is reopened, not started again | The executable, when `path` is not given | Not used |
+| `launch.path` | An executable started directly, only without `bundle` | The executable to start | The directory the program runs in, and the only one it may read |
+| `launch.args` | The application's arguments, after one `--args`: never documents to open | Arguments | Arguments |
+
+A refusal names these fields, never a `yam.config.yaml` key or a command-line
+flag. In `surface_targets` and `surface_capabilities`, `pointer` and `keyboard`
+are clicks and keys sent to the screen, the `display` adapter's: a session on an
+application still types into an element with `surface_act type`.
+
 ### What an agent may start
 
 `surface_connect` can start programs, and an agent can be talked into starting

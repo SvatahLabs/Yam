@@ -17,7 +17,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { FrameRefused, sameTable, takeFrame, type FrameSource } from "../src/capture.js";
-import { MASK_COLOUR, MASKED_REGIONS_MAX, countColour, maskImage } from "../src/mask.js";
+import { MASK_COLOUR, MASKED_REGIONS_MAX, countColour, frameMasked, maskImage } from "../src/mask.js";
 import { decodePng } from "../src/png.js";
 import type { GuardSet } from "../src/scope.js";
 import type { Box, Monitor, RawImage, WindowInfo } from "../src/types.js";
@@ -373,6 +373,19 @@ describe("masking's other cases (design §11.4)", () => {
       expect(shown.every((masked, p) => !masked || listed[p]), `${what}: a masked pixel is not listed`).toBe(true);
       if (exact) expect(listed.every((one, p) => one === shown[p]), `${what}: the list is not exactly the masked pixels`).toBe(true);
     }
+  });
+
+  it("keeps a menu bar's masked gaps to a short list, still covering every masked pixel (YB-09)", () => {
+    // A 1512 x 24 menu bar: sixty items it shares, five pixels apart, every gap masked.
+    const width = 1512;
+    const height = 24;
+    const withheld = new Uint8Array(width * height);
+    for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) if (x % 25 >= 20) withheld[y * width + x] = 1;
+    const listed = frameMasked({ withheld, image: { width, height } }, { x: 0, y: 0 }, { x: 0, y: 0, width, height }, { scale: 1, width, height });
+    expect(listed.length).toBeLessThanOrEqual(16);
+    const covered = new Uint8Array(width * height);
+    for (const { box: [x, y, w, h] } of listed) for (let yy = y; yy < y + h; yy += 1) for (let xx = x; xx < x + w; xx += 1) covered[yy * width + xx] = 1;
+    expect(withheld.every((one, p) => one === 0 || covered[p] === 1)).toBe(true);
   });
 
   it("refuses after the table changed four times running: listing and grab never agreed", async () => {

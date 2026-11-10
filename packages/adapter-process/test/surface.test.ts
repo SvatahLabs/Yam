@@ -276,6 +276,26 @@ withPty("no shell, and no undisclosed one (SF-22)", () => {
  * such file or directory`, `while executing "spawn -noecho {*}$cmd"` and
  * "exited 0". `open` now finds the program first, as the allocator would.
  */
+/*
+ * The program is `app` alone (YB-12): `launch.path` is the directory it runs
+ * in, and was taken as the program too, so a directory given alone failed to
+ * spawn. The refusal names the connect's fields, not a flag or a config key.
+ */
+describe("a terminal session names its program in `app` (YB-12)", () => {
+  it("refuses a directory alone, naming `app`, and does not run it", async () => {
+    const failure = (await new ProcessSurface().open({ launch: { path: "/tmp" } }).catch((error: unknown) => error)) as Error;
+    expect(failure).toBeInstanceOf(SessionError);
+    expect(failure.message).toMatch(/pass it as `app`/);
+    expect(failure.message).toMatch(/`launch.path` is the directory it runs in \(here \/tmp\)/);
+    expect(failure.message).not.toMatch(/--app|app\.launch|yam\.config/);
+  });
+
+  it("says a bundle is not used by a terminal", async () => {
+    const failure = (await new ProcessSurface().open({ launch: { bundle: "/Applications/TextEdit.app" } }).catch((error: unknown) => error)) as Error;
+    expect(failure.message).toMatch(/`launch.bundle` is a macOS application's and a terminal does not use it/);
+  });
+});
+
 withPty("a program that cannot start is not opened (W2U-60)", () => {
   it("refuses a name no folder on PATH has, and says which program", async () => {
     const one = new ProcessSurface();

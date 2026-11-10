@@ -99,7 +99,8 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `makeFrame` | function | `export function makeFrame(input:` | A frame, as the schema has it, from a capture's region, plan and masked regions — those already in frame pixels (`frameMasked`). |
 | `MASK_COLOUR` | variable | `MASK_COLOUR = [40, 40, 40, 255] as const` | What a masked pixel is: one flat colour, so nothing of what was there is left. |
 | `Masked` | interface | `export interface Masked` |  |
-| `MASKED_REGIONS_MAX` | variable | `MASKED_REGIONS_MAX = 64` | At most this many masked rectangles in a frame: past it, the area is cut on a coarser grid. |
+| `MASKED_CELL_MIN` | variable | `MASKED_CELL_MIN = 8` | The first coarser grid, in frame pixels (YB-09): a cell of two or four still kept a menu bar's strips apart. |
+| `MASKED_REGIONS_MAX` | variable | `MASKED_REGIONS_MAX = 16` | At most this many masked rectangles in a frame: past it, the area is cut on a coarser grid (YB-09). |
 | `MaskedRegion` | interface | `export interface MaskedRegion` |  |
 | `maskImage` | function | `export function maskImage(image: RawImage, origin: { readonly x: number; readonly y: number }, windows: readonly WindowInfo[], guard: Pick<GuardSet, "view" \| "e` | Mask `image`, a capture whose top-left is `origin` in display units, by the window table (bottom first) and the guard's `view` and exclusions. |
 | `matches` | function | `export function matches(owner: ProcessIdentity \| undefined, matcher: AppMatcher, sensitive?: GuardSet["sensitive"]): boolean` |  |

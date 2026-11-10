@@ -1656,7 +1656,10 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       title: "Discover available targets",
       description:
         "Discover what this machine can drive: available adapters, their readiness, and targets " +
-        "they can connect to. Call this before surface_connect to know what is possible.",
+        "they can connect to. Call this before surface_connect to know what is possible. " +
+        // The flags' names mislead (RC-5): an application's adapter still types and presses keys into its elements.
+        "An adapter's `pointer` and `keyboard` are clicks and keys sent to the screen, the display adapter's; " +
+        "ax, uia and atspi say false and still type into an element with surface_act type and press keys with surface_act press.",
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       inputSchema: {
         url: z.string().optional().describe("Filter targets by URL"),
@@ -1678,10 +1681,19 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
       inputSchema: {
         url: z.string().optional().describe("URL to connect to; launches a browser"),
+        /*
+         * What each adapter does with `app` and `launch` (YB-02, YB-12, RC-5):
+         * the caller reads these and nothing else, so they say it per adapter
+         * in the tool's own field names.
+         */
         app: z
           .string()
           .optional()
-          .describe("Drive an application that is already running, by process name"),
+          .describe(
+            "The application or program. ax (macOS) and uia (Windows): the process name to drive, such as \"TextEdit\"; " +
+              "it is needed with `launch` too, which starts the application when no process of that name has a window. " +
+              "process (a terminal): the program to run, such as \"bash\". atspi (Linux): the application's name.",
+          ),
         attach: z
           .string()
           .optional()
@@ -1712,13 +1724,32 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
          */
         launch: z
           .object({
-            bundle: z.string().min(1).optional(),
+            bundle: z
+              .string()
+              .min(1)
+              .optional()
+              .describe(
+                "ax (macOS): the path of the .app to start, such as /System/Applications/TextEdit.app — a path, not a bundle id. " +
+                  "A copy already running with no window is brought back rather than started again. " +
+                  "uia (Windows): the executable, when `path` is not given. A terminal does not use it.",
+              ),
             path: z
               .string()
               .min(1)
               .optional()
-              .describe("Where it runs; for a terminal, the only directory that session may read"),
-            args: z.array(z.string()).optional().describe("The program's arguments"),
+              .describe(
+                "process (a terminal): the directory the program runs in, and the only one that session may read; the program is `app`. " +
+                  "uia (Windows): the executable to start. ax (macOS): an executable started directly, only without `bundle`; " +
+                  "an application with windows needs `bundle`.",
+              ),
+            args: z
+              .array(z.string())
+              .optional()
+              .describe(
+                "The program's command-line arguments. ax (macOS): they reach the application as its arguments, not as documents to open, " +
+                  "so a sandboxed application such as TextEdit cannot read a file named here; to open a document, start the " +
+                  "application and use its own Open dialog with surface_act.",
+              ),
             env: z.record(z.string().min(1), z.string()).optional(),
             timeoutMs: z.number().int().positive().optional(),
             size: z
@@ -1998,7 +2029,9 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     "surface_capabilities",
     {
       title: "Get adapter capabilities",
-      description: "Get the capabilities of a session's adapter.",
+      description:
+        "Get the capabilities of a session's adapter. `pointer` and `keyboard` are clicks and keys sent to the screen (the display adapter's); " +
+        "a session on an application types into its elements with surface_act type whatever they say.",
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       inputSchema: {
         session: z.string().min(1).describe("Session ID"),

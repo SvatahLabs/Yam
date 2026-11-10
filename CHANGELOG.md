@@ -740,6 +740,23 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **A macOS application Yam starts is started once, and stopped when the connect fails (RC-4; YB-01, YB-03,
+  YB-05).** A connect with `launch` ran `open -n` even when a copy was running with no window, so a second copy
+  made the name ambiguous; a connect that failed before a window showed left the copy it started running; a
+  windowless application closed the session; a dialog's message was cut from the controls-only snapshot; the
+  session list said `ready` of a session whose application had gone; and two `launch.args` became
+  `--args a --args b`. Now a windowless copy is reopened, a launch is remembered as soon as it starts and quit when
+  the connect fails, a snapshot of a windowless application is an empty tree that says why and the session stays
+  open, a dialog keeps its text, a session whose target has gone is `closed` in the list, and the arguments follow
+  one `--args`. A refusal the bridge makes before sending anything says "Nothing was sent" and is no longer
+  `OUTCOME_UNKNOWN`.
+- **`surface_connect`'s fields and refusals speak to the agent (RC-5; YB-02, YB-09, YB-12).** Each field says what
+  `ax`, `uia` and the terminal do with `app`, `launch.bundle` (a `.app` path on macOS), `launch.path` and
+  `launch.args`; the accessibility and terminal refusals name those fields, never `yam.config.yaml` or `--app`. A
+  terminal's program is `app` alone: `launch.path` is its directory, and given alone it failed to spawn
+  (`ENOTDIR`). `surface_targets` and `surface_capabilities` say that `keyboard: false` is about keys sent to the
+  screen, and that an application's session types with `surface_act type`. A frame's masked list holds at most 16
+  rectangles, so a menu bar is no longer 45 to 64 strips.
 - **One answer to "which program does macOS hold" (D4, YB-10, YB-11).** The accessibility adapter refused a connect
   naming `.../dist/bin.js` and advised switching Accessibility on for "Yam", while the screen said macOS held another
   program; `surface_targets` said it was ready. It now takes the screen helper's holder: its refusal names that

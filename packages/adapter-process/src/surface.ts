@@ -204,11 +204,20 @@ export class ProcessSurface implements AgentSurface {
     if (this.session !== undefined) {
       throw new SessionError("This terminal session is already open.", { adapter: ADAPTER });
     }
-    const command = session.processName ?? session.appPath ?? session.launch?.path;
+    /*
+     * The program is `app`, and only `app` (YB-12). `launch.path` is where it
+     * runs, so taking it as the program too made `launch.path` alone both the
+     * program and its directory, and a directory given alone failed to spawn
+     * (ENOTDIR). The words are the connect's own fields, which a tool and a
+     * command line both call `app` and `launch.*` (RC-5).
+     */
+    const command = session.processName ?? session.appPath;
     if (command === undefined || command.trim() === "") {
       throw new SessionError(
-        "A terminal session needs a program to run. Name it with `--app <program>`; its " +
-          "arguments go in the project's `app.launch.args`.",
+        "A terminal session needs a program to run: pass it as `app`, such as \"bash\"; its " +
+          "arguments go in `launch.args`, and `launch.path` is the directory it runs in" +
+          `${session.launch?.path === undefined ? "" : ` (here ${session.launch.path})`}.` +
+          `${session.launch?.bundle === undefined ? "" : " `launch.bundle` is a macOS application's and a terminal does not use it."}`,
         { adapter: ADAPTER },
       );
     }
