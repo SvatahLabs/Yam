@@ -1608,7 +1608,12 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           .min(1)
           .optional()
           .describe("What the task needs; may be left out with handover"),
-        // No until (RC-3): it was read and dropped. The person chooses how long when they answer.
+        /*
+         * Not taken (RC-3): the person chooses how long when they answer. Listed
+         * so that an agent that names one is told so in the result, rather
+         * than have the key stripped without a word (HM-07).
+         */
+        until: z.string().optional().describe("Not taken: the person chooses how long when they answer"),
         handover: z
           .boolean()
           .optional()
@@ -1616,12 +1621,15 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         reason: z.string().max(2000).describe("Why, in your own words; the person sees it labelled as yours"),
       },
     },
-    async ({ asks, handover, reason }) => {
+    async ({ asks, until, handover, reason }) => {
       if (asks === undefined && handover !== true) {
         return text({ error: { code: "INVALID_ARGUMENT", message: "Name what the task needs in asks, or ask for the computer with handover: true. Nothing was asked." } });
       }
       const body = { reason, ...(asks === undefined ? {} : { asks }), ...(handover === true ? { handover: true } : {}) };
-      if (!harness()) return text(await accessCall("POST", "/access/requests", body));
+      // Said, not dropped (HM-07): the request is made, and the agent learns its `until` played no part.
+      const noted = (result: Record<string, unknown>) =>
+        until === undefined ? result : { ...result, untilNotTaken: `until "${until}" was not taken: the person chooses how long when they answer.` };
+      if (!harness()) return text(noted(await accessCall("POST", "/access/requests", body)));
       /*
        * Asked in this client's prompt (D1–D3; HX-01), as a held call is: the
        * broker holds the request, and its person answers with the agent's
@@ -1632,7 +1640,7 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       const signal = asked.getStore()?.signal;
       try {
         return text(
-          await withProgress((note) =>
+          noted(await withProgress((note) =>
             accessCall("POST", "/access/requests", body, {
               ...(signal === undefined ? {} : { signal }),
               onHeld: (request, ask) => {
@@ -1640,7 +1648,7 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
                 note(`Yam asked the person, in this client's prompt, to approve request ${request}; this call waits for their answer.`);
               },
             }),
-          ),
+          )),
         );
       } finally {
         prompt.abort();

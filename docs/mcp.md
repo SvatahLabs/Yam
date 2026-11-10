@@ -203,7 +203,8 @@ allow once, and the answer says what is now allowed, or the person's no. At the
 start of a task on this computer an agent asks once with `handover: true` (its
 `asks` are then optional): the form lists everything a handover covers and
 offers **Hand over** and **Deny**. `access_request` takes no `until`: the
-person chooses how long. A harness that can ask counts as the person present,
+person chooses how long. One the agent names anyway is not dropped without a
+word: the result says so in `untilNotTaken`. A harness that can ask counts as the person present,
 so the screen and the keys need no Yam window open for it.
 
 **In Yam.** A request asked in the harness is asked in one place: Yam does not

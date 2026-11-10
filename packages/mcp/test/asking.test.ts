@@ -327,6 +327,18 @@ describe.skipIf(!posix)("asking a person (PA-07)", () => {
     expect(listed).toContain("in its words: “run the build to check it”");
   }, 60_000);
 
+  it("says, not drops, an until the agent named: the person chooses how long (HM-07)", async () => {
+    await freshBroker();
+    const asker = await agent("timer");
+    const made = (await asker.tool("access_request", {
+      asks: [{ permission: "program.start", scope: ["bash"] }],
+      until: "1h",
+      reason: "run the build for an hour",
+    })) as unknown as { request: { id: string }; untilNotTaken?: string };
+    expect(made.request.id).toBeTruthy();
+    expect(made.untilNotTaken).toBe('until "1h" was not taken: the person chooses how long when they answer.');
+  }, 60_000);
+
   /*
    * W1B-09: the watch answered whichever request was first when a key
    * arrived, not the one the person was reading. A request that took the
