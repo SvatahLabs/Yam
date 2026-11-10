@@ -33,7 +33,8 @@ import { DEFAULT_PREFERENCES, personsProjects, preferencesPath, readPreferences,
 import { openDebugLog, type DebugLog } from "./debug.js";
 import { testBuildBroker } from "../../build/packaged-name.js";
 import { DEBUGGING_SWITCHES, debuggingRefusal, developerSetting, developerSettingPath } from "./debugging.js";
-import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
+import { APP_SECRET, brokerUnder, recordAppOwner, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
+import { connectClaudeCode, findClaude, type Connected } from "@svatah/yam-service/claude-code";
 import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
 import { linkInArguments, oneCopy, requestOfLink } from "./links.js";
@@ -89,6 +90,8 @@ let runtime_: NodeRuntime | undefined;
  * renderer that had to infer it from the path would be guessing.
  */
 let projectless_ = false;
+/** This app's owner record, once written (D3). */
+let owner_: ReturnType<typeof recordAppOwner>;
 /**
  * The window-lifecycle log (Draft 2.13 §13.6, P10-F1).
  *
@@ -194,6 +197,7 @@ async function openProjectNow(directory: string, remember = true): Promise<Servi
     runtime: runtime.path,
     env,
     startedBy: `Yam.app ${app.getVersion()}`,
+    ...(owner_?.appPath === undefined ? {} : { appPath: owner_.appPath }),
     onLog: (line) => window_?.webContents.send("service:log", line),
   });
 
@@ -828,7 +832,11 @@ function createWindow(): void {
   window_.once("ready-to-show", () => say("window.ready-to-show"));
   window_.on("show", () => say("window.show"));
   window_.on("hide", () => say("window.hide"));
-  window_.on("focus", () => say("window.focus"));
+  window_.on("focus", () => {
+    say("window.focus");
+    // Back to the front: the setup panel checks again (D3).
+    window_?.webContents.send("app:front");
+  });
   window_.on("closed", () => {
     debug("window.closed");
     if (window_ === created) window_ = undefined;
@@ -979,6 +987,28 @@ ipcMain.handle("app:openProject", async (_event, directory: unknown) => {
   await askToTrust(directory);
   return await openProject(directory);
 });
+
+/*
+ * "Connect Claude Code" (D3): Yam's MCP server registered for Claude Code at
+ * user scope, run by the Node and the CLI this app runs its service with, by
+ * their paths; or the line to copy when `claude` is not found.
+ */
+ipcMain.handle("app:connectClaudeCode", (): Connected => {
+  let cli: string;
+  let runtime: NodeRuntime;
+  let env: Record<string, string | undefined>;
+  try {
+    cli = cliPath();
+    ({ runtime, env } = nodeRuntime(cli));
+  } catch (error) {
+    return { connected: false, said: error instanceof Error ? error.message : String(error) };
+  }
+  // The login shell's PATH, which a windowed app is not given, is where `claude` usually is.
+  return connectClaudeCode({ runtime: runtime.path, cli, find: () => findClaude(env) });
+});
+
+/** The setup panel's status (D3): whether Yam's broker runs under this app. */
+ipcMain.handle("app:setupStatus", () => ({ ...brokerUnder(), platform: process.platform }));
 
 ipcMain.handle("app:serviceInfo", () =>
   service === undefined ? null : { ...service.connection, projectless: projectless_ },
@@ -1192,6 +1222,8 @@ void app.whenReady().then(() => {
   });
 
   preferences = readPreferences(preferencesPath(app.getPath("userData")));
+  // This app is here, at this path (D3): clients wait for its broker, or open it.
+  owner_ = recordAppOwner({ packaged: app.isPackaged, executable: process.execPath });
 
   // REQ-ADE-6: the app is the desktop conformance target, and an Electron app
   // has to be told to publish its accessibility tree before UIA or AX can see it.

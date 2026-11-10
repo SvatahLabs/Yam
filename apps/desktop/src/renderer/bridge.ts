@@ -41,6 +41,12 @@ export interface AppBridge {
   stopWithoutService: StopWithoutService;
   /** Free the stop keys from GNOME, on the person's click in Access (W5-1061). */
   freeStopKeys(): Promise<KeysFreed>;
+  /** "Connect Claude Code" (D3). Optional: a window without it offers the line to copy. */
+  connectClaudeCode?(): Promise<{ readonly connected: boolean; readonly said: string; readonly copy?: string }>;
+  /** Whether Yam's broker runs under this app (D3). */
+  setupStatus?(): Promise<{ readonly under: "yam" | "other" | "none"; readonly where?: string; readonly platform: string }>;
+  /** The window came back to the front (D3). */
+  onFront?(listener: () => void): () => void;
   onServiceLog(listener: (line: string) => void): () => void;
   /** A stop main wrote with the service gone — the stop keys, the tray's Stop — in main's words (W5-1063). */
   onStoppedOnDisk(listener: (said: string) => void): () => void;

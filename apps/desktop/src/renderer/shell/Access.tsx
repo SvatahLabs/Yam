@@ -64,6 +64,7 @@ import { Breakable, EmptyInspector, SERVICE_SILENT, serviceDownSentence, SERVICE
 import type { ScreenProps } from "./Secondary.js";
 import { longWaitHere, useLongWait } from "./long-wait.js";
 import { namedKey, platformHere } from "./keys.js";
+import { setupStatus, type BrokerUnder } from "./setup-status.js";
 
 /** How long a new request ignores clicks (design §16.2, T5). */
 export const CLICK_GUARD_MS = 750;
@@ -1609,6 +1610,85 @@ function ControlsSections(props: { readonly state: AccessState; readonly onActio
   );
 }
 
+/**
+ * One click to connect Claude Code, and what is still in the way (D3): where
+ * Yam's background service runs, and each missing macOS permission with its
+ * System Settings pane. Checked again when Yam comes back to the front, which
+ * is when a person returns from System Settings.
+ */
+function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: ScreenProps<AccessState>["onAction"]; readonly recheck: boolean }): React.JSX.Element {
+  const [under, setUnder] = useState<BrokerUnder | undefined>(undefined);
+  const [connecting, setConnecting] = useState(false);
+  const [connected, setConnected] = useState<{ readonly connected: boolean; readonly said: string; readonly copy?: string } | undefined>(undefined);
+  const { onAction } = props;
+  // The latest, read when Yam comes to the front, so the listener is set once.
+  const latest = useRef(props);
+  latest.current = props;
+  useEffect(() => {
+    const look = (): void => {
+      try {
+        void bridge().setupStatus?.().then(setUnder, () => undefined);
+      } catch {
+        // No bridge here: nothing to say of the broker.
+      }
+    };
+    look();
+    try {
+      return bridge().onFront?.(() => {
+        look();
+        if (latest.current.recheck) latest.current.onAction("access.os-recheck");
+      });
+    } catch {
+      return undefined;
+    }
+  }, []);
+  const status = under === undefined ? undefined : setupStatus(props.os, under);
+  const connect = (): void => {
+    setConnecting(true);
+    let asked: Promise<{ readonly connected: boolean; readonly said: string; readonly copy?: string }> | undefined;
+    try {
+      asked = bridge().connectClaudeCode?.();
+    } catch {
+      asked = undefined;
+    }
+    void (asked ?? Promise.resolve({ connected: false, said: "This window cannot run Claude Code's command." }))
+      .then(setConnected, (error: unknown) => setConnected({ connected: false, said: error instanceof Error ? error.message : String(error) }))
+      .finally(() => setConnecting(false));
+  };
+  return (
+    <Section id="access-setup-section" title="Set up">
+      <div className="sv-section-pad">
+        <Button id="access-connect-claude-code" label="Connect Claude Code" title="Let Claude Code use this computer through Yam, in every project" disabled={connecting} onPress={connect} />
+        {connected === undefined ? null : (
+          <p id="access-connect-said" role="status">
+            {connected.said}
+            {connected.copy === undefined ? null : (
+              <code className="sv-mono" id="access-connect-copy" style={{ display: "block", overflowWrap: "anywhere", userSelect: "text", marginTop: 4 }}>
+                {connected.copy}
+              </code>
+            )}
+          </p>
+        )}
+        {status === undefined ? null : (
+          <>
+            <p id="access-setup-broker">{status.broker}</p>
+            {status.missing.length === 0 ? null : (
+              <ul id="access-setup-missing">
+                {status.missing.map((one) => (
+                  <li key={one.permission}>
+                    {`macOS has not given Yam ${one.permission}. `}
+                    <Button id={rowId("access-setup-settings", one.permission)} label="Open System Settings" title={`Open System Settings at ${one.permission}`} onPress={() => onAction("access.os-settings", { permission: one.permission })} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
+    </Section>
+  );
+}
+
 export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element {
   const state = props.serviceGone === undefined ? props.state : lastKnown(props.state, props.serviceGone === SERVICE_SILENT);
   const [asking, setAsking] = useState<string | undefined>(undefined);
@@ -1940,6 +2020,8 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             {pausedSentence(state)}
           </div>
         )}
+
+        <SetupPanel os={state.os} onAction={props.onAction} recheck={action("access.os-recheck")?.availableWhen(state) === true} />
 
         {/* A list of agents that could not be read is no count and no "No agent is connected" (W3A-56): the model's sentence says so. */}
         <Section id="access-agents-section" title="Agents" note={props.serviceGone !== undefined ? "not known" : state.agentsNote === undefined ? `${state.agents.filter((one) => one.connected).length} connected` : "not checked"}>

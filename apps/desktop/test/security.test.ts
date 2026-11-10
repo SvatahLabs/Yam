@@ -133,7 +133,12 @@ describe("the preload bridge is four functions and two listeners (LLD §13.6)", 
    * (W5-1061): it takes nothing from the window, and main answers only the
    * main window's own frame.
    */
-  it("exposes exactly the four calls, the stop, freeing the stop keys, and the six listeners", () => {
+  /*
+   * And the setup panel's (D3): "Connect Claude Code", which takes nothing
+   * from the window and runs only `claude mcp add-json` for Yam's own server;
+   * where the broker runs; and the window's return to the front.
+   */
+  it("exposes exactly the four calls, the stop, freeing the stop keys, the setup panel's two, and the seven listeners", () => {
     const exposed = [...preload.matchAll(/^\s{2}(\w+):/gm)].map((match) => match[1]);
     expect(exposed).toEqual([
       "openProject",
@@ -142,6 +147,9 @@ describe("the preload bridge is four functions and two listeners (LLD §13.6)", 
       "preferences",
       "stopWithoutService",
       "freeStopKeys",
+      "connectClaudeCode",
+      "setupStatus",
+      "onFront",
       "onTheme",
       "onServiceLog",
       "onStoppedOnDisk",
@@ -163,6 +171,8 @@ describe("the preload bridge is four functions and two listeners (LLD §13.6)", 
       "app:preferences",
       "access:stop",
       "access:free-stop-keys",
+      "app:connectClaudeCode",
+      "app:setupStatus",
     ]);
   });
 
