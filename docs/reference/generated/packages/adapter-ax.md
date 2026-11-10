@@ -41,6 +41,7 @@ macOS Accessibility adapter: the Yam agent surface over AXUIElement
 | `evaluateAxPredicate` | function | `export function evaluateAxPredicate(` |  |
 | `forgetScreenHelperHolder` | function | `export function forgetScreenHelperHolder(): void` | For a test: ask the screen helper again. |
 | `GrantRunner` | interface | `export interface GrantRunner` | How this module reaches the host; replaced in tests. |
+| `insideDialog` | function | `export function insideDialog(nodes: readonly AxNode[], index: number): boolean` | Whether a node is in a dialog: a window whose subrole is `AXDialog` or `AXSystemDialog`, or a sheet (YB-03). |
 | `insideList` | function | `export function insideList(nodes: readonly AxNode[], index: number): boolean` | Whether this node is inside a list (see `roleOf`). |
 | `insidePopUp` | function | `export function insidePopUp(nodes: readonly AxNode[], index: number): boolean` | Whether this node is inside a pop-up button's menu (see `roleOf`). |
 | `isTextual` | function | `export function isTextual(node: AxNode): boolean` |  |

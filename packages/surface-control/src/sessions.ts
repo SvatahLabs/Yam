@@ -71,6 +71,11 @@ export interface SessionStore {
     lastActivity: string;
   }>;
   remove(sessionId: string): void;
+  /**
+   * What a session's status is now (YB-03): it was `ready` from the create on,
+   * so a list said `ready` of a session whose application had gone.
+   */
+  setStatus(sessionId: string, status: SessionStatus): void;
   closeAll(): Promise<void>;
   /** Close and forget every session past its idle or absolute limit; answers their ids. */
   expireSessions(): Promise<string[]>;
@@ -139,6 +144,11 @@ export function createSessionStore(limits: SessionLimits = {}): SessionStore {
 
     remove(sessionId: string): void {
       sessions.delete(sessionId);
+    },
+
+    setStatus(sessionId: string, status: SessionStatus): void {
+      const entry = sessions.get(sessionId);
+      if (entry) entry.status = status;
     },
 
     /*

@@ -28,6 +28,20 @@ import {
 } from "../src/index.js";
 import { recordedBridge, type AppScreen, type RecordedBridge } from "./recorded.js";
 
+/** A runner that records each command and answers with success; `pgrep` finds a process until something stops it. */
+function fakeRunner(): { calls: string[]; run(command: string, args: readonly string[]): { status: number; stdout: string; stderr: string } } {
+  const calls: string[] = [];
+  let alive = true;
+  return {
+    calls,
+    run(command, args) {
+      calls.push(`${command} ${args.join(" ")}`);
+      if (command === "pkill" || command === "osascript") alive = false;
+      return { status: 0, stdout: command === "pgrep" && alive ? "4242\n" : "", stderr: "" };
+    },
+  };
+}
+
 async function open(
   options: Parameters<typeof recordedBridge>[0] = {},
 ): Promise<{ surface: AxSurface; bridge: RecordedBridge }> {
@@ -41,7 +55,10 @@ describe("opening a session (REQ-ADP-7, LLD §7.5)", () => {
   it("needs the name of the process to drive", async () => {
     const surface = new AxSurface({ bridge: recordedBridge() });
     await expect(surface.open({ kind: "desktop" } as never)).rejects.toThrow(SessionError);
-    await expect(surface.open({ kind: "desktop" } as never)).rejects.toThrow(/app.processName/);
+    // The connect's field, never a config key or a flag an MCP caller has no use for (YB-02).
+    const failure = (await surface.open({ kind: "desktop" } as never).catch((error: unknown) => error)) as Error;
+    expect(failure.message).toMatch(/pass it as `app`/);
+    expect(failure.message).not.toMatch(/yam\.config\.yaml|--app/);
   });
 
   it("refuses to start when the accessibility permission is not granted", async () => {
@@ -917,6 +934,105 @@ describe("the title when no window is open", () => {
     const surface = await closing("no-process");
     await expect(surface.read("title")).rejects.toThrow(SessionError);
     await expect(surface.read("title")).rejects.toThrow(/No application process is named "Yam"/);
+  });
+});
+
+/*
+ * A launching connect (YB-01): it reopens a running copy rather than starting a
+ * second, and it quits what it started when the connect fails.
+ */
+describe("launching the application (YB-01)", () => {
+  const bundle = "/Apps/TextEdit.app";
+
+  it("quits the instance it started when no window showed", async () => {
+    const recorded = recordedBridge({ identity: null });
+    const bridge: RecordedBridge = {
+      ...recorded,
+      async window() {
+        throw new AxBridgeError('No application process is named "TextEdit". Is it running?', undefined, "no-process");
+      },
+    };
+    const runner = fakeRunner();
+    const surface = new AxSurface({ bridge, runner, quit: { gracefulMs: 0 } });
+    const failure = await surface
+      .open({ kind: "desktop", processName: "TextEdit", launch: { bundle, timeoutMs: 50 } } as never)
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(SessionError);
+    expect((failure as Error).message).toMatch(/was launched and showed no window/);
+    expect(runner.calls[0]).toContain(bundle);
+    // Stopped before the failure was told, so no instance is left with nobody to drive it.
+    expect(runner.calls.some((one) => /^(pkill|osascript)/.test(one) && one.includes(bundle)), runner.calls.join("\n")).toBe(true);
+  });
+
+  it("reopens a copy that runs with no window instead of starting another", async () => {
+    const recorded = recordedBridge({ identity: { bundlePath: bundle, pid: 777 } });
+    let shown = false;
+    const runner = fakeRunner();
+    const bridge: RecordedBridge = {
+      ...recorded,
+      async window(request) {
+        if (!shown) throw new AxBridgeError('The process "TextEdit" has no window.', undefined, "no-window");
+        return await recorded.window(request);
+      },
+    };
+    const reopening = { ...runner, run(command: string, args: readonly string[]) { shown = true; return runner.run(command, args); } };
+    const surface = new AxSurface({ bridge, runner: reopening });
+    await surface.open({ kind: "desktop", processName: "TextEdit", launch: { bundle, timeoutMs: 2_000 } } as never);
+    expect(runner.calls).toEqual([`open -a ${bundle}`]);
+    // Not started by this session, so not quit by it either.
+    await surface.close();
+    expect(runner.calls).toEqual([`open -a ${bundle}`]);
+  });
+});
+
+/*
+ * A refusal before anything was sent says so (YB-01): a bare bridge error was
+ * told as `OUTCOME_UNKNOWN`.
+ */
+describe("an action the bridge refused before sending", () => {
+  it("says nothing was sent when two processes share the name", async () => {
+    const recorded = recordedBridge({ screen: "record" });
+    const bridge: RecordedBridge = {
+      ...recorded,
+      async perform(command) {
+        if (command.kind === "activate") return;
+        throw new AxBridgeError('2 processes are named "Yam", and none of them owns a window.', undefined, "ambiguous");
+      },
+    };
+    const surface = new AxSurface({ processName: "Yam", bridge });
+    await surface.open({ kind: "desktop", processName: "Yam" } as never);
+    const enabled = (await surface.snapshot()).nodes.find((node) => node.role === "button" && !node.states.includes("disabled"));
+    const failure = await surface.act("click", enabled!.ref).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ActionabilityError);
+    expect((failure as Error).message).toMatch(/^Nothing was sent: 2 processes are named "Yam"/);
+  });
+});
+
+/*
+ * Running with no window is still the session (YB-03): an empty tree with the
+ * reason, and the tree again once a window shows.
+ */
+describe("a snapshot while the application shows no window (YB-03)", () => {
+  it("is empty and says why, and reads the window once it is back", async () => {
+    const recorded = recordedBridge({ screen: "record" });
+    let shown = true;
+    const bridge: RecordedBridge = {
+      ...recorded,
+      async window(request) {
+        if (!shown) throw new AxBridgeError('The process "Yam" has no window.', undefined, "no-window");
+        return await recorded.window(request);
+      },
+    };
+    const surface = new AxSurface({ processName: "Yam", bridge });
+    await surface.open({ kind: "desktop", processName: "Yam" } as never);
+    shown = false;
+    const empty = await surface.snapshot({ interactiveOnly: true });
+    expect(empty.nodes).toEqual([]);
+    expect(empty.text).toMatch(/"Yam" has no window; it may be showing a dialog/);
+    shown = true;
+    const back = await surface.snapshot();
+    expect(back.nodes.length).toBeGreaterThan(0);
+    expect(back.text).not.toMatch(/has no window/);
   });
 });
 

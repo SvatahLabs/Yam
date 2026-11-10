@@ -107,6 +107,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `renderNode` | function | `export function renderNode(node: SnapshotNode, options: RenderOptions = {}): string` | Render one node, without its children. |
 | `RenderOptions` | interface | `export interface RenderOptions` |  |
 | `renderSnapshot` | function | `export function renderSnapshot(` | Render a whole snapshot. |
+| `reopenApplication` | function | `export async function reopenApplication(` | Bring forward an application that is running and shows no window (YB-01). |
 | `REQUIRED_SURFACE_METHODS` | variable | `REQUIRED_SURFACE_METHODS = SURFACE_METHODS.filter(` | The methods every adapter must implement; `trace`, `request`, `pick`, `observe` and `cookies` are optional. |
 | `ROLE_MAPS` | variable | `ROLE_MAPS ` | The published mapping tables, keyed by the adapter family they belong to. |
 | `RoleMapName` | typealias | `export type RoleMapName = keyof typeof ROLE_MAPS;` |  |

@@ -95,7 +95,7 @@ failure halfway through a flow (LLD §2.4).
 | `screenshot` | `screenshot()` produces an image. | `screenshot` |
 | `restore` | `restore()` can put the session back into a stored state. | — |
 | `pointer` | The adapter can move the pointer and press its buttons on the whole screen (computer control, design §12). Only the `display` adapter has it. A display session opens with `screen.view` on that display, and its input runs with `input.pointer` and `input.keyboard`, as the person's grants allow: the broker decides each before anything is sent (design §10.1, §12.1). | — |
-| `keyboard` | The adapter can press keys and type on the whole screen. Only the `display` adapter. | — |
+| `keyboard` | The adapter can press keys and type on the whole screen. Only the `display` adapter. An application's adapter (`ax`, `uia`, `atspi`) says `false` and still types into its elements with `act type` and presses keys with `act press`: the flag is about keys sent to the screen, not to an element. | — |
 | `clipboard` | The adapter can read and write the clipboard (design §12.1), with `clipboard.read` or `clipboard.write`. Only the `display` adapter. | — |
 | `hitTest` | The adapter can say which window and application are under a point of the screen. Only the `display` adapter. | — |
 
@@ -431,6 +431,29 @@ process of that name owns a window. "Owns a window", not "is running" — a
 process that is still exiting and a helper that shares its application's name are
 both running and neither can be driven. A session that found the application
 already up does not remember a launch and will not quit it.
+
+On macOS (`ax`, YB-01, YB-03, YB-05):
+
+- A copy that is running with no window is **reopened** (`open -a <bundle>`),
+  not started again with `open -n`: a second copy made the process name
+  ambiguous for every call after it. A reopen is not a launch, so the session
+  does not quit it.
+- A launch is remembered as soon as `open` succeeds, so a connect that fails
+  afterwards — no window within `launch.timeoutMs`, or any later step — quits
+  the copy it started rather than leaving it running.
+- `launch.bundle` is the path of the `.app`; `launch.args` follow one `--args`
+  and reach the application as its argv, never as documents to open. A
+  sandboxed application cannot read a file named there; open it from the
+  application's own Open dialog.
+- An application that runs with no window is still the session: a snapshot is
+  an empty tree whose text says "<app> has no window; it may be showing a
+  dialog", and the tree comes back once a window shows. Only an application that
+  has quit closes the session, and the broker's session list then says `closed`.
+- A refusal the bridge makes before sending anything — a name two processes
+  answer to, another application in front, no window — is an actionability
+  failure that starts "Nothing was sent", not `OUTCOME_UNKNOWN`.
+- `interactiveOnly` keeps the static text of a dialog or a sheet, since an
+  alert's message is what its buttons answer.
 
 ---
 

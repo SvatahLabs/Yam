@@ -52,12 +52,14 @@ import {
   ActionabilityError,
   buildSnapshot,
   DataError,
+  estimateTokens,
   executableOf,
   launchApplication,
   locateDeadline,
   LocateError,
   PermissionError,
   quitApplication,
+  reopenApplication,
   ScriptError,
   SessionError,
   stableClassesOf,
@@ -68,6 +70,7 @@ import {
   waitForPage,
   type LaunchConfig,
   type QuitConfig,
+  type Runner,
   type SnapshotNode,
 } from "@svatah/yam-surface";
 import {
@@ -178,7 +181,12 @@ export interface AxAdapterOptions {
    * unless given, the screen helper's answer. Injected by the tests.
    */
   readonly osHolder?: () => Promise<AxHolder | undefined>;
+  /** The commands a launch, a reopen and a quit run (YB-01): the system's unless given. Injected by the tests. */
+  readonly runner?: Runner;
 }
+
+/** The bridge's refusals that come before anything is sent (YB-01). */
+const NOT_SENT = new Set(["ambiguous", "not-in-front", "no-window"]);
 
 export class AxSurface implements AgentSurface {
   readonly kind: SurfaceKind = "desktop";
@@ -212,6 +220,11 @@ export class AxSurface implements AgentSurface {
    * wait compares the tree its reference came from with the tree as it is now.
    */
   private lastRead: { interactiveOnly?: boolean; maxNodes?: number } = {};
+  /**
+   * Why the last read found no tree, while the application runs with no
+   * window (YB-03): said in the snapshot, so an empty one is not a mystery.
+   */
+  private windowless: string | undefined;
 
   /** Who macOS holds to its permissions for this session, as the screen helper said at open (D4). */
   private heldBy: AxHolder | undefined;
@@ -309,9 +322,10 @@ export class AxSurface implements AgentSurface {
     }
 
     if (name === undefined || name.trim() === "") {
+      // The connect's own field, which a tool and a command line both call `app` (YB-02, RC-5).
       throw new SessionError(
-        "The AX adapter needs the name of the application process to drive. Set " +
-          "`app.processName` in `yam.config.yaml` (the app is \"Yam\"). Driving " +
+        "The AX adapter needs the name of the application process to drive: pass it as `app`, " +
+          "such as \"TextEdit\", with `launch.bundle` to start it when it is not running. Driving " +
           "whatever happens to be frontmost would make a run depend on what was last clicked.",
         { adapter: "ax" },
       );
@@ -335,7 +349,17 @@ export class AxSurface implements AgentSurface {
      */
     const launch = session.launch ?? this.options.launch;
     if (launch !== undefined && !(await this.hasWindow())) {
-      const started = await launchApplication(launch);
+      /*
+       * Running with no window is reopened, not started again (YB-01): `open
+       * -n` beside a running copy made a second process of the same name, and
+       * every call after it was ambiguous. A reopen is not a launch, so this
+       * session does not quit what it did not start.
+       */
+      const running = (await this.bridge.identify?.(name))?.pid !== undefined;
+      const runner = this.options.runner === undefined ? {} : { runner: this.options.runner };
+      const started = running
+        ? await reopenApplication(launch.bundle ?? name, runner)
+        : await launchApplication(launch, runner);
       if (!started.ok) {
         throw new SessionError(
           `Could not launch the application: ${started.command}` +
@@ -343,18 +367,25 @@ export class AxSurface implements AgentSurface {
           { adapter: "ax" },
         );
       }
+      /*
+       * Remembered as soon as it started, not once a window showed (YB-01): a
+       * connect that failed after this point quit nothing, and left the
+       * instance it started running with nobody to drive it.
+       */
+      if (!running) this.launched = launch;
       const appeared = await waitFor(() => this.hasWindow(), {
         ...(launch.timeoutMs === undefined ? {} : { timeoutMs: launch.timeoutMs }),
       });
       if (!appeared.ready) {
         const session_ = await this.bridge.session();
+        // What this connect started, it stops: no session holds it (YB-01).
+        if (this.launched !== undefined) await this.quitTheApplication().catch(() => undefined);
         throw new SessionError(
-          `"${name}" was launched and showed no window within ${appeared.ms} ms. ` +
+          `"${name}" was ${running ? "reopened" : "launched"} and showed no window within ${appeared.ms} ms. ` +
             `The login session says: ${session_.detail}. ${session_.advice}`,
           { adapter: "ax" },
         );
       }
-      this.launched = launch;
     }
 
     // Bring the window forward, so the tree is the one a person would see.
@@ -441,14 +472,13 @@ export class AxSurface implements AgentSurface {
       throw new SessionError(
         `"${this.processName ?? "the application"}" could not be identified: System Events ` +
           "does not say which bundle it was started from, so there is nothing to address a " +
-          "quit to. Set `app.launch.bundle` (macOS) or `app.launch.path` in " +
-          "`yam.config.yaml`: a quit addressed by process name alone would reach somebody " +
-          "else's copy of the same application.",
+          "quit to. Connect with `launch.bundle`, the path of its .app: a quit addressed by " +
+          "process name alone would reach somebody else's copy of the same application.",
         { adapter: "ax" },
       );
     }
 
-    const outcome = await quitApplication(executable, quit);
+    const outcome = await quitApplication(executable, quit, this.options.runner === undefined ? {} : { runner: this.options.runner });
     /*
      * The session is over whether or not the process went: every ref points
      * into a tree that is gone, and a step after this one must fail as a step
@@ -527,7 +557,28 @@ export class AxSurface implements AgentSurface {
 
   /** Re-read the window and rebuild every reference. */
   private async refresh(options: { interactiveOnly?: boolean; maxNodes?: number } = {}): Promise<void> {
-    const window = await this.readWindow(options.maxNodes ?? this.options.maxNodes ?? DEFAULT_MAX_NODES);
+    let window: AxWindow;
+    try {
+      window = await this.readWindow(options.maxNodes ?? this.options.maxNodes ?? DEFAULT_MAX_NODES);
+    } catch (error) {
+      /*
+       * Running with no window is still the session (YB-03), as it is for the
+       * title (SF-16): a macOS application keeps running with every window
+       * closed, or while it shows an alert of its own. This threw a
+       * `SessionError`, which a caller is told as `SESSION_CLOSED`, and a
+       * reconnect then started a second copy. The tree is empty and says
+       * why; `no-process`, an application that has quit, still throws.
+       */
+      const said = error instanceof SessionError ? error.cause : undefined;
+      if (!(said instanceof AxBridgeError && said.reason === "no-window")) throw error;
+      this.lastRead = options;
+      this.nodes = [];
+      this.windowless =
+        `"${this.processName ?? "The application"}" has no window; it may be showing a dialog. ` +
+        "The session is still open: take a snapshot again once a window shows.";
+      return;
+    }
+    this.windowless = undefined;
     this.lastRead = options;
     if (
       this.worstCost === undefined ||
@@ -557,7 +608,11 @@ export class AxSurface implements AgentSurface {
     const nodes = visible.map(
       ({ path: _path, source: _source, controlPath: _controlPath, ...node }) => node,
     ) as SnapshotNode[];
-    return buildSnapshot(opts.root ?? nodes[0]?.ref ?? "r0", nodes, structuralHash(nodes));
+    const snapshot = buildSnapshot(opts.root ?? nodes[0]?.ref ?? "r0", nodes, structuralHash(nodes));
+    // An empty tree with its reason, where the text would be empty (YB-03).
+    if (this.windowless === undefined) return snapshot;
+    const text = `# ${this.windowless}`;
+    return { ...snapshot, text, tokensEstimate: estimateTokens(text) };
   }
 
   /** A node and everything under it, by reference chain. */
@@ -685,6 +740,25 @@ export class AxSurface implements AgentSurface {
   /* ── act ────────────────────────────────────────────────────────────────── */
 
   async act(action: SurfaceAction, ref?: Ref, args: ActArgs = {}, ref2?: Ref): Promise<ActResult> {
+    try {
+      return await this.actOn(action, ref, args, ref2);
+    } catch (error) {
+      /*
+       * An action the bridge refused before sending anything is said so, as a
+       * refusal the caller can act on (YB-01): a bare `AxBridgeError` reached
+       * the caller as `OUTCOME_UNKNOWN`, "nobody can tell whether this took
+       * effect", about a name two processes answer to, a window that is not in
+       * front, or no window at all, where nothing was sent.
+       */
+      if (error instanceof AxBridgeError && error.reason !== undefined && NOT_SENT.has(error.reason)) {
+        const said = error.message.startsWith("Nothing was sent") ? error.message : `Nothing was sent: ${error.message}`;
+        throw new ActionabilityError(said, { adapter: "ax", cause: error });
+      }
+      throw error;
+    }
+  }
+
+  private async actOn(action: SurfaceAction, ref?: Ref, args: ActArgs = {}, ref2?: Ref): Promise<ActResult> {
     const bridge = this.live();
     const need = (which: Ref | undefined): AxSnapshotNode => {
       if (which === undefined) {

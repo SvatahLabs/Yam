@@ -931,8 +931,9 @@ export function ambiguityAware(
     return (
       `${count === 0 ? "Several" : String(count)} processes are named "${process}"` +
       `${counted ? "" : ` (pids ${pids})`}, and none of them owns a window an accessibility client can read. ` +
-      "This is an ambiguity, not an application that has gone: name the one you mean with " +
-      "`--attach <pid>` or by its bundle identifier, or quit the others."
+      // Words an agent can act on (YB-01, RC-5): there is no field that names one copy, so the fix is fewer copies.
+      "This is an ambiguity, not an application that has gone: quit the copies you do not mean, " +
+      "then try again."
     );
   }
   if (answer.error === "no-window") {
@@ -1753,11 +1754,14 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
          * from the other side.
          */
         if (answer.error === "no-window" && (answer.matches ?? 0) > 1) {
+          // Tagged, so the adapter says nothing was sent rather than `OUTCOME_UNKNOWN` (YB-01).
           throw new AxBridgeError(
             ambiguityAware(options.process, {
               error: "ambiguous",
               detail: `${String(answer.matches)} of them`,
             }),
+            undefined,
+            "ambiguous",
           );
         }
         if (answer.error === "not-in-front") {
@@ -1776,9 +1780,11 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
               `${Math.round(PERFORM_WINDOW_TRIES * PERFORM_WINDOW_PAUSE_S)} s, and the ` +
               "accessibility API agreed for another " +
               `${Math.round(PERFORM_ADJUDICATION_MS / 1000)} s. Either the application has ` +
-              "gone, or nothing has a window on this display — " +
-              "`yam surface doctor --adapter ax` says which."
+              "gone, or nothing has a window on this display — Access in Yam's window, or " +
+              "yam surface doctor in your own terminal, says which."
             : `The accessibility action failed: ${answer.error ?? "unknown"}.`,
+          undefined,
+          answer.error === "no-window" ? "no-window" : undefined,
         );
       }
     },

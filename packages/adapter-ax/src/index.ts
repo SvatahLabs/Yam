@@ -36,6 +36,7 @@ export {
   controlPathOf,
   convertTree,
   insideList,
+  insideDialog,
   insidePopUp,
   isTextual,
   nameOf,

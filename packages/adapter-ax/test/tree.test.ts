@@ -275,6 +275,23 @@ describe("the snapshot shape (LLD §2.2)", () => {
     expect(some.every((node) => node.parent === undefined || some.some((o) => o.ref === node.parent))).toBe(true);
   });
 
+  it("keeps a dialog's message with its buttons, but not a window's loose text (YB-03)", () => {
+    const tree = (subrole: string): AxNode[] => [
+      { parent: -1, role: "AXWindow", subrole, title: "" },
+      { parent: 0, role: "AXStaticText", value: "The document could not be opened." },
+      { parent: 0, role: "AXStaticText", value: "You don't have permission to view it." },
+      { parent: 0, role: "AXButton", title: "OK" },
+    ];
+    const texts = (subrole: string) =>
+      convertTree(tree(subrole), { maxNodes: 50, interactiveOnly: true, windowTitle: "" })
+        .filter((node) => node.role !== "button" && node.role !== "window" && node.role !== "dialog")
+        .map((node) => node.name ?? node.value);
+    expect(texts("AXDialog")).toEqual(["The document could not be opened.", "You don't have permission to view it."]);
+    expect(texts("AXSystemDialog")).toHaveLength(2);
+    // An ordinary window's loose text is still the saving interactiveOnly is for.
+    expect(texts("AXStandardWindow")).toEqual([]);
+  });
+
   it("stops at maxNodes rather than at one deep branch", () => {
     const budgeted = convertTree(nodesOf("project"), {
       maxNodes: 20,

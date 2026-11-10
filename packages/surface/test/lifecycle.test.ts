@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 import {
   executableOf,
   launchApplication,
+  reopenApplication,
   processIdsOf,
   quitApplication,
   waitFor,
@@ -87,6 +88,22 @@ describe("launching (T11.2, LLD §7.5)", () => {
     expect(call).toContain("--env YAM_A11Y=1");
     expect(call).toContain("-a /a/Yam.app");
     expect(call).toContain("--args --headed");
+  });
+
+  it("puts every argument after one `--args`, and none when there are none (YB-05)", async () => {
+    const runner = fake();
+    await launchApplication({ bundle: "/a/TextEdit.app", args: ["a", "b"] }, { platform: "darwin", runner });
+    expect(runner.calls[0]).toBe("open -n -F -a /a/TextEdit.app --args a b");
+    expect(runner.calls[0]!.split(" ").filter((one) => one === "--args")).toHaveLength(1);
+    await launchApplication({ bundle: "/a/TextEdit.app" }, { platform: "darwin", runner });
+    expect(runner.calls[1]).toBe("open -n -F -a /a/TextEdit.app");
+  });
+
+  it("reopens a running application without starting a second one (YB-01)", async () => {
+    const runner = fake();
+    const step = await reopenApplication("/a/TextEdit.app", { runner });
+    expect(step.ok).toBe(true);
+    expect(runner.calls).toEqual(["open -a /a/TextEdit.app"]);
   });
 
   it("spawns the executable everywhere else", async () => {

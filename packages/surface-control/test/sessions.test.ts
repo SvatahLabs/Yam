@@ -119,6 +119,31 @@ describe("SessionStore", () => {
     expect(store.list().map((one) => one.mode)).toEqual(["launch", "attach"]);
   });
 
+  it("says a session's status as it changes, not `ready` for ever (YB-03)", () => {
+    const store = createSessionStore();
+    const id = store.create(stubSurface(), "ax");
+    expect(store.list()[0]!.status).toBe("ready");
+    store.setStatus(id, "closed");
+    expect(store.list()[0]!.status).toBe("closed");
+    // A session that is not here is no failure: there is nothing to say of it.
+    store.setStatus("s_gone", "closed");
+    expect(store.list()).toHaveLength(1);
+  });
+
+  it("is closed in the list once an operation finds its target gone (YB-03)", async () => {
+    const { dispatchSnapshot } = await import("../src/dispatcher.js");
+    const { SessionError } = await import("@svatah/yam-surface");
+    const sessions = createSessionStore();
+    const surface = stubSurface("desktop");
+    (surface.snapshot as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new SessionError('No application process is named "TextEdit". Is it running?', { adapter: "ax" }),
+    );
+    const id = sessions.create(surface, "ax", { mode: "attach" });
+    const answer = (await dispatchSnapshot({ sessions }, { session: id } as never)) as { error?: { code?: string } };
+    expect(answer.error?.code).toBe("SESSION_CLOSED");
+    expect(sessions.list().find((one) => one.sessionId === id)?.status).toBe("closed");
+  });
+
   it("touch updates lastActivity", () => {
     const store = createSessionStore();
     const id = store.create(stubSurface(), "playwright");

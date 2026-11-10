@@ -159,7 +159,14 @@ export async function launchApplication(
     const args = ["-n", "-F"];
     for (const [name, value] of Object.entries(environment)) args.push("--env", `${name}=${value}`);
     args.push("-a", launch.bundle);
-    for (const one of launch.args ?? []) args.push("--args", one);
+    /*
+     * One `--args`, every argument after it (YB-05): `open` passes on what
+     * follows the first `--args`, so a second one reached the application as
+     * an argument of its own. These are the program's argv, not documents to
+     * open: LaunchServices sends no open event for them, and a sandboxed
+     * application is given no access to a path among them.
+     */
+    if ((launch.args ?? []).length > 0) args.push("--args", ...(launch.args ?? []));
     const result = await runner.run("open", args);
     return {
       what: "launch",
@@ -189,6 +196,28 @@ export async function launchApplication(
     ...(result.status === null || result.status === 0
       ? {}
       : { detail: result.stderr.trim() || result.stdout.trim() }),
+  };
+}
+
+/**
+ * Bring forward an application that is running and shows no window (YB-01).
+ *
+ * `open -a` without `-n`: LaunchServices hands the running instance a reopen,
+ * which is where an application puts a window back, where `-n` started a
+ * second copy beside it and left the name ambiguous. `application` is a
+ * `.app` path or an application's name, as `open -a` takes either.
+ */
+export async function reopenApplication(
+  application: string,
+  options: { runner?: Runner } = {},
+): Promise<LifecycleStep> {
+  const runner = options.runner ?? systemRunner;
+  const result = await runner.run("open", ["-a", application]);
+  return {
+    what: "launch",
+    command: `open -a ${application}`,
+    ok: result.status === 0,
+    ...(result.status === 0 ? {} : { detail: result.stderr.trim() || result.stdout.trim() }),
   };
 }
 

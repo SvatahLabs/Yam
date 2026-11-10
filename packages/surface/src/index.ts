@@ -73,6 +73,7 @@ export {
 export {
   executableOf,
   launchApplication,
+  reopenApplication,
   processIdsOf,
   quitApplication,
   systemRunner,

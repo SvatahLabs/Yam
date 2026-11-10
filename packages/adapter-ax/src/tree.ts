@@ -118,6 +118,19 @@ export function insidePopUp(nodes: readonly AxNode[], index: number): boolean {
   return false;
 }
 
+/**
+ * Whether a node is in a dialog: a window whose subrole is `AXDialog` or
+ * `AXSystemDialog`, or a sheet (YB-03). An alert's message is the reason its
+ * buttons are there, so the controls-only tree keeps it.
+ */
+export function insideDialog(nodes: readonly AxNode[], index: number): boolean {
+  for (let at = nodes[index]?.parent ?? -1; at >= 0; at = nodes[at]!.parent) {
+    const node = nodes[at]!;
+    if (node.role === "AXSheet" || node.subrole === "AXDialog" || node.subrole === "AXSystemDialog") return true;
+  }
+  return false;
+}
+
 /** The subroles that mean something different from their role (LLD §7.5). */
 export const AX_SUBROLE_MAP: Readonly<Record<string, string>> = {
   /*
@@ -372,7 +385,8 @@ export interface ConvertOptions {
  * `rolePath` for relocalization to score (LLD §6.4). Static text that is not on
  * the way to a control *is* dropped, which is the whole saving: a Chromium
  * window publishes an `AXStaticText` and an inline run for every word on the
- * screen.
+ * screen. Except in a dialog or a sheet (YB-03): there the text is what the
+ * buttons answer, and a snapshot of an alert was its OK button alone.
  */
 export function convertTree(nodes: readonly AxNode[], options: ConvertOptions): AxSnapshotNode[] {
   if (nodes.length === 0) return [];
@@ -398,7 +412,9 @@ export function convertTree(nodes: readonly AxNode[], options: ConvertOptions): 
   const keep = new Set<number>();
   if (options.interactiveOnly) {
     for (let index = 0; index < nodes.length; index += 1) {
+      const said = nodes[index]!.role === "AXStaticText" && insideDialog(nodes, index);
       if (
+        !said &&
         !isInteractiveRole(
           roleOf(nodes[index]!, {
             insidePopUp: insidePopUp(nodes, index),

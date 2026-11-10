@@ -2331,7 +2331,12 @@ function handleError(
   /** What the call declared secret, withheld when no session holds it (a connect that failed). */
   declared: readonly string[] = [],
 ): Record<string, unknown> {
-  return maybeRedact(ctx, errorEnvelope(requestId, sessionId, err, elapsedMs, opening), sessionId, declared);
+  const envelope = errorEnvelope(requestId, sessionId, err, elapsedMs, opening);
+  // A session whose target has gone says so in the list, not `ready` (YB-03).
+  if (!opening && sessionId !== undefined && (envelope["error"] as { code?: string } | undefined)?.code === "SESSION_CLOSED") {
+    ctx.sessions.setStatus(sessionId, "closed");
+  }
+  return maybeRedact(ctx, envelope, sessionId, declared);
 }
 
 /** A failure as an envelope, in the adapter's words: `handleError` withholds what was declared from it. */

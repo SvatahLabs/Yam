@@ -234,7 +234,9 @@ describe("an ambiguous process name (EX-07)", () => {
     /* The claim it must not make. */
     expect(said).not.toContain("Is it running?");
     /* And a way out, because a diagnosis with no next step is half of one. */
-    expect(said).toMatch(/--attach|bundle identifier/);
+    // What to do, in words an agent can act on: no command-line flag (YB-01, RC-5).
+    expect(said).toMatch(/quit the copies you do not mean/);
+    expect(said).not.toMatch(/--attach|yam\.config/);
   });
 
   it("still says the two things that were true before", () => {
@@ -257,7 +259,9 @@ describe("an ambiguous process name (EX-07)", () => {
      * not do is *offer* it as the diagnosis, which is what `B21` was.
      */
     expect(said).toContain("This is an ambiguity, not an application that has gone");
-    expect(said).toMatch(/--attach|bundle identifier/);
+    // What to do, in words an agent can act on: no command-line flag (YB-01, RC-5).
+    expect(said).toMatch(/quit the copies you do not mean/);
+    expect(said).not.toMatch(/--attach|yam\.config/);
   });
 
   it("does not call one process an ambiguity", () => {
