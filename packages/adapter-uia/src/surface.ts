@@ -189,9 +189,9 @@ export class UiaSurface implements AgentSurface {
 
     if (name === undefined || name.trim() === "") {
       throw new SessionError(
-        "The UIA adapter needs the name of the process to drive. Set `app.processName` in " +
-          '`yam.config.yaml` (the app is "Yam"). Driving whatever happens to be ' +
-          "frontmost would make a run depend on what was last clicked.",
+        "The UIA adapter needs the name of the process to drive: pass it as `app`, such as " +
+          '"notepad", with `launch.path` to start it when it is not running (YB-02). Driving ' +
+          "whatever happens to be frontmost would make a run depend on what was last clicked.",
         { adapter: "uia" },
       );
     }
@@ -248,8 +248,8 @@ export class UiaSurface implements AgentSurface {
     const executable = launch === undefined ? undefined : executableOf(launch, process.platform);
     if (executable === undefined) {
       throw new SessionError(
-        "`Quit the app` needs to know which application to quit. Set `app.launch.path` in " +
-          "`yam.config.yaml`: a quit addressed by process name alone would reach somebody " +
+        "`Quit the app` needs to know which application to quit: pass its executable as " +
+          "`launch.path` (YB-02). A quit addressed by process name alone would reach somebody " +
           "else's copy of the same application.",
         { adapter: "uia" },
       );

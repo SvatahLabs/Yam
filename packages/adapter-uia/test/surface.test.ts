@@ -36,7 +36,7 @@ async function open(
 describe("opening a session (REQ-ADP-6, LLD §7.5)", () => {
   it("needs the name of the process to drive", async () => {
     const surface = new UiaSurface({ bridge: recordedBridge() });
-    await expect(surface.open({ kind: "desktop" } as never)).rejects.toThrow(/app.processName/);
+    await expect(surface.open({ kind: "desktop" } as never)).rejects.toThrow(/pass it as `app`/);
   });
 
   it("refuses to start when UI Automation is not reachable", async () => {
