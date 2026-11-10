@@ -188,8 +188,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `guardFor` | function | `export function guardFor(ctx: GuardContext): DisplayGuardSet` | The guard set the driver checks every event and every screenshot against (design §12.4), from the principal's live grants: what each of `screen.view`, `input.pointer` and `input.keyboard` allows, less what a grant denies; the hard exclusions — Yam by identity, what is never driven, the terminals hosting a person's view — whatever they say; and the sensitive set outside every wildcard. |
 | `HandsWait` | interface | `export interface HandsWait` | An allowed act waiting for a person's hands, or another program's input, to be off the keyboard and mouse for the grace (W5-419). |
 | `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS: readonly [` | Never driven, whatever is granted (design §10.2). |
-| `HARNESS_WAIT_MS` | variable | `HARNESS_WAIT_MS = 120_000` | How long a call waits for the person in its harness (I4): by default two minutes, never past the request's lifetime. |
-| `HarnessAnswer` | typealias | `export type HarnessAnswer = "once" \| "session" \| "deny";` | The harness's answer (D2; I3): once, for this session, or no. |
+| `HARNESS_WAIT_MS` | variable | `HARNESS_WAIT_MS = REQUEST_LIFETIME_MS` | How long a call waits for the person in its harness (I4): as long as its request lives (D1). |
+| `HarnessAnswer` | typealias | `export type HarnessAnswer = "handover" \| "once" \| "session" \| "deny";` | The harness's answer (D2; I3): a handover, once, for this session, or no. |
 | `harnessWaitMs` | function | `export function harnessWaitMs(env: Readonly<Record<string, string \| undefined>> = process.env): number` | The hold budget for a harness, from `YAM_BROKER_HARNESS_WAIT_MS` (I4): a whole number of milliseconds, at most a request's lifetime; anything else is the default. |
 | `hashInput` | function | `function hashInput(input: unknown): string` |  |
 | `hashOf` | function | `export function hashOf(prev: string, entry: Omit<AuditEntry, "hash">): string` |  |

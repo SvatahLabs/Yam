@@ -59,6 +59,9 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `Grant` | typealias | `export type Grant = z.infer<typeof grantSchema>;` |  |
 | `grantLifetimeSchema` | variable | `grantLifetimeSchema = z.discriminatedUnion("kind", [` |  |
 | `grantSchema` | variable | `grantSchema = z.object(` |  |
+| `HANDOVER_KEEPS` | variable | `HANDOVER_KEEPS ` | What a handover leaves as it was (D2), in a person's words. |
+| `HANDOVER_PERMISSIONS` | variable | `HANDOVER_PERMISSIONS: readonly Permission[] = [` | What a handover gives an agent (D2): every permission it uses to act on this computer, with scope `*`, until it disconnects or a person stops it. |
+| `HANDOVER_WORDS` | variable | `HANDOVER_WORDS: readonly string[] = [` | What a handover lets an agent do, in a person's words, one line each (D2): the form and Yam's window say all of it. |
 | `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS = [` | Never driven, whatever is granted (design §10.2). |
 | `HELD_BY_THE_HELPER` | variable | `HELD_BY_THE_HELPER ` | The holder row where macOS holds Yam's own screen helper (W5-1311): the doctor named "osascript", a program nobody started, and said its permissions "would let every program it starts" drive, which is a terminal's case, not this one. |
 | `heldByTheHelper` | function | `export function heldByTheHelper(holder: { readonly path?: string } \| undefined): boolean` | Whether macOS holds Yam's own screen helper to the permissions: no app holds the broker (W5-1311). |
