@@ -842,8 +842,11 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       return (await sent(introduced)) as Record<string, unknown>;
     } catch (first) {
       if (signal?.aborted === true) throw first;
+      const was = introduced?.url;
       broker = connectToBroker(io, brokerOptions);
       try {
+        // A new broker is asked its build again (YB-06).
+        if ((await broker).url !== was) buildChecked = undefined;
         introduced = asAgent(await broker);
         return (await sent(introduced)) as Record<string, unknown>;
       } catch {
@@ -860,9 +863,31 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     options: { readonly onHeld?: (request: string, ask?: AskerView) => void; readonly signal?: AbortSignal } = {},
   ): Promise<Record<string, unknown>> => {
     broker ??= connectToBroker(io, brokerOptions);
-    introduced = asAgent(await broker);
-    await checkBuild(introduced);
-    return (await accessBroker(introduced, method, path, body, options)).body as Record<string, unknown>;
+    const send = async (): Promise<Record<string, unknown>> => {
+      introduced = asAgent(await broker!);
+      await checkBuild(introduced);
+      return (await accessBroker(introduced, method, path, body, options)).body as Record<string, unknown>;
+    };
+    try {
+      return await send();
+    } catch (first) {
+      /*
+       * Reconnected as `call` is (D3, YB-06): the broker this server found
+       * first was replaced — adopted under the app, or stopped — and every
+       * access tool answered "fetch failed" from then on, because the first
+       * one was kept for ever. A new broker is asked its build again.
+       */
+      if (options.signal?.aborted === true) throw first;
+      const was = introduced?.url;
+      broker = connectToBroker(io, brokerOptions);
+      try {
+        if ((await broker).url !== was) buildChecked = undefined;
+        return await send();
+      } catch {
+        broker = undefined;
+        throw first;
+      }
+    }
   };
   /**
    * Who this agent is to the broker (SF-13): the name its client gave at
