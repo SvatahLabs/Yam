@@ -9,6 +9,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **A form for your terminal names it in its first lines, and defaults to Deny (YB-25).** Under a handover,
+  typing into the terminal in front still raised a form whose first lines said "type into a window not shared
+  with you". Claude Code shows only a form's first three lines until it is opened, and the terminal note was
+  below them. The form now begins "type into your terminal (iTerm2): …". Its next line says that what is typed
+  there runs as commands and that a handover does not cover terminals. The third line says how to stop the
+  agent. Deny comes first and is the default, and Hand over is not offered. The agent's own request
+  (`access_status`) and Yam's record say "your terminal (iTerm2)" too. So an agent now learns that a window it
+  may not see is a terminal, and its name. "A window not shared with you" stays for any other window it may not
+  see.
 - **A form for a terminal says it is one.** When an agent's keys or pointer
   would reach a terminal, or another application a handover never covers,
   the form in the agent's app used to say only "a window not shared with
@@ -778,6 +787,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **The menu bar names the agent that holds a handover (YB-26).** When the agent's own request opened Yam, the
+  menu-bar item read "An agent +1" for one agent. Yam had not heard that agent connect, so it named the handover
+  "An agent" and counted its typing as a second agent. Yam now asks the service for the agent's name, and an
+  answer to a request says who asked.
 - **With Yam closed, a client opens it (YB-14, YB-15).** A terminal or an agent opened the Yam app only when the
   app's record was present. Without it, the client started the background service under itself, and macOS held
   the terminal to the permissions. It now opens the Yam that holds the `yam` it runs, else the recorded one. A

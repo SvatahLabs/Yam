@@ -58,7 +58,7 @@ import {
 } from "@svatah/yam-bindings-cli";
 import { credentialInEnvironment } from "@svatah/yam-gateway";
 import type { LaunchPolicy } from "@svatah/yam-surface-control";
-import { HANDOVER_KEEPS, HANDOVER_WORDS, PERMISSION_NAMES, permissionByName, type Permission } from "@svatah/yam-contract";
+import { HANDOVER_KEEPS, HANDOVER_WORDS, PERMISSION_NAMES, TERMINAL_NOTE, permissionByName, yourTerminal, type Permission } from "@svatah/yam-contract";
 import {
   DECIDED_ELSEWHERE,
   accessBroker,
@@ -289,7 +289,7 @@ export function canAskHarness(capabilities: { readonly elicitation?: object } | 
  * time. The handover is first: it is the one answer that stops the agent
  * asking again for the rest of its task.
  */
-function harnessAnswers(kind: HarnessFormKind, agent: string): Array<{ readonly const: HarnessAnswer; readonly title: string }> {
+function harnessAnswers(kind: HarnessFormKind, agent: string, terminal = false): Array<{ readonly const: HarnessAnswer; readonly title: string }> {
   const who = agent === "" ? "the agent" : agent;
   const all: Array<{ readonly const: HarnessAnswer; readonly title: string }> = [
     { const: "handover", title: `Hand over: let ${who} use this computer until it disconnects` },
@@ -298,7 +298,9 @@ function harnessAnswers(kind: HarnessFormKind, agent: string): Array<{ readonly 
     { const: "deny", title: "Deny" },
   ];
   // Once only for a held call (HX-01); a request for a handover is answered by one, or no.
-  return all.filter((one) => (kind === "call" || one.const !== "once") && (kind !== "handover" || one.const === "handover" || one.const === "deny"));
+  const offered = all.filter((one) => (kind === "call" || one.const !== "once") && (kind !== "handover" || one.const === "handover" || one.const === "deny"));
+  // In a terminal (YB-25): no handover, which does not cover it, and Deny first, as the default.
+  return terminal && kind !== "handover" ? [...offered.filter((one) => one.const === "deny"), ...offered.filter((one) => one.const !== "deny" && one.const !== "handover")] : offered;
 }
 const HARNESS_ANSWER_NAMES: readonly HarnessAnswer[] = ["handover", "once", "session", "deny"];
 const HARNESS_REASON_MAX = 200;
@@ -313,7 +315,8 @@ export type HarnessFormKind = "call" | "request" | "handover";
  * title, and an optional reason. The SDK checks an accepted form against it
  * before this server reads it.
  */
-export function harnessForm(kind: HarnessFormKind = "call", agent = "") {
+export function harnessForm(kind: HarnessFormKind = "call", agent = "", options: { readonly terminal?: boolean } = {}) {
+  const terminal = options.terminal === true && kind !== "handover";
   return {
     type: "object" as const,
     properties: {
@@ -321,7 +324,8 @@ export function harnessForm(kind: HarnessFormKind = "call", agent = "") {
         type: "string" as const,
         title: "Your answer",
         description: "Whether the agent may do this.",
-        oneOf: harnessAnswers(kind, agent).map((one) => ({ const: one.const, title: one.title })),
+        oneOf: harnessAnswers(kind, agent, terminal).map((one) => ({ const: one.const, title: one.title })),
+        ...(terminal ? { default: "deny" } : {}),
       },
       reason: {
         type: "string" as const,
@@ -458,6 +462,15 @@ function handoverParagraph(who: string): string {
 }
 
 /**
+ * Whether an ask would act in a terminal (YB-25): by the categories the broker
+ * read from what is in front, never by the agent's words.
+ */
+export function asksInTerminal(ask: AskerView | undefined): boolean {
+  const sensitive = (ask as (AskerView & { readonly sensitive?: unknown }) | undefined)?.sensitive;
+  return Array.isArray(sensitive) && sensitive.includes("terminals");
+}
+
+/**
  * The message the form carries (D1, D2; risk 4; HX-04): what the call would
  * do, as the agent may see it, and what allowing it grants where that is more;
  * its risk and why; the agent's reason labelled as the agent's own words, so
@@ -466,24 +479,37 @@ function handoverParagraph(who: string): string {
  * (YB-19, YB-21); and how to stop it (YB-20). Written for a person new to Yam: no request id and no
  * timestamp. A broker that named the request alone gets a message that says
  * only that, and what a handover gives.
+ *
+ * Claude Code shows a form's first three lines, each cut at the terminal's
+ * width, and "… (+10 more lines)" for the rest (YB-25): what, where and how
+ * to stop it come first. In a terminal, its name, what typing there means and
+ * that a handover does not cover it, and no *Hand over* to answer with: the
+ * owner allowed "type into a window not shared with you", and it was theirs.
  */
 export function harnessQuestion(ask: AskerView | undefined, agent: string, options: { readonly once?: boolean } = {}): string {
   const who = agent === "" ? "An agent" : `The agent "${agent}"`;
   const short = agent === "" ? "the agent" : agent;
   const handover = ask?.handover === true;
+  const terminal = !handover && asksInTerminal(ask);
   const choices = handover
     ? "Hand it over until the agent disconnects, or deny it."
-    : options.once === false
-      ? "Hand it over, allow it until the agent disconnects, or deny it."
-      : "Hand it over, allow it once, allow it until the agent disconnects, or deny it.";
-  if (ask === undefined) return `${who} asks for your permission to use this computer through Yam, and Yam did not say for what.\n\n${handoverParagraph(short)}\n\n${stopLine()}\n\n${choices}`;
+    : terminal
+      ? options.once === false
+        ? "Deny it (the default), or allow it until the agent disconnects."
+        : "Deny it (the default), allow it once, or allow it until the agent disconnects."
+      : options.once === false
+        ? "Hand it over, allow it until the agent disconnects, or deny it."
+        : "Hand it over, allow it once, allow it until the agent disconnects, or deny it.";
+  if (ask === undefined) return `${who} asks for your permission to use this computer through Yam, and Yam did not say for what.\n${stopLine()}\n\n${handoverParagraph(short)}\n\n${choices}`;
   const reason = (ask.reason as { readonly text?: unknown } | undefined)?.text;
   const said = typeof reason === "string" && reason.trim() !== "" ? [`The agent's reason, in its own words: “${reason}”`] : [];
   if (handover) {
     // A request for the computer (D2): everything it gives, one line each, and what it leaves as it was.
     const also = ask.preview.slice(1);
     return [
-      `${who} asks you to hand this computer over to it, through Yam, until it disconnects. It could then, without asking again:`,
+      `${who} asks you to hand this computer over to it, through Yam, until it disconnects.`,
+      stopLine(),
+      "It could then, without asking again:",
       ...HANDOVER_WORDS.map((one) => `  • ${one}`),
       ...(also.length === 0 ? [] : ["It also asks to:", ...also.map((one) => `  • ${one}`)]),
       HANDOVER_KEEPS,
@@ -492,13 +518,44 @@ export function harnessQuestion(ask: AskerView | undefined, agent: string, optio
       riskLine(ask),
       ...said,
       "",
+      choices,
+    ].join("\n");
+  }
+  if (terminal) {
+    // What it would type and where, what that means, and the stop: the three lines a collapsed form shows.
+    const steps = ask.preview.filter((one) => one !== TERMINAL_NOTE);
+    // The first that names it, as the broker does: "type into your terminal (iTerm2): “echo hi”".
+    const named = yourTerminal("").slice(0, -1);
+    const first = steps.find((one) => one.includes(named));
+    return [
+      first === undefined ? `${who} asks to act in a terminal on your computer, through Yam.` : `${who} asks to ${first}`,
+      TERMINAL_NOTE,
       stopLine(),
+      "",
+      "All it would do, through Yam:",
+      ...steps.map((one) => `  • ${one}`),
+      ...bundleLines(ask),
+      "",
+      ...sensitiveLines(ask),
+      riskLine(ask),
+      ...said,
       "",
       choices,
     ].join("\n");
   }
-  const lines = [`${who} asks to do this on your computer, through Yam:`, ...ask.preview.map((one) => `  • ${one}`), ...bundleLines(ask), "", ...sensitiveLines(ask), riskLine(ask), ...said];
-  lines.push("", handoverParagraph(short), "", stopLine(), "", choices);
+  const [first, ...rest] = ask.preview;
+  const lines = [
+    `${who} asks to do this on your computer, through Yam:`,
+    ...(first === undefined ? [] : [`  • ${first}`]),
+    stopLine(),
+    ...(rest.length === 0 ? [] : ["It would also:", ...rest.map((one) => `  • ${one}`)]),
+    ...bundleLines(ask),
+    "",
+    ...sensitiveLines(ask),
+    riskLine(ask),
+    ...said,
+  ];
+  lines.push("", handoverParagraph(short), "", choices);
   return lines.join("\n");
 }
 
@@ -831,7 +888,7 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
             mode: "form",
             message: harnessQuestion(ask, server.server.getClientVersion()?.name ?? "", { once }),
             // Hand over first (D2), named for this client's agent; a request for a handover is answered by one, or no.
-            requestedSchema: harnessForm(ask?.handover === true ? "handover" : once ? "call" : "request", server.server.getClientVersion()?.name ?? ""),
+            requestedSchema: harnessForm(ask?.handover === true ? "handover" : once ? "call" : "request", server.server.getClientVersion()?.name ?? "", { terminal: asksInTerminal(ask) }),
           },
           { signal, timeout, ...(call === undefined ? {} : { relatedRequestId: call }) },
         );

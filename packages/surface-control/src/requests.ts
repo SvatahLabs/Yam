@@ -412,6 +412,8 @@ export class AccessRequests {
     this.onEvent?.({
       kind: "access.decided",
       request: kept.request,
+      // Who asked, as on its request (W2-36): what the tray names a handover's agent by (YB-26).
+      label: kept.asker.label,
       ...(by === undefined ? {} : { by }),
       ...(kept.secrets === undefined ? {} : { secrets: kept.secrets }),
       ...(lifetime === undefined ? {} : { lifetime }),
@@ -648,6 +650,20 @@ export class AccessRequests {
       // The call is held from here: whoever asked to be told is told which request it waits on, and what it asks as the agent may read it (W4-99; I2).
       whileHeld.getStore()?.(id, this.askerView(kept.request));
     });
+  }
+
+  /**
+   * What the record keeps of a request as its asker and its harness read it
+   * (YB-25): the asks as they were told, where they differ from the person's
+   * — "your terminal (iTerm2)", "a window not shared with you" — and the
+   * sensitive categories its applications are in. The owner's record named
+   * iTerm2 where the harness had said "a window not shared with you", so it
+   * could not show what they had been asked.
+   */
+  toldAsker(request: AccessRequest): { readonly told?: AccessRequest["asks"]; readonly sensitive?: readonly string[] } {
+    const view = this.kept.get(request.id)?.forAsker;
+    const told = view === undefined ? [] : view.asks.map((one) => ({ permission: one.permission, scope: [...one.scope] }));
+    return { ...(view === undefined || sameAsks(told, request.asks) ? {} : { told }), ...sensitiveOf(request) };
   }
 
   /** A held request as its asker reads it (I2). */

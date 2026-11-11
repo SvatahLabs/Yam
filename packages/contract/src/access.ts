@@ -248,6 +248,19 @@ export const HANDOVER_WORDS: readonly string[] = [
 export const HANDOVER_KEEPS =
   "Yam's own windows, typing into terminals, and anything switched off or denied stay out of reach; Stop ends the handover at once, and Yam records everything done under it.";
 
+/**
+ * A terminal as an agent and its harness read it (YB-25; the owner,
+ * 2026-11-11): named, by what is in front and not by the agent's words. As "a
+ * window not shared with you" the owner allowed typing into their own
+ * terminal, under a handover that does not cover it.
+ */
+export function yourTerminal(name: string): string {
+  return `your terminal (${name})`;
+}
+
+/** What acting in a terminal means, said in the harness's first three lines and in the request the agent reads (YB-25). */
+export const TERMINAL_NOTE = "What is typed there runs as commands. A handover does not cover terminals: this one needs its own answer.";
+
 /** What a refusal says in place of an application it may not name (design §7.3). */
 export const WINDOW_YOU_MAY_NOT_USE = "a window you may not use";
 

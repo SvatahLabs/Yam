@@ -46,8 +46,10 @@ import { readStop,
   writeAppOwner,
   type ProcessFacts,
   type ProcessTable,
+  type AskerView,
   type RunningBroker,
 } from "../src/index.js";
+import { TERMINAL_NOTE } from "@svatah/yam-contract";
 
 /** Every adapter the factory was asked for, and every call that reached a display surface. */
 const made: string[] = [];
@@ -1465,11 +1467,15 @@ describe("a secret a batch declared, in the request a person reads", () => {
  * commands as you…", so a request taught it what else was open. The person
  * reads the request whole; the agent reads what it may see, and "a window
  * not shared with you" for the rest.
+ *
+ * But a terminal is named (YB-25; the owner, 2026-11-11, reversing W3B-34 for
+ * terminals): masked, the owner's harness asked them to let an agent "type
+ * into a window not shared with you", and it was their own terminal.
  */
 describe("what an agent reads of its own request", () => {
   type Asked = { id: string; status: string; expiresAt: string; preview: string[]; asks: Array<{ permission: string; scope: string[] }> };
 
-  it("names no window it may not see, while the person reads it whole (W3B-34)", async () => {
+  it("names a terminal it may not see as the person's terminal, while the person reads it whole (W3B-34, YB-25)", async () => {
     clock += 5 * 60_000;
     await revokeAll();
     const done = await watching();
@@ -1496,28 +1502,97 @@ describe("what an agent reads of its own request", () => {
       const status = ((await accessBroker(me(), "GET", "/access")).body as { requests: Asked[] }).requests.find((one) => one.id === id);
       expect(status?.preview).toEqual(theirs?.preview);
 
-      // The agent reads what it may see, that its request is waiting, and nothing of the terminal.
+      // The agent reads what it may see, that its request is waiting, and the terminal as the person's terminal: what typing there means.
       const mine = ((await accessBroker(agent, "GET", "/access")).body as { requests: Asked[] }).requests.find((one) => one.id === id);
       expect(mine, "its own request is listed").toBeDefined();
-      expect(JSON.stringify(mine)).not.toMatch(/xterm|terminal|runs commands/i);
+      expect(JSON.stringify(mine)).not.toContain("not shared with you");
       expect(mine?.status).toBe("pending");
       expect(mine?.expiresAt).toBe(theirs?.expiresAt);
-      expect(mine?.preview).toEqual(["click in gedit", "click in a window not shared with you", "type into a window not shared with you: “ls”"]);
+      expect(mine?.preview).toEqual(["click in gedit", "click in your terminal (xterm)", "type into your terminal (xterm): “ls”", TERMINAL_NOTE]);
       expect(mine?.asks).toEqual([
         // Seeing gedit is allowed already: not asked again (W3B-102).
         { permission: "input.pointer", scope: ["gedit"] },
         { permission: "input.keyboard", scope: ["gedit"] },
-        { permission: "screen.view", scope: ["a window not shared with you"] },
-        { permission: "input.pointer", scope: ["a window not shared with you"] },
-        { permission: "input.keyboard", scope: ["a window not shared with you"] },
+        { permission: "screen.view", scope: ["your terminal (xterm)"] },
+        { permission: "input.pointer", scope: ["your terminal (xterm)"] },
+        { permission: "input.keyboard", scope: ["your terminal (xterm)"] },
       ]);
 
       // Withdrawing it answers the same.
       const withdrawn = await accessBroker(agent, "POST", `/access/requests/${id!}/deny`, {});
       expect(withdrawn.status, JSON.stringify(withdrawn.body)).toBe(200);
       expect((withdrawn.body as { request: Asked }).request.status).toBe("denied");
-      expect(JSON.stringify(withdrawn.body)).not.toMatch(/xterm|terminal|runs commands/i);
+      expect(JSON.stringify(withdrawn.body)).toContain("your terminal (xterm)");
+      expect(JSON.stringify(withdrawn.body)).not.toContain("not shared with you");
     } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
+   * YB-25 (UAT 2 of c80b81c7, row 5; the owner, 2026-11-11): with a handover
+   * in the harness, typing into the terminal in front raised a form whose
+   * first lines said "type into a window not shared with you: “echo hi”",
+   * and the owner allowed typing into their own terminal. The terminal note
+   * of YB-19 was under "… (+10 more lines)". What the harness is handed, what
+   * `access_status` says and what the record keeps now name the terminal by
+   * what is in front, and say what typing there means.
+   */
+  it("names the terminal in front for a harness under a handover, in its held ask, its access_status and the record (YB-25)", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    const agent = { url: broker.url, token, instance: `harness-${(n += 1)}`, hello: { kind: "agent" as const, transport: "stdio" as const, client: { name: "claude-code" }, pid: 100, harness: { form: true } } };
+    const answers: Array<Promise<unknown>> = [];
+    const answer = (request: string, body: Record<string, unknown>): void => {
+      answers.push(new Promise((settled) => setTimeout(() => void accessBroker(agent, "POST", `/access/requests/${request}/answer`, body).then(settled, settled), 20)));
+    };
+    try {
+      // Handed over, in the harness, on its first connect.
+      const opened = (await callBroker(agent, "connect", { display: ":99" }, undefined, { onHeld: (request: string) => answer(request, { answer: "handover" }) })) as Answer;
+      await Promise.all(answers.splice(0));
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      // The terminal is in front, with the keyboard; the agent types, naming no application.
+      keyboardAt = 1;
+      const held: Array<{ request: string; ask?: AskerView }> = [];
+      const typed = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "type", text: "echo hi" }] }, undefined, {
+        onHeld: (request: string, ask?: AskerView) => {
+          held.push({ request, ...(ask === undefined ? {} : { ask }) });
+          answer(request, { answer: "deny" });
+        },
+      })) as Answer;
+      await Promise.all(answers.splice(0));
+      expect(typed.status, JSON.stringify(typed)).toBe("refused");
+      expect(reached("input")).toEqual([]);
+      expect(held).toHaveLength(1);
+      const ask = held[0]!.ask!;
+      // What the harness's form is made from: the terminal, named, and what typing there means.
+      expect(ask.preview[0]).toBe("type into your terminal (xterm): “echo hi”");
+      expect(ask.preview).toContain(TERMINAL_NOTE);
+      expect(JSON.stringify(ask)).not.toContain("not shared with you");
+      expect(ask.asks.find((one) => one.permission === "input.keyboard")?.scope).toEqual(["your terminal (xterm)"]);
+      expect(ask.sensitive).toEqual(["terminals"]);
+      expect(ask.handover).toBeUndefined();
+
+      // access_status reads the same words.
+      const request = held[0]!.request;
+      const mine = ((await accessBroker(agent, "GET", "/access")).body as { requests: Array<{ id: string; preview: string[] }> }).requests.find((one) => one.id === request);
+      expect(mine?.preview).toEqual(ask.preview);
+
+      // And the record keeps what the harness was told, with the application's category.
+      type Entry = { kind: string; detail?: { event?: string; request?: string; told?: Array<{ permission: string; scope: string[] }>; sensitive?: string[]; asks?: Array<{ permission: string; scope: string[] }> } };
+      const entries = ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Entry[] }).entries.filter((one) => one.kind === "access" && one.detail?.request === request);
+      expect(entries.map((one) => one.detail?.event)).toEqual(["access.requested", "access.decided"]);
+      for (const one of entries) {
+        expect(one.detail?.asks?.find((asked) => asked.permission === "input.keyboard")?.scope).toEqual(["xterm"]);
+        expect(one.detail?.told?.find((asked) => asked.permission === "input.keyboard")?.scope).toEqual(["your terminal (xterm)"]);
+        expect(one.detail?.sensitive).toEqual(["terminals"]);
+      }
+    } finally {
+      keyboardAt = 0;
+      await goodbyeBroker(agent);
       done();
       await revokeAll();
     }

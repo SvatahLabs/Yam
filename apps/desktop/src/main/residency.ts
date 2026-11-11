@@ -532,6 +532,36 @@ export function seeUse(seen: UseSeen, event: StreamEvent, now: number): UseSeen 
   return seen;
 }
 
+/**
+ * The agents the service lists (`GET /access/agents`), by id and name, added
+ * to what the stream told (YB-26): a handover's grant names its agent by id
+ * alone, and an app that the agent's own request started heard neither its
+ * connect nor the answer, so the tray said "An agent" — and "+1" for the same
+ * agent, named by its input. The same `seen` back when it adds nothing.
+ */
+export function seeAgents(seen: UseSeen, listed: unknown): UseSeen {
+  const agents = (listed as { agents?: unknown } | undefined)?.agents;
+  if (!Array.isArray(agents)) return seen;
+  let names: Map<string, string> | undefined;
+  for (const one of agents as Array<{ id?: unknown; label?: unknown }>) {
+    if (typeof one?.id !== "string" || typeof one.label !== "string" || seen.names.has(one.id)) continue;
+    (names ??= new Map(seen.names)).set(one.id, useName(one.label));
+  }
+  return names === undefined ? seen : { names, acted: seen.acted };
+}
+
+/** The agents holding a live handover that the tray cannot name yet (YB-26): what `seeAgents` is read for. */
+export function unnamedHandovers(status: unknown, seen: UseSeen, now: number): string[] {
+  const grants = ((status ?? {}) as { grants?: UseGrant[] }).grants ?? [];
+  return [...new Set(grants.filter((grant) => liveHandover(grant, now) && typeof grant.principal === "string" && !seen.names.has(grant.principal)).map((grant) => grant.principal as string))];
+}
+
+/** Whether a grant is a handover still in force. */
+function liveHandover(grant: UseGrant, now: number): boolean {
+  if (grant.handover === undefined || grant.handover === null || grant.effect !== "allow") return false;
+  return !(grant.lifetime?.kind === "until" && !(Date.parse(String(grant.lifetime.until)) > now));
+}
+
 /** The tray while an agent uses the computer (YB-20). */
 export interface TrayUse {
   /** Who, in the order the tray names them. */
@@ -565,8 +595,7 @@ export function trayUse(status: unknown, seen: UseSeen, now: number, options: { 
     if (!names.includes(name)) names.push(name);
   };
   for (const grant of raw.grants ?? []) {
-    if (grant.handover === undefined || grant.handover === null || grant.effect !== "allow") continue;
-    if (grant.lifetime?.kind === "until" && !(Date.parse(String(grant.lifetime.until)) > now)) continue;
+    if (!liveHandover(grant, now)) continue;
     add(typeof grant.principal === "string" ? (seen.names.get(grant.principal) ?? "An agent") : "An agent");
   }
   let recheckAt: number | undefined;

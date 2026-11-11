@@ -25,8 +25,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema, LoggingMessageNotificationSchema, type ClientCapabilities, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { connectToBroker } from "@svatah/yam";
-import { HARNESS_FORM, HARNESS_REQUEST_FORM, buildMcpServer, buildSkew, canAskHarness, harnessAnswerOf, harnessForm, harnessQuestion, mcpBuild, stopLine } from "../src/server.js";
-import { HANDOVER_KEEPS, HANDOVER_PERMISSIONS, HANDOVER_WORDS, SENSITIVE_APPLICATIONS } from "@svatah/yam-contract";
+import { HARNESS_FORM, HARNESS_REQUEST_FORM, asksInTerminal, buildMcpServer, buildSkew, canAskHarness, harnessAnswerOf, harnessForm, harnessQuestion, mcpBuild, stopLine } from "../src/server.js";
+import { HANDOVER_KEEPS, HANDOVER_PERMISSIONS, HANDOVER_WORDS, SENSITIVE_APPLICATIONS, TERMINAL_NOTE } from "@svatah/yam-contract";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -190,13 +190,12 @@ describe("the harness's form (D1, D2)", () => {
       [
         'The agent "claude-code" asks to do this on your computer, through Yam:',
         "  • start bash",
+        stopLine(),
         "",
         "Risk: high, because a program it starts can do anything your account can.",
         "The agent's reason, in its own words: “run the build”",
         "",
         `Hand over lets claude-code, until it disconnects and without asking again: ${HANDOVER_WORDS.join("; ")}. ${HANDOVER_KEEPS}`,
-        "",
-        stopLine(),
         "",
         "Hand it over, allow it once, allow it until the agent disconnects, or deny it.",
       ].join("\n"),
@@ -205,7 +204,7 @@ describe("the harness's form (D1, D2)", () => {
     expect(message).not.toMatch(/ar_|\d{4}-\d{2}-\d{2}T/);
     // A broker that named the request alone: the message says only that.
     expect(harnessQuestion(undefined, "")).toMatch(
-      /^An agent asks for your permission to use this computer through Yam, and Yam did not say for what\.\n\nHand over lets the agent, until it disconnects .*\n\nTo stop it at any time, press .*, or Stop every agent in Yam\.\n\nHand it over, allow it once, allow it until the agent disconnects, or deny it\.$/s,
+      /^An agent asks for your permission to use this computer through Yam, and Yam did not say for what\.\nTo stop it at any time, press .*, or Stop every agent in Yam\.\n\nHand over lets the agent, until it disconnects .*\n\nHand it over, allow it once, allow it until the agent disconnects, or deny it\.$/s,
     );
     // An agent's own request has no call to allow once (HX-01).
     expect(harnessQuestion(undefined, "", { once: false })).toMatch(/Hand it over, allow it until the agent disconnects, or deny it\.$/);
@@ -223,7 +222,7 @@ describe("the harness's form (D1, D2)", () => {
       expiresAt: "2026-11-09T10:00:00.000Z",
       bundled: true as const,
     };
-    expect(harnessQuestion(ask, "claude-code")).toContain("  • click in TextEdit\nAllowing it lets it see, click and type in TextEdit.\n");
+    expect(harnessQuestion(ask, "claude-code")).toContain(`  • click in TextEdit\n${stopLine()}\nAllowing it lets it see, click and type in TextEdit.\n`);
     // Asked for one of the three, not bundled: allowing grants all three, and it says so.
     expect(harnessQuestion({ ...ask, asks: [ask.asks[0]!], bundled: undefined } as never, "claude-code")).toContain("Allowing it lets it see, click and type in TextEdit.");
     // Bundled with only the pointer missing: just that.
@@ -244,7 +243,7 @@ describe("the harness's form (D1, D2)", () => {
       },
       "claude-code",
     );
-    expect(message.split("\n")[0]).toBe('The agent "claude-code" asks you to hand this computer over to it, through Yam, until it disconnects. It could then, without asking again:');
+    expect(message.split("\n").slice(0, 3)).toEqual(['The agent "claude-code" asks you to hand this computer over to it, through Yam, until it disconnects.', stopLine(), "It could then, without asking again:"]);
     for (const line of HANDOVER_WORDS) expect(message).toContain(`  • ${line}\n`);
     expect(message).toContain(HANDOVER_KEEPS);
     expect(message).toContain("The agent's reason, in its own words: “fix the build in Xcode”");
@@ -267,8 +266,8 @@ describe("the harness's form (D1, D2)", () => {
     const call = { asks: [{ permission: "program.start" as const, scope: ["bash"] }], preview: ["start bash"], risk: "high" as const, expiresAt: "2026-11-09T10:00:00.000Z" };
     const handover = { ...call, asks: HANDOVER_PERMISSIONS.map((permission) => ({ permission, scope: ["*"] })), preview: ["use this computer"], handover: true as const };
     for (const message of [harnessQuestion(call, "claude-code"), harnessQuestion(call, "claude-code", { once: false }), harnessQuestion(handover, "claude-code"), harnessQuestion(undefined, "")]) {
-      expect(message).toContain(`\n${stopLine()}\n\n`);
-      // Said once, just before the answers.
+      // In the first three lines, which is all Claude Code shows of a form until it is opened (YB-25); said once.
+      expect(message.split("\n").slice(0, 3)).toContain(stopLine());
       expect(message.split(stopLine()).length).toBe(2);
       expect(message).toMatch(/or deny it\.$/);
     }
@@ -312,6 +311,62 @@ describe("the harness's form (D1, D2)", () => {
     for (const sensitive of [undefined, [], "terminals", [3, ""]]) {
       expect(harnessQuestion({ ...ask, sensitive } as never, "claude-code"), JSON.stringify(sensitive)).not.toContain("It would act in ");
     }
+  });
+
+  /*
+   * YB-25 (UAT 2 of c80b81c7, rows 3 and 5). Under a handover, the owner's
+   * form for typing into iTerm2 showed "type into a window not shared with
+   * you: “echo hi”" and "… (+10 more lines)": Claude Code shows a form's
+   * first three lines, each cut at the terminal's width, until it is opened.
+   * The terminal note sat below them, and Hand over was the first answer.
+   * Now the three lines name the terminal, say what typing there means and
+   * that a handover does not cover it, and how to stop; Deny comes first and
+   * is the default, and Hand over is not offered.
+   */
+  it("in a terminal, says what, where, what it means and how to stop in its first three lines, and defaults to Deny with no handover (YB-25)", () => {
+    // What the broker hands the server for the owner's row 5, as display-decided's YB-25 case reads it.
+    const ask = {
+      asks: [
+        { permission: "screen.view" as const, scope: ["your terminal (iTerm2)"] },
+        { permission: "input.pointer" as const, scope: ["your terminal (iTerm2)"] },
+        { permission: "input.keyboard" as const, scope: ["your terminal (iTerm2)"] },
+      ],
+      preview: ["type into your terminal (iTerm2): “echo hi”", TERMINAL_NOTE],
+      risk: "high" as const,
+      expiresAt: "2026-11-11T10:40:00.000Z",
+      bundled: true as const,
+      sensitive: ["terminals"],
+    };
+    const message = harnessQuestion(ask, "claude-code");
+    expect(message.split("\n").slice(0, 3)).toEqual([
+      'The agent "claude-code" asks to type into your terminal (iTerm2): “echo hi”',
+      "What is typed there runs as commands. A handover does not cover terminals: this one needs its own answer.",
+      stopLine(),
+    ]);
+    expect(message).not.toContain("not shared with you");
+    // Every step it would take, below, without the note again; no handover is offered, and Deny is said first.
+    expect(message).toContain("All it would do, through Yam:\n  • type into your terminal (iTerm2): “echo hi”\nAllowing it lets it see, click and type in your terminal (iTerm2).\n");
+    expect(message.split(TERMINAL_NOTE).length).toBe(2);
+    expect(message).not.toMatch(/Hand over|Hand it over/);
+    expect(message).toMatch(/\nDeny it \(the default\), allow it once, or allow it until the agent disconnects\.$/);
+    expect(harnessQuestion(ask, "claude-code", { once: false })).toMatch(/\nDeny it \(the default\), or allow it until the agent disconnects\.$/);
+    // The form: Deny first and the default; no handover.
+    const form = harnessForm("call", "claude-code", { terminal: true });
+    expect(form.properties.answer.oneOf).toEqual([
+      { const: "deny", title: "Deny" },
+      { const: "once", title: "Allow once" },
+      { const: "session", title: "Allow until it disconnects (this ask only)" },
+    ]);
+    expect(form.properties.answer).toMatchObject({ default: "deny" });
+    expect(harnessForm("request", "claude-code", { terminal: true }).properties.answer.oneOf.map((one) => one.const)).toEqual(["deny", "session"]);
+    // Known by what the broker read in front, not by the words: the same preview with no category is an ordinary form.
+    expect(asksInTerminal(ask)).toBe(true);
+    expect(asksInTerminal({ ...ask, sensitive: undefined } as never)).toBe(false);
+    expect(asksInTerminal({ ...ask, sensitive: ["browsers"] })).toBe(false);
+    expect(harnessForm("call", "claude-code").properties.answer).not.toHaveProperty("default");
+    // An older broker that masked it still gets the terminal's form, by its category.
+    const masked = { ...ask, asks: [{ permission: "input.keyboard" as const, scope: ["a window not shared with you"] }], preview: ["type into a window not shared with you: “echo hi”"] };
+    expect(harnessQuestion(masked, "claude-code").split("\n").slice(0, 2)).toEqual(['The agent "claude-code" asks to act in a terminal on your computer, through Yam.', TERMINAL_NOTE]);
   });
 
   it("offers an agent's own request a handover, until it disconnects, or no: no call is held on it to allow once (HX-01)", () => {

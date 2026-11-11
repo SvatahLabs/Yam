@@ -53,7 +53,7 @@ import {
 } from "@svatah/yam-contract";
 import { executableFingerprint, type AppMatcher, type DisplayGuardSet, type Exclusions, type InputPlan, type PlannedApplication } from "@svatah/yam-surface";
 import { categoryByIdentity, type SensitiveCategory } from "./classify.js";
-import { displayName, grantLive, namesDisplay, namesPrincipal, realPath, terminalName, wildcardEntry, type Check } from "./decide.js";
+import { displayName, grantLive, namesDisplay, namesPrincipal, realPath, sensitiveCategoryOf, terminalName, wildcardEntry, type Check } from "./decide.js";
 import { readPlainFile } from "./plain-file.js";
 import { windowsRunningExecutables } from "./process-table.js";
 import { withheldAt, withoutSecrets } from "./redaction.js";
@@ -440,6 +440,16 @@ export function applicationCheck(permission: Permission, app: JudgedApplication,
  */
 function judgedTerminal(app: JudgedApplication): boolean {
   return app.sensitive === "terminals" || app.sensitive === "runs code" || app.names.some(terminalName) || (app.executable !== undefined && terminalName(app.executable));
+}
+
+/**
+ * Whether an application a batch touches is a terminal itself, by its
+ * category of the sensitive set or any of its names (YB-25): what an agent's
+ * request names as "your terminal (iTerm2)", by what is in front and not by
+ * what the agent said.
+ */
+export function judgedTerminalItself(app: JudgedApplication): boolean {
+  return app.sensitive === "terminals" || [app.name, ...app.names].some((one) => sensitiveCategoryOf(one) === "terminals");
 }
 
 /** Whether a batch drops: a release over another window than the one its button went down on (W5-10), or over that one after the pointer moved (W5-111). */

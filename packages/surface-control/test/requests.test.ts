@@ -266,6 +266,32 @@ describe("the request queue (design §7.1, §7.4)", () => {
     }
   });
 
+  /*
+   * YB-25, YB-26. The record names what the asker and its harness were told where it differs from what the person
+   * reads, and a decision says who asked, as its request does: the tray names a handover's agent by it.
+   */
+  it("keeps what the asker was told for the record, and names who asked on a decision too", () => {
+    const now = { at: 6_700_000 };
+    const state = mkdtempSync(join(tmpdir(), "yam-requests-"));
+    const events: Array<{ kind: string; label?: string }> = [];
+    const requests = new AccessRequests({ stateDir: state, now: () => now.at, onEvent: (event) => events.push({ kind: event.kind, ...(event.label === undefined ? {} : { label: event.label }) }) });
+    try {
+      const told = { asks: [{ permission: "input.keyboard" as const, scope: ["your terminal (iTerm2)"] }], preview: ["type into your terminal (iTerm2): “ls”"] };
+      const terminal = requests.ask(AGENT, { asks: [{ permission: "input.keyboard", scope: ["iTerm2"] }], preview: ["type into iTerm2: “ls”"], forAsker: told });
+      if (!("request" in terminal)) throw new Error(`not made: ${terminal.refused}`);
+      expect(requests.toldAsker(terminal.request)).toEqual({ told: told.asks, sensitive: ["terminals"] });
+      // Told what the person reads: nothing more to keep.
+      const plain = requests.ask(AGENT, ask("bash"));
+      if (!("request" in plain)) throw new Error(`not made: ${plain.refused}`);
+      expect(requests.toldAsker(plain.request)).toEqual({});
+      requests.deny(terminal.request.id, "you");
+      expect(events.map((one) => one.kind)).toEqual(["access.requested", "access.requested", "access.decided"]);
+      expect(events.every((one) => one.label === "Claude Code (MCP)")).toBe(true);
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+
   it("answers a waiting call the moment a person approves, and only once is bound to its call", async () => {
     const now = { at: 6_000_000 };
     const { requests, done } = queue(now);

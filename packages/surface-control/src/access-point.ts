@@ -20,7 +20,7 @@
 import { isRemoteLoginReason, REMOTE_LOGIN_INSTEAD } from "./remote-login.js";
 import { notATerminalInstead } from "./windows-console.js";
 import { basename, resolve } from "node:path";
-import { ACCESS_OPERATIONS, permissionByName, type AccessOperationDescriptor, type AccessRequest, type ErrorNext, type Grant, type Permission, type Principal } from "@svatah/yam-contract";
+import { ACCESS_OPERATIONS, TERMINAL_NOTE, permissionByName, yourTerminal, type AccessOperationDescriptor, type AccessRequest, type ErrorNext, type Grant, type Permission, type Principal } from "@svatah/yam-contract";
 import type { AgentSurface } from "@svatah/yam-surface";
 import type { BrokerOperation } from "./server.js";
 import { makeRequestId, refusedEnvelope } from "./envelope.js";
@@ -30,6 +30,7 @@ import type { DisplayGuardSet, DisplayNamed, InputPlan } from "@svatah/yam-surfa
 import {
   NOT_SHARED_WINDOW,
   USE_APPLICATION,
+  judgedTerminalItself,
   YamIdentity,
   applicationCheck,
   applicationView,
@@ -1821,6 +1822,13 @@ async function decideBatch(
  * terminal a person's view runs in, as its screenshot masks them — is "a
  * window not shared with you" here. Nothing, when it may see them all: it
  * reads the request as the person does.
+ *
+ * But a terminal is named, seen or not, as "your terminal (iTerm2)", with
+ * what typing there means (YB-25; the owner, 2026-11-11, reversing W3B-34
+ * for terminals): masked, the owner's harness asked them to let the agent
+ * "type into a window not shared with you", and they allowed typing into
+ * their own terminal. Known by what is in front, not by the agent's words.
+ * One no answer reaches — excluded, or a person's view's — stays masked.
  */
 async function askerView(
   ctx: AccessPointContext,
@@ -1834,23 +1842,31 @@ async function askerView(
 ): Promise<AskerSees | undefined> {
   const hosts = new Set((await ctx.viewHosts?.()) ?? []);
   const unseen = new Set<string>();
+  const terminals = new Set<string>();
   for (const [at, app] of apps.entries()) {
     if (unseen.has(app.name)) continue;
-    const seen =
-      app.excluded === undefined &&
-      !hosts.has(plan.applications[at]!.pid) &&
-      (await decideCheck(ctx, connection, applicationCheck("screen.view", app, plan.display, names), true)).effect === "allow";
+    const reachable = app.excluded === undefined && !hosts.has(plan.applications[at]!.pid);
+    if (reachable && judgedTerminalItself(app)) {
+      terminals.add(app.name);
+      continue;
+    }
+    const seen = reachable && (await decideCheck(ctx, connection, applicationCheck("screen.view", app, plan.display, names), true)).effect === "allow";
     // By its name: two windows that share one, the agent may see one and not the other, and the name would say what the other is.
     if (!seen) unseen.add(app.name);
   }
-  if (unseen.size === 0) return undefined;
-  const shown = (app: JudgedApplication): JudgedApplication => (unseen.has(app.name) ? { name: NOT_SHARED_WINDOW, names: [] } : app);
+  // A window no answer reaches is masked, whatever shares its name.
+  for (const name of unseen) terminals.delete(name);
+  if (unseen.size === 0 && terminals.size === 0) return undefined;
+  const target = (name: string): string => (terminals.has(name) ? yourTerminal(name) : unseen.has(name) ? NOT_SHARED_WINDOW : name);
+  // Without its category: the note below says what a terminal is, in the words the harness's form leads with.
+  const shown = (app: JudgedApplication): JudgedApplication => (terminals.has(app.name) || unseen.has(app.name) ? { name: target(app.name), names: [] } : app);
+  const touched = new Set(plan.events.flatMap((one) => [one.pointer, one.keyboard]).filter((one): one is number => typeof one === "number").map((one) => apps[one]!.name));
   return {
     asks: batchAsks(
-      waiting.map((check) => (check.application !== undefined && unseen.has(check.target) ? { ...check, target: NOT_SHARED_WINDOW } : check)),
+      waiting.map((check) => (check.application !== undefined && target(check.target) !== check.target ? { ...check, target: target(check.target) } : check)),
       settled,
     ),
-    preview: batchPreview(plan, apps.map(shown), secrets),
+    preview: [...batchPreview(plan, apps.map(shown), secrets), ...([...terminals].some((one) => touched.has(one)) ? [TERMINAL_NOTE] : [])],
   };
 }
 
@@ -2065,8 +2081,11 @@ async function admitDisplay(
      * agent's own request — any window id, the window under any point (wave
      * 4's verification, W4-24). The person reads what it is.
      */
-    const seen = app!.excluded === undefined && !hosts.has(plan.application.pid) && (await decideCheck(ctx, connection, applicationCheck("screen.view", app!, display, names), true)).effect === "allow";
-    const answered = await decideAsking(ctx, connection, check, operation, args, seen ? check : { ...check, target: NOT_SHARED_WINDOW });
+    const reachable = app!.excluded === undefined && !hosts.has(plan.application.pid);
+    const seen = reachable && (await decideCheck(ctx, connection, applicationCheck("screen.view", app!, display, names), true)).effect === "allow";
+    // A terminal is named, seen or not (YB-25), as a batch's request names it.
+    const shown = reachable && judgedTerminalItself(app!) ? { ...check, target: yourTerminal(check.target) } : seen ? check : { ...check, target: NOT_SHARED_WINDOW };
+    const answered = await decideAsking(ctx, connection, check, operation, args, shown);
     // The person is told an agent tried it (W5-203), by the application, which the agent is not.
     if ("refused" in answered) return { refused: answered.refused, ...(refusedAsViewHost(answered.refused) ? { viewRefused: { operation: "window" as const, application: app!.name } } : {}) };
     const agent = ctx.principals.agentOf(connection);

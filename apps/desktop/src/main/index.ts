@@ -67,7 +67,9 @@ import {
   stopEveryAgent,
   trayMenu,
   trayUse,
+  seeAgents,
   seeUse,
+  unnamedHandovers,
   NO_USE_SEEN,
   type ServiceDoor,
   type TrayLine,
@@ -436,6 +438,11 @@ async function refreshTray(): Promise<void> {
   if (answered === undefined) trayDisk.start(disk.stop.global);
   else trayDisk.stop();
   trayRead = { answered, shown: answered ?? disk };
+  // A handover's agent the stream never named, as when its own request started Yam (YB-26): named from the service's list.
+  const reached = door();
+  if (reached !== undefined && unnamedHandovers(answered, traySeen, Date.now()).length > 0) {
+    traySeen = seeAgents(traySeen, (await callService(reached, "GET", "/access/agents").catch(() => undefined))?.body);
+  }
   drawTray();
 }
 

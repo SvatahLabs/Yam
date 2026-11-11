@@ -628,6 +628,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    */
   const ACCESS_CHANGES: ReadonlySet<string> = new Set(["access.decided", "access.revoked", "access.stopped"]);
   const accessChanged = (wake: () => void): (() => void) => views.hear((kind) => (ACCESS_CHANGES.has(kind) ? wake() : undefined));
+  const told = (said: ReturnType<AccessRequests["toldAsker"]>, secrets: readonly string[]): ReturnType<AccessRequests["toldAsker"]> =>
+    said.told === undefined || secrets.length === 0 ? said : { ...said, told: said.told.map((one) => ({ ...one, scope: one.scope.map((entry) => withoutSecrets(entry, secrets)) })) };
   const requests = new AccessRequests({
     stateDir,
     ...(options.now === undefined ? {} : { now: options.now }),
@@ -655,6 +657,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         agent: event.request.principal,
         status: event.request.status,
         asks,
+        // As the agent and its harness were told it (YB-25), withheld as the asks are.
+        ...told(requests.toldAsker(event.request), secrets),
         ...(event.by === undefined ? {} : { by: event.by }),
         ...lifetime,
         ...handover,

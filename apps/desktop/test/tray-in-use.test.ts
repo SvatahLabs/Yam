@@ -9,7 +9,7 @@
  * events, at a time, give the tray's state. Nothing is drawn.
  */
 import { describe, expect, it } from "vitest";
-import { IN_USE_RECENT_MS, NO_USE_SEEN, seeUse, trayMenu, trayUse, type StreamEvent, type UseSeen } from "../src/main/residency.js";
+import { IN_USE_RECENT_MS, NO_USE_SEEN, seeAgents, seeUse, trayMenu, trayUse, unnamedHandovers, type StreamEvent, type UseSeen } from "../src/main/residency.js";
 
 const T0 = Date.parse("2026-11-10T12:00:00Z");
 const CONNECTED: StreamEvent = { kind: "agent.connected", agent: { id: "agent-1", label: "claude-code (MCP)", transport: "mcp" } };
@@ -42,6 +42,32 @@ describe("the tray's in-use state (YB-20)", () => {
     const decided: StreamEvent = { kind: "access.decided", request: { id: "r1", principal: "agent-1", status: "approved" }, label: "claude-code (MCP)", handover: true };
     expect(trayUse(status([HANDOVER_GRANT]), see([decided]), T0, MAC)?.names).toEqual(["claude-code"]);
     expect(trayUse(status([HANDOVER_GRANT]), NO_USE_SEEN, T0, MAC)?.tooltip).toBe("An agent is using this computer. To stop it: Control-Option-Shift-Escape");
+  });
+
+  /*
+   * YB-26 (UAT 2 of c80b81c7, row 2): the marker read "An agent +1" for one
+   * agent. Its own access_request started Yam, so the app's stream heard
+   * neither its connect nor the answer that made the handover: the grant,
+   * listed by id alone, was "An agent", and its typing, named by its label,
+   * was the "+1". Named from the service's list of agents instead.
+   */
+  it("names a handover's agent the stream never named from the service's agents, once, with no '+1' for its own input (YB-26)", () => {
+    const typed: StreamEvent = { kind: "input.dispatched", agent: "agent-1", by: "claude-code (MCP) · ~/Workspace/Yam" };
+    const before = see([typed]);
+    // As the owner saw it.
+    expect(trayUse(status([HANDOVER_GRANT]), before, T0, MAC)?.title).toBe("● An agent +1");
+    expect(unnamedHandovers(status([HANDOVER_GRANT]), before, T0)).toEqual(["agent-1"]);
+    const listed = { agents: [{ id: "agent-1", label: "claude-code (MCP) · ~/Workspace/Yam", transport: "stdio", connected: true }, { id: "p_paired", label: "builder (MCP)", transport: "paired" }] };
+    const named = seeAgents(before, listed);
+    expect(trayUse(status([HANDOVER_GRANT]), named, T0, MAC)).toMatchObject({ names: ["claude-code"], title: "● claude-code", sentence: "claude-code is using this computer" });
+    expect(unnamedHandovers(status([HANDOVER_GRANT]), named, T0)).toEqual([]);
+    // What the stream named stands; a list with nothing new, or none, changes nothing.
+    expect(seeAgents(named, listed)).toBe(named);
+    expect(seeAgents(named, undefined)).toBe(named);
+    expect(seeAgents(see([CONNECTED]), { agents: [{ id: "agent-1", label: "renamed (MCP)" }] }).names.get("agent-1")).toBe("claude-code");
+    // An ordinary grant, or a handover run out, asks for no name.
+    expect(unnamedHandovers(status([PLAIN_GRANT]), NO_USE_SEEN, T0)).toEqual([]);
+    expect(unnamedHandovers(status([{ ...HANDOVER_GRANT, lifetime: { kind: "until", until: new Date(T0 - 1).toISOString() } }]), NO_USE_SEEN, T0)).toEqual([]);
   });
 
   it("is off once a handover's time has run out", () => {
