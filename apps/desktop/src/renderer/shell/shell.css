@@ -44,8 +44,9 @@ body {
    * a row readable and a maximum that stops a wide monitor giving the chrome
    * half of itself.
    */
+  /* The rail's column is also as wide as its own scroll bar, where that bar takes room (`--rail-bar-now`). */
   grid-template-columns:
-    clamp(var(--rail-min), var(--rail-w), var(--rail-max))
+    calc(clamp(var(--rail-min), var(--rail-w), var(--rail-max)) + var(--rail-bar-now, 0px))
     minmax(0, 1fr)
     clamp(var(--inspector-min), var(--inspector-w), var(--inspector-max));
   /*
@@ -1539,7 +1540,7 @@ body {
  */
 @media (max-width: 820px) {
   .sv-app {
-    grid-template-columns: clamp(var(--rail-min), var(--rail-w), var(--rail-max)) minmax(0, 1fr);
+    grid-template-columns: calc(clamp(var(--rail-min), var(--rail-w), var(--rail-max)) + var(--rail-bar-now, 0px)) minmax(0, 1fr);
     grid-template-rows:
       auto
       auto

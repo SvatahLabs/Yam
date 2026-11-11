@@ -182,6 +182,34 @@ const measureTopBar = measured("--topbar-now");
 const measureDock = measured("--dock-now");
 
 /**
+ * How wide the rail's own scroll bar is, as `--rail-bar-now`, which its column
+ * adds to its width (triage 2's guest run of EX-03, 2026-11-11). Where macOS
+ * shows scroll bars that stay — a mouse rather than a trackpad, or "Always" in
+ * its settings — the rail's bar took 16 px of the column's width once the rail
+ * scrolled, and at 1280x800 at 200 % "Import prototype database" was drawn a
+ * word to a line. A bar drawn over the content measures nothing, so a
+ * trackpad's rail is as it was.
+ */
+function measureRailBar(rail: HTMLElement | null): (() => void) | undefined {
+  if (rail === null || typeof ResizeObserver === "undefined") return undefined;
+  const page = document.documentElement;
+  const set = (): void => {
+    const style = getComputedStyle(rail);
+    const bar = rail.offsetWidth - rail.clientWidth - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+    page.style.setProperty("--rail-bar-now", `${String(Math.max(0, Math.round(bar)))}px`);
+  };
+  set();
+  // The rail's box when the window changes, and its groups when what it holds does: either can start or end its scrolling.
+  const observer = new ResizeObserver(set);
+  observer.observe(rail);
+  for (const group of rail.children) observer.observe(group);
+  return () => {
+    observer.disconnect();
+    page.style.removeProperty("--rail-bar-now");
+  };
+}
+
+/**
  * How many of the recent projects the top bar keeps on its one row (W5-285).
  *
  * Three recent projects' names, beside "Open a project" and the chip, took the
@@ -1604,7 +1632,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         old Project/Resources/Bottom grouping (Draft 2.11) is gone; the screens
         are the same, only regrouped and reached from here.
       */}
-      <nav className="sv-rail" id="rail" aria-label="Sections">
+      <nav className="sv-rail" id="rail" aria-label="Sections" ref={measureRailBar}>
         {SECTIONS.map((section) => {
           /*
            * A section whose one screen is the one it opens, named as it is, is

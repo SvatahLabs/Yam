@@ -786,6 +786,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **A handover after an agent reconnected reaches the agent.** An agent that reconnected while its request
   waited asked again, and its ask joined the waiting one. Your answer went to the connection that had gone, so the
   agent was asked again at once. An answer now goes to the connections that asked it and are still connected.
+- **The rail's words keep their room beside a scroll bar that stays.** With a mouse rather than a trackpad, or
+  with scroll bars set to "Always", the rail's scroll bar took its width from the rail's words. At 200 % zoom,
+  "Import prototype database" was drawn one word to a line. The rail is now wider by its scroll bar.
 - **A request too long to show you no longer reads like a lapsed handover (YB-21).** It says what the agent's
   grants did not cover, that nobody was asked, and how to go on.
 - **Smaller answers for an agent (YB-16, YB-17, the YB-09 family).** `computer_*` tools open a new session after
