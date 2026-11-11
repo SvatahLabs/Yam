@@ -124,6 +124,13 @@ same rows, from a terminal:
 yam access os
 ```
 
+Even with Screen Recording on, macOS itself sometimes asks again, the first
+time an agent looks at the screen after a while: "Yam is requesting to bypass
+the system private window picker and directly access your screen and audio."
+The question is macOS's, not Yam's, and no answer in your agent's prompt
+replaces it. Choose **Allow** to let the handover you gave go on. Until you
+answer it, the agent's screenshots still work.
+
 If the part of Yam that drives the screen was started by a terminal, Yam
 refuses computer control there. The doctor says so:
 
