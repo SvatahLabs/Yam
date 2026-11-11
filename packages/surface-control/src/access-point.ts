@@ -68,7 +68,7 @@ import type { ProcessFacts, ProcessTable } from "./process-table.js";
 import { checkoutOf, looksLikeYamApp } from "./yam-app.js";
 import { confirmedConfigurations, readPolicy } from "./policy.js";
 import { withheldAt, withoutSecrets } from "./redaction.js";
-import { ASK_WAIT_MS, askingHarness, batchOf, HARNESS_WAIT_MS, type AccessRequests, type AskerSees } from "./requests.js";
+import { ASK_WAIT_MS, askingHarness, batchOf, HARNESS_WAIT_MS, PREVIEW_CAP, type AccessRequests, type AskerSees } from "./requests.js";
 import { isStopped, type StopState } from "./stop.js";
 import type { AuditLog } from "./audit.js";
 import { targetIdFor, type SessionEntry, type SessionOwner, type SessionStore } from "./sessions.js";
@@ -1313,6 +1313,7 @@ export async function decideAsking(
     return { refused: askRefusal(session, told(decision.message), check, decision.next, request, true) };
   }
   if ("refused" in made) {
+    if (made.why === "unreadable") return { refused: askRefusal(session, tooLongToAsk([shown.target]), check, { kind: "screenshot" }, undefined, true) };
     return { refused: askRefusal(session, told(made.refused), check, quotaNext(made), undefined, made.why === "quota") };
   }
   // Held for Yam's window, or for the person in the harness as well (I4).
@@ -1355,6 +1356,22 @@ export async function decideAsking(
  * naming none of them (W3B-111). Each is another call's, for another
  * permission, and `next.request` named the oldest as this call's to wait on.
  */
+/**
+ * A request too long to show whole, said as what it is (YB-21). The owner's agent sent 5,600 characters with
+ * the keyboard in their terminal, which no handover covers, and was told only that the request was "longer
+ * than 500 characters" and not to retry: it read that as the handover lapsing. It is told where its grants
+ * stopped, that nobody was asked, and the two ways on — the application it meant in front, or shorter steps.
+ * Retryable, as either changes the call, and its next step is a fresh screenshot: to see what is in front.
+ */
+function tooLongToAsk(where: readonly string[]): string {
+  const named = where.length === 0 ? "what this would touch" : where.join(", ");
+  return [
+    `What you were allowed does not cover this: it would act in ${named}, which needs a person's answer (a handover never covers a terminal or a window not shared with you).`,
+    `A person reads all of a request before answering it, and a line of this one is longer than ${String(PREVIEW_CAP)} characters, so nobody was asked. Nothing was done.`,
+    `If you meant another application, bring it to the front and send this again. Otherwise send the text in steps of at most ${String(PREVIEW_CAP)} characters: the person is then asked once.`,
+  ].join(" ");
+}
+
 function quotaNext(made: { readonly waiting?: AccessRequest }): ErrorNext {
   return made.waiting === undefined ? { kind: "do-not-retry" } : { kind: "wait-for-person", checkWith: "access_status" };
 }
@@ -1759,6 +1776,10 @@ async function decideBatch(
   // Nobody to ask: a sentence to pass on, and the request stays for a person to answer.
   if (nobody !== undefined) return waitRefusal(nobody.message, nobody.next, true, request);
   if ("refused" in made) {
+    if (made.why === "unreadable") {
+      const where = [...new Set((seen?.asks ?? waiting.map((one) => ({ scope: [one.target] }))).flatMap((one) => one.scope))];
+      return waitRefusal(tooLongToAsk(where), { kind: "screenshot" }, true);
+    }
     return waitRefusal(made.refused, quotaNext(made), made.why === "quota");
   }
   // Held for Yam's window, or for the person in the harness as well (I4).

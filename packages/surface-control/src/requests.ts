@@ -29,6 +29,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HANDOVER_PERMISSIONS, accessRequestSchema, permissionByName, type AccessRequest, type Grant, type Permission } from "@svatah/yam-contract";
+import { sensitiveCategoryOf } from "./decide.js";
 import { cleanName } from "./principals.js";
 import { isStopped, readStop, type StopState } from "./stop.js";
 
@@ -178,6 +179,12 @@ export interface AskerView {
   readonly bundled?: true;
   /** It asks for a handover (D2). */
   readonly handover?: true;
+  /**
+   * The sensitive categories of the applications it would act in (design §10.2), which a handover never covers:
+   * the person reads in their harness that it is a terminal, say, although the agent may not see its name
+   * (YB-19, YB-21: the owner twice allowed "a window not shared with you", and it was their terminal).
+   */
+  readonly sensitive?: readonly string[];
 }
 
 /** The harness's answer (D2; I3): a handover, once, for this session, or no. Never always, and never a time. */
@@ -208,6 +215,24 @@ function riskOf(asks: AskInput["asks"]): AccessRequest["risk"] {
     if (order[risk] > order[worst]) worst = risk;
   }
   return worst;
+}
+
+/**
+ * The sensitive categories a request's applications are in (design §10.2), from the names the person reads,
+ * not the agent's view, where one it may not see is "a window not shared with you" (YB-19, YB-21). A display
+ * or `*` names no application.
+ */
+function sensitiveOf(request: AccessRequest): { readonly sensitive?: readonly string[] } {
+  const found = new Set<string>();
+  for (const one of request.asks) {
+    for (const entry of one.scope) {
+      const name = entry.trim();
+      if (name === "*" || name.startsWith("display:")) continue;
+      const category = sensitiveCategoryOf(name);
+      if (category !== undefined) found.add(category);
+    }
+  }
+  return found.size === 0 ? {} : { sensitive: [...found] };
 }
 
 /** The same request, whatever order its asks came in. */
@@ -623,6 +648,7 @@ export class AccessRequests {
       expiresAt: seen.expiresAt,
       ...(this.kept.get(request.id)?.bundled === true ? { bundled: true as const } : {}),
       ...(request.handover === true ? { handover: true as const } : {}),
+      ...sensitiveOf(request),
     };
   }
 

@@ -939,7 +939,7 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
 const COMM_LENGTH = 15;
 
 /** The sensitive category an application is in, by the name it is asked for (design §10.2), or nothing. */
-function sensitiveCategoryOf(target: string): (typeof SENSITIVE_APPLICATIONS)[number]["category"] | undefined {
+export function sensitiveCategoryOf(target: string): (typeof SENSITIVE_APPLICATIONS)[number]["category"] | undefined {
   const raw = target.trim().toLowerCase();
   const wanted = raw.replace(/^exe:/, "");
   const file = (wanted.split(/[\\/]/).pop() ?? wanted).replace(/\.app$/, "");

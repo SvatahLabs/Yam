@@ -270,6 +270,26 @@ describe("a handover (D2)", () => {
     expect(handed.every((one) => one.decision?.["via"] === "harness")).toBe(true);
   });
 
+  /*
+   * YB-21: what a handover does not cover, too long to show a person, was refused as "longer than 500
+   * characters" with do-not-retry, and the agent read it as the handover lapsing.
+   */
+  it("says a request too long to ask is outside what was allowed, and how to go on (YB-21)", async () => {
+    const agent = harnessAgent();
+    await handOver(agent);
+    const stop = await watching();
+    try {
+      const decided = await decideAs(agent, "input.keyboard", `exe:/${"x".repeat(600)}/Terminal`);
+      expect(decided.effect).toBe("deny");
+      expect(decided.reason).toContain("What you were allowed does not cover this");
+      expect(decided.reason).toContain("bring it to the front");
+      expect(decided.reason).not.toContain("Ask for fewer things");
+      expect(await pending(), "nobody was asked").toEqual([]);
+    } finally {
+      stop.abort();
+    }
+  });
+
   it("does not lift a policy denial or a switch turned Off", async () => {
     policy = [
       {

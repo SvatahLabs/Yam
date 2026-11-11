@@ -247,6 +247,25 @@ describe("the request queue (design §7.1, §7.4)", () => {
     }
   });
 
+  /*
+   * YB-19, YB-21: the owner twice allowed "a window not shared with you" in their harness, and it was their
+   * terminal. The harness is told the sensitive category, so the form can say it is a terminal.
+   */
+  it("tells the harness which sensitive categories a request would act in, and nothing for a display or `*`", () => {
+    const now = { at: 6_500_000 };
+    const { requests, done } = queue(now);
+    try {
+      const terminal = requests.ask(AGENT, { asks: [{ permission: "input.keyboard", scope: ["iTerm2"] }], preview: ["type into iTerm2: “ls”"] });
+      if (!("request" in terminal)) throw new Error(`not made: ${terminal.refused}`);
+      expect(requests.askerView(terminal.request).sensitive).toEqual(["terminals"]);
+      const screen = requests.ask(AGENT, { asks: [{ permission: "screen.view", scope: ["display:primary"] }, { permission: "app.drive", scope: ["*"] }], preview: ["see the screen"] });
+      if (!("request" in screen)) throw new Error(`not made: ${screen.refused}`);
+      expect(requests.askerView(screen.request).sensitive).toBeUndefined();
+    } finally {
+      done();
+    }
+  });
+
   it("answers a waiting call the moment a person approves, and only once is bound to its call", async () => {
     const now = { at: 6_000_000 };
     const { requests, done } = queue(now);
