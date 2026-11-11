@@ -783,6 +783,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   the terminal to the permissions. It now opens the Yam that holds the `yam` it runs, else the recorded one. A
   refusal says "Open the Yam app" rather than `adopt-broker`. In the packaged app, the service and its broker
   run on the app's own Node.js first, not on one found on the computer.
+- **A handover after an agent reconnected reaches the agent.** An agent that reconnected while its request
+  waited asked again, and its ask joined the waiting one. Your answer went to the connection that had gone, so the
+  agent was asked again at once. An answer now goes to the connections that asked it and are still connected.
 - **A request too long to show you no longer reads like a lapsed handover (YB-21).** It says what the agent's
   grants did not cover, that nobody was asked, and how to go on.
 - **Smaller answers for an agent (YB-16, YB-17, the YB-09 family).** `computer_*` tools open a new session after

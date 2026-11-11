@@ -343,6 +343,51 @@ describe("the request queue (design §7.1, §7.4)", () => {
   });
 });
 
+describe("a request a reconnected agent asked again (triage 2)", () => {
+  /*
+   * A reconnect keeps the configuration, so the new connection's identical ask
+   * merged into the request its old connection left waiting. The person handed
+   * over in the harness, the grants went to the connection that had gone, and
+   * the new one had none: it asked again.
+   */
+  it("hands over to the connection that is still here, not the one that left", () => {
+    const now = { at: Date.parse("2026-11-11T06:42:00Z") };
+    const { requests, done } = queue(now);
+    try {
+      const handover = { asks: [{ permission: "screen.view" as const, scope: ["*"] }], preview: ["hand this computer over"], handover: true };
+      const first = requests.ask(AGENT, handover);
+      requests.forgetAgent(AGENT.agent);
+      const again = requests.ask({ ...AGENT, agent: "p_again" }, handover);
+      if (!("request" in first) || !("request" in again)) throw new Error("no request");
+      expect(again.request.id, "merged, as before").toBe(first.request.id);
+      const answered = requests.approve(first.request.id, "person", "disconnect", undefined, "harness");
+      if (!("grants" in answered)) throw new Error(answered.refused);
+      expect(new Set(answered.grants.map((one) => one.principal))).toEqual(new Set(["p_again"]));
+      requests.forgetAgent("p_again");
+      expect(requests.grants()).toEqual([]);
+    } finally {
+      done();
+    }
+  });
+
+  it("gives an answer to every connection still here that asked it, and an Allow until disconnect to each", () => {
+    const now = { at: Date.parse("2026-11-11T06:42:00Z") };
+    const { requests, done } = queue(now);
+    try {
+      const first = requests.ask(AGENT, ask("bash"));
+      requests.ask({ ...AGENT, agent: "p_second" }, ask("bash"));
+      if (!("request" in first)) throw new Error("no request");
+      const answered = requests.approve(first.request.id, "person", "disconnect");
+      if (!("grants" in answered)) throw new Error(answered.refused);
+      expect(answered.grants.map((one) => one.principal).sort()).toEqual([AGENT.agent, "p_second"].sort());
+      requests.forgetAgent(AGENT.agent);
+      expect(requests.grants().map((one) => one.principal)).toEqual(["p_second"]);
+    } finally {
+      done();
+    }
+  });
+});
+
 describe("lifetimes (design §7.2)", () => {
   it("reads once, disconnect, always and durations, and says what it cannot read", () => {
     expect(parseUntil(undefined, 0)).toBe("disconnect");

@@ -276,6 +276,15 @@ interface Kept {
   /** Who settled it, where that is not a person: "the stop" (W5-75). */
   by?: string;
   /**
+   * The other connections whose identical ask merged into this one, oldest
+   * first, and whether the one that made it has since left. A reconnect keeps
+   * the configuration, so a new connection's ask merged into its old one's;
+   * the handover went to the connection that had gone, and the new one was
+   * asked again (triage 2, the guest check).
+   */
+  also?: string[];
+  askerLeft?: true;
+  /**
    * The connections whose calls are held on it now for an answer from their
    * harness (D5; I3), by token, each with how to let go of each of its calls'
    * holds (HX-03): in memory only, never saved, and each gone as its wait ends.
@@ -459,7 +468,11 @@ export class AccessRequests {
     const at = this.now();
     const waiting = this.list({ status: "pending", configuration: asker.configuration });
     const same = waiting.find((one) => sameAsks(one.asks, input.asks) && (one.batch ?? "") === (input.batch ?? ""));
-    if (same !== undefined) return { request: same, created: false };
+    if (same !== undefined) {
+      const held = this.kept.get(same.id)!;
+      if (asker.agent !== held.asker.agent && !(held.also ?? []).includes(asker.agent)) held.also = [...(held.also ?? []), asker.agent];
+      return { request: same, created: false };
+    }
     /*
      * What a person approves is what they read (PA-07; W1B-04). Each line was
      * cut at two hundred characters while the approval granted all of it: a
@@ -760,10 +773,17 @@ export class AccessRequests {
         handed.add(key);
       }
     }
-    const grants: Grant[] = [...asks.entries()].map(([key, one]) => ({
+    // Until it disconnects: every connection that asked it and is still here; once: the first of them. For a time: its configuration, which a reconnect keeps. Always: the paired agent.
+    const here = [...(kept.askerLeft === true ? [] : [kept.asker.agent]), ...(kept.also ?? [])];
+    const holders =
+      lifetime.kind === "always" ? [kept.asker.paired!]
+      : lifetime.kind === "until" ? [kept.asker.configuration]
+      : here.length === 0 ? [kept.asker.agent]
+      : lifetime.kind === "once" ? [here[0]!]
+      : here;
+    const grants: Grant[] = holders.flatMap((principal) => [...asks.entries()].map(([key, one]) => ({
       id: `g_${randomBytes(9).toString("base64url")}`,
-      // Until it disconnects: this connection's agent. For a time: its configuration, which a reconnect keeps. Always: the paired agent.
-      principal: lifetime.kind === "always" ? kept.asker.paired! : lifetime.kind === "until" ? kept.asker.configuration : kept.asker.agent,
+      principal,
       permission: one.permission,
       scope: one.scope,
       effect: "allow",
@@ -773,7 +793,7 @@ export class AccessRequests {
       createdBy: by,
       createdAt: at,
       ...(handing !== undefined && handed.has(key) ? { handover: { via: handing } } : {}),
-    }));
+    })));
     // Always is the person's policy, which the caller writes; everything else lives here.
     if (lifetime.kind !== "always") this.approvals.push(...grants);
     // The decided line says how long the answer gave the act for: Recent says "once" from it (W5-992).
@@ -864,6 +884,12 @@ export class AccessRequests {
   /** An agent is gone: what it was allowed until it disconnected goes with it, and what it was allowed once and did not use (W5-670). */
   forgetAgent(agent: string): void {
     this.approvals = this.approvals.filter((one) => !(one.principal === agent && (one.lifetime.kind === "disconnect" || one.lifetime.kind === "once")));
+    // Its waiting requests still wait (YB-08), for whichever connection asked them too.
+    for (const kept of this.kept.values()) {
+      if (kept.request.status !== "pending") continue;
+      if (kept.asker.agent === agent) kept.askerLeft = true;
+      if (kept.also?.includes(agent) === true) kept.also = kept.also.filter((one) => one !== agent);
+    }
   }
 
   /** A grant a person made directly that lives in memory (`yam access grant --until disconnect`). */
