@@ -563,13 +563,18 @@ test("Record on the Flows screen starts a session with the fake gateway", async 
    * `record.start` records what the Flows screen has open, and the screen opens
    * on the first file when nothing is selected — so a test that pressed Record
    * without choosing would record all seven and sit through every decision.
-   * `simple.flow`'s targets are already bound in the fixtures store and the
-   * action does not ask for `--rebind`, so the session reuses them, raises no
-   * decision and finishes on its own. That is the shape a person sees when they
-   * press Record on a flow they have recorded before.
+   * `guards-and-compensation.flow`'s targets are already bound in the fixtures
+   * store and the action does not ask for `--rebind`, so the session reuses
+   * them. That is the shape a person sees when they press Record on a flow they
+   * have recorded before.
+   *
+   * Not `simple.flow`, which this chose: its login story declares the inputs
+   * `email` and `password`, Bind targets supplies none, and the session failed
+   * at once with "needs an input" — the same refusal `POST /run` gives a run
+   * nobody supplied arguments for, which is why T10.4 chooses its flow too.
    */
   await goTo("flows", "Flows");
-  await page.locator("#flows-list").getByText("simple.flow", { exact: true }).click();
+  await page.locator("#flows-list").getByText("guards-and-compensation.flow", { exact: true }).click();
 
   const record = page.locator("#action-record-start");
   await expect(record).toBeVisible();
@@ -585,8 +590,12 @@ test("Record on the Flows screen starts a session with the fake gateway", async 
 
   await record.click();
 
-  // The button started a session: the status bar carries the model's message.
-  await expect(page.locator("#status-context")).toContainText(/Recording session .* started\./, {
+  /*
+   * The button started a session: the status bar carries the model's message,
+   * in words since W5-333 rather than "Recording session rec-1 started.", or
+   * the words it ended with when it finished before this looked.
+   */
+  await expect(page.locator("#status-context")).toContainText(/Binding the targets in guards-and-compensation\.flow\.|Binding targets finished/, {
     timeout: 120_000,
   });
 
@@ -594,13 +603,15 @@ test("Record on the Flows screen starts a session with the fake gateway", async 
    * `record.start` goes to Session in `record` mode (Draft 2.27), which is where
    * the Record review went — so the shell shows it rather than falling back to
    * anything. This asked for a "Record review" heading, which stopped existing
-   * with the merge. Back to Flows for the run.
+   * with the merge, and then "Session", which Session in `record` mode is not
+   * titled: its heading is "Record", as its bar and crumb are. Back to Flows
+   * for the run.
    */
   page = await livePage();
   await expect(page.locator("#record-session")).toBeVisible({
     timeout: 60_000,
   });
-  await expect(page.getByRole("heading", { name: "Session" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Record", exact: true })).toBeVisible({
     timeout: 60_000,
   });
   await page.locator("#rail-flows").click();
@@ -904,7 +915,8 @@ test("a run started from the Run screen can be stopped from it (T10.4)", async (
   await expect(page.locator(".sv-toolbar .sv-pill").first()).toContainText("stopped", {
     timeout: 180_000,
   });
-  await expect(stop).toBeDisabled();
+  // Left out of the bar once there is nothing to stop (W5-601), not drawn greyed.
+  await expect(stop).toHaveCount(0);
 
   const skipped = await page.evaluate(
     () => document.querySelectorAll(".sv-step-glyph.sv-tone-skip").length,
