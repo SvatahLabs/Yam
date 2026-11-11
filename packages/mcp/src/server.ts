@@ -381,6 +381,22 @@ const BUNDLE_VERBS: ReadonlyArray<readonly [Permission, string]> = [
 ];
 
 /**
+ * What Yam does itself, apart from what the agent would do, as the screens say it
+ * (W5-1133): the broker puts "Yam puts the keyboard back in gedit, then types"
+ * first among a batch's lines, and a form that led with it read "asks to Yam
+ * puts the keyboard back…". Each of Yam's is its own sentence, said after.
+ */
+function yamApart(lines: readonly string[]): { readonly would: string[]; readonly yam: string[] } {
+  const yams = (line: string): boolean => line.startsWith("Yam ");
+  const sentence = (line: string): string => {
+    const before = /^(Yam .+?), then (?:types|presses the keys)\.?$/.exec(line);
+    const said = before === null ? line : `${before[1]!} first`;
+    return /[.!?]$/.test(said) ? said : `${said}.`;
+  };
+  return { would: lines.filter((line) => !yams(line)), yam: lines.filter(yams).map(sentence) };
+}
+
+/**
  * What allowing grants where it is more than the preview says (T2's note): a
  * click's request asks for the whole *Use application* bundle — see, click and
  * type in that application — and the form said only "click in TextEdit", so a
@@ -523,17 +539,18 @@ export function harnessQuestion(ask: AskerView | undefined, agent: string, optio
   }
   if (terminal) {
     // What it would type and where, what that means, and the stop: the three lines a collapsed form shows.
-    const steps = ask.preview.filter((one) => one !== TERMINAL_NOTE);
+    const { would, yam } = yamApart(ask.preview.filter((one) => one !== TERMINAL_NOTE));
     // The first that names it, as the broker does: "type into your terminal (iTerm2): “echo hi”".
     const named = yourTerminal("").slice(0, -1);
-    const first = steps.find((one) => one.includes(named));
+    const first = would.find((one) => one.includes(named));
     return [
       first === undefined ? `${who} asks to act in a terminal on your computer, through Yam.` : `${who} asks to ${first}`,
       TERMINAL_NOTE,
       stopLine(),
       "",
       "All it would do, through Yam:",
-      ...steps.map((one) => `  • ${one}`),
+      ...would.map((one) => `  • ${one}`),
+      ...yam,
       ...bundleLines(ask),
       "",
       ...sensitiveLines(ask),
@@ -543,12 +560,14 @@ export function harnessQuestion(ask: AskerView | undefined, agent: string, optio
       choices,
     ].join("\n");
   }
-  const [first, ...rest] = ask.preview;
+  const { would, yam } = yamApart(ask.preview);
+  const [first, ...rest] = would;
   const lines = [
     `${who} asks to do this on your computer, through Yam:`,
     ...(first === undefined ? [] : [`  • ${first}`]),
     stopLine(),
     ...(rest.length === 0 ? [] : ["It would also:", ...rest.map((one) => `  • ${one}`)]),
+    ...yam,
     ...bundleLines(ask),
     "",
     ...sensitiveLines(ask),

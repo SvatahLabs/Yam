@@ -364,6 +364,16 @@ describe("the harness's form (D1, D2)", () => {
     expect(asksInTerminal({ ...ask, sensitive: undefined } as never)).toBe(false);
     expect(asksInTerminal({ ...ask, sensitive: ["browsers"] })).toBe(false);
     expect(harnessForm("call", "claude-code").properties.answer).not.toHaveProperty("default");
+    // With the keyboard elsewhere, the broker's first line is what Yam does itself: the guest's
+    // live run read "asks to Yam puts the keyboard back in your terminal (xterm), then types".
+    const refocus = { ...ask, preview: ["Yam puts the keyboard back in your terminal (iTerm2), then types", ...ask.preview] };
+    const back = harnessQuestion(refocus, "claude-code");
+    expect(back.split("\n").slice(0, 3)).toEqual(message.split("\n").slice(0, 3));
+    expect(back).toContain("  • type into your terminal (iTerm2): “echo hi”\nYam puts the keyboard back in your terminal (iTerm2) first.\n");
+    expect(back).not.toMatch(/asks to Yam|• Yam /);
+    const ordinary = harnessQuestion({ ...refocus, asks: [{ permission: "input.keyboard" as const, scope: ["gedit"] }], preview: ["Yam puts the keyboard back in gedit, then types", "type into gedit: “hi”"], sensitive: undefined } as never, "claude-code");
+    expect(ordinary.split("\n").slice(0, 2)).toEqual(['The agent "claude-code" asks to do this on your computer, through Yam:', "  • type into gedit: “hi”"]);
+    expect(ordinary).toContain("Yam puts the keyboard back in gedit first.");
     // An older broker that masked it still gets the terminal's form, by its category.
     const masked = { ...ask, asks: [{ permission: "input.keyboard" as const, scope: ["a window not shared with you"] }], preview: ["type into a window not shared with you: “echo hi”"] };
     expect(harnessQuestion(masked, "claude-code").split("\n").slice(0, 2)).toEqual(['The agent "claude-code" asks to act in a terminal on your computer, through Yam.', TERMINAL_NOTE]);
