@@ -7,8 +7,9 @@
  * `broker-never-waits`). Only clients ask them.
  */
 import { spawnSync } from "node:child_process";
+import { existsSync, realpathSync } from "node:fs";
 import { basename } from "node:path";
-import { isProcessAlive, type AppOwner } from "@svatah/yam-surface-control";
+import { bundlePathOf, isProcessAlive, type AppOwner } from "@svatah/yam-surface-control";
 
 /** The command line a pid runs, as `ps` answers; `undefined` on Windows or when it is gone. */
 export function processCommand(pid: number, field: "comm" | "command" = "command"): string | undefined {
@@ -37,3 +38,58 @@ export function appOwnerLive(owner: AppOwner, command: (pid: number) => string |
   return running === owner.executable || basename(running) === name || name.startsWith(running);
 }
 
+
+/** Where macOS installs an app a person dragged in from the disk image. */
+export const INSTALLED_APP = "/Applications/Yam.app";
+
+export interface FindYamAppOptions {
+  /** The app's owner record, when there is one. */
+  readonly owner?: AppOwner;
+  /** The CLI entry points this process runs (`…/dist/bin.js`), in the order to try. */
+  readonly bins?: readonly (string | undefined)[];
+  /** `YAM_BROKER_STATE_DIR`: a broker that is not the machine's, which no app starts. */
+  readonly stateDirStated?: boolean;
+  readonly exists?: (path: string) => boolean;
+  readonly realpath?: (path: string) => string;
+}
+
+/**
+ * The Yam app a client that would start a broker opens instead (D3, YB-14).
+ *
+ * Only `app.json`'s path was looked at, so a client on a Mac where that record
+ * was missing started the broker under itself — an agent's MCP server running
+ * the very `bin.js` inside `/Applications/Yam.app`, whose broker macOS then
+ * held to the terminal's permissions. In order:
+ *
+ * 1. the `.app` that holds the `bin.js` this process runs (through any link:
+ *    `~/.local/bin/yam` runs the bundle's), which is the same build;
+ * 2. the record's path;
+ * 3. `/Applications/Yam.app`, for a CLI installed as a package (under
+ *    `node_modules`) only: a workspace checkout's CLI, its tests and the
+ *    gate would otherwise open the person's own Yam on their screen.
+ *
+ * A state directory of its own (`YAM_BROKER_STATE_DIR`: a test run, a
+ * scenario) is not where the app keeps its broker, so there only the record
+ * in that directory counts, as before.
+ */
+export function findYamApp(options: FindYamAppOptions = {}): string | undefined {
+  const exists = options.exists ?? existsSync;
+  const real = options.realpath ?? ((path: string) => realpathSync(path));
+  const recorded = options.owner?.appPath !== undefined && exists(options.owner.appPath) ? options.owner.appPath : undefined;
+  if (options.stateDirStated ?? (process.env["YAM_BROKER_STATE_DIR"] ?? "").trim() !== "") return recorded;
+  let installed = false;
+  for (const bin of options.bins ?? [process.argv[1]]) {
+    if (bin === undefined || bin === "") continue;
+    let resolved: string;
+    try {
+      resolved = real(bin);
+    } catch {
+      continue;
+    }
+    if (/[\\/]node_modules[\\/]/.test(resolved)) installed = true;
+    const bundle = bundlePathOf(resolved);
+    if (bundle !== undefined && exists(bundle)) return bundle;
+  }
+  if (recorded !== undefined) return recorded;
+  return installed && exists(INSTALLED_APP) ? INSTALLED_APP : undefined;
+}

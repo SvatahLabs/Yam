@@ -24,7 +24,7 @@
 import { macReleaseLeftPressed, releaseLeftPressed } from "@svatah/yam-adapter-display";
 import { COMMIT, VERSION } from "../version.js";
 import { catalogueFingerprint } from "@svatah/yam-contract";
-import { copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, readFileSync, rmSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { Worker, isMainThread, parentPort } from "node:worker_threads";
@@ -64,7 +64,7 @@ import {
 import { createSurface, listAdapters } from "@svatah/yam-surface";
 import { registerAllAdapters } from "../adapters.js";
 import { yamBin } from "./ui.js";
-import { appOwnerLive, processCommand } from "../app-owner-live.js";
+import { appOwnerLive, findYamApp, processCommand } from "../app-owner-live.js";
 import { brokerOsHooks } from "./surface-doctor.js";
 
 /**
@@ -296,12 +296,18 @@ export class SaidToPerson extends Error {
  * owns it: while the app is running, a terminal or an agent's MCP server never
  * starts one and never stops the app's, it waits for the app's; when the app
  * is installed and not running, a client on macOS opens it by its path and
- * waits; only with no app does a client start one under itself, as before.
+ * waits — with or without the app's record (YB-14); only with no app does a
+ * client start one under itself, as before.
  */
 export interface BrokerOwnerSeams {
   /** The app's owner record (`app.json` beside `broker.json`). */
   readonly readOwner?: () => AppOwner | undefined;
   readonly ownerLive?: (owner: AppOwner) => boolean;
+  /**
+   * The installed app to open when none is running (YB-14): the bundle this
+   * CLI runs from, the record's path, or `/Applications/Yam.app`.
+   */
+  readonly findApp?: (owner: AppOwner | undefined) => string | undefined;
   /** Runs `open <app path>`; given the whole argv so a test sees it is never `-b` or a bundle id. */
   readonly open?: (argv: readonly string[]) => void;
   /** Starts the broker process; a test records it instead. */
@@ -355,6 +361,11 @@ function openByPath(argv: readonly string[]): void {
   const child = spawn(argv[0]!, argv.slice(1), { detached: true, stdio: "ignore" });
   child.on("error", () => undefined);
   child.unref();
+}
+
+/** The installed app (YB-14), looked for from the `bin.js` this process runs, then the record, then `/Applications`. */
+function installedApp(owner: AppOwner | undefined): string | undefined {
+  return findYamApp({ ...(owner === undefined ? {} : { owner }), bins: [yamBin(), process.argv[1]] });
 }
 
 /** What a client tells macOS to open: `open <path>`, nothing else (D3). */
@@ -434,17 +445,25 @@ export function anotherBuildSentence(other: { readonly startedBy?: string; reado
  */
 async function throughTheApp(io: CommandIo, seams: BrokerOwnerSeams): Promise<BrokerDescriptor | undefined> {
   const owner = (seams.readOwner ?? readAppOwner)();
-  if (owner === undefined) return undefined;
-  const where = owner.appPath === undefined ? "" : ` (${owner.appPath})`;
+  let where = owner?.appPath === undefined ? "" : ` (${owner.appPath})`;
   let waitMs: number;
-  if ((seams.ownerLive ?? appOwnerLive)(owner)) {
+  if (owner !== undefined && (seams.ownerLive ?? appOwnerLive)(owner)) {
     io.err(`Yam${where} is running; waiting for its background service, which it starts under itself so that macOS holds Yam to the permissions.`);
     waitMs = seams.appWaitMs ?? APP_WAIT_MS;
   } else {
+    /*
+     * Not running, or no record at all (YB-14): the record was the only way a
+     * client found the app, so an agent's MCP server on a Mac without it —
+     * running the `bin.js` inside Yam.app — started the broker under itself,
+     * and macOS held the terminal to the permissions.
+     */
     const platform = seams.platform ?? process.platform;
-    if (platform !== "darwin" || owner.appPath === undefined || !existsSync(owner.appPath)) return undefined;
-    io.err(`Opening Yam (${owner.appPath}) so that it starts its background service; macOS then holds Yam, not this program, to the permissions.`);
-    (seams.open ?? openByPath)(openAppArgv(owner.appPath));
+    if (platform !== "darwin") return undefined;
+    const appPath = (seams.findApp ?? installedApp)(owner);
+    if (appPath === undefined) return undefined;
+    where = ` (${appPath})`;
+    io.err(`Opening Yam (${appPath}) so that it starts its background service; macOS then holds Yam, not this program, to the permissions.`);
+    (seams.open ?? openByPath)(openAppArgv(appPath));
     waitMs = seams.openWaitMs ?? OPEN_WAIT_MS;
   }
   const waited = await awaitAppBroker(waitMs);
@@ -496,12 +515,13 @@ export async function adoptBroker(io: CommandIo, json: boolean, seams: BrokerOwn
     return say(200, `${gone}${app} is running and ${waited.found === undefined ? "starts" : "has started"} the next one under itself, so macOS holds Yam to the permissions.`, { moved, opened: false });
   }
   const platform = seams.platform ?? process.platform;
-  if (owner?.appPath !== undefined && platform === "darwin" && existsSync(owner.appPath)) {
-    (seams.open ?? openByPath)(openAppArgv(owner.appPath));
+  const appPath = platform === "darwin" ? (seams.findApp ?? installedApp)(owner) : undefined;
+  if (appPath !== undefined) {
+    (seams.open ?? openByPath)(openAppArgv(appPath));
     const waited = await awaitAppBroker(seams.openWaitMs ?? OPEN_WAIT_MS);
     return say(
       200,
-      `${gone}Opened ${app}; ` +
+      `${gone}Opened Yam (${appPath}); ` +
         (waited.found === undefined
           ? "it has not started its background service yet. Look at Yam's window: it says what is in the way."
           : "it started the next one under itself, so macOS holds Yam to the permissions."),
@@ -535,6 +555,8 @@ export async function connectToBroker(io: CommandIo, options: { readonly registr
       }
     }
   }
+  /** Whether this client has looked to the app for its broker (D3); once is enough. */
+  let askedTheApp = false;
   if (self === undefined) {
     /*
      * Not the app (D3). With the app running, or installed and openable, its
@@ -544,6 +566,7 @@ export async function connectToBroker(io: CommandIo, options: { readonly registr
     const verdict = found === undefined ? undefined : await brokerState(found);
     if (found !== undefined && verdict?.state === "serving") return found;
     if (verdict?.state !== "busy") {
+      askedTheApp = true;
       const theApps = await throughTheApp(io, seams);
       if (theApps !== undefined) return theApps;
     }
@@ -641,6 +664,17 @@ export async function connectToBroker(io: CommandIo, options: { readonly registr
       // `gone`: the descriptor is about a process that is not answering and is
       // not there. Fall through and start one.
       removeBrokerDescriptor();
+    }
+
+    /*
+     * A busy broker that went while this waited (YB-14): the app is asked
+     * first here too, before the start lock — holding it would keep the app's
+     * own service from starting the broker it opened for.
+     */
+    if (self === undefined && !askedTheApp) {
+      askedTheApp = true;
+      const theApps = await throughTheApp(io, seams);
+      if (theApps !== undefined) return theApps;
     }
 
     const lock = acquireStartLock();

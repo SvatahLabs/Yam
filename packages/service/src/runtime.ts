@@ -8,6 +8,10 @@
  * > `PATH` of the supported major or newer, then a Node binary shipped beside
  * > the CLI under `resources/` when the packager includes one.
  *
+ * Since the app bundles its Node (2026-11-10), that Node comes right after
+ * `YAM_NODE` (YB-15): a packaged app runs its service and broker on the Node it
+ * ships, not on whichever one the person's PATH holds.
+ *
  * ## Two more places, added after the first packaged launch (P-W2-F1)
  *
  * §13.6's three were written for a program started from a shell. A windowed app
@@ -257,7 +261,37 @@ export function resolveNodeRuntime(options: ResolveOptions = {}): RuntimeResolut
     });
   }
 
-  /* 2. `node` on PATH, of the supported major or newer. */
+  /*
+   * 2. The Node shipped beside the CLI under `resources/`, when one is
+   * packaged (YB-15). It was the last place looked, so the app's service — and
+   * the broker it starts on `process.execPath` — ran on whatever Node the
+   * person's PATH or version manager held (`~/.local/share/mise/…/node`), not
+   * the one the app ships and was tested with. A packaged app prefers its own;
+   * only `YAM_NODE` still wins over it. A workspace build has none, and falls
+   * through to PATH as before.
+   */
+  const beside = options.cli === undefined ? undefined : packagedNodePath(options.cli, platform);
+  const where = "a Node shipped beside the CLI under `resources/`";
+  if (beside === undefined) {
+    attempts.push({ source: "resources", where, rejected: "the CLI's location is not known" });
+  } else if (!existsSync(beside)) {
+    attempts.push({ source: "resources", where, path: beside, rejected: "no Node is packaged here" });
+  } else {
+    const chosen = consider("resources", where, beside);
+    if (chosen !== undefined) {
+      /*
+       * The children still get the PATH they got before: a window launched
+       * from Finder has `launchd`'s, so the login shell's is recovered as it
+       * was when that shell's Node was the one chosen. A PATH that already
+       * holds a `node` was enough before and is left alone.
+       */
+      const exeOnPath = (env["PATH"] ?? "").split(delimiter).some((one) => one !== "" && existsSync(join(one, exe)));
+      const recovered = exeOnPath ? undefined : (options.loginPath ?? loginShellPath)();
+      return { runtime: chosen, attempts, ...(recovered === undefined || recovered === "" ? {} : { childPath: recovered }) };
+    }
+  }
+
+  /* 3. `node` on PATH, of the supported major or newer. */
   const path = env["PATH"] ?? "";
   const directories = path.split(delimiter).filter((one) => one !== "");
   if (directories.length === 0) {
@@ -277,9 +311,9 @@ export function resolveNodeRuntime(options: ResolveOptions = {}): RuntimeResolut
   }
 
   /*
-   * 3. The login shell's `PATH` — the environment a windowed app does not get.
+   * 4. The login shell's `PATH` — the environment a windowed app does not get.
    *
-   * Only when step 2 found nothing, because it starts a shell.
+   * Only when step 3 found nothing, because it starts a shell.
    */
   const askLogin = options.loginPath ?? loginShellPath;
   const login = askLogin();
@@ -305,7 +339,7 @@ export function resolveNodeRuntime(options: ResolveOptions = {}): RuntimeResolut
     }
   }
 
-  /* 4. The places Node is installed on this platform, when nothing said so. */
+  /* 5. The places Node is installed on this platform, when nothing said so. */
   let knownFound = false;
   for (const candidate of (options.wellKnown ?? wellKnownPaths)(platform, env)) {
     if (!existsSync(candidate)) continue;
@@ -321,18 +355,6 @@ export function resolveNodeRuntime(options: ResolveOptions = {}): RuntimeResolut
       where: "the usual install locations for this platform",
       rejected: "no Node in any of them",
     });
-  }
-
-  /* 5. A Node shipped beside the CLI under `resources/`, when one is packaged. */
-  const beside = options.cli === undefined ? undefined : packagedNodePath(options.cli, platform);
-  const where = "a Node shipped beside the CLI under `resources/`";
-  if (beside === undefined) {
-    attempts.push({ source: "resources", where, rejected: "the CLI's location is not known" });
-  } else if (!existsSync(beside)) {
-    attempts.push({ source: "resources", where, path: beside, rejected: "no Node is packaged here" });
-  } else {
-    const chosen = consider("resources", where, beside);
-    if (chosen !== undefined) return { runtime: chosen, attempts };
   }
 
   return { attempts };

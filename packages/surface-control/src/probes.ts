@@ -38,6 +38,7 @@ import { createRequire } from "node:module";
 import { adapterDriver, adapterProbe, SurfaceError, type AdapterProbeAnswer } from "@svatah/yam-surface";
 import { existsSync } from "node:fs";
 import { platform } from "node:os";
+import { installedYamApp } from "./app-owner.js";
 
 export interface AdapterProbe {
   /**
@@ -224,6 +225,14 @@ export async function heldByAnotherReason(adapter: string, on: NodeJS.Platform =
   const answer = await displayAnswer()?.catch(() => undefined);
   const row = answer?.checks?.find((one) => one.name === "holder" && one.holder !== undefined);
   if (row?.holder === undefined || row.holder.isYam) return undefined;
+  const app = installedYamApp();
+  if (app !== undefined) {
+    return (
+      `macOS holds ${row.holder.program} to Accessibility here, not Yam, so Yam does not drive an ` +
+      `application under its permissions. Open the Yam app (${app}); in its window, with no session open, ` +
+      "Access offers to bring the broker under Yam."
+    );
+  }
   return (
     `macOS holds ${row.holder.program} to Accessibility here, not Yam, so Yam does not drive an ` +
     "application under its permissions. In Yam's window, with no session open, Access offers to " +

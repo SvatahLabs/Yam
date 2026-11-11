@@ -99,6 +99,8 @@ export {
   APP_OWNER_FILE,
   appOwnerPath,
   bundlePathOf,
+  INSTALLED_YAM_APP,
+  installedYamApp,
   readAppOwner,
   writeAppOwner,
   type AppOwner,

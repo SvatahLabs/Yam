@@ -89,6 +89,51 @@ describe("the order LLD §13.6 states", () => {
     expect(resolution.runtime?.path).toBe(join(resources, "node"));
   });
 
+  it("prefers the Node packaged inside Yam to a `node` on PATH (YB-15)", () => {
+    const resources = withFiles("node");
+    const onPath = withFiles("node");
+    const resolution = resolveNodeRuntime({
+      cli: join(resources, "yam", "bin.js"),
+      env: { PATH: onPath },
+      platform: "darwin",
+      probe: () => "v24.21.0",
+      ...NOTHING_ELSE,
+    });
+    expect(resolution.runtime).toEqual({ path: join(resources, "node"), source: "resources", version: "v24.21.0" });
+    // A PATH that held a `node` was enough for the children before, and is left alone.
+    expect(resolution.childPath).toBeUndefined();
+  });
+
+  it("still lets YAM_NODE win over the packaged Node (YB-15)", () => {
+    const resources = withFiles("node");
+    const mine = join(withFiles("my-node"), "my-node");
+    const resolution = resolveNodeRuntime({
+      cli: join(resources, "yam", "bin.js"),
+      env: { YAM_NODE: mine, PATH: "" },
+      platform: "darwin",
+      probe: () => "v22.23.2",
+      ...NOTHING_ELSE,
+    });
+    expect(resolution.runtime?.source).toBe("YAM_NODE");
+    expect(resolution.runtime?.path).toBe(mine);
+  });
+
+  it("keeps the login shell's PATH for the children of a packaged app opened from Finder (YB-15)", () => {
+    const resources = withFiles("node");
+    const login = `${withFiles("node")}${delimiter}/usr/bin`;
+    const resolution = resolveNodeRuntime({
+      cli: join(resources, "yam", "bin.js"),
+      env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" },
+      platform: "darwin",
+      probe: () => "v24.21.0",
+      loginPath: () => login,
+      wellKnown: () => [],
+    });
+    expect(resolution.runtime?.path).toBe(join(resources, "node"));
+    expect(resolution.childPath).toBe(login);
+    expect(childEnvironment(resolution, { PATH: "/usr/bin" })["PATH"]?.split(delimiter)[0]).toBe(resources);
+  });
+
   it("never answers with process.execPath (P7-F1)", () => {
     const resolution = resolveNodeRuntime({
       env: { PATH: "" },

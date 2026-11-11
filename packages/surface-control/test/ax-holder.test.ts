@@ -18,7 +18,10 @@ vi.mock("node:child_process", async (original) => ({
 }));
 
 import { PermissionError, registerAdapterProbe, type AdapterProbeAnswer, type AgentSurface } from "@svatah/yam-surface";
-import { createAdapterFactory, createSessionStore, dispatchConnect, dispatchTargets } from "../src/index.js";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createAdapterFactory, createSessionStore, dispatchConnect, dispatchTargets, writeAppOwner } from "../src/index.js";
 import { forgetProbes } from "../src/probes.js";
 
 type Holder = { program: string; path?: string; isYam: boolean };
@@ -112,5 +115,23 @@ describe("an accessibility target is not ready while macOS holds another program
   it("says ready under Yam", async () => {
     screenHolder = YAM;
     expect((await axTarget())?.ready).toBe(true);
+  });
+
+  it("with the app installed, says to open it by its path, not to run adopt-broker (YB-14)", async () => {
+    screenHolder = ITERM;
+    const bundle = join(mkdtempSync(join(tmpdir(), "yam-ax-holder-")), "Yam Test.app");
+    mkdirSync(bundle, { recursive: true });
+    const record = writeAppOwner({ pid: 999_999, startedAt: new Date().toISOString(), appPath: bundle });
+    try {
+      const target = await axTarget();
+      expect(target?.ready).toBe(false);
+      expect(target?.reason).toContain(`Open the Yam app (${bundle})`);
+      expect(target?.reason).not.toContain("adopt-broker");
+      const refused = await connect(axSurface(ITERM, true).surface);
+      expect(refused.error?.next?.sentence).toContain(`Open the Yam app (${bundle})`);
+      expect(refused.error?.next?.sentence).not.toContain("adopt-broker");
+    } finally {
+      rmSync(record, { force: true });
+    }
   });
 });

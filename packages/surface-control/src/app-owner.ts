@@ -14,7 +14,7 @@
  * The record outlives the app on purpose: a quit app is still the installed
  * one, and the next client opens it.
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import { brokerStateDir } from "./broker.js";
 
@@ -68,3 +68,37 @@ export function bundlePathOf(executable: string): string | undefined {
   const at = executable.lastIndexOf(marker);
   return at < 0 ? undefined : executable.slice(0, at + ".app".length);
 }
+
+/**
+ * The installed Yam app a refusal tells the person to open (YB-14): the
+ * bundle the broker's own `bin.js` sits in, then the record's path, then
+ * `/Applications/Yam.app`; nothing for a broker in a state directory of its
+ * own (`YAM_BROKER_STATE_DIR`), which no app starts, unless its record names
+ * one. The CLI's `findYamApp` looks in the same order for a client deciding
+ * whether to open the app; this one only words a sentence, and reads no more
+ * than files, so the broker never waits on it.
+ */
+export function installedYamApp(
+  options: { readonly owner?: AppOwner; readonly bin?: string; readonly stateDirStated?: boolean; readonly exists?: (path: string) => boolean } = {},
+): string | undefined {
+  const exists = options.exists ?? existsSync;
+  const owner = "owner" in options ? options.owner : readAppOwner();
+  const recorded = owner?.appPath !== undefined && exists(owner.appPath) ? owner.appPath : undefined;
+  if (options.stateDirStated ?? (process.env["YAM_BROKER_STATE_DIR"] ?? "").trim() !== "") return recorded;
+  const bin = "bin" in options ? options.bin : process.argv[1];
+  if (bin !== undefined && bin !== "") {
+    let resolved: string | undefined;
+    try {
+      resolved = realpathSync(bin);
+    } catch {
+      resolved = undefined;
+    }
+    const bundle = resolved === undefined ? undefined : bundlePathOf(resolved);
+    if (bundle !== undefined && exists(bundle)) return bundle;
+  }
+  if (recorded !== undefined) return recorded;
+  return exists(INSTALLED_YAM_APP) ? INSTALLED_YAM_APP : undefined;
+}
+
+/** Where macOS installs an app a person dragged in from the disk image. */
+export const INSTALLED_YAM_APP = "/Applications/Yam.app";

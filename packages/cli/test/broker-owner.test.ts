@@ -12,12 +12,13 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, type Server } from "node:http";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { catalogueFingerprint } from "@svatah/yam-contract";
 import { isProcessAlive, readBrokerDescriptor, removeBrokerDescriptor, writeBrokerDescriptor, type AppOwner, type BrokerDescriptor } from "@svatah/yam-surface-control";
 import { adoptBroker, anotherBuildSentence, connectToBroker, forgetAdoptionLooked, openAppArgv, type BrokerOwnerSeams } from "../src/commands/surface-control.js";
+import { findYamApp, INSTALLED_APP } from "../src/app-owner-live.js";
 
 const posix = process.platform !== "win32";
 const servers: Server[] = [];
@@ -168,6 +169,130 @@ describe.runIf(posix)("a client opens the installed app by its path (D3)", () =>
     expect(fake.opened.flat().join(" ")).not.toContain("com.svatah.yam");
     expect(fake.spawned).toEqual([]);
     expect(openAppArgv("/Applications/Yam.app")).toEqual(["open", "/Applications/Yam.app"]);
+  });
+});
+
+describe.runIf(posix)("with no app's record, a client still opens the installed app (YB-14)", () => {
+  it("opens the app it finds by path and waits for its broker, starting none", async () => {
+    const bundle = join(root, "Found.app");
+    mkdirSync(bundle, { recursive: true });
+    const theApps = await fakeBroker();
+    const asked: Array<AppOwner | undefined> = [];
+    const fake = seams({
+      readOwner: () => undefined,
+      findApp: (owner) => {
+        asked.push(owner);
+        return bundle;
+      },
+      platform: "darwin",
+      openWaitMs: 5_000,
+      open: (argv) => {
+        fake.opened.push(argv);
+        setTimeout(() => writeBrokerDescriptor({ ...theApps, appPid: aProcess() }), 300);
+      },
+    });
+    const found = await connectToBroker(io, { owner: fake });
+    expect(found.url).toBe(theApps.url);
+    expect(asked).toEqual([undefined]);
+    expect(fake.opened).toEqual([["open", bundle]]);
+    expect(fake.spawned).toEqual([]);
+    expect(said.join("\n")).toContain(`Opening Yam (${bundle}) so that it starts its background service`);
+  });
+
+  it("with a record of an app that is not running, opens the app found, not only the record's", async () => {
+    const recorded = join(root, "Recorded.app");
+    const running = join(root, "Running.app");
+    mkdirSync(recorded, { recursive: true });
+    mkdirSync(running, { recursive: true });
+    const theApps = await fakeBroker();
+    const fake = seams({
+      readOwner: () => ({ pid: 999_999, startedAt: "", appPath: recorded }),
+      ownerLive: () => false,
+      findApp: () => running,
+      platform: "darwin",
+      openWaitMs: 5_000,
+      open: (argv) => {
+        fake.opened.push(argv);
+        setTimeout(() => writeBrokerDescriptor({ ...theApps, appPid: aProcess() }), 300);
+      },
+    });
+    await connectToBroker(quiet, { owner: fake });
+    expect(fake.opened).toEqual([["open", running]]);
+  });
+
+  it("finds none, and starts a broker under the caller as before", async () => {
+    const started = await fakeBroker();
+    const fake = seams({
+      findApp: () => undefined,
+      platform: "darwin",
+      spawnBroker: (command, args) => {
+        fake.spawned.push([command, ...args]);
+        writeBrokerDescriptor(started);
+        return { exitCode: null, unref: () => undefined };
+      },
+    });
+    await connectToBroker(quiet, { owner: fake });
+    expect(fake.opened).toEqual([]);
+    expect(fake.spawned).toHaveLength(1);
+  });
+
+  it("adopt-broker opens the app it finds, record or not", async () => {
+    const bundle = join(root, "Found.app");
+    mkdirSync(bundle, { recursive: true });
+    const theApps = await fakeBroker();
+    const fake = seams({
+      findApp: () => bundle,
+      platform: "darwin",
+      openWaitMs: 5_000,
+      open: (argv) => {
+        fake.opened.push(argv);
+        setTimeout(() => writeBrokerDescriptor({ ...theApps, appPid: aProcess() }), 200);
+      },
+    });
+    await adoptBroker(io, false, fake);
+    expect(fake.opened).toEqual([["open", bundle]]);
+    expect(said.join("\n")).toBe(`No background service was running here. Opened Yam (${bundle}); it started the next one under itself, so macOS holds Yam to the permissions.`);
+  });
+});
+
+describe.runIf(posix)("where the installed app is (YB-14)", () => {
+  /** A bundle laid out as the packaged app is, with the CLI staged inside it. */
+  function aBundle(name: string): { bundle: string; bin: string } {
+    const bundle = join(mkdtempSync(join(tmpdir(), "yam-find-app-")), name);
+    const dist = join(bundle, "Contents", "Resources", "yam", "dist");
+    mkdirSync(dist, { recursive: true });
+    writeFileSync(join(dist, "bin.js"), "", "utf8");
+    return { bundle, bin: join(dist, "bin.js") };
+  }
+  const none = (): boolean => false;
+
+  it("is first the bundle that holds the bin.js this process runs, through a link such as ~/.local/bin/yam", () => {
+    const { bundle, bin } = aBundle("Yam Test.app");
+    const link = join(mkdtempSync(join(tmpdir(), "yam-find-link-")), "bin.js");
+    symlinkSync(bin, link);
+    const other = aBundle("Recorded.app").bundle;
+    expect(findYamApp({ bins: [link], owner: { pid: 1, startedAt: "", appPath: other }, stateDirStated: false })).toBe(realpathSync(bundle));
+  });
+
+  it("then the record's path, when that bundle is there", () => {
+    const recorded = aBundle("Recorded.app").bundle;
+    expect(findYamApp({ bins: [join(root, "dist", "bin.js")], owner: { pid: 1, startedAt: "", appPath: recorded }, stateDirStated: false })).toBe(recorded);
+    expect(findYamApp({ bins: [], owner: { pid: 1, startedAt: "", appPath: join(root, "Gone.app") }, stateDirStated: false, exists: none })).toBeUndefined();
+  });
+
+  it("then /Applications/Yam.app, when it is installed, for a CLI installed as a package and never a workspace checkout's", () => {
+    expect(findYamApp({ bins: ["/usr/local/lib/node_modules/@svatah/yam/dist/bin.js"], stateDirStated: false, exists: (path) => path === INSTALLED_APP, realpath: (path) => path })).toBe(INSTALLED_APP);
+    expect(findYamApp({ bins: ["/repo/packages/cli/dist/bin.js"], stateDirStated: false, exists: (path) => path === INSTALLED_APP, realpath: (path) => path })).toBeUndefined();
+    expect(findYamApp({ bins: ["/repo/packages/cli/dist/bin.js"], stateDirStated: false, exists: none, realpath: (path) => path })).toBeUndefined();
+  });
+
+  it("with a state directory of its own (a test run), only that directory's record counts", () => {
+    const { bin } = aBundle("Yam.app");
+    expect(findYamApp({ bins: [bin], stateDirStated: true, exists: () => true })).toBeUndefined();
+    const recorded = aBundle("Recorded.app").bundle;
+    expect(findYamApp({ bins: [bin], owner: { pid: 1, startedAt: "", appPath: recorded }, stateDirStated: true })).toBe(recorded);
+    // And this suite has one, so nothing it runs ever finds the Mac's own Yam.
+    expect(findYamApp({ bins: [bin] })).toBeUndefined();
   });
 });
 
