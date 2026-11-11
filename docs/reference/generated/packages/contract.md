@@ -142,6 +142,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `switchStateSchema` | variable | `switchStateSchema = z.enum(SWITCH_STATES)` |  |
 | `targetsInputSchema` | variable | `targetsInputSchema = z.object(` |  |
 | `targetsOutputSchema` | variable | `targetsOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `TERMINAL_NOTE` | variable | `TERMINAL_NOTE = "What is typed there runs as commands. A handover does not cover terminals: this one needs its own answer."` | What acting in a terminal means, said in the harness's first three lines and in the request the agent reads (YB-25). |
 | `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE ` | What `*` means in an application scope, said in full wherever `*` is offered (design §4). |
 | `WINDOW_YOU_MAY_NOT_USE` | variable | `WINDOW_YOU_MAY_NOT_USE = "a window you may not use"` | What a refusal says in place of an application it may not name (design §7.3). |
 | `windowInputSchema` | variable | `windowInputSchema = z.object(` | A window of a display session (design §14.1; CC-11, CA-D06): focused, moved, resized, minimised, maximised, restored or closed, and read back. |
@@ -152,3 +153,4 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `windowsApplication` | function | `export function windowsApplication(owner: { readonly executable?: string; readonly name?: string }):` | What a process is as an application on Windows: the names a scope may name it by (its executable's file name, with and without `.exe`, and a person's name for it), the name a person reads, and whether it is in the sensitive set or never driven. |
 | `WindowsApplication` | interface | `export interface WindowsApplication` | How an application is known on Windows (design §4, §10.2, §13.4; CA-D03, W5-41). |
 | `windowsNamesFor` | function | `export function windowsNamesFor(entry: string): string[]` | Every executable name a person's name for an application stands for on Windows, lower case, each with `.exe`: what a scope entry matches. |
+| `yourTerminal` | function | `export function yourTerminal(name: string): string` | A terminal as an agent and its harness read it (YB-25; the owner, 2026-11-11): named, by what is in front and not by the agent's words. |

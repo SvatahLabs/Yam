@@ -291,7 +291,7 @@ describe("a window: window.manage on the application that owns it (CA-D06)", () 
    * request — "close windows of xterm", "firefox" — for any window id, or the
    * window under any point (wave 4's verification, re-checking W3B-34; W4-24).
    */
-  it("names no application of a window the agent may not see, in the refusal or in its own request", async () => {
+  it("names no application of a window the agent may not see, in the refusal or in its own request, and a terminal only as the person's terminal", async () => {
     type Asked = { preview: string[]; asks: Array<{ permission: string; scope: string[] }> };
     const mine = async (who: ReturnType<typeof agent>): Promise<Asked[]> => ((await accessBroker(who as never, "GET", "/access")).body as { requests: Asked[] }).requests;
     const theirs = async (): Promise<Asked[]> => ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests;
@@ -308,7 +308,7 @@ describe("a window: window.manage on the application that owns it (CA-D06)", () 
       expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
       return { who, session: answer.sessionId!, done };
     };
-    for (const [window, name] of [["0x2", "xterm"], ["0x5", "firefox"]] as const) {
+    for (const [window, name] of [["0x5", "firefox"]] as const) {
       const { who, session, done } = await ownServer();
       try {
         const answer = (await callBroker(who, "window", { session, action: "close", window })) as Answer;
@@ -318,6 +318,21 @@ describe("a window: window.manage on the application that owns it (CA-D06)", () 
         expect(JSON.stringify(await mine(who)), `${window}: the agent's own request`).not.toMatch(new RegExp(name, "i"));
         // The person reads what it is.
         expect(JSON.stringify(await theirs())).toMatch(new RegExp(`close windows of ${name}`, "i"));
+      } finally {
+        done();
+      }
+    }
+    // A terminal is named as the person's terminal, never as a window not shared:
+    // the person must know what they would allow (YB-25).
+    {
+      const { who, session, done } = await ownServer();
+      try {
+        const answer = (await callBroker(who, "window", { session, action: "close", window: "0x2" })) as Answer;
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        expect(JSON.stringify(answer)).toContain("windows of your terminal (xterm)");
+        expect(JSON.stringify(answer)).not.toContain("not shared with you");
+        expect(JSON.stringify(await mine(who))).toContain("your terminal (xterm)");
+        expect(JSON.stringify(await theirs())).toMatch(/close windows of xterm/i);
       } finally {
         done();
       }

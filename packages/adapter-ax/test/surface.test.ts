@@ -674,16 +674,19 @@ describe("an action that cannot be confirmed is not a success (native-feedback D
      * process came from, which answers the ambiguity the refusal was about
      * rather than ignoring it.
      */
-    const quits: Array<{ executable: string; bundleId?: string }> = [];
-    const { surface } = await open({
+    // A recorded runner, never this machine's: the real one quit whatever
+    // TextEdit was running where the suite ran, and escalates to `pkill -9`.
+    const bridge = recordedBridge({
+      screen: "record",
       identity: { bundleId: "com.apple.TextEdit", bundlePath: "/System/Applications/TextEdit.app" },
     });
-    void quits;
-    // `quit` reaches the real `quitApplication`, which finds no such process
-    // and reports it gone: the assertion here is that it was *addressed*, not
-    // refused for want of a name.
+    const runner = fakeRunner();
+    const surface = new AxSurface({ processName: "Yam", bridge, runner, quit: { gracefulMs: 0 } });
+    await surface.open({ kind: "desktop", processName: "Yam" } as never);
+    // The assertion is that the quit was *addressed*, not refused for want of a name.
     const outcome = await surface.act("quit");
     expect(outcome.ok).toBe(true);
+    expect(runner.calls.some((one) => /^(osascript|pkill)/.test(one) && one.includes("TextEdit")), runner.calls.join("\n")).toBe(true);
   });
 
   it("still refuses to quit what it cannot identify", async () => {
