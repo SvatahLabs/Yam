@@ -162,7 +162,9 @@ in its own words. Pick one:
 
 - **Hand over** — let the agent use this computer until it disconnects: see
   the screen, move the pointer, type, use the clipboard, manage windows, drive
-  applications and start programs, with no further questions. An agent can
+  applications, start programs, open web pages and join running browsers,
+  upload files, send web requests and see other sessions, with no further
+  questions. An agent can
   also ask for this up front, before its first step;
 - **Allow once** — this call only;
 - **Allow until it disconnects (this ask only)** — this and the same ask
@@ -175,10 +177,7 @@ in its own words. Pick one:
 
 A handover keeps your switches, your denials and **Stop**: Yam's own
 windows, terminals and the applications you have switched off stay out of
-reach, and **Stop** ends the handover. It does not cover sending web
-requests, uploading files, opening or attaching to web pages outside the
-places already allowed, or watching another session: those are still asked
-each time.
+reach, and **Stop** ends the handover.
 
 Closing the form answers nothing; the request waits in Yam. The agent's call
 waits up to ten minutes for you. If your agent's app gives up sooner, ask the

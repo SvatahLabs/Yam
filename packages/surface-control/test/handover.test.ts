@@ -226,6 +226,29 @@ describe("a handover (D2)", () => {
     }
   });
 
+  it("covers web pages, browsers, uploads, web requests and other sessions too, by the owner's answer (2026-11-10)", async () => {
+    const agent = harnessAgent();
+    await handOver(agent);
+    const stop = await watching();
+    try {
+      for (const [permission, target] of [
+        ["web.open", "https://example.com/report"],
+        ["web.attach", "http://192.168.1.20:9222"],
+        ["file.upload", "/Users/someone/Documents/report.pdf"],
+        ["http.request", "api.example.com"],
+        ["session.observe", "agent:another"],
+      ] as const) {
+        const decided = await decideAs(agent, permission, target);
+        expect(decided.effect, `${permission} ${target}: ${decided.reason}`).toBe("allow");
+      }
+      expect(await pending(), "no request was made").toEqual([]);
+      // `*` still never covers what no grant can: Yam's own windows.
+      expect((await decideAs(agent, "app.drive", "Yam")).effect).not.toBe("allow");
+    } finally {
+      stop.abort();
+    }
+  });
+
   it("gives every permission of the handover set, `*`, to that agent alone, and the audit says each decision came from a handover in the harness", async () => {
     const agent = harnessAgent();
     await handOver(agent);

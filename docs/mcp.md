@@ -170,17 +170,16 @@ TextEdit.`
 this computer until it disconnects without asking again: see the screen, click
 and type, press the system keys, read and replace the clipboard, manage
 windows, drive applications through their accessibility interface, start
-programs as you and run its own script in web pages, each everywhere (`*`). It
+programs as you, run its own script in web pages, open any web page and join
+running browsers, put files into pages, send web requests to any host, and see
+other sessions, each everywhere (`*`); only a Yam project's own permissions
+are left out. It
 keeps everything else: your switches and denials still refuse, Yam's own
 windows, typing into terminals and the applications Yam never hands over stay
 out of reach, `yam stop` still stops it and ends the handover, the on-screen mark and
 the wait for your hands still apply, and Yam records each action as covered by
 the handover (`handover: true`, `via: "harness"`). It is never *always*: it
-ends when the agent disconnects. It does not cover sending web requests
-(`http.request`), uploading files (`file.upload`), opening or attaching to web
-pages outside the places already allowed (`web.open`, `web.attach`) or
-watching another session (`session.observe`): those are still asked each time,
-and the form says so. Denied, or declined, the call is
+ends when the agent disconnects. Denied, or declined, the call is
 refused with `next.kind: "do-not-retry"` and the reason: `The person said no
 in claude-code's prompt: "not the terminal". Nothing was done.` The name is
 the agent's: the one you paired it under, or else the one its client

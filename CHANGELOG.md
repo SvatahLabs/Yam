@@ -15,7 +15,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   while the same question sat in the agent's own prompt (D1, D2). Now every
   form in the agent's app offers **Hand over: let <agent> use this computer
   until it disconnects** first: it allows the call and grants the agent every
-  computer-control permission everywhere until it disconnects, and keeps your
+  permission it uses on this computer everywhere until it disconnects (web
+  pages and browsers, file uploads, web requests and other sessions included,
+  by the owner's answer of 2026-11-10; not a Yam project's own), and keeps your
   switches, your denials, the applications Yam never hands over, Stop, the
   on-screen mark, the wait for your hands and the record (each covered act is
   logged with `handover: true`). It is never *always*. `access_request` takes

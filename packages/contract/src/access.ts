@@ -200,14 +200,14 @@ export function permissionByName(name: string): PermissionDescriptor | undefined
 }
 
 /**
- * What a handover gives an agent (D2): every permission it uses to act on
- * this computer, with scope `*`, until it disconnects or a person stops it.
- * Not `web.open` or `web.attach`, which are allowed by default where they are
- * safe and whose refusals elsewhere a `*` grant would lift; not
- * `session.observe`, another principal's session rather than this computer;
- * not `file.upload` or `http.request`, which send what is here elsewhere; and
- * not a project's permissions. A `*` never covers the sensitive set or the hard
- * exclusions, and the person's switches, denials and Stop still decide first.
+ * What a handover gives an agent (D2): every permission it uses on this
+ * computer, with scope `*`, until it disconnects or a person stops it. The
+ * owner's answer (2026-11-10): "Cover them too" — web pages and browsers,
+ * file uploads, web requests and other sessions are in it, so one answer
+ * covers the whole task. Not a project's permissions, which are a Yam
+ * project's operations rather than this computer. A `*` never covers the
+ * sensitive set or the hard exclusions (Yam's own windows and endpoints), and
+ * the person's switches, denials and Stop still decide first.
  */
 export const HANDOVER_PERMISSIONS: readonly Permission[] = [
   "screen.view",
@@ -220,17 +220,25 @@ export const HANDOVER_PERMISSIONS: readonly Permission[] = [
   "app.drive",
   "program.start",
   "web.script",
+  "web.open",
+  "web.attach",
+  "file.upload",
+  "http.request",
+  "session.observe",
 ];
 
 /** What a handover lets an agent do, in a person's words, one line each (D2): the form and Yam's window say all of it. */
 export const HANDOVER_WORDS: readonly string[] = [
   "see everything on your screen",
-  "click, type, and press the keys your computer keeps for itself, in any application",
-  "read and replace what is on your clipboard",
+  "click, type and press the system keys in any application",
+  "read and replace your clipboard",
   "move, resize and close windows",
-  "use applications through their accessibility interface",
+  "drive applications through their accessibility interface",
   "start programs as you",
-  "run its own script inside web pages",
+  "run its own script in web pages",
+  "open any web page and join running browsers, signed-in sessions included",
+  "put your files into pages and send web requests to any host",
+  "see the sessions other agents and you opened",
 ];
 
 /**
@@ -238,7 +246,7 @@ export const HANDOVER_WORDS: readonly string[] = [
  * words a person and an agent both read: the form, Yam's window and the answer.
  */
 export const HANDOVER_KEEPS =
-  "Yam's own windows, typing into terminals, and anything switched off or denied stay out of reach; Stop ends the handover at once, and Yam records everything done under it. Sending web requests, uploading files, opening web pages Yam has not already allowed and watching other sessions are still asked each time.";
+  "Yam's own windows, typing into terminals, and anything switched off or denied stay out of reach; Stop ends the handover at once, and Yam records everything done under it.";
 
 /** What a refusal says in place of an application it may not name (design §7.3). */
 export const WINDOW_YOU_MAY_NOT_USE = "a window you may not use";
