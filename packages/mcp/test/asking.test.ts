@@ -64,7 +64,7 @@ async function freshBroker(wait = WAIT_MS): Promise<void> {
     } catch {
       // Gone already.
     }
-    rmSync(state, { recursive: true, force: true });
+    rmSync(state, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     // The next case, and the next file in this worker, get this package's own broker back.
     if (before.dir === undefined) delete process.env["YAM_BROKER_STATE_DIR"];
     else process.env["YAM_BROKER_STATE_DIR"] = before.dir;

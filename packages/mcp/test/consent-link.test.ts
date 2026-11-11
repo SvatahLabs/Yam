@@ -66,7 +66,7 @@ async function freshBroker(): Promise<void> {
     } catch {
       // Gone already.
     }
-    rmSync(state, { recursive: true, force: true });
+    rmSync(state, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     if (before.dir === undefined) delete process.env["YAM_BROKER_STATE_DIR"];
     else process.env["YAM_BROKER_STATE_DIR"] = before.dir;
     if (before.wait === undefined) delete process.env["YAM_BROKER_ASK_WAIT_MS"];

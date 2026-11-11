@@ -64,7 +64,7 @@ async function freshBroker(): Promise<void> {
     } catch {
       // Gone already.
     }
-    rmSync(state, { recursive: true, force: true });
+    rmSync(state, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     for (const [name, value] of before) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;

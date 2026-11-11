@@ -63,7 +63,7 @@ afterAll(() => {
   }
   if (before === undefined) delete process.env["YAM_BROKER_STATE_DIR"];
   else process.env["YAM_BROKER_STATE_DIR"] = before;
-  rmSync(state, { recursive: true, force: true });
+  rmSync(state, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 /** The server as a host starts it, spoken to line by line; answers the agent it introduced. */

@@ -69,7 +69,7 @@ describe("a program refusal names the request it made, on every path alike (W5-1
       // The next file in this fork gets this package's own broker back.
       if (before === undefined) delete process.env["YAM_BROKER_STATE_DIR"];
       else process.env["YAM_BROKER_STATE_DIR"] = before;
-      rmSync(state, { recursive: true, force: true });
+      rmSync(state, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   }, 60_000);
 });
