@@ -72,6 +72,7 @@ import {
 import {
   describeRuntime,
   childEnvironment,
+  packagedNode,
   resolveNodeRuntime,
   runtimeNotFoundMessage,
   type NodeRuntime,
@@ -1004,8 +1005,10 @@ ipcMain.handle("app:openProject", async (_event, directory: unknown) => {
 
 /*
  * "Connect Claude Code" (D3): Yam's MCP server registered for Claude Code at
- * user scope, run by the Node and the CLI this app runs its service with, by
- * their paths; or the line to copy when `claude` is not found.
+ * user scope, run by the Node packaged inside Yam — else the one this app runs
+ * its service with — and the CLI, by their paths; or the line to copy when
+ * `claude` is not found. The packaged Node needs nothing installed, and its
+ * path moves only with the app, so the entry outlives a Node upgrade.
  */
 ipcMain.handle("app:connectClaudeCode", (): Connected => {
   let cli: string;
@@ -1018,7 +1021,7 @@ ipcMain.handle("app:connectClaudeCode", (): Connected => {
     return { connected: false, said: error instanceof Error ? error.message : String(error) };
   }
   // The login shell's PATH, which a windowed app is not given, is where `claude` usually is.
-  return connectClaudeCode({ runtime: runtime.path, cli, find: () => findClaude(env) });
+  return connectClaudeCode({ runtime: packagedNode(cli) ?? runtime.path, cli, find: () => findClaude(env) });
 });
 
 /** The setup panel's status (D3): whether Yam's broker runs under this app. */

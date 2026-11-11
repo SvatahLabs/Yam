@@ -14,6 +14,8 @@ import {
   describeRuntime,
   majorOf,
   childEnvironment,
+  packagedNode,
+  packagedNodePath,
   resolveNodeRuntime,
   runtimeNotFoundMessage,
   SUPPORTED_NODE_MAJOR,
@@ -96,6 +98,23 @@ describe("the order LLD §13.6 states", () => {
     });
     expect(resolution.runtime).toBeUndefined();
     expect(JSON.stringify(resolution)).not.toContain(process.execPath);
+  });
+});
+
+describe("the Node packaged inside Yam (the owner's answer, 2026-11-10: \"Bundle a Node\")", () => {
+  it("is beside the CLI's package, where stage-app-cli.mjs puts it", () => {
+    expect(packagedNodePath("/Applications/Yam.app/Contents/Resources/yam/dist/bin.js", "darwin")).toBe(
+      "/Applications/Yam.app/Contents/Resources/yam/node",
+    );
+    expect(packagedNodePath(join("C:", "Yam", "resources", "yam", "dist", "bin.js"), "win32")).toBe(
+      join("C:", "Yam", "resources", "yam", "node.exe"),
+    );
+  });
+
+  it("is answered only when the file is there, so a workspace build falls back to the running Node", () => {
+    const yam = withFiles("node");
+    expect(packagedNode(join(yam, "dist", "bin.js"), "darwin")).toBe(join(yam, "node"));
+    expect(packagedNode(join(withFiles(), "dist", "bin.js"), "darwin")).toBeUndefined();
   });
 });
 

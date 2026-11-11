@@ -31,6 +31,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { packagedNode } from "./runtime.js";
 
 /** The profile the agent panel is about: an agent that may ask to use this computer. */
 export const MCP_PROFILE: readonly string[] = ["--profile", "computer"];
@@ -68,8 +69,9 @@ export function cliBesideMcpServer(entry: string | undefined): string | undefine
  * test starts (D8, SF-15):
  *
  * 1. `YAM_MCP_TEST_COMMAND`, when the service's environment sets one;
- * 2. this install's own server — the Node running this service, the CLI's
- *    `bin.js`, `mcp --profile computer` — when it was staged beside the CLI;
+ * 2. this install's own server — the Node packaged beside the CLI in Yam.app
+ *    (else the one running this service), the CLI's `bin.js`,
+ *    `mcp --profile computer` — when it was staged beside the CLI;
  * 3. otherwise {@link MCP_TEST_COMMAND}, the published package through `npx`.
  *
  * `entry` and `execPath` are parameters so a test can lay out an install.
@@ -82,7 +84,7 @@ export function mcpServerCommand({
   const given = overrideCommand(env);
   if (given !== undefined) return given;
   const bin = cliBesideMcpServer(entry);
-  return bin === undefined ? MCP_TEST_COMMAND : [execPath, bin, "mcp", ...MCP_PROFILE];
+  return bin === undefined ? MCP_TEST_COMMAND : [packagedNode(bin) ?? execPath, bin, "mcp", ...MCP_PROFILE];
 }
 
 /** Long enough for `npx -y` to fetch the package on a first run. */

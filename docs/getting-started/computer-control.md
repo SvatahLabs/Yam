@@ -65,26 +65,28 @@ Before pairing, the configuration from Yam.app looks like this:
 }
 ```
 
-It starts the MCP server inside Yam.app with the Node.js that runs Yam, so the
-server is the app's own version. The paths differ from computer to computer:
+It starts the MCP server inside Yam.app with the Node.js Yam.app ships beside
+it, so the server is the app's own version and your computer needs no Node.js. The paths differ from computer to computer:
 copy the configuration from the panel, which fills in the right ones, rather
 than typing this one. **Test the connection** starts the same command. Where
-Yam has no server of its own beside it, the panel copies
+Yam has no Node.js of its own beside it, a workspace build, the command uses
+the Node.js that runs Yam; where it has no server of its own, the panel copies
 `npx -y @svatah/yam-mcp --profile computer` instead.
 
 For Claude Code, one click: open **Access** in Yam and choose **Connect Claude
 Code** under **Set up**. Yam registers its own server for every project, with
 the same Node.js and the same server the configuration above starts, by their
-paths, so Claude Code needs no `node` of its own:
+paths, so Claude Code needs no `node` of its own and the entry keeps working
+when you upgrade yours:
 
 ```bash
-claude mcp remove --scope user yam 2>/dev/null; claude mcp add-json --scope user yam '{"type":"stdio","command":"/opt/homebrew/bin/node","args":["/Applications/Yam.app/Contents/Resources/yam/dist/bin.js","mcp","--profile","computer"]}'
+claude mcp remove --scope user yam 2>/dev/null; claude mcp add-json --scope user yam '{"type":"stdio","command":"/Applications/Yam.app/Contents/Resources/yam/node","args":["/Applications/Yam.app/Contents/Resources/yam/dist/bin.js","mcp","--profile","computer"]}'
 ```
 
 When Yam cannot find the `claude` command, it shows that line for you to copy
 into your own terminal instead. From a terminal, without the app's window,
 `yam setup claude-code` does the same. Connecting again replaces Yam's earlier
-entry, so choose it again after Yam or your Node.js moves. The panel also says
+entry, so choose it again after you move Yam.app. The panel also says
 whether computer control runs inside Yam, and what to do when it does not;
 lists each macOS permission still missing and what it is for, with **Open the
 setting** for its pane; and says **You are set** when nothing is in the way. It

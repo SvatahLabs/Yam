@@ -188,6 +188,22 @@ function probeVersion(path: string): string | undefined {
   return /^v\d+\.\d+\.\d+/.test(printed) ? printed : undefined;
 }
 
+/**
+ * Where a packaged Yam keeps its own Node: beside the CLI, `resources/yam/node`
+ * (the owner's answer, 2026-11-10: "Bundle a Node"). `scripts/stage-app-cli.mjs`
+ * puts it there. Its path moves only with the app, so a registration made by
+ * it — Claude Code's `yam` server — outlives a Node upgrade on the machine.
+ */
+export function packagedNodePath(cli: string, platform: NodeJS.Platform = process.platform): string {
+  return join(dirname(cli), "..", platform === "win32" ? "node.exe" : "node");
+}
+
+/** The packaged Node, when this CLI has one beside it. */
+export function packagedNode(cli: string, platform: NodeJS.Platform = process.platform): string | undefined {
+  const path = packagedNodePath(cli, platform);
+  return existsSync(path) ? path : undefined;
+}
+
 /** The major of a `v22.23.2`, or `undefined` when it is not a version. */
 export function majorOf(version: string): number | undefined {
   const match = /^v(\d+)\./.exec(version);
@@ -308,7 +324,7 @@ export function resolveNodeRuntime(options: ResolveOptions = {}): RuntimeResolut
   }
 
   /* 5. A Node shipped beside the CLI under `resources/`, when one is packaged. */
-  const beside = options.cli === undefined ? undefined : join(dirname(options.cli), "..", exe);
+  const beside = options.cli === undefined ? undefined : packagedNodePath(options.cli, platform);
   const where = "a Node shipped beside the CLI under `resources/`";
   if (beside === undefined) {
     attempts.push({ source: "resources", where, rejected: "the CLI's location is not known" });

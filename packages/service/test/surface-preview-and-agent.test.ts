@@ -223,6 +223,18 @@ describe("the MCP connection test (T16, SF-07, SF-15)", () => {
       expect(mcpTestCommand({}, { entry: bin, execPath: node })).toEqual([node, bin, "mcp", "--profile", "computer"]);
     });
 
+    it("is run by the Node packaged beside the CLI when Yam.app ships one, so the entry outlives a Node upgrade", () => {
+      const { bin, resources } = app("Bundled.app");
+      writeFileSync(join(resources, "yam", "node"), "");
+      expect(mcpServerCommand({ env: {}, entry: bin, execPath: "/opt/node/bin/node" })).toEqual([
+        join(dirname(dirname(bin)), "node"),
+        bin,
+        "mcp",
+        "--profile",
+        "computer",
+      ]);
+    });
+
     it("is the published package through npx when no server is beside the CLI", () => {
       const { bin } = app("Bare.app", false);
       expect(mcpServerCommand({ env: {}, entry: bin, execPath: "/opt/node/bin/node" })).toEqual([

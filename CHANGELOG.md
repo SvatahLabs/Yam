@@ -488,6 +488,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   Yam comes back to the front. `yam setup claude-code` does the same from a
   terminal.
 
+- **Yam.app ships its own Node.js.** Connect Claude Code needed a Node.js 22
+  on the computer, and registered the one it found by its path, so a Mac
+  without Node had nothing to connect and a version manager's upgrade broke the
+  entry. The app now carries the Node.js it was built with beside its CLI,
+  `Resources/yam/node`, with its licence, and Connect Claude Code,
+  `yam setup claude-code` and the MCP configuration Yam gives other agents run
+  Yam's server with it (the owner's answer of 2026-11-10, "Bundle a Node").
+  The service still prefers your own Node.js of a supported version. Packaging
+  refuses a Node older than 22 or Homebrew's, which needs Homebrew's libraries;
+  `YAM_STAGE_NODE` names another.
+
 - **`yam mcp` runs Yam's MCP server again.** `yam mcp [dir] [--profile …]
   [--http]` runs `@svatah/yam-mcp`, and Yam.app carries it beside the CLI, so
   `claude mcp add yam -- yam mcp --profile computer` registers the server of

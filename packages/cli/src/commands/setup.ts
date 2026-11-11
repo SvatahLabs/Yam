@@ -4,6 +4,7 @@
  */
 import { EXIT, boolOption, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import { connectClaudeCode, type ClaudeRunner } from "@svatah/yam-service/claude-code";
+import { packagedNode } from "@svatah/yam-service/runtime";
 import { yamBin } from "./ui.js";
 
 export async function setupCommand(
@@ -16,8 +17,9 @@ export async function setupCommand(
     io.err("yam setup takes one of: claude-code.");
     return EXIT.usage;
   }
-  // This terminal's Node and this CLI, by their paths: Claude Code needs neither on its PATH.
-  const connected = connectClaudeCode({ runtime: process.execPath, cli: yamBin(), ...seams });
+  // The Node packaged beside this CLI in Yam.app, else this terminal's, and this CLI, by their paths: Claude Code needs neither on its PATH.
+  const cli = yamBin();
+  const connected = connectClaudeCode({ runtime: packagedNode(cli) ?? process.execPath, cli, ...seams });
   if (boolOption(args, "json")) io.out(JSON.stringify(connected, null, 2));
   else {
     (connected.connected ? io.out : io.err)(connected.said);

@@ -35,8 +35,21 @@
  * `resolveNodeRuntime` asks the login shell, then looks where installers put
  * things. See `packages/service/src/runtime.ts`. If that ever stops being
  * enough, shipping a Node is the fallback and this is the file that would do it.
+ *
+ * It stopped being enough (the owner's answer, 2026-11-10: "Bundle a Node"):
+ * one-click setup registers Yam's MCP server with Claude Code, run by a Node,
+ * and a Mac with none had nothing to register; a version manager's Node broke
+ * the registration at its next upgrade. So the Node running this script is
+ * staged beside the CLI, `yam/node`, with its licence, where the resolver's
+ * last step and Connect Claude Code look. The resolver still prefers the
+ * person's own Node of a supported major for the service, so T8.1's order is
+ * unchanged; the packaged one is what Connect registers and what a machine
+ * without Node runs. Set `YAM_STAGE_NODE` to stage another (an official
+ * nodejs.org build: Homebrew's links its own libraries and runs only where
+ * Homebrew is).
  */
-import { existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnPnpmSync } from "./lib/pnpm.mjs";
@@ -129,7 +142,29 @@ function pruneLinksOut(out) {
   }
 }
 
+/** The Node for the app, beside the CLI (see the header): of a supported major, self-contained, with its licence. */
+function stageNode(to) {
+  const exe = process.platform === "win32" ? "node.exe" : "node";
+  const from = realpathSync(process.env["YAM_STAGE_NODE"] || process.execPath);
+  const version = spawnSync(from, ["--version"], { encoding: "utf8" }).stdout?.trim() ?? "";
+  const major = Number(/^v(\d+)\./.exec(version)?.[1] ?? 0);
+  if (major < 22) {
+    process.stderr.write(`The Node to stage, ${from}, is ${version || "not a Node"}; Yam needs 22 or newer. Set YAM_STAGE_NODE.\n`);
+    process.exit(1);
+  }
+  if (/[\\/](Cellar|homebrew|linuxbrew)[\\/]/.test(from)) {
+    process.stderr.write(`The Node to stage, ${from}, is Homebrew's, which needs Homebrew's libraries. Set YAM_STAGE_NODE to an official nodejs.org build.\n`);
+    process.exit(1);
+  }
+  copyFileSync(from, join(to, exe));
+  chmodSync(join(to, exe), 0o755);
+  const licence = [join(dirname(from), "..", "LICENSE"), join(dirname(from), "LICENSE")].find((one) => existsSync(one));
+  if (licence !== undefined) copyFileSync(licence, join(to, "node-LICENSE"));
+  process.stdout.write(`staged Node ${version} for the app at ${join(to, exe)}\n`);
+}
+
 deploy("@svatah/yam", out);
 process.stdout.write(`staged the yam CLI for packaging at ${out}\n`);
+stageNode(out);
 deploy("@svatah/yam-mcp", mcpOut);
 process.stdout.write(`staged the yam MCP server for packaging at ${mcpOut}\n`);
