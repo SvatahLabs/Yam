@@ -1230,6 +1230,14 @@ function stopTitle(state: AccessState | undefined): string {
 }
 
 /**
+ * What a stop does to a handover (YB-18): it ends it, and "Let agents act
+ * again" does not bring it back. The agent asks again and the person answers
+ * a new question, where the agent asks.
+ */
+export const STOP_ENDS_HANDOVER =
+  "A stop also ends every handover. Choosing “Let agents act again” does not hand the computer back: an agent that still needs it has to ask you again, and you answer that new question.";
+
+/**
  * Why the chip's Stop and its way out are greyed while Yam's service is gone
  * (W5-943): both go through the service, and the chip kept a red Stop beside
  * "Agents not known" that could reach no one.
@@ -1871,6 +1879,16 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
               (W5-286): "To let them act again, choose Resume." named the act a second way, and the chip a third.
             */}
             {stoppedSentence(state.stop, { platform: platformHere(), ...(state.stop.chord === undefined ? {} : { keys: state.stop.chord.keys }) })}
+          </div>
+        ) : null}
+        {/*
+          A stop ends every handover, and letting agents act again does not bring one back (YB-18): the owner expected
+          "Let agents act again" to give the computer back to the agent it was handed to. By design the agent asks again
+          and the person answers a new question. Its own line, beside the stop's sentence that every view shares.
+        */}
+        {state.stop.global ? (
+          <div className="sv-access-warn" id="access-stopped-handover" role="note">
+            {STOP_ENDS_HANDOVER}
           </div>
         ) : null}
         {/* What a screen helper may have left down, because nothing could let go of it (design §8; CA-K05). */}

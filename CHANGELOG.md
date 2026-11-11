@@ -9,6 +9,21 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **A form for a terminal says it is one.** When an agent's keys or pointer
+  would reach a terminal, or another application a handover never covers,
+  the form in the agent's app used to say only "a window not shared with
+  you". It now says what kind of application it is, and that every answer
+  except Deny lets the agent act there. Every form also says how to stop the
+  agent: the stop keys, or Stop every agent in Yam.
+- **You can see when an agent is using the computer.** While an agent holds a
+  handover, or has sent input in the last ten seconds, Yam's menu-bar item
+  (the tray, on Windows and Linux) names the agent. Its first item is **Stop
+  every agent**. Yam still does not notify you or come to the front.
+- **The stop keys are reported as a stop.** Pressing them while an agent
+  typed was first reported to the agent as someone using the keyboard, which
+  it could retry. Only its next call said it had been stopped. The first
+  reply now says stopped.
+
 - **Hand the computer over to an agent once, and be asked in one place.**
   An agent driving the computer asked for each application and each kind of
   act in turn, and each ask notified Yam and brought its window to the front
@@ -763,6 +778,18 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+- **With Yam closed, a client opens it (YB-14, YB-15).** A terminal or an agent opened the Yam app only when the
+  app's record was present. Without it, the client started the background service under itself, and macOS held
+  the terminal to the permissions. It now opens the Yam that holds the `yam` it runs, else the recorded one. A
+  refusal says "Open the Yam app" rather than `adopt-broker`. In the packaged app, the service and its broker
+  run on the app's own Node.js first, not on one found on the computer.
+- **A request too long to show you no longer reads like a lapsed handover (YB-21).** It says what the agent's
+  grants did not cover, that nobody was asked, and how to go on.
+- **Smaller answers for an agent (YB-16, YB-17, the YB-09 family).** `computer_*` tools open a new session after
+  the old one is closed. `access_status` folds a handover's grants into one entry. A screenshot that is almost
+  all hidden says why.
+- **"Let agents act again" says it does not hand the computer back (YB-18).** A stop ends every handover. The
+  agent asks again.
 - **A macOS application Yam starts is started once, and stopped when the connect fails (RC-4; YB-01, YB-03,
   YB-05).** A connect with `launch` ran `open -n` even when a copy was running with no window, so a second copy
   made the name ambiguous; a connect that failed before a window showed left the copy it started running; a

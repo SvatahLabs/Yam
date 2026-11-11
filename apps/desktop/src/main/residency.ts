@@ -440,12 +440,27 @@ export interface TrayLine {
  * tray's last resume was answered when agents stayed stopped (W5-392): said on
  * the first line while they still are.
  */
-export function trayMenu(status: unknown, said?: string): TrayLine[] {
+export function trayMenu(status: unknown, said?: string, use?: TrayUse): TrayLine[] {
   const raw = (status ?? {}) as { stop?: { global?: boolean }; requests?: unknown[]; you?: { kind?: string }; service?: string };
   const waiting = (raw.requests ?? []).filter((one) => (one as { status?: string }).status === "pending").length;
   const stopped = raw.stop?.global === true;
   // The person, as the service said; or, with the service gone (W5-1073), whoever presses Yam's own tray: agents are stopped.
   const person = raw.you?.kind === "person" || raw.service === "gone";
+  /*
+   * While an agent uses the computer (YB-20), the way to stop it comes first,
+   * with its keys in words, and who is using it under it: in the UAT the
+   * driven app covered every Yam window and the owner could not find Stop.
+   * No accelerator on it: the label already says the keys, and macOS would
+   * draw them a second time as glyphs.
+   */
+  if (use !== undefined && !stopped)
+    return [
+      { id: "stop", label: use.stopLabel, enabled: true },
+      { id: "state", label: use.sentence, enabled: false },
+      { id: "open", label: "Open Access", enabled: true },
+      { id: "resume", label: "Let agents act again", enabled: false },
+      { id: "quit", label: "Quit Yam", enabled: true },
+    ];
   return [
     { id: "state", label: stopped ? (said ?? "Agents are stopped") : waiting > 0 ? `${waiting === 1 ? "1 request" : `${waiting} requests`} waiting` : "No request waiting", enabled: false },
     { id: "open", label: "Open Access", enabled: true },
@@ -453,6 +468,128 @@ export function trayMenu(status: unknown, said?: string): TrayLine[] {
     { id: "resume", label: "Let agents act again", enabled: stopped && person },
     { id: "quit", label: "Quit Yam", enabled: true },
   ];
+}
+
+/* ── whether an agent is using this computer, for the tray (YB-20) ───────── */
+
+/*
+ * In the UAT (T4) the app an agent drove covered the terminal and Yam's
+ * window, and nothing on the screen said an agent was at work or how to stop
+ * it: "When it is on top I do not see this session." In MCP mode Yam stays
+ * quiet (D1/D2: no notification, never comes forward), so the one cue is the
+ * menu-bar or tray item, which shows without taking the keyboard or raising
+ * a window. It is "in use" while an agent holds a live handover, which the
+ * service's status lists as grants made by one, or sent input in the last
+ * IN_USE_RECENT_MS, which the stream tells as `input.starting` and
+ * `input.dispatched`. A stop ends it at once.
+ */
+
+/** How long after an agent's last input the tray still says it is in use (YB-20): the chip's "controlling" lasts as long (§16.2). */
+export const IN_USE_RECENT_MS = 10_000;
+
+/** What the stream has told the tray of agents (YB-20): each one's name by its id, and when each name last sent input. */
+export interface UseSeen {
+  readonly names: ReadonlyMap<string, string>;
+  readonly acted: ReadonlyMap<string, number>;
+}
+
+export const NO_USE_SEEN: UseSeen = { names: new Map(), acted: new Map() };
+
+/** An agent's name as a person knows it, from the label its connection gives: "claude-code (MCP)" is claude-code. */
+export function useName(label: unknown): string {
+  if (typeof label !== "string") return "An agent";
+  const name = (label.split(" · ")[0] ?? label).replace(/\s*\((MCP|mcp)\)$/, "").trim();
+  return name === "" || name.toLowerCase() === "an agent" ? "An agent" : name;
+}
+
+/** The tray's state after one event (YB-20), as a pure step: the same `seen` back when the event changes nothing. */
+export function seeUse(seen: UseSeen, event: StreamEvent, now: number): UseSeen {
+  if (event.kind === "access.stopped") return seen.acted.size === 0 ? seen : { names: seen.names, acted: new Map() };
+  if (event.kind === "agent.connected") {
+    const agent = (event["agent"] ?? {}) as { id?: unknown; label?: unknown };
+    if (typeof agent.id !== "string") return seen;
+    return { names: new Map(seen.names).set(agent.id, useName(agent.label)), acted: seen.acted };
+  }
+  if (event.kind === "access.decided") {
+    // The name a handover's grant is listed under: grants carry the agent's id only.
+    const principal = ((event["request"] ?? {}) as { principal?: unknown }).principal;
+    if (typeof principal !== "string" || typeof event["label"] !== "string") return seen;
+    return { names: new Map(seen.names).set(principal, useName(event["label"])), acted: seen.acted };
+  }
+  if (event.kind === "agent.left") {
+    // Gone, so not using the computer any more: its last input does not keep the tray saying so.
+    const name = typeof event["agent"] === "string" ? seen.names.get(event["agent"]) : undefined;
+    if (name === undefined || !seen.acted.has(name)) return seen;
+    const acted = new Map(seen.acted);
+    acted.delete(name);
+    return { names: seen.names, acted };
+  }
+  if (event.kind === "input.starting" || event.kind === "input.dispatched") {
+    // The person's own input, which Yam sends for them as "You (…)" with no agent, is not an agent using the computer.
+    if (event["agent"] === undefined && typeof event["by"] === "string" && /^You \(/.test(event["by"])) return seen;
+    return { names: seen.names, acted: new Map(seen.acted).set(useName(event["by"]), now) };
+  }
+  return seen;
+}
+
+/** The tray while an agent uses the computer (YB-20). */
+export interface TrayUse {
+  /** Who, in the order the tray names them. */
+  readonly names: readonly string[];
+  /** Beside the icon in macOS's menu bar: short, as the bar is crowded. */
+  readonly title: string;
+  readonly tooltip: string;
+  /** The menu's first line, which stops every agent. */
+  readonly stopLabel: string;
+  /** The menu's line under it, which says who. */
+  readonly sentence: string;
+  /** When the state may end without any event — the last input growing old — so the tray is drawn again then. */
+  readonly recheckAt?: number;
+}
+
+type UseGrant = { principal?: unknown; effect?: unknown; handover?: unknown; lifetime?: { kind?: unknown; until?: unknown } };
+
+/**
+ * Whether an agent is using this computer, from the service's status and what
+ * the stream told (YB-20): undefined when none is, while agents are stopped,
+ * and with no status (the service gone, so no agent can act). `chord` is
+ * whether the stop keys are Yam's: where another app holds them the tray does
+ * not offer them.
+ */
+export function trayUse(status: unknown, seen: UseSeen, now: number, options: { readonly platform?: NodeJS.Platform; readonly chord?: boolean } = {}): TrayUse | undefined {
+  if (status === undefined || status === null) return undefined;
+  const raw = status as { stop?: { global?: boolean }; stopped?: boolean; grants?: UseGrant[]; service?: string };
+  if (raw.service === "gone" || raw.stop?.global === true || raw.stopped === true) return undefined;
+  const names: string[] = [];
+  const add = (name: string): void => {
+    if (!names.includes(name)) names.push(name);
+  };
+  for (const grant of raw.grants ?? []) {
+    if (grant.handover === undefined || grant.handover === null || grant.effect !== "allow") continue;
+    if (grant.lifetime?.kind === "until" && !(Date.parse(String(grant.lifetime.until)) > now)) continue;
+    add(typeof grant.principal === "string" ? (seen.names.get(grant.principal) ?? "An agent") : "An agent");
+  }
+  let recheckAt: number | undefined;
+  for (const [name, at] of seen.acted) {
+    const ends = at + IN_USE_RECENT_MS;
+    if (ends <= now) continue;
+    add(name);
+    recheckAt = recheckAt === undefined ? ends : Math.min(recheckAt, ends);
+  }
+  if (names.length === 0) return undefined;
+  const first = names[0]!;
+  const who = names.length === 1 ? first : names.length === 2 ? `${first} and ${names[1]!}` : `${first} and ${String(names.length - 1)} more`;
+  const keys = stopChordShown(options.platform ?? process.platform);
+  const chord = options.chord !== false;
+  const them = names.length === 1 ? "it" : "them";
+  return {
+    names,
+    title: `● ${first}${names.length > 1 ? ` +${String(names.length - 1)}` : ""}`,
+    tooltip: `${who} ${names.length === 1 ? "is" : "are"} using this computer. To stop ${them}: ${chord ? keys : "choose Stop every agent in this menu"}`,
+    stopLabel: chord ? `Stop every agent (${keys})` : "Stop every agent",
+    sentence: `${who} ${names.length === 1 ? "is" : "are"} using this computer`,
+    ...(recheckAt === undefined ? {} : { recheckAt }),
+  };
 }
 
 /** One event from the service's stream (`GET /events/sse`), parsed. */

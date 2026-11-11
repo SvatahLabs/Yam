@@ -140,8 +140,9 @@ refuses computer control there. The doctor says so:
 The Yam app owns that part of Yam, its background service. While the app is
 running, a terminal or an agent never starts one of its own: it waits for the
 app's, for about 15 seconds. When the app is installed and not running, a
-terminal or an agent on macOS opens it, by the path it was last opened from,
-and waits for it. Only with no Yam app on the computer does the first terminal
+terminal or an agent on macOS opens it by its path and waits for it: the Yam
+that holds the `yam` it runs (Claude Code's entry runs the one inside
+`Yam.app`), else the path Yam was last opened from. Only with no Yam app on the computer does the first terminal
 or agent start the service under itself. When Yam opens and finds one a
 terminal or an agent started, it takes it over, without asking, if no session
 is open on it.
@@ -186,7 +187,9 @@ in its own words. Pick one:
 
 A handover keeps your switches, your denials and **Stop**: Yam's own
 windows, terminals and the applications you have switched off stay out of
-reach, and **Stop** ends the handover.
+reach, and **Stop** ends the handover. **Let agents act again** after a stop
+does not hand the computer back: an agent that still needs it asks you
+again, and you answer that new question.
 
 Closing the form answers nothing; the request waits in Yam. The agent's call
 waits up to ten minutes for you. If your agent's app gives up sooner, ask the
@@ -241,6 +244,15 @@ disconnects`, `n deny`). From a script of your own:
   (Ctrl+Alt+Shift+Esc on Linux). It is kept out of the agent's screenshots. On
   an X desktop with no compositor Yam shows none, and Access and the tray say
   who is using the screen instead.
+- **The menu bar or tray.** While an agent holds a handover, or has sent
+  input in the last ten seconds, Yam's icon says so without coming forward:
+  on macOS *● claude-code* beside the icon in the menu bar. Pointing at the
+  icon says *claude-code is using this computer. To stop it:
+  Control-Option-Shift-Escape*, and the first line of its menu is
+  **Stop every agent (Control-Option-Shift-Escape)**. On Windows and Linux
+  the tray's tooltip and menu say the same, where the desktop has a tray.
+  It goes back to normal once no agent holds a handover or has acted
+  recently, or after a stop.
 - **The chip** on the top bar says it in words: *claude-code is using gedit*,
   *1 request waiting*, *Agents stopped*, with **Stop** beside it.
 - **Access** lists who is connected, the requests, and what each agent is
@@ -267,8 +279,11 @@ yam stop
 ```
 
 The stop is written to disk before any broker is asked, so a busy Yam cannot
-delay it, and it works with Yam's service gone. It lasts until you choose
-**Let agents act again** (the chip, the tray, Access) or run:
+delay it, and it works with Yam's service gone. A stop also ends every
+handover. It lasts until you choose **Let agents act again** (the chip, the
+tray, Access) or run the command below; that lets agents use what you still
+allow them, but does not bring a handover back. An agent that still needs
+the computer asks you again, and you answer that new question:
 
 ```bash
 yam access resume
@@ -319,7 +334,7 @@ yam access log --verify   # says where the chain breaks, if it does
 | You see | What to do |
 |---|---|
 | "Yam cannot control the whole screen on this kind of computer yet." | A computer that is not a Mac, Linux or Windows. On Linux, log in to GNOME on Xorg. |
-| "macOS holds iTerm to the permissions for the screen, not Yam, so I cannot point, type or look." | Open Yam, or run `yam access adopt-broker` with no session open. Then grant Yam in `yam access os`. |
+| "macOS holds iTerm to the permissions for the screen, not Yam, so I cannot point, type or look." | Open the Yam app. In its window, with no session open, Access offers to bring the service under Yam. Then grant Yam in `yam access os`. |
 | "GNOME's own shortcut takes these keys, so they may not stop agents; the other ways to stop still work." | Choose **Free the keys from GNOME** on Access, or run the command it gives. |
 | "The display changed since that screenshot was taken. Take a new screenshot and point into it." | Nothing: the agent takes a new screenshot. |
 | *Agents stopped* on the chip | A stop is in force. **Let agents act again**, or `yam access resume`. |

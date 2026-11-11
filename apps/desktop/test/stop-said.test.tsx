@@ -40,6 +40,21 @@ describe("the app's Access says who stopped the agents, and how (W5-205)", () =>
   });
 });
 
+describe("the app's Access says a stop ends every handover (YB-18)", () => {
+  it("says, under the stop's sentence, that letting agents act again does not hand the computer back", async () => {
+    const state = await load(access({ stopped: true, stop: { global: true, agents: [], by: STOPPED_BY.app } }));
+    const view = render(<AccessScreen state={state} {...shared} />);
+    expect(flat(view.container.querySelector("#access-stopped-handover")?.textContent)).toBe(
+      "A stop also ends every handover. Choosing “Let agents act again” does not hand the computer back: an agent that still needs it has to ask you again, and you answer that new question.",
+    );
+  });
+
+  it("says nothing of it while agents may act", async () => {
+    const state = await load(access());
+    expect(render(<AccessScreen state={state} {...shared} />).container.querySelector("#access-stopped-handover")).toBeNull();
+  });
+});
+
 describe("the small window says it too, under its chip (W5-205)", () => {
   it("says who stopped the agents, under the chip whose button lets them act again, while no request waits", async () => {
     const view = await mountSmall(access({ stopped: true, stop: { global: true, agents: [], by: STOPPED_BY.tray } }));

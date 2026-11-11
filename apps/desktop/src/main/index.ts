@@ -66,8 +66,13 @@ import {
   resumeEveryAgent,
   stopEveryAgent,
   trayMenu,
+  trayUse,
+  seeUse,
+  NO_USE_SEEN,
   type ServiceDoor,
   type TrayLine,
+  type TrayUse,
+  type UseSeen,
 } from "./residency.js";
 import {
   describeRuntime,
@@ -430,7 +435,42 @@ async function refreshTray(): Promise<void> {
   const disk = stopOnDisk();
   if (answered === undefined) trayDisk.start(disk.stop.global);
   else trayDisk.stop();
-  trayShown?.show(trayMenu(answered ?? disk, traySaid));
+  trayRead = { answered, shown: answered ?? disk };
+  drawTray();
+}
+
+/*
+ * Whether an agent is using the computer, on the tray (YB-20): the stream's
+ * agents and input (`traySeen`), with the status last read (`trayRead`), so
+ * input, which comes as often as each second, redraws the tray without asking
+ * the service again. Shown without raising or focusing any window (D1/D2).
+ */
+let traySeen: UseSeen = NO_USE_SEEN;
+let trayRead: { answered: unknown; shown: unknown } | undefined;
+let trayRecheck: ReturnType<typeof setTimeout> | undefined;
+let trayUseSaid: { title: string; tip?: string } = { title: "" };
+
+function drawTray(): void {
+  if (trayShown === undefined || trayRead === undefined) return;
+  const use = trayUse(trayRead.answered, traySeen, Date.now(), { chord: globalShortcut.isRegistered(STOP_CHORD) });
+  const lines = trayMenu(trayRead.shown, traySaid, use);
+  trayShown.show(lines);
+  showTrayUse(use, lines);
+}
+
+/** The in-use title (macOS's menu bar only) and tooltip on the tray (YB-20); where the tray is not there, nothing. */
+function showTrayUse(use: TrayUse | undefined, lines: readonly TrayLine[]): void {
+  if (trayRecheck !== undefined) clearTimeout(trayRecheck);
+  trayRecheck = undefined;
+  // The last input growing old ends "in use" with no event to say so: drawn again then.
+  if (use?.recheckAt !== undefined) trayRecheck = setTimeout(drawTray, Math.max(0, use.recheckAt - Date.now()) + 50);
+  if (tray === undefined || tray.isDestroyed()) return;
+  const title = use?.title ?? "";
+  if (process.platform === "darwin" && title !== trayUseSaid.title) tray.setTitle(title);
+  // The menu's own tooltip is set as its lines change (tray.ts); in use, this one replaces it, again whenever they do.
+  const tip = use === undefined ? undefined : `${use.tooltip}\n${JSON.stringify(lines)}`;
+  if (use !== undefined && tip !== trayUseSaid.tip) tray.setToolTip(use.tooltip);
+  trayUseSaid = { title, ...(tip === undefined ? {} : { tip }) };
 }
 
 /** The stop on disk, read each second while the service is gone, so a resume from a terminal reaches the tray (W5-1062). */
@@ -681,7 +721,12 @@ function startAccess(): void {
   void followEvents(
     reached,
     (event) => {
+      // Who uses the computer (YB-20): input redraws the tray from what it last read; access and agent events read again.
+      const seen = seeUse(traySeen, event, Date.now());
+      const changed = seen !== traySeen;
+      traySeen = seen;
       if (event.kind.startsWith("access.") || event.kind.startsWith("agent.")) void refreshTray();
+      else if (changed) drawTray();
       const marked = markSays.see(event);
       if (marked === "hide") overlay?.hide();
       else if (marked !== undefined) markScreen(marked.agent, overlayPoint(event), overlayMonitor(event), overlayMonitors(event), marked.waits);
