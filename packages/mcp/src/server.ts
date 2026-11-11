@@ -45,7 +45,7 @@ import { TrajectoryWriter } from "@svatah/yam-trajectory";
 
 import type { ElementDescription, ReadKind, Ref } from "@svatah/yam-schema";
 import { CLIPBOARD_TEXT_MAX, INPUT_EVENTS_MAX, SURFACE_ACTIONS, WINDOW_ACTIONS, displayPointSchema, inputEventSchema } from "@svatah/yam-schema";
-import { dropWords, registerComputerTools } from "./computer.js";
+import { dropWords, hiddenWords, registerComputerTools, type ComputerTools } from "./computer.js";
 import { formatDiagnostic } from "@svatah/yam-spec";
 import {
   boolOption,
@@ -402,6 +402,56 @@ function bundleLines(ask: AskerView): string[] {
   });
 }
 
+/**
+ * The stop keys as this system's views name them (YB-20): the words of the
+ * screens package's `stopKeysShown`, which this package does not depend on.
+ */
+function stopKeys(platform: string = process.platform): string {
+  return platform === "darwin" ? "Control-Option-Shift-Escape" : "Ctrl+Alt+Shift+Esc";
+}
+
+/**
+ * How to stop the agent (YB-20): while it drives the screen, the person could
+ * not see how, and the harness form is the one moment they read anything. So
+ * every form says it, handover or not.
+ */
+export function stopLine(platform: string = process.platform): string {
+  return `To stop it at any time, press ${stopKeys(platform)}, or Stop every agent in Yam.`;
+}
+
+/**
+ * What acting in each sensitive category means, for a person new to Yam
+ * (YB-19, YB-21): the application, as the person would know it, and what a
+ * handover leaves out. The owner twice allowed "a window not shared with you",
+ * and it was their terminal, which a handover never covers: answering let the
+ * agent type into it without their knowing. Keyed by SENSITIVE_APPLICATIONS'
+ * categories.
+ */
+const SENSITIVE_WORDS: Readonly<Record<string, { readonly what: string; readonly them: string }>> = {
+  terminals: { what: "a terminal, where what is typed runs as commands", them: "terminals" },
+  "runs code": { what: "an application that can run code or change any file, such as a code editor or the file manager", them: "these applications" },
+  browsers: { what: "a web browser, where you may be signed in to your accounts", them: "browsers" },
+  credentials: { what: "a password manager, which holds your passwords", them: "password managers" },
+  "system settings": { what: "the system settings, which control how this computer works and who can use it", them: "the system settings" },
+  "operating system shell": { what: "the system's own controls, such as Spotlight, the Dock or the Start menu, which can open any application", them: "these controls" },
+};
+
+/** One line per sensitive category the ask would act in (YB-19, YB-21), and one for a category this server does not know. */
+function sensitiveLines(ask: AskerView): string[] {
+  // Read defensively: the field is the broker's, and an older broker sends none.
+  const sensitive = (ask as AskerView & { readonly sensitive?: unknown }).sensitive;
+  if (!Array.isArray(sensitive)) return [];
+  const categories = [...new Set(sensitive.filter((one): one is string => typeof one === "string" && one.trim() !== ""))];
+  const unknown = categories.some((one) => SENSITIVE_WORDS[one] === undefined);
+  return [
+    ...categories.flatMap((one) => {
+      const words = SENSITIVE_WORDS[one];
+      return words === undefined ? [] : [`It would act in ${words.what}. A handover does not cover ${words.them}; every answer here except Deny lets it act there.`];
+    }),
+    ...(unknown ? ["It would act in an application Yam keeps out of a handover, because acting in it can reach far beyond it. Every answer here except Deny lets it act there."] : []),
+  ];
+}
+
 /** What the *Hand over* answer gives, in a person's words (D2): every form says all of it. */
 function handoverParagraph(who: string): string {
   return `Hand over lets ${who}, until it disconnects and without asking again: ${HANDOVER_WORDS.join("; ")}. ${HANDOVER_KEEPS}`;
@@ -411,8 +461,9 @@ function handoverParagraph(who: string): string {
  * The message the form carries (D1, D2; risk 4; HX-04): what the call would
  * do, as the agent may see it, and what allowing it grants where that is more;
  * its risk and why; the agent's reason labelled as the agent's own words, so
- * the person reads it as a claim and not as Yam's; and what handing over
- * would give. Written for a person new to Yam: no request id and no
+ * the person reads it as a claim and not as Yam's; what handing over
+ * would give; a sensitive application it would act in, named by its kind
+ * (YB-19, YB-21); and how to stop it (YB-20). Written for a person new to Yam: no request id and no
  * timestamp. A broker that named the request alone gets a message that says
  * only that, and what a handover gives.
  */
@@ -425,7 +476,7 @@ export function harnessQuestion(ask: AskerView | undefined, agent: string, optio
     : options.once === false
       ? "Hand it over, allow it until the agent disconnects, or deny it."
       : "Hand it over, allow it once, allow it until the agent disconnects, or deny it.";
-  if (ask === undefined) return `${who} asks for your permission to use this computer through Yam, and Yam did not say for what.\n\n${handoverParagraph(short)}\n\n${choices}`;
+  if (ask === undefined) return `${who} asks for your permission to use this computer through Yam, and Yam did not say for what.\n\n${handoverParagraph(short)}\n\n${stopLine()}\n\n${choices}`;
   const reason = (ask.reason as { readonly text?: unknown } | undefined)?.text;
   const said = typeof reason === "string" && reason.trim() !== "" ? [`The agent's reason, in its own words: “${reason}”`] : [];
   if (handover) {
@@ -437,15 +488,53 @@ export function harnessQuestion(ask: AskerView | undefined, agent: string, optio
       ...(also.length === 0 ? [] : ["It also asks to:", ...also.map((one) => `  • ${one}`)]),
       HANDOVER_KEEPS,
       "",
+      ...sensitiveLines(ask),
       riskLine(ask),
       ...said,
+      "",
+      stopLine(),
       "",
       choices,
     ].join("\n");
   }
-  const lines = [`${who} asks to do this on your computer, through Yam:`, ...ask.preview.map((one) => `  • ${one}`), ...bundleLines(ask), "", riskLine(ask), ...said];
-  lines.push("", handoverParagraph(short), "", choices);
+  const lines = [`${who} asks to do this on your computer, through Yam:`, ...ask.preview.map((one) => `  • ${one}`), ...bundleLines(ask), "", ...sensitiveLines(ask), riskLine(ask), ...said];
+  lines.push("", handoverParagraph(short), "", stopLine(), "", choices);
   return lines.join("\n");
+}
+
+/**
+ * `access_status`'s grants with each handover's folded into one entry
+ * (YB-17): a handover is sixteen grants, each `handover: {via}` with the same
+ * scope, time and lifetime, about 1,500 tokens an agent read on every check.
+ * One entry keeps every fact it acts on — which permissions, the scope, since
+ * when and for how long, where the person handed over — and the other grants
+ * stay as they are. Whether it is stopped is the answer's own `stopped`.
+ */
+export function foldHandovers(body: Record<string, unknown>): Record<string, unknown> {
+  const grants = body["grants"];
+  if (!Array.isArray(grants)) return body;
+  const folded: unknown[] = [];
+  const entries = new Map<string, { handover: { via: unknown; since: unknown; lifetime: unknown; permissions: unknown[]; scope: "*" } }>();
+  for (const grant of grants as Array<Record<string, unknown>>) {
+    const handover = grant?.["handover"] as { readonly via?: unknown } | undefined;
+    const scope = grant?.["scope"];
+    const whole = Array.isArray(scope) && scope.length === 1 && scope[0] === "*";
+    if (handover === undefined || handover === null || typeof handover !== "object" || !whole || grant["effect"] !== "allow") {
+      folded.push(grant);
+      continue;
+    }
+    // One handover: the same answer made all of them at once, for the same agent and as long.
+    const key = JSON.stringify([handover.via, grant["principal"], grant["createdAt"], grant["lifetime"]]);
+    const entry = entries.get(key);
+    if (entry !== undefined) {
+      entry.handover.permissions.push(grant["permission"]);
+      continue;
+    }
+    const made = { handover: { via: handover.via, since: grant["createdAt"], lifetime: grant["lifetime"], permissions: [grant["permission"]], scope: "*" as const } };
+    entries.set(key, made);
+    folded.push(made);
+  }
+  return { ...body, grants: folded };
 }
 
 /**
@@ -814,6 +903,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
    * out between two calls is started again rather than reported dead.
    */
   let broker: Promise<BrokerDescriptor> | undefined;
+  /** The `computer` profile's tools, told of a session `surface_close` closed (YB-16). */
+  let computerTools: ComputerTools | undefined;
   const brokerOptions = options.brokerRegistry === undefined ? {} : { registry: options.brokerRegistry };
   /*
    * The broker is told this is an agent, and which one (PA-02, design §3.2):
@@ -1581,11 +1672,13 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       title: "What I may do",
       description:
         "What you may do without asking, the requests you are waiting on, whether agents are stopped, " +
-        "and whether a person is watching who could answer a request now.",
+        "and whether a person is watching who could answer a request now. A handover is one grant: " +
+        "{handover: {via, since, lifetime, permissions, scope: \"*\"}}: those permissions anywhere except Yam's own " +
+        "windows, sensitive applications such as terminals, and anything switched off or denied.",
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       inputSchema: {},
     },
-    async () => text(await accessCall("GET", "/access")),
+    async () => text(foldHandovers(await accessCall("GET", "/access"))),
   );
 
   server.registerTool(
@@ -2018,7 +2111,11 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       if (control["status"] === "succeeded" && held?.holder !== undefined && held.heldByYou !== true) {
         return text(refusal("CONTROL_BUSY", `"${held.holder}" holds this session, so it is theirs to close.`, session));
       }
-      return text(await call("close", { session }));
+      const closed = await call("close", { session });
+      // The computer tools forget a session closed here, and open a new one on their next call (YB-16).
+      const code = (closed["error"] as { code?: unknown } | undefined)?.code;
+      if (closed["status"] === "succeeded" || code === "SESSION_NOT_FOUND" || code === "SESSION_CLOSED") computerTools?.closed(session);
+      return text(closed);
     },
   );
 
@@ -2234,15 +2331,19 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
        * result names no path, since nothing is there any more.
        */
       const frame = (result["result"] as { frame?: unknown } | undefined)?.frame;
+      // A frame (nearly) all hidden says why, and what to do (YB-09).
+      const seen = frame as { width?: unknown; height?: unknown; masked?: unknown } | undefined;
+      const hidden = typeof seen?.width === "number" && typeof seen.height === "number" && Array.isArray(seen.masked) ? hiddenWords(seen as Parameters<typeof hiddenWords>[0]) : undefined;
+      const why = hidden === undefined ? [] : [{ type: "text" as const, text: hidden }];
       if (frame !== undefined && screenshotDir === undefined) {
         rmSync(png, { force: true });
         const { path: _gone, ...rest } = (result["result"] as Record<string, unknown> | undefined) ?? {};
         const gone = text({ ...result, result: rest });
-        return { ...gone, content: [...gone.content, image] };
+        return { ...gone, content: [...gone.content, ...why, image] };
       }
       return {
         ...answered,
-        content: [...answered.content, image],
+        content: [...answered.content, ...why, image],
       };
     },
   );
@@ -2391,7 +2492,7 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       },
       async ({ session, at, frame }) => text(await call("point", { session, at, ...(frame === undefined ? {} : { frame }) })),
     );
-    registerComputerTools(server, { call, text, holder: holderName });
+    computerTools = registerComputerTools(server, { call, text, holder: holderName });
   }
 
   if (trajectory) {

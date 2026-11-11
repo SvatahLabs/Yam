@@ -25,8 +25,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema, LoggingMessageNotificationSchema, type ClientCapabilities, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { connectToBroker } from "@svatah/yam";
-import { HARNESS_FORM, HARNESS_REQUEST_FORM, buildMcpServer, buildSkew, canAskHarness, harnessAnswerOf, harnessForm, harnessQuestion, mcpBuild } from "../src/server.js";
-import { HANDOVER_KEEPS, HANDOVER_PERMISSIONS, HANDOVER_WORDS } from "@svatah/yam-contract";
+import { HARNESS_FORM, HARNESS_REQUEST_FORM, buildMcpServer, buildSkew, canAskHarness, harnessAnswerOf, harnessForm, harnessQuestion, mcpBuild, stopLine } from "../src/server.js";
+import { HANDOVER_KEEPS, HANDOVER_PERMISSIONS, HANDOVER_WORDS, SENSITIVE_APPLICATIONS } from "@svatah/yam-contract";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -196,6 +196,8 @@ describe("the harness's form (D1, D2)", () => {
         "",
         `Hand over lets claude-code, until it disconnects and without asking again: ${HANDOVER_WORDS.join("; ")}. ${HANDOVER_KEEPS}`,
         "",
+        stopLine(),
+        "",
         "Hand it over, allow it once, allow it until the agent disconnects, or deny it.",
       ].join("\n"),
     );
@@ -203,7 +205,7 @@ describe("the harness's form (D1, D2)", () => {
     expect(message).not.toMatch(/ar_|\d{4}-\d{2}-\d{2}T/);
     // A broker that named the request alone: the message says only that.
     expect(harnessQuestion(undefined, "")).toMatch(
-      /^An agent asks for your permission to use this computer through Yam, and Yam did not say for what\.\n\nHand over lets the agent, until it disconnects .*\n\nHand it over, allow it once, allow it until the agent disconnects, or deny it\.$/s,
+      /^An agent asks for your permission to use this computer through Yam, and Yam did not say for what\.\n\nHand over lets the agent, until it disconnects .*\n\nTo stop it at any time, press .*, or Stop every agent in Yam\.\n\nHand it over, allow it once, allow it until the agent disconnects, or deny it\.$/s,
     );
     // An agent's own request has no call to allow once (HX-01).
     expect(harnessQuestion(undefined, "", { once: false })).toMatch(/Hand it over, allow it until the agent disconnects, or deny it\.$/);
@@ -251,6 +253,65 @@ describe("the harness's form (D1, D2)", () => {
       { const: "handover", title: "Hand over: let claude-code use this computer until it disconnects" },
       { const: "deny", title: "Deny" },
     ]);
+  });
+
+  /*
+   * YB-20. While an agent drove the screen the person could not see how to
+   * stop it; the form is the one moment they read anything, so every form
+   * says it, in the stop keys' names on this system.
+   */
+  it("says in every form how to stop the agent, with this system's stop keys (YB-20)", () => {
+    expect(stopLine("darwin")).toBe("To stop it at any time, press Control-Option-Shift-Escape, or Stop every agent in Yam.");
+    expect(stopLine("linux")).toBe("To stop it at any time, press Ctrl+Alt+Shift+Esc, or Stop every agent in Yam.");
+    expect(stopLine("win32")).toBe("To stop it at any time, press Ctrl+Alt+Shift+Esc, or Stop every agent in Yam.");
+    const call = { asks: [{ permission: "program.start" as const, scope: ["bash"] }], preview: ["start bash"], risk: "high" as const, expiresAt: "2026-11-09T10:00:00.000Z" };
+    const handover = { ...call, asks: HANDOVER_PERMISSIONS.map((permission) => ({ permission, scope: ["*"] })), preview: ["use this computer"], handover: true as const };
+    for (const message of [harnessQuestion(call, "claude-code"), harnessQuestion(call, "claude-code", { once: false }), harnessQuestion(handover, "claude-code"), harnessQuestion(undefined, "")]) {
+      expect(message).toContain(`\n${stopLine()}\n\n`);
+      // Said once, just before the answers.
+      expect(message.split(stopLine()).length).toBe(2);
+      expect(message).toMatch(/or deny it\.$/);
+    }
+  });
+
+  /*
+   * YB-19, YB-21. The owner twice answered a form that asked to see, click
+   * and type in "a window not shared with you"; it was iTerm2, which a
+   * handover never covers, and answering let the agent type into it without
+   * their knowing. The broker names the sensitive kind; the form says it
+   * before the risk line, one line per kind.
+   */
+  it("names each sensitive kind of application the ask would act in, before the risk line (YB-19, YB-21)", () => {
+    const ask = {
+      asks: [{ permission: "input.keyboard" as const, scope: ["a window not shared with you"] }],
+      preview: ["type in a window not shared with you"],
+      risk: "high" as const,
+      expiresAt: "2026-11-09T10:00:00.000Z",
+      sensitive: ["terminals"],
+    };
+    // The broker's field, whichever build of its types this compiles against.
+    const kinds = (sensitive: string[]) => ({ ...ask, sensitive });
+    const lines = harnessQuestion(ask, "claude-code").split("\n");
+    const terminal = "It would act in a terminal, where what is typed runs as commands. A handover does not cover terminals; every answer here except Deny lets it act there.";
+    expect(lines).toContain(terminal);
+    expect(lines[lines.indexOf(terminal) + 1]).toMatch(/^Risk: high/);
+    // One line per kind, each said once; every kind in the sensitive set has words, and one Yam does not know gets the plain line.
+    for (const category of SENSITIVE_APPLICATIONS.map((one) => one.category)) {
+      const said = harnessQuestion(kinds([category, category]), "claude-code");
+      const line = said.split("\n").filter((one) => one.startsWith("It would act in "));
+      expect(line, category).toHaveLength(1);
+      expect(line[0], category).toMatch(/every answer here except Deny lets it act there\.$/);
+      expect(line[0], category).not.toMatch(/keeps out of a handover/);
+    }
+    const both = harnessQuestion(kinds(["terminals", "browsers", "something new"]), "claude-code").split("\n").filter((one) => one.startsWith("It would act in "));
+    expect(both).toHaveLength(3);
+    expect(both[2]).toBe("It would act in an application Yam keeps out of a handover, because acting in it can reach far beyond it. Every answer here except Deny lets it act there.");
+    // In a request for a handover too.
+    expect(harnessQuestion({ ...ask, handover: true }, "claude-code")).toContain(terminal);
+    // None named, or none readable from an older broker: no such line.
+    for (const sensitive of [undefined, [], "terminals", [3, ""]]) {
+      expect(harnessQuestion({ ...ask, sensitive } as never, "claude-code"), JSON.stringify(sensitive)).not.toContain("It would act in ");
+    }
   });
 
   it("offers an agent's own request a handover, until it disconnects, or no: no call is held on it to allow once (HX-01)", () => {

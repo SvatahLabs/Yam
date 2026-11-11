@@ -204,6 +204,48 @@ function maskedWords(frame: FrameSeen | undefined): string | undefined {
   return `Regions Yam did not share (${reasons}), painted over, as [x, y, width, height]: ${boxes.join(" ")}.`;
 }
 
+/**
+ * How much of a frame must be painted over, as not shared, before the answer
+ * says the window in front is hidden (YB-09): a terminal in front, kept out of
+ * every handover, came back as a picture of nothing, and the agent could not
+ * tell why or what to do. Nearly all, not all: a menu bar or a sliver of
+ * desktop beside the window is still shared.
+ */
+const HIDDEN_SHARE = 0.9;
+
+/** The share of a frame its "not shared" boxes cover, sampled on a grid: boxes may overlap. */
+function hiddenShare(frame: Pick<FrameSeen, "width" | "height" | "masked">): number {
+  const boxes = frame.masked.filter((one) => one.reason === "not shared").map((one) => one.box);
+  if (boxes.length === 0) return 0;
+  const steps = 40;
+  let covered = 0;
+  for (let i = 0; i < steps; i += 1) {
+    for (let j = 0; j < steps; j += 1) {
+      const x = ((i + 0.5) * frame.width) / steps;
+      const y = ((j + 0.5) * frame.height) / steps;
+      if (boxes.some(([bx = 0, by = 0, bw = 0, bh = 0]) => x >= bx && x < bx + bw && y >= by && y < by + bh)) covered += 1;
+    }
+  }
+  return covered / (steps * steps);
+}
+
+/** What an answer adds when (nearly) all of its screenshot is hidden (YB-09): why, and what to do next. */
+export function hiddenWords(frame: Pick<FrameSeen, "width" | "height" | "masked"> | undefined): string | undefined {
+  if (frame === undefined || hiddenShare(frame) < HIDDEN_SHARE) return undefined;
+  return "The window in front is not shared with you, so it is hidden. Bring the application you work in to the front, then take another screenshot.";
+}
+
+/**
+ * Whether a refusal says the display session is gone (YB-16): closed with
+ * `surface_close`, ended by a stop, or swept. The tools forget it then, and
+ * the next call opens a new one; they kept the id and failed every call after.
+ */
+function sessionGone(envelope: Record<string, unknown>): boolean {
+  const code = (envelope["error"] as { code?: unknown } | undefined)?.code;
+  return code === "SESSION_NOT_FOUND" || code === "SESSION_CLOSED";
+}
+const SESSION_GONE_WORDS = "That screen session has ended. Your next computer call opens a new one.";
+
 /** The broker's frame, as this server keeps it. */
 function frameIn(result: Record<string, unknown> | undefined): FrameSeen | undefined {
   const frame = result?.["frame"] as FrameSeen | undefined;
@@ -220,11 +262,29 @@ function imageOf(path: unknown): { type: "image"; data: string; mimeType: string
   }
 }
 
-export function registerComputerTools(server: McpServer, deps: ComputerDeps): void {
+/** What the server tells the computer tools (YB-16): a session `surface_close` closed. */
+export interface ComputerTools {
+  closed(session: string): void;
+}
+
+export function registerComputerTools(server: McpServer, deps: ComputerDeps): ComputerTools {
   /** The display session this connection's tools act on, once opened. */
   let session: string | undefined;
   /** The last full screenshot: the space every coordinate is in. */
   let full: FrameSeen | undefined;
+
+  /** The session is gone (YB-16): forget it and the frames taken in it, so the next call opens a new one. */
+  const forget = (id: string): void => {
+    if (session !== id) return;
+    session = undefined;
+    full = undefined;
+  };
+  /** A broker call on the session, which forgets it when the broker says it is gone (YB-16). */
+  const onSession = async (id: string, operation: BrokerOperation, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const answered = await deps.call(operation, { session: id, ...args });
+    if (sessionGone(answered)) forget(id);
+    return answered;
+  };
 
   /** The display session, opened on first use through the decision point (§14.3); or the refusal. */
   const ensure = async (): Promise<{ session: string } | { refused: Record<string, unknown> }> => {
@@ -240,6 +300,8 @@ export function registerComputerTools(server: McpServer, deps: ComputerDeps): vo
     const result = deps.text(envelope);
     const image = imageOf(path);
     const words = maskedWords(frame);
+    const hidden = image === undefined ? undefined : hiddenWords(frame);
+    const gone = sessionGone(envelope) ? SESSION_GONE_WORDS : undefined;
     // Only a call that succeeded leaves a button down: any refusal let go of it first (W4-02).
     const down = envelope["status"] === "succeeded" ? heldWords((envelope["result"] as { held?: { button?: string; letGoAfterMs?: number } } | undefined)?.held) : undefined;
     const drop = dropWords(envelope, image !== undefined, frameIn(envelope["result"] as Record<string, unknown> | undefined) ?? frame);
@@ -250,6 +312,8 @@ export function registerComputerTools(server: McpServer, deps: ComputerDeps): vo
         ...(drop === undefined ? [] : [{ type: "text" as const, text: drop }]),
         ...(down === undefined ? [] : [{ type: "text" as const, text: down }]),
         ...(words === undefined ? [] : [{ type: "text" as const, text: words }]),
+        ...(hidden === undefined ? [] : [{ type: "text" as const, text: hidden }]),
+        ...(gone === undefined ? [] : [{ type: "text" as const, text: gone }]),
         ...(image === undefined ? [] : [image]),
       ],
     };
@@ -259,7 +323,7 @@ export function registerComputerTools(server: McpServer, deps: ComputerDeps): vo
   const screenshot = async (): Promise<ToolResult> => {
     const opened = await ensure();
     if ("refused" in opened) return deps.text(opened.refused);
-    const taken = await deps.call("screenshot", { session: opened.session, maxLongEdge: COMPUTER_MAX_LONG_EDGE, maxPixels: COMPUTER_MAX_PIXELS });
+    const taken = await onSession(opened.session, "screenshot", { maxLongEdge: COMPUTER_MAX_LONG_EDGE, maxPixels: COMPUTER_MAX_PIXELS });
     const result = taken["result"] as Record<string, unknown> | undefined;
     const frame = frameIn(result);
     if (taken["status"] === "succeeded" && frame !== undefined) full = frame;
@@ -280,8 +344,7 @@ export function registerComputerTools(server: McpServer, deps: ComputerDeps): vo
     const at = (value: number, axis: "x" | "y"): number => Math.round(full!.origin[axis] + value * full!.scale);
     const left = at(x0, "x");
     const top = at(y0, "y");
-    const taken = await deps.call("screenshot", {
-      session: opened.session,
+    const taken = await onSession(opened.session, "screenshot", {
       region: [left, top, Math.max(1, at(x1, "x") - left), Math.max(1, at(y1, "y") - top)],
       maxLongEdge: Math.max(full.width, full.height),
       maxPixels: full.width * full.height,
@@ -294,8 +357,7 @@ export function registerComputerTools(server: McpServer, deps: ComputerDeps): vo
   const input = async (events: Array<Record<string, unknown>>, settle: boolean | undefined): Promise<ToolResult> => {
     const opened = await ensure();
     if ("refused" in opened) return deps.text(opened.refused);
-    const ran = await deps.call("input", {
-      session: opened.session,
+    const ran = await onSession(opened.session, "input", {
       ...(full === undefined ? {} : { frame: full.id }),
       events,
       screenshot: settle !== false,
@@ -330,8 +392,9 @@ export function registerComputerTools(server: McpServer, deps: ComputerDeps): vo
           case "cursor": {
             const opened = await ensure();
             if ("refused" in opened) return deps.text(opened.refused);
-            const looked = await deps.call("snapshot", { session: opened.session });
+            const looked = await onSession(opened.session, "snapshot", {});
             const cursor = (looked["result"] as { cursor?: { x: number; y: number } } | undefined)?.cursor;
+            if (sessionGone(looked)) return answer(looked, undefined, undefined);
             if (looked["status"] !== "succeeded" || cursor === undefined) return deps.text(looked);
             const inFull = full === undefined ? cursor : { x: Math.round((cursor.x - full.origin.x) / full.scale), y: Math.round((cursor.y - full.origin.y) / full.scale) };
             return deps.text({ schemaVersion: "1.0", status: "succeeded", result: { cursor: inFull, space: full === undefined ? "display" : "screenshot" } });
@@ -370,4 +433,5 @@ export function registerComputerTools(server: McpServer, deps: ComputerDeps): vo
       },
     );
   }
+  return { closed: forget };
 }

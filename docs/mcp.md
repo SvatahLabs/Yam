@@ -244,7 +244,7 @@ query, fragment or user part, is withheld and asked about as usual.
 
 | Tool | What it does |
 |---|---|
-| `access_status` | What this agent may do, the requests it is waiting on, whether agents are stopped, and whether anyone is watching |
+| `access_status` | What this agent may do, the requests it is waiting on, whether agents are stopped, and whether anyone is watching. A handover's grants come as one entry, `{handover: {via, since, lifetime, permissions, scope: "*"}}`; a handover never covers a terminal, an application that runs code, or Yam's own windows |
 | `access_request` | Ask the person, once, for what a task needs, with the agent's reason; the reason is shown as the agent's own words |
 
 `surface_targets` says, for each target, what Yam would do if the agent asked:
