@@ -43,6 +43,7 @@ import { readStop,
   openAccessEvents,
   reachesTheDisplay,
   startBroker,
+  writeAppOwner,
   type ProcessFacts,
   type ProcessTable,
   type RunningBroker,
@@ -519,6 +520,18 @@ describe("what a display call needs, and nothing reaches the display without it 
       expect(answer.error?.message).toMatch(/adopt-broker/);
       expect(answer.error?.next).toMatchObject({ kind: "tell-person" });
       expect(reached("input")).toEqual([]);
+      // With the app installed, the person is told to open it, by its path, not to run adopt-broker (YB-14).
+      const bundle = join(root, "Yam Test.app");
+      const record = writeAppOwner({ pid: 999_999, startedAt: new Date().toISOString(), appPath: bundle });
+      try {
+        const told = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer & { error?: { next?: { sentence?: string } } };
+        expect(told.error?.code).toBe("PERMISSION_REQUIRED");
+        expect(told.error?.next?.sentence).toContain(`Open the Yam app (${bundle})`);
+        expect(told.error?.next?.sentence).not.toContain("adopt-broker");
+        expect(told.error?.message).not.toContain("adopt-broker");
+      } finally {
+        rmSync(record, { force: true });
+      }
       const shot = (await callBroker(agent, "screenshot", { session: opened.sessionId })) as Answer & { error?: { details?: Record<string, unknown> } };
       expect(shot.status, JSON.stringify(shot)).toBe("refused");
       expect(shot.error?.details).toMatchObject({ kind: "os" });
@@ -2885,7 +2898,7 @@ describe("what an agent reads of its own request", () => {
       expect(finished).toEqual([]);
     });
 
-    it("keeps refusing at once, inside the grace, a batch nobody was asked about (CC-16 unchanged)", async () => {
+    it("keeps refusing, inside the grace, a batch nobody was asked about, once the pause has shown it was no stop (CC-16; YB-22)", async () => {
       await listen();
       clock += 5 * 60_000;
       await revokeAll();

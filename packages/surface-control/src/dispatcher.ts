@@ -16,6 +16,7 @@ import type { ReferenceStore } from "./references.js";
 import type { CoordinationStore } from "./coordination.js";
 import { hashInput } from "./coordination.js";
 import { forgetReadyAfter, heldByAnotherReason } from "./probes.js";
+import { installedYamApp } from "./app-owner.js";
 import type { EventStore } from "./events.js";
 import type { RedactionPolicy } from "./redaction.js";
 import type { PromotionStore } from "./promotion.js";
@@ -1464,12 +1465,22 @@ function isDisplay(entry: { adapter: string; targetId?: string }): boolean {
 function osRefusal(requestId: string, sessionId: string | undefined, entry: { surface: AgentSurface }, permissions: readonly string[], nothing: string): Record<string, unknown> | undefined {
   const holder = entry.surface.osHolder?.();
   if (holder === undefined || holder.isYam) return undefined;
-  const sentence = `macOS holds ${holder.program} to the permissions for the screen, not Yam, so I cannot point, type or look. In Yam's window, with no session open, Access offers to bring the broker under Yam; or run yam access adopt-broker in your own terminal. Then I can try again.`;
+  /*
+   * With the app installed, opening it is the way (YB-14): "run yam access
+   * adopt-broker in your own terminal" was said on a Mac where the app sat in
+   * /Applications, unopened, and is a command for a person who has the app.
+   */
+  const app = installedYamApp();
+  const sentence =
+    app === undefined
+      ? `macOS holds ${holder.program} to the permissions for the screen, not Yam, so I cannot point, type or look. In Yam's window, with no session open, Access offers to bring the broker under Yam; or run yam access adopt-broker in your own terminal. Then I can try again.`
+      : `macOS holds ${holder.program} to the permissions for the screen, not Yam, so I cannot point, type or look. Open the Yam app (${app}); in its window, with no session open, Access offers to bring the broker under Yam. Then I can try again.`;
+  const how = app === undefined ? "in Yam's window (Access), or with yam access adopt-broker in their own terminal" : `by opening the Yam app (${app}) and, in its window, Access`;
   const envelope = refusedEnvelope(
     requestId,
     sessionId,
     "PERMISSION_REQUIRED",
-    `macOS holds ${holder.program} to Accessibility and Screen Recording here, not Yam: its permissions would reach every program it starts. ${nothing} The person moves the broker under Yam: in Yam's window (Access), or with yam access adopt-broker in their own terminal; then try again.`,
+    `macOS holds ${holder.program} to Accessibility and Screen Recording here, not Yam: its permissions would reach every program it starts. ${nothing} The person moves the broker under Yam: ${how}; then try again.`,
     { kind: "os", permissions: [...permissions], holder: holder.program },
   );
   return { ...envelope, error: { ...envelope.error, next: { kind: "tell-person", sentence } } };
@@ -1712,6 +1723,74 @@ function refusedBeforeAnything(outcomes: InputRun["outcomes"]): boolean {
   return rest.every((one) => one.status === "not-run");
 }
 
+/**
+ * The most a batch a person's hand cut short holds its answer for a stop that
+ * hand is making (YB-22), and how often it looks at the hand's pause again.
+ */
+const STOP_SETTLE_MS = 5_000;
+const STOP_SETTLE_LOOK_MS = 100;
+/** What an agent whose batch a stop cut short is told: the helper's words when it reads the stop itself between events. */
+const STOPPED_MID_BATCH = "Agents were stopped by a person. Nothing more was sent.";
+
+/**
+ * The event a person's hand refused the batch at (CC-16; W5-1026): `CONTROL_BUSY`
+ * or a modifier they hold (`KEY_HELD`), with a wait for release. Not another
+ * program's input, nor a notification, neither of which is a person's stop.
+ */
+function refusedForAHand(outcomes: InputRun["outcomes"]): InputRun["outcomes"][number] | undefined {
+  const first = outcomes.find((one) => one.status === "refused" || one.status === "failed");
+  if (first === undefined || first.status !== "refused" || (first.code !== "CONTROL_BUSY" && first.code !== "KEY_HELD") || first.next?.kind !== "wait-for-release") return undefined;
+  const kind = first.details?.["kind"];
+  return kind === "another-program" || kind === "notification" ? undefined : first;
+}
+
+/**
+ * The stop keys are a hand (YB-22; the owner's UAT, 2026-11-10): the helper
+ * sees the first of Control-Option-Shift-Escape go down as a person's input
+ * and refuses the batch at once, `CONTROL_BUSY`, while the stop is written
+ * only as Escape goes down, after the rest of the chord — up to seconds
+ * later. The agent was told to wait and try again, and heard of the stop
+ * only at its next call. So a batch a person's hand refused holds its answer
+ * while that hand's pause lasts — never past the time a call could be sent
+ * again (`until`, or the surface's pause as it stands now, a later key
+ * included), STOP_SETTLE_MS, or the call's deadline — and a stop meanwhile
+ * (the broker aborts the call's signal with it, W5-709) answers it.
+ * Holding it delays nothing the agent could do: a call within the pause is
+ * refused for the hand again. Answers whether a stop came.
+ */
+async function settleForStop(ctx: DispatchContext, entry: { readonly surface: AgentSurface }, refused: InputRun["outcomes"][number], deadline: number): Promise<boolean> {
+  const signal = ctx.signal;
+  if (signal === undefined) return false;
+  const said = typeof refused.details?.["until"] === "string" ? Date.parse(refused.details["until"]) : Number.NaN;
+  const cap = Math.min(Date.now() + STOP_SETTLE_MS, deadline);
+  const handUntil = (): number => Math.max(Number.isFinite(said) ? said : 0, entry.surface.presence?.().pausedUntil ?? 0);
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<void>((done) => {
+    onAbort = done;
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    for (;;) {
+      if (signal.aborted) break;
+      const left = Math.min(cap, handUntil()) - Date.now();
+      if (left <= 0) break;
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([aborted, new Promise<void>((done) => (timer = setTimeout(done, Math.min(left, STOP_SETTLE_LOOK_MS))))]);
+      clearTimeout(timer);
+    }
+  } finally {
+    if (onAbort !== undefined) signal.removeEventListener("abort", onAbort);
+  }
+  return signal.aborted && callEndedBy(signal) === "stop";
+}
+
+/** The batch's outcomes with the event a hand refused answered for the stop that came: what ran before it ran, the rest did not. */
+function stoppedAt(run: InputRun, refused: InputRun["outcomes"][number]): InputRun {
+  const { details: _hand, next: _wait, ...kept } = refused;
+  // A stop's next is the decision point's, as nothingSent's is: not one a driver's outcome names.
+  return { ...run, outcomes: run.outcomes.map((one) => (one === refused ? { ...kept, code: "ACCESS_STOPPED", reason: STOPPED_MID_BATCH, next: { kind: "do-not-retry" } } : one)) } as InputRun;
+}
+
 /** Sleep for `ms`, or until the call ends or the person changes what it may do, whichever is first (W5-571, W5-708, W5-709). */
 async function waitOutNotification(ctx: DispatchContext, ms: number, decide: () => Promise<InputRun | undefined>): Promise<WaitEnd> {
   if (ctx.signal?.aborted === true) return callEndedBy(ctx.signal);
@@ -1818,6 +1897,8 @@ export async function dispatchInput(
      * is refused for the hand as before.
      */
     const allowed = ctx.allowed;
+    // An allowed act whose wait for the hand outlasted the call: it waited all it could, so it holds its answer no longer (YB-22).
+    let ranOut = false;
     if (allowed !== undefined) {
       const deadline = start + (ctx.coordination?.leaseLeftMs(ctx.sessions.targetKeyOf(input.session)) ?? input.deadlineMs ?? CALL_DEADLINE_MS);
       for (let hand = handBeforeAnything(run.outcomes); hand !== undefined; hand = handBeforeAnything(run.outcomes)) {
@@ -1825,6 +1906,7 @@ export async function dispatchInput(
           const first = run.outcomes[0]!;
           run = nothingSent(input.events, { code: "CONTROL_BUSY", reason: ranOutWords(allowed.request, hand.by), next: { kind: "wait-for-release" }, details: { ...(first.details ?? {}), request: allowed.request } });
           allowed.onRanOut?.(hand);
+          ranOut = true;
           break;
         }
         allowed.onWaiting?.(hand);
@@ -1919,6 +2001,18 @@ export async function dispatchInput(
         run = await send();
         inTheWay = refusedBeforeAnything(run.outcomes) ? await replan() : undefined;
       }
+    }
+    /*
+     * The stop keys are a hand until the stop is written (YB-22): a batch a
+     * person's hand refused holds its answer while that hand's pause lasts,
+     * and a stop meanwhile answers it ACCESS_STOPPED, not to be tried again.
+     * Not one whose answer is already the person's new decision (W5-566), nor
+     * an allowed act that waited out the hand until the call's time ran out.
+     */
+    const handRefused = retryable === undefined && !ranOut ? refusedForAHand(run.outcomes) : undefined;
+    if (handRefused !== undefined) {
+      const deadline = start + (ctx.coordination?.leaseLeftMs(ctx.sessions.targetKeyOf(input.session)) ?? input.deadlineMs ?? CALL_DEADLINE_MS);
+      if (await settleForStop(ctx, entry, handRefused, deadline)) run = stoppedAt(run, handRefused);
     }
     const { hits, ...result } = run;
     const hitOf = (index: number): InputHit | undefined => hits?.find((one) => one.index === index);
