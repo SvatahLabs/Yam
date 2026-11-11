@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentSurface } from "@svatah/yam-surface";
 import { callBroker, createAdapterFactory, generateToken, openAccessEvents, startBroker, type ProcessFacts, type ProcessTable, type RunningBroker } from "../src/index.js";
+import { holdView } from "./fixtures/hold-view.js";
 
 function displaySurface(): AgentSurface {
   let display = "primary";
@@ -98,6 +99,7 @@ describe("a call held for a person (W4-99; design §7.3, §7.5)", () => {
     // A person view is live, so the broker asks and holds rather than refusing at once.
     const view = await openAccessEvents(person(), stop.signal, "watch");
     expect(view.status).toBe(200);
+    holdView(view);
     try {
       const began = Date.now();
       const named: Array<{ request: string; at: number }> = [];
@@ -121,6 +123,7 @@ describe("a call held for a person (W4-99; design §7.3, §7.5)", () => {
     const stop = new AbortController();
     const view = await openAccessEvents(person(), stop.signal, "watch");
     expect(view.status).toBe(200);
+    holdView(view);
     try {
       const answer = (await callBroker(agent(), "connect", { display: ":98" })) as Refused;
       expect(answer.status).toBe("refused");

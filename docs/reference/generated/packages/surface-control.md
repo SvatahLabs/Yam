@@ -204,6 +204,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `helpersDir` | function | `export function helpersDir(stateDir: string): string` | The helper registry (design §6): one file per live driver helper, so a stop can reach it without the broker. |
 | `IdempotencyRecord` | interface | `export interface IdempotencyRecord` |  |
 | `inertRefusal` | function | `export function inertRefusal(drivers: readonly string[]): Record<string, unknown>` | The app's raising call, refused while an agent may drive Yam (W2U-69). |
+| `INSTALLED_YAM_APP` | variable | `INSTALLED_YAM_APP = "/Applications/Yam.app"` | Where macOS installs an app a person dragged in from the disk image. |
+| `installedYamApp` | function | `export function installedYamApp(` | The installed Yam app a refusal tells the person to open (YB-14): the bundle the broker's own `bin.js` sits in, then the record's path, then `/Applications/Yam.app`; nothing for a broker in a state directory of its own (`YAM_BROKER_STATE_DIR`), which no app starts, unless its record names one. |
 | `isDisplaySession` | function | `export function isDisplaySession(entry: SessionEntry \| undefined): entry is SessionEntry` | Whether a session is on the whole screen (computer-control design §10.1). |
 | `isLoopback` | function | `export function isLoopback(host: string): boolean` | Whether `host` is this machine's loopback, parsed rather than prefix-matched. |
 | `isPrintableKey` | function | `export function isPrintableKey(key: unknown): key is string` | A key that types a character, as against a named key or a shortcut: one character, a key code that types one (`KeyH`, `Digit2`, `Space`), or either with Shift alone held (`Shift+H`). |

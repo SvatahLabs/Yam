@@ -35,6 +35,7 @@ import {
   type ProcessTable,
   type RunningBroker,
 } from "../src/index.js";
+import { holdView } from "./fixtures/hold-view.js";
 
 function displaySurface(): AgentSurface {
   let display = "primary";
@@ -186,6 +187,7 @@ async function watching(): Promise<AbortController> {
   const stop = new AbortController();
   const view = await openAccessEvents(person(), stop.signal, "watch");
   expect(view.status).toBe(200);
+  holdView(view);
   return stop;
 }
 
