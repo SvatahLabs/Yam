@@ -288,13 +288,19 @@ export function canAskHarness(capabilities: { readonly elicitation?: object } | 
  * once, this ask until the agent disconnects, or no. Never always, never a
  * time. The handover is first: it is the one answer that stops the agent
  * asking again for the rest of its task.
+ *
+ * In a terminal (YB-30), the answer that lasts says what it gives there, by
+ * the terminal's name: Claude Code shows an answer's title whole, where the
+ * message below its first three lines is folded away, and the owner chose it
+ * not knowing it let the agent see, click and type in their own terminal.
  */
-function harnessAnswers(kind: HarnessFormKind, agent: string, terminal = false): Array<{ readonly const: HarnessAnswer; readonly title: string }> {
+function harnessAnswers(kind: HarnessFormKind, agent: string, terminal = false, terminalName?: string): Array<{ readonly const: HarnessAnswer; readonly title: string }> {
   const who = agent === "" ? "the agent" : agent;
+  const where = terminalName === undefined || terminalName === "" ? "your terminal" : yourTerminal(terminalName);
   const all: Array<{ readonly const: HarnessAnswer; readonly title: string }> = [
     { const: "handover", title: `Hand over: let ${who} use this computer until it disconnects` },
     { const: "once", title: "Allow once" },
-    { const: "session", title: "Allow until it disconnects (this ask only)" },
+    { const: "session", title: terminal ? `Allow until it disconnects: it may see, click and type in ${where} without asking` : "Allow until it disconnects (this ask only)" },
     { const: "deny", title: "Deny" },
   ];
   // Once only for a held call (HX-01); a request for a handover is answered by one, or no.
@@ -315,7 +321,7 @@ export type HarnessFormKind = "call" | "request" | "handover";
  * title, and an optional reason. The SDK checks an accepted form against it
  * before this server reads it.
  */
-export function harnessForm(kind: HarnessFormKind = "call", agent = "", options: { readonly terminal?: boolean } = {}) {
+export function harnessForm(kind: HarnessFormKind = "call", agent = "", options: { readonly terminal?: boolean; readonly terminalName?: string } = {}) {
   const terminal = options.terminal === true && kind !== "handover";
   return {
     type: "object" as const,
@@ -324,7 +330,7 @@ export function harnessForm(kind: HarnessFormKind = "call", agent = "", options:
         type: "string" as const,
         title: "Your answer",
         description: "Whether the agent may do this.",
-        oneOf: harnessAnswers(kind, agent, terminal).map((one) => ({ const: one.const, title: one.title })),
+        oneOf: harnessAnswers(kind, agent, terminal, options.terminalName).map((one) => ({ const: one.const, title: one.title })),
         ...(terminal ? { default: "deny" } : {}),
       },
       reason: {
@@ -487,6 +493,34 @@ export function asksInTerminal(ask: AskerView | undefined): boolean {
 }
 
 /**
+ * The terminal an ask would act in, by the name the broker gave it ("your
+ * terminal (iTerm2)"), for the form's answers (YB-30); none from a broker
+ * that masked it.
+ */
+export function terminalNamed(ask: AskerView | undefined): string | undefined {
+  if (ask === undefined) return undefined;
+  // As yourTerminal names it.
+  const named = /your terminal \(([^)]+)\)/;
+  for (const one of [...ask.asks.flatMap((item) => item.scope ?? []), ...ask.preview]) {
+    const found = named.exec(one)?.[1];
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+/**
+ * What the harness is sent for an ask (D1, D2): the message, and the form
+ * for it, a held call's, an agent's own request's or a handover's, with a
+ * terminal's answers when the ask would act in one (YB-25, YB-30).
+ */
+export function harnessPrompt(ask: AskerView | undefined, agent: string, options: { readonly once: boolean }) {
+  return {
+    message: harnessQuestion(ask, agent, options),
+    requestedSchema: harnessForm(ask?.handover === true ? "handover" : options.once ? "call" : "request", agent, { terminal: asksInTerminal(ask), terminalName: terminalNamed(ask) }),
+  };
+}
+
+/**
  * The message the form carries (D1, D2; risk 4; HX-04): what the call would
  * do, as the agent may see it, and what allowing it grants where that is more;
  * its risk and why; the agent's reason labelled as the agent's own words, so
@@ -498,9 +532,10 @@ export function asksInTerminal(ask: AskerView | undefined): boolean {
  *
  * Claude Code shows a form's first three lines, each cut at the terminal's
  * width, and "… (+10 more lines)" for the rest (YB-25): what, where and how
- * to stop it come first. In a terminal, its name, what typing there means and
- * that a handover does not cover it, and no *Hand over* to answer with: the
- * owner allowed "type into a window not shared with you", and it was theirs.
+ * to stop it come first. In a terminal, its name, that it is asked because the
+ * terminal has the keyboard (YB-30), what typing there means and that a
+ * handover does not cover it, and no *Hand over* to answer with: the owner
+ * allowed "type into a window not shared with you", and it was theirs.
  */
 export function harnessQuestion(ask: AskerView | undefined, agent: string, options: { readonly once?: boolean } = {}): string {
   const who = agent === "" ? "An agent" : `The agent "${agent}"`;
@@ -905,9 +940,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         return server.server.elicitInput(
           {
             mode: "form",
-            message: harnessQuestion(ask, server.server.getClientVersion()?.name ?? "", { once }),
             // Hand over first (D2), named for this client's agent; a request for a handover is answered by one, or no.
-            requestedSchema: harnessForm(ask?.handover === true ? "handover" : once ? "call" : "request", server.server.getClientVersion()?.name ?? "", { terminal: asksInTerminal(ask) }),
+            ...harnessPrompt(ask, server.server.getClientVersion()?.name ?? "", { once }),
           },
           { signal, timeout, ...(call === undefined ? {} : { relatedRequestId: call }) },
         );

@@ -25,7 +25,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema, LoggingMessageNotificationSchema, type ClientCapabilities, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { connectToBroker } from "@svatah/yam";
-import { HARNESS_FORM, HARNESS_REQUEST_FORM, asksInTerminal, buildMcpServer, buildSkew, canAskHarness, harnessAnswerOf, harnessForm, harnessQuestion, mcpBuild, stopLine } from "../src/server.js";
+import { HARNESS_FORM, HARNESS_REQUEST_FORM, asksInTerminal, buildMcpServer, buildSkew, canAskHarness, harnessAnswerOf, harnessForm, harnessPrompt, harnessQuestion, mcpBuild, stopLine } from "../src/server.js";
 import { HANDOVER_KEEPS, HANDOVER_PERMISSIONS, HANDOVER_WORDS, SENSITIVE_APPLICATIONS, TERMINAL_NOTE } from "@svatah/yam-contract";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
 
@@ -340,7 +340,7 @@ describe("the harness's form (D1, D2)", () => {
     const message = harnessQuestion(ask, "claude-code");
     expect(message.split("\n").slice(0, 3)).toEqual([
       'The agent "claude-code" asks to type into your terminal (iTerm2): “echo hi”',
-      "What is typed there runs as commands. A handover does not cover terminals: this one needs its own answer.",
+      "Your terminal has the keyboard, so it would land there and run as commands. A handover does not cover it.",
       stopLine(),
     ]);
     expect(message).not.toContain("not shared with you");
@@ -355,7 +355,7 @@ describe("the harness's form (D1, D2)", () => {
     expect(form.properties.answer.oneOf).toEqual([
       { const: "deny", title: "Deny" },
       { const: "once", title: "Allow once" },
-      { const: "session", title: "Allow until it disconnects (this ask only)" },
+      { const: "session", title: "Allow until it disconnects: it may see, click and type in your terminal without asking" },
     ]);
     expect(form.properties.answer).toMatchObject({ default: "deny" });
     expect(harnessForm("request", "claude-code", { terminal: true }).properties.answer.oneOf.map((one) => one.const)).toEqual(["deny", "session"]);
@@ -377,6 +377,56 @@ describe("the harness's form (D1, D2)", () => {
     // An older broker that masked it still gets the terminal's form, by its category.
     const masked = { ...ask, asks: [{ permission: "input.keyboard" as const, scope: ["a window not shared with you"] }], preview: ["type into a window not shared with you: “echo hi”"] };
     expect(harnessQuestion(masked, "claude-code").split("\n").slice(0, 2)).toEqual(['The agent "claude-code" asks to act in a terminal on your computer, through Yam.', TERMINAL_NOTE]);
+  });
+
+  /*
+   * YB-30. The owner's cmd+space landed in iTerm2, which had the keyboard,
+   * and the form asked whether the agent may press it in their terminal. It
+   * did not say why the terminal came into it, nor what "Allow until it
+   * disconnects" gives: seeing, clicking and typing in that terminal, for the
+   * rest of the connection, was said below the three lines Claude Code shows.
+   * Unsure, the owner moved off Deny to that answer. Now the second line says
+   * the terminal has the keyboard, and the answer's own title, which Claude
+   * Code shows whole, says what it gives in the terminal by name.
+   */
+  it("in a terminal, says it is asked because the terminal has the keyboard, and the answer that lasts says what it gives there (YB-30)", () => {
+    const ask = {
+      asks: [
+        { permission: "screen.view" as const, scope: ["your terminal (iTerm2)"] },
+        { permission: "input.keyboard" as const, scope: ["your terminal (iTerm2)"] },
+      ],
+      preview: ["press cmd+space in your terminal (iTerm2)", TERMINAL_NOTE],
+      risk: "high" as const,
+      expiresAt: "2026-11-11T10:40:00.000Z",
+      bundled: true as const,
+      sensitive: ["terminals"],
+    };
+    expect(harnessQuestion(ask, "claude-code").split("\n").slice(0, 3)).toEqual([
+      'The agent "claude-code" asks to press cmd+space in your terminal (iTerm2)',
+      "Your terminal has the keyboard, so it would land there and run as commands. A handover does not cover it.",
+      stopLine(),
+    ]);
+    const lasting = "Allow until it disconnects: it may see, click and type in your terminal (iTerm2) without asking";
+    expect(harnessForm("call", "claude-code", { terminal: true, terminalName: "iTerm2" }).properties.answer.oneOf).toEqual([
+      { const: "deny", title: "Deny" },
+      { const: "once", title: "Allow once" },
+      { const: "session", title: lasting },
+    ]);
+    // What reaches Claude Code for this ask: the message, and the form with Deny first and the default.
+    const prompt = harnessPrompt(ask, "claude-code", { once: true });
+    expect(prompt.message).toBe(harnessQuestion(ask, "claude-code", { once: true }));
+    expect(prompt.requestedSchema.properties.answer.oneOf.map((one) => one.title)).toEqual(["Deny", "Allow once", lasting]);
+    expect(prompt.requestedSchema.properties.answer).toMatchObject({ default: "deny" });
+    // An agent's own request, with no call held: Deny, or until it disconnects, said the same way.
+    expect(harnessPrompt(ask, "claude-code", { once: false }).requestedSchema.properties.answer.oneOf).toEqual([
+      { const: "deny", title: "Deny" },
+      { const: "session", title: lasting },
+    ]);
+    // Anywhere else the answer that lasts keeps its words, and a handover keeps its own.
+    const gedit = { ...ask, asks: [{ permission: "input.keyboard" as const, scope: ["gedit"] }], preview: ["type into gedit: “hi”"], sensitive: undefined } as never;
+    expect(harnessPrompt(gedit, "claude-code", { once: true }).requestedSchema).toEqual(harnessForm("call", "claude-code"));
+    expect(harnessPrompt({ ...ask, handover: true } as never, "claude-code", { once: true }).requestedSchema).toEqual(harnessForm("handover", "claude-code"));
+    expect(harnessPrompt(undefined, "claude-code", { once: false }).requestedSchema).toEqual(harnessForm("request", "claude-code"));
   });
 
   it("offers an agent's own request a handover, until it disconnects, or no: no call is held on it to allow once (HX-01)", () => {

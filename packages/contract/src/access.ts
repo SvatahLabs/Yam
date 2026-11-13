@@ -258,8 +258,13 @@ export function yourTerminal(name: string): string {
   return `your terminal (${name})`;
 }
 
-/** What acting in a terminal means, said in the harness's first three lines and in the request the agent reads (YB-25). */
-export const TERMINAL_NOTE = "What is typed there runs as commands. A handover does not cover terminals: this one needs its own answer.";
+/**
+ * What acting in a terminal means, said in the harness's first three lines and
+ * in the request the agent reads (YB-25): why the terminal comes into it at
+ * all, which the owner could not tell when a cmd+space meant for Spotlight
+ * would have landed in iTerm2 (YB-30), and that a handover does not cover it.
+ */
+export const TERMINAL_NOTE = "Your terminal has the keyboard, so it would land there and run as commands. A handover does not cover it.";
 
 /** What a refusal says in place of an application it may not name (design §7.3). */
 export const WINDOW_YOU_MAY_NOT_USE = "a window you may not use";
