@@ -94,6 +94,38 @@ describe("a key the computer keeps for itself, with a terminal holding the keybo
     }
   });
 
+  /*
+   * Command-R and Control-Option-T are an application's keys on a Mac (YB-29's
+   * follow-up, 0.2.1): one list for every platform made them the system's, so
+   * they skipped the terminal's ask and, posted through the HID tap, landed in
+   * iTerm2 all the same (YB-25's case again). On macOS only Command-Space is
+   * the system's (`OS_RESERVED_CHORDS_BY_PLATFORM`), as the planner now says.
+   */
+  for (const keys of ["cmd+r", "ctrl+alt+t"]) {
+    it(`asks for ${keys}, a Mac application's key, as typing into the terminal that holds the keyboard, under the handover (YB-25)`, async () => {
+      const done = await yam.watching();
+      const agent = yam.harness();
+      try {
+        const opened = await yam.connect(agent);
+        keyboard.at = 1;
+        called.length = 0;
+        const { answer, held } = await yam.call(agent, "input", { session: opened.sessionId, events: [{ type: "key", keys }] });
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        expect(reached("input")).toEqual([]);
+        expect(held).toHaveLength(1);
+        const ask = held[0]!.ask!;
+        expect(ask.preview[0]).toBe(`press ${keys} in your terminal (iTerm2)`);
+        expect(ask.preview).toContain(TERMINAL_NOTE);
+        expect(ask.asks.find((one) => one.permission === "input.keyboard")?.scope).toEqual(["your terminal (iTerm2)"]);
+        expect(ask.asks.map((one) => one.permission)).not.toContain("input.system");
+      } finally {
+        keyboard.at = 0;
+        await yam.goodbye(agent);
+        done();
+      }
+    });
+  }
+
   it("asks without a handover for the system keys alone, and says no terminal", async () => {
     const done = await yam.watching();
     const agent = yam.harness();

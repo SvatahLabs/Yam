@@ -244,9 +244,11 @@ export const HANDOVER_WORDS: readonly string[] = [
 /**
  * What a handover leaves as it was, and what it does not cover (D2, HM-06), in
  * words a person and an agent both read: the form, Yam's window and the answer.
+ * It reaches the operating system's shell like any application (YB-31), and
+ * the rest of the sensitive set (§10.2) is still asked about, each by name.
  */
 export const HANDOVER_KEEPS =
-  "Yam's own windows, typing into terminals, and anything switched off or denied stay out of reach; Stop ends the handover at once, and Yam records everything done under it.";
+  "Terminals, browsers, password managers, System Settings and programs that run code are still asked about; Yam's own windows and anything switched off or denied stay out of reach; Stop ends the handover at once, and Yam records everything done under it.";
 
 /**
  * A terminal as an agent and its harness read it (YB-25; the owner,
@@ -886,8 +888,33 @@ export const WINDOWS_SENSITIVE_EXECUTABLES: readonly string[] = WINDOWS_APPLICAT
 /** The executable names never driven on Windows, lower case (§10.2's hard exclusions). */
 export const WINDOWS_NEVER_EXECUTABLES: readonly string[] = WINDOWS_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => one.executables);
 
-/** Chords the operating system or window manager consumes; they need `input.system`. */
+/** The platforms a display session runs on, as Node names them. */
+export type DisplayPlatform = "darwin" | "linux" | "win32";
+
+/**
+ * Chords the operating system or window manager consumes, on each platform:
+ * they need `input.system` there, and the display posts them where the
+ * system acts on them, judged by no window (YB-29). On any other platform
+ * each is an ordinary key, which goes to the window that has the keyboard and
+ * is judged there. On macOS only Command-Space is the system's (Spotlight);
+ * Command-R, Command alone, Control-Option-T and Option-F2 are an
+ * application's keys, so a terminal in front gets them and is asked about as
+ * a terminal (YB-25). `cmd` is `super`. On Linux, GNOME's overview, terminal
+ * and run dialog; on Windows, Start and Run.
+ */
+export const OS_RESERVED_CHORDS_BY_PLATFORM = {
+  darwin: ["cmd+space"],
+  linux: ["super", "ctrl+alt+t", "alt+F2"],
+  win32: ["super", "super+r"],
+} as const satisfies Record<DisplayPlatform, readonly string[]>;
+
+/** Every platform's reserved chords together (`OS_RESERVED_CHORDS_BY_PLATFORM`): what a page is never sent, whatever computer it runs on. */
 export const OS_RESERVED_CHORDS = ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"] as const;
+
+/** The chords one platform's system keeps for itself; every platform's together where no platform is named. */
+export function osReservedChords(platform?: string): readonly string[] {
+  return platform === "darwin" || platform === "linux" || platform === "win32" ? OS_RESERVED_CHORDS_BY_PLATFORM[platform] : OS_RESERVED_CHORDS;
+}
 
 /**
  * Chords that read or write the clipboard (design §12.1): they need

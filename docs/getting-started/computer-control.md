@@ -185,9 +185,11 @@ in its own words. Pick one:
   Claude Code introduces itself by; a paired agent is called by the name you
   gave it.)
 
-A handover keeps your switches, your denials and **Stop**: Yam's own
-windows, terminals and the applications you have switched off stay out of
-reach, and **Stop** ends the handover. **Let agents act again** after a stop
+A handover keeps your switches, your denials and **Stop**. It reaches the
+system's own controls, such as Spotlight and the Dock, like any application,
+but terminals, browsers, password managers, System Settings and programs that
+run code are still asked about; Yam's own windows and anything you have
+switched off or denied stay out of reach, and **Stop** ends the handover. **Let agents act again** after a stop
 does not hand the computer back: an agent that still needs it asks you
 again, and you answer that new question.
 

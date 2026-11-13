@@ -246,6 +246,10 @@ describe("the harness's form (D1, D2)", () => {
     expect(message.split("\n").slice(0, 3)).toEqual(['The agent "claude-code" asks you to hand this computer over to it, through Yam, until it disconnects.', stopLine(), "It could then, without asking again:"]);
     for (const line of HANDOVER_WORDS) expect(message).toContain(`  • ${line}\n`);
     expect(message).toContain(HANDOVER_KEEPS);
+    // What a handover still asks about, in plain words (YB-31): it reaches the shell, and the rest of the sensitive set is asked.
+    expect(message).toContain(
+      "Terminals, browsers, password managers, System Settings and programs that run code are still asked about; Yam's own windows and anything switched off or denied stay out of reach; Stop ends the handover at once, and Yam records everything done under it.",
+    );
     expect(message).toContain("The agent's reason, in its own words: “fix the build in Xcode”");
     expect(message).toMatch(/Hand it over until the agent disconnects, or deny it\.$/);
     expect(harnessForm("handover", "claude-code").properties.answer.oneOf).toEqual([
@@ -302,6 +306,10 @@ describe("the harness's form (D1, D2)", () => {
       expect(line[0], category).toMatch(/every answer here except Deny lets it act there\.$/);
       expect(line[0], category).not.toMatch(/keeps out of a handover/);
     }
+    // A handover reaches the operating system's shell (YB-31): its line says nothing a handover leaves out.
+    expect(harnessQuestion(kinds(["operating system shell"]), "claude-code").split("\n")).toContain(
+      "It would act in the system's own controls, such as Spotlight, the Dock or the Start menu, which can open any application; every answer here except Deny lets it act there.",
+    );
     const both = harnessQuestion(kinds(["terminals", "browsers", "something new"]), "claude-code").split("\n").filter((one) => one.startsWith("It would act in "));
     expect(both).toHaveLength(3);
     expect(both[2]).toBe("It would act in an application Yam keeps out of a handover, because acting in it can reach far beyond it. Every answer here except Deny lets it act there.");

@@ -33,6 +33,13 @@ export interface ResolveContext {
   readonly holds?: string;
   /** The frame's points the platform's own hit test looks through another program's window at, and to what (`lookThrough`; W5-20). */
   readonly through?: ReadonlyMap<string, WindowInfo>;
+  /**
+   * The session's platform (`darwin`, `linux`, `win32`): which chords its
+   * system keeps for itself (`chordNeeds`), so the plan the decision point
+   * judges and the batch the driver posts say the same. Left out, every
+   * platform's are.
+   */
+  readonly platform?: string;
 }
 
 /** A display point as `through` keys it. */
@@ -180,8 +187,10 @@ function withHeld(held: readonly string[], chord: readonly string[]): string[] {
  * driver posts it where the operating system acts on it — on macOS the HID
  * event tap, never the pid that has the keyboard, which keeps Command-Space
  * from Spotlight (YB-29) — and judges it by no window, as it reaches none.
+ * Only the session's platform's: Command-R on macOS is an application's key,
+ * which goes to the window with the keyboard and is judged there.
  */
-const isSystem = (chord: readonly string[]): boolean => chordNeeds(chord).includes("input.system");
+const isSystem = (chord: readonly string[], platform: string | undefined): boolean => chordNeeds(chord, platform).includes("input.system");
 const heldWords = (held: readonly string[]): string => held.map((one) => modifierOf(one) ?? one).join("+");
 const asked = (text: string, held: readonly string[]): string => (held.length === 0 ? `"${text}"` : `"${text}" with ${heldWords(held)} held down`);
 
@@ -297,19 +306,19 @@ function resolveOne(event: InputEvent, ctx: ResolveContext, held: string[]): Dri
     }
     case "type":
       // Typed with modifiers held down, each character is a chord: ctrl held and "v" typed is a paste.
-      if (held.length > 0) for (const ch of new Set(event.text)) needs(ctx.guard, chordNeeds(withHeld(held, [ch === " " ? "space" : ch])), asked(event.text, held));
+      if (held.length > 0) for (const ch of new Set(event.text)) needs(ctx.guard, chordNeeds(withHeld(held, [ch === " " ? "space" : ch]), ctx.platform), asked(event.text, held));
       return { type: "type", text: event.text };
     case "key": {
       const chords = keysOf(event.keys);
-      for (const chord of chords) needs(ctx.guard, chordNeeds(withHeld(held, chord)), asked(event.keys, held));
+      for (const chord of chords) needs(ctx.guard, chordNeeds(withHeld(held, chord), ctx.platform), asked(event.keys, held));
       // Which of them the computer keeps for itself: posted where the system acts on them (YB-29).
-      const system = chords.map((chord) => isSystem(withHeld(held, chord)));
+      const system = chords.map((chord) => isSystem(withHeld(held, chord), ctx.platform));
       return { type: "key", chords, repeat: event.repeat ?? 1, ...(system.includes(true) ? { system } : {}) };
     }
     case "keyDown": {
       const keysym = oneKey(event.key);
-      needs(ctx.guard, chordNeeds(withHeld(held, [keysym])), asked(event.key, held));
-      const system = isSystem(withHeld(held, [keysym]));
+      needs(ctx.guard, chordNeeds(withHeld(held, [keysym]), ctx.platform), asked(event.key, held));
+      const system = isSystem(withHeld(held, [keysym]), ctx.platform);
       if (modifierOf(keysym) !== undefined && !held.includes(keysym)) held.push(keysym);
       return { type: "keyDown", keysym, ...(system ? { system: true as const } : {}) };
     }
@@ -322,8 +331,8 @@ function resolveOne(event: InputEvent, ctx: ResolveContext, held: string[]): Dri
     case "hold": {
       const chord = keysOf(event.keys);
       if (chord.length !== 1) throw new Refused({ code: "INVALID_ARGUMENT", message: `Hold one chord at a time; "${event.keys}" is a sequence. Nothing was sent.` });
-      needs(ctx.guard, chordNeeds(withHeld(held, chord[0]!)), asked(event.keys, held));
-      return { type: "hold", keysyms: chord[0]!, durationMs: event.durationMs, ...(isSystem(withHeld(held, chord[0]!)) ? { system: true as const } : {}) };
+      needs(ctx.guard, chordNeeds(withHeld(held, chord[0]!), ctx.platform), asked(event.keys, held));
+      return { type: "hold", keysyms: chord[0]!, durationMs: event.durationMs, ...(isSystem(withHeld(held, chord[0]!), ctx.platform) ? { system: true as const } : {}) };
     }
     case "wait":
       return { type: "wait", durationMs: event.durationMs };
@@ -350,10 +359,10 @@ export function resolveBatch(events: readonly InputEvent[], ctx: ResolveContext)
 const EVERYTHING: GuardSet = { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {}, system: true, clipboardRead: true, clipboardWrite: true };
 
 /** What one event needs beyond pointing and typing, as `resolveOne` would refuse it without. */
-function needsOf(event: InputEvent, held: string[]): Array<"input.system" | "clipboard.read" | "clipboard.write"> {
+function needsOf(event: InputEvent, held: string[], platform: string | undefined): Array<"input.system" | "clipboard.read" | "clipboard.write"> {
   const out = new Set<"input.system" | "clipboard.read" | "clipboard.write">();
   const add = (chord: readonly string[]): void => {
-    for (const one of chordNeeds(withHeld(held, chord))) out.add(one);
+    for (const one of chordNeeds(withHeld(held, chord), platform)) out.add(one);
   };
   switch (event.type) {
     case "click":
@@ -570,7 +579,7 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
   const planned: Array<InputPlan["events"][number]> = [];
   for (const [index, event] of events.entries()) {
     const driven = resolved.batch.events[index]!;
-    const needs = needsOf(event, held);
+    const needs = needsOf(event, held, ctx.platform);
     const base = { index, type: event.type, needs };
     switch (driven.type) {
       case "move":

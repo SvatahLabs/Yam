@@ -6,9 +6,9 @@
  *
  * On the screen: TextEdit, iTerm2 (a terminal), the Dock and Spotlight (the
  * operating system's shell), side by side, 300 points each, and whichever of
- * them a test says has the keyboard. A key the computer keeps for itself
+ * them a test says has the keyboard. A key macOS keeps for itself
  * (`cmd+space`, and any sequence with it) needs `input.system`, as the
- * display adapter's planner says.
+ * display adapter's planner says on a Mac.
  *
  * The handover is the harness's (D2): a harness agent connects, and its held
  * ask is answered "handover", as Claude Code's form answers it.
@@ -16,6 +16,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { OS_RESERVED_CHORDS_BY_PLATFORM } from "@svatah/yam-contract";
 import type { AgentSurface, DisplayGuardSet, InputPlan } from "@svatah/yam-surface";
 import {
   accessBroker,
@@ -46,8 +47,13 @@ export const reached = (method: string) => called.filter((one) => one.method ===
 /** Which application has the keyboard as a batch begins, by index: TextEdit unless a test says. */
 export const keyboard = { at: 0 };
 
-/** As the display adapter's planner says it (`chordNeeds`): a sequence with a key the computer keeps for itself needs `input.system`. */
-const needsOf = (keys: string): Array<"input.system"> => (keys.split(" ").some((one) => one === "cmd+space") ? ["input.system"] : []);
+/**
+ * As the display adapter's planner says it on a Mac (`chordNeeds`, by the
+ * session's platform): a sequence with a key macOS keeps for itself
+ * (Command-Space) needs `input.system`; Command-R and Control-Option-T are an
+ * application's keys there, and need nothing more.
+ */
+const needsOf = (keys: string): Array<"input.system"> => (keys.split(" ").some((one) => (OS_RESERVED_CHORDS_BY_PLATFORM.darwin as readonly string[]).includes(one)) ? ["input.system"] : []);
 
 function displaySurface(): AgentSurface {
   let display = "primary";

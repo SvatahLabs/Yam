@@ -12,7 +12,7 @@
  * `XStringToKeysym` reads. `super` is the Windows key, Command on macOS and
  * Super on Linux.
  */
-import { CLIPBOARD_CHORDS, OS_RESERVED_CHORDS, STOP_CHORD } from "@svatah/yam-contract";
+import { CLIPBOARD_CHORDS, OS_RESERVED_CHORDS_BY_PLATFORM, STOP_CHORD, osReservedChords, type DisplayPlatform } from "@svatah/yam-contract";
 
 /** The four modifiers a chord may hold, as keysyms. */
 export const MODIFIER_KEYSYMS = {
@@ -210,17 +210,30 @@ export function chordKey(chord: Chord): string {
 }
 
 const normal = (text: string): string => chordKey(parseChord(text));
-const RESERVED = new Set(OS_RESERVED_CHORDS.map(normal));
+/** Each platform's reserved chords, normalised; `any` is every platform's together. */
+const RESERVED: Readonly<Record<DisplayPlatform | "any", ReadonlySet<string>>> = {
+  darwin: new Set(OS_RESERVED_CHORDS_BY_PLATFORM.darwin.map(normal)),
+  linux: new Set(OS_RESERVED_CHORDS_BY_PLATFORM.linux.map(normal)),
+  win32: new Set(OS_RESERVED_CHORDS_BY_PLATFORM.win32.map(normal)),
+  any: new Set(osReservedChords().map(normal)),
+};
 const PASTE = new Set(CLIPBOARD_CHORDS.read.map(normal));
 const COPY = new Set(CLIPBOARD_CHORDS.write.map(normal));
 /** The stop chord: pressing it stops every agent, the one pressing it included. */
 export const STOP_CHORD_KEY = normal(STOP_CHORD);
 
-/** What a chord needs beyond the keyboard (design §12.1): `input.system`, `clipboard.read`, `clipboard.write`. */
-export function chordNeeds(chord: Chord): Array<"input.system" | "clipboard.read" | "clipboard.write"> {
+/**
+ * What a chord needs beyond the keyboard (design §12.1): `input.system`,
+ * `clipboard.read`, `clipboard.write`. `input.system` only on the platform
+ * whose system keeps the chord for itself (`OS_RESERVED_CHORDS_BY_PLATFORM`):
+ * the session's, where it is known; every platform's where none is named.
+ * Elsewhere it is an ordinary key, for the window with the keyboard.
+ */
+export function chordNeeds(chord: Chord, platform?: string): Array<"input.system" | "clipboard.read" | "clipboard.write"> {
   const key = chordKey(chord);
   const needs: Array<"input.system" | "clipboard.read" | "clipboard.write"> = [];
-  if (RESERVED.has(key)) needs.push("input.system");
+  const reserved = platform === "darwin" || platform === "linux" || platform === "win32" ? RESERVED[platform] : RESERVED.any;
+  if (reserved.has(key)) needs.push("input.system");
   if (PASTE.has(key)) needs.push("clipboard.read");
   if (COPY.has(key)) needs.push("clipboard.write");
   return needs;

@@ -238,6 +238,11 @@ export class DisplaySurface implements AgentSurface {
    * screenshots and points are that monitor's. Nothing for the whole display.
    */
   private monitor: string | undefined;
+  /**
+   * The platform the session's driver is for, as it opened: which chords its
+   * system keeps for itself, for the plan and the send alike (YB-29, 0.2.1).
+   */
+  private platform: "darwin" | "linux" | "win32" | undefined;
 
   constructor(private readonly options: DisplaySurfaceOptions = {}) {}
 
@@ -277,6 +282,7 @@ export class DisplaySurface implements AgentSurface {
     const registry = (platform === "linux" || platform === "win32") && !look ? stopRegistryDir(this.options.env ?? process.env, platform) : undefined;
     const { principals: _principals, onStillHeld: _onStillHeld, onPresence: _onPresence, ...looking } = options;
     const driver = (this.options.driver ?? (platform === "darwin" ? macDriver : platform === "win32" ? windowsDriver : x11Driver))({ ...(look ? looking : options), display, ...(registry === undefined ? {} : { registry }) });
+    this.platform = platform;
     try {
       // Started now, so a screen that cannot be reached is said as the session opens, not at its first call.
       const monitors = await driver.monitors();
@@ -641,6 +647,7 @@ export class DisplaySurface implements AgentSurface {
     const focused = await driver.focused().catch(() => undefined);
     const plan = await planBatch(request.events, {
       ...own,
+      ...(this.platform === undefined ? {} : { platform: this.platform }),
       ...(frame.record === undefined ? {} : { frame: frame.record }),
       ...(through === undefined ? {} : { through }),
       ...(focused === undefined ? {} : { focused }),
@@ -758,7 +765,7 @@ export class DisplaySurface implements AgentSurface {
       };
     }
     const heldBefore = driver.held() !== undefined;
-    const run = await runInput(driver, request.events, { monitors: this.ownMonitors(monitors), ...(this.monitor === undefined ? {} : { holds: this.monitor }), ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS, ...(options.person === true ? { person: true } : {}) }, options.signal);
+    const run = await runInput(driver, request.events, { monitors: this.ownMonitors(monitors), ...(this.platform === undefined ? {} : { platform: this.platform }), ...(this.monitor === undefined ? {} : { holds: this.monitor }), ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS, ...(options.person === true ? { person: true } : {}) }, options.signal);
     // The helper's own refusal for a person, mid-batch or in the grace (CC-16): what to do next, and until when, as the surface's says.
     // Not the desktop's own layer over the point (W5-866), which no hand holds: its words say what helps, and no wait for a release.
     const byHand = (one: InputRun["outcomes"][number]): boolean => one.code === OUTCOME_CODES.person && one.details?.["kind"] !== "notification";

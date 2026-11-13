@@ -344,9 +344,9 @@ function unreadWords(unread: Unread, short = false): string {
   return [asks, lines].filter((one) => one !== undefined).join(" and ");
 }
 
-/** What Hand over covers and keeps, said on its button (D2). */
+/** What Hand over covers and keeps, said on its button (D2): what is still asked about too, the sensitive set but the shell (YB-31). */
 const HAND_OVER_TITLE =
-  "Let this agent see, click, type, use applications and start programs until it disconnects, without asking again. Your switches, your denials and Stop still apply.";
+  "Let this agent see, click, type, use applications and start programs until it disconnects, without asking again. Terminals, browsers, password managers, System Settings and programs that run code are still asked about. Your switches, your denials and Stop still apply.";
 
 function Decisions(props: {
   readonly prefix: string;

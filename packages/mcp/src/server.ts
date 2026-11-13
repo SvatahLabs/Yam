@@ -451,15 +451,16 @@ export function stopLine(platform: string = process.platform): string {
  * handover leaves out. The owner twice allowed "a window not shared with you",
  * and it was their terminal, which a handover never covers: answering let the
  * agent type into it without their knowing. Keyed by SENSITIVE_APPLICATIONS'
- * categories.
+ * categories. A handover reaches the operating system's shell (YB-31), so
+ * its line names nothing a handover leaves out (`them` is left out).
  */
-const SENSITIVE_WORDS: Readonly<Record<string, { readonly what: string; readonly them: string }>> = {
+const SENSITIVE_WORDS: Readonly<Record<string, { readonly what: string; readonly them?: string }>> = {
   terminals: { what: "a terminal, where what is typed runs as commands", them: "terminals" },
   "runs code": { what: "an application that can run code or change any file, such as a code editor or the file manager", them: "these applications" },
   browsers: { what: "a web browser, where you may be signed in to your accounts", them: "browsers" },
   credentials: { what: "a password manager, which holds your passwords", them: "password managers" },
   "system settings": { what: "the system settings, which control how this computer works and who can use it", them: "the system settings" },
-  "operating system shell": { what: "the system's own controls, such as Spotlight, the Dock or the Start menu, which can open any application", them: "these controls" },
+  "operating system shell": { what: "the system's own controls, such as Spotlight, the Dock or the Start menu, which can open any application" },
 };
 
 /** One line per sensitive category the ask would act in (YB-19, YB-21), and one for a category this server does not know. */
@@ -472,7 +473,8 @@ function sensitiveLines(ask: AskerView): string[] {
   return [
     ...categories.flatMap((one) => {
       const words = SENSITIVE_WORDS[one];
-      return words === undefined ? [] : [`It would act in ${words.what}. A handover does not cover ${words.them}; every answer here except Deny lets it act there.`];
+      if (words === undefined) return [];
+      return [words.them === undefined ? `It would act in ${words.what}; every answer here except Deny lets it act there.` : `It would act in ${words.what}. A handover does not cover ${words.them}; every answer here except Deny lets it act there.`];
     }),
     ...(unknown ? ["It would act in an application Yam keeps out of a handover, because acting in it can reach far beyond it. Every answer here except Deny lets it act there."] : []),
   ];
