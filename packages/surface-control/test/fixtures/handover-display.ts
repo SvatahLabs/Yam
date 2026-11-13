@@ -46,6 +46,8 @@ export const called: Array<{ method: string; guard?: DisplayGuardSet; events?: u
 export const reached = (method: string) => called.filter((one) => one.method === method);
 /** Which application has the keyboard as a batch begins, by index: TextEdit unless a test says. */
 export const keyboard = { at: 0 };
+/** What the next `input` answers instead of success, once: a stop the helper read itself (YB-34). */
+export const nextInput: { answer?: (events: ReadonlyArray<{ type: string }>) => unknown } = {};
 
 /**
  * As the display adapter's planner says it on a Mac (`chordNeeds`, by the
@@ -97,6 +99,9 @@ function displaySurface(): AgentSurface {
     input: async (request: { events: unknown }, options: { guard?: DisplayGuardSet }) => {
       note("input", { events: request.events, ...(options.guard === undefined ? {} : { guard: options.guard }) });
       const events = request.events as Array<{ type: string }>;
+      const once = nextInput.answer;
+      nextInput.answer = undefined;
+      if (once !== undefined) return once(events);
       return { outcomes: events.map((one, index) => ({ index, type: one.type, status: "succeeded" as const })), verified: false as const };
     },
   } as unknown as AgentSurface;
@@ -156,6 +161,7 @@ export async function handoverBroker(name: string) {
     answers.push(new Promise((settled) => setTimeout(() => void accessBroker(agent, "POST", `/access/requests/${request}/answer`, body).then(settled, settled), 20)));
   };
   return {
+    state,
     me,
     harness,
     /** A person view, live until the returned function ends it. */

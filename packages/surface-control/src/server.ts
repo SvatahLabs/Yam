@@ -823,6 +823,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * the person can take any target, and tell every person view.
    */
   const running = new Map<string, Set<AbortController>>();
+  /*
+   * Calls that ended stopped, with when they began and ended (YB-34, found
+   * live): `yam stop` writes the file before it tells the broker, and the
+   * helper reads the file itself, so a batch it cut short had answered and
+   * left `running` before the broker heard. Its stop then said 0.
+   */
+  let endedStopped: Array<{ readonly owner: string; readonly configuration: string; readonly began: number; readonly ended: number }> = [];
   /** The stop this broker has done all of (W1B-13, below). */
   let actedOn: StopState = NOT_STOPPED;
   /**
@@ -855,6 +862,10 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         if (!call.signal.aborted) cutShort.add(principals.agentOfId(owner)?.configuration ?? owner);
         call.abort(new CallEnded("stop"));
       }
+    }
+    const at = state.at === undefined ? Number.NaN : Date.parse(state.at);
+    for (const one of endedStopped) {
+      if (one.began <= at && at <= one.ended && (agent === undefined || stopsOne(one.owner))) cutShort.add(one.configuration);
     }
     // Approvals for a while are its configuration's, so each connection's configuration is revoked with it.
     const stoppedAgents =
@@ -2845,6 +2856,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
          */
         const ownedBy = owner === undefined ? {} : { agent: owner, paired: principals.agentOf(connection)?.paired !== undefined };
         if (owner !== undefined) running.set(owner, (running.get(owner) ?? new Set()).add(call));
+        const began = Date.now();
         /*
          * A caller that goes away mid-call cancels it (design §8): a batch
          * holding a button for its agent ran on to its end after the agent's
@@ -2970,6 +2982,10 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           if (waitingOn !== undefined) allowedWaiting.delete(waitingOn);
           // What it spent of an Allow once was the person's to take back while it waited; the call has ended (W5-420, W5-671).
           ended();
+        }
+        if (owner !== undefined && (answer as { error?: { code?: unknown } } | undefined)?.error?.code === "ACCESS_STOPPED") {
+          const now = Date.now();
+          endedStopped = [...endedStopped.filter((one) => now - one.ended < 10_000), { owner, configuration: principals.agentOfId(owner)?.configuration ?? owner, began, ended: now }];
         }
         answer = visibleOnly(connection, operation as BrokerOperation, args, answer);
         // What an agent would be told about each target now (I6), decided quietly.

@@ -1836,7 +1836,8 @@ function stoppedSaid(ctx: DispatchContext, run: InputRun, events: readonly Input
       : typed === 0
         ? `None of the ${String(length)} ${length === 1 ? "character was" : "characters were"} typed; nothing was sent.`
         : `${String(typed)} of ${String(length)} ${length === 1 ? "character" : "characters"} ${typed === 1 ? "was" : "were"} typed; nothing more was sent.`;
-  const reason = `Agents were stopped by a person${how === undefined ? "" : `, ${how}`}. ${went}`;
+  // "stopped by a person (yam stop)", without a comma before a bracket (found live).
+  const reason = `Agents were stopped by a person${how === undefined ? "" : how.startsWith("(") ? ` ${how}` : `, ${how}`}. ${went}`;
   const { details: _details, next: _next, ...kept } = stopped;
   return { ...run, outcomes: run.outcomes.map((one) => (one === stopped ? { ...kept, status: "refused", code: "ACCESS_STOPPED", reason, next: { kind: "do-not-retry" } } : one)) } as InputRun;
 }
