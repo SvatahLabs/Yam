@@ -17,8 +17,8 @@ The screen is behind this request · esc goes back to it
 │ it would · click in TextEdit                                                 │
 │          · press cmd+v in TextEdit                                           │
 │          · paste what is on your clipboard                                   │
-│          · press cmd+space in TextEdit                                       │
-│ ↓ 2 more lines · j reads on · allowing waits until you have read them        │
+│          · press cmd+space, a key your computer keeps for itself             │
+│ ↓ 1 more line · j reads on · allowing waits until you have read them         │
 │ o once  t until it disconnects  A always  n deny  v view  esc                │
 └──────────────────────────────────────────────────────────────────────────────┘
 j k read on / back  esc back to the screen  ^x stop every agent

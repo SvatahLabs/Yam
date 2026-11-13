@@ -705,6 +705,8 @@ export function alsoAsked(asks: ReadonlyArray<{ readonly permission: string }>, 
  */
 function doneBy(line: string): string | undefined {
   if (line === "press keys your computer keeps for itself") return "input.system";
+  // The chord itself, named (YB-29): "press cmd+space, a key your computer keeps for itself" counted as typing.
+  if (/^press .+, a key your computer keeps for itself$/.test(line)) return "input.system";
   // Surface-control's batch preview is to say the clipboard in the asks' words (W5-935); either side may merge first.
   if (line === "paste what is on your clipboard" || line === "paste what you last copied") return "clipboard.read";
   if (line === "replace what is on your clipboard" || line === "change what is on your clipboard") return "clipboard.write";

@@ -47,6 +47,15 @@ afterEach(async () => {
 
 let registry = "";
 
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function freshBroker(): Promise<void> {
   const state = mkdtempSync(join(tmpdir(), "yam-harness-asks-"));
   registry = join(state, "registry");
@@ -58,12 +67,14 @@ async function freshBroker(): Promise<void> {
   process.env["YAM_BROKER_ASK_WAIT_MS"] = String(HARNESS_WAIT_MS);
   process.env["YAM_BROKER_HARNESS_WAIT_MS"] = String(HARNESS_WAIT_MS);
   const broker = await connectToBroker(io, { registry });
-  cleanups.push(() => {
+  cleanups.push(async () => {
     try {
       process.kill(broker.pid, "SIGTERM");
     } catch {
       // Gone already.
     }
+    // A broker writes its access folder as it ends: removing it first failed with ENOTEMPTY under load.
+    for (const until = Date.now() + 5_000; Date.now() < until && alive(broker.pid); ) await new Promise((done) => setTimeout(done, 50));
     rmSync(state, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     for (const [name, value] of before) {
       if (value === undefined) delete process.env[name];

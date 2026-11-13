@@ -1712,11 +1712,14 @@ describe("why a batch's request matters is what it would do (W3B-103)", () => {
         { id: "ar_type", asks: bundle("gedit"), preview: ["click in gedit", "type into gedit: “click in gedit”"] },
         { id: "ar_middle", asks: [...bundle("gedit"), { permission: "clipboard.read", scope: ["display::99"] }], preview: ["click in gedit", "paste what is on your clipboard"] },
         { id: "ar_super", asks: [...bundle("xterm"), { permission: "input.system", scope: ["display::99"] }], preview: ["xterm runs commands as you: allowing it allows everything you can do.", "press super in xterm", "press keys your computer keeps for itself"] },
+        // The broker names the chord since YB-29, and a clipboard ask beside it does not outweigh it.
+        { id: "ar_launcher", asks: [...bundle("TextEdit"), { permission: "clipboard.read", scope: ["display::99"] }, { permission: "input.system", scope: ["display::99"] }], preview: ["paste what is on your clipboard", "press cmd+space, a key your computer keeps for itself"] },
       ]),
     ).toEqual([
       ["ar_type", "It types and presses keys in this app."],
       ["ar_middle", "It reads or pastes what is on your clipboard."],
       ["ar_super", "It presses shortcuts your computer keeps for itself, such as opening a launcher."],
+      ["ar_launcher", "It presses shortcuts your computer keeps for itself, such as opening a launcher."],
     ]);
   });
 
