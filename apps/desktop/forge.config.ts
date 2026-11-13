@@ -15,11 +15,14 @@
  *
  * ## Signing
  *
- * Off unless the environment asks, and never for the test build. What the
+ * Off unless the environment asks, and never for the test build; without an
+ * identity a macOS build is still signed ad hoc once packaged, so that its
+ * signature verifies (YB-28, `signAdHoc`). What the
  * owner creates, the secret names, and how to check a signed build by hand are
  * in `docs/project/signing.md`; `tools/repo-checks/test/installers.test.ts`
  * loads this file under each environment and holds it to that.
  */
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -202,6 +205,48 @@ const osxSign = appleIdentity === undefined ? undefined : macSigning(appleIdenti
 const osxNotarize = osxSign === undefined ? undefined : macNotarization();
 
 /**
+ * macOS: a build with no identity ends with a valid ad-hoc signature (YB-28).
+ *
+ * The UAT 2 re-run of 0.2.0: `codesign --verify` on the installed app exited 1,
+ * "invalid Info.plist (plist or signature have been modified)", so tccd could
+ * not compute its designated requirement and refused every Apple event it sent
+ * ("Refusing … kTCCServiceAppleEvents … unable to compute designated
+ * requirement"), and the `ax` route's check called that Accessibility denied.
+ *
+ * Why it was invalid: the only signature an unsigned build had was the one
+ * the fuses plugin makes (`resetAdHocDarwinSignature`, arm64 only), and it makes
+ * it in `packageAfterCopy`, on `Electron.app`. @electron/packager edits the
+ * bundle after that hook: it rewrites `Contents/Info.plist` (the bundle
+ * identifier, the names, `ElectronAsarIntegrity`, the URL scheme), replaces the
+ * icon, renames the executable and the app, and copies `Resources/yam` and
+ * `Resources/yam-mcp` in — and with no `osxSign` it signs nothing afterwards.
+ * The seal no longer matched the Info.plist it was bound to.
+ *
+ * So once the packager is done (`postPackage`, before any maker packs the app),
+ * the whole bundle is signed again, ad hoc, deepest first (`--deep`), and
+ * verified the way the bug was found. No hardened runtime: an ad-hoc signature
+ * has no Team ID, and library validation would then refuse Electron's own
+ * framework (docs/project/signing.md). The requirement macOS records is the
+ * build's cdhash, so a new build is asked for its permissions again; a
+ * Developer ID build keeps them.
+ */
+export function signAdHoc(app: string): void {
+  const before = spawnSync("codesign", ["--verify", "--deep", "--strict", app], { encoding: "utf8" });
+  const said = (before.stderr.trim().split("\n")[0] ?? "").replace(`${app}: `, "");
+  const why = before.status === 0 ? "" : ` (it did not verify: ${said})`;
+  process.stderr.write(`[forge.config] macOS: signing ${app} ad hoc${why}.\n`);
+  for (const args of [
+    ["--force", "--deep", "--sign", "-", app],
+    ["--verify", "--deep", "--strict", app],
+  ]) {
+    const ran = spawnSync("codesign", args, { encoding: "utf8" });
+    if (ran.status !== 0) {
+      throw new Error(`codesign ${args.join(" ")} exited ${String(ran.status)}: ${(ran.stderr || String(ran.error ?? "")).trim()}`);
+    }
+  }
+}
+
+/**
  * Windows: Authenticode, from a PFX file.
  *
  * `WINDOWS_CERTIFICATE_FILE` is the path to the `.pfx` and
@@ -247,7 +292,7 @@ if (globals[said] !== true && (process.platform === "darwin" || process.platform
       ? testBuild
         ? "macOS: the test build is never signed."
         : osxSign === undefined
-          ? "macOS: unsigned build (APPLE_SIGNING_IDENTITY is not set)."
+          ? "macOS: unsigned build (APPLE_SIGNING_IDENTITY is not set), signed ad hoc once packaged."
           : osxNotarize === undefined
             ? "macOS: signed with Developer ID, NOT notarized (no notarization credentials): Gatekeeper will refuse it."
             : `macOS: signed with Developer ID and notarized (${"appleApiKey" in osxNotarize ? "App Store Connect API key" : "Apple ID"}).`
@@ -266,6 +311,11 @@ const config: ForgeConfig = {
       if (!testBuild) return;
       const path = join(buildPath, "package.json");
       writeFileSync(path, `${JSON.stringify(packagedManifest(JSON.parse(readFileSync(path, "utf8")) as { productName: string }, true), null, 2)}\n`);
+    },
+    // After the packager's last edit to the bundle, and before any maker packs it (YB-28, see `signAdHoc`).
+    postPackage: async (_forgeConfig, { platform, outputPaths }) => {
+      if (osxSign !== undefined || (platform !== "darwin" && platform !== "mas")) return;
+      for (const output of outputPaths) signAdHoc(join(output, `${packaged}.app`));
     },
   },
   outDir: testBuild ? "out-test" : "out",
@@ -329,17 +379,14 @@ const config: ForgeConfig = {
      * `com.apple.security.automation.apple-events` makes possible. macOS shows
      * it when Yam first drives System Events, and for an app built against a
      * current SDK it refuses the request outright when the key is missing.
-     * Signed builds only, with the entitlement it belongs to, so that the
-     * unsigned app's Info.plist is exactly what it was before signing existed.
+     *
+     * Every build, signed or not (YB-28): the unsigned app sends the same Apple
+     * events — System Events for an action, `tell application … to quit` — and
+     * was left with no sentence for macOS to ask with.
      */
-    ...(osxSign === undefined
-      ? {}
-      : {
-          extendInfo: {
-            NSAppleEventsUsageDescription:
-              "Yam drives the applications you ask it to automate through System Events.",
-          },
-        }),
+    extendInfo: {
+      NSAppleEventsUsageDescription: "Yam drives the applications you ask it to automate through System Events.",
+    },
   },
   rebuildConfig: {},
 

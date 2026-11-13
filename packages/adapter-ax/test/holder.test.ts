@@ -60,6 +60,8 @@ describe("the accessibility adapter names the holder the screen names (D4, YB-10
     const bridge = osascriptBridge({
       process: "Yam",
       platform: "darwin",
+      // macOS's own trust check agrees: the connect asks it first (YB-28).
+      trusted: () => false,
       run: async () => ({ code: 1, stdout: "", stderr: "execution error: not allowed assistive access. (-25211)", timedOut: false }),
     });
     const surface = new AxSurface({ processName: "Yam", bridge, osHolder: async () => await screenHelperHolder("darwin") });

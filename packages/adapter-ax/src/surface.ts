@@ -74,6 +74,8 @@ import {
   type SnapshotNode,
 } from "@svatah/yam-surface";
 import {
+  automationAdvice,
+  automationRefused,
   heldByTheHelper,
   osascriptBridge,
   screenHelperHolder,
@@ -263,7 +265,15 @@ export class AxSurface implements AgentSurface {
      * Windows to set `app.processName` is the wrong advice: the host is the
      * problem, and the process name would not fix it.
      */
-    const [permission, heldBy] = await Promise.all([this.bridge.permission(), (this.options.osHolder ?? screenHelperHolder)()]);
+    /*
+     * Accessibility asked of macOS, not of System Events (YB-28): the window
+     * read and a launch send no Apple event, and a Mac that refused Yam's Apple
+     * events refused this connect as "Accessibility denied" with Accessibility
+     * granted. A bridge with no such check is asked the System Events one.
+     */
+    const bridge = this.bridge;
+    const accessibility = bridge.accessibility === undefined ? bridge.permission() : bridge.accessibility();
+    const [permission, heldBy] = await Promise.all([accessibility, (this.options.osHolder ?? screenHelperHolder)()]);
     this.heldBy = heldBy;
     /*
      * Three answers that are not "granted", and only one of them is a
@@ -487,14 +497,24 @@ export class AxSurface implements AgentSurface {
      */
     this.nodes = [];
     this.launched = undefined;
+    /*
+     * The graceful route is `tell application id … to quit`, an Apple event:
+     * where macOS refused it, say so in Automation's words (YB-28), whether or
+     * not the signal after it did the job.
+     */
+    const refused = outcome.steps.find((one) => one.what === "graceful" && !one.ok && automationRefused(one.detail));
+    const automation =
+      refused === undefined
+        ? ""
+        : `The graceful quit was refused: ${await automationAdvice(this.processName ?? "the application", process.platform)}`;
     if (!outcome.gone) {
       throw new SessionError(
         `"${this.processName ?? executable}" was asked to quit and did not: ` +
-          `${outcome.steps.map((one) => one.what).join(" → ")} over ${outcome.ms} ms.`,
+          `${outcome.steps.map((one) => one.what).join(" → ")} over ${outcome.ms} ms.${automation === "" ? "" : ` ${automation}`}`,
         { adapter: "ax" },
       );
     }
-    return `quit in ${outcome.ms} ms (${outcome.steps.map((one) => one.what).join(" → ")})`;
+    return `quit in ${outcome.ms} ms (${outcome.steps.map((one) => one.what).join(" → ")})${automation === "" ? "" : `. ${automation}`}`;
   }
 
   /**

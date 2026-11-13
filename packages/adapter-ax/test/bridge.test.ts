@@ -156,7 +156,7 @@ describe("the permission check (REQ-ADP-7, `yam surface doctor`)", () => {
     const denied: Run = async () => ({
       code: 1,
       stdout: "",
-      stderr: "execution error: Not authorised to send Apple events (-1743)",
+      stderr: "execution error: osascript is not allowed assistive access. (-25211)",
       timedOut: false,
     });
     const permission = await osascriptBridge({ process: "Yam", run: denied, platform: "darwin" }).permission();
@@ -164,6 +164,20 @@ describe("the permission check (REQ-ADP-7, `yam surface doctor`)", () => {
     // The other thing people get wrong: macOS does not re-read the setting for
     // a process that is already running.
     expect(permission.advice).toContain("restart it");
+    expect(permission.detail).toContain("-25211");
+  });
+
+  it("reads a refused Apple event as a refusal of Automation, not Accessibility (YB-28)", async () => {
+    const denied: Run = async () => ({
+      code: 1,
+      stdout: "",
+      stderr: "execution error: Not authorised to send Apple events (-1743)",
+      timedOut: false,
+    });
+    const permission = await osascriptBridge({ process: "Yam", run: denied, platform: "darwin" }).permission();
+    expect(permission.state).toBe("denied");
+    expect(permission.advice).toContain("Privacy & Security → Automation");
+    expect(permission.advice).not.toContain("Privacy & Security → Accessibility");
     expect(permission.detail).toContain("-1743");
   });
 

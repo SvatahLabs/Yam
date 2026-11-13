@@ -300,8 +300,26 @@ export type AxCommand =
  * What the adapter needs from macOS. Everything else is a pure function.
  */
 export interface AxBridge {
-  /** Is the Accessibility permission granted to whatever is running this? */
+  /**
+   * Can whatever is running this act through System Events? An assistive-access
+   * call sent as an Apple event, so it needs Accessibility *and* Automation for
+   * System Events; `yam surface doctor` shows it as its Automation row. A
+   * refused Apple event (`-1743`) is `denied` with advice that names
+   * Automation, never Accessibility (YB-28).
+   */
   permission(): Promise<AxPermission>;
+  /**
+   * Is the Accessibility permission granted, asked of macOS itself
+   * (`AXIsProcessTrusted`), without an Apple event (YB-28)?
+   *
+   * What a session needs before it opens: the window read goes at the
+   * accessibility API directly, and a launch is `open`. The UAT 2 re-run of
+   * 0.2.0 refused `surface_connect` as "Accessibility denied" on a Mac where
+   * Accessibility was granted, because the check was an Apple event to System
+   * Events and macOS refused Yam's Apple events (a broken bundle signature).
+   * Optional: a bridge without it is asked `permission()`, as before.
+   */
+  accessibility?(): Promise<AxPermission>;
   /**
    * Does anything in this login session own an on-screen window
    * (Draft 2.12 §7.5, P9-F7)?
@@ -1383,10 +1401,10 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
       );
     }
     if (result.code !== 0) {
-      throw new AxBridgeError(
-        "osascript refused the accessibility call.",
-        result.stderr.trim() || result.stdout.trim(),
-      );
+      const detail = result.stderr.trim() || result.stdout.trim();
+      // An Apple event macOS refused is Automation, not this call's Accessibility (YB-28).
+      if (automationRefused(detail)) throw new AxBridgeError(await automationAdvice("System Events", platform), detail);
+      throw new AxBridgeError("osascript refused the accessibility call.", detail);
     }
     try {
       return JSON.parse(result.stdout) as unknown;
@@ -1409,89 +1427,139 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
     }
   };
 
+  /** macOS's own answer to "is this program trusted for Accessibility?", without a prompt or an Apple event. */
+  const askTrusted = async (): Promise<boolean | undefined> =>
+    await (options.trusted ?? (() => accessibilityGranted({ platform })))();
+
+  const unsupported = (): AxPermission => {
+    lastPermission = "unsupported";
+    return {
+      state: "unsupported",
+      advice:
+        "The macOS Accessibility adapter runs on macOS only. Use `--adapter uia` on " +
+        "Windows, or `--adapter playwright` for a web application.",
+    };
+  };
+
+  /**
+   * The System Events check, with the trust check it falls back on given, so
+   * `accessibility()` does not ask macOS the same question twice.
+   */
+  const systemEventsCheck = async (trustedNow: () => Promise<boolean | undefined>): Promise<AxPermission> => {
+    if (platform !== "darwin") return unsupported();
+    const result = await run(PERMISSION_SCRIPT, {}, PERMISSION_TIMEOUT_MS);
+    if (result.code === 0 && !result.timedOut && result.stdout.includes('"ok":true')) {
+      lastPermission = "granted";
+      return { state: "granted", advice: "The Accessibility permission is granted." };
+    }
+    const detail = (result.stderr || result.stdout).trim();
+    /*
+     * `-25211` is "not allowed assistive access", which is the accessibility
+     * API's own refusal and the one this adapter runs into.
+     */
+    const denied = !result.timedOut && (detail.includes("-25211") || detail.includes("assistive access"));
+    if (denied) {
+      lastPermission = "denied";
+      return { state: "denied", advice: await deniedAdvice(platform), ...(detail === "" ? {} : { detail }) };
+    }
+    /*
+     * `-1743` is "Not authorised to send Apple events": the Automation
+     * permission for System Events, which says nothing about Accessibility
+     * (YB-28). It was read as Accessibility denied, and sent a person whose
+     * Accessibility was granted to switch on what was already on.
+     */
+    if (!result.timedOut && automationRefused(detail)) {
+      return { state: "denied", advice: await automationAdvice("System Events", platform), detail };
+    }
+    /*
+     * A timeout, or a failure with neither code: is it the prompt? (SF-14)
+     *
+     * A first run on a clean machine produces a timeout rather than either
+     * code, so both used to be `prompt-pending` — and so was a System Events
+     * that was merely slow, on a machine where the permission had been
+     * granted for months. macOS answers the question directly and without a
+     * prompt (`AXIsProcessTrustedWithOptions`), so it is asked: "not trusted"
+     * is the unanswered prompt, and anything else is a check that failed,
+     * which is `unknown` with what failed — never a permission to go and
+     * grant.
+     */
+    const what = result.timedOut
+      ? "the permission check (an assistive-access call through System Events) did not " +
+        `answer within ${PERMISSION_TIMEOUT_MS} ms`
+      : `the permission check failed without a refusal code${detail === "" ? "" : `: ${detail}`}`;
+    const trusted = await trustedNow();
+    if (trusted === false) {
+      lastPermission = "prompt-pending";
+      return {
+        state: "prompt-pending",
+        advice: await promptAdvice(platform),
+        ...(detail === "" ? {} : { detail }),
+      };
+    }
+    lastPermission = "unknown";
+    /*
+     * A check that timed out may be one macOS is holding while it asks the person whether this program may control
+     * System Events (W5-1312): the question sits over Yam's window and takes clicks, and the row said nothing of it.
+     */
+    const asking = result.timedOut
+      ? "macOS may be asking you, in a window of its own, whether this terminal or app may control System Events. " +
+        "That question is yours to answer. Answer it, then run `yam surface doctor --adapter ax` again; " +
+        "if nothing asks, System Events may only be busy. What a program may control is in System Settings → " +
+        "Privacy & Security → Automation."
+      : "Run `yam surface doctor --adapter ax` again.";
+    return {
+      state: "unknown",
+      advice:
+        trusted === true
+          ? "macOS says this program is trusted for Accessibility, so this is not that prompt. " +
+            (result.timedOut
+              ? asking
+              : "System Events may be busy, or waiting on an Automation prompt of its own " +
+                "(System Settings → Privacy & Security → Automation). Run `yam surface doctor " +
+                "--adapter ax` again.")
+          : `Whether the permission is granted could not be asked either. ${asking}`,
+      detail:
+        `${what}; ` +
+        (trusted === true
+          ? "macOS says the Accessibility permission is granted"
+          : "macOS's own trust check could not be asked"),
+    };
+  };
+
   const bridge: AxBridge = {
     async permission(): Promise<AxPermission> {
-      if (platform !== "darwin") {
-        lastPermission = "unsupported";
-        return {
-          state: "unsupported",
-          advice:
-            "The macOS Accessibility adapter runs on macOS only. Use `--adapter uia` on " +
-            "Windows, or `--adapter playwright` for a web application.",
-        };
-      }
-      const result = await run(PERMISSION_SCRIPT, {}, PERMISSION_TIMEOUT_MS);
-      if (result.code === 0 && !result.timedOut && result.stdout.includes('"ok":true')) {
+      return await systemEventsCheck(askTrusted);
+    },
+
+    /*
+     * Accessibility, asked of macOS first (YB-28).
+     *
+     * `AXIsProcessTrusted` is the question the window read depends on, and it
+     * sends no Apple event, so a Mac that refuses Yam's Apple events — the 0.2.0
+     * build's broken signature, or Automation switched off — still opens a
+     * session and launches its application. Only where macOS does not say
+     * "trusted" is System Events asked, to tell a refusal (`-25211`) from a
+     * prompt nobody has answered; a `-1743` there is Automation, and decides
+     * nothing about Accessibility.
+     */
+    async accessibility(): Promise<AxPermission> {
+      if (platform !== "darwin") return unsupported();
+      const trusted = await askTrusted();
+      if (trusted === true) {
         lastPermission = "granted";
         return { state: "granted", advice: "The Accessibility permission is granted." };
       }
-      const detail = (result.stderr || result.stdout).trim();
-      /*
-       * `-1743` is "Not authorised to send Apple events"; `-25211` is
-       * "not allowed assistive access", which is the accessibility API's own
-       * refusal and the one this adapter runs into.
-       */
-      const denied =
-        !result.timedOut &&
-        (detail.includes("-1743") ||
-          detail.includes("-25211") ||
-          detail.includes("assistive access"));
-      if (denied) {
-        lastPermission = "denied";
-        return { state: "denied", advice: await deniedAdvice(platform), ...(detail === "" ? {} : { detail }) };
-      }
-      /*
-       * A timeout, or a failure with neither code: is it the prompt? (SF-14)
-       *
-       * A first run on a clean machine produces a timeout rather than either
-       * code, so both used to be `prompt-pending` — and so was a System Events
-       * that was merely slow, on a machine where the permission had been
-       * granted for months. macOS answers the question directly and without a
-       * prompt (`AXIsProcessTrustedWithOptions`), so it is asked: "not trusted"
-       * is the unanswered prompt, and anything else is a check that failed,
-       * which is `unknown` with what failed — never a permission to go and
-       * grant.
-       */
-      const what = result.timedOut
-        ? "the permission check (an assistive-access call through System Events) did not " +
-          `answer within ${PERMISSION_TIMEOUT_MS} ms`
-        : `the permission check failed without a refusal code${detail === "" ? "" : `: ${detail}`}`;
-      const trusted = await (options.trusted ?? (() => accessibilityGranted({ platform })))();
+      const checked = await systemEventsCheck(async () => trusted);
+      if (checked.detail === undefined || !automationRefused(checked.detail)) return checked;
       if (trusted === false) {
         lastPermission = "prompt-pending";
-        return {
-          state: "prompt-pending",
-          advice: await promptAdvice(platform),
-          ...(detail === "" ? {} : { detail }),
-        };
+        return { state: "prompt-pending", advice: await promptAdvice(platform), detail: checked.detail };
       }
       lastPermission = "unknown";
-      /*
-       * A check that timed out may be one macOS is holding while it asks the person whether this program may control
-       * System Events (W5-1312): the question sits over Yam's window and takes clicks, and the row said nothing of it.
-       */
-      const asking = result.timedOut
-        ? "macOS may be asking you, in a window of its own, whether this terminal or app may control System Events. " +
-          "That question is yours to answer. Answer it, then run `yam surface doctor --adapter ax` again; " +
-          "if nothing asks, System Events may only be busy. What a program may control is in System Settings → " +
-          "Privacy & Security → Automation."
-        : "Run `yam surface doctor --adapter ax` again.";
       return {
         state: "unknown",
-        advice:
-          trusted === true
-            ? "macOS says this program is trusted for Accessibility, so this is not that prompt. " +
-              (result.timedOut
-                ? asking
-                : "System Events may be busy, or waiting on an Automation prompt of its own " +
-                  "(System Settings → Privacy & Security → Automation). Run `yam surface doctor " +
-                  "--adapter ax` again.")
-            : `Whether the permission is granted could not be asked either. ${asking}`,
-        detail:
-          `${what}; ` +
-          (trusted === true
-            ? "macOS says the Accessibility permission is granted"
-            : "macOS's own trust check could not be asked"),
+        advice: `macOS's own Accessibility check could not be asked, and System Events could not be either. ${checked.advice}`,
+        detail: `the trust check did not answer, and System Events refused the Apple event: ${checked.detail}`,
       };
     },
 
@@ -1782,7 +1850,9 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
               `${Math.round(PERFORM_ADJUDICATION_MS / 1000)} s. Either the application has ` +
               "gone, or nothing has a window on this display — Access in Yam's window, or " +
               "yam surface doctor in your own terminal, says which."
-            : `The accessibility action failed: ${answer.error ?? "unknown"}.`,
+            : automationRefused(answer.error)
+              ? await automationAdvice("System Events", platform)
+              : `The accessibility action failed: ${answer.error ?? "unknown"}.`,
           undefined,
           answer.error === "no-window" ? "no-window" : undefined,
         );
@@ -1938,6 +2008,38 @@ async function deniedAdvice(platform: NodeJS.Platform): Promise<string> {
     `Settings → Privacy & Security → Accessibility, switch it on for ` +
     `${who.isApplication ? who.name : "that program"}, and restart it — macOS does not re-read ` +
     "the setting for a process that is already running."
+  );
+}
+
+/**
+ * Whether macOS refused an Apple event: `-1743`, `errAEEventNotPermitted`
+ * (YB-28). That is the Automation permission — whether this program may
+ * control another application — and says nothing about Accessibility.
+ */
+export function automationRefused(text: string | undefined): boolean {
+  return text !== undefined && /-1743\b/.test(text);
+}
+
+/**
+ * The advice for a refused Apple event, with the program macOS checked named
+ * (YB-28).
+ *
+ * The 0.2.0 build said "Accessibility denied" here, on a Mac where
+ * Accessibility was granted: its broken bundle signature left tccd unable to
+ * identify Yam ("unable to compute designated requirement"), so every Apple
+ * event it sent was refused. The fix is in another pane, and a program missing
+ * from that pane is one macOS could not identify.
+ */
+export async function automationAdvice(target: string, platform: NodeJS.Platform): Promise<string> {
+  const who = await checkedProgram(platform);
+  const named = who !== HELPER && who.isApplication;
+  const program = named ? who.name : "the program running Yam";
+  return (
+    `macOS refused ${program} the Apple events it sent to ${target} (-1743). That is the ` +
+    "Automation permission, not Accessibility: open System Settings → Privacy & Security → " +
+    `Automation → ${named ? program : "that program"} and switch on ${target}. If ` +
+    `${named ? program : "it"} is not listed there, macOS could not identify it: an app whose ` +
+    "signature does not verify (`codesign --verify`) is refused this way, without being asked."
   );
 }
 

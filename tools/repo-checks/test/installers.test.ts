@@ -126,9 +126,11 @@ const maker = (config: LoadedConfig, name: string): Maker => {
 describe("signing is off unless the environment asks", () => {
   it("has no signing keys at all without the environment", async () => {
     const config = await configWith({});
-    for (const key of ["osxSign", "osxNotarize", "windowsSign", "extendInfo"]) {
+    for (const key of ["osxSign", "osxNotarize", "windowsSign"]) {
       expect(Object.keys(config.packagerConfig), `packagerConfig.${key} without any signing variable`).not.toContain(key);
     }
+    // Automation's purpose string is every build's, signed or not (YB-28).
+    expect(config.packagerConfig.extendInfo).toHaveProperty("NSAppleEventsUsageDescription");
     expect(maker(config, "squirrel").configOrConfigFetcher).not.toHaveProperty("windowsSign");
     expect(maker(config, "dmg").configOrConfigFetcher).not.toHaveProperty("additionalDMGOptions");
   });
@@ -232,7 +234,7 @@ describe("the test build", () => {
   it("is never signed, whatever the environment holds", async () => {
     const config = await configWith({ ...APPLE_ID_ENV, ...API_KEY_ENV, ...WINDOWS_ENV, YAM_APP_TEST_BUILD: "1" }, "darwin");
     expect(config.packagerConfig["name"]).toBe("Yam Test");
-    for (const key of ["osxSign", "osxNotarize", "windowsSign", "extendInfo"]) {
+    for (const key of ["osxSign", "osxNotarize", "windowsSign"]) {
       expect(Object.keys(config.packagerConfig), `the test build has packagerConfig.${key}`).not.toContain(key);
     }
     expect(maker(config, "squirrel").configOrConfigFetcher).not.toHaveProperty("windowsSign");
