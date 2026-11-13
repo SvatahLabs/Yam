@@ -9,6 +9,23 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **A form for your terminal says why it asks, and what the lasting answer gives (YB-30).** A cmd+space meant
+  for Spotlight would have landed in iTerm2, which had the keyboard, and the form did not say so; the owner
+  could not tell what was asked and allowed it until the agent disconnected. The form's second line now reads
+  "Your terminal has the keyboard, so it would land there and run as commands. A handover does not cover it."
+  The lasting answer reads "Allow until it disconnects: it may see, click and type in your terminal (iTerm2)
+  without asking". Deny stays first and the default.
+- **A key your computer keeps for itself is judged as that alone, per platform (YB-29).** Under a handover,
+  cmd+space with a terminal in front was judged as typing into the terminal and raised its form. A single
+  system chord is now judged as `input.system` only. Which chords count is the platform's own: cmd+space on
+  macOS; Super, Ctrl+Alt+T and Alt+F2 on Linux; Super and Super+R on Windows. Any other chord, cmd+r on a Mac
+  included, is judged into the window that has the keyboard, so a terminal there is still asked about.
+- **A handover reaches the operating system's shell, and says what it still asks (YB-31).** Under a handover
+  the Dock, Spotlight and Notification Center were masked in screenshots, listed with no application, and
+  unreachable, so an agent on the screen could not open an application. While a handover lasts they are now
+  seen, listed and used like any application; without one nothing changes. The handover's words now say that
+  terminals, browsers, password managers, System Settings and programs that run code are still asked about.
+
 - **A form for your terminal names it in its first lines, and defaults to Deny (YB-25).** Under a handover,
   typing into the terminal in front still raised a form whose first lines said "type into a window not shared
   with you". Claude Code shows only a form's first three lines until it is opened, and the terminal note was
@@ -787,6 +804,28 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   table said 1 for both, and now says 20 (W4-76).
 
 ### Fixed
+
+- **The `ax` route works on an unsigned Mac build (YB-28).** The packaged app's signature did not verify (the
+  packager edited the bundle after the only ad-hoc signature), so macOS refused every Apple event Yam sent, and
+  connecting with `ax` was refused as "Accessibility denied" with Accessibility granted. Unsigned builds are now
+  signed ad hoc once packaged and carry Automation's purpose string. The connect asks macOS for Accessibility
+  directly, and a refused Apple event names Automation (System Settings → Privacy & Security → Automation).
+- **A key the computer keeps for itself reaches the computer (YB-29).** cmd+space was posted to the application
+  that had the keyboard, so iTerm2 got it and Spotlight did not open. Such keys now go to the system (on macOS
+  through the HID tap). If the system cannot get one, Yam refuses it and says why; it never sends it to the
+  front application instead.
+- **A stop mid-typing says how much was typed (YB-34).** After the stop keys or Stop every agent cut an agent's
+  typing short, the agent and Yam's record were told "whether it took effect is unknown". They are now told who
+  stopped it and how far it got, for example "Agents were stopped by a person, with the stop keys
+  (Control-Option-Shift-Escape). 51 of 451 characters were typed; nothing more was sent." `access.stopped`
+  counts the agents whose calls it cut short.
+- **A screenshot hidden behind your terminal says how to get past it (YB-32).** The note now names
+  `surface_snapshot` to list the windows and `surface_window` "focus" to bring one forward, and how to start an
+  application that is not open.
+- **The computer tools reopen their screen session (YB-33).** After their own display session lapsed, the next
+  `computer_screenshot` failed `SESSION_NOT_FOUND` as not worth retrying, naming a session the agent never
+  opened. It now opens a new session in the same call; an action there is refused as retryable, to be sent
+  again after a new screenshot.
 - **The menu bar names the agent that holds a handover (YB-26).** When the agent's own request opened Yam, the
   menu-bar item read "An agent +1" for one agent. Yam had not heard that agent connect, so it named the handover
   "An agent" and counted its typing as a second agent. Yam now asks the service for the agent's name, and an

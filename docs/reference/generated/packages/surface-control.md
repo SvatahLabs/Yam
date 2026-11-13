@@ -255,7 +255,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `OperationOutcome` | typealias | `export type OperationOutcome = "succeeded" \| "failed" \| "refused" \| "cancelled" \| "unknown";` |  |
 | `OperationRecord` | interface | `export interface OperationRecord` |  |
 | `OPERATIONS` | variable | `OPERATIONS: readonly OperationDescriptor[]` |  |
-| `OS_RESERVED_CHORDS` | variable | `OS_RESERVED_CHORDS: readonly ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"]` | Chords the operating system or window manager consumes; they need `input.system`. |
+| `OS_RESERVED_CHORDS` | variable | `OS_RESERVED_CHORDS: readonly ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"]` | Every platform's reserved chords together (`OS_RESERVED_CHORDS_BY_PLATFORM`): what a page is never sent, whatever computer it runs on. |
 | `OsPermissionRow` | interface | `export interface OsPermissionRow` | One OS permission as the Access screen shows it (design §16.1's `os`; CA-U06). |
 | `ownerOf` | function | `export function ownerOf(connection: Connection): SessionOwner` | Who a connection opens a session as (PA-15). |
 | `ownMcpServer` | function | `export function ownMcpServer(entry: string \| undefined = process.argv[1], execPath: string = process.execPath): { command: string; args: readonly string[] } \| u` | The MCP server this install carries (D8): the CLI's `bin.js` that started this broker, when `yam-mcp` was staged beside it as the app does, run by the Node running it; otherwise `undefined`, and the configuration names the published package. |

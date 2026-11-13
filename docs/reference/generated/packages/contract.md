@@ -49,6 +49,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `DecidedElsewhere` | interface | `export interface DecidedElsewhere` |  |
 | `describeInputSchema` | variable | `describeInputSchema = z.object(` |  |
 | `describeOutputSchema` | variable | `describeOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `DisplayPlatform` | typealias | `export type DisplayPlatform = "darwin" \| "linux" \| "win32";` | The platforms a display session runs on, as Node names them. |
 | `ERROR_CODES` | variable | `ERROR_CODES = [` |  |
 | `ErrorCode` | typealias | `export type ErrorCode = (typeof ERROR_CODES)[number];` |  |
 | `ErrorNext` | typealias | `export type ErrorNext = z.infer<typeof errorNextSchema>;` |  |
@@ -101,7 +102,9 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `OperationDescriptor` | interface | `export interface OperationDescriptor` |  |
 | `OPERATIONS` | variable | `OPERATIONS: readonly OperationDescriptor[] = [` |  |
 | `operationsInProfile` | function | `export function operationsInProfile(profile: McpProfile): OperationDescriptor[]` | The operations an MCP profile lists as tools (design §14.2). |
-| `OS_RESERVED_CHORDS` | variable | `OS_RESERVED_CHORDS = ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"] as const` | Chords the operating system or window manager consumes; they need `input.system`. |
+| `OS_RESERVED_CHORDS` | variable | `OS_RESERVED_CHORDS = ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"] as const` | Every platform's reserved chords together (`OS_RESERVED_CHORDS_BY_PLATFORM`): what a page is never sent, whatever computer it runs on. |
+| `OS_RESERVED_CHORDS_BY_PLATFORM` | variable | `OS_RESERVED_CHORDS_BY_PLATFORM ` | Chords the operating system or window manager consumes, on each platform: they need `input.system` there, and the display posts them where the system acts on them, judged by no window (YB-29). |
+| `osReservedChords` | function | `export function osReservedChords(platform?: string): readonly string[]` | The chords one platform's system keeps for itself; every platform's together where no platform is named. |
 | `Permission` | typealias | `export type Permission = (typeof PERMISSIONS)[number]["name"];` |  |
 | `PERMISSION_NAMES` | variable | `PERMISSION_NAMES: readonly Permission[] = PERMISSIONS.map((one) => one.name)` |  |
 | `PERMISSION_REFUSAL_KINDS` | variable | `PERMISSION_REFUSAL_KINDS = ["grant", "os", "excluded", "unattended", "off"] as const` | Why a `PERMISSION_REQUIRED` refusal happened, so a view offers the right fix. |
@@ -142,7 +145,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `switchStateSchema` | variable | `switchStateSchema = z.enum(SWITCH_STATES)` |  |
 | `targetsInputSchema` | variable | `targetsInputSchema = z.object(` |  |
 | `targetsOutputSchema` | variable | `targetsOutputSchema = resultEnvelopeSchema.extend(` |  |
-| `TERMINAL_NOTE` | variable | `TERMINAL_NOTE = "What is typed there runs as commands. A handover does not cover terminals: this one needs its own answer."` | What acting in a terminal means, said in the harness's first three lines and in the request the agent reads (YB-25). |
+| `TERMINAL_NOTE` | variable | `TERMINAL_NOTE = "Your terminal has the keyboard, so it would land there and run as commands. A handover does not cover it."` | What acting in a terminal means, said in the harness's first three lines and in the request the agent reads (YB-25): why the terminal comes into it at all, which the owner could not tell when a cmd+space meant for Spotlight would have landed in iTerm2 (YB-30), and that a handover does not cover it. |
 | `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE ` | What `*` means in an application scope, said in full wherever `*` is offered (design §4). |
 | `WINDOW_YOU_MAY_NOT_USE` | variable | `WINDOW_YOU_MAY_NOT_USE = "a window you may not use"` | What a refusal says in place of an application it may not name (design §7.3). |
 | `windowInputSchema` | variable | `windowInputSchema = z.object(` | A window of a display session (design §14.1; CC-11, CA-D06): focused, moved, resized, minimised, maximised, restored or closed, and read back. |

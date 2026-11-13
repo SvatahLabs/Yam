@@ -26,7 +26,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `charOf` | function | `export function charOf(keysym: string): string \| undefined` | The character a typed key produces, for the oracle. |
 | `Chord` | typealias | `export type Chord = readonly string[];` | A chord: the keysyms pressed together, modifiers first, in the order given. |
 | `chordKey` | function | `export function chordKey(chord: Chord): string` | A chord as a comparable string: modifiers in a fixed order, then the key, lower case. |
-| `chordNeeds` | function | `export function chordNeeds(chord: Chord): Array<"input.system" \| "clipboard.read" \| "clipboard.write">` | What a chord needs beyond the keyboard (design §12.1): `input.system`, `clipboard.read`, `clipboard.write`. |
+| `chordNeeds` | function | `export function chordNeeds(chord: Chord, platform?: string): Array<"input.system" \| "clipboard.read" \| "clipboard.write">` | What a chord needs beyond the keyboard (design §12.1): `input.system`, `clipboard.read`, `clipboard.write`. |
 | `CONSTRAINED_LANGUAGE` | variable | `CONSTRAINED_LANGUAGE ` | What the hello says where PowerShell is held to Constrained Language Mode (AppLocker, WDAC): no `Add-Type`, so no helper. |
 | `countColour` | function | `export function countColour(image: RawImage, rgb: readonly [number, number, number]): number` | How many pixels of an image are exactly this colour (a canary's, in a test). |
 | `covers` | function | `export function covers(window: WindowInfo \| undefined, matcher: AppMatcher, excluded: Exclusions, sensitive?: GuardSet["sensitive"]): Refusal \| undefined` | Whether a permission covers a window's application (design §12.4): attributed, not excluded, in scope. |
