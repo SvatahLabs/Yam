@@ -359,8 +359,16 @@ const HELD_STREAM = "application/x-ndjson";
  * one, for a grant a person makes and for an approval (W2U-71).
  */
 const YAM_GRANT_MAX_MS = 60 * 60_000;
-/** How long a stopped call's own answer, event by event, is waited for before it is said to be unknown (§8; W3B-84 F8). */
-const STOPPED_ANSWER_WAIT_MS = 250;
+/**
+ * How long a stopped call's own answer, event by event, is waited for before it is said to be unknown (§8; W3B-84 F8).
+ * A quarter of a second was shorter than a helper's answer to a stop mid-typing
+ * plus a surface's screenshot after it, so a batch the stop keys cut short was
+ * "unknown" to the agent and the audit, not how much of it was typed (YB-34).
+ * The surface no longer waits for a screenshot once the batch is stopped; this
+ * is the margin for a helper busy with an event, kept under the second in
+ * which a call that never answers is said to be unknown.
+ */
+const STOPPED_ANSWER_WAIT_MS = 600;
 /** A resume that reached the broker after a newer stop (W5-390): the stop stays. */
 const STOPPED_AGAIN = "Agents were stopped again after you chose to resume, so they stay stopped. Resume again to let them act.";
 /** A resume that does not say which stop it lifts (W5-392): a stop made with its time stays. */
@@ -839,9 +847,14 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const known = principals.agentOfId(id);
       return id === agent || known?.configuration === configuration || (known?.paired !== undefined && known.paired === agent);
     };
+    // Each agent whose running calls this stop cut short, by its configuration: what the record counts (YB-34).
+    const cutShort = new Set<string>();
     for (const [owner, calls] of running) {
       if (agent !== undefined && !stopsOne(owner)) continue;
-      for (const call of calls) call.abort(new CallEnded("stop"));
+      for (const call of calls) {
+        if (!call.signal.aborted) cutShort.add(principals.agentOfId(owner)?.configuration ?? owner);
+        call.abort(new CallEnded("stop"));
+      }
     }
     // Approvals for a while are its configuration's, so each connection's configuration is revoked with it.
     const stoppedAgents =
@@ -894,12 +907,16 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
      * What this stop did: the agent it named, or everyone — not every agent
      * stopped before it, which made each entry longer than the last and the
      * stop route, which anyone may call, a way to fill the audit (W1B-26).
+     * `stoppedAgents` is how many agents it cut short mid-call, each agent
+     * counted once however many connections it had. It was the number of
+     * agents the stop file names, which a stop of everyone leaves empty — so
+     * every global stop said 0, even one that cut a batch short (YB-34).
      */
     record("access", {
       event: "access.stopped",
       global: state.global,
       ...(agent === undefined ? {} : { agent }),
-      stoppedAgents: state.agents.length,
+      stoppedAgents: cutShort.size,
       by: state.by ?? "someone",
       revoked: revoked.map((one) => one.id),
     });

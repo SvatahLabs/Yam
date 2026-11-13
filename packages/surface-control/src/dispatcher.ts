@@ -21,6 +21,7 @@ import type { EventStore } from "./events.js";
 import type { RedactionPolicy } from "./redaction.js";
 import type { PromotionStore } from "./promotion.js";
 import { defaultScreenshotStore, type ScreenshotStore } from "./screenshots.js";
+import { readStop } from "./stop.js";
 import {
   addSecretLiteral,
   createRedactionPolicy,
@@ -1791,6 +1792,55 @@ function stoppedAt(run: InputRun, refused: InputRun["outcomes"][number]): InputR
   return { ...run, outcomes: run.outcomes.map((one) => (one === refused ? { ...kept, code: "ACCESS_STOPPED", reason: STOPPED_MID_BATCH, next: { kind: "do-not-retry" } } : one)) } as InputRun;
 }
 
+/**
+ * Who stopped agents, as the stop file's `by` names the way (W5-200), in the
+ * agent's sentence: "with the stop keys (Control-Option-Shift-Escape)",
+ * "from Yam's tray". Nothing where the file names nobody.
+ */
+function stoppedWith(by: string | undefined): string | undefined {
+  if (by === undefined || by === "" || by === "someone") return undefined;
+  const keys = /^The stop keys(.*)$/.exec(by);
+  if (keys !== null) return `with the stop keys${keys[1] ?? ""}`;
+  const place = /^You \((.+)\)$/.exec(by);
+  return place !== null ? `from ${place[1] ?? ""}` : `(${by})`;
+}
+
+/**
+ * What an agent whose batch a stop cut short is told (YB-34; the owner's UAT 2
+ * re-run, rows 4 and 5): that a person stopped agents, and how, where the stop
+ * file says; and of a `type` the stop cut into, how much of its text went —
+ * "Agents were stopped by a person, with the stop keys (…). 51 of 451
+ * characters were typed; nothing more was sent." The helper says how many it
+ * typed (`typed`) and the broker knows the text, so the agent can tell what
+ * to check and what is left to type. A cancellation the stop made — the
+ * broker's cancel read before the stop file — is the stop. Not to be tried
+ * again (design §8). A stop said while a wait came first keeps its own words.
+ */
+function stoppedSaid(ctx: DispatchContext, run: InputRun, events: readonly InputEvent[]): InputRun {
+  const byStop = ctx.signal?.aborted === true && callEndedBy(ctx.signal) === "stop";
+  const stopped = run.outcomes.find((one) => (one.code === "ACCESS_STOPPED" && one.reason === STOPPED_MID_BATCH) || (byStop && one.code === "CANCELLED"));
+  if (stopped === undefined) return run;
+  let by: string | undefined;
+  try {
+    by = ctx.display === undefined ? undefined : readStop(ctx.display.stateDir).by;
+  } catch {
+    by = undefined;
+  }
+  const how = stoppedWith(by);
+  const event = events[stopped.index];
+  const length = event?.type === "type" ? [...event.text].length : undefined;
+  const typed = stopped.typed;
+  const went =
+    length === undefined || typed === undefined
+      ? "Nothing more was sent."
+      : typed === 0
+        ? `None of the ${String(length)} ${length === 1 ? "character was" : "characters were"} typed; nothing was sent.`
+        : `${String(typed)} of ${String(length)} ${length === 1 ? "character" : "characters"} ${typed === 1 ? "was" : "were"} typed; nothing more was sent.`;
+  const reason = `Agents were stopped by a person${how === undefined ? "" : `, ${how}`}. ${went}`;
+  const { details: _details, next: _next, ...kept } = stopped;
+  return { ...run, outcomes: run.outcomes.map((one) => (one === stopped ? { ...kept, status: "refused", code: "ACCESS_STOPPED", reason, next: { kind: "do-not-retry" } } : one)) } as InputRun;
+}
+
 /** Sleep for `ms`, or until the call ends or the person changes what it may do, whichever is first (W5-571, W5-708, W5-709). */
 async function waitOutNotification(ctx: DispatchContext, ms: number, decide: () => Promise<InputRun | undefined>): Promise<WaitEnd> {
   if (ctx.signal?.aborted === true) return callEndedBy(ctx.signal);
@@ -2014,6 +2064,8 @@ export async function dispatchInput(
       const deadline = start + (ctx.coordination?.leaseLeftMs(ctx.sessions.targetKeyOf(input.session)) ?? input.deadlineMs ?? CALL_DEADLINE_MS);
       if (await settleForStop(ctx, entry, handRefused, deadline)) run = stoppedAt(run, handRefused);
     }
+    // A stop that cut the batch short says who stopped it and how much of its text went (YB-34).
+    run = stoppedSaid(ctx, run, input.events);
     const { hits, ...result } = run;
     const hitOf = (index: number): InputHit | undefined => hits?.find((one) => one.index === index);
     if (path !== undefined && result.frame !== undefined) store.seal(path);

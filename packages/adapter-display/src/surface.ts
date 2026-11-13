@@ -181,6 +181,28 @@ function xDisplayName(name: string): string {
   const local = X_DISPLAY.exec(name.trim());
   return local ? `:${local[1] ?? ""}` : name.trim();
 }
+/**
+ * What `work` comes to, or undefined as soon as `signal` ends the call
+ * (YB-34): a stopped call's answer waits for nothing that is not the batch.
+ * The work, begun, is left to end on its own, its failure with it.
+ */
+async function unlessEnded<T>(signal: AbortSignal | undefined, work: () => Promise<T>): Promise<T | undefined> {
+  if (signal === undefined) return await work();
+  if (signal.aborted) return undefined;
+  let onAbort: (() => void) | undefined;
+  const ended = new Promise<undefined>((done) => {
+    onAbort = () => done(undefined);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  const running = work();
+  running.catch(() => undefined);
+  try {
+    return await Promise.race([running, ended]);
+  } finally {
+    if (onAbort !== undefined) signal.removeEventListener("abort", onAbort);
+  }
+}
+
 /** Whether a name is an X display's (`:99`, `host:0.0`) rather than a monitor's. */
 const namesAnXDisplay = (name: string): boolean => /:\d+(?:\.\d+)?$/.test(name.trim());
 /** A name no display here has, in a click's words (W5-176). */
@@ -790,17 +812,29 @@ export class DisplaySurface implements AgentSurface {
      * failure — under mutter, Yam's mark not hidden in time — threw out of
      * here, and the keys already typed were answered failed, OUTCOME_UNKNOWN,
      * "… Try again.", which would type them twice. The batch is answered with
-     * its outcomes and no frame; the agent takes a screenshot to see. A stop
-     * meanwhile still ends the call as a stop.
+     * its outcomes and no frame; the agent takes a screenshot to see.
+     *
+     * Nor is it taken after a batch a stop or a cancellation cut short, nor
+     * waited for once the call has ended (YB-34): the settle and the capture
+     * took longer than the broker waited for a stopped call's own answer
+     * (then 250 ms), so a stop mid-typing was answered "unknown" in place of what
+     * the helper said — 51 of 451 characters typed, then the stop. The batch
+     * is answered at once with its outcomes, and the capture, already begun,
+     * is left to end on its own.
      */
-    let taken: Frame;
+    const cutShort = result.outcomes.some((one) => one.code === OUTCOME_CODES.stopped || one.code === OUTCOME_CODES.cancelled);
+    if (cutShort || options.signal?.aborted === true) return result;
+    const path = options.screenshotPath;
+    let taken: Frame | undefined;
     try {
-      await this.settle(driver);
-      taken = await this.frame(options.screenshotPath, { maxLongEdge: DEFAULT_MAX_LONG_EDGE, maxPixels: DEFAULT_MAX_PIXELS }, guard);
-    } catch (error) {
-      if (options.signal?.aborted === true) throw error;
+      taken = await unlessEnded(options.signal, async () => {
+        await this.settle(driver);
+        return options.signal?.aborted === true ? undefined : await this.frame(path, { maxLongEdge: DEFAULT_MAX_LONG_EDGE, maxPixels: DEFAULT_MAX_PIXELS }, guard);
+      });
+    } catch {
       return result;
     }
+    if (taken === undefined) return result;
     // The cursor in the new frame's space, as the batch's own frame no longer is the latest.
     const pointer = await driver.pointer().catch(() => undefined);
     return { ...result, frame: taken, ...(pointer === undefined ? {} : { cursor: toFrame(taken, pointer) }) };

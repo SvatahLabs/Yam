@@ -1076,6 +1076,8 @@ export class FakeDriver implements DisplayDriver {
       throw new Stop(refused(index, "type", OUTCOME_CODES.modifierHeld, `Someone is holding ${held.join(" and ")}, which would change what is typed. Nothing was typed.`, { typed: 0, details: { held: "others" } }));
     }
     for (const [n, char] of chars.entries()) {
+      // A stop read between characters, as the helpers read it, says how much of the text went (YB-34).
+      if (this.screen.stopped) throw new Stop(refused(index, "type", OUTCOME_CODES.stopped, "Agents were stopped by a person. Nothing more was sent.", { typed: n }));
       this.checkKeys(index, "type", guard, n);
       const keysym = char === " " ? "space" : char === "\n" ? "Return" : char === "\t" ? "Tab" : char;
       this.press(keysym, char);
@@ -1148,22 +1150,23 @@ export class FakeDriver implements DisplayDriver {
         return await this.typeText(index, event.text, guard, batch.typingDelayMs ?? 0);
       case "key":
         for (let n = 0; n < event.repeat; n += 1) {
-          for (const chord of event.chords) {
-            this.checkKeys(index, event.type, guard);
+          for (const [at, chord] of event.chords.entries()) {
+            // A chord the computer keeps for itself goes to the system, as the helpers send it: no window judges it (YB-29).
+            if (event.system?.[at] !== true) this.checkKeys(index, event.type, guard);
             for (const keysym of chord) this.press(keysym, modifierOf(keysym) === undefined ? charOf(keysym) : undefined);
             for (const keysym of [...chord].reverse()) this.unpress(keysym);
           }
         }
         return ok();
       case "keyDown":
-        this.checkKeys(index, event.type, guard);
+        if (event.system !== true) this.checkKeys(index, event.type, guard);
         this.press(event.keysym);
         return ok();
       case "keyUp":
         if (this.keys.includes(event.keysym)) this.unpress(event.keysym);
         return ok();
       case "hold":
-        this.checkKeys(index, event.type, guard);
+        if (event.system !== true) this.checkKeys(index, event.type, guard);
         for (const keysym of event.keysyms) this.press(keysym);
         await this.pause(index, event.type, Math.min(event.durationMs, 10_000), signal);
         for (const keysym of [...event.keysyms].reverse()) this.unpress(keysym);

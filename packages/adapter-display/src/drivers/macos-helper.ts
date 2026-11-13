@@ -36,6 +36,12 @@
  * Keys go to the process that has the keyboard (`CGEventPostToPid`), so a
  * change of focus between the check and the post cannot redirect them;
  * pointer events go through the HID tap after the hit-test (design §12.4).
+ * A chord the computer keeps for itself (`input.system`, which the batch
+ * marks: `system`) goes through the HID tap too, where macOS acts on it: a
+ * process never hands a key posted to it to the system, so Command-Space
+ * posted to the terminal with the keyboard went into the terminal and
+ * Spotlight never opened (YB-29). It reaches no window, so no window's scope
+ * judges it; a password field's Secure Event Input still refuses it.
  * Every event carries Yam's stamp in `kCGEventSourceUserData`, so a person's
  * input can be told from Yam's (CA-D04).
  *
@@ -593,10 +599,14 @@ function stamp(event) {
   $.CGEventSetIntegerValueField(event, 42, STAMP);
   return event;
 }
+// A key to the process that has the keyboard, or, with no pid (SYSTEM), through the HID tap, where macOS acts on it
+// first: the keys the computer keeps for itself (YB-29).
+var SYSTEM = null;
 function postKey(pid, kc, down) {
   var event = stamp($.CGEventCreateKeyboardEvent(SOURCE, kc, down));
-  $.CGEventSetFlags(event, myFlags());
-  $.CGEventPostToPid(pid, event);
+  var flags = myFlags();
+  $.CGEventSetFlags(event, flags);
+  if (pid === SYSTEM) hidPost(event, flags); else $.CGEventPostToPid(pid, event);
 }
 function pressedNote() { return CONFIG.state ? CONFIG.state + '/macos-pressed/' + ME + '.json' : null; }
 var MY_START = (bsd(ME) || {}).start;
@@ -617,12 +627,13 @@ function notePressed() {
     drags: DRAGS.filter(function (one) { return PRESSED_BUTTONS.indexOf(one.button) >= 0; }).map(function (one) { return { button: one.button, origin: one.origin }; }) }));
 }
 // Each key down went to one process, and its release goes there too: a key up sent elsewhere leaves the key down where it went.
+// One that went to the system (SYSTEM) has none here, and is let go of through the HID tap, as releaseAll lets go of it.
 var KEY_PIDS = {};
 function fakeKey(pid, kc, down) {
   if (down) {
     say({ p: 'k' + kc, n: keyName(kc) });
     PRESSED_KEYS.push(kc);
-    KEY_PIDS[kc] = pid;
+    if (pid !== SYSTEM) KEY_PIDS[kc] = pid; else delete KEY_PIDS[kc];
     notePressed();
     postKey(pid, kc, true);
     return;
@@ -1049,6 +1060,16 @@ function checkKeys(guard, typed, carrying) {
   judge(identity(pid), guard.keyboard || {}, guard.excluded || {}, guard.sensitive, typed, carrying);
   return pid;
 }
+// Before a key the computer keeps for itself (YB-29): it goes to the system (SYSTEM), not to the process with the
+// keyboard, so that process's scope does not judge it; while a password field keeps every key, none is sent.
+function systemKeys(guard) {
+  secureInput();
+  return SYSTEM;
+}
+// Where a chord goes: the system for one the batch marks as the computer's own, else the process with the keyboard.
+function keysTo(guard, system) {
+  return system === true ? systemKeys(guard) : checkKeys(guard);
+}
 // A modifier a person (or another program) holds changes what a key does.
 function heldByOthers() {
   return Number($.CGEventSourceFlagsState(1)) & ALL_MODIFIERS;
@@ -1156,6 +1177,8 @@ function typeText(text, guard, delayMs) {
   if (PRESSED_KEYS.some(function (kc) { return FLAG[kc] !== undefined; })) throw new Refused('KEY_HELD', 'A modifier key this agent pressed is still down, which would change what is typed. Nothing was typed.', { typed: 0 });
   var typed = 0;
   // A refusal at a check, or in the wait between characters (most of a slow batch), says how much was typed first.
+  // So does a stop or a cancellation read there (YB-34): the agent is told how much of the text went, not only that
+  // nothing more did, and the broker words it with the text's length.
   try {
     for (var n = 0; n < pieces.length; n++) {
       checkpoint();
@@ -1165,7 +1188,7 @@ function typeText(text, guard, delayMs) {
       if (delayMs) pause(delayMs);
     }
   } catch (e) {
-    if (e instanceof Refused && e.extra.typed === undefined) e.extra.typed = typed;
+    if ((e instanceof Refused || e instanceof Abandon) && e.extra.typed === undefined) e.extra.typed = typed;
     throw e;
   }
   return typed;
@@ -1255,7 +1278,7 @@ function runEvent(index, event, guard, delayMs) {
       for (var c = 0; c < event.chords.length; c++) {
         var codes = pressNamed(event.chords[c]);
         checkpoint();
-        var pid = checkKeys(guard);
+        var pid = keysTo(guard, Array.isArray(event.system) && event.system[c] === true);
         codes.forEach(function (kc) { fakeKey(pid, kc, true); });
         codes.slice().reverse().forEach(function (kc) { fakeKey(pid, kc, false); });
       }
@@ -1264,7 +1287,7 @@ function runEvent(index, event, guard, delayMs) {
   }
   if (kind === 'keyDown') {
     var down = pressNamed([event.keysym]);
-    var to = checkKeys(guard);
+    var to = keysTo(guard, event.system);
     down.forEach(function (kc) { fakeKey(to, kc, true); });
     return ok;
   }
@@ -1274,7 +1297,7 @@ function runEvent(index, event, guard, delayMs) {
   }
   if (kind === 'hold') {
     var held = pressNamed(event.keysyms);
-    var into = checkKeys(guard);
+    var into = keysTo(guard, event.system);
     held.forEach(function (kc) { fakeKey(into, kc, true); });
     pause(Math.min(Number(event.durationMs), MAX_HOLD_MS));
     held.slice().reverse().forEach(function (kc) { fakeKey(into, kc, false); });

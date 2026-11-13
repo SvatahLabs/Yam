@@ -2592,9 +2592,9 @@ def beat():
         say({"beat": now})
 
 class Abandon(Exception):
-    def __init__(self, code, reason):
+    def __init__(self, code, reason, **extra):
         Exception.__init__(self, reason)
-        self.code, self.reason = code, reason
+        self.code, self.reason, self.extra = code, reason, extra
 
 def checkpoint():
     """Between events and every 10 ms of a wait: a stop, a cancellation, the owner gone."""
@@ -3274,43 +3274,50 @@ def type_text(index, text, guard, delay_ms):
         raise Refused("KEY_HELD", "Someone is holding a modifier key, which would change what is typed. Nothing was typed.", typed=0, details={"held": "others"})
     caps = bool(mask & 2)
     shift_kc = x11.XKeysymToKeycode(dpy, SHIFT_L)
-    for n, ch in enumerate(chars):
-        checkpoint()
-        sym = char_keysym(ch)
-        with Grabbed():
-            check_keys(guard, n)
-            if sym in km:
-                kc, index_ = km[sym]
-                shift = index_ == 1
-                if caps:
-                    lower, upper = KeySym(), KeySym()
-                    x11.XConvertCase(sym, byref(lower), byref(upper))
-                    if lower.value != upper.value:
-                        shift = not shift
-            else:
-                kc = spare[0]
-                if kc not in REMAPPED:
-                    REMAPPED[kc] = [0] * per
-                remap(kc, sym, per)
-                shift = False
-        if kc in REMAPPED:
-            # The receiving client reads the new keymap from MappingNotify, queued before the key.
-            pause(20)
-        with Grabbed():
-            check_keys(guard, n)
-            check_claimed_keys(([shift_kc] if shift else []) + [kc], typed=n)
-            if shift:
-                fake_key(shift_kc, True)
-            fake_key(kc, True)
-            fake_key(kc, False)
-            if shift:
-                fake_key(shift_kc, False)
-        if kc in REMAPPED:
-            pause(20)
-            restore_keymap()
-            km, spare, per = keymap()
-        if delay_ms:
-            pause(delay_ms)
+    typed = 0
+    try:
+        for n, ch in enumerate(chars):
+            checkpoint()
+            sym = char_keysym(ch)
+            with Grabbed():
+                check_keys(guard, n)
+                if sym in km:
+                    kc, index_ = km[sym]
+                    shift = index_ == 1
+                    if caps:
+                        lower, upper = KeySym(), KeySym()
+                        x11.XConvertCase(sym, byref(lower), byref(upper))
+                        if lower.value != upper.value:
+                            shift = not shift
+                else:
+                    kc = spare[0]
+                    if kc not in REMAPPED:
+                        REMAPPED[kc] = [0] * per
+                    remap(kc, sym, per)
+                    shift = False
+            if kc in REMAPPED:
+                # The receiving client reads the new keymap from MappingNotify, queued before the key.
+                pause(20)
+            with Grabbed():
+                check_keys(guard, n)
+                check_claimed_keys(([shift_kc] if shift else []) + [kc], typed=n)
+                if shift:
+                    fake_key(shift_kc, True)
+                fake_key(kc, True)
+                fake_key(kc, False)
+                if shift:
+                    fake_key(shift_kc, False)
+            typed = n + 1
+            if kc in REMAPPED:
+                pause(20)
+                restore_keymap()
+                km, spare, per = keymap()
+            if delay_ms:
+                pause(delay_ms)
+    except Abandon as gone:
+        # A stop or a cancellation read between characters says how much of the text went (YB-34), as a refusal does.
+        gone.extra.setdefault("typed", typed)
+        raise
     return len(chars)
 
 # How long a drag stays at its drop zone before the release, as nudges (W5-417): six of 40 ms, about 280 ms in all,
@@ -3371,6 +3378,30 @@ def drag(event, guard):
         raise
     for kc in reversed(mods):
         fake_key(kc, False)
+
+def check_system_keys():
+    """Before a chord the computer keeps for itself (input.system, YB-29). XTEST injects where a person's keyboard does,
+    so the server gives the press to whoever claimed it, the window manager, as it would a person's: neither the window
+    with the keyboard nor that claim, which is the system acting on it, refuses it. A keyboard another program holds
+    would get it in the system's place, and that refuses it."""
+    if grab_held("keyboard"):
+        raise Refused("HELD_BY_ANOTHER_PROGRAM", "Another program is holding the keyboard, so it would get keys the system keeps for itself, and the system would not. Nothing was sent.")
+
+def press_chord(chord, guard, system):
+    """One chord of a key event, pressed together and let go of: judged by the window with the keyboard and the claims on
+    it, or, for one the batch marks as the computer's own, sent to the system (check_system_keys)."""
+    codes = press_named(chord, guard)
+    checkpoint()
+    with Grabbed():
+        if system:
+            check_system_keys()
+        else:
+            check_keys(guard)
+            check_claimed_keys(codes)
+        for kc in codes:
+            fake_key(kc, True)
+        for kc in reversed(codes):
+            fake_key(kc, False)
 
 def run_event(index, event, guard, delay_ms):
     kind = event.get("type")
@@ -3452,23 +3483,19 @@ def run_event(index, event, guard, delay_ms):
         ok["typed"] = typed
         return ok
     if kind == "key":
+        system = event.get("system") if isinstance(event.get("system"), list) else []
         for _ in range(int(event.get("repeat", 1))):
-            for chord in event["chords"]:
-                codes = press_named(chord, guard)
-                checkpoint()
-                with Grabbed():
-                    check_keys(guard)
-                    check_claimed_keys(codes)
-                    for kc in codes:
-                        fake_key(kc, True)
-                    for kc in reversed(codes):
-                        fake_key(kc, False)
+            for n, chord in enumerate(event["chords"]):
+                press_chord(chord, guard, n < len(system) and system[n] is True)
         return ok
     if kind == "keyDown":
         codes = press_named([event["keysym"]], guard)
         with Grabbed():
-            check_keys(guard)
-            check_claimed_keys(codes)
+            if event.get("system") is True:
+                check_system_keys()
+            else:
+                check_keys(guard)
+                check_claimed_keys(codes)
             for kc in codes:
                 fake_key(kc, True)
         return ok
@@ -3482,8 +3509,11 @@ def run_event(index, event, guard, delay_ms):
     if kind == "hold":
         codes = press_named(event["keysyms"], guard)
         with Grabbed():
-            check_keys(guard)
-            check_claimed_keys(codes)
+            if event.get("system") is True:
+                check_system_keys()
+            else:
+                check_keys(guard)
+                check_claimed_keys(codes)
             for kc in codes:
                 fake_key(kc, True)
         pause(min(int(event["durationMs"]), MAX_HOLD_MS))
@@ -3538,7 +3568,7 @@ def run_batch(request):
             failed = dict({"index": index, "type": kind, "status": "refused", "code": refusal.code, "reason": refusal.reason}, **refusal.extra)
             outcomes.append(failed)
         except Abandon as gone:
-            failed = {"index": index, "type": kind, "status": "refused" if gone.code in ("ACCESS_STOPPED", "CONTROL_BUSY") else "failed", "code": gone.code, "reason": gone.reason}
+            failed = dict({"index": index, "type": kind, "status": "refused" if gone.code in ("ACCESS_STOPPED", "CONTROL_BUSY") else "failed", "code": gone.code, "reason": gone.reason}, **gone.extra)
             outcomes.append(failed)
         except Exception as error:  # an answer for every event, never a dead pipe
             failed = {"index": index, "type": kind, "status": "failed", "code": "DRIVER_FAILED", "reason": "The display helper could not do that (%s)." % type(error).__name__}

@@ -42,7 +42,9 @@
  * A batch reaches a driver resolved: every point in display units and on the
  * display, every key a keysym, every chord checked against `input.system`
  * and the clipboard permissions (`resolveBatch`). The driver checks each event
- * again where it injects it, against the guard set it is handed (§12.4).
+ * again where it injects it, against the guard set it is handed (§12.4) —
+ * but a chord the computer keeps for itself goes to the system, not to a
+ * window, so no window's scope judges it (YB-29).
  */
 import type { InputOutcome } from "@svatah/yam-schema";
 import type { AdapterProbeAnswer, HitElement } from "@svatah/yam-surface";
@@ -95,10 +97,19 @@ export type DriverEvent =
       readonly expect?: Expectation;
     }
   | { readonly type: "type"; readonly text: string }
-  /** A sequence of chords, each pressed together and released, `repeat` times. */
-  | { readonly type: "key"; readonly chords: ReadonlyArray<readonly string[]>; readonly repeat: number }
-  | { readonly type: "keyDown" | "keyUp"; readonly keysym: string }
-  | { readonly type: "hold"; readonly keysyms: readonly string[]; readonly durationMs: number }
+  /**
+   * A sequence of chords, each pressed together and released, `repeat` times.
+   * `system`, beside the chords, marks each the computer keeps for itself
+   * (`input.system`, with the keys the batch holds down before it): the
+   * driver posts those where the operating system acts on them, never to the
+   * window that has the keyboard, and does not judge them by that window
+   * (YB-29: Command-Space posted to iTerm2's pid, and Spotlight never opened).
+   * Absent where none is.
+   */
+  | { readonly type: "key"; readonly chords: ReadonlyArray<readonly string[]>; readonly repeat: number; readonly system?: readonly boolean[] }
+  /** `system`: the key, with the keys held before it, is one the computer keeps for itself, as a `key` chord's (YB-29). */
+  | { readonly type: "keyDown" | "keyUp"; readonly keysym: string; readonly system?: true }
+  | { readonly type: "hold"; readonly keysyms: readonly string[]; readonly durationMs: number; readonly system?: true }
   | { readonly type: "wait"; readonly durationMs: number };
 
 export interface DriverBatch {

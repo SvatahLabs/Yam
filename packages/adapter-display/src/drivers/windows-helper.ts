@@ -1255,6 +1255,19 @@ namespace YamScreen {
       return row;
     }
 
+    /*
+     * Whether a key event's chord (its index in chords; -1: the event's own) is one the computer keeps for itself
+     * (input.system), as the batch marks it (YB-29). SendInput puts it in the input stream as a keyboard does, so the
+     * shell acts on it (the Start menu, Run): it reaches no window, so the window with the keyboard does not judge it,
+     * before or after, and the window the shell opens for it taking the keyboard is not the keys going astray.
+     */
+    static bool SystemChord(Dictionary<string, object> e, int chord) {
+      var mark = Get(e, "system");
+      if (chord < 0) return mark is bool && (bool)mark;
+      var marks = List(mark);
+      return chord < marks.Count && marks[chord] is bool && (bool)marks[chord];
+    }
+
     // Before a key: the window that has the keyboard, checked against the keyboard set and its integrity.
     static Dictionary<string, object> CheckKeys(int index, string type, Dictionary<string, object> guard) {
       Dictionary<string, object> focusOwner;
@@ -1438,13 +1451,16 @@ namespace YamScreen {
           }
           case "key": {
             int repeat = Math.Max(1, Int(Get(e, "repeat"), 1));
+            var chords = List(Get(e, "chords"));
             for (int n = 0; n < repeat; n++) {
-              foreach (var chordValue in List(Get(e, "chords"))) {
+              for (int c = 0; c < chords.Count; c++) {
                 Between(index, type);
-                var row = CheckKeys(index, type, guard);
-                PressChord(index, type, List(chordValue), mods);
+                // A chord the computer keeps for itself goes to the system, which SendInput reaches as a keyboard does (YB-29).
+                bool system = SystemChord(e, c);
+                var row = system ? null : CheckKeys(index, type, guard);
+                PressChord(index, type, List(chords[c]), mods);
                 LetGoKeys(mods);
-                Recheck(index, type, row, guard, false, 0, 0);
+                if (!system) Recheck(index, type, row, guard, false, 0, 0);
               }
             }
             return 0;
@@ -1453,16 +1469,18 @@ namespace YamScreen {
             string keysym = Str(Get(e, "keysym"));
             int vk = VirtualKey(keysym ?? "");
             if (vk < 0) throw new Stop(Refused(index, type, "CANNOT_TYPE", "This keyboard has no " + keysym + " key. Nothing was sent."));
-            if (type == "keyDown") { var row = CheckKeys(index, type, guard); KeyDown(vk, keysym); Recheck(index, type, row, guard, false, 0, 0); }
+            bool system = SystemChord(e, -1);
+            if (type == "keyDown") { var row = system ? null : CheckKeys(index, type, guard); KeyDown(vk, keysym); if (!system) Recheck(index, type, row, guard, false, 0, 0); }
             else if (Down.Contains("k" + vk)) KeyUp(vk);
             return 0;
           }
           case "hold": {
-            var row = CheckKeys(index, type, guard);
+            bool system = SystemChord(e, -1);
+            var row = system ? null : CheckKeys(index, type, guard);
             PressChord(index, type, List(Get(e, "keysyms")), mods);
             Wait(index, type, Int(Get(e, "durationMs"), 0));
             LetGoKeys(mods);
-            Recheck(index, type, row, guard, false, 0, 0);
+            if (!system) Recheck(index, type, row, guard, false, 0, 0);
             return 0;
           }
           default: throw new Stop(Refused(index, type ?? "?", "DRIVER_FAILED", "The screen helper does not know that event."));

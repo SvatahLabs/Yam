@@ -175,6 +175,13 @@ function oneKey(text: string): string {
 function withHeld(held: readonly string[], chord: readonly string[]): string[] {
   return [...held.filter((one) => !chord.includes(one)), ...chord];
 }
+/**
+ * A chord the computer keeps for itself (`input.system`, `chordNeeds`): the
+ * driver posts it where the operating system acts on it — on macOS the HID
+ * event tap, never the pid that has the keyboard, which keeps Command-Space
+ * from Spotlight (YB-29) — and judges it by no window, as it reaches none.
+ */
+const isSystem = (chord: readonly string[]): boolean => chordNeeds(chord).includes("input.system");
 const heldWords = (held: readonly string[]): string => held.map((one) => modifierOf(one) ?? one).join("+");
 const asked = (text: string, held: readonly string[]): string => (held.length === 0 ? `"${text}"` : `"${text}" with ${heldWords(held)} held down`);
 
@@ -295,13 +302,16 @@ function resolveOne(event: InputEvent, ctx: ResolveContext, held: string[]): Dri
     case "key": {
       const chords = keysOf(event.keys);
       for (const chord of chords) needs(ctx.guard, chordNeeds(withHeld(held, chord)), asked(event.keys, held));
-      return { type: "key", chords, repeat: event.repeat ?? 1 };
+      // Which of them the computer keeps for itself: posted where the system acts on them (YB-29).
+      const system = chords.map((chord) => isSystem(withHeld(held, chord)));
+      return { type: "key", chords, repeat: event.repeat ?? 1, ...(system.includes(true) ? { system } : {}) };
     }
     case "keyDown": {
       const keysym = oneKey(event.key);
       needs(ctx.guard, chordNeeds(withHeld(held, [keysym])), asked(event.key, held));
+      const system = isSystem(withHeld(held, [keysym]));
       if (modifierOf(keysym) !== undefined && !held.includes(keysym)) held.push(keysym);
-      return { type: "keyDown", keysym };
+      return { type: "keyDown", keysym, ...(system ? { system: true as const } : {}) };
     }
     case "keyUp": {
       const keysym = oneKey(event.key);
@@ -313,7 +323,7 @@ function resolveOne(event: InputEvent, ctx: ResolveContext, held: string[]): Dri
       const chord = keysOf(event.keys);
       if (chord.length !== 1) throw new Refused({ code: "INVALID_ARGUMENT", message: `Hold one chord at a time; "${event.keys}" is a sequence. Nothing was sent.` });
       needs(ctx.guard, chordNeeds(withHeld(held, chord[0]!)), asked(event.keys, held));
-      return { type: "hold", keysyms: chord[0]!, durationMs: event.durationMs };
+      return { type: "hold", keysyms: chord[0]!, durationMs: event.durationMs, ...(isSystem(withHeld(held, chord[0]!)) ? { system: true as const } : {}) };
     }
     case "wait":
       return { type: "wait", durationMs: event.durationMs };
