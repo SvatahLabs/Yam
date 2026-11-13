@@ -42,6 +42,7 @@ import {
   KEYBOARD_BACK_MS,
   KEYBOARD_BACK_WORDS,
   keysFromFocus,
+  keyboardOf,
   type GivesKeyboard,
   type KeyboardPlan,
   bundleKey,
@@ -69,7 +70,7 @@ import type { ProcessFacts, ProcessTable } from "./process-table.js";
 import { checkoutOf, looksLikeYamApp } from "./yam-app.js";
 import { confirmedConfigurations, readPolicy } from "./policy.js";
 import { withheldAt, withoutSecrets } from "./redaction.js";
-import { ASK_WAIT_MS, askingHarness, batchOf, HARNESS_WAIT_MS, PREVIEW_CAP, type AccessRequests, type AskerSees } from "./requests.js";
+import { ASK_WAIT_MS, askingHarness, batchOf, grantAsMade, HARNESS_WAIT_MS, PREVIEW_CAP, withHandedShell, type AccessRequests, type AskerSees } from "./requests.js";
 import { isStopped, type StopState } from "./stop.js";
 import type { AuditLog } from "./audit.js";
 import { targetIdFor, type SessionEntry, type SessionOwner, type SessionStore } from "./sessions.js";
@@ -784,7 +785,8 @@ function refusal(decision: Extract<Decision, { effect: "deny" }>, check: Check, 
 /**
  * The grants that might apply to a connection: the person's policy, its
  * agent's launch grants, and approvals — and, for a known program set to
- * *Allow*, the grants it has for what is *Allowed* (D12).
+ * *Allow*, the grants it has for what is *Allowed* (D12). A handover's
+ * reach the operating system's shell by name as well (YB-31; `withHandedShell`).
  */
 export function grantsFor(ctx: AccessPointContext, connection: Connection, controls?: Controls): { grants: Grant[]; policyProblem?: string } {
   const policy = readPolicy(ctx.stateDir);
@@ -804,7 +806,7 @@ export function grantsFor(ctx: AccessPointContext, connection: Connection, contr
     launch = launch.filter((one) => !(one.reason === UNCONFIRMED && allowed.has(one.permission)));
   }
   return {
-    grants: [...policy.grants, ...launch, ...(ctx.requests?.grants() ?? []), ...known],
+    grants: [...policy.grants, ...launch, ...withHandedShell(ctx.requests?.grants() ?? []), ...known],
     ...(policy.ok ? {} : { policyProblem: policy.reason }),
   };
 }
@@ -952,7 +954,8 @@ async function judge(ctx: AccessPointContext, connection: Connection, check: Che
     ...(agent === undefined ? {} : { configuration: agent.configuration }),
   });
   const secrets = check.secrets ?? [];
-  const grant = decision.grant;
+  // A handover's grant as the person made it, `*`, where it decided by the shell's names (YB-31).
+  const grant = decision.grant === undefined ? undefined : grantAsMade(decision.grant);
   const record: Record<string, unknown> = {
     permission: check.permission,
     target: withoutSecrets(check.target, secrets),
@@ -1860,7 +1863,8 @@ async function askerView(
   const target = (name: string): string => (terminals.has(name) ? yourTerminal(name) : unseen.has(name) ? NOT_SHARED_WINDOW : name);
   // Without its category: the note below says what a terminal is, in the words the harness's form leads with.
   const shown = (app: JudgedApplication): JudgedApplication => (terminals.has(app.name) || unseen.has(app.name) ? { name: target(app.name), names: [] } : app);
-  const touched = new Set(plan.events.flatMap((one) => [one.pointer, one.keyboard]).filter((one): one is number => typeof one === "number").map((one) => apps[one]!.name));
+  // A key the computer keeps for itself touches no terminal (YB-29).
+  const touched = new Set(plan.events.flatMap((one) => [one.pointer, keyboardOf(one)]).filter((one): one is number => typeof one === "number").map((one) => apps[one]!.name));
   return {
     asks: batchAsks(
       waiting.map((check) => (check.application !== undefined && target(check.target) !== check.target ? { ...check, target: target(check.target) } : check)),
@@ -2199,7 +2203,8 @@ async function admitDisplay(
   connectKeyboards(ctx).delete(connection.token);
   let givenOnConnect: BatchAudit["keyboardBack"];
   const giver = entry.surface as AgentSurface & Partial<GivesKeyboard>;
-  const intoView = plan.events.find((one) => typeof one.keyboard === "number" && apps[one.keyboard]?.excluded === "view" && keysFromFocus(plan, one.index));
+  // A key the computer keeps for itself goes into no window, the view's neither (YB-29).
+  const intoView = plan.events.find((one) => typeof keyboardOf(one) === "number" && apps[one.keyboard as number]?.excluded === "view" && keysFromFocus(plan, one.index));
   if (fromConnect !== undefined && intoView !== undefined && ctx.answeredInView !== undefined && typeof giver.giveKeyboard === "function") {
     const answered = await ctx.answeredInView(fromConnect.request).catch(() => undefined);
     const pid = plan.applications[intoView.keyboard as number]?.pid;
@@ -2321,12 +2326,13 @@ async function admitDisplay(
     if (now === undefined || now.refused !== undefined) return undefined;
     const nowApps = judge(now);
     for (const event of now.events) {
-      if (typeof event.keyboard !== "number") continue;
-      const went = nowApps[event.keyboard];
+      // Where the keyboard went is nothing to a key the computer keeps for itself (YB-29).
+      if (typeof keyboardOf(event) !== "number") continue;
+      const went = nowApps[event.keyboard as number];
       const planned = plan.events.find((one) => one.index === event.index)?.keyboard;
       const was = typeof planned === "number" ? apps[planned] : undefined;
       if (went?.excluded === undefined || was === undefined || was.excluded !== undefined) continue;
-      const inView = went.excluded === "view" ? await answeredHere(now.applications[event.keyboard]?.pid) : undefined;
+      const inView = went.excluded === "view" ? await answeredHere(now.applications[event.keyboard as number]?.pid) : undefined;
       if (giveBack && (went.excluded === "yam" || inView !== undefined) && keyboardWindow !== undefined && typeof surface.giveKeyboard === "function" && keysFromFocus(plan, event.index)) {
         const given = await surface.giveKeyboard(keyboardWindow, { guard: await guarded(), withinMs: KEYBOARD_BACK_MS }).catch(() => ({ taken: false as const, why: "failed" }));
         const from = inView === undefined ? {} : { answeredIn: inView };

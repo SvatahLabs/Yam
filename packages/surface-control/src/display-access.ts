@@ -336,7 +336,9 @@ export function notificationsInTheWay(plan: InputPlan): NotificationInTheWay[] {
   for (const event of plan.events) {
     if (notification(event.over?.application)) found.push({ index: event.index, permission: "input.pointer", application: event.over!.application });
     else if (notification(event.pointer)) found.push({ index: event.index, permission: "input.pointer", application: event.pointer });
-    if (notification(event.keyboard)) found.push({ index: event.index, permission: "input.keyboard", application: event.keyboard });
+    // A key the computer keeps for itself lands in no window, a notification's neither (YB-29).
+    const keyboard = keyboardOf(event);
+    if (notification(keyboard)) found.push({ index: event.index, permission: "input.keyboard", application: keyboard });
   }
   return found;
 }
@@ -456,6 +458,29 @@ export function judgedTerminalItself(app: JudgedApplication): boolean {
 export const batchDrops = (plan: InputPlan): boolean => plan.events.some((one) => one.drop === true);
 
 /**
+ * Whether a key event is a key the computer keeps for itself and nothing else
+ * (YB-29; the owner's handover words, 2026-11-10: "press the system keys in
+ * any application"): one chord, pressed, held or put down, that needs
+ * `input.system` with the keys held before it. The display posts it where the
+ * operating system acts on it, not to the window that has the keyboard, so it
+ * is judged as `input.system` alone. Command-Space was judged typing into
+ * iTerm2 as well, which held the keyboard, and the person was asked about
+ * their terminal for a key meant for Spotlight. A sequence with any other
+ * chord in it, typed text, a release and a pointer event's modifiers still
+ * reach that window, and are judged there as before.
+ */
+export function systemKeyOnly(event: InputPlan["events"][number]): boolean {
+  if (!event.needs.includes("input.system")) return false;
+  if (event.type === "keyDown") return true;
+  return (event.type === "key" || event.type === "hold") && (event.keys ?? "").split(" ").filter((one) => one !== "").length === 1;
+}
+
+/** The application a batch's event reaches with the keyboard, by index: none for a key the computer keeps for itself (YB-29). */
+export function keyboardOf(event: InputPlan["events"][number]): number | null | undefined {
+  return systemKeyOnly(event) ? undefined : event.keyboard;
+}
+
+/**
  * Every check a batch needs (design §4, §12.1): `input.pointer` on each
  * application a pointer event would land on, `input.keyboard` on each one a
  * key or a pointer event's modifiers would reach, and the chords' and the
@@ -500,7 +525,9 @@ export function batchChecks(plan: InputPlan, apps: readonly JudgedApplication[],
       add(applicationCheck("input.pointer", apps[event.pointer]!, plan.display, displayNames));
       if (drops && judgedTerminal(apps[event.pointer]!)) add(applicationCheck("input.keyboard", apps[event.pointer]!, plan.display, displayNames));
     }
-    if (typeof event.keyboard === "number") add(applicationCheck("input.keyboard", apps[event.keyboard]!, plan.display, displayNames));
+    // A key the computer keeps for itself reaches no window: `input.system` alone (YB-29).
+    const keyboard = keyboardOf(event);
+    if (typeof keyboard === "number") add(applicationCheck("input.keyboard", apps[keyboard]!, plan.display, displayNames));
     for (const need of event.needs) add({ permission: need, target: displayTarget(plan.display, displayNames), display: plan.display, ...(displayNames === undefined ? {} : { displayNames }) });
   }
   return checks;
@@ -598,7 +625,8 @@ type BatchLine = ReadonlyArray<{ readonly text: string; readonly typed?: true }>
 function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchLine[] {
   const lines: BatchLine[] = [];
   const said = (text: string): BatchLine => [{ text }];
-  const touched = [...new Set(plan.events.flatMap((one) => [one.pointer, one.keyboard]).filter((one): one is number => typeof one === "number"))];
+  // A key the computer keeps for itself touches no window: the one with the keyboard is not said, nor its risk (YB-29).
+  const touched = [...new Set(plan.events.flatMap((one) => [one.pointer, keyboardOf(one)]).filter((one): one is number => typeof one === "number"))];
   for (const index of touched) {
     const app = apps[index]!;
     if (app.sensitive !== undefined) lines.push(said(`${app.name} ${app.said === A_NOTIFICATION ? NOTIFICATION_RISK : (RISK[app.sensitive] ?? "is one Yam asks about by name")}.`));
@@ -623,7 +651,11 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
    * window that had it, then types — where the display can, and only for
    * keys that go there.
    */
-  const backTo = (plan as KeyboardPlan).keyboardWindow === undefined ? undefined : plan.events.find((one, at) => typeof one.keyboard === "number" && one.pointer === undefined && keysFromFocus(plan, at) && apps[one.keyboard]!.excluded === undefined);
+  const givenBack = (one: InputPlan["events"][number], at: number): boolean => {
+    const keyboard = keyboardOf(one);
+    return typeof keyboard === "number" && one.pointer === undefined && keysFromFocus(plan, at) && apps[keyboard]!.excluded === undefined;
+  };
+  const backTo = (plan as KeyboardPlan).keyboardWindow === undefined ? undefined : plan.events.find(givenBack);
   for (const [at, event] of plan.events.entries()) {
     if (event === backTo) lines.push(said(`Yam puts the keyboard back in ${where(event.keyboard)}, then ${event.type === "type" ? "types" : "presses the keys"}`));
     /*
@@ -653,7 +685,9 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
       case "key":
       case "keyDown":
       case "hold":
-        lines.push([{ text: "press " }, { text: event.keys ?? "", typed: true }, { text: ` ${placeOf(where(event.keyboard))}` }]);
+        // Said as what it is, and in no window (YB-29): "press cmd+space in your terminal (iTerm2)" asked about a key meant for Spotlight.
+        if (systemKeyOnly(event)) lines.push([{ text: "press " }, { text: event.keys ?? "", typed: true }, { text: ", a key your computer keeps for itself" }]);
+        else lines.push([{ text: "press " }, { text: event.keys ?? "", typed: true }, { text: ` ${placeOf(where(event.keyboard))}` }]);
         break;
       case "keyUp":
         lines.push([{ text: "let go of " }, { text: event.keys ?? "", typed: true }, { text: ` ${placeOf(where(event.keyboard))}` }]);
@@ -673,6 +707,7 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
         lines.push(said(`${event.type === "down" ? "press the mouse button" : event.type === "up" ? "let go of the mouse button" : "click"} ${placeOf(wherePointer(event))}`));
     }
     for (const need of event.needs) {
+      if (need === "input.system" && systemKeyOnly(event)) continue;
       lines.push(said(need === "input.system" ? "press keys your computer keeps for itself" : need === "clipboard.read" ? "paste what is on your clipboard" : "replace what is on your clipboard"));
     }
   }

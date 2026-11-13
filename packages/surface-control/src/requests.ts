@@ -28,7 +28,17 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HANDOVER_PERMISSIONS, accessRequestSchema, permissionByName, type AccessRequest, type Grant, type Permission } from "@svatah/yam-contract";
+import {
+  HANDOVER_PERMISSIONS,
+  LINUX_APPLICATIONS,
+  MACOS_APPLICATIONS,
+  WINDOWS_APPLICATIONS,
+  accessRequestSchema,
+  permissionByName,
+  type AccessRequest,
+  type Grant,
+  type Permission,
+} from "@svatah/yam-contract";
 import { sensitiveCategoryOf } from "./decide.js";
 import { cleanName } from "./principals.js";
 import { isStopped, readStop, type StopState } from "./stop.js";
@@ -189,6 +199,59 @@ export interface AskerView {
 
 /** The harness's answer (D2; I3): a handover, once, for this session, or no. Never always, and never a time. */
 export type HarnessAnswer = "handover" | "once" | "session" | "deny";
+
+/**
+ * The operating system's shell, by the names a scope names its applications
+ * by on every platform (design §10.2's last sensitive category): Spotlight,
+ * Alfred, Raycast, the Dock and Notification Center; the Start menu, Windows
+ * Search and the shell's hosts; GNOME Shell, KRunner, Plasma, rofi, dmenu.
+ */
+export const OPERATING_SYSTEM_SHELL: readonly string[] = [...new Set(
+  [...MACOS_APPLICATIONS, ...WINDOWS_APPLICATIONS, ...LINUX_APPLICATIONS].filter((one) => one.category === "operating system shell").map((one) => one.name),
+)];
+
+/** What of a handover reaches the shell by name (YB-31): seeing an application, pointing, typing, its windows, and driving it. */
+const HANDOVER_SHELL_PERMISSIONS: ReadonlySet<Permission> = new Set(["screen.view", "input.pointer", "input.keyboard", "window.manage", "app.drive"]);
+
+/** Each grant a handover's `*` reads as, by the grant it is (YB-31): the audit says that grant and its scope, not the names. */
+const handedShell = new WeakMap<Grant, Grant>();
+
+/**
+ * A handover's grants as they decide (YB-31; the owner's words for a
+ * handover, 2026-11-10: "you may see everything on your screen; click, type
+ * and press the system keys in any application", keeping out only Yam's own
+ * windows, typing into terminals, and what is switched off or denied).
+ *
+ * `*` never covers the sensitive set (§10.2), and the operating system's
+ * shell is in it, so under a handover a screenshot masked the Dock, the
+ * menu bar's ground and the desktop's widgets as not shared, a snapshot
+ * listed them as "window (not shared)" with no application or id, and an
+ * agent on a display had no way to open an application. A handover now
+ * reaches the shell as it reaches any application: each of its grants that
+ * allows `*` for seeing, pointing, typing, windows or driving also names the
+ * shell's applications, as the same grant — its id, principal, lifetime,
+ * attendance and `handover` — so the decision point and the guard set cover
+ * them by name, and the audit records the handover's grant. Nothing else
+ * changes: Yam by identity and what is never driven stay excluded, a
+ * terminal, a browser, a program that runs code, a password manager and
+ * System Settings stay outside `*`, a denial or a switch turned Off still
+ * decides first, and without a handover the shell is asked about by name.
+ */
+export function withHandedShell(grants: readonly Grant[]): Grant[] {
+  const out = [...grants];
+  for (const grant of grants) {
+    if (grant.handover === undefined || grant.effect !== "allow" || !grant.scope.includes("*") || !HANDOVER_SHELL_PERMISSIONS.has(grant.permission)) continue;
+    const named: Grant = { ...grant, scope: [...OPERATING_SYSTEM_SHELL] };
+    handedShell.set(named, grant);
+    out.push(named);
+  }
+  return out;
+}
+
+/** The grant a decision came from as the person made it: a handover's own, for one it reads as by the shell's names (YB-31). */
+export function grantAsMade(grant: Grant): Grant {
+  return handedShell.get(grant) ?? grant;
+}
 
 export type Asked =
   | { readonly request: AccessRequest; readonly created: boolean }
