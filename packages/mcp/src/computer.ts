@@ -229,10 +229,32 @@ function hiddenShare(frame: Pick<FrameSeen, "width" | "height" | "masked">): num
   return covered / (steps * steps);
 }
 
-/** What an answer adds when (nearly) all of its screenshot is hidden (YB-09): why, and what to do next. */
-export function hiddenWords(frame: Pick<FrameSeen, "width" | "height" | "masked"> | undefined): string | undefined {
+/**
+ * How an application that is not open is started, in this platform's words
+ * (YB-32): the tool, the adapter and the fields that start it, as
+ * `surface_connect` describes them. Elsewhere the tool alone.
+ */
+function startWords(platform: string): string {
+  if (platform === "darwin") return '`surface_connect` adapter "ax" with `app` and `launch.bundle`, or adapter "process" with app "open" and launch.args ["-a", "<App>"]';
+  if (platform === "win32") return '`surface_connect` adapter "uia" with `app` and `launch.path`';
+  return "`surface_connect`, which can start a program";
+}
+
+/**
+ * What an answer adds when (nearly) all of its screenshot is hidden (YB-09):
+ * why, and what to do next. An agent run from a terminal starts behind it
+ * (YB-32): told to "bring the application you work in to the front", the
+ * owner's agent did not know it could, so the words name the tools that list
+ * the windows and bring one forward, and how to start an application that
+ * has no window to bring.
+ */
+export function hiddenWords(frame: Pick<FrameSeen, "width" | "height" | "masked"> | undefined, platform: string = process.platform): string | undefined {
   if (frame === undefined || hiddenShare(frame) < HIDDEN_SHARE) return undefined;
-  return "The window in front is not shared with you, so it is hidden. Bring the application you work in to the front, then take another screenshot.";
+  return (
+    "The window in front is not shared with you, so it is hidden; it is often the terminal you were started from. " +
+    '`surface_snapshot` on this session lists the windows with their ids, and `surface_window` with action "focus" brings the one you work in to the front; then take another screenshot. ' +
+    `If it is not listed, it is not open: start it with ${startWords(platform)}.`
+  );
 }
 
 /**
@@ -244,7 +266,28 @@ function sessionGone(envelope: Record<string, unknown>): boolean {
   const code = (envelope["error"] as { code?: unknown } | undefined)?.code;
   return code === "SESSION_NOT_FOUND" || code === "SESSION_CLOSED";
 }
-const SESSION_GONE_WORDS = "That screen session has ended. Your next computer call opens a new one.";
+
+/**
+ * What a call on a session that is gone answers (YB-33), in place of the
+ * broker's: that session is the tools' own, which the agent never named, and
+ * the broker's words end with a command for Yam's CLI, which an agent over
+ * MCP cannot run; it said the call was not worth retrying, and it is, once
+ * there is a screenshot of the new session. A screenshot does not get this:
+ * it opens the new session and answers there.
+ */
+function sessionGoneRefusal(envelope: Record<string, unknown>): Record<string, unknown> {
+  const { sessionId: _gone, error, ...rest } = envelope;
+  return {
+    ...rest,
+    status: "refused",
+    error: {
+      code: (error as { code?: unknown } | undefined)?.code,
+      message: "The screen session these tools kept has ended. Nothing was done. Take a new screenshot, which opens a new one: points in the old one mean nothing there.",
+      retryable: true,
+      next: { kind: "screenshot" },
+    },
+  };
+}
 
 /** The broker's frame, as this server keeps it. */
 function frameIn(result: Record<string, unknown> | undefined): FrameSeen | undefined {
@@ -297,11 +340,11 @@ export function registerComputerTools(server: McpServer, deps: ComputerDeps): Co
   };
 
   const answer = (envelope: Record<string, unknown>, frame: FrameSeen | undefined, path: unknown): ToolResult => {
+    if (sessionGone(envelope)) return deps.text(sessionGoneRefusal(envelope));
     const result = deps.text(envelope);
     const image = imageOf(path);
     const words = maskedWords(frame);
     const hidden = image === undefined ? undefined : hiddenWords(frame);
-    const gone = sessionGone(envelope) ? SESSION_GONE_WORDS : undefined;
     // Only a call that succeeded leaves a button down: any refusal let go of it first (W4-02).
     const down = envelope["status"] === "succeeded" ? heldWords((envelope["result"] as { held?: { button?: string; letGoAfterMs?: number } } | undefined)?.held) : undefined;
     const drop = dropWords(envelope, image !== undefined, frameIn(envelope["result"] as Record<string, unknown> | undefined) ?? frame);
@@ -313,17 +356,25 @@ export function registerComputerTools(server: McpServer, deps: ComputerDeps): Co
         ...(down === undefined ? [] : [{ type: "text" as const, text: down }]),
         ...(words === undefined ? [] : [{ type: "text" as const, text: words }]),
         ...(hidden === undefined ? [] : [{ type: "text" as const, text: hidden }]),
-        ...(gone === undefined ? [] : [{ type: "text" as const, text: gone }]),
         ...(image === undefined ? [] : [image]),
       ],
     };
   };
 
-  /** A full screenshot at the profile's limits, which becomes the space coordinates are in. */
+  /**
+   * A full screenshot at the profile's limits, which becomes the space
+   * coordinates are in. On a session that is gone it opens a new one and
+   * takes it there, in the same call (YB-33): once, so a broker that keeps
+   * losing sessions is answered rather than asked again and again.
+   */
   const screenshot = async (): Promise<ToolResult> => {
-    const opened = await ensure();
-    if ("refused" in opened) return deps.text(opened.refused);
-    const taken = await onSession(opened.session, "screenshot", { maxLongEdge: COMPUTER_MAX_LONG_EDGE, maxPixels: COMPUTER_MAX_PIXELS });
+    const take = async (): Promise<Record<string, unknown>> => {
+      const opened = await ensure();
+      if ("refused" in opened) return opened.refused;
+      return await onSession(opened.session, "screenshot", { maxLongEdge: COMPUTER_MAX_LONG_EDGE, maxPixels: COMPUTER_MAX_PIXELS });
+    };
+    const first = await take();
+    const taken = sessionGone(first) ? await take() : first;
     const result = taken["result"] as Record<string, unknown> | undefined;
     const frame = frameIn(result);
     if (taken["status"] === "succeeded" && frame !== undefined) full = frame;

@@ -68,7 +68,8 @@ describe("a display session the computer tools no longer have (YB-16)", () => {
       });
       const failed = await handlers.get("computer_key")!({ text: "Return", screenshot: false });
       expect(said(failed)).toContain(code);
-      expect(said(failed)).toContain("That screen session has ended. Your next computer call opens a new one.");
+      // Retryable once there is a screenshot of the new session (YB-33).
+      expect(said(failed)).toContain("The screen session these tools kept has ended. Nothing was done. Take a new screenshot");
       await handlers.get("computer_key")!({ text: "Return", screenshot: false });
       expect(sessionsOf(calls)).toEqual(["s-1", "s-2"]);
     });
@@ -83,7 +84,7 @@ describe("a display session the computer tools no longer have (YB-16)", () => {
     });
     await handlers.get("computer_screenshot")!({});
     const cursor = await handlers.get("computer_cursor_position")!({});
-    expect(said(cursor)).toContain("That screen session has ended.");
+    expect(said(cursor)).toContain("The screen session these tools kept has ended.");
     refuse = false;
     // The frame was the old session's: a zoom has nothing to zoom into until a new screenshot.
     const zoom = await handlers.get("computer_zoom")!({ region: [0, 0, 10, 10] });
@@ -98,14 +99,15 @@ describe("a display session the computer tools no longer have (YB-16)", () => {
   it("keeps the session through any other refusal", async () => {
     const { handlers, calls } = tools((operation) => (operation === "input" ? { schemaVersion: "1.0", status: "refused", error: { code: "ACCESS_DENIED", message: "No.", retryable: false } } : undefined));
     const refused = await handlers.get("computer_key")!({ text: "Return", screenshot: false });
-    expect(said(refused)).not.toContain("That screen session has ended.");
+    expect(said(refused)).not.toContain("The screen session these tools kept has ended.");
     await handlers.get("computer_key")!({ text: "Return", screenshot: false });
     expect(sessionsOf(calls)).toEqual(["s-1", "s-1"]);
   });
 });
 
 describe("a screenshot hidden almost whole (YB-09)", () => {
-  const HIDDEN = "The window in front is not shared with you, so it is hidden. Bring the application you work in to the front, then take another screenshot.";
+  // What it says, and in which words, is YB-32's (hidden-front.test.ts); this is when it is said.
+  const HIDDEN = hiddenWords({ width: 1, height: 1, masked: [{ box: [0, 0, 1, 1], reason: "not shared" }] });
   const frameWith = (masked: Array<{ box: number[]; reason: string }>) => ({ width: 1000, height: 600, masked });
 
   it("says why, and what to do, when (nearly) all of it is not shared", () => {
