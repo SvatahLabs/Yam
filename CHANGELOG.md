@@ -7,6 +7,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-11-12
+
 ### Security
 
 - **A form for your terminal says why it asks, and what the lasting answer gives (YB-30).** A cmd+space meant
@@ -5210,5 +5212,6 @@ hosted Windows runner in CI and is conformant, 10 cases across variants 0, 1
 and 2, and so is the macOS one on a hosted macOS runner. The reports attached to
 the release, and `reports/adapter-uia.md`, predate those runs.
 
+[0.2.1]: https://github.com/SvatahLabs/Yam/releases/tag/v0.2.1
 [0.2.0]: https://github.com/SvatahLabs/Yam/releases/tag/v0.2.0
 [0.1.0]: https://github.com/SvatahLabs/Yam/releases/tag/v0.1.0

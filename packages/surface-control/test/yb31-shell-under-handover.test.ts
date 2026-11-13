@@ -33,7 +33,7 @@ beforeAll(async () => {
 afterAll(async () => await yam.close());
 
 const NOTIFICATION_CENTER = { executable: "/System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter", name: "NotificationCenter", bundle: "com.apple.notificationcenterui" };
-const YAM_APP = { executable: "/Applications/Yam.app/Contents/MacOS/Yam", name: "Yam", bundle: "dev.svatah.yam" };
+const YAM_APP = { executable: "/Applications/Yam.app/Contents/MacOS/Yam", name: "Yam", bundle: "com.svatah.yam" };
 
 describe("the operating system's shell under a handover (YB-31)", () => {
   it("shows the Dock, Spotlight and Notification Center in a screenshot and a snapshot, and still masks the terminal", async () => {

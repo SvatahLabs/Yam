@@ -1419,8 +1419,7 @@
             "click in TextEdit",
             "press cmd+v in TextEdit",
             "paste what is on your clipboard",
-            "press cmd+space in TextEdit",
-            "press keys your computer keeps for itself",
+            "press cmd+space, a key your computer keeps for itself",
             "type into TextEdit: “Meeting notes”"
           ],
           "risk": "high",
