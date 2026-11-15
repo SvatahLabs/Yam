@@ -361,6 +361,13 @@ export default tseslint.config(
        * A worktree is a second checkout, and a checkout lints itself.
        */
       "**/.claude/**",
+      /*
+       * `.local/` holds a developer's own notes, reports and scripts, kept out
+       * of git (git-local versions it) and absent from CI and a fresh clone.
+       * Measured on 2026-11-15: `pnpm lint` in a main checkout that had one
+       * reported 33,595 errors, all of them in those untracked scripts.
+       */
+      ".local/**",
     ],
   },
   js.configs.recommended,
