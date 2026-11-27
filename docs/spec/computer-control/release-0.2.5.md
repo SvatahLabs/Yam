@@ -171,13 +171,24 @@ example.com on the web", and the audit has the entry.
      The capture lists windows to mask Yam's own, which is what brings the picker-bypass prompt.
   2. It opens an `ax` session on Finder, which reaches System Events and brings the Automation prompt. Then it closes
      the session.
-- The note above the button says macOS may ask twice: "let Yam see the screen directly" (choose **Allow**) and
-  "control System Events" (choose **OK**). Neither prompt needs a password.
+- The note above the button says: "macOS may ask twice: to let Yam see the screen directly, and to let Yam control
+  System Events. Each time, choose Allow; neither needs a password." (On macOS 27 both prompts' buttons say Allow.)
 - It says what happened in `#access-setup-try-said`:
   - both worked: "Yam saw the screen and reached System Events. Set up is done.";
   - otherwise, which part failed, in the broker's words, with "Try it again" as the button's label.
 - The person's two connects are recorded in the audit as the person's operations, as any person's are.
 - There is no "Try it" on Linux and Windows: those first-use prompts do not exist there.
+- The answer stays until the next press. Yam re-checks the permissions each time it comes to the front, which happens
+  as each macOS prompt closes. That re-check is an action of its own; its outcome does not take the answer's place or
+  leave the button disabled.
+
+**Found in the guest, fixed before release (2026-11-27).** On the first fresh macOS 27 copy:
+- "Try it" said "Yam could not reach System Events: The accessibility call failed: no-window ." Finder ran with no
+  window open, as it does on a fresh desktop, and the `ax` connect was refused. The cause was older than 0.2.5:
+  osascript ends what it prints with a newline, the bridge kept it on the error (`"no-window\n"`), and so neither the
+  sentence for a windowless application nor the open-but-empty session YB-03 gives one applied. The bridge now drops
+  that newline. The prompt itself had come, so System Events had been reached.
+- The re-check that ran when the first prompt closed erased that answer and left "Try it" disabled.
 
 **The handover wait (N2):**
 
@@ -208,7 +219,10 @@ example.com on the web", and the audit has the entry.
   - a request for named permissions is asked even with Screen Recording denied.
 - `apps/desktop/test/setup-panel.test.tsx`:
   - "Try it" is hidden while Screen Recording is missing, and shown once it is granted, on darwin only;
-  - its result shows in `#access-setup-try-said`.
+  - its result shows in `#access-setup-try-said`;
+  - a later outcome, such as the re-check when Yam comes to the front, keeps both the answer and the button.
+- `packages/adapter-ax/test/bridge.test.ts`: the window script's answer as osascript prints it, with its newline, is
+  still `no-window` (and "has no window"), and an ambiguous name keeps its pids.
 
 ### Proof in a guest
 

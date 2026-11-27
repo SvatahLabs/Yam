@@ -162,6 +162,34 @@ describe("Set up's Try it (YB-63, N3)", () => {
     expect(container.querySelector("#access-setup-try-said")?.textContent).toBe("Yam saw the screen and reached System Events. Set up is done.");
     expect(container.querySelector("#access-setup-try")?.textContent).toBe("Try it");
   });
+
+  it("keeps its answer, and the button, when another outcome comes after it (the re-check when Yam comes to the front; 0.2.5 guest)", async () => {
+    const drawn = await drawWith("darwin", GRANTED);
+    const asked: string[] = [];
+    const draw = (lastOutcome?: { id: string; ok: boolean; value: unknown; message?: string }) => (
+      <AccessScreen state={drawn} params={{}} actions={actionsForScreen("access")} onAction={(id) => void asked.push(id)} onParams={() => undefined} {...(lastOutcome === undefined ? {} : { lastOutcome })} />
+    );
+    const recheck = (n: number) => ({ id: "access.os-recheck", ok: true, value: n, message: "Checked the operating system's permissions again." });
+    const { container, rerender } = render(draw());
+    await waitFor(() => expect(container.querySelector("#access-setup-try")).not.toBeNull());
+    expect(container.querySelector("#access-setup-try-note")?.textContent).toBe(
+      "macOS may ask twice: to let Yam see the screen directly, and to let Yam control System Events. Each time, choose Allow; neither needs a password.",
+    );
+    fireEvent.click(container.querySelector("#access-setup-try")!);
+    // A prompt closes while the Try runs: Yam comes to the front and re-checks.
+    rerender(draw(recheck(1)));
+    expect((container.querySelector("#access-setup-try") as HTMLButtonElement).disabled).toBe(true);
+    rerender(draw({ id: "access.try-it", ok: false, value: undefined, message: "Yam could not reach System Events: no." }));
+    // The other prompt closes after the answer: another re-check.
+    rerender(draw(recheck(2)));
+    expect(container.querySelector("#access-setup-try-said")?.textContent).toBe("Yam could not reach System Events: no.");
+    const button = container.querySelector("#access-setup-try") as HTMLButtonElement;
+    expect(button.textContent).toBe("Try it again");
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(asked).toEqual(["access.try-it", "access.try-it"]);
+    expect(container.querySelector("#access-setup-try-said")).toBeNull();
+  });
 });
 
 describe("the app's owner record (D3)", () => {

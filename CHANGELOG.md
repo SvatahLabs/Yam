@@ -39,6 +39,13 @@ The owner's four decisions of 2026-11-27 on the 0.2.3 guest rerun's findings
 - **The packaged suite (test side).** Its words checks read the copy note for geometry only, since the note names both
   copies' paths on purpose; it presses the note's OK as a person does once; and it moves the pointer off Stop, whose
   hover words drew over every later screen.
+- **An application with no window, on a Mac.** A connect to an application that runs with no window open, such as
+  Finder on a fresh desktop, was refused with "The accessibility call failed: no-window ." The bridge kept the newline
+  osascript prints after its answer. The connect now opens, with an empty tree that says the application has no
+  window, as intended. Set up's "Try it" failed on this.
+- **Set up's "Try it" keeps its answer.** The permission re-check that runs when Yam comes to the front, as each macOS
+  prompt closes, erased what "Try it" said and left the button disabled. Its note now says to choose Allow for both
+  prompts, as macOS 27's buttons say.
 
 ## [0.2.4] — 2026-11-27
 

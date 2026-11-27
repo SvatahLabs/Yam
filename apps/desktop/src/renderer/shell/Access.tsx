@@ -1715,11 +1715,23 @@ function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: 
     under?.platform === "darwin" &&
     under.under !== "other" &&
     TRY_AFTER.every((permission) => props.os.some((row) => row.permission === permission) && !status.missing.some((one) => one.permission === permission));
-  const [triedFrom, setTriedFrom] = useState<{ readonly before: unknown } | undefined>(undefined);
-  const tried = triedFrom !== undefined && props.lastOutcome?.id === "access.try-it" && props.lastOutcome !== triedFrom.before ? props.lastOutcome : undefined;
-  const trying = triedFrom !== undefined && tried === undefined;
+  /*
+   * The press's answer is kept here once it comes (0.2.5 guest): the shell's
+   * last outcome is whatever ran last, and Yam re-checks the permissions each
+   * time it comes to the front, which it does when macOS's prompts close. That
+   * re-check's outcome took the answer's place, the answer vanished, and the
+   * button stayed disabled as if the Try were still running.
+   */
+  const [trial, setTrial] = useState<{ readonly before: unknown; readonly outcome?: NonNullable<typeof props.lastOutcome> } | undefined>(undefined);
+  const answered =
+    trial !== undefined && trial.outcome === undefined && props.lastOutcome?.id === "access.try-it" && props.lastOutcome !== trial.before ? props.lastOutcome : undefined;
+  useEffect(() => {
+    if (answered !== undefined) setTrial((now) => (now === undefined || now.outcome !== undefined ? now : { before: now.before, outcome: answered }));
+  }, [answered]);
+  const tried = trial?.outcome ?? answered;
+  const trying = trial !== undefined && tried === undefined;
   const tryIt = (): void => {
-    setTriedFrom({ before: props.lastOutcome });
+    setTrial({ before: props.lastOutcome });
     onAction("access.try-it");
   };
   const connect = (): void => {
@@ -1777,7 +1789,7 @@ function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: 
             )}
             {canTry ? (
               <div id="access-setup-try-step">
-                <p id="access-setup-try-note">macOS may ask twice: to let Yam see the screen directly (choose Allow), and to let Yam control System Events (choose OK). Neither needs a password.</p>
+                <p id="access-setup-try-note">macOS may ask twice: to let Yam see the screen directly, and to let Yam control System Events. Each time, choose Allow; neither needs a password.</p>
                 <Button
                   id="access-setup-try"
                   label={tried !== undefined && !tried.ok ? "Try it again" : "Try it"}
