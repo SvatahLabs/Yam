@@ -44,11 +44,22 @@ export interface SetupStatus {
 }
 
 export function setupStatus(os: AccessState["os"], broker: BrokerUnder): SetupStatus {
+  /*
+   * macOS is named only on a Mac (0.2.6 fix 4, N6): Ubuntu's Set up said "the
+   * macOS permissions it needs are Yam's", about permissions it does not have.
+   */
+  const mac = broker.platform === "darwin";
+  const started = `Computer control was started by ${broker.where ?? "another program"}, not Yam`;
+  const takeOver = "End the agent's session there, then quit and reopen Yam: Yam takes it over.";
   const sentence =
     broker.under === "yam"
-      ? "Computer control runs inside Yam, so the macOS permissions it needs are Yam's."
+      ? mac
+        ? "Computer control runs inside Yam, so the macOS permissions it needs are Yam's."
+        : "Computer control runs inside Yam."
       : broker.under === "other"
-        ? `Computer control was started by ${broker.where ?? "another program"}, not Yam, so macOS checks that program's permissions instead of Yam's. End the agent's session there, then quit and reopen Yam: Yam takes it over.`
+        ? mac
+          ? `${started}, so macOS checks that program's permissions instead of Yam's. ${takeOver}`
+          : `${started}. ${takeOver}`
         : "Computer control is not running yet. Yam starts it inside itself when an agent first connects.";
   if (broker.platform !== "darwin") return { broker: sentence, underYam: broker.under === "yam", missing: [] };
   const missing: Array<{ permission: string; settings: string; use: string }> = [];

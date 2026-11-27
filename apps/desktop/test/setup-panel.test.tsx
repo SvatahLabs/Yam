@@ -56,6 +56,19 @@ describe("the setup status (D3)", () => {
   it("lists no macOS permission off macOS", () => {
     expect(setupStatus([row("Accessibility", "denied")], { under: "yam", platform: "linux" }).missing).toEqual([]);
   });
+
+  it("names macOS only on a Mac (0.2.6 fix 4, N6: Ubuntu's Set up spoke of macOS permissions)", () => {
+    for (const platform of ["linux", "win32"]) {
+      const under = setupStatus([], { under: "yam", platform });
+      expect(under.broker).toBe("Computer control runs inside Yam.");
+      const other = setupStatus([], { under: "other", where: "@svatah/yam 0.2.0 (/usr/lib/node_modules/@svatah/yam/dist/bin.js)", platform });
+      expect(other.broker).toBe(
+        "Computer control was started by @svatah/yam 0.2.0 (/usr/lib/node_modules/@svatah/yam/dist/bin.js), not Yam. End the agent's session there, then quit and reopen Yam: Yam takes it over.",
+      );
+      for (const one of [under, other, setupStatus([], { under: "none", platform })]) expect(one.broker, platform).not.toMatch(/macOS/);
+    }
+    expect(setupStatus([], { under: "other", platform: "darwin" }).broker).toContain("so macOS checks that program's permissions instead of Yam's");
+  });
 });
 
 describe("the setup panel (D3)", () => {
