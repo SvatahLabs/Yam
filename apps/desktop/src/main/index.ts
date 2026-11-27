@@ -785,6 +785,14 @@ function createWindow(): void {
     width: preferences.window.width,
     height: preferences.window.height,
     title: "Yam",
+    /*
+     * The click that brings Yam forward reaches the page on macOS (release-0.2.2.md
+     * §2; the owner, 2026-11-26): the renderer lets it act on Stop every agent
+     * alone and swallows it anywhere else (`renderer/first-click.ts`), so Stop
+     * takes one click from the background. macOS's option alone; elsewhere the
+     * first click already reaches the page.
+     */
+    acceptFirstMouse: true,
     // Linux's windows carry no icon unless given one (W5-1058).
     ...iconOption(),
     /*

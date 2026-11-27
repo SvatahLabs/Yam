@@ -8,6 +8,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.js";
+import { guardFirstClick, onMacOS } from "./first-click.js";
 /*
  * The design system, then this application's layout. There is no third
  * stylesheet: T10.3 deleted `app.css` with the eleven screens it dressed.
@@ -15,6 +16,12 @@ import { App } from "./App.js";
 import "@svatah/yam-ui-tokens/tokens.css";
 import "@svatah/yam-ui/ui.css";
 import "./shell/shell.css";
+
+/*
+ * The main window takes the first click on macOS, and lets it act only on Stop
+ * every agent (release-0.2.2.md §2). The small window does not take it.
+ */
+if (onMacOS() && new URLSearchParams(window.location.search).get("small") !== "1") guardFirstClick();
 
 const root = document.getElementById("root");
 if (root === null) throw new Error("index.html has no #root.");

@@ -15,6 +15,7 @@ import { Button, Chip, InspectorSection, ShedBar } from "@svatah/yam-ui";
 import type { Action, ScreenStateBase } from "@svatah/yam-screens";
 import { acceleratorFor, namedKey, platformHere, type KeyPlatform } from "./keys.js";
 import type { AppBridge } from "../bridge.js";
+import { FIRST_CLICK_ACTS } from "../first-click.js";
 
 /** What the foot's chip says when Yam's service does not answer (W5-730), and what waits on it says too (W5-791). */
 export const SERVICE_STOPPED = "Yam's service stopped";
@@ -288,6 +289,8 @@ export function Toolbar(props: ToolbarProps): React.JSX.Element {
             onPress={() => props.onAction(one.id)}
             data={{
               "toolbar-action": one.id,
+              // Stop every agent acts on the click that brings Yam forward (release-0.2.2.md §2).
+              ...(one.id === "access.stop" ? { "first-click": FIRST_CLICK_ACTS } : {}),
               ...(order.has(one.id) ? { "shed-order": String(order.get(one.id)), "toolbar-secondary": "true" } : {}),
             }}
           />

@@ -65,6 +65,7 @@ import type { ScreenProps } from "./Secondary.js";
 import { longWaitHere, useLongWait } from "./long-wait.js";
 import { namedKey, platformHere } from "./keys.js";
 import { setupStatus, type BrokerUnder } from "./setup-status.js";
+import { FIRST_CLICK_ACTS } from "../first-click.js";
 
 /** How long a new request ignores clicks (design §16.2, T5). */
 export const CLICK_GUARD_MS = 750;
@@ -1386,7 +1387,7 @@ export function AccessChip(props: {
          * description.
          */
         <span className="sv-access-chip-stopwrap" onMouseEnter={() => setStopSays(true)} onMouseLeave={() => setStopSays(false)} onFocus={() => setStopSays(true)} onBlur={() => setStopSays(false)}>
-          <Button id="access-chip-stop" label={unreached ? "Stop every agent" : "Stop"} variant="danger" describedBy="access-chip-stop-says" data={{ "in-view": "true" }} onPress={pressed("access.stop")} />
+          <Button id="access-chip-stop" label={unreached ? "Stop every agent" : "Stop"} variant="danger" describedBy="access-chip-stop-says" data={{ "in-view": "true", "first-click": FIRST_CLICK_ACTS }} onPress={pressed("access.stop")} />
           <span className="sv-access-chip-says" id="access-chip-stop-says" role="tooltip" hidden={!stopSays}>
             {stopTitle(props.state)}
           </span>
