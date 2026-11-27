@@ -2056,17 +2056,6 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             ]}
           />
         </Section>
-        {/*
-         * A person's pause, under Waiting and not over it (W5-718): above it, the line came and went as the hand
-         * moved and rested, and Waiting's rows moved 62 px under the pointer (y 327, 389, 327). The chip says the
-         * pause at the top; here its whole sentence moves nothing a person is about to press. An act's row says why
-         * it waits (W5-740): the pause beside it said it twice.
-         */}
-        {allowedWaitsNotice(state) !== undefined || notRunSentence(state) !== undefined || pausedUntil(state) === undefined || acts.length > 0 ? null : (
-          <div className="sv-access-warn" id="access-person-paused" role="status">
-            {pausedSentence(state)}
-          </div>
-        )}
 
         <SetupPanel os={state.os} onAction={props.onAction} recheck={action("access.os-recheck")?.availableWhen(state) === true} />
 
@@ -2357,6 +2346,19 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             />
           </Section>
         ) : null}
+        {/*
+         * A person's pause, last on the screen, so it moves nothing a person is about to press. Over Waiting, the
+         * line came and went as the hand moved and rested, and Waiting's rows moved 62 px under the pointer
+         * (W5-718: y 327, 389, 327). Under Waiting it was still over Set up and the OS table (N1, 0.2.3 UAT on
+         * macOS 27): the person's own press on "Open the setting" brought the pause, the button moved 44 px down
+         * before the release, and the click reached nothing. No status, no Recent line, no audit. The chip says
+         * the pause at the top. An act's row says why it waits (W5-740): the pause beside it said it twice.
+         */}
+        {allowedWaitsNotice(state) !== undefined || notRunSentence(state) !== undefined || pausedUntil(state) === undefined || acts.length > 0 ? null : (
+          <div className="sv-access-warn" id="access-person-paused" role="status">
+            {pausedSentence(state)}
+          </div>
+        )}
       </div>
       <ConfirmDialog
         id="access-os-confirm"
