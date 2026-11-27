@@ -1652,7 +1652,10 @@ function ControlsSections(props: { readonly state: AccessState; readonly onActio
  * System Settings pane. Checked again when Yam comes back to the front, which
  * is when a person returns from System Settings.
  */
-function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: ScreenProps<AccessState>["onAction"]; readonly recheck: boolean }): React.JSX.Element {
+/** What must be granted before "Try it" (YB-63, N3): the two the Try asks of the screen and of System Events. */
+const TRY_AFTER = ["Accessibility", "Screen Recording"] as const;
+
+function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: ScreenProps<AccessState>["onAction"]; readonly recheck: boolean; readonly lastOutcome?: ScreenProps<AccessState>["lastOutcome"] }): React.JSX.Element {
   const [under, setUnder] = useState<BrokerUnder | undefined>(undefined);
   const [connecting, setConnecting] = useState(false);
   const [connected, setConnected] = useState<{ readonly connected: boolean; readonly said: string; readonly copy?: string } | undefined>(undefined);
@@ -1700,6 +1703,24 @@ function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: 
     void (asked ?? Promise.resolve({ installed: false, said: "This window cannot install the yam command." }))
       .then(setInstalled, (error: unknown) => setInstalled({ installed: false, said: error instanceof Error ? error.message : String(error) }))
       .finally(() => setInstalling(false));
+  };
+  /*
+   * "Try it" (YB-63, N3, Yam 0.2.5): on a Mac, once Accessibility and Screen
+   * Recording are granted to the Yam that runs computer control, one picture
+   * and one reach to System Events, so macOS asks its first-use questions now.
+   * Its answer is the action's outcome, said only for a press made here.
+   */
+  const canTry =
+    status !== undefined &&
+    under?.platform === "darwin" &&
+    under.under !== "other" &&
+    TRY_AFTER.every((permission) => props.os.some((row) => row.permission === permission) && !status.missing.some((one) => one.permission === permission));
+  const [triedFrom, setTriedFrom] = useState<{ readonly before: unknown } | undefined>(undefined);
+  const tried = triedFrom !== undefined && props.lastOutcome?.id === "access.try-it" && props.lastOutcome !== triedFrom.before ? props.lastOutcome : undefined;
+  const trying = triedFrom !== undefined && tried === undefined;
+  const tryIt = (): void => {
+    setTriedFrom({ before: props.lastOutcome });
+    onAction("access.try-it");
   };
   const connect = (): void => {
     setConnecting(true);
@@ -1754,6 +1775,23 @@ function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: 
                 ))}
               </ul>
             )}
+            {canTry ? (
+              <div id="access-setup-try-step">
+                <p id="access-setup-try-note">macOS may ask twice: to let Yam see the screen directly (choose Allow), and to let Yam control System Events (choose OK). Neither needs a password.</p>
+                <Button
+                  id="access-setup-try"
+                  label={tried !== undefined && !tried.ok ? "Try it again" : "Try it"}
+                  title="Take one picture of the screen and reach System Events, so macOS asks its questions now and not in the middle of an agent's task"
+                  disabled={trying}
+                  onPress={tryIt}
+                />
+                {tried === undefined ? null : (
+                  <p id="access-setup-try-said" role="status">
+                    {tried.message ?? (tried.ok ? "Done." : "It did not work.")}
+                  </p>
+                )}
+              </div>
+            ) : null}
           </>
         )}
       </div>
@@ -2092,7 +2130,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
           />
         </Section>
 
-        <SetupPanel os={state.os} onAction={props.onAction} recheck={action("access.os-recheck")?.availableWhen(state) === true} />
+        <SetupPanel os={state.os} onAction={props.onAction} recheck={action("access.os-recheck")?.availableWhen(state) === true} {...(props.lastOutcome === undefined ? {} : { lastOutcome: props.lastOutcome })} />
 
         {/* A list of agents that could not be read is no count and no "No agent is connected" (W3A-56): the model's sentence says so. */}
         <Section id="access-agents-section" title="Agents" note={props.serviceGone !== undefined ? "not known" : state.agentsNote === undefined ? `${state.agents.filter((one) => one.connected).length} connected` : "not checked"}>

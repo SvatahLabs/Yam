@@ -248,6 +248,8 @@ export {
   ownMcpServer,
   pairedConfiguration,
   type OsPermissionRow,
+  SETUP_BEFORE_HANDOVER,
+  setupUnfinished,
   type RunningBroker,
 } from "./server.js";
 

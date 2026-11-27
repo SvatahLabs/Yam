@@ -2203,6 +2203,42 @@ const ACCESS_ACTIONS: readonly Action[] = [
     },
     personOnly,
   ),
+  /*
+   * Set up's last step on a Mac (YB-63, N3; release-0.2.5 §3): one picture of
+   * the screen and one reach to System Events, as the person, so macOS's
+   * first-use questions come now and not in the middle of an agent's task.
+   */
+  accessAction(
+    {
+      id: "access.try-it",
+      label: "Try it",
+      async run(service) {
+        const step = async (what: string, body: Record<string, unknown>, use?: (session: string) => Promise<unknown>): Promise<string | undefined> => {
+          let session: string | undefined;
+          try {
+            const { ok: succeeded, result, message } = envelopeOf(await service.postSessions(body));
+            session = typeof result["sessionId"] === "string" ? result["sessionId"] : undefined;
+            if (!succeeded || session === undefined) return `${what}: ${message ?? "it did not connect."}`;
+            if (use !== undefined) {
+              const used = envelopeOf(await use(session));
+              if (!used.ok) return `${what}: ${used.message ?? "it did not work."}`;
+            }
+            return undefined;
+          } catch (cause) {
+            return `${what}: ${refusalText(cause)}`;
+          } finally {
+            if (session !== undefined) await service.deleteSessionsBySession(session).catch(() => undefined);
+          }
+        };
+        const saw = await step("Yam could not see the screen", { adapter: "display" }, (session) => service.postSessionsBySessionScreenshot(session, {}));
+        if (saw !== undefined) return refused(saw);
+        const reached = await step("Yam could not reach System Events", { adapter: "ax", app: "Finder" });
+        if (reached !== undefined) return refused(reached);
+        return ok("Yam saw the screen and reached System Events. Set up is done.");
+      },
+    },
+    personOnly,
+  ),
   accessAction(
     {
       id: "access.forget-agent",

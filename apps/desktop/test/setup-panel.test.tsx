@@ -115,6 +115,55 @@ describe("the setup panel (D3)", () => {
   });
 });
 
+describe("Set up's Try it (YB-63, N3)", () => {
+  const drawWith = async (platform: string, os: Row[], under: "yam" | "other" = "yam") => {
+    (window as unknown as { yam: unknown }).yam = { setupStatus: async () => ({ under, platform }), onFront: () => () => undefined };
+    const state = (await screenById("access").load(fakeService({ access: access({}) }), {})) as AccessState;
+    return { ...state, os };
+  };
+  const GRANTED = [row("Accessibility", "granted"), row("Screen Recording", "granted")];
+
+  it("is hidden while Screen Recording is missing, and shown once it is granted, on a Mac only", async () => {
+    for (const [platform, os, under, shown] of [
+      ["darwin", [row("Accessibility", "granted"), row("Screen Recording", "denied")], "yam", false],
+      ["darwin", [row("Accessibility", "granted")], "yam", false],
+      ["darwin", GRANTED, "yam", true],
+      ["darwin", GRANTED, "other", false],
+      ["linux", GRANTED, "yam", false],
+    ] as const) {
+      const drawn = await drawWith(platform, [...os], under);
+      const { container, unmount } = render(<AccessScreen state={drawn} params={{}} actions={actionsForScreen("access")} onAction={() => undefined} onParams={() => undefined} />);
+      await waitFor(() => expect(container.querySelector("#access-setup-broker")).not.toBeNull());
+      expect(container.querySelector("#access-setup-try") !== null, `${platform} ${under} ${JSON.stringify(os)}`).toBe(shown);
+      unmount();
+    }
+  });
+
+  it("runs access.try-it, and says its answer in #access-setup-try-said, with Try it again after a failure", async () => {
+    const drawn = await drawWith("darwin", GRANTED);
+    const asked: string[] = [];
+    const draw = (lastOutcome?: { id: string; ok: boolean; value: unknown; message?: string }) => (
+      <AccessScreen state={drawn} params={{}} actions={actionsForScreen("access")} onAction={(id) => void asked.push(id)} onParams={() => undefined} {...(lastOutcome === undefined ? {} : { lastOutcome })} />
+    );
+    // An earlier outcome of another press is not this press's answer.
+    const earlier = { id: "access.try-it", ok: true, value: undefined, message: "from before" };
+    const { container, rerender } = render(draw(earlier));
+    await waitFor(() => expect(container.querySelector("#access-setup-try")).not.toBeNull());
+    expect(container.querySelector("#access-setup-try-note")?.textContent).toContain("choose Allow");
+    expect(container.querySelector("#access-setup-try-said")).toBeNull();
+    fireEvent.click(container.querySelector("#access-setup-try")!);
+    expect(asked).toEqual(["access.try-it"]);
+    expect(container.querySelector("#access-setup-try-said")).toBeNull();
+    rerender(draw({ id: "access.try-it", ok: false, value: undefined, message: "Yam could not see the screen: Screen Recording is not granted to Yam." }));
+    expect(container.querySelector("#access-setup-try-said")?.textContent).toBe("Yam could not see the screen: Screen Recording is not granted to Yam.");
+    expect(container.querySelector("#access-setup-try")?.textContent).toBe("Try it again");
+    fireEvent.click(container.querySelector("#access-setup-try")!);
+    rerender(draw({ id: "access.try-it", ok: true, value: undefined, message: "Yam saw the screen and reached System Events. Set up is done." }));
+    expect(container.querySelector("#access-setup-try-said")?.textContent).toBe("Yam saw the screen and reached System Events. Set up is done.");
+    expect(container.querySelector("#access-setup-try")?.textContent).toBe("Try it");
+  });
+});
+
 describe("the app's owner record (D3)", () => {
   it("records the bundle a packaged app runs from, and nothing for a development build", () => {
     const written: unknown[] = [];

@@ -181,12 +181,15 @@ example.com on the web", and the audit has the entry.
 
 **The handover wait (N2):**
 
-- On macOS, when the broker's measured OS rows say Accessibility or Screen Recording is `denied` or
+- It applies only to the broker the app started (the broker option `underApp`, set by `yam surface-control broker`
+  when `YAM_BROKER_APP_PID` names the app). The Quit & Reopen ends only that broker's process; a broker a terminal
+  started is not the app and is not reopened, so it asks as before.
+- On macOS, when that broker's measured OS rows say Accessibility or Screen Recording is `denied` or
   `prompt-pending`, an `access_request` with `handover: true` is not asked.
 - Nothing is made, and no prompt opens. The agent gets status 200 with `next: tell-person`, and this message and
   sentence: "Yam's Set up is not finished on this computer: it still needs Accessibility and Screen Recording.
-  Granting Screen Recording makes macOS quit and reopen Yam, which would end a handover. Open Yam → Access → Set up,
-  finish it, then ask me again." The list names only what is missing.
+  Granting Screen Recording makes macOS quit and reopen Yam, which would end a handover. Open Yam, then Access, then
+  Set up, and finish it; then ask me again." The list names only what is missing.
 - Asks for named permissions are not held back. Only the handover waits.
 - Rows that are unknown (`unknown`, `not-applicable`, or no measurement, as in tests and on Linux) do not hold back a
   handover.
@@ -201,7 +204,7 @@ example.com on the web", and the audit has the entry.
   - with Screen Recording `denied` on darwin, a handover request gets `tell-person` with that sentence, and the
     request list stays empty;
   - with every row granted, it is asked as before;
-  - on Linux, with no rows, it is asked as before;
+  - on Linux, with no rows, or for a broker without `underApp`, it is asked as before;
   - a request for named permissions is asked even with Screen Recording denied.
 - `apps/desktop/test/setup-panel.test.tsx`:
   - "Try it" is hidden while Screen Recording is missing, and shown once it is granted, on darwin only;

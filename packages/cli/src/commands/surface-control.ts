@@ -890,6 +890,8 @@ async function runBroker(io: CommandIo, registry?: string): Promise<ExitCode> {
     ...(Number(process.env["YAM_BROKER_ASK_WAIT_MS"]) > 0 ? { askWaitMs: Number(process.env["YAM_BROKER_ASK_WAIT_MS"]) } : {}),
     // The doctor's own checks, in this process: the one that injects (PA-12, CA-U06).
     ...brokerOsHooks(),
+    // The app's own broker, whose macOS permissions the app's Set up grants: a handover waits for it (N2).
+    underApp: startedFor.appPid !== undefined,
     // "start …" is asked only when a connect will start the program (YB-52): AT-SPI attaches to one that has a window.
     willLaunch: async (adapter, app) => (adapter === "atspi" ? await atspiWillLaunch(app) : true),
     /*

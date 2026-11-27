@@ -188,6 +188,26 @@ export function pairedConfiguration(
 }
 
 /** One OS permission as the Access screen shows it (design §16.1's `os`; CA-U06). */
+/** The permissions Set up must have before a handover on a Mac (N2): Screen Recording's grant restarts Yam. */
+export const SETUP_BEFORE_HANDOVER = ["Accessibility", "Screen Recording"] as const;
+
+/**
+ * Why a handover waits for Set up (N2, Yam 0.2.5), or `undefined` when it need
+ * not: on macOS, while the rows the broker measured say Accessibility or
+ * Screen Recording is denied or waiting on its prompt. Rows it could not
+ * read, and every other system, hold nothing back.
+ */
+export function setupUnfinished(platform: NodeJS.Platform | string, rows: ReadonlyArray<Pick<OsPermissionRow, "permission" | "state">>): string | undefined {
+  if (platform !== "darwin") return undefined;
+  const missing = SETUP_BEFORE_HANDOVER.filter((permission) => rows.some((row) => row.permission === permission && (row.state === "denied" || row.state === "prompt-pending")));
+  if (missing.length === 0) return undefined;
+  return (
+    `Yam's Set up is not finished on this computer: it still needs ${missing.join(" and ")}. ` +
+    "Granting Screen Recording makes macOS quit and reopen Yam, which would end a handover. " +
+    "Open Yam, then Access, then Set up, and finish it; then ask me again."
+  );
+}
+
 export interface OsPermissionRow {
   readonly permission: string;
   readonly state: "granted" | "denied" | "unknown" | "not-applicable" | "prompt-pending";
@@ -245,6 +265,13 @@ export interface BrokerOptions {
    * process that will inject. Without it the broker says where to look.
    */
   readonly osPermissions?: () => Promise<ReadonlyArray<OsPermissionRow>>;
+  /**
+   * Whether the Yam app's own service started this broker (D3), so that the
+   * app's Set up is what grants its macOS permissions. Only then does a
+   * handover wait for Set up (N2, Yam 0.2.5): a broker a terminal started
+   * takes its permissions from that terminal, which Set up cannot change.
+   */
+  readonly underApp?: boolean;
   /** Ask the operating system for one permission, on this process's behalf. */
   readonly requestOsPermission?: (check: string) => Promise<boolean | undefined>;
   /**
@@ -1723,6 +1750,16 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       // Nor one whose exe: names no program (W5-78): denied for good, it would be a person's denial that stops nothing.
       const nothing = asks.flatMap((one) => one.scope.map((entry) => exeNamesNoProgram(one.permission, entry!, "request"))).find((why) => why !== undefined);
       if (nothing !== undefined) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${nothing} Nothing was asked.`)];
+      /*
+       * A handover waits for Set up on a Mac (N2, Yam 0.2.5): granting Screen
+       * Recording makes macOS quit and reopen Yam, which ends a handover that
+       * lasts until the agent disconnects, so the person was asked twice. Only
+       * what the broker measured holds it back; nothing is made or asked.
+       */
+      if (handover) {
+        const unfinished = options.underApp === true ? setupUnfinished(options.platform ?? process.platform, await osRows(true)) : undefined;
+        if (unfinished !== undefined) return [200, { message: unfinished, next: { kind: "tell-person", sentence: unfinished } }];
+      }
       const made = requests.ask(
         {
           agent: agent.id,
