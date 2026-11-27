@@ -1,4 +1,25 @@
-export { AtspiSurface, createAtspiSurface, atspiAvailability, type AtspiSurfaceOptions } from "./surface.js";
+export {
+  AtspiSurface,
+  createAtspiSurface,
+  atspiAvailability,
+  atspiWillLaunch,
+  applicationFor,
+  NOT_RUNNING,
+  LAUNCH_WAIT_MS,
+  type AtspiSurfaceOptions,
+} from "./surface.js";
+export {
+  sessionLauncher,
+  spawnDetached,
+  commandFor,
+  parseEnvironment,
+  LaunchError,
+  type Launcher,
+  type LauncherOptions,
+  type LaunchSpec,
+  type SpawnDetached,
+  type Started,
+} from "./launch.js";
 export { registerAtspiAdapter, ATSPI_ADAPTER } from "./register.js";
 export {
   pythonBridge,
@@ -7,6 +28,9 @@ export {
   AtspiBridgeError,
   WALK_SCRIPT,
   PERFORM_SCRIPT,
+  APPLICATIONS_SCRIPT,
+  parseApplications,
+  type AtspiApplication,
   type AtspiBridge,
   type AtspiNode,
   type AtspiWindow,

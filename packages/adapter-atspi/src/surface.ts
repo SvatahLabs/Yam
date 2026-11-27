@@ -54,9 +54,11 @@ import {
   UnsupportedError,
   buildSnapshot,
   structuralHash,
+  waitFor,
   waitForPage,
 } from "@svatah/yam-surface";
 import { pythonBridge, type AtspiBridge, type AtspiNode } from "./bridge.js";
+import { LaunchError, sessionLauncher, type Launcher, type Started } from "./launch.js";
 import {
   actionFor,
   buildNodes,
@@ -124,7 +126,34 @@ export interface AtspiSurfaceOptions {
    * not say. `DEFAULT_PAGE_WAIT_MS` when it is not configured.
    */
   readonly timeoutMs?: number;
+  /** How a program is started in the person's session and stopped (YB-52). Injected by the tests. */
+  readonly launcher?: Launcher;
+  /** How a wait for a started program's window sleeps between reads. Injected by the tests. */
+  readonly sleep?: (ms: number) => Promise<void>;
 }
+
+/** How long a connect waits for a program it started to show a window, when `launch.timeoutMs` does not say (YB-52). */
+export const LAUNCH_WAIT_MS = 20_000;
+/** How often that wait reads the bus. */
+const LAUNCH_EVERY_MS = 250;
+
+/**
+ * The application's name on the bus for a connect (YB-52): `app`, or the file
+ * name of the program `launch.path` starts. A desktop entry does not say it.
+ */
+export function applicationFor(session: Pick<SessionInit, "processName" | "launch">, fallback?: string): string | undefined {
+  const named = session.processName ?? fallback;
+  if (named !== undefined && named.trim() !== "") return named;
+  const path = session.launch?.path;
+  if (path === undefined || path.endsWith(".desktop")) return undefined;
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  return name === "" ? undefined : name;
+}
+
+/** The sentence for a connect to an application that is not running (YB-52). */
+export const NOT_RUNNING = (application: string): string =>
+  `${application} is not running: no application called "${application}" is on the accessibility bus. ` +
+  "Start it, or connect with launch.path so Yam starts it.";
 
 /** A snapshot this session issued: the references it gave, and the whole tree they came from. */
 interface Issued {
@@ -141,6 +170,8 @@ export class AtspiSurface implements AgentSurface {
   private generation = 0;
   private nodes: BuiltNode[] = [];
   private title: string | undefined;
+  /** What this session started, and so stops when it closes (YB-52). */
+  private started: Started | undefined;
   /** Each recent snapshot, by generation, so a reference can be re-found. */
   private readonly issued = new Map<number, Issued>();
 
@@ -189,11 +220,14 @@ export class AtspiSurface implements AgentSurface {
   }
 
   async open(session: SessionInit): Promise<void> {
-    const application = session.processName ?? this.options.application;
-    if (application === undefined || application.trim() === "") {
+    const application = applicationFor(session, this.options.application);
+    if (application === undefined) {
       throw new SessionError(
-        "An AT-SPI session needs the application to drive. Name it with `--app <application>`, " +
-          "as the accessibility bus publishes it.",
+        session.launch?.path?.endsWith(".desktop") === true
+          ? 'Name the application with `app`, as the accessibility bus publishes it (for example "gedit"); ' +
+              "a desktop entry does not say it. Nothing was started."
+          : "An AT-SPI session needs the application to drive. Name it with `--app <application>`, " +
+              "as the accessibility bus publishes it.",
         { adapter: ADAPTER },
       );
     }
@@ -203,7 +237,61 @@ export class AtspiSurface implements AgentSurface {
         adapter: ADAPTER,
       });
     }
+
+    /*
+     * Attach, start, or say it is not there (YB-52). A connect with `launch`
+     * opened a session on nothing: this adapter never read it, so the person
+     * was asked to let the agent start a program that Yam never started, and
+     * the connect said it succeeded. As the macOS adapter does (T11.2), a
+     * program is started only when no application of that name has a window,
+     * and a session that found it running starts and stops nothing.
+     */
+    const found =
+      this.bridge.applications === undefined
+        ? undefined
+        : await this.bridge.applications(application).catch((error: unknown) => {
+            throw new SessionError(error instanceof Error ? error.message : String(error), { adapter: ADAPTER });
+          });
+    const launch = session.launch;
+    if (found !== undefined && !found.some((one) => one.windows > 0)) {
+      if (launch?.path === undefined) {
+        if (found.length === 0) throw new SessionError(NOT_RUNNING(application), { adapter: ADAPTER });
+      } else {
+        await this.launch(application, { path: launch.path, ...(launch.args === undefined ? {} : { args: launch.args }), ...(launch.env === undefined ? {} : { env: launch.env }) }, launch.timeoutMs ?? LAUNCH_WAIT_MS);
+      }
+    }
     this.application = application;
+  }
+
+  /** Start the program in the person's session and wait for its window on the bus; on failure, leave nothing running (YB-52). */
+  private async launch(application: string, launch: { path: string; args?: readonly string[]; env?: Readonly<Record<string, string>> }, timeoutMs: number): Promise<void> {
+    const launcher = this.options.launcher ?? sessionLauncher();
+    let started: Started;
+    try {
+      started = await launcher.start({ ...launch, application });
+    } catch (error) {
+      throw new SessionError(error instanceof LaunchError ? error.message : `Yam could not start ${application}: ${String(error)}`, { adapter: ADAPTER });
+    }
+    // Remembered as soon as it started (YB-01): a connect that fails after this stops it.
+    this.started = started;
+    const appeared = await waitFor(
+      async () => ((await this.bridge.applications?.(application).catch(() => [])) ?? []).some((one) => one.windows > 0),
+      { timeoutMs, everyMs: LAUNCH_EVERY_MS, ...(this.options.sleep === undefined ? {} : { sleep: this.options.sleep }) },
+    );
+    if (!appeared.ready) {
+      await launcher.stop(started).catch(() => undefined);
+      this.started = undefined;
+      throw new SessionError(
+        `${application} was started but showed no window on the accessibility bus within ${timeoutMs} ms. ` +
+          "Nothing is left running. Check that it is a program with windows, and that toolkit accessibility is on.",
+        { adapter: ADAPTER },
+      );
+    }
+  }
+
+  /** What Yam started for this session, by pid, so the broker does not take it for Yam's own (§10.2). */
+  launchedProcesses(): readonly number[] {
+    return this.started?.via === "spawn" ? [this.started.pid] : [];
   }
 
   /**
@@ -217,10 +305,14 @@ export class AtspiSurface implements AgentSurface {
 
   async close(): Promise<void> {
     /*
-     * Nothing to close. This adapter only ever *attaches* — it does not launch
-     * an application and so has none to quit, which is the ownership answer
-     * SF-05 asks every adapter to have.
+     * What this session started, it stops (YB-52; T11.2, "closes by
+     * quitting"), which is the ownership answer SF-05 asks every adapter to
+     * have. A session that attached to a running application leaves it as it
+     * found it.
      */
+    const started = this.started;
+    this.started = undefined;
+    if (started !== undefined) await (this.options.launcher ?? sessionLauncher()).stop(started).catch(() => undefined);
     this.application = undefined;
     this.nodes = [];
     this.issued.clear();
@@ -893,6 +985,17 @@ export class AtspiSurface implements AgentSurface {
       { adapter: ADAPTER },
     );
   }
+}
+
+/**
+ * Whether a connect with `launch` would start the program (YB-52): true unless
+ * an application called `application` has a window on the bus. For the access
+ * point, which asks "start …" only for a connect that will start it.
+ */
+export async function atspiWillLaunch(application: string, bridge: AtspiBridge = pythonBridge()): Promise<boolean> {
+  if (bridge.applications === undefined) return true;
+  const found = await bridge.applications(application).catch(() => undefined);
+  return found === undefined || !found.some((one) => one.windows > 0);
 }
 
 /** For a caller that wants to know before it opens one. */

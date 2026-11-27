@@ -120,6 +120,32 @@ export interface AtspiBridge {
   perform(command: AtspiCommand): Promise<void>;
   /** The pids of the applications on the bus with that name (computer-control design §10.2). */
   processes?(application: string): Promise<readonly number[]>;
+  /**
+   * The applications on the bus with that name, and how many windows each
+   * publishes (YB-52): whether a connect attaches, starts the program, or
+   * fails because nothing of that name is running.
+   */
+  applications?(application: string): Promise<readonly AtspiApplication[]>;
+}
+
+/** One application on the bus by the name it publishes (YB-52). */
+export interface AtspiApplication {
+  readonly pid: number;
+  readonly windows: number;
+}
+
+/** Read the applications script's answer: a list of `{pid, windows}`, anything else none. */
+export function parseApplications(stdout: string): AtspiApplication[] {
+  try {
+    const parsed = JSON.parse(stdout) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((one: unknown) => {
+      const row = one as { pid?: unknown; windows?: unknown };
+      return typeof row.pid === "number" && typeof row.windows === "number" ? [{ pid: row.pid, windows: row.windows }] : [];
+    });
+  } catch {
+    return [];
+  }
 }
 
 export class AtspiBridgeError extends Error {
@@ -508,6 +534,17 @@ export function pythonBridge(options: AtspiBridgeOptions = {}): AtspiBridge {
       }
     },
 
+    async applications(wanted: string): Promise<readonly AtspiApplication[]> {
+      const asked = await run(python, ["-c", APPLICATIONS_SCRIPT, wanted], 30_000);
+      if (asked.timedOut || asked.code !== 0) {
+        throw new AtspiBridgeError(
+          "The accessibility bus could not be read.",
+          (asked.stderr || asked.stdout).trim().slice(0, 400),
+        );
+      }
+      return parseApplications(asked.stdout);
+    },
+
     async perform(command: AtspiCommand): Promise<void> {
       const asked = await run(
         python,
@@ -547,6 +584,24 @@ export const PROCESSES_SCRIPT = [
   "    except Exception:",
   "        continue",
   "json.dump(pids, sys.stdout)",
+].join("\n");
+
+/**
+ * The applications on the bus with a name, and how many windows each
+ * publishes (YB-52), as one program: `[{"pid": 2795, "windows": 1}]`.
+ */
+export const APPLICATIONS_SCRIPT = [
+  "import json, sys",
+  "import pyatspi",
+  "found = []",
+  "for app in pyatspi.Registry.getDesktop(0):",
+  "    try:",
+  "        if app.name != sys.argv[1]:",
+  "            continue",
+  "        found.append({'pid': app.get_process_id(), 'windows': app.childCount})",
+  "    except Exception:",
+  "        continue",
+  "json.dump(found, sys.stdout)",
 ].join("\n");
 
 /**
