@@ -358,9 +358,12 @@ export function Shell(props: ShellProps): React.JSX.Element {
   const [notifying, setNotifying] = useState<"on" | "off" | "unknown" | undefined>(undefined);
   // Why Yam shows no mark on the screen here, as the main process says it (W4-53).
   const [noMark, setNoMark] = useState<string | undefined>(undefined);
-  /** An action waiting on something it declared it `needs` (TV-06). */
+  /**
+   * An action waiting on something it declared it `needs` (TV-06), with what
+   * it was run with so far (YB-53): the answer runs it with all of that.
+   */
   const [asking, setAsking] = useState<
-    { action: string; field: string; label: string; placeholder?: string } | undefined
+    { action: string; field: string; label: string; placeholder?: string; given: Readonly<Record<string, unknown>> } | undefined
   >(undefined);
   const [message, setMessage] = useState<string | undefined>(undefined);
   /** Who said `message`, and whether it worked: what decides which event ends it (W5-470, W5-401). */
@@ -868,7 +871,14 @@ export function Shell(props: ShellProps): React.JSX.Element {
       );
       if (missing !== undefined) {
         // The prompt as what is chosen makes it, where the action says (W3A-23).
-        setAsking({ action: id, field: missing.name, label: missing.labelFor?.(state, given) ?? missing.label, ...(missing.placeholder === undefined ? {} : { placeholder: missing.placeholder }) });
+        /*
+         * What it was run with is kept for the answer (YB-53): Hand over on the
+         * request card over Session sent the request and its handover, and the
+         * answer ran the action with the typed field alone, so it said "Choose a
+         * request to allow first.". An action that asks for four things kept
+         * none of the first three either. The cockpit keeps every answer so far.
+         */
+        setAsking({ action: id, field: missing.name, label: missing.labelFor?.(state, given) ?? missing.label, ...(missing.placeholder === undefined ? {} : { placeholder: missing.placeholder }), given: extra });
         return;
       }
       setAsking(undefined);
@@ -1883,7 +1893,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
           onSubmit={(value) => {
             const pending = asking;
             setAsking(undefined);
-            void runAction(pending.action, { [pending.field]: value });
+            void runAction(pending.action, { ...pending.given, [pending.field]: value });
           }}
         />
       )}

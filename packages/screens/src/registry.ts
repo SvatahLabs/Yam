@@ -1922,6 +1922,13 @@ const ACCESS_ACTIONS: readonly Action[] = [
           label: UNTIL_WORDS,
           labelFor: (state, args) => (onceFor(state, args) ? `For how long: once, ${UNTIL_WORDS.slice("For how long: ".length)}` : UNTIL_WORDS),
           placeholder: "disconnect",
+          /*
+           * A handover says how long itself (YB-53): until the agent
+           * disconnects. Hand over on the request card over Session asked
+           * "For how long" for it, and the answer, run without the request,
+           * said "Choose a request to allow first.".
+           */
+          satisfiedBy: ["handover"],
         },
       ],
       async run(service, args) {
