@@ -101,6 +101,8 @@ describe("the setup panel (D3)", () => {
     const buttons = container.querySelector("#access-setup-buttons");
     expect(buttons?.querySelector("#access-connect-claude-code")).not.toBeNull();
     expect(buttons?.querySelector("#access-install-yam-command")?.textContent).toBe("Install the yam command");
+    // A button like Connect Claude Code, not a borderless one that reads as a label (0.2.6 fix 1; uat-025 m-05).
+    expect(buttons?.querySelector("#access-install-yam-command")?.className).toBe(buttons?.querySelector("#access-connect-claude-code")?.className);
     fireEvent.click(container.querySelector("#access-install-yam-command")!);
     await waitFor(() => expect(container.querySelector("#access-yam-command-said")?.textContent).toContain("Installed the yam command in ~/.local/bin"));
     expect(installs).toBe(1);

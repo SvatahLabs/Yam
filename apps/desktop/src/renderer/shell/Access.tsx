@@ -1751,7 +1751,7 @@ function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: 
       <div className="sv-section-pad">
         <div id="access-setup-buttons" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Button id="access-connect-claude-code" label="Connect Claude Code" title="Let Claude Code use this computer through Yam, in every project" disabled={connecting} onPress={connect} />
-          {canInstall ? <Button id="access-install-yam-command" label="Install the yam command" title="Let a terminal run yam, the command line that comes with this Yam" variant="ghost" disabled={installing} onPress={install} /> : null}
+          {canInstall ? <Button id="access-install-yam-command" label="Install the yam command" title="Let a terminal run yam, the command line that comes with this Yam" disabled={installing} onPress={install} /> : null}
         </div>
         {connected === undefined ? null : (
           <p id="access-connect-said" role="status">
