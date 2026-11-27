@@ -2230,11 +2230,20 @@ const ACCESS_ACTIONS: readonly Action[] = [
             if (session !== undefined) await service.deleteSessionsBySession(session).catch(() => undefined);
           }
         };
-        const saw = await step("Yam could not see the screen", { adapter: "display" }, (session) => service.postSessionsBySessionScreenshot(session, {}));
-        if (saw !== undefined) return refused(saw);
+        /*
+         * System Events first, then the picture (0.2.6 fix 3; release-0.2.6 §3).
+         * macOS holds an Apple event to System Events until the person answers
+         * its prompt, while the picker-bypass prompt does not hold up the
+         * capture. Taken the other way round, the connect ran at once and its
+         * prompt came over the first (uat-025 m-18). A failed reach stops here,
+         * so the second prompt never comes over an unanswered first.
+         */
         const reached = await step("Yam could not reach System Events", { adapter: "ax", app: "Finder" });
         if (reached !== undefined) return refused(reached);
-        return ok("Yam saw the screen and reached System Events. Set up is done.");
+        const saw = await step("Yam could not see the screen", { adapter: "display" }, (session) => service.postSessionsBySessionScreenshot(session, {}));
+        if (saw !== undefined) return refused(saw);
+        // Set up's own line says it is done (0.2.6 fix 5), so this says only what Try it did.
+        return ok("Yam reached System Events and saw the screen.");
       },
     },
     personOnly,

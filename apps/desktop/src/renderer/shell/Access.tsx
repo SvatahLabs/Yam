@@ -1706,8 +1706,9 @@ function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: 
   };
   /*
    * "Try it" (YB-63, N3, Yam 0.2.5): on a Mac, once Accessibility and Screen
-   * Recording are granted to the Yam that runs computer control, one picture
-   * and one reach to System Events, so macOS asks its first-use questions now.
+   * Recording are granted to the Yam that runs computer control, one reach to
+   * System Events and then one picture (0.2.6: in that order, so macOS asks
+   * one question at a time), so macOS asks its first-use questions now.
    * Its answer is the action's outcome, said only for a press made here.
    */
   const canTry =
@@ -1789,11 +1790,11 @@ function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: 
             )}
             {canTry ? (
               <div id="access-setup-try-step">
-                <p id="access-setup-try-note">macOS may ask twice: to let Yam see the screen directly, and to let Yam control System Events. Each time, choose Allow; neither needs a password.</p>
+                <p id="access-setup-try-note">macOS may ask twice, one question at a time: first to let Yam control System Events, then to let Yam see the screen directly. Each time, choose Allow; neither needs a password.</p>
                 <Button
                   id="access-setup-try"
                   label={tried !== undefined && !tried.ok ? "Try it again" : "Try it"}
-                  title="Take one picture of the screen and reach System Events, so macOS asks its questions now and not in the middle of an agent's task"
+                  title="Reach System Events, then take one picture of the screen, so macOS asks its questions now and not in the middle of an agent's task"
                   disabled={trying}
                   onPress={tryIt}
                 />

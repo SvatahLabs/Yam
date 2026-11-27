@@ -4,8 +4,9 @@
  * On the 0.2.3 guest two first-use prompts came in the middle of the agent's
  * task: the picker bypass on the first window listing, and "control System
  * Events" on the first ax connect. "Try it" brings both while Set up is on
- * screen: one display screenshot, one ax connect on Finder, as the person,
- * and every session it opened is closed whatever happened.
+ * screen: one ax connect on Finder, then one display screenshot (0.2.6: in
+ * that order, so the prompts come one at a time), as the person, and every
+ * session it opened is closed whatever happened.
  */
 import { describe, expect, it } from "vitest";
 import { actionsForScreen, fakeService, screenById, type ScreenService, type ScreenStateBase } from "../src/index.js";
@@ -45,16 +46,17 @@ function service(answers: { display?: unknown; ax?: unknown; screenshot?: unknow
 }
 
 describe("Set up's Try it (YB-63, N3)", () => {
-  it("takes one picture, reaches System Events through Finder, closes both, and says Set up is done", async () => {
+  it("reaches System Events through Finder first, then takes one picture, closes both, and says what it did", async () => {
     const one = service({});
     const done = await tryIt.run(one.service, {});
     expect(done.ok).toBe(true);
-    expect(done.message).toBe("Yam saw the screen and reached System Events. Set up is done.");
+    expect(done.message).toBe("Yam reached System Events and saw the screen.");
+    // System Events first: macOS holds that connect until its prompt is answered, so the picture's prompt comes after (0.2.6 fix 3).
     expect(one.calls).toEqual([
-      ["connect", { adapter: "display" }],
-      ["screenshot", "s1"],
-      ["close", "s1"],
       ["connect", { adapter: "ax", app: "Finder" }],
+      ["close", "s1"],
+      ["connect", { adapter: "display" }],
+      ["screenshot", "s2"],
       ["close", "s2"],
     ]);
   });
@@ -65,18 +67,20 @@ describe("Set up's Try it (YB-63, N3)", () => {
     expect(done.ok).toBe(false);
     expect(done.message).toBe("Yam could not see the screen: Screen Recording is not granted to Yam.");
     expect(one.calls).toEqual([
-      ["connect", { adapter: "display" }],
-      ["screenshot", "s1"],
+      ["connect", { adapter: "ax", app: "Finder" }],
       ["close", "s1"],
+      ["connect", { adapter: "display" }],
+      ["screenshot", "s2"],
+      ["close", "s2"],
     ]);
   });
 
-  it("says System Events could not be reached when the ax connect is refused, with the display session closed", async () => {
+  it("says System Events could not be reached when the ax connect is refused, and takes no picture, so no second prompt comes over the first", async () => {
     const one = service({ ax: failed("Yam may not control System Events.") });
     const done = await tryIt.run(one.service, {});
     expect(done.ok).toBe(false);
     expect(done.message).toBe("Yam could not reach System Events: Yam may not control System Events.");
-    expect(one.calls.filter(([what]) => what === "close")).toEqual([["close", "s1"]]);
+    expect(one.calls).toEqual([["connect", { adapter: "ax", app: "Finder" }]]);
   });
 
   it("closes the session even when a step throws", async () => {
@@ -87,7 +91,7 @@ describe("Set up's Try it (YB-63, N3)", () => {
     const done = await tryIt.run(one.service, {});
     expect(done.ok).toBe(false);
     expect(done.message).toMatch(/^Yam could not see the screen: /);
-    expect(one.calls).toContainEqual(["close", "s1"]);
+    expect(one.calls).toContainEqual(["close", "s2"]);
   });
 
   it("is the person's only", async () => {

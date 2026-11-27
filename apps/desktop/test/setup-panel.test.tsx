@@ -160,8 +160,8 @@ describe("Set up's Try it (YB-63, N3)", () => {
     expect(container.querySelector("#access-setup-try-said")?.textContent).toBe("Yam could not see the screen: Screen Recording is not granted to Yam.");
     expect(container.querySelector("#access-setup-try")?.textContent).toBe("Try it again");
     fireEvent.click(container.querySelector("#access-setup-try")!);
-    rerender(draw({ id: "access.try-it", ok: true, value: undefined, message: "Yam saw the screen and reached System Events. Set up is done." }));
-    expect(container.querySelector("#access-setup-try-said")?.textContent).toBe("Yam saw the screen and reached System Events. Set up is done.");
+    rerender(draw({ id: "access.try-it", ok: true, value: undefined, message: "Yam reached System Events and saw the screen." }));
+    expect(container.querySelector("#access-setup-try-said")?.textContent).toBe("Yam reached System Events and saw the screen.");
     expect(container.querySelector("#access-setup-try")?.textContent).toBe("Try it");
   });
 
@@ -175,7 +175,7 @@ describe("Set up's Try it (YB-63, N3)", () => {
     const { container, rerender } = render(draw());
     await waitFor(() => expect(container.querySelector("#access-setup-try")).not.toBeNull());
     expect(container.querySelector("#access-setup-try-note")?.textContent).toBe(
-      "macOS may ask twice: to let Yam see the screen directly, and to let Yam control System Events. Each time, choose Allow; neither needs a password.",
+      "macOS may ask twice, one question at a time: first to let Yam control System Events, then to let Yam see the screen directly. Each time, choose Allow; neither needs a password.",
     );
     fireEvent.click(container.querySelector("#access-setup-try")!);
     // A prompt closes while the Try runs: Yam comes to the front and re-checks.
