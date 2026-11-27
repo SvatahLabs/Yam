@@ -136,6 +136,9 @@ describe.skipIf(!posix)("a broker of its own (PA-21, scenario 13)", () => {
       const waiting = tool("surface_connect", { app: "bash", adapter: "process" });
       await seen("start bash");
       view.stdin.write("t");
+      // An answer that allows waits for Return, at least 500 ms after its key (YB-57).
+      await new Promise((done) => setTimeout(done, 700));
+      view.stdin.write("\r");
       const through = await waiting;
       expect(through["status"], JSON.stringify(through)).toBe("succeeded");
       await tool("surface_close", { session: (through["result"] as { sessionId: string }).sessionId });

@@ -1187,6 +1187,16 @@ function recentWords(raw: Raw, label: (id: string) => string, platform?: string,
       return { at, agent: "Yam", summary: `could not let go of ${heldWords(strings(detail["keys"]), strings(detail["buttons"]))} for an agent`, outcome: letGoWords(strings(detail["keys"]), strings(detail["buttons"])) };
     case "broker.adopted":
       return { at, agent: short(who || text(detail["by"]) || "a person"), summary: "moved this copy of Yam under the app", outcome: "" };
+    case "agent.rebound": {
+      // The same agent, connected again under a new id (YB-51): what it asked, and what you answered it, is its again.
+      const asked = Array.isArray(detail["requests"]) ? detail["requests"].length : 0;
+      return {
+        at,
+        agent: short(label(text(detail["agent"])) || who || "an agent"),
+        summary: "connected again",
+        outcome: asked === 0 ? "" : asked === 1 ? "the request it made before is its again" : `the ${String(asked)} requests it made before are its again`,
+      };
+    }
     default:
       // A newer copy of Yam may write what this one cannot say; the record has it (yam access log).
       return { at, agent: "Yam", summary: "noted something this view has no words for", outcome: "" };
