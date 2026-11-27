@@ -974,7 +974,15 @@ export function parseWindow(stdout: string): {
   axCalls: number;
   nodes: AxNode[];
 } {
-  const records = stdout.split(RECORD_SEPARATOR);
+  /*
+   * osascript ends what it prints with a newline. Kept, it rode on the last
+   * field: the error read "no-window\n", matched none of the answers, and a
+   * running application with no window was told as "The accessibility call
+   * failed: no-window ." — and the session YB-03 keeps open for it was
+   * refused. Seen in the 0.2.5 guest, where Set up's Try it connects to a
+   * Finder with no window open.
+   */
+  const records = stdout.replace(/\r?\n$/, "").split(RECORD_SEPARATOR);
   const header = (records[0] ?? "").split(UNIT_SEPARATOR);
   if (header[0] !== "OK") {
     return {

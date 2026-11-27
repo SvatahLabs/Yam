@@ -505,6 +505,15 @@ describe("reading a window", () => {
       }),
     ).rejects.toThrow(/"Yam" has no window/);
 
+    // osascript's own output ends with a newline (0.2.5 guest: "no-window ." and a refused connect).
+    expect(parseWindow(["ERR", "no-window"].join(US) + "\n").error).toBe("no-window");
+    expect(parseWindow(["ERR", "ambiguous", "4312,4477"].join(US) + "\n").detail).toBe("4312,4477");
+    const printed = answering(["ERR", "no-window"].join(US) + "\n");
+    await expect(osascriptBridge({ process: "Finder", run: printed.run }).window({ process: "Finder", maxNodes: 10 })).rejects.toMatchObject({
+      reason: "no-window",
+      message: expect.stringMatching(/"Finder" has no window/),
+    });
+
     const noProcess = answering(["ERR", "no-process"].join(US));
     await expect(
       osascriptBridge({ process: "Yam", run: noProcess.run }).window({
