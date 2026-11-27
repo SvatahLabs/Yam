@@ -11,7 +11,9 @@
  * application outside the grant (`OUT_OF_SCOPE`). Each is now its own code in
  * the envelope, through `/op` as through MCP, which hands the envelope on; the
  * driver's code stays in `details.outcome`. A refusal the owner did not decide
- * (`EXCLUDED`, `UNATTRIBUTABLE`) is `PERMISSION_REQUIRED` as before.
+ * (`EXCLUDED`) is `PERMISSION_REQUIRED` as before. `UNATTRIBUTABLE` — Yam could
+ * not tell whose window an event would reach — is `CHECK_FAILED` and
+ * retryable (YB-62): no permission helps, and nothing was sent.
  *
  * W4-76 (the owner's Q16 (a), 2026-10-25): a window change and a clipboard
  * write that were sent and read back as not taken both failed their check,
@@ -177,12 +179,24 @@ describe("W4-50: NOT_HELD, BUTTON_HELD and OUT_OF_SCOPE are the contract's own c
     expect(answer.error).toMatchObject({ code: "OUT_OF_SCOPE", details: { outcome: "OUT_OF_SCOPE" } });
   });
 
-  it("keeps what the owner did not decide: EXCLUDED and UNATTRIBUTABLE are PERMISSION_REQUIRED", async () => {
-    for (const code of ["EXCLUDED", "UNATTRIBUTABLE"]) {
-      outcomes = [{ index: 0, type: "click", status: "refused", code, reason: "That would reach a window no agent may use." }];
-      const answer = await input([{ type: "click", at: { x: 10, y: 10 } }]);
-      expect(answer.error, code).toMatchObject({ code: "PERMISSION_REQUIRED", details: { outcome: code } });
-    }
+  it("keeps what the owner did not decide: EXCLUDED is PERMISSION_REQUIRED", async () => {
+    outcomes = [{ index: 0, type: "click", status: "refused", code: "EXCLUDED", reason: "That would reach a window no agent may use." }];
+    const answer = await input([{ type: "click", at: { x: 10, y: 10 } }]);
+    expect(answer.error).toMatchObject({ code: "PERMISSION_REQUIRED", details: { outcome: "EXCLUDED" } });
+  });
+
+  it("answers an event whose window Yam could not tell CHECK_FAILED, to call again, not a permission to ask for (YB-62)", async () => {
+    outcomes = [{ index: 0, type: "click", status: "refused", code: "UNATTRIBUTABLE", reason: "Yam could not tell which application that window belongs to. Nothing was sent.", details: { accessibility: { systemWide: -25201 } } }];
+    const answer = await input([{ type: "click", at: { x: 10, y: 10 } }]);
+    expect(answer.status).toBe("refused");
+    expect(answer.error).toMatchObject({ code: "CHECK_FAILED", retryable: true, details: { accessibility: { systemWide: -25201 }, event: 0, outcome: "UNATTRIBUTABLE" } });
+  });
+
+  it("answers a window change Yam could not tell the owner of CHECK_FAILED (YB-62)", async () => {
+    windowAnswer = { refused: { code: "UNATTRIBUTABLE", message: "Yam could not tell which application that window belongs to. Nothing was changed." } };
+    const answer = (await callBroker(agent, "window", { session, action: "close", window: "0x1" })) as Answer;
+    expect(answer.status).toBe("refused");
+    expect(answer.error).toMatchObject({ code: "CHECK_FAILED", details: { outcome: "UNATTRIBUTABLE" } });
   });
 });
 

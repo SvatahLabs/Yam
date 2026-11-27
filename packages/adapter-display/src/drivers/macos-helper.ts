@@ -384,7 +384,10 @@ function table(withTitles) {
   return rows.reverse();
 }
 function contains(box, x, y) { return x >= box.x && y >= box.y && x < box.x + box.width && y < box.y + box.height; }
-var SYSTEM = $.AXUIElementCreateSystemWide();
+// The system-wide element Accessibility's hit test and focus are asked through. Its own name (YB-62): a second top-level
+// var SYSTEM, the marker of a key sent to the system (YB-29), set it to null as the program started, so every hit test
+// and every focus question asked Accessibility about null (-25201), and every click and key was refused UNATTRIBUTABLE.
+var AX_SYSTEM = $.AXUIElementCreateSystemWide();
 function axPid(element) {
   var pid = Ref();
   if ($.AXUIElementGetPid(element, pid) !== 0) return null;
@@ -430,26 +433,67 @@ function axActionable(element) {
   }
   return null;
 }
-// What Accessibility says is at a point: the element and its process, or why it cannot say.
-function axAt(x, y) {
+// What Accessibility says is at a point, asked through an element (the system-wide one, or an application's): the
+// element and its process, or why it cannot say.
+function axAtIn(root, x, y) {
   var element = Ref();
   var error;
-  try { error = $.AXUIElementCopyElementAtPosition(SYSTEM, x, y, element); } catch (e) { return { error: 'threw' }; }
-  if (error !== 0 || !element[0]) return { error: error };
+  try { error = $.AXUIElementCopyElementAtPosition(root, x, y, element); } catch (e) { return { error: 'threw' }; }
+  if (error !== 0) return { error: error };
+  if (!element[0]) return { error: 'empty' };
   var pid = axPid(element[0]);
   if (pid === null) return { error: 'no-pid' };
   return { pid: pid, element: element[0] };
 }
+function axAt(x, y) { return axAtIn(AX_SYSTEM, x, y); }
+// An application's own word on a point (YB-62): its element there, asked through its own Accessibility element.
+// A variable, so a test's stand-in can answer for Accessibility.
+var axAppAt = function (pid, x, y) { return axAtIn($.AXUIElementCreateApplication(pid), x, y); };
+// Why the last point or keyboard could not be attributed: what Accessibility answered, for the refusal's details.
+var AX_WHY = [null];
+function axWhy() { return AX_WHY[0] === null ? {} : { details: { accessibility: AX_WHY[0] } }; }
 // What is at a point (design §12.4): the process Accessibility answers, and its frontmost window there, if any.
 // Accessibility answers by an order of the windows that can lag the window server's: a moment after a window came to the
 // front, it named the application whose window was under it (the guest's bench: a click on a window in scope refused as
 // Terminal's, now and then, on a case's first event). When an application's window lies above the one it names at the
 // point, it is asked again, a few times; then its answer stands (a window may let a point through where it is clear).
 var UNDER_TRIES = 5, UNDER_WAIT_MS = 30;
+/*
+ * What is at a point when the system-wide hit test cannot say (YB-62), by the
+ * window server's own list: its frontmost on-screen window that holds the
+ * point, not fully transparent and not Yam's mark. Its application is asked
+ * through its own element. A window whose application names an element of
+ * its own there has the point. An ordinary window (layer 0) has it anyway, as
+ * the window server delivers a click to the frontmost ordinary window that
+ * holds it, with no element known. A window above the ordinary ones (the menu
+ * bar, a notification, an overlay) that its application cannot name there is
+ * not looked through: Yam cannot tell whether it lets the point through
+ * (§12.4), so the point is refused, with what Accessibility answered. So is a
+ * point over no window (the desktop).
+ */
+function underByList(x, y, systemWide) {
+  var list = cgList();
+  for (var i = 0; i < list.length; i++) {
+    var w = list[i];
+    if (Number(w.kCGWindowAlpha === undefined ? 1 : w.kCGWindowAlpha) <= 0 || isYamsMark(w)) continue;
+    var box = boundsOf(w);
+    if (box.width <= 0 || box.height <= 0 || !contains(box, x, y)) continue;
+    var pid = Number(w.kCGWindowOwnerPID), layer = Number(w.kCGWindowLayer || 0);
+    var window = { id: String(Number(w.kCGWindowNumber)), bounds: box, layer: layer };
+    var own = axAppAt(pid, x, y);
+    if (own.pid === pid) return { pid: pid, element: own.element, window: window };
+    if (layer === 0) return { pid: pid, element: null, window: window };
+    AX_WHY[0] = { systemWide: systemWide, application: own.pid === undefined ? own.error : 'another-process' };
+    return null;
+  }
+  AX_WHY[0] = { systemWide: systemWide };
+  return null;
+}
 function under(x, y) {
+  AX_WHY[0] = null;
   for (var tries = 1; ; tries++) {
     var hit = axAt(x, y);
-    if (hit.pid === undefined) return null;
+    if (hit.pid === undefined) return underByList(x, y, hit.error);
     var list = cgList(), found = null, covered = false;
     for (var i = 0; i < list.length && found === null; i++) {
       var w = list[i];
@@ -478,21 +522,23 @@ var axFocused = function (element) {
 };
 var NO_FOCUS = [-25212, -25205]; // no value; no focused element
 function focusPid() {
-  var whole = axFocused(SYSTEM);
-  if (whole.error === 0) return whole.pid === null ? false : whole.pid;
+  AX_WHY[0] = null;
+  var whole = axFocused(AX_SYSTEM);
+  if (whole.error === 0 && typeof whole.pid === 'number') return whole.pid;
   // The system-wide element cannot always say: macOS 26 answers -25204 with an application frontmost, and a moment
   // after an application came forward it answered no value (the guest's bench7: a key refused as reaching no window,
-  // with the oracle's window in front and key). Either way, ask the application of the frontmost ordinary window.
-  // Keys go to that process by pid, so a panel of another process that has the keyboard (a launcher's) gets none.
-  if (whole.error !== -25204 && NO_FOCUS.indexOf(whole.error) < 0) return false;
+  // with the oracle's window in front and key). Whatever it answers (YB-62), ask the application of the frontmost
+  // ordinary window. Keys go to that process by pid, so they reach no other application whatever it answers, and a
+  // panel of another process that has the keyboard (a launcher's) gets none. Only its "nothing has it" is believed.
+  var said = whole.error === 0 ? 'no-pid' : whole.error;
   var list = cgList(), front = null;
   for (var i = 0; i < list.length && front === null; i++) {
     if (Number(list[i].kCGWindowLayer || 0) === 0 && Number(list[i].kCGWindowAlpha === undefined ? 1 : list[i].kCGWindowAlpha) > 0) front = Number(list[i].kCGWindowOwnerPID);
   }
-  if (front === null) return null;
+  if (front === null) { AX_WHY[0] = { systemWide: said }; return null; }
   var app = axFocused($.AXUIElementCreateApplication(front));
-  if (NO_FOCUS.indexOf(app.error) >= 0) return null;
-  return app.error === 0 ? front : false;
+  if (NO_FOCUS.indexOf(app.error) >= 0) { AX_WHY[0] = { systemWide: said, application: app.error }; return null; }
+  return front;
 }
 
 // ── monitors ───────────────────────────────────────────────────────────────
@@ -599,14 +645,14 @@ function stamp(event) {
   $.CGEventSetIntegerValueField(event, 42, STAMP);
   return event;
 }
-// A key to the process that has the keyboard, or, with no pid (SYSTEM), through the HID tap, where macOS acts on it
+// A key to the process that has the keyboard, or, with no pid (TO_SYSTEM), through the HID tap, where macOS acts on it
 // first: the keys the computer keeps for itself (YB-29).
-var SYSTEM = null;
+var TO_SYSTEM = null;
 function postKey(pid, kc, down) {
   var event = stamp($.CGEventCreateKeyboardEvent(SOURCE, kc, down));
   var flags = myFlags();
   $.CGEventSetFlags(event, flags);
-  if (pid === SYSTEM) hidPost(event, flags); else $.CGEventPostToPid(pid, event);
+  if (pid === TO_SYSTEM) hidPost(event, flags); else $.CGEventPostToPid(pid, event);
 }
 function pressedNote() { return CONFIG.state ? CONFIG.state + '/macos-pressed/' + ME + '.json' : null; }
 var MY_START = (bsd(ME) || {}).start;
@@ -627,13 +673,13 @@ function notePressed() {
     drags: DRAGS.filter(function (one) { return PRESSED_BUTTONS.indexOf(one.button) >= 0; }).map(function (one) { return { button: one.button, origin: one.origin }; }) }));
 }
 // Each key down went to one process, and its release goes there too: a key up sent elsewhere leaves the key down where it went.
-// One that went to the system (SYSTEM) has none here, and is let go of through the HID tap, as releaseAll lets go of it.
+// One that went to the system (TO_SYSTEM) has none here, and is let go of through the HID tap, as releaseAll lets go of it.
 var KEY_PIDS = {};
 function fakeKey(pid, kc, down) {
   if (down) {
     say({ p: 'k' + kc, n: keyName(kc) });
     PRESSED_KEYS.push(kc);
-    if (pid !== SYSTEM) KEY_PIDS[kc] = pid; else delete KEY_PIDS[kc];
+    if (pid !== TO_SYSTEM) KEY_PIDS[kc] = pid; else delete KEY_PIDS[kc];
     notePressed();
     postKey(pid, kc, true);
     return;
@@ -1029,7 +1075,7 @@ function secureInput(typed, carrying) {
 }
 function checkPointer(x, y, guard, expect) {
   var hit = under(x, y);
-  if (hit === null) throw new Refused('UNATTRIBUTABLE', 'Yam cannot tell which window is at that point, so it sent nothing there.');
+  if (hit === null) throw new Refused('UNATTRIBUTABLE', 'Yam cannot tell which window is at that point, so it sent nothing there.', axWhy());
   var owner = identity(hit.pid);
   if (expect) {
     var differs;
@@ -1046,12 +1092,13 @@ function checkPointer(x, y, guard, expect) {
 function checkKeys(guard, typed, carrying) {
   secureInput(typed, carrying);
   var pid = focusPid();
-  var extra = typed === undefined ? {} : { typed: typed };
+  var extra = axWhy();
+  if (typed !== undefined) extra.typed = typed;
   if (pid === null || pid === false) {
     if (carrying) {
       throw new Refused(pid === null ? 'OUT_OF_SCOPE' : 'UNATTRIBUTABLE', pid === null
         ? 'No application window has the keyboard, so the keys held for that ' + carrying + ' would reach none Yam can check. Nothing was sent.'
-        : 'Yam cannot tell which window has the keyboard, so it pressed nothing for that ' + carrying + '. Nothing was sent.');
+        : 'Yam cannot tell which window has the keyboard, so it pressed nothing for that ' + carrying + '. Nothing was sent.', axWhy());
     }
     var reason = pid === null ? 'No application window has the keyboard.' : 'Yam cannot tell which window has the keyboard.';
     if (typed) reason += ' ' + typedFirst(typed);
@@ -1060,11 +1107,11 @@ function checkKeys(guard, typed, carrying) {
   judge(identity(pid), guard.keyboard || {}, guard.excluded || {}, guard.sensitive, typed, carrying);
   return pid;
 }
-// Before a key the computer keeps for itself (YB-29): it goes to the system (SYSTEM), not to the process with the
+// Before a key the computer keeps for itself (YB-29): it goes to the system (TO_SYSTEM), not to the process with the
 // keyboard, so that process's scope does not judge it; while a password field keeps every key, none is sent.
 function systemKeys(guard) {
   secureInput();
-  return SYSTEM;
+  return TO_SYSTEM;
 }
 // Where a chord goes: the system for one the batch marks as the computer's own, else the process with the keyboard.
 function keysTo(guard, system) {
@@ -1902,6 +1949,8 @@ function changeWindow(request) {
 function elementAt(request) {
   if (!$.AXIsProcessTrusted()) return { ok: true, unavailable: 'macOS has not given Yam Accessibility, so it cannot say which element is there.' };
   var hit = axAt(Number(request.x), Number(request.y));
+  // Where the system-wide element cannot say (YB-62), the window's own application is asked what it has there.
+  if (hit.pid === undefined) hit = axAppAt(Number(request.pid), Number(request.x), Number(request.y));
   if (hit.pid === undefined) return { ok: true, unavailable: 'Accessibility did not say what is at that point.' };
   if (hit.pid !== Number(request.pid)) return { ok: true, unavailable: 'What Accessibility found there belongs to another application, so it is not named.' };
   var element = axNamed(hit.element);

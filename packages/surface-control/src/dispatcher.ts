@@ -1521,13 +1521,27 @@ function batchEnvelope(requestId: string, session: string, result: InputResult, 
   const known = new Set<ErrorCode>(["PERMISSION_REQUIRED", "STALE_REFERENCE", "INVALID_ARGUMENT", "CONTROL_BUSY", "ACCESS_STOPPED", "TIMEOUT", "OUTCOME_UNKNOWN", "UNSUPPORTED_OPERATION", ...DRIVER_CODES_IN_CONTRACT]);
   // A driver's own codes (EXCLUDED, UNATTRIBUTABLE, …) stay on the outcome; the envelope's is the contract's, which has NOT_HELD, BUTTON_HELD and OUT_OF_SCOPE as they are (W4-50).
   // A modifier someone else holds is a hand (W5-1026, W5-1226): `CONTROL_BUSY` with its wait for release, as a person's input is, never a permission to ask for. The agent's own held key is as it was.
+  /*
+   * An event whose window Yam could not tell (UNATTRIBUTABLE) is Yam's check
+   * that could not complete, not a permission to ask for (YB-62): no person's
+   * answer helps, and calling again may. Nothing was sent.
+   */
+  const unattributable = first.code === "UNATTRIBUTABLE";
   const code: ErrorCode =
-    first.code === "KEY_HELD" && first.status === "refused" && first.next?.kind === "wait-for-release" ? "CONTROL_BUSY" : known.has(first.code as ErrorCode) ? (first.code as ErrorCode) : first.status === "refused" ? "PERMISSION_REQUIRED" : "OUTCOME_UNKNOWN";
+    first.code === "KEY_HELD" && first.status === "refused" && first.next?.kind === "wait-for-release"
+      ? "CONTROL_BUSY"
+      : unattributable
+        ? "CHECK_FAILED"
+        : known.has(first.code as ErrorCode)
+          ? (first.code as ErrorCode)
+          : first.status === "refused"
+            ? "PERMISSION_REQUIRED"
+            : "OUTCOME_UNKNOWN";
   const envelope = (first.status === "refused" ? refusedEnvelope(requestId, session, code, first.reason ?? "Refused.") : failedEnvelope(requestId, session, code, first.reason ?? "Failed.")) as Record<string, unknown> & { error: Record<string, unknown> };
   return {
     ...envelope,
     result,
-    error: { ...envelope.error, ...(first.next === undefined ? {} : { next: first.next, retryable: true }), details: { ...(first.details ?? {}), event: first.index, ...(first.code === undefined ? {} : { outcome: first.code }) } },
+    error: { ...envelope.error, ...(first.next === undefined ? (unattributable ? { retryable: true } : {}) : { next: first.next, retryable: true }), details: { ...(first.details ?? {}), event: first.index, ...(first.code === undefined ? {} : { outcome: first.code }) } },
     timing: { totalMs: elapsed },
   };
 }
@@ -2111,7 +2125,7 @@ function displayEnvelope(requestId: string, session: string, answer: { result: u
   const { status: said, code: own, message, next, details } = answer.refused;
   const status = own === "NOT_TAKEN" ? "failed" : said;
   const known = new Set<ErrorCode>(["PERMISSION_REQUIRED", "STALE_REFERENCE", "INVALID_ARGUMENT", "CONTROL_BUSY", "ACCESS_STOPPED", "TIMEOUT", "UNSUPPORTED_OPERATION", "CHECK_FAILED", ...DRIVER_CODES_IN_CONTRACT]);
-  const byOwn: Readonly<Record<string, ErrorCode>> = { EXCLUDED: "PERMISSION_REQUIRED", UNATTRIBUTABLE: "PERMISSION_REQUIRED", NOT_TAKEN: "CHECK_FAILED" };
+  const byOwn: Readonly<Record<string, ErrorCode>> = { EXCLUDED: "PERMISSION_REQUIRED", UNATTRIBUTABLE: "CHECK_FAILED", NOT_TAKEN: "CHECK_FAILED" };
   const code: ErrorCode = known.has(own as ErrorCode) ? (own as ErrorCode) : (byOwn[own] ?? (status === "failed" ? "CHECK_FAILED" : "UNSUPPORTED_OPERATION"));
   const extra = { ...(details ?? {}), ...(code === own && !DRIVER_CODES_IN_CONTRACT.includes(code) ? {} : { outcome: own }) };
   const envelope = (status === "failed" ? failedEnvelope(requestId, session, code, message) : refusedEnvelope(requestId, session, code, message, extra)) as Record<string, unknown> & { error: Record<string, unknown> };

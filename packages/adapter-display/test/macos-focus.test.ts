@@ -54,11 +54,31 @@ describe("which application has the keyboard on macOS", () => {
     expect(helper.focusPid()).toBeNull();
   });
 
-  it("takes the system-wide answer when it gives one, and cannot tell when Accessibility fails", () => {
+  it("takes the system-wide answer when it gives one", () => {
     const helper = helperUnderStandIn();
     helper.set({ cgList: list, axFocused: answering({ error: 0, pid: 321 }, { error: 0, pid: ORACLE }) });
     expect(helper.focusPid()).toBe(321);
-    helper.set({ cgList: list, axFocused: answering({ error: "threw" }, { error: 0, pid: ORACLE }) });
-    expect(helper.focusPid()).toBe(false);
+  });
+
+  // YB-62: macOS 27's guest refused every key with TextEdit in front, "Yam cannot tell which window has the keyboard":
+  // the fallback ran only for -25204 and "no focus". Keys go to the process by pid, so any answer may fall back.
+  it.each([["threw"], [-25201], [-25211], [-25204], [-25200]])("asks the frontmost application whatever the system-wide element answers (%s)", (error) => {
+    const helper = helperUnderStandIn();
+    helper.set({ cgList: list, axFocused: answering({ error }, { error: 0, pid: ORACLE }) });
+    expect(helper.focusPid()).toBe(ORACLE);
+  });
+
+  it("takes the frontmost application when it cannot say either, since the keys go to it alone", () => {
+    const helper = helperUnderStandIn();
+    helper.set({ cgList: list, axFocused: answering({ error: -25201 }, { error: -25204 }) });
+    expect(helper.focusPid()).toBe(ORACLE);
+    helper.set({ cgList: list, axFocused: answering({ error: 0, pid: null }, { error: "threw" }) });
+    expect(helper.focusPid()).toBe(ORACLE);
+  });
+
+  it("says none has it with no ordinary window in front", () => {
+    const helper = helperUnderStandIn();
+    helper.set({ cgList: () => [list()[0]], axFocused: answering({ error: -25201 }, { error: 0, pid: ORACLE }) });
+    expect(helper.focusPid()).toBeNull();
   });
 });
