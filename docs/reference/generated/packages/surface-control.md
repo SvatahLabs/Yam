@@ -6,7 +6,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 
 - Source: [`packages/surface-control`](../../../../packages/surface-control) · README: [`packages/surface-control/README.md`](../../../../packages/surface-control/README.md)
 - Install: `npm install @svatah/yam-surface-control`
-- Version 0.2.4 · Apache-2.0
+- Version 0.2.5 · Apache-2.0
 
 ## Exports
 
@@ -256,7 +256,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `OperationRecord` | interface | `export interface OperationRecord` |  |
 | `OPERATIONS` | variable | `OPERATIONS: readonly OperationDescriptor[]` |  |
 | `OS_RESERVED_CHORDS` | variable | `OS_RESERVED_CHORDS: readonly ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"]` | Every platform's reserved chords together (`OS_RESERVED_CHORDS_BY_PLATFORM`): what a page is never sent, whatever computer it runs on. |
-| `OsPermissionRow` | interface | `export interface OsPermissionRow` | One OS permission as the Access screen shows it (design §16.1's `os`; CA-U06). |
+| `OsPermissionRow` | interface | `export interface OsPermissionRow` |  |
 | `ownerOf` | function | `export function ownerOf(connection: Connection): SessionOwner` | Who a connection opens a session as (PA-15). |
 | `ownMcpServer` | function | `export function ownMcpServer(entry: string \| undefined = process.argv[1], execPath: string = process.execPath): { command: string; args: readonly string[] } \| u` | The MCP server this install carries (D8): the CLI's `bin.js` that started this broker, when `yam-mcp` was staged beside it as the app does, run by the Node running it; otherwise `undefined`, and the configuration names the published package. |
 | `pairAgent` | function | `export function pairAgent(stateDir: string, input: { readonly name: string; readonly profile?: string; readonly by: string; readonly now?: number }): { readonly` | Pair an agent (PA-16): a record, and the credential its configuration will carry — answered once, here, and kept only as its hash. |
@@ -356,6 +356,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `sessionUse` | function | `export async function sessionUse(` | Whether an agent may use the session an operation names (PA-15, design §3.5). |
 | `setKnown` | function | `export function setKnown(stateDir: string, entry: KnownProgram): KnownProgram` | Add or change one known program (D12), by its identity: one line per identity. |
 | `setSwitch` | function | `export function setSwitch(stateDir: string, capability: Capability, state: SwitchState): void` | Set one switch (D12): what the policy keeps, and nothing else changed. |
+| `SETUP_BEFORE_HANDOVER` | variable | `SETUP_BEFORE_HANDOVER = ["Accessibility", "Screen Recording"] as const` | The permissions Set up must have before a handover on a Mac (N2): Screen Recording's grant restarts Yam. |
+| `setupUnfinished` | function | `export function setupUnfinished(platform: NodeJS.Platform \| string, rows: ReadonlyArray<Pick<OsPermissionRow, "permission" \| "state">>): string \| undefined` | Why a handover waits for Set up (N2, Yam 0.2.5), or `undefined` when it need not: on macOS, while the rows the broker measured say Accessibility or Screen Recording is denied or waiting on its prompt. |
 | `Shares` | class | `export class Shares` | Sessions a person has shared with an agent (PA-15, `yam access share`). |
 | `signalHelpers` | function | `export async function signalHelpers(stateDir: string, table: ProcessTable = processTableFor()): Promise<number[]>` | Signal every registered helper, directly (design §8): `SIGUSR2`, which a helper takes as "release everything you hold and stop". |
 | `SignerOf` | typealias | `export type SignerOf = (path: string) => Promise<string \| undefined>;` | How a code signature is read: the broker's own, or a test's. |

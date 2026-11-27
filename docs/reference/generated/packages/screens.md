@@ -6,7 +6,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 
 - Source: [`packages/screens`](../../../../packages/screens) · README: [`packages/screens/README.md`](../../../../packages/screens/README.md)
 - Install: `npm install @svatah/yam-screens`
-- Version 0.2.4 · Apache-2.0
+- Version 0.2.5 · Apache-2.0
 
 ## Exports
 
@@ -303,6 +303,8 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `viewRefusedWords` | function | `export function viewRefusedWords(count = 1): string` | An agent refused the program where the person answers Yam (W5-203): the terminal a cockpit or `yam access watch` runs in, refused before anyone is asked (W5-86, W5-204). |
 | `visibleScope` | function | `export function visibleScope(scope: string): string` | A scope with every character a person could not see drawn as its mark: for a view that draws text, a terminal's (W2U-35). |
 | `waitingNote` | function | `export function waitingNote(state: AccessState, now: number = Date.now()): string` | What Waiting's title says beside it (W5-740): the requests, and the acts allowed that are not sent yet; "nothing" with neither. |
+| `webReachedWords` | function | `export function webReachedWords(host: string): string` | A web host an agent reached, on Recent's line (YB-60). |
+| `webViaWords` | function | `export function webViaWords(via: string): string` | How it went unasked (YB-60): a handover, something the person gave it, or what agents may by default. |
 | `whileStopped` | function | `export function whileStopped(` | What an answer does while its agent is stopped, in words (design §8; W1B-06; W2U-12): nothing yet. |
 | `whyOf` | function | `export function whyOf(permission: string, count?: number, place?: string): string` | Why a permission matters, in the second person; of one thing when `count` is 1 (W5-1271): a request to type into gedit alone read "It types and presses keys in these apps." |
 | `withAgentServer` | function | `export function withAgentServer(` | A paired configuration, naming the same server as the bare one (D8). |

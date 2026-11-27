@@ -7,6 +7,39 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.2.5] — 2026-11-27
+
+The owner's four decisions of 2026-11-27 on the 0.2.3 guest rerun's findings
+(`docs/spec/computer-control/release-0.2.5.md`).
+
+### Added
+
+- **Set up installs the `yam` command (N7).** Access → Set up has "Install the yam command" beside "Connect Claude
+  Code". It puts `yam` in `~/.local/bin`, running the command line that comes with this Yam, and adds that folder to
+  your login shell's PATH once if a new terminal would not find it. A `yam` you installed with npm is named and left
+  alone. On Linux, the `.deb`'s `/usr/bin/yam` is now the command line; run alone on a desktop, it opens Yam, and the
+  menu icon still opens the app.
+- **Set up's "Try it" (YB-63, N3).** On a Mac, once Accessibility and Screen Recording are granted, Set up's last
+  step takes one picture of the screen and reaches System Events. macOS asks its two first-use questions then ("let
+  Yam see the screen directly", "control System Events"), not in the middle of an agent's task.
+
+### Changed
+
+- **Each web host an agent reaches shows in Recent and the log (YB-60).** An agent's web requests are still not
+  asked about under a handover or the default catalogue, but the first time an agent reaches a host, Access's Recent,
+  `yam access watch` and the audit say so: "Claude Code reached example.com on the web: allowed, under your handover."
+  A request to another host on the same session is shown too; before, it was not decided at all.
+- **A handover waits for Set up on a Mac (N2).** While Accessibility or Screen Recording is still missing for the Yam
+  that runs computer control, an agent's handover request is not asked. The agent is told to wait, in words it
+  repeats to you: granting Screen Recording makes macOS quit and reopen Yam, which would end the handover. Asks for
+  named permissions are asked as before.
+
+### Fixed
+
+- **The packaged suite (test side).** Its words checks read the copy note for geometry only, since the note names both
+  copies' paths on purpose; it presses the note's OK as a person does once; and it moves the pointer off Stop, whose
+  hover words drew over every later screen.
+
 ## [0.2.4] — 2026-11-27
 
 One fix from the 0.2.3 guest rerun, made before the owner's sitting
