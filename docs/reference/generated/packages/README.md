@@ -8,7 +8,7 @@ One page per workspace package, generated from its entry point. `@svatah/yam` is
 |---|---|---|
 | [`@svatah/yam`](cli.md) | 67 | The yam CLI and MCP server |
 | [`@svatah/yam-adapter-appium`](adapter-appium.md) | 43 | Appium adapter: Android Chrome and native |
-| [`@svatah/yam-adapter-atspi`](adapter-atspi.md) | 30 | Linux AT-SPI accessibility adapter |
+| [`@svatah/yam-adapter-atspi`](adapter-atspi.md) | 47 | Linux AT-SPI accessibility adapter |
 | [`@svatah/yam-adapter-ax`](adapter-ax.md) | 59 | macOS Accessibility adapter: the Yam agent surface over AXUIElement |
 | [`@svatah/yam-adapter-bidi`](adapter-bidi.md) | 42 | WebDriver BiDi adapter (independence proof) |
 | [`@svatah/yam-adapter-display`](adapter-display.md) | 173 | The display surface: frames, masking, input and the platform drivers that inject and capture |
@@ -31,7 +31,7 @@ One page per workspace package, generated from its entry point. `@svatah/yam` is
 | [`@svatah/yam-recorder`](recorder.md) | 51 | Grounding, record session and report |
 | [`@svatah/yam-runtime`](runtime.md) | 50 | Runner-agnostic executor core: scope, guards, checkpoints, policies, results, audit |
 | [`@svatah/yam-schema`](schema.md) | 240 | Zod definitions and generated JSON Schemas for the Yam artifact contracts |
-| [`@svatah/yam-screens`](screens.md) | 292 | The headless screen model: one set of screens, actions and keys behind the app, `yam ui`, the SDK and the CLI |
+| [`@svatah/yam-screens`](screens.md) | 300 | The headless screen model: one set of screens, actions and keys behind the app, `yam ui`, the SDK and the CLI |
 | [`@svatah/yam-sdk`](sdk.md) | 17 | The typed TypeScript client for the Yam local service, generated from its OpenAPI description (REQ-SDK-1) |
 | [`@svatah/yam-service`](service.md) | 31 | Local HTTP and event-stream service (yam serve) |
 | [`@svatah/yam-spec`](spec.md) | 54 | Flow reader, grammar, target dictionary, signatures |

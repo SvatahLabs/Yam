@@ -7,6 +7,54 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.2.3] — 2026-11-27
+
+The eight findings that blocked certifying 0.2.2 in the owner's guest UAT, and one found while fixing them
+(`docs/spec/computer-control/release-0.2.3.md`). Still the owner's to decide: YB-60 (an agent's outbound `http`
+GET is allowed without an ask), whether YB-62 blocks the Mac, and YB-63 (macOS 27's first-use prompts).
+
+### Security
+
+- **No run of ordinary typing gives an agent access (YB-57).** In the cockpit (`yam ui`) and `yam access watch`,
+  a single letter answered a request. A person typing `q` and then "yam access watch" over a high-risk request
+  allowed it "until it disconnects" with the `t` of "watch". Now an answer that gives access (`o`, `t`, `A`, `h`,
+  and `N` for no for good) opens a line saying what it allows and to whom. Only Return, at least half a second
+  later, sends it, and any other key cancels it. `q` quits the cockpit's request box and never answers. `n` (no,
+  this once) stays one key.
+- **Answers follow the agent that asked (YB-51).** A request made while Yam was closed was filed under an id that
+  no connection had any more. The person's Allow went to that phantom agent, the real agent was asked again, and
+  the "until it disconnects" grant never ended. A request now remembers the MCP server process that asked it, and
+  goes back to it when it introduces itself again. An answer given while nobody is connected is kept until the
+  request expires, never granted to nobody, so no grant outlives its agent.
+- **"Start …" is asked only when Yam will start the program (YB-52).** An AT-SPI connect to an application that is
+  already on screen no longer asks to start it. The variables that would make an allowed program run another one
+  are refused in `launch.env` for every adapter, not only `process`.
+
+### Fixed
+
+- **On the Mac, the agent's clicks and keys reach an ordinary app (YB-62).** Every `computer_*` click, pointer move
+  or key over TextEdit was refused "Yam cannot tell which window is at that point" or "…which window has the
+  keyboard", with every permission given. The display helper declared one name twice, so Accessibility was
+  asked through nothing. This affected every macOS, not only 27. When Accessibility cannot say, the point now
+  goes by the window server's list and the keys to the frontmost ordinary window's app. Such a refusal is now
+  `CHECK_FAILED`, retryable, not `PERMISSION_REQUIRED`, and carries macOS's codes.
+- **A closed Yam opens itself on Linux when an agent connects (YB-50).** The agent was told "Nobody is at Yam to
+  approve this" and Yam stayed closed. The client now finds the installed app (`/usr/lib/yam/Yam`) and opens it in
+  the person's desktop session (`systemd-run --user`, or detached), then waits for it, as on macOS.
+- **An agent can start a program with windows on Linux (YB-52).** `surface_connect` with `adapter: "atspi"`,
+  `app` and `launch.path` starts the program in the person's session, waits for its window and stops it when the
+  session closes. Without `launch`, a program that is not running fails with "… is not running" instead of a
+  session on nothing.
+- **Under a handover the Ubuntu desktop shows in the agent's screenshot (YB-54).** GNOME's desktop window is drawn
+  translucent, so the whole frame was masked "not shared". It now counts as opaque over the wallpaper, and is
+  still shown only when the person's grant covers it.
+- **Hand over on the Session card hands over in one step (YB-53).** It asked "For how long", and the answer said
+  "Choose a request to allow first." A prompt's answer now keeps everything the press gave it.
+- **An answer given after the call stopped waiting is kept (YB-56).** A person who took more than 25 s was asked
+  again, because the agent's retry was a new request. A late answer is now used by that agent's next call that it
+  covers, once, until the request expires. A late no is kept too. The agent is told to call again.
+- **The Accessibility check no longer crashes `osascript` on macOS 27 (YB-36).** It crashed about every 40 s.
+
 ## [0.2.2] — 2026-11-26
 
 From the owner's decisions of 2026-11-26 (`docs/spec/computer-control/release-0.2.2.md`). (d) the menu bar,

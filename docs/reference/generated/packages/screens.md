@@ -6,7 +6,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 
 - Source: [`packages/screens`](../../../../packages/screens) · README: [`packages/screens/README.md`](../../../../packages/screens/README.md)
 - Install: `npm install @svatah/yam-screens`
-- Version 0.2.2 · Apache-2.0
+- Version 0.2.3 · Apache-2.0
 
 ## Exports
 
@@ -78,6 +78,13 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `chipOf` | function | `export function chipOf(` | Which state the chip is in. |
 | `ChordReport` | interface | `export interface ChordReport` | The app's chord report, as Access's state carries it (CA-U04). |
 | `CompileResponse` | interface | `export interface CompileResponse` |  |
+| `CONFIRM_SETTLE_MS` | variable | `CONFIRM_SETTLE_MS = 500` | How long after the answer key a Return must come to confirm it: sooner, it came with typing. |
+| `ConfirmedAnswer` | typealias | `export type ConfirmedAnswer = "once" \| "disconnect" \| "always" \| "handover" \| "never";` | What a confirmed answer does. |
+| `confirmedBy` | function | `export function confirmedBy(key: string): ConfirmedAnswer \| undefined` | The view's answer keys that need a confirm, and what each does. |
+| `confirmLeft` | function | `export function confirmLeft(pending: PendingAnswer): string` | Said when a confirm is left with q, Esc or ^x: nothing was sent. |
+| `confirmLine` | function | `export function confirmLine(answer: ConfirmedAnswer, who: string, what: string): string` | The confirm line: what the answer does, to whom, and the one key that does it. |
+| `confirmStep` | function | `export function confirmStep(pending: PendingAnswer, key: { readonly return: boolean }, now: number, shownRequest: string \| undefined): ConfirmStep` | What a key does while `pending` waits: Return, past the settle time and on the request still shown, sends it; anything else cancels it, with why. |
+| `ConfirmStep` | typealias | `export type ConfirmStep = { readonly kind: "send" } \| { readonly kind: "cancel"; readonly said: string };` | What a key does to a pending answer. |
 | `CONNECT_KINDS` | variable | `CONNECT_KINDS: readonly ConnectKindWords[] = [` |  |
 | `connectArgs` | function | `export function connectArgs(` | The connect action's arguments for a kind (CA-X03): the adapter the person chose under *Advanced*, or the first of the kind's adapters that is ready. |
 | `ConnectKind` | typealias | `export type ConnectKind = "page" \| "app" \| "api" \| "program";` | The four things the form offers, in the order a new person meets them. |
@@ -160,6 +167,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `pausedBy` | function | `export function pausedBy(state: AccessState \| undefined, now: number = Date.now()): "person" \| "another-program" \| undefined` | Whose input agents wait for now (CC-16; W4-51): a person's when any pause not yet over is a person's, another program's when every one is; undefined when none is. |
 | `pausedSentence` | function | `export function pausedSentence(state: AccessState \| undefined, now: number = Date.now()): string \| undefined` | What a view says while agents wait (CC-16; W4-51): the person's sentence or another program's; undefined when none waits. |
 | `pausedUntil` | function | `export function pausedUntil(state: AccessState \| undefined, now: number = Date.now()): number \| undefined` | The latest end of a pause for a person that has not ended by `now` (CC-16), if any. |
+| `PendingAnswer` | interface | `export interface PendingAnswer` | An answer key pressed and waiting for its Return. |
 | `PERMISSION_IDS` | variable | `PERMISSION_IDS = [` | The permission identifiers the broker uses (contract `PERMISSIONS`); `repo-checks` keeps the two lists equal. |
 | `PERMISSION_WORDS` | variable | `PERMISSION_WORDS: Readonly<Record<PermissionId, PermissionWords>> ` | Every permission the broker has, in words. |
 | `PermissionId` | typealias | `export type PermissionId = (typeof PERMISSION_IDS)[number];` |  |
