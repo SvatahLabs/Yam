@@ -36,6 +36,7 @@ import type {
   SummaryResponse,
 } from "../shapes.js";
 import { parseBinding } from "../bindings.js";
+import { neededInputs, type NeededInputs } from "./inputs-words.js";
 
 /** One row of the flow list (the `Main` artboard's left column). */
 export interface FlowRow {
@@ -151,6 +152,12 @@ export interface FlowsState extends ScreenStateBase {
   readonly inspector?: StepInspector;
   /** The story names in the open file, for `run.story` and the palette. */
   readonly stories: readonly string[];
+  /**
+   * The inputs the open file's stories need and have no default for, from
+   * `GET /project`'s signatures (YB-24): while there are any, Run and Bind
+   * targets say the command line runs it (`inputs-words.ts`).
+   */
+  readonly inputs?: readonly NeededInputs[];
   readonly story?: string;
 }
 
@@ -480,6 +487,7 @@ export const flowsScreen: Screen<FlowsState> = {
       ...(compiled.plan?.hash === undefined ? {} : { planHash: compiled.plan.hash }),
       ...(inspector === undefined ? {} : { inspector }),
       stories: file === undefined ? [] : storiesOf(file),
+      ...(file === undefined || neededInputs(project.stories, file).length === 0 ? {} : { inputs: neededInputs(project.stories, file) }),
       ...(params.story === undefined ? {} : { story: params.story }),
     };
   },

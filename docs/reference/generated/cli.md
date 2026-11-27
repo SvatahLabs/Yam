@@ -117,7 +117,7 @@ Exit codes: 0 ok · 2 compile errors · 3 model unavailable
 ### `yam record`
 
 ```text
-yam record [dir] [--name <story>] | yam record --flow <file> | yam record --all [--story <name>] [--rebind] [--gateway human|anthropic|fake] [--force-production] [--json]
+yam record [dir] [--name <story>] | yam record --flow <file> | yam record --all [--story <name>] [--input <name>=<value>] [--rebind] [--gateway human|anthropic|fake] [--force-production] [--json]
 
 Alone: record a new flow from what you do. The browser opens at the application; drive it; each click and each value you enter becomes a sentence, each element you touch a binding. Enter at the terminal ends it and writes flows/<story>.flow. With --flow or --all: bind the targets of a flow somebody wrote, by driving it step by step — your click in the browser at each unbound target (human, the default at a terminal with no credential), or a model gateway.
 
@@ -125,6 +125,7 @@ Alone: record a new flow from what you do. The browser opens at the application;
   --all                           bind every unbound target in the plan
   --flow <file>                   only this flow
   --story <name>                  only this story; repeatable
+  --input <name>=<value>          an input a story's signature declares, for the stories it binds; repeatable
   --rebind                        record elements that already have a binding
   --gateway human|anthropic|fake  who grounds a phrase to an element: you, in the browser; a model; or the committed answers
   --force-production              record against a production configuration anyway
@@ -138,13 +139,14 @@ Exit codes: 0 ok · 2 compile errors · 4 grounding failed · 5 expectation fail
 ### `yam run`
 
 ```text
-yam run [dir] [--host playwright|none] [--flow <file>] [--story <name>] [--workers <n>] [--resume <runId> --from <stepId>] [--no-check] [--json]
+yam run [dir] [--host playwright|none] [--flow <file>] [--story <name>] [--input <name>=<value>] [--workers <n>] [--resume <runId> --from <stepId>] [--no-check] [--json]
 
 Replay the plan. The plan is checked first when the flows changed; the run directory holds results, summary, audit, checkpoints and screenshots; the exit code is the verdict.
 
   --host playwright|none            inside Playwright Test, or the standalone executor (default: none)
   --flow <file>                     only this flow
   --story <name>                    only this story; repeatable
+  --input <name>=<value>            an input a story's signature declares; repeatable
   --workers <n>                     flows in parallel
   --resume <runId> --from <stepId>  pick a run up at a checkpoint
   --no-check                        run the plan on disk as it is; refused when it is stale

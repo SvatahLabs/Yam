@@ -109,7 +109,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `ModifierName` | typealias | `export type ModifierName = keyof typeof MODIFIER_KEYSYMS;` |  |
 | `modifierOf` | function | `export function modifierOf(keysym: string): ModifierName \| undefined` | Which modifier a keysym is, when it is one. |
 | `Monitor` | interface | `export interface Monitor` | A monitor (design §13.1): one per X screen; on macOS, one per active display, the main one "primary". |
-| `namesOf` | function | `export function namesOf(owner: ProcessIdentity): string[]` | The names a scope may name a process by: its executable's file name, its process name and, on macOS, its bundle identifier, lower case. |
+| `namesOf` | function | `export function namesOf(owner: ProcessIdentity): string[]` | The names a scope may name a process by: its executable's file name, its process name, on macOS its bundle identifier, and on Linux the name the script it runs gives it (YB-35: `desktop icons`, for `gjs` running GNOME's desktop), lower case. |
 | `NO_POWERSHELL` | variable | `NO_POWERSHELL = "Yam runs its screen helper with Windows PowerShell 5.1, which is part of Windows, and found it nowhere in this computer's system folder."` | Said where Windows PowerShell is not where Windows keeps it. |
 | `NOT_ON_THIS_COMPUTER` | variable | `NOT_ON_THIS_COMPUTER = "Yam cannot control the whole screen on this kind of computer yet."` | On a computer this version has no driver for: Windows, until CA-D03. macOS (CA-D02) and Linux with X11 have theirs. |
 | `NOTHING` | variable | `NOTHING: GuardSet = { view: {}, pointer: {}, keyboard: {}, excluded: {} }` | A guard set that covers nothing: every event is refused and every window masked. |

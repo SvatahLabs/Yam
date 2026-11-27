@@ -130,6 +130,8 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `importResultView` | function | `export function importResultView(value: unknown): ImportState["result"]` | `POST /migrate`'s answer → the rows the screen shows. |
 | `ImportState` | interface | `export interface ImportState extends ScreenStateBase` |  |
 | `INPUT_SHOWN_MS` | variable | `INPUT_SHOWN_MS = 10_000` | How long the chip says "controlling" after a batch of input (design §16.2). |
+| `InputsCommand` | interface | `export interface InputsCommand` | What the sentence's command does: run the file or one story, or bind the file's targets. |
+| `inputsSentence` | function | `export function inputsSentence(needs: readonly NeededInputs[], command: InputsCommand): string` | The sentence: who needs what, that Yam's window cannot give it yet, and the command that can, with an `--input` for each. |
 | `isProject` | function | `export function isProject(answer: unknown): boolean` | Whether `GET /project`'s answer is a project (W2U-91, CX-03). |
 | `kindNotReadyWords` | function | `export function kindNotReadyWords(` | Why a kind cannot be connected to here (W5-1006): the reason of its first way, in the kind's own order, that is not ready. |
 | `KNOWN_WORDS` | variable | `KNOWN_WORDS: Readonly<Record<KnownEffect, { readonly label: string; readonly sentence: string }>> ` | A known program's setting, in a person's words (D12). |
@@ -138,9 +140,13 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `letGoWords` | function | `export function letGoWords(keys: readonly string[], buttons: readonly string[]): string` | What to do about it: let go of "it", or of "each" where more than one thing is down (W3B-104: "each" was said of Shift alone). |
 | `loadRecord` | function | `export async function loadRecord(` | Load the **record** mode's half of a Session (TV-M04). |
 | `loadSurface` | function | `export async function loadSurface(` | Load the **do** mode's half of a Session (TV-M04). |
+| `missingInputOfMessage` | function | `export function missingInputOfMessage(message: string): NeededInputs \| undefined` | The input a failed session's message says was not given, or nothing for any other message. |
+| `missingInputsOf` | function | `export function missingInputsOf(cause: unknown): NeededInputs[] \| undefined` | The inputs a refused run names (`POST /run`'s 400 `missing-inputs`), or nothing for any other failure. |
 | `modeExplain` | function | `export function modeExplain(state: { readonly mode: SessionMode; readonly record: RecordView }): string` | What the chosen mode does, as the mode row says it (W5-470): under Bind targets, what its session does. |
 | `modeFrom` | function | `export function modeFrom(value: unknown): SessionMode` | `--mode`, validated against the model's own list; `do` when unsaid. |
 | `namesBreak` | function | `export function namesBreak(word: string, head: string): string` | Where a word too wide for its line breaks (W5-173): of `head`, the most of `word` one line holds, as much as ends where two of its names part — all of it when the next character starts a name ("/", "\\" or "@"), else up to its last "/" or "\\", or to its last "@"; and all of it when no such place leaves more than a separator on the line, a name wider than the line being broken at the line's edge. |
+| `neededInputs` | function | `export function neededInputs(stories: ProjectResponse["stories"], file: string): NeededInputs[]` | The inputs each story of a file needs and has no default for, in the file's order: none for a story that needs none. |
+| `NeededInputs` | interface | `export interface NeededInputs` | One story's inputs that have no default: what must be given for it to run. |
 | `NEEDS_PROJECT` | variable | `NEEDS_PROJECT ` | What needs a project on Session, said before a person starts it (W2U-91). |
 | `needsProject` | function | `export function needsProject(screen: ScreenId): boolean` |  |
 | `NOT_PAIRED` | variable | `NOT_PAIRED = "not paired — this is the name it gives itself"` | What a view says beside the name of an asker that is not a paired agent (design §7.1; W2-13): its name is its own declaration, which any client can make — a paired agent's included, and in letters that only look the same. |

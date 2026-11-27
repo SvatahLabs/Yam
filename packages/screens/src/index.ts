@@ -32,6 +32,7 @@ export { ACTIONS, actionById, actionsForScreen, argsFor, stateFor } from "./regi
 
 export { flowsScreen } from "./screens/flows.js";
 export type { FlowsState, FlowRow, FlowLine, StepInspector } from "./screens/flows.js";
+export { inputsSentence, missingInputOfMessage, missingInputsOf, neededInputs, type InputsCommand, type NeededInputs } from "./screens/inputs-words.js";
 
 export { runScreen, applyEvent, runStateFrom, stamp, policyText } from "./screens/run.js";
 export type { RunState, RunStepRow, RunStoryRow, AuditRow, RunInspector } from "./screens/run.js";

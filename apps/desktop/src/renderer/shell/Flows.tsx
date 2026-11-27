@@ -86,6 +86,7 @@ export function FlowsScreen(props: FlowsProps): React.JSX.Element {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const needsInputs = state.inputs === undefined ? undefined : props.actions.find((one) => one.id === "run.flow")?.unavailable?.(state);
   return (
     <>
       {/* The shared `Toolbar`, so the title floor and the shedding of
@@ -99,6 +100,14 @@ export function FlowsScreen(props: FlowsProps): React.JSX.Element {
         primary="run.flow"
         {...(dirty ? { beside: <Pill tone="abort" label="unsaved" /> } : {})}
       />
+      {/* A flow whose stories need inputs runs from the command line (YB-24,
+          release-0.2.2.md §3): Run is greyed, and this says why and how,
+          where the person looks, not on hover alone. */}
+      {needsInputs === undefined ? null : (
+        <p className="sv-hint" id="flows-needs-inputs" role="note">
+          {needsInputs}
+        </p>
+      )}
 
       <div className="sv-main">
         <aside className="sv-list" id="flows-files-pane" aria-label="Flow files">

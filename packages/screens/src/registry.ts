@@ -39,6 +39,7 @@ import { agentTestView } from "./screens/surfaces.js";
 import { openFrom } from "./screens/open-recording.js";
 import { addressLabel, hideAddressSecrets } from "./address.js";
 import { refusalText } from "./failures.js";
+import { inputsSentence, missingInputsOf, type InputsCommand, type NeededInputs } from "./screens/inputs-words.js";
 import { agentName, whileStopped } from "./screens/access-words.js";
 
 /** Most actions are available whenever their screen loaded at all. */
@@ -209,6 +210,36 @@ const isAlreadyRecording = (cause: unknown): boolean => {
 };
 
 const refused = (message: string, code?: string): ActionOutcome => ({ ok: false, message, ...(code === undefined ? {} : { code }) });
+
+/**
+ * Why Run, Run story or Bind targets cannot run the open flow from Yam's
+ * window (YB-24, option C): its stories need inputs the window cannot give
+ * yet, and the command line can. Run and Bind targets while any story of the
+ * open file needs one; Run story while the chosen story does.
+ */
+function needsInputs(state: ScreenStateBase, verb: "run" | "record" | "story"): string | undefined {
+  const flows = state as ScreenStateBase & { readonly file?: string; readonly story?: string; readonly inputs?: readonly NeededInputs[] };
+  const needs = flows.inputs ?? [];
+  if (verb === "story") {
+    const chosen = needs.filter((one) => one.story === flows.story);
+    return chosen.length === 0 ? undefined : inputsSentence(chosen, { verb: "run", story: flows.story! });
+  }
+  if (needs.length === 0) return undefined;
+  return inputsSentence(needs, { verb, ...(flows.file === undefined ? {} : { file: flows.file }) });
+}
+
+/** A run the service refused for inputs nothing supplied, said as the screens say it (YB-24); anything else thrown on. */
+async function runOrSay(start: () => Promise<unknown>, command: InputsCommand): Promise<{ value: unknown } | ActionOutcome> {
+  try {
+    return { value: await start() };
+  } catch (cause) {
+    const missing = missingInputsOf(cause);
+    if (missing === undefined) throw cause;
+    return refused(inputsSentence(missing, command), "missing-inputs");
+  }
+}
+
+const said = (outcome: { value: unknown } | ActionOutcome): outcome is ActionOutcome => "ok" in outcome;
 
 /** `{ runId }` off an answer, whatever else came with it. */
 const runIdOf = (value: unknown): string | undefined => {
@@ -1120,11 +1151,13 @@ const ACTIONS_ONLY: readonly Action[] = [
     group: "Actions",
     screen: "flows",
     cli: "yam run --flow <file>",
-    availableWhen: loaded,
+    // Not a flow whose stories need inputs, which the command line runs (YB-24).
+    availableWhen: (state) => loaded(state) && needsInputs(state, "run") === undefined,
+    unavailable: (state) => needsInputs(state, "run"),
     async run(service, args): Promise<ActionOutcome> {
-      const value = await service.postRun(
-        typeof args.file === "string" ? { flows: [args.file] } : {},
-      );
+      const started = await runOrSay(() => service.postRun(typeof args.file === "string" ? { flows: [args.file] } : {}), { verb: "run", ...(typeof args.file === "string" ? { file: args.file } : {}) });
+      if (said(started)) return started;
+      const { value } = started;
       const runId = runIdOf(value);
       return ok(runId === undefined ? "Started a run." : `Started run ${runId}.`, {
         value,
@@ -1139,10 +1172,14 @@ const ACTIONS_ONLY: readonly Action[] = [
     group: "Actions",
     screen: "flows",
     cli: "yam run --story <name>",
-    availableWhen: loaded,
+    availableWhen: (state) => loaded(state) && needsInputs(state, "story") === undefined,
+    unavailable: (state) => needsInputs(state, "story"),
     async run(service, args): Promise<ActionOutcome> {
       if (typeof args.story !== "string") return refused("No story is selected.");
-      const value = await service.postRun({ stories: [args.story] });
+      const story = args.story;
+      const started = await runOrSay(() => service.postRun({ stories: [story] }), { verb: "run", story });
+      if (said(started)) return started;
+      const { value } = started;
       const runId = runIdOf(value);
       return ok(`Started run ${runId ?? "?"} for “${args.story}”.`, {
         value,
@@ -1161,9 +1198,9 @@ const ACTIONS_ONLY: readonly Action[] = [
     availableWhen: (state) => loaded(state) && (state.screen !== "run" || runShown(state) === undefined),
     unavailable: (state) => (state.screen === "run" ? runShown(state) : undefined),
     async run(service, args): Promise<ActionOutcome> {
-      const value = await service.postRun(
-        typeof args.file === "string" ? { flows: [args.file] } : {},
-      );
+      const started = await runOrSay(() => service.postRun(typeof args.file === "string" ? { flows: [args.file] } : {}), { verb: "run", ...(typeof args.file === "string" ? { file: args.file } : {}) });
+      if (said(started)) return started;
+      const { value } = started;
       const runId = runIdOf(value);
       return ok(`Started run ${runId ?? "?"}.`, {
         value,
@@ -1277,7 +1314,9 @@ const ACTIONS_ONLY: readonly Action[] = [
     group: "Actions",
     screen: "flows",
     cli: "yam record --flow <file>",
-    availableWhen: loaded,
+    // Not a flow whose stories need inputs: binding runs its stories, and the command line gives them (YB-24).
+    availableWhen: (state) => loaded(state) && needsInputs(state, "record") === undefined,
+    unavailable: (state) => needsInputs(state, "record"),
     async run(service, args): Promise<ActionOutcome> {
       let value: unknown;
       try {

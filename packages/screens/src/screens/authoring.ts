@@ -29,6 +29,7 @@ import { actionsForScreen } from "../registry.js";
 import type { ServiceEventLike } from "../service.js";
 import type { Pill, Screen, ScreenParams, ScreenStateBase } from "../types.js";
 import { parseBinding } from "../bindings.js";
+import { inputsSentence, missingInputOfMessage } from "./inputs-words.js";
 
 /**
  * The day something was recorded, in words ("2 September 2026"), not an ISO
@@ -817,6 +818,18 @@ function failedAdvice(
   message: string,
   options: { readonly file?: string | undefined; readonly said?: string | undefined } = {},
 ): { readonly message: string; readonly advice: string; readonly fromFlows: string; readonly of: "bind" | "capture" } {
+  /*
+   * A story run without an input it needs (YB-24): the runtime's words end with
+   * CLI advice out of context here ("Pass it with --input…"), and the advice
+   * below would add "Check that the application is running…", which has
+   * nothing to do with it. Said as Flows says it: the command line binds it.
+   */
+  const needs = kind === "bind" ? missingInputOfMessage(message) : undefined;
+  if (needs !== undefined) {
+    const sentence = inputsSentence([needs], { verb: "record", ...(options.file === undefined ? {} : { file: options.file }) });
+    const after = /nothing was written|no target was saved/i.test(options.said ?? "") ? "Bind its targets from the command line." : "No target was saved.";
+    return { message: sentence, advice: after, fromFlows: after, of: kind };
+  }
   const own = OWN_ADVICE.exec(message);
   const why = own === null ? message : message.slice(0, own.index).trimEnd();
   const check = own?.[1] ?? "Check that the application is running at the project's base URL";

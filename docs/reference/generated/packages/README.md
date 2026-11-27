@@ -20,7 +20,7 @@ One page per workspace package, generated from its entry point. `@svatah/yam` is
 | [`@svatah/yam-bindings-cli`](bindings-cli.md) | 28 | The yam-bindings command line: bindings, heal, surface conform and the healing eval for module (a) |
 | [`@svatah/yam-compiler`](compiler.md) | 51 | Compiler tiers, validation, lint and plan writer |
 | [`@svatah/yam-conformance`](conformance.md) | 17 | Surface and runtime conformance suites |
-| [`@svatah/yam-contract`](contract.md) | 145 | The surface operation catalogue and the contract fingerprint every client agrees on |
+| [`@svatah/yam-contract`](contract.md) | 148 | The surface operation catalogue and the contract fingerprint every client agrees on |
 | [`@svatah/yam-gateway`](gateway.md) | 44 | Model gateway: local and frontier backends, caching, redaction, provenance |
 | [`@svatah/yam-healer`](healer.md) | 44 | Failure selection, model-free repair, verification and diff |
 | [`@svatah/yam-host-playwright`](host-playwright.md) | 22 | Playwright Test host for Yam flows: the yam fixture, generated specs and the results reporter |
@@ -31,7 +31,7 @@ One page per workspace package, generated from its entry point. `@svatah/yam` is
 | [`@svatah/yam-recorder`](recorder.md) | 51 | Grounding, record session and report |
 | [`@svatah/yam-runtime`](runtime.md) | 50 | Runner-agnostic executor core: scope, guards, checkpoints, policies, results, audit |
 | [`@svatah/yam-schema`](schema.md) | 240 | Zod definitions and generated JSON Schemas for the Yam artifact contracts |
-| [`@svatah/yam-screens`](screens.md) | 286 | The headless screen model: one set of screens, actions and keys behind the app, `yam ui`, the SDK and the CLI |
+| [`@svatah/yam-screens`](screens.md) | 292 | The headless screen model: one set of screens, actions and keys behind the app, `yam ui`, the SDK and the CLI |
 | [`@svatah/yam-sdk`](sdk.md) | 17 | The typed TypeScript client for the Yam local service, generated from its OpenAPI description (REQ-SDK-1) |
 | [`@svatah/yam-service`](service.md) | 31 | Local HTTP and event-stream service (yam serve) |
 | [`@svatah/yam-spec`](spec.md) | 54 | Flow reader, grammar, target dictionary, signatures |

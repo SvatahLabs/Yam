@@ -285,7 +285,10 @@ export function Toolbar(props: ToolbarProps): React.JSX.Element {
             }
             {...(acceleratorFor(one.id) === undefined ? {} : { accelerator: acceleratorFor(one.id)! })}
             disabled={!one.availableWhen(props.state) || props.greyedFor?.(one) !== undefined}
-            {...(props.greyedFor?.(one) === undefined ? {} : { title: props.greyedFor(one)! })}
+            {...((props.greyedFor?.(one) ?? (one.availableWhen(props.state) ? undefined : one.unavailable?.(props.state))) === undefined
+              ? {}
+              : // A greyed control says why on hover, as the palette does (YB-24: Run on a flow whose stories need inputs).
+                { title: (props.greyedFor?.(one) ?? one.unavailable?.(props.state))! })}
             onPress={() => props.onAction(one.id)}
             data={{
               "toolbar-action": one.id,
