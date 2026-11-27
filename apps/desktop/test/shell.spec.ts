@@ -382,6 +382,16 @@ heal: { onFail: false, relocalizeThreshold: 0.72, margin: 0.1, useModel: false }
   );
   // The project opens after `ready`, so the shell arrives a moment later.
   await page.locator("#rail-flows").waitFor({ state: "visible", timeout: 120_000 });
+  /*
+   * A copy of Yam run from out/ says it is not the installed one (YB-07),
+   * naming both paths. A person reads the note once and presses OK
+   * (release-0.2.5 §4); the screens after it are measured without it.
+   */
+  const copyNoteOk = page.locator("#copy-warning-ok");
+  if (await copyNoteOk.waitFor({ state: "visible", timeout: 10_000 }).then(() => true, () => false)) {
+    await copyNoteOk.click();
+    await page.locator("#copy-warning").waitFor({ state: "hidden", timeout: 10_000 });
+  }
 });
 
 test.afterAll(async () => {
@@ -2247,6 +2257,11 @@ test("the chip stops every agent and resumes them, on Session (CA-U03)", async (
   // The chip's one button has just turned into Resume, and takes no press for a moment (W2-50).
   await readIt();
   await page.locator("#access-chip-resume").click();
+  /*
+   * The pointer leaves the chip (release-0.2.5 §4): left on Stop, its hover
+   * words drew over every screen measured after this one.
+   */
+  await page.locator("#crumb-section").hover();
   await expect.poll(async () => (await asTheAgent(agent)).stopped, { timeout: 20_000 }).toBe(false);
   await expect(page.locator("#crumb-section")).toHaveText("Session");
   const events = audited().map((one) => String(one.detail?.["event"] ?? ""));

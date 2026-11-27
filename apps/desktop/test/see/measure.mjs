@@ -51,6 +51,11 @@
  * not Yam's vocabulary to police. `title` is not collected: it is where the
  * whole of a shortened value, an exact time or a path is meant to be.
  *
+ * What `WORDS_EXEMPT` matches is not read for words or broken words, though its
+ * geometry is measured as any box's (release-0.2.5 §4): the copy note names
+ * both copies' paths, which is what a person needs to tell them apart (YB-07),
+ * and a path is long and breaks where it must.
+ *
  * Plain JavaScript with no imports, because Playwright sends this function's
  * source to the page: a transpiler's helper in it would be undefined there.
  */
@@ -61,6 +66,24 @@
  */
 export function measure(options) {
   const tolerance = (options && options.tolerance) || 1;
+  /* Read for geometry only, never for words or broken words (release-0.2.5 §4). */
+  const WORDS_EXEMPT = "#copy-warning";
+  /** @param {Element} element */
+  const exempt = (element) => element.closest(WORDS_EXEMPT) !== null;
+  /** An element's text, with what is exempt in it said as " … ". @param {Element} element */
+  const textOutsideExempt = (element) => {
+    let whole = "";
+    const walk = document.createTreeWalker(element, window.NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node !== null; node = walk.nextNode()) {
+      const parent = node.parentElement;
+      if (parent !== null && exempt(parent)) {
+        if (!whole.endsWith(" … ")) whole += " … ";
+        continue;
+      }
+      whole += node.textContent || "";
+    }
+    return whole;
+  };
   const INTERACTIVE = [
     "button",
     "a[href]",
@@ -279,7 +302,7 @@ export function measure(options) {
     runs.push({ node: /** @type {Text} */ (node), element, rects, parts });
     const code = element.closest("code, kbd, pre, samp, .sv-code, .sv-kbd, [data-command]") !== null;
     const yours = element.closest("[data-yours]") !== null;
-    strings.push({ text: text.replace(/\s+/g, " ").trim(), where: nameOf(element), source: "text", code, yours });
+    if (!exempt(element)) strings.push({ text: text.replace(/\s+/g, " ").trim(), where: nameOf(element), source: "text", code, yours });
   }
 
   /* A sentence JSX split into several text nodes is read whole as well: "service " + the address. */
@@ -289,6 +312,7 @@ export function measure(options) {
     const element = run.element;
     if (joined.has(element)) continue;
     joined.add(element);
+    if (exempt(element)) continue;
     const texts = Array.from(element.childNodes).filter((child) => child.nodeType === 3 && (child.textContent || "").trim() !== "");
     if (texts.length < 2 && element.children.length === 0) continue;
     // The person's own words and what an agent asks for stay out of the sentence they sit in.
@@ -298,6 +322,10 @@ export function measure(options) {
       const parent = node.parentElement;
       if (parent !== null && parent !== element && parent.closest("[data-yours]") !== null && !element.closest("[data-yours]")) {
         whole += " … ";
+        continue;
+      }
+      if (parent !== null && exempt(parent)) {
+        if (!whole.endsWith(" … ")) whole += " … ";
         continue;
       }
       whole += node.textContent || "";
@@ -427,7 +455,7 @@ export function measure(options) {
   /** @type {Set<Element>} */
   const brokenIn = new Set();
   for (const run of runs) {
-    if (brokenIn.has(run.element) || run.rects.length < 2) continue;
+    if (brokenIn.has(run.element) || run.rects.length < 2 || exempt(run.element)) continue;
     const argument = run.element.closest(".sv-ask-arg");
     if (argument !== null && carriesOn(argument)) continue;
     const text = run.node.textContent || "";
@@ -846,6 +874,7 @@ export function measure(options) {
 
   for (const element of Array.from(document.querySelectorAll("[aria-label], [placeholder], img[alt]"))) {
     if (!shown(element) && !element.matches("[role=status], [role=region], [role=dialog], nav, main, aside, header, footer, section")) continue;
+    if (exempt(element)) continue;
     const code = element.closest("code, kbd, pre, samp, .sv-code, [data-command]") !== null;
     const yours = element.closest("[data-yours]") !== null;
     for (const [attribute, source] of /** @type {const} */ ([
@@ -860,7 +889,8 @@ export function measure(options) {
 
   /* What a screen reader reads and an eye does not — a live region, a hidden caption — is still a rendered string (EX-04). */
   for (const element of Array.from(document.querySelectorAll(".sv-visually-hidden, [aria-live], caption"))) {
-    const whole = (element.textContent || "").replace(/\s+/g, " ").trim();
+    if (exempt(element)) continue;
+    const whole = textOutsideExempt(element).replace(/\s+/g, " ").trim();
     if (whole === "" || whole.length > 400) continue;
     const yours = element.closest("[data-yours]") !== null;
     strings.push({ text: whole, where: nameOf(element), source: "text", code: false, yours });
