@@ -112,7 +112,7 @@ the audit's `access` entries. Requests sent later on an `http` session to other 
   - `agent`;
   - `host`, the lowercase hostname, without the port;
   - `permission`;
-  - `via`: `handover`, `grant`, `default`, or `person` when the person's own grant covered it.
+  - `via`: `handover`, `grant` (something else the person gave it), or `default` (the catalogue's default).
 
   It also tells the views about it. The calls that count:
   - a `connect` with a `url`;
@@ -121,9 +121,11 @@ the audit's `access` entries. Requests sent later on an `http` session to other 
     the session's `label`.
 - **Once per agent and host for each broker run**, so a looping agent does not fill Recent's thirty lines. Each new
   host gets its own line.
-- **Recent's words:** "Claude Code reached example.com on the web". The outcome reads "Allowed, under your handover",
-  "Allowed: agents may by default", or "Allowed, by your grant". `yam access watch` and the cockpit read the same
-  entry.
+- **Recent's words:** "Claude Code reached example.com on the web". The outcome reads "allowed, under your handover",
+  "allowed, by what you gave it", or "allowed: agents may by default". `yam access watch` says the same sentence, and
+  the cockpit reads the same entry.
+- How it went unasked is read from the same decision, quietly. A host the decision would not allow is not said,
+  because its refusal is already its record. A person's own calls are not listed.
 - The audit is "the log", and nothing more is written to it per request. A refused call writes nothing new, since
   its refusal is already recorded.
 - Loopback hosts (`localhost`, `127.0.0.1`, `::1`) are listed like any other host.
@@ -131,12 +133,15 @@ the audit's `access` entries. Requests sent later on an `http` session to other 
 ### Tests
 
 - `packages/surface-control/test/web-reached.test.ts`, against a real broker with the http adapter faked:
-  - a handover agent's `connect` to `https://example.com` writes one `access.web-reached` with `via: "handover"`;
+  - an agent's `connect` to `https://Example.com/start` writes one `access.web-reached` for `example.com`, with
+    `via: "default"`;
   - a `request` to `/again` on that session writes nothing more;
   - a `request` to `https://other.example/x` writes a second entry, for `other.example`;
   - `GET /access`'s `recent` carries both;
-  - a second agent reaching `example.com` gets its own entry.
-- `packages/screens/test/access.test.ts`: the Recent row's summary and outcome for each `via`.
+  - a second agent reaching `example.com` gets its own entry;
+  - a person's own connect writes none.
+  - The handover's `via` is proven in the guest.
+- `packages/screens/test/access.test.ts`: the Recent row's summary and outcome for each `via`, read back and live.
 
 ### Proof in a guest
 

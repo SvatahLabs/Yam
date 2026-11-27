@@ -48,7 +48,7 @@ import {
   said,
   stillHeldSentence,
   stopWords,
-  viewRefusedWords,
+  viewRefusedWords, webReachedWords, webViaWords,
   visibleScope,
   whileStopped,
   whyOf,
@@ -1147,6 +1147,9 @@ function recentWords(raw: Raw, label: (id: string) => string, platform?: string,
     // An agent refused the window where you answer Yam, a stretch of tries once (W5-203): never the application.
     case "access.view-refused":
       return { at, agent, summary: viewRefusedWords(triesOf(detail["count"])), outcome: "" };
+    // A web host an agent reached, though nobody was asked (YB-60): each host once.
+    case "access.web-reached":
+      return { at, agent, summary: webReachedWords(text(detail["host"])), outcome: webViaWords(text(detail["via"])) };
     /* What Yam may control and with whom (D12): a switch, and a known program, in the words Access draws them in. */
     case "access.switched": {
       const name = text(detail["name"]) || "a switch";
@@ -2203,6 +2206,18 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
       // An act taken back while it waits is said so at once, in every view (W5-708).
       const taken = text(event["grant"]) === "" ? state : takenBackIn(state, text(event["grant"]), Date.now());
       return { ...taken, grants: taken.grants.filter((one) => !gone.has(one.id)) };
+    }
+    case "access.web-reached": {
+      // A web host an agent reached, though nobody was asked (YB-60): a line of its own, each host once a broker run.
+      const principal = text(event["agent"]);
+      if (principal === "" || text(event["host"]) === "") return state;
+      const told = typeof event["label"] === "string" && event["label"] !== "" ? event["label"] : undefined;
+      const name = agentName(agentOf(principal)?.label ?? told ?? labelOf(principal)).name;
+      const mark = markIn(state.agents)(principal);
+      return {
+        ...state,
+        recent: [...state.recent, { at: text(event["at"]), agent: name, summary: webReachedWords(text(event["host"])), outcome: webViaWords(text(event["via"])), ...(mark === undefined ? {} : { unpaired: mark }) }].slice(-30),
+      };
     }
     case "access.view-refused": {
       /*

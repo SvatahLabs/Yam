@@ -26,6 +26,8 @@ export const ACCESS_EVENT_KINDS = [
   "access.confirmed",
   /** An agent refused the window where a person answers Yam, and the stretch of tries it is one of (W5-203). */
   "access.view-refused",
+  /** The first time an agent reaches a web host, this broker run (YB-60, Yam 0.2.5): shown in Recent, though nobody was asked. */
+  "access.web-reached",
   "agent.connected",
   "agent.left",
   "control.changed",

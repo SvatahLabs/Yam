@@ -802,6 +802,24 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     const answered = viewAnswers.get(request);
     return answered === undefined ? undefined : { view: answered.view, chain: await viewHostsOf.chainOf(answered.pid) };
   };
+  /*
+   * Each web host an agent reaches, once an agent and host a broker run
+   * (YB-60, Yam 0.2.5): an access record, which Access's Recent lists, and an
+   * event for the views. A handover or the catalogue's default allows it
+   * unasked, and the person still sees where it went.
+   */
+  const webSeen = new Set<string>();
+  const webKey = (connection: Connection, host: string): string => `${principals.agentOf(connection)?.id ?? connection.principal.id}\u0000${host}`;
+  const webHosts: NonNullable<AccessPointContext["webHosts"]> = {
+    seen: (connection, host) => webSeen.has(webKey(connection, host)),
+    said: (connection, reached) => {
+      webSeen.add(webKey(connection, reached.host));
+      const agent = principals.agentOf(connection)?.id ?? connection.principal.id;
+      const said = { agent, host: reached.host, permission: reached.permission, via: reached.via };
+      record("access", { event: "access.web-reached", ...said }, connection);
+      views.broadcast("access.web-reached", { ...said, label: connection.principal.label });
+    },
+  };
   const access: AccessPointContext = {
     principals,
     yam,
@@ -828,6 +846,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     // Read on every call: a stop written while this broker was busy is in force the moment it is free, and the rest of it is done then (W1B-13).
     stop: () => stopOnDisk(),
     audit,
+    webHosts,
   };
 
   /*

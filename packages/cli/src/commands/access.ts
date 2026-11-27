@@ -45,6 +45,8 @@ import {
   agentStoppedSentence,
   agentResumedSentence,
   viewRefusedSentence,
+  webReachedWords,
+  webViaWords,
   unpairedMark,
   visibleScope,
   whileStopped,
@@ -1968,6 +1970,8 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
           since?: string;
           label?: string;
           count?: number;
+          host?: string;
+          via?: string;
         };
         if (json) io.out(JSON.stringify({ broker: broker.url, ...event }));
         /*
@@ -2013,6 +2017,12 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
          * than a minute apart, as the broker counts them — by the agent's
          * name, in Recent's words: an agent retrying in a loop is one line.
          */
+        // A web host an agent reached, though nobody was asked (YB-60): once a host, in Recent's words.
+        if (!json && event.kind === "access.web-reached" && typeof event.agent === "string" && typeof event.host === "string") {
+          const listed = (await agentsOn(broker)).get(event.agent);
+          const name = agentName(listed?.label ?? event.label ?? "An agent").name;
+          fitted(io.out, `${name} ${webReachedWords(event.host)}: ${webViaWords(event.via ?? "")}.`);
+        }
         if (!json && event.kind === "access.view-refused" && typeof event.agent === "string") {
           const stretch = `${broker.url}\u0000${event.agent}\u0000${event.since ?? ""}`;
           const whose = `${broker.url}\u0000${event.agent}`;

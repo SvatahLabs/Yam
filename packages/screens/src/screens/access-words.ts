@@ -633,6 +633,17 @@ export function viewRefusedWords(count = 1): string {
 /** The watch's sentence (`yam access watch`), in Recent's words: the program, as the app and the cockpit say it (W5-481). */
 export const viewRefusedSentence = (name: string, count = 1): string => `${name} ${viewRefusedWords(count)}.`;
 
+/** A web host an agent reached, on Recent's line (YB-60). */
+export function webReachedWords(host: string): string {
+  return `reached ${host} on the web`;
+}
+
+/** How it went unasked (YB-60): a handover, something the person gave it, or what agents may by default. */
+export function webViaWords(via: string): string {
+  return via === "handover" ? "allowed, under your handover" : via === "grant" ? "allowed, by what you gave it" : "allowed: agents may by default";
+}
+
+
 /** How long a permission lasts, in words, when it is not until a time ("until it disconnects", "once", "always"). */
 export function lifetimeWords(kind: string): string {
   switch (kind) {

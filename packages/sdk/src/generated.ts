@@ -107,7 +107,7 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
 ];
 
 /** Every event kind the stream carries (LLD §13.5). */
-export const EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log", "access.requested", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed", "access.view-refused", "agent.connected", "agent.left", "control.changed", "input.starting", "input.dispatched", "screenshot.taken", "display.held", "display.person"] as const;
+export const EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log", "access.requested", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed", "access.view-refused", "access.web-reached", "agent.connected", "agent.left", "control.changed", "input.starting", "input.dispatched", "screenshot.taken", "display.held", "display.person"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 export interface ServiceConnection {

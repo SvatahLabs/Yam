@@ -104,6 +104,15 @@ export interface AccessPointContext {
   readonly stop?: () => StopState;
   /** The audit, which every decision is written to (design §9). */
   readonly audit?: AuditLog;
+  /**
+   * The web hosts an agent has reached this broker run (YB-60, Yam 0.2.5):
+   * `seen` whether this agent reached this host already, and `said` to record
+   * a new one in the audit and the views, where Access's Recent lists it.
+   */
+  readonly webHosts?: {
+    readonly seen: (connection: Connection, host: string) => boolean;
+    readonly said: (connection: Connection, reached: { readonly host: string; readonly permission: string; readonly via: WebVia }) => void;
+  };
   /** Yam, by identity (W3A-10): what the guard set excludes as Yam's, whatever a grant says. */
   readonly yam?: YamIdentity;
   /** What the broker started for sessions, by pid and start: not Yam's, though Yam started the broker (CA-K05). */
@@ -991,6 +1000,63 @@ async function judge(ctx: AccessPointContext, connection: Connection, check: Che
     ...(decision.effect === "deny" ? { code: decision.code, kind: decision.kind } : {}),
   };
   return { decision, record };
+}
+
+/** Under what an agent's web request went unasked (YB-60): a handover, a grant, or the catalogue's default. */
+export type WebVia = "handover" | "grant" | "default";
+
+/** A web address's host, as Recent names it: lowercase, no port, no brackets; `undefined` for anything not http(s) or ws(s). */
+export function webHostOf(address: string, base?: string): string | undefined {
+  try {
+    const url = base === undefined ? new URL(address) : new URL(address, base);
+    if (!/^(https?|wss?):$/.test(url.protocol) || url.hostname === "") return undefined;
+    return url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The hosts a call reaches on the web (YB-60): a connect's or a navigate's
+ * address, each `web.open` check; and a request on an http session, its URL
+ * joined to the address the session was opened on.
+ */
+export function webReachOf(ctx: AccessPointContext, operation: BrokerOperation, args: Record<string, unknown>, checks: readonly Check[]): Array<{ readonly host: string; readonly check: Check }> {
+  const out: Array<{ host: string; check: Check }> = [];
+  for (const check of checks) {
+    if (check.permission !== "web.open") continue;
+    const host = webHostOf(check.target);
+    if (host !== undefined) out.push({ host, check });
+  }
+  if (operation === "request") {
+    const session = sessionOf(args);
+    const entry = session === undefined ? undefined : ctx.sessions.get(session);
+    const request = (args["request"] ?? {}) as { url?: unknown };
+    const url = typeof request.url === "string" ? request.url : "";
+    const host = webHostOf(url, entry?.label !== undefined && webHostOf(entry.label) !== undefined ? entry.label : undefined);
+    if (host !== undefined) out.push({ host, check: { permission: "http.request", target: host } });
+  }
+  const once = new Set<string>();
+  return out.filter((one) => !once.has(one.host) && once.add(one.host) !== undefined);
+}
+
+/**
+ * Each host an agent's admitted call reaches, said once an agent and host a
+ * broker run (YB-60, the owner 2026-11-27: "allow, but show it"). What is
+ * asked does not change; how it was allowed is read from the same decision,
+ * quietly, and a host the decision would not allow is not said here, since
+ * its refusal is its record.
+ */
+async function sayWebReached(ctx: AccessPointContext, connection: Connection, operation: BrokerOperation, args: Record<string, unknown>, checks: readonly Check[]): Promise<void> {
+  const hosts = ctx.webHosts;
+  if (hosts === undefined || connection.principal.kind !== "agent") return;
+  for (const { host, check } of webReachOf(ctx, operation, args, checks)) {
+    if (hosts.seen(connection, host)) continue;
+    const { decision } = await judge(ctx, connection, check);
+    if (decision.effect !== "allow") continue;
+    const via: WebVia = decision.grant === undefined ? "default" : decision.grant.handover !== undefined ? "handover" : "grant";
+    hosts.said(connection, { host, permission: check.permission, via });
+  }
 }
 
 /** The same, by a name a caller with its own `judge` reaches (W5-566). */
@@ -2707,6 +2773,8 @@ export async function admit(
    * at its turn (W5-611), as input is (W5-610): its checks with the batch
    * they were asked under, and what the person allowed once for them.
    */
+  // Each new web host the call reaches, in Recent and the audit (YB-60).
+  await sayWebReached(ctx, connection, operation, args, checks);
   if (operation === "act" || operation === "request") {
     const asker = ctx.principals.agentOf(connection);
     const batch = asker === undefined ? undefined : batchOf(asker.id, operation, args);

@@ -2120,3 +2120,33 @@ describe("an allowed act that waits, at the top of Waiting (W5-740)", () => {
     expect(allowedWaitsNotice(state, now)).toBe(allowedSentence(state, now));
   });
 });
+
+/**
+ * Each web host an agent reaches, in Recent (YB-60, Yam 0.2.5): the owner,
+ * 2026-11-27, "allow, but show it". Read back from the record and as it
+ * happens, in the same words, for each way it went unasked.
+ */
+describe("a web host an agent reached, in Recent (YB-60)", () => {
+  const AT = "2026-11-27T10:00:00.000Z";
+  const row = (via: string, host = "example.com") => ({ at: AT, kind: "access", who: "Claude Code (MCP)", detail: { event: "access.web-reached", agent: "p_claude", host, permission: "web.open", via } });
+
+  it("says the host and how it went unasked, read back from the record", async () => {
+    for (const [via, outcome] of [
+      ["handover", "allowed, under your handover"],
+      ["grant", "allowed, by what you gave it"],
+      ["default", "allowed: agents may by default"],
+    ] as const) {
+      const state = await load({ status: { ...FIXTURE.status, recent: [row(via)] }, agents: FIXTURE.agents });
+      expect(state.recent.at(-1)).toMatchObject({ agent: "Claude Code", summary: "reached example.com on the web", outcome });
+      expect(wordsFindings(`Claude Code ${state.recent.at(-1)!.summary}: ${outcome}.`)).toEqual([]);
+    }
+  });
+
+  it("adds a line as it happens, in the same words", async () => {
+    let state = await load({ status: { ...FIXTURE.status, recent: [] }, agents: FIXTURE.agents });
+    state = applyAccessEvent(state, { kind: "access.web-reached", at: AT, agent: "p_claude", host: "other.example", permission: "http.request", via: "handover", label: "Claude Code (MCP)" });
+    expect(state.recent.at(-1)).toMatchObject({ agent: "Claude Code", summary: "reached other.example on the web", outcome: "allowed, under your handover" });
+    // An event that names no host adds nothing.
+    expect(applyAccessEvent(state, { kind: "access.web-reached", at: AT, agent: "p_claude" }).recent).toHaveLength(state.recent.length);
+  });
+});

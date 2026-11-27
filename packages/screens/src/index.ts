@@ -156,6 +156,8 @@ export {
   agentResumedSentence,
   viewRefusedSentence,
   viewRefusedWords,
+  webReachedWords,
+  webViaWords,
   STOPPED_BY,
   stopKeysBy,
   stopKeysShown,
