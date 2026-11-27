@@ -1,6 +1,6 @@
 {
   "name": "@svatah/yam-adapter-appium",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Appium adapter: Android Chrome and native",
   "license": "Apache-2.0",
   "homepage": "https://yam.svatah.com",

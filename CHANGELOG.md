@@ -7,6 +7,40 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.2.2] — 2026-11-26
+
+From the owner's decisions of 2026-11-26 (`docs/spec/computer-control/release-0.2.2.md`). (d) the menu bar,
+(h) terminals in the harness and (i) the 500-character limit are unchanged, as decided. (f) waits on Apple
+enrolment.
+
+### Security
+
+- **Under a handover, GNOME's desktop is the shell's (YB-35, option A).** On Ubuntu 24.04 GNOME (X11) every
+  screenshot under a handover was masked whole. The desktop is the Desktop Icons extension's full-screen window,
+  a `gjs` process the handover's shell names did not cover. It is now known by the script it runs
+  (`…/gnome-shell/extensions/ding@rastersoft.com/app/ding.js`), never by `gjs` itself, and is counted as the
+  operating system's shell: seen, clicked and dropped onto under a handover, and asked about as "the desktop"
+  without one. Another `gjs` script is still asked about.
+- **Keys sent while GNOME's overview is open are the shell's (YB-35, option A).** With the overview open, the
+  keyboard belongs to GNOME Shell, but keys were judged into the window behind it, a terminal included. The
+  driver reads `OverviewActive` from the Shell's D-Bus. While it is open, keys count as the shell's, which a
+  handover covers. If the Shell does not answer, keys are judged as before.
+
+### Fixed
+
+- **Stop every agent works on the first click, even with Yam in the background ((g)).** On macOS the first
+  click on Yam's window only brought it forward, so Stop took two clicks. The main window now takes the first
+  click. That click acts only on Stop every agent, in the access chip and the bar. Anywhere else it is
+  swallowed whole, as macOS did before, so it answers, chooses or focuses nothing. Windows and Linux are
+  unchanged.
+- **A flow whose stories need inputs says it runs from the command line ((j), YB-24 option C).** Yam's window
+  cannot give a story's inputs yet. On such a flow, Run, Bind targets and Run story (for the chosen story) are
+  now greyed, and Flows says why under its toolbar, naming the stories, the inputs, and the command to use,
+  for example `yam run --flow flows/login.flow --input username=… --input password=…`. A refused run and a
+  binding that fails for an input now say the same. They no longer show the service's API words, "Pass it with
+  --input", or "Check that the application is running…". `yam run --help` and `yam record --help` list
+  `--input`. An inputs form comes later.
+
 ## [0.2.1] — 2026-11-12
 
 ### Security
