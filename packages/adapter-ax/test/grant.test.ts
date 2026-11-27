@@ -141,7 +141,9 @@ describe("asking TCC (native-feedback D6)", () => {
     const asked = scripts.filter((one) => one.includes("AXIsProcessTrusted"));
     expect(asked.length).toBeGreaterThan(0);
     for (const one of asked) expect(one).not.toContain("numberWithBool(true)");
-    expect(asked.at(-1)).toContain("numberWithBool(false)");
+    // YB-36: the quiet question takes no options at all.
+    expect(asked.at(-1)).toContain("AXIsProcessTrusted()");
+    expect(asked.at(-1)).not.toContain("AXIsProcessTrustedWithOptions");
   });
 
   it.runIf(process.platform === "darwin")("asks AXIsProcessTrusted through the developer tools' Python first (CA-U06)", async () => {

@@ -246,21 +246,26 @@ async function askTcc(
 
 /*
  * The TCC calls, through the ObjC bridge `bridge.ts` already uses for
- * `CGSessionCopyCurrentDictionary`. No native module: these are two C
- * functions, and `osascript -l JavaScript` can reach both.
+ * `CGSessionCopyCurrentDictionary`. No native module: these are C functions,
+ * and `osascript -l JavaScript` can reach them, each bound by hand.
  *
- * `AXIsProcessTrustedWithOptions` is auto-bridged from ApplicationServices;
- * `CGPreflightScreenCaptureAccess` and `CGRequestScreenCaptureAccess` are not,
- * and are bound by hand.
+ * YB-36: on macOS 27 the bridge does not give `$.kAXTrustedCheckOptionPrompt`
+ * as a string (it is a function), so the options' key was not the prompt's,
+ * and `AXIsProcessTrustedWithOptions` read a null pointer: osascript crashed
+ * (`CFGetTypeID` at 0x8) at every check, about every 40 s on the guest, and
+ * the answer was "could not ask" (CA-U06's "no status in 59 ms"). The quiet
+ * check asks `AXIsProcessTrusted`, which takes no options, as the display
+ * helper does; the prompting one names the key by its own string,
+ * "AXTrustedCheckOptionPrompt", the value of `kAXTrustedCheckOptionPrompt`.
  */
 const ACCESSIBILITY_PREFLIGHT_SCRIPT = `ObjC.import('ApplicationServices');
-const options = $.NSDictionary.dictionaryWithObjectForKey(
-  $.NSNumber.numberWithBool(false), $.kAXTrustedCheckOptionPrompt);
-String($.AXIsProcessTrustedWithOptions(options));`;
+ObjC.bindFunction('AXIsProcessTrusted', ['bool', []]);
+String($.AXIsProcessTrusted());`;
 
 const ACCESSIBILITY_REQUEST_SCRIPT = `ObjC.import('ApplicationServices');
+ObjC.bindFunction('AXIsProcessTrustedWithOptions', ['bool', ['id']]);
 const options = $.NSDictionary.dictionaryWithObjectForKey(
-  $.NSNumber.numberWithBool(true), $.kAXTrustedCheckOptionPrompt);
+  $.NSNumber.numberWithBool(true), $('AXTrustedCheckOptionPrompt'));
 String($.AXIsProcessTrustedWithOptions(options));`;
 
 const SCREEN_PREFLIGHT_SCRIPT = `ObjC.import('CoreGraphics');
