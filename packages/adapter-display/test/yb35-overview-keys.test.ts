@@ -60,7 +60,7 @@ describe("the plan while the overview holds the keyboard (YB-35)", () => {
     const { driver } = overview(true);
     const surface = createDisplaySurface({ platform: "linux", env: { DISPLAY: ":99" }, driver: () => driver });
     await surface.openDisplay({ id: "primary", stateDir: "/nowhere" });
-    const plan = (await surface.resolveInput({ events: [{ type: "type", text: "gedit" }] })) as { keyboardWindow?: string; applications: Array<{ executable?: string }>; events: Array<{ keyboard?: number | null }> };
+    const plan = (await surface.resolveInput({ events: [{ type: "type", text: "gedit" }] })) as unknown as { keyboardWindow?: string; applications: Array<{ executable?: string }>; events: Array<{ keyboard?: number | null }> };
     expect(plan.applications[plan.events[0]!.keyboard!]?.executable).toBe(GNOME_SHELL.executable);
     expect(plan.keyboardWindow).toBeUndefined();
     await surface.close();
@@ -70,7 +70,7 @@ describe("the plan while the overview holds the keyboard (YB-35)", () => {
     const { driver, xterm } = overview(false);
     const surface = createDisplaySurface({ platform: "linux", env: { DISPLAY: ":99" }, driver: () => driver });
     await surface.openDisplay({ id: "primary", stateDir: "/nowhere" });
-    const plan = (await surface.resolveInput({ events: [{ type: "type", text: "gedit" }] })) as { keyboardWindow?: string };
+    const plan = (await surface.resolveInput({ events: [{ type: "type", text: "gedit" }] })) as unknown as { keyboardWindow?: string };
     expect(plan.keyboardWindow).toBe(xterm);
     await surface.close();
   });

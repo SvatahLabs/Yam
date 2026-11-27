@@ -13,8 +13,12 @@
  * press's default too, so nothing is answered, chosen or focused by it.
  *
  * A press brought the window forward when the window did not have the focus
- * as it was pressed, or got it less than `ACTIVATING_MS` before and no press
- * since has been that one: a quick second click acts.
+ * as it was pressed, or came forward less than `ACTIVATING_MS` before and no
+ * press since has been that one: a quick second click acts. The window comes
+ * forward when it gets the focus after losing it (or after being opened
+ * without it): a window that opens with the focus was never in the
+ * background, and its first click acts. Durations are read on the monotonic
+ * clock, which a change of the wall clock does not move.
  *
  * macOS alone: Windows and Linux already pass the first click through, and
  * nothing changes there.
@@ -37,11 +41,15 @@ export function onMacOS(nav: Pick<Navigator, "userAgent"> = navigator): boolean 
  * Installs the rule on a window; returns what removes it. `now` is the clock
  * the rule reads, a test's own where it says.
  */
-export function guardFirstClick(win: Window = window, now: () => number = () => Date.now()): () => void {
+export function guardFirstClick(win: Window = window, now: () => number = () => performance.now()): () => void {
   const doc = win.document;
-  // When the window last got the focus: never, while it has had it since the page loaded.
+  // Whether the window is in the background: opened without the focus, or has lost it since.
+  let away = !doc.hasFocus();
+  // When the window last came forward: never, while it has not been in the background.
   let focusedAt = Number.NEGATIVE_INFINITY;
-  // Whether a press since the window got the focus was the one that brought it forward.
+  // When a press last found the window without the focus: that press is the one that brings it forward.
+  let pressedAwayAt = Number.NEGATIVE_INFINITY;
+  // Whether a press since the window came forward was the one that brought it forward.
   let taken = false;
   // The press under way: whether it is swallowed, and when it began.
   let press: { readonly swallowed: boolean; readonly at: number } | undefined;
@@ -54,11 +62,17 @@ export function guardFirstClick(win: Window = window, now: () => number = () => 
     if (event.cancelable) event.preventDefault();
   };
 
-  const onFocus = (event: FocusEvent): void => {
-    // The window's own focus, not an element's inside it.
+  const onBlur = (event: FocusEvent): void => {
+    // The window's own, not an element's inside it.
     if (event.target instanceof Element) return;
+    away = true;
+  };
+  const onFocus = (event: FocusEvent): void => {
+    if (event.target instanceof Element || !away) return;
+    away = false;
     focusedAt = now();
-    taken = false;
+    // The focus that follows the press that brought the window forward: that press was the one.
+    taken = focusedAt - pressedAwayAt < ACTIVATING_MS;
   };
   const onPress = (event: Event): void => {
     // A pointer's press is followed by its mouse press: one decision for both.
@@ -67,6 +81,10 @@ export function guardFirstClick(win: Window = window, now: () => number = () => 
       return;
     }
     const first = activating();
+    if (!doc.hasFocus()) {
+      away = true;
+      pressedAwayAt = now();
+    }
     if (first) taken = true;
     press = { swallowed: first && !marked(event.target), at: now() };
     if (press.swallowed) swallow(event);
@@ -78,10 +96,12 @@ export function guardFirstClick(win: Window = window, now: () => number = () => 
   };
 
   const options = { capture: true } as const;
+  win.addEventListener("blur", onBlur, options);
   win.addEventListener("focus", onFocus, options);
   for (const type of ["pointerdown", "mousedown"]) win.addEventListener(type, onPress, options);
   for (const type of ["pointerup", "mouseup", "click", "pointercancel"]) win.addEventListener(type, onRelease, options);
   return () => {
+    win.removeEventListener("blur", onBlur, options);
     win.removeEventListener("focus", onFocus, options);
     for (const type of ["pointerdown", "mousedown"]) win.removeEventListener(type, onPress, options);
     for (const type of ["pointerup", "mouseup", "click", "pointercancel"]) win.removeEventListener(type, onRelease, options);

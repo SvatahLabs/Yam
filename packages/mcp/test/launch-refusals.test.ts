@@ -151,10 +151,17 @@ describe("the launch-refusal fixture (design §18)", () => {
    */
   it("lists each amendment with its old sentence, its changelog line, and the old sentence gone from the code", () => {
     const changelog = readFileSync(join(ROOT, "CHANGELOG.md"), "utf8");
-    // Unreleased and the latest release: cutting a version moves Unreleased's lines into it (0.2.1).
+    /*
+     * Every section since the last published version (tagged v0.2.0): cutting a
+     * build moves Unreleased's lines into it (0.2.1), and the builds handed
+     * over while experimenting (0.2.1, 0.2.2…, versioning.md) are not published.
+     * Move PUBLISHED on the next publish.
+     */
+    const PUBLISHED = "0.2.0";
     const start = changelog.indexOf("## [Unreleased]");
-    const latest = changelog.indexOf("\n## [", start + 1);
-    const unreleased = changelog.slice(start, changelog.indexOf("\n## [", latest + 1));
+    const published = changelog.indexOf(`\n## [${PUBLISHED}]`, start + 1);
+    expect(published, `CHANGELOG.md has a ${PUBLISHED} section`).toBeGreaterThan(start);
+    const unreleased = changelog.slice(start, published);
     expect(FIXTURE.amended.map((one) => one.id)).toContain("W4-47");
     for (const amendment of FIXTURE.amended) {
       if ("template" in amendment) {
@@ -170,7 +177,7 @@ describe("the launch-refusal fixture (design §18)", () => {
         }
       }
       expect(amendment.now, amendment.id).not.toBe(amendment.was);
-      expect(unreleased, `${amendment.id} has no line in CHANGELOG.md's Unreleased or latest section`).toContain(`(${amendment.id})`);
+      expect(unreleased, `${amendment.id} has no line in CHANGELOG.md since the last published version`).toContain(`(${amendment.id})`);
       // What follows what the sentence names: the holder's name (W4-47), or the program's or the application's (W6H-D4).
       const said = amendment.was.split(/\$\{(?:holder|name)\}/).at(-1)!.replace(/^"\s*/, "");
       for (const file of [join(ROOT, "packages", "mcp", "src", "server.ts"), join(ROOT, "packages", "surface-control", "src", "launch-rules.ts")]) {

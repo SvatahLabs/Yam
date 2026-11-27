@@ -9,11 +9,12 @@
  * every agent alone: anywhere else that click is swallowed whole — its press,
  * its release, its click — so nothing is answered, chosen or focused by it. A
  * press brings the window forward when the window does not have the focus, or
- * got it less than 500 ms before and no press since has.
+ * came forward (got it back after losing it) less than 500 ms before and no
+ * press since has. A window that opens with the focus takes its first click.
  *
  * jsdom has no window server: a window in the background is
- * `document.hasFocus()` false, and the window coming forward is its `focus`
- * event. Shown failing on b9dfa979: there is no rule, so the click in the
+ * `document.hasFocus()` false, and the window coming forward is its `blur` then `focus`
+ * events. Shown failing on b9dfa979: there is no rule, so the click in the
  * background answered the request; the window takes no first click.
  */
 import { readFileSync } from "node:fs";
@@ -39,6 +40,14 @@ function focus(has: boolean): void {
   const before = Object.getOwnPropertyDescriptor(document, "hasFocus");
   Object.defineProperty(document, "hasFocus", { configurable: true, value: () => has });
   undo.push(() => (before === undefined ? delete (document as { hasFocus?: unknown }).hasFocus : Object.defineProperty(document, "hasFocus", before)));
+}
+
+/** The window coming forward from the background: it loses the focus, then gets it. */
+function comeForward(): void {
+  act(() => {
+    window.dispatchEvent(new FocusEvent("blur"));
+    window.dispatchEvent(new FocusEvent("focus"));
+  });
 }
 
 /** One click as a pointer makes it: its press, its release, and the click. */
@@ -85,7 +94,7 @@ describe("the rule (release-0.2.2.md §2)", () => {
     let now = 1_000;
     focus(true);
     const reached = page(() => now);
-    act(() => void window.dispatchEvent(new FocusEvent("focus")));
+    comeForward();
     now += ACTIVATING_MS - 1;
     click(document.getElementById("answer")!);
     expect(reached, "the click that brought the window forward").toEqual([]);
@@ -98,10 +107,36 @@ describe("the rule (release-0.2.2.md §2)", () => {
     let now = 1_000;
     focus(true);
     const reached = page(() => now);
-    act(() => void window.dispatchEvent(new FocusEvent("focus")));
+    comeForward();
     now += ACTIVATING_MS;
     click(document.getElementById("answer")!);
     expect(reached).toHaveLength(5);
+  });
+
+  it("lets the first click act in a window that opened with the focus, whose focus came at once: it was never in the background", () => {
+    // As Chromium opens a page: the window's focus at load, with no loss of it before. A clock that stands still (a test's) is no different.
+    focus(true);
+    const reached = page(() => 1_000);
+    act(() => void window.dispatchEvent(new FocusEvent("focus")));
+    click(document.getElementById("answer")!);
+    expect(reached).toHaveLength(5);
+  });
+
+  it("counts the press that found the window in the background as the one, when the focus follows it: the next click acts", () => {
+    let now = 1_000;
+    focus(true);
+    const reached = page(() => now);
+    act(() => void window.dispatchEvent(new FocusEvent("blur")));
+    focus(false);
+    click(document.getElementById("answer")!);
+    expect(reached, "the click that brought the window forward").toEqual([]);
+    // The window server gives the focus after the press.
+    focus(true);
+    now += 20;
+    act(() => void window.dispatchEvent(new FocusEvent("focus")));
+    now += 100;
+    click(document.getElementById("answer")!);
+    expect(reached, "the next click, within 500 ms").toHaveLength(5);
   });
 
   it("is macOS's alone, by what Chromium says of the platform", () => {
