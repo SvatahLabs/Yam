@@ -2357,7 +2357,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
      * while sessions are open: going closes them, and that is the person's to
      * do first, not a side effect of a settings button.
      */
-    "adopt-broker": async (connection) => {
+    "adopt-broker": async (connection, input) => {
       if (options.onAdopt === undefined) {
         return [501, failedEnvelope(makeRequestId(), undefined, "UNSUPPORTED_OPERATION", "This broker cannot hand itself over; stop it and let the app start one.")];
       }
@@ -2365,7 +2365,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       if (open > 0) {
         return [409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${open === 1 ? "A session is" : `${open} sessions are`} open here; moving the broker would close ${open === 1 ? "it" : "them"}. Close ${open === 1 ? "it" : "them"} first.`)];
       }
-      record("access", { event: "broker.adopted", by: connection.principal.label }, connection);
+      // The app's own takeover as it opens says so (0.2.6 fix 6): Recent names Yam, not the person, for it.
+      record("access", { event: "broker.adopted", by: connection.principal.label, ...(input["startup"] === true ? { startup: true } : {}) }, connection);
       /*
        * Out of every registry before the answer, so that no view lists it and
        * the next command starts its successor rather than finding this one

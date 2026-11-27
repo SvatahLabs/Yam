@@ -413,7 +413,7 @@ async function sessionsFromHealth(broker: BrokerDescriptor): Promise<number | un
 
 async function adoptAsTheApp(broker: BrokerDescriptor): Promise<boolean> {
   try {
-    const answer = await accessBroker({ url: broker.url, token: broker.token, hello: { kind: "person", channel: "app", transport: "service" } }, "POST", "/access/broker/adopt", {});
+    const answer = await accessBroker({ url: broker.url, token: broker.token, hello: { kind: "person", channel: "app", transport: "service" } }, "POST", "/access/broker/adopt", { startup: true });
     return answer.status === 200;
   } catch {
     return false;

@@ -1189,7 +1189,13 @@ function recentWords(raw: Raw, label: (id: string) => string, platform?: string,
       // What an agent's screen helper may have left down, and what to do about it (design §8).
       return { at, agent: "Yam", summary: `could not let go of ${heldWords(strings(detail["keys"]), strings(detail["buttons"]))} for an agent`, outcome: letGoWords(strings(detail["keys"]), strings(detail["buttons"])) };
     case "broker.adopted":
-      return { at, agent: short(who || text(detail["by"]) || "a person"), summary: "moved this copy of Yam under the app", outcome: "" };
+      /*
+       * What changed and who did it (0.2.6 fix 6): "You moved this copy of Yam
+       * under the app" was said for the takeover the app makes as it opens,
+       * which nobody pressed (uat-025 m-37), in words nobody could follow.
+       */
+      if (detail["startup"] === true) return { at, agent: "Yam", summary: "took over computer control as it opened", outcome: "" };
+      return { at, agent: short(who || text(detail["by"]) || "a person"), summary: "moved computer control into the Yam app", outcome: "" };
     case "agent.rebound": {
       // The same agent, connected again under a new id (YB-51): what it asked, and what you answered it, is its again.
       const asked = Array.isArray(detail["requests"]) ? detail["requests"].length : 0;

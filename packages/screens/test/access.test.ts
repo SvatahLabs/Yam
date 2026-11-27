@@ -1782,6 +1782,29 @@ describe("why a batch's request matters is what it would do (W3B-103)", () => {
  * in Recent and in `yam access watch` (the look check's frames of what a real
  * broker answered on Linux).
  */
+describe("Recent says who moved computer control into the app, and where (0.2.6 fix 6; uat-025 m-37)", () => {
+  const AT = "2026-11-27T19:20:00.000Z";
+  const loadAdopted = async (detail: Record<string, unknown>, who?: string): Promise<AccessState> =>
+    load({
+      status: { ...FIXTURE.status, recent: [{ at: AT, kind: "access", ...(who === undefined ? {} : { who }), detail: { event: "broker.adopted", ...detail } }] },
+      agents: FIXTURE.agents,
+      os: FIXTURE.os,
+    });
+  it("names Yam for the takeover the app makes as it opens, which nobody pressed", async () => {
+    const one = (await loadAdopted({ by: "You (Yam)", startup: true }, "You (Yam)")).recent[0]!;
+    expect([one.agent, one.summary]).toEqual(["Yam", "took over computer control as it opened"]);
+  });
+  it("names the person for their own press, in words that say where computer control went", async () => {
+    const one = (await loadAdopted({ by: "You (Yam)" }, "You (Yam)")).recent[0]!;
+    expect([one.agent, one.summary]).toEqual(["You", "moved computer control into the Yam app"]);
+  });
+  it("never says the old words", async () => {
+    for (const detail of [{ by: "You (Yam)", startup: true }, { by: "You (Yam)" }]) {
+      expect((await loadAdopted(detail, "You (Yam)")).recent[0]!.summary).not.toMatch(/this copy of Yam|under the app/);
+    }
+  });
+});
+
 describe("what may still be held says each only of more than one (W3B-104)", () => {
   const AT = "2026-09-09T18:44:56.000Z";
   const loadHeld = async (keys: string[], buttons: string[]): Promise<AccessState> =>

@@ -523,7 +523,12 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     mutation: true,
     cli: { command: "access adopt-broker", flags: [] },
     service: { method: "POST", path: "/access/broker/adopt" },
-    inputSchema: z.object({}),
+    /*
+     * `startup`: the app's own takeover as it opens (0.2.6 fix 6), not the
+     * person's press, so Recent can say Yam did it. Recent said "You moved
+     * this copy of Yam under the app" for a takeover nobody pressed.
+     */
+    inputSchema: z.object({ startup: z.boolean().optional() }),
     outputSchema: ok,
   },
 ];
