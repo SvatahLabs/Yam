@@ -23,7 +23,7 @@
  * loads this file under each environment and holds it to that.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MakerDeb } from "@electron-forge/maker-deb";
@@ -35,6 +35,7 @@ import { VitePlugin } from "@electron-forge/plugin-vite";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
 import type { ForgeConfig, ForgePackagerOptions } from "@electron-forge/shared-types";
 import { TEST_PRODUCT_NAME, linuxPackageName, packagedManifest, packagerName } from "./build/packaged-name.js";
+import { LINUX_COMMAND, linuxYamCommand } from "./build/yam-command.js";
 
 /**
  * The test build's own identity (P10-F7, T11.1).
@@ -365,6 +366,18 @@ const config: ForgeConfig = {
     },
     // After the packager's last edit to the bundle, and before any maker packs it (YB-28, see `signAdHoc`).
     postPackage: async (_forgeConfig, { platform, outputPaths }) => {
+      /*
+       * The Linux package's `yam` (N7): the command line, beside the
+       * executable, which the .deb links from /usr/bin (MakerDeb's `bin`).
+       */
+      if (platform === "linux") {
+        for (const output of outputPaths) {
+          const script = join(output, LINUX_COMMAND);
+          writeFileSync(script, linuxYamCommand(packaged), { mode: 0o755 });
+          chmodSync(script, 0o755);
+        }
+        return;
+      }
       if (osxSign !== undefined || (platform !== "darwin" && platform !== "mas")) return;
       for (const output of outputPaths) signAdHoc(join(output, `${packaged}.app`));
     },
@@ -507,7 +520,13 @@ const config: ForgeConfig = {
         options: {
           name: linuxPackageName(testBuild),
           productName,
-          bin: packaged,
+          /*
+           * /usr/bin/yam is the command line (N7, Yam 0.2.5): the script
+           * `postPackage` writes beside the executable, which opens the app
+           * only when run alone on a desktop. It was the app itself, so `yam
+           * ui` brought the window to the front and exited.
+           */
+          bin: LINUX_COMMAND,
           maintainer: DEB_MAINTAINER,
           icon: `${appIcon}.png`,
           /*
@@ -518,6 +537,12 @@ const config: ForgeConfig = {
            * product name itself (build/packaged-name.ts `linuxWindowClass`).
            */
           desktopTemplate: resolve(here, "build", "linux.desktop.ejs"),
+          /*
+           * The entry's Exec names the app itself (N7): /usr/bin/yam is the
+           * command line now. Not one of the maker's own options; the
+           * installer hands every option to the template.
+           */
+          ...({ appExecutable: packaged } as object),
           // The same link on Linux (CA-D08): the desktop entry handles the scheme.
           ...(testBuild ? {} : { mimeType: ["x-scheme-handler/yam"] }),
         },

@@ -1679,6 +1679,28 @@ function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: 
     }
   }, []);
   const status = under === undefined ? undefined : setupStatus(props.os, under);
+  // "Install the yam command" (N7, Yam 0.2.5): offered only where the window can run it.
+  const [installing, setInstalling] = useState(false);
+  const [installed, setInstalled] = useState<{ readonly installed: boolean; readonly said: string; readonly copy?: string } | undefined>(undefined);
+  const canInstall = ((): boolean => {
+    try {
+      return bridge().installYamCommand !== undefined;
+    } catch {
+      return false;
+    }
+  })();
+  const install = (): void => {
+    setInstalling(true);
+    let asked: Promise<{ readonly installed: boolean; readonly said: string; readonly copy?: string }> | undefined;
+    try {
+      asked = bridge().installYamCommand?.();
+    } catch {
+      asked = undefined;
+    }
+    void (asked ?? Promise.resolve({ installed: false, said: "This window cannot install the yam command." }))
+      .then(setInstalled, (error: unknown) => setInstalled({ installed: false, said: error instanceof Error ? error.message : String(error) }))
+      .finally(() => setInstalling(false));
+  };
   const connect = (): void => {
     setConnecting(true);
     let asked: Promise<{ readonly connected: boolean; readonly said: string; readonly copy?: string }> | undefined;
@@ -1694,13 +1716,26 @@ function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: 
   return (
     <Section id="access-setup-section" title="Set up">
       <div className="sv-section-pad">
-        <Button id="access-connect-claude-code" label="Connect Claude Code" title="Let Claude Code use this computer through Yam, in every project" disabled={connecting} onPress={connect} />
+        <div id="access-setup-buttons" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Button id="access-connect-claude-code" label="Connect Claude Code" title="Let Claude Code use this computer through Yam, in every project" disabled={connecting} onPress={connect} />
+          {canInstall ? <Button id="access-install-yam-command" label="Install the yam command" title="Let a terminal run yam, the command line that comes with this Yam" variant="ghost" disabled={installing} onPress={install} /> : null}
+        </div>
         {connected === undefined ? null : (
           <p id="access-connect-said" role="status">
             {connected.said}
             {connected.copy === undefined ? null : (
               <code className="sv-mono" id="access-connect-copy" style={{ display: "block", overflowWrap: "anywhere", userSelect: "text", marginTop: 4 }}>
                 {connected.copy}
+              </code>
+            )}
+          </p>
+        )}
+        {installed === undefined ? null : (
+          <p id="access-yam-command-said" role="status">
+            {installed.said}
+            {installed.copy === undefined ? null : (
+              <code className="sv-mono" id="access-yam-command-copy" style={{ display: "block", overflowWrap: "anywhere", userSelect: "text", marginTop: 4 }}>
+                {installed.copy}
               </code>
             )}
           </p>

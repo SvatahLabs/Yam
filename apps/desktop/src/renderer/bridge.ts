@@ -43,6 +43,8 @@ export interface AppBridge {
   freeStopKeys(): Promise<KeysFreed>;
   /** "Connect Claude Code" (D3). Optional: a window without it offers the line to copy. */
   connectClaudeCode?(): Promise<{ readonly connected: boolean; readonly said: string; readonly copy?: string }>;
+  /** "Install the yam command" (N7, Yam 0.2.5). Optional: a window without it does not offer it. */
+  installYamCommand?(): Promise<{ readonly installed: boolean; readonly said: string; readonly copy?: string }>;
   /** Whether Yam's broker runs under this app (D3). */
   setupStatus?(): Promise<{ readonly under: "yam" | "other" | "none"; readonly where?: string; readonly platform: string }>;
   /** Whether this Yam is not the installed copy (YB-07), once a run. Optional: a window without it says nothing. */

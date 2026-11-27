@@ -36,6 +36,7 @@ import { DEBUGGING_SWITCHES, debuggingRefusal, developerSetting, developerSettin
 import { APP_SECRET, brokerUnder, recordAppOwner, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
 import { notInstalledCopy, onceOnly, type NotInstalled } from "./installed-copy.js";
 import { connectClaudeCode, findClaude, type Connected } from "@svatah/yam-service/claude-code";
+import { installYamCommand, realEffects, type Installed } from "./yam-command.js";
 import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
 import { linkInArguments, oneCopy, requestOfLink } from "./links.js";
@@ -1082,6 +1083,24 @@ ipcMain.handle("app:connectClaudeCode", (): Connected => {
   }
   // The login shell's PATH, which a windowed app is not given, is where `claude` usually is.
   return connectClaudeCode({ runtime: packagedNode(cli) ?? runtime.path, cli, find: () => findClaude(env) });
+});
+
+/*
+ * "Install the yam command" (N7, Yam 0.2.5): the CLI bundled in this Yam, on
+ * the PATH a new terminal has, by the packaged Node beside it. A development
+ * build has no bundled Node, and says so.
+ */
+ipcMain.handle("app:installYamCommand", (): Installed => {
+  let cli: string | undefined;
+  try {
+    cli = cliPath();
+  } catch {
+    cli = undefined;
+  }
+  const node = cli === undefined || !app.isPackaged ? undefined : packagedNode(cli);
+  const done = installYamCommand(cli === undefined || node === undefined ? undefined : { node, cli }, realEffects());
+  debug("setup.yam-command", { installed: done.installed });
+  return done;
 });
 
 /** The setup panel's status (D3): whether Yam's broker runs under this app. */

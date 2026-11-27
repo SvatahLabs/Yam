@@ -107,6 +107,27 @@ there `yam mcp` says it is not installed. Install it beside the CLI with
 `yam mcp --profile computer`. If the server and Yam ever differ, the
 server says so in its first answer: update the one that is behind.
 
+### The `yam` command
+
+The commands on this page, such as `yam access watch` and `yam ui`, come with
+Yam. To run them in a terminal, press **Install the yam command** in Access →
+Set up, beside Connect Claude Code.
+
+- It writes `~/.local/bin/yam`, a short script that runs the command line
+  inside this Yam. That folder needs no administrator password.
+- When a new terminal would not look in `~/.local/bin`, it adds one line to
+  your shell's login file (`~/.zprofile` for zsh, the Mac's default), and says
+  so: `export PATH="$HOME/.local/bin:$PATH"`. Open a new terminal window
+  afterwards.
+- It never replaces a `yam` it did not write. When another `yam` comes first on
+  your PATH, such as one from `npm i -g @svatah/yam`, it says where that one
+  is. `npm uninstall -g @svatah/yam` removes the npm one.
+- After you move Yam.app, press it again.
+
+On Linux, the `.deb` installs `yam` as the command line. Run alone on the
+desktop, `yam` opens the app, and the Yam icon opens it too. Run alone over
+`ssh`, it shows the command line's help.
+
 To pair from a terminal of your own instead: `yam access agents --pair <name>`.
 **Test the connection** checks that Yam answers and the server starts.
 

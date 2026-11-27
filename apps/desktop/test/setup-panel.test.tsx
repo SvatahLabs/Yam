@@ -84,6 +84,35 @@ describe("the setup panel (D3)", () => {
     await waitFor(() => expect(container.querySelector("#access-connect-copy")?.textContent).toBe("claude mcp add-json --scope user yam '{}'"));
     expect(connects).toBe(1);
   });
+
+  it("offers Install the yam command beside Connect Claude Code, and shows what it said (N7)", async () => {
+    let installs = 0;
+    (window as unknown as { yam: unknown }).yam = {
+      setupStatus: async () => ({ under: "yam", platform: "darwin" }),
+      connectClaudeCode: async () => ({ connected: true, said: "Claude Code can use Yam now." }),
+      installYamCommand: async () => {
+        installs += 1;
+        return { installed: true, said: "Installed the yam command in ~/.local/bin. Open a new terminal window, then run yam ui." };
+      },
+      onFront: () => () => undefined,
+    };
+    const state = (await screenById("access").load(fakeService({ access: access({}) }), {})) as AccessState;
+    const { container } = render(<AccessScreen state={state} params={{}} actions={actionsForScreen("access")} onAction={() => undefined} onParams={() => undefined} />);
+    const buttons = container.querySelector("#access-setup-buttons");
+    expect(buttons?.querySelector("#access-connect-claude-code")).not.toBeNull();
+    expect(buttons?.querySelector("#access-install-yam-command")?.textContent).toBe("Install the yam command");
+    fireEvent.click(container.querySelector("#access-install-yam-command")!);
+    await waitFor(() => expect(container.querySelector("#access-yam-command-said")?.textContent).toContain("Installed the yam command in ~/.local/bin"));
+    expect(installs).toBe(1);
+  });
+
+  it("does not offer the yam command where the window cannot install it", async () => {
+    (window as unknown as { yam: unknown }).yam = { setupStatus: async () => ({ under: "yam", platform: "darwin" }), onFront: () => () => undefined };
+    const state = (await screenById("access").load(fakeService({ access: access({}) }), {})) as AccessState;
+    const { container } = render(<AccessScreen state={state} params={{}} actions={actionsForScreen("access")} onAction={() => undefined} onParams={() => undefined} />);
+    await waitFor(() => expect(container.querySelector("#access-setup-broker")).not.toBeNull());
+    expect(container.querySelector("#access-install-yam-command")).toBeNull();
+  });
 });
 
 describe("the app's owner record (D3)", () => {
