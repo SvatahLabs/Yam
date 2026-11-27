@@ -21,12 +21,20 @@ export interface Preferences {
   readonly window: { readonly width: number; readonly height: number };
   /** Most recent first, at most ten. */
   readonly recentProjects: readonly string[];
+  /**
+   * Set up's progress (0.2.6 fixes 2 and 5): `underway` from the person's
+   * first "Open the setting" until Set up is done, so the window reopens on
+   * Set up after macOS's Quit & Reopen; `tried` once Try it has worked, so Set
+   * up says it is done only then, and still knows it after a restart.
+   */
+  readonly setup: { readonly underway: boolean; readonly tried: boolean };
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
   theme: "system",
   window: { width: 1280, height: 860 },
   recentProjects: [],
+  setup: { underway: false, tried: false },
 };
 
 const MAX_RECENT = 10;
@@ -106,6 +114,7 @@ export function normalise(value: unknown): Preferences {
   const window = (typeof raw["window"] === "object" && raw["window"] !== null
     ? raw["window"]
     : {}) as Record<string, unknown>;
+  const setup = (typeof raw["setup"] === "object" && raw["setup"] !== null ? raw["setup"] : {}) as Record<string, unknown>;
 
   return {
     theme:
@@ -119,6 +128,7 @@ export function normalise(value: unknown): Preferences {
     recentProjects: Array.isArray(raw["recentProjects"])
       ? raw["recentProjects"].filter((one): one is string => typeof one === "string").slice(0, MAX_RECENT)
       : [],
+    setup: { underway: setup["underway"] === true, tried: setup["tried"] === true },
   };
 }
 

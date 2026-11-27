@@ -21,6 +21,8 @@ export interface Preferences {
   readonly theme: "system" | "light" | "dark";
   readonly window: { readonly width: number; readonly height: number };
   readonly recentProjects: readonly string[];
+  /** Set up's progress (0.2.6): underway since an "Open the setting", and whether Try it has worked. Absent from an older main process. */
+  readonly setup?: { readonly underway: boolean; readonly tried: boolean };
   /** Whether a request's notification reaches the person, as the system last said (W2-36). Read-only. */
   readonly notifications?: "on" | "off" | "unknown";
   /** What the system said when a notification failed, word for word, for Details. */

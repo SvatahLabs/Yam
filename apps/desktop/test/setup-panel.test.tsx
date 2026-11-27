@@ -207,6 +207,78 @@ describe("Set up's Try it (YB-63, N3)", () => {
   });
 });
 
+describe("Set up's one line on where it stands (0.2.6 fix 5; uat-025 m-37)", () => {
+  const DONE = "Set up is done: nothing else is in the way of an agent using this computer.";
+  const LEFT = "One step is left: press Try it, below.";
+  const GRANTED = [row("Accessibility", "granted"), row("Screen Recording", "granted")];
+  /** A bridge whose preferences keep Set up's progress as the main process would, with every write seen. */
+  const withPreferences = (platform: string, setup?: { underway: boolean; tried: boolean }) => {
+    const writes: unknown[] = [];
+    let now = setup;
+    (window as unknown as { yam: unknown }).yam = {
+      setupStatus: async () => ({ under: "yam", platform }),
+      onFront: () => () => undefined,
+      preferences: async (next?: { setup?: { underway: boolean; tried: boolean } }) => {
+        if (next !== undefined) {
+          writes.push(next);
+          now = next.setup ?? now;
+        }
+        return { theme: "system", window: { width: 1, height: 1 }, recentProjects: [], ...(now === undefined ? {} : { setup: now }) };
+      },
+    };
+    return writes;
+  };
+  const drawn = async (os: Row[], lastOutcome?: { id: string; ok: boolean; value: unknown; message?: string }) => {
+    const state = (await screenById("access").load(fakeService({ access: access({}) }), {})) as AccessState;
+    return <AccessScreen state={{ ...state, os }} params={{}} actions={actionsForScreen("access")} onAction={() => undefined} onParams={() => undefined} {...(lastOutcome === undefined ? {} : { lastOutcome })} />;
+  };
+  const panelText = (container: HTMLElement): string => container.querySelector("#access-setup-section")?.textContent ?? "";
+
+  it("says Try it is what is left on a Mac before it has worked, then says done once, after it works", async () => {
+    const writes = withPreferences("darwin");
+    const { container, rerender } = render(await drawn(GRANTED));
+    await waitFor(() => expect(container.querySelector("#access-setup-ready")?.textContent).toBe(LEFT));
+    expect(panelText(container)).not.toMatch(/done|You are set/);
+    fireEvent.click(container.querySelector("#access-setup-try")!);
+    rerender(await drawn(GRANTED, { id: "access.try-it", ok: true, value: undefined, message: "Yam reached System Events and saw the screen." }));
+    await waitFor(() => expect(container.querySelector("#access-setup-ready")?.textContent).toBe(DONE));
+    expect(container.querySelector("#access-setup-try-said")?.textContent).toBe("Yam reached System Events and saw the screen.");
+    expect(panelText(container).match(/done/g)).toHaveLength(1);
+    expect(container.querySelectorAll("#access-setup-ready")).toHaveLength(1);
+    expect(writes).toContainEqual({ setup: { underway: false, tried: true } });
+  });
+
+  it("keeps saying Try it is left after a failed Try", async () => {
+    withPreferences("darwin");
+    const { container, rerender } = render(await drawn(GRANTED));
+    await waitFor(() => expect(container.querySelector("#access-setup-try")).not.toBeNull());
+    fireEvent.click(container.querySelector("#access-setup-try")!);
+    rerender(await drawn(GRANTED, { id: "access.try-it", ok: false, value: undefined, message: "Yam could not reach System Events: no." }));
+    expect(container.querySelector("#access-setup-ready")?.textContent).toBe(LEFT);
+  });
+
+  it("knows after a restart that Try it worked", async () => {
+    withPreferences("darwin", { underway: false, tried: true });
+    const { container } = render(await drawn(GRANTED));
+    await waitFor(() => expect(container.querySelector("#access-setup-ready")?.textContent).toBe(DONE));
+  });
+
+  it("forgets that Try it worked when a permission is missing again, and says no line while one is", async () => {
+    const writes = withPreferences("darwin", { underway: false, tried: true });
+    const { container } = render(await drawn([row("Accessibility", "granted"), row("Screen Recording", "denied")]));
+    await waitFor(() => expect(writes).toContainEqual({ setup: { underway: false, tried: false } }));
+    expect(container.querySelector("#access-setup-ready")).toBeNull();
+    expect(container.querySelector("#access-setup-missing")).not.toBeNull();
+  });
+
+  it("says done off a Mac, where there is no Try it", async () => {
+    withPreferences("linux");
+    const { container } = render(await drawn([]));
+    await waitFor(() => expect(container.querySelector("#access-setup-ready")?.textContent).toBe(DONE));
+    expect(container.querySelector("#access-setup-try")).toBeNull();
+  });
+});
+
 describe("the app's owner record (D3)", () => {
   it("records the bundle a packaged app runs from, and nothing for a development build", () => {
     const written: unknown[] = [];

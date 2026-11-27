@@ -1655,6 +1655,10 @@ function ControlsSections(props: { readonly state: AccessState; readonly onActio
 /** What must be granted before "Try it" (YB-63, N3): the two the Try asks of the screen and of System Events. */
 const TRY_AFTER = ["Accessibility", "Screen Recording"] as const;
 
+/** Set up's progress as Yam's preferences keep it (0.2.6): underway since an "Open the setting", and whether Try it has worked. */
+type SetupKept = { readonly underway: boolean; readonly tried: boolean };
+const NOTHING_KEPT: SetupKept = { underway: false, tried: false };
+
 function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: ScreenProps<AccessState>["onAction"]; readonly recheck: boolean; readonly lastOutcome?: ScreenProps<AccessState>["lastOutcome"] }): React.JSX.Element {
   const [under, setUnder] = useState<BrokerUnder | undefined>(undefined);
   const [connecting, setConnecting] = useState(false);
@@ -1731,6 +1735,61 @@ function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: 
   }, [answered]);
   const tried = trial?.outcome ?? answered;
   const trying = trial !== undefined && tried === undefined;
+  /*
+   * Set up's progress, kept in Yam's preferences (0.2.6 fixes 2 and 5):
+   * whether Try it has worked, so Set up says it is done only then and still
+   * knows it after a restart. Read once; each change is written back.
+   */
+  const stored = useRef<SetupKept>(NOTHING_KEPT);
+  const [kept, setKept] = useState<SetupKept>(NOTHING_KEPT);
+  const keep = (next: Partial<SetupKept>): void => {
+    const now = stored.current;
+    const after = { ...now, ...next };
+    if (after.underway === now.underway && after.tried === now.tried) return;
+    stored.current = after;
+    setKept(after);
+    try {
+      void bridge().preferences?.({ setup: after })?.catch(() => undefined);
+    } catch {
+      // No bridge here: kept for this window only.
+    }
+  };
+  useEffect(() => {
+    let current = true;
+    try {
+      void bridge()
+        .preferences?.()
+        ?.then((preferences) => {
+          // What this window changed before the read came back is newer than what was stored.
+          if (!current || stored.current !== NOTHING_KEPT || preferences.setup === undefined) return;
+          stored.current = { underway: preferences.setup.underway === true, tried: preferences.setup.tried === true };
+          setKept(stored.current);
+        })
+        .catch(() => undefined);
+    } catch {
+      // No bridge here: nothing was kept.
+    }
+    return () => {
+      current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (tried !== undefined) keep(tried.ok ? { underway: false, tried: true } : { tried: false });
+  }, [tried]);
+  const missingNow = status?.missing.length ?? 0;
+  useEffect(() => {
+    // A permission missing again (a reset of macOS's privacy settings): Try it is needed again once it is back.
+    if (missingNow > 0) keep({ tried: false });
+  }, [missingNow]);
+  /*
+   * One line on where Set up stands (0.2.6 fix 5): "You are set" sat above
+   * Try it before it was pressed, and "Set up is done" came under it after
+   * (uat-025 m-37). Done needs Try it to have worked on a Mac; until then the
+   * line says that it is what is left.
+   */
+  const triedOk = tried !== undefined ? tried.ok : kept.tried;
+  const done = status !== undefined && status.underYam && status.missing.length === 0 && (under?.platform !== "darwin" || triedOk);
+  const onlyTryLeft = !done && canTry && status !== undefined && status.missing.length === 0;
   const tryIt = (): void => {
     setTrial({ before: props.lastOutcome });
     onAction("access.try-it");
@@ -1777,7 +1836,8 @@ function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: 
         {status === undefined ? null : (
           <>
             <p id="access-setup-broker">{status.broker}</p>
-            {status.missing.length === 0 && status.underYam ? <p id="access-setup-ready">You are set: nothing else is in the way of an agent using this computer.</p> : null}
+            {done ? <p id="access-setup-ready">Set up is done: nothing else is in the way of an agent using this computer.</p> : null}
+            {onlyTryLeft ? <p id="access-setup-ready">One step is left: press Try it, below.</p> : null}
             {status.missing.length === 0 ? null : (
               <ul id="access-setup-missing">
                 {status.missing.map((one) => (

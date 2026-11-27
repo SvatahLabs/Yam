@@ -263,10 +263,21 @@ describe("preferences are the only thing the app stores (REQ-ADE-2)", () => {
     expect(read.recentProjects).toEqual(["/a", "/b"]);
     // A cached flow, a remembered run, a copy of the bindings: none of these can
     // survive a read, so none can become a second source of truth.
-    expect(Object.keys(read).sort()).toEqual(["recentProjects", "theme", "window"]);
+    expect(Object.keys(read).sort()).toEqual(["recentProjects", "setup", "theme", "window"]);
     expect(
       Object.keys(normalise({ ...read, flows: { "a.flow": "cached!" } })).sort(),
-    ).toEqual(["recentProjects", "theme", "window"]);
+    ).toEqual(["recentProjects", "setup", "theme", "window"]);
+  });
+
+  it("keeps Set up's progress, two flags and nothing else, and defaults it (0.2.6 fixes 2 and 5)", () => {
+    const path = preferencesPath(fresh());
+    writePreferences(path, { ...DEFAULT_PREFERENCES, setup: { underway: true, tried: false } });
+    expect(readPreferences(path).setup).toEqual({ underway: true, tried: false });
+    expect(DEFAULT_PREFERENCES.setup).toEqual({ underway: false, tried: false });
+    expect(normalise({}).setup).toEqual({ underway: false, tried: false });
+    expect(normalise({ setup: "yes" }).setup).toEqual({ underway: false, tried: false });
+    expect(normalise({ setup: { underway: "true", tried: 1, extra: true } }).setup).toEqual({ underway: false, tried: false });
+    expect(normalise({ setup: { tried: true } }).setup).toEqual({ underway: false, tried: true });
   });
 
   it("treats a corrupt file as no file", () => {
