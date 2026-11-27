@@ -372,6 +372,7 @@ const config: ForgeConfig = {
        */
       if (platform === "linux") {
         for (const output of outputPaths) {
+          if (!existsSync(output)) continue;
           const script = join(output, LINUX_COMMAND);
           writeFileSync(script, linuxYamCommand(packaged), { mode: 0o755 });
           chmodSync(script, 0o755);

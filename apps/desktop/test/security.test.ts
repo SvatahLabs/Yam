@@ -138,9 +138,11 @@ describe("the preload bridge is four functions and two listeners (LLD §13.6)", 
    * from the window and runs only `claude mcp add-json` for Yam's own server;
    * where the broker runs; and the window's return to the front. And,
    * once a run, whether this Yam is the installed copy (YB-07), which takes
-   * nothing from the window.
+   * nothing from the window. And "Install the yam command" (N7, 0.2.5),
+   * which takes nothing from the window and writes only ~/.local/bin/yam
+   * and, once, the login file's PATH line.
    */
-  it("exposes exactly the four calls, the stop, freeing the stop keys, the setup panel's two, the copy warning, and the seven listeners", () => {
+  it("exposes exactly the four calls, the stop, freeing the stop keys, the setup panel's three, the copy warning, and the seven listeners", () => {
     const exposed = [...preload.matchAll(/^\s{2}(\w+):/gm)].map((match) => match[1]);
     expect(exposed).toEqual([
       "openProject",
@@ -150,6 +152,7 @@ describe("the preload bridge is four functions and two listeners (LLD §13.6)", 
       "stopWithoutService",
       "freeStopKeys",
       "connectClaudeCode",
+      "installYamCommand",
       "setupStatus",
       "copyWarning",
       "onFront",
@@ -175,6 +178,7 @@ describe("the preload bridge is four functions and two listeners (LLD §13.6)", 
       "access:stop",
       "access:free-stop-keys",
       "app:connectClaudeCode",
+      "app:installYamCommand",
       "app:setupStatus",
       "app:copyWarning",
     ]);
