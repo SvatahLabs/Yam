@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The GPU and renderer helpers' entitlements when Yam.app is signed with a
+  LOCAL identity (see entitlements.mac.local.plist and docs/project/signing.md).
+  A Developer ID build leaves these helpers @electron/osx-sign's defaults,
+  which are Chromium's: `allow-jit` alone.
+
+  Each helper loads Electron Framework too, so with no Team ID library
+  validation refuses it there as it did in the app. This is that default plus
+  `com.apple.security.cs.disable-library-validation`, and nothing else. The
+  plugin helper is left its default, which already turns library validation off.
+-->
+<plist version="1.0">
+  <dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+  </dict>
+</plist>

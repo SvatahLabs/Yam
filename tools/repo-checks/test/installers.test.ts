@@ -76,6 +76,7 @@ interface LoadedConfig {
       identity?: string;
       keychain?: string;
       continueOnError?: boolean;
+      identityValidation?: boolean;
       optionsForFile?: (path: string) => { hardenedRuntime?: boolean; entitlements?: string };
     };
     osxNotarize?: Record<string, string>;
@@ -152,6 +153,8 @@ describe("macOS: Developer ID and notarization", () => {
     expect(sign.keychain).toBe("/tmp/yam-signing.keychain-db");
     // @electron/packager defaults this to true: a failed signature would be a warning and a green build.
     expect(sign.continueOnError).toBe(false);
+    // A Developer ID identity is checked by @electron/osx-sign before anything is signed.
+    expect(sign).not.toHaveProperty("identityValidation");
 
     const app = sign.optionsForFile!("/out/Yam-darwin-arm64/Yam.app");
     expect(app.hardenedRuntime).toBe(true);
@@ -215,6 +218,61 @@ describe("macOS: Developer ID and notarization", () => {
       "com.apple.security.automation.apple-events",
       "com.apple.security.cs.allow-jit",
     ]);
+  });
+});
+
+describe("macOS: a local signing identity (not Developer ID)", () => {
+  /*
+   * A self-signed identity has no Team ID. Under the hardened runtime, library
+   * validation lets a process load only code with its own Team ID or Apple's,
+   * so an app signed with one died at launch in dyld: "mapping process and
+   * mapped file (non-platform) have different Team IDs" for its own Electron
+   * Framework (0.2.2, the macOS guest, 2026-11-26). Such a build gets
+   * `disable-library-validation`, and a Developer ID build never does.
+   * Shown failing on d7babad6: every identity got the strict set.
+   */
+  const LOCAL = { APPLE_SIGNING_IDENTITY: "Yam Local Signing" };
+  const plistKeys = (path: string): string[] => [...readFileSync(fromRoot(path), "utf8").matchAll(/<key>([^<]+)<\/key>/g)].map((match) => match[1]!).sort();
+
+  it("signs the app and its plain helper with the local entitlements, and the GPU and renderer helpers with the local helper set", async () => {
+    const sign = (await configWith(LOCAL)).packagerConfig.osxSign!;
+    expect(sign.identity).toBe("Yam Local Signing");
+    expect(sign.continueOnError).toBe(false);
+    const app = sign.optionsForFile!("/out/Yam-darwin-arm64/Yam.app");
+    expect(app).toEqual({ hardenedRuntime: true, entitlements: fromRoot("apps/desktop/build/entitlements.mac.local.plist") });
+    expect(sign.optionsForFile!("/out/Yam.app/Contents/Frameworks/Yam Helper.app").entitlements).toBe(fromRoot("apps/desktop/build/entitlements.mac.local.plist"));
+    for (const helper of ["GPU", "Renderer"]) {
+      expect(sign.optionsForFile!(`/out/Yam.app/Contents/Frameworks/Yam Helper (${helper}).app`), helper).toEqual({
+        hardenedRuntime: true,
+        entitlements: fromRoot("apps/desktop/build/entitlements.mac.local-helper.plist"),
+      });
+    }
+    // The plugin helper's default already turns library validation off.
+    expect(sign.optionsForFile!("/out/Yam.app/Contents/Frameworks/Yam Helper (Plugin).app")).toEqual({ hardenedRuntime: true });
+  });
+
+  it("does not ask `security find-identity -v` about it, whose basic policy a certificate trusted for code signing alone does not pass", async () => {
+    expect((await configWith(LOCAL)).packagerConfig.osxSign!.identityValidation).toBe(false);
+  });
+
+  it("gives the local sets exactly the strict exceptions plus library validation off, and leaves the release's file without it", () => {
+    expect(plistKeys("apps/desktop/build/entitlements.mac.local.plist")).toEqual([...plistKeys("apps/desktop/build/entitlements.mac.plist"), "com.apple.security.cs.disable-library-validation"].sort());
+    expect(plistKeys("apps/desktop/build/entitlements.mac.local-helper.plist")).toEqual(["com.apple.security.cs.allow-jit", "com.apple.security.cs.disable-library-validation"]);
+    expect(plistKeys("apps/desktop/build/entitlements.mac.plist")).not.toContain("com.apple.security.cs.disable-library-validation");
+  });
+
+  it("knows a Developer ID identity by its name, or by a hash `security` names as one, and calls an unknown hash Developer ID (the strict set)", async () => {
+    const { developerId } = (await import(/* @vite-ignore */ `${pathToFileURL(fromRoot("apps/desktop/forge.config.ts")).href}?case=dev-id`)) as {
+      developerId: (identity: string, listing: () => string) => boolean;
+    };
+    const listing = () =>
+      '  1) 98815C3FF776656DBD231D22BBE658C4739F5908 "Yam Local Signing"\n  2) 0123456789ABCDEF0123456789ABCDEF01234567 "Developer ID Application: Svatah Labs (TEAM123456)"\n     2 valid identities found\n';
+    expect(developerId("Developer ID Application: Svatah Labs (TEAM123456)", listing)).toBe(true);
+    expect(developerId("Yam Local Signing", listing)).toBe(false);
+    expect(developerId("Apple Development: someone@example.com (ABCDE12345)", listing)).toBe(false);
+    expect(developerId("98815c3ff776656dbd231d22bbe658c4739f5908", listing)).toBe(false);
+    expect(developerId("0123456789ABCDEF0123456789ABCDEF01234567", listing)).toBe(true);
+    expect(developerId("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", listing)).toBe(true);
   });
 });
 

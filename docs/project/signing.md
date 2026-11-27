@@ -178,6 +178,45 @@ DigiCert's by default.
 Notarization uploads the app to Apple and waits. Allow several minutes, and
 longer for a first submission.
 
+### Signing with a local identity
+
+Before Apple enrolment, a build can be signed with a certificate made on one Mac,
+for example a self-signed "Yam Local Signing" in the login keychain, trusted for
+code signing. A stable signature keeps macOS's privacy grants (Accessibility,
+Screen Recording, Automation) across rebuilds, which an ad-hoc signature does
+not. Such a build is for Macs that trust that certificate, never for release:
+Gatekeeper refuses it anywhere else, and it is not notarized.
+
+```bash
+APPLE_SIGNING_IDENTITY="Yam Local Signing" pnpm --filter @svatah/yam-desktop make
+```
+
+`forge.config.ts` treats any identity that is not "Developer ID Application: …"
+as local. A SHA-1 hash counts as the name `security find-identity -v -p
+codesigning` gives it, and a hash it does not list counts as Developer ID. A
+local build differs from a release in two ways, and only these:
+
+- **Library validation is off.** A self-signed identity has no Team ID. Under the
+  hardened runtime, library validation lets a process load only code with its own
+  Team ID or Apple's, so a local build with the release's entitlements dies at
+  launch, in dyld, refusing its own Electron Framework: "mapping process and
+  mapped file (non-platform) have different Team IDs". The app and its plain
+  helper get `build/entitlements.mac.local.plist`, which is the release's file
+  plus `com.apple.security.cs.disable-library-validation`. The GPU and renderer
+  helpers get `build/entitlements.mac.local-helper.plist`, which is their
+  default (`allow-jit`) plus the same key. The plugin helper's default already
+  has it. A Developer ID build keeps `build/entitlements.mac.plist`, with
+  `allow-jit` and `automation.apple-events` and nothing else.
+- **@electron/osx-sign does not check the identity first** (`identityValidation:
+  false`). It checks with `security find-identity -v`, the basic X.509 policy,
+  which a certificate trusted for code signing alone does not pass ("No identity
+  found for signing."). `codesign` still refuses an identity it cannot find.
+
+Check it as a release is checked (below), except that `Authority=` is the local
+certificate, there is no `TeamIdentifier`, the entitlements include
+`disable-library-validation`, and `spctl` refuses it. Its designated requirement
+names the certificate: `certificate root = H"<SHA-1>"`.
+
 ## Checking a signed build
 
 ### macOS
@@ -236,9 +275,11 @@ bundled CLI in `Contents/Resources/yam`, and that `codesign --verify --deep
 
 An ad-hoc-signed app with the hardened runtime does not launch, though. Library
 validation requires every framework to have the app's Team ID, and ad-hoc
-signatures have none. To launch one for a test, add
-`com.apple.security.cs.disable-library-validation` to a copy of the
-entitlements. Never add it to the file the release uses.
+signatures have none. To launch one for a test, sign it as a local identity is
+signed (above): `build/entitlements.mac.local.plist` and
+`build/entitlements.mac.local-helper.plist` add
+`com.apple.security.cs.disable-library-validation`. Never add it to the file
+the release uses.
 
 ## What an unsigned build looks like to a person
 

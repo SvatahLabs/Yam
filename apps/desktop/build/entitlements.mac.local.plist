@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  What Yam.app may do when it is signed with a LOCAL identity: anything that is
+  not "Developer ID Application: …", such as a self-signed certificate made on
+  one Mac so that TCC's grants survive a rebuild (docs/project/signing.md,
+  "Signing with a local identity"). Never what a release is signed with:
+  `forge.config.ts` uses this file only when APPLE_SIGNING_IDENTITY is not a
+  Developer ID identity, and `entitlements.mac.plist` otherwise.
+
+  It is `entitlements.mac.plist`'s exceptions, for the same reasons (that file
+  explains each), and one more:
+
+  * `com.apple.security.cs.disable-library-validation`. A self-signed identity
+    has no Team ID. Under the hardened runtime, library validation lets a
+    process load only code with its own Team ID or Apple's, and code with no
+    Team ID matches neither, so the app died at launch, in dyld, refusing its
+    own Electron Framework: "mapping process and mapped file (non-platform)
+    have different Team IDs" (0.2.2 in the macOS guest, 2026-11-26). With a
+    Developer ID every framework carries the team's ID and validation passes,
+    which is why the release's file leaves this out.
+
+  Keep the keys the same as `entitlements.mac.plist`'s plus this one; a test
+  (tools/repo-checks/test/installers.test.ts) holds them to it.
+-->
+<plist version="1.0">
+  <dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.automation.apple-events</key>
+    <true/>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+  </dict>
+</plist>

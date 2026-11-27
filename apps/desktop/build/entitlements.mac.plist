@@ -19,7 +19,10 @@
     this is the key to try first, and the crash report is the evidence.
   * `com.apple.security.cs.disable-library-validation`. Library validation
     means the process loads only code signed by Apple or by the same team.
-    Yam.app loads its own frameworks, which the same identity signs. The bundled
+    Yam.app loads its own frameworks, which the same Developer ID signs, with
+    the team's ID. (A build signed with a local identity has no Team ID and
+    needs it: it gets `entitlements.mac.local.plist` instead, never this file.)
+    The bundled
     CLI in `Resources/yam` has no native Node addon (no `.node` file), and it
     never runs inside this process anyway: the app spawns it with a separate
     `node` (`nodeRuntime` in `src/main/index.ts`), whose own signature and

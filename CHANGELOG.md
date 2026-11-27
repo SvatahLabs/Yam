@@ -40,6 +40,12 @@ enrolment.
   binding that fails for an input now say the same. They no longer show the service's API words, "Pass it with
   --input", or "Check that the application is running…". `yam run --help` and `yam record --help` list
   `--input`. An inputs form comes later.
+- **A build signed with a local identity launches.** A self-signed identity such as "Yam Local Signing" has no
+  Team ID. Under the hardened runtime, library validation refused the app's own Electron Framework at launch
+  ("different Team IDs"). An identity that is not Developer ID now signs with entitlements that add
+  `disable-library-validation`, for the app and its GPU and renderer helpers, and skips @electron/osx-sign's
+  identity check, which a certificate trusted for code signing alone does not pass. Developer ID builds keep
+  the release's entitlements exactly (`docs/project/signing.md`, "Signing with a local identity").
 
 ## [0.2.1] — 2026-11-12
 

@@ -140,21 +140,70 @@ interface WindowsSignOptions {
 const macEntitlements = resolve(here, "build", "entitlements.mac.plist");
 const appleIdentity = testBuild ? undefined : setting("APPLE_SIGNING_IDENTITY");
 
+/*
+ * A local signing identity: one that is not Developer ID, such as a self-signed
+ * certificate made on this Mac to keep TCC's grants across builds ("Yam Local
+ * Signing"). It has no Team ID, and under the hardened runtime library
+ * validation lets a process load only code with its own Team ID or Apple's, so
+ * the app died at launch in dyld, refusing its own Electron Framework ("mapping
+ * process and mapped file (non-platform) have different Team IDs"; 0.2.2, the
+ * macOS guest, 2026-11-26). A local build is signed with the local sets, which
+ * are the release's exceptions plus `disable-library-validation`, for the app,
+ * its plain helper and the GPU and renderer helpers (the plugin helper's
+ * default already has it). A Developer ID build never gets them. Each file
+ * says why; docs/project/signing.md has the whole of it.
+ */
+const macEntitlementsLocal = resolve(here, "build", "entitlements.mac.local.plist");
+const macEntitlementsLocalHelper = resolve(here, "build", "entitlements.mac.local-helper.plist");
+
+const DEVELOPER_ID = /^Developer ID Application: /;
+
+/**
+ * Whether `identity` is a Developer ID Application identity: by its common
+ * name, or, for a SHA-1 hash, by the name `security find-identity -v -p
+ * codesigning` gives that hash (`listing`). A hash it does not list is called
+ * Developer ID, so the release's strict set is what an unknown identity gets.
+ */
+export function developerId(identity: string, listing: () => string): boolean {
+  if (!/^[0-9A-Fa-f]{40}$/.test(identity)) return DEVELOPER_ID.test(identity);
+  const line = listing()
+    .split("\n")
+    .find((one) => one.toUpperCase().includes(identity.toUpperCase()));
+  const name = line === undefined ? undefined : /"(.*)"/.exec(line)?.[1];
+  return name === undefined || DEVELOPER_ID.test(name);
+}
+
 function macSigning(identity: string): MacSignOptions {
-  if (!existsSync(macEntitlements)) {
-    throw new Error(
-      `APPLE_SIGNING_IDENTITY is set, but ${macEntitlements} does not exist. ` +
-        "It is what lets V8 run under the hardened runtime; see docs/project/signing.md.",
-    );
-  }
   const keychain = setting("APPLE_KEYCHAIN");
+  const strict = developerId(identity, () => {
+    const listed = spawnSync("security", ["find-identity", "-v", "-p", "codesigning", ...(keychain === undefined ? [] : [keychain])], { encoding: "utf8" });
+    return listed.stdout ?? "";
+  });
+  const app = strict ? macEntitlements : macEntitlementsLocal;
+  for (const file of strict ? [macEntitlements] : [macEntitlementsLocal, macEntitlementsLocalHelper]) {
+    if (!existsSync(file)) {
+      throw new Error(
+        `APPLE_SIGNING_IDENTITY is set, but ${file} does not exist. ` +
+          "It is what lets V8 run under the hardened runtime; see docs/project/signing.md.",
+      );
+    }
+  }
   const options: MacSignOptions & { continueOnError: boolean } = {
     identity,
     ...(keychain === undefined ? {} : { keychain }),
+    /*
+     * @electron/osx-sign checks the identity with `security find-identity -v`,
+     * the basic policy, which a self-signed certificate trusted for code
+     * signing alone does not pass ("No identity found for signing."). codesign
+     * itself still refuses an identity it cannot find.
+     */
+    ...(strict ? {} : { identityValidation: false }),
     optionsForFile: (filePath: string) =>
-      /\((GPU|Renderer|Plugin)\)\.app/.test(filePath)
+      /\(Plugin\)\.app/.test(filePath) || (strict && /\((GPU|Renderer)\)\.app/.test(filePath))
         ? { hardenedRuntime: true }
-        : { hardenedRuntime: true, entitlements: macEntitlements },
+        : /\((GPU|Renderer)\)\.app/.test(filePath)
+          ? { hardenedRuntime: true, entitlements: macEntitlementsLocalHelper }
+          : { hardenedRuntime: true, entitlements: app },
     continueOnError: false,
   };
   return options;
@@ -293,7 +342,9 @@ if (globals[said] !== true && (process.platform === "darwin" || process.platform
         ? "macOS: the test build is never signed."
         : osxSign === undefined
           ? "macOS: unsigned build (APPLE_SIGNING_IDENTITY is not set), signed ad hoc once packaged."
-          : osxNotarize === undefined
+          : "identityValidation" in osxSign
+            ? "macOS: signed with a local identity (not Developer ID), library validation off: for testing on Macs that trust it, never for release."
+            : osxNotarize === undefined
             ? "macOS: signed with Developer ID, NOT notarized (no notarization credentials): Gatekeeper will refuse it."
             : `macOS: signed with Developer ID and notarized (${"appleApiKey" in osxNotarize ? "App Store Connect API key" : "Apple ID"}).`
       : testBuild
