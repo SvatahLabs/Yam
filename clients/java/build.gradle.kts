@@ -21,7 +21,7 @@ plugins {
 }
 
 group = "com.svatah.yam"
-version = "0.2.3"
+version = "0.2.4"
 
 java {
     // JDK 17, the version REQ-NFR-7 and this phase's environment note name.

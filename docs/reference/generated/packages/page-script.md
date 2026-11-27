@@ -6,7 +6,7 @@ The DOM walker adapters evaluate in a page: roles, names, states and refs (LLD �
 
 - Source: [`packages/page-script`](../../../../packages/page-script) · README: [`packages/page-script/README.md`](../../../../packages/page-script/README.md)
 - Install: `npm install @svatah/yam-page-script`
-- Version 0.2.3 · Apache-2.0
+- Version 0.2.4 · Apache-2.0
 
 ## Exports
 

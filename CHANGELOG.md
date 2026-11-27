@@ -7,6 +7,20 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.2.4] — 2026-11-27
+
+One fix from the 0.2.3 guest rerun, made before the owner's sitting
+(`docs/spec/computer-control/release-0.2.4.md`). N2–N8 from that rerun are still open.
+
+### Fixed
+
+- **Set up's "Open the setting" opens the setting while your hand pauses agents (N1).** On macOS 27, once Yam held
+  Accessibility and an agent's session was open, pressing Screen Recording's "Open the setting" in Access → Set up
+  did nothing: no status line, no Recent line, no audit entry. Your press paused agents, and Access drew its "Paused
+  while you use the keyboard or mouse" line above Set up. The button moved down before you let go, so the click
+  reached nothing. The line is now the last thing on the Access screen, so it moves nothing you might press. The
+  OS permissions table's buttons had the same defect and are fixed with it.
+
 ## [0.2.3] — 2026-11-27
 
 The eight findings that blocked certifying 0.2.2 in the owner's guest UAT, and one found while fixing them

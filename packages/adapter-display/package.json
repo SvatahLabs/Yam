@@ -1,6 +1,6 @@
 {
   "name": "@svatah/yam-adapter-display",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "The display surface: frames, masking, input and the platform drivers that inject and capture",
   "license": "Apache-2.0",
   "homepage": "https://yam.svatah.com",
