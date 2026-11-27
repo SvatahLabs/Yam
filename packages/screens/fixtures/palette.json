@@ -380,6 +380,13 @@
       "cli": "yam access os --open <permission>"
     },
     {
+      "id": "access.try-it",
+      "label": "Try it",
+      "group": "Actions",
+      "screen": "access",
+      "cli": null
+    },
+    {
       "id": "access.forget-agent",
       "label": "Forget an agent",
       "group": "Actions",

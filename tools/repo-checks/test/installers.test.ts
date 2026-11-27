@@ -314,9 +314,13 @@ describe("the Linux builds' folder and executable (W5-51)", () => {
     const executable = String(config.packagerConfig["executableName"] ?? config.packagerConfig["name"]);
     expect(config.packagerConfig["name"]).toBe("yam-test");
     expect(executable).toBe("yam-test");
-    // The Debian package runs the executable the packager wrote; a `bin` that differs is a package that installs nothing runnable.
+    /*
+     * The Debian package's `bin` is the yam command (N7, Yam 0.2.5): /usr/bin/<name> runs the script forge writes beside
+     * the executable, which runs the command line, or the executable the packager wrote when run alone on a desktop. The
+     * desktop entry runs that executable itself (`appExecutable`); one that differs is a package whose icon runs nothing.
+     */
     const deb = maker(config, "deb").configOrConfigFetcher["options"] as Record<string, unknown>;
-    expect(deb).toMatchObject({ name: "yam-test", productName: "Yam Test", bin: executable });
+    expect(deb).toMatchObject({ name: "yam-test", productName: "Yam Test", bin: "yam-command", appExecutable: executable });
     expect(config.outDir ?? "out").toBe("out-test");
   });
 
@@ -324,7 +328,7 @@ describe("the Linux builds' folder and executable (W5-51)", () => {
     const release = await configWith({}, "linux");
     expect(release.packagerConfig["name"]).toBe("Yam");
     expect(String(release.packagerConfig["executableName"] ?? release.packagerConfig["name"])).not.toMatch(/\s/);
-    expect((maker(release, "deb").configOrConfigFetcher["options"] as Record<string, unknown>)["bin"]).toBe("Yam");
+    expect(maker(release, "deb").configOrConfigFetcher["options"] as Record<string, unknown>).toMatchObject({ bin: "yam-command", appExecutable: "Yam" });
     const mac = await configWith({ YAM_APP_TEST_BUILD: "1" }, "darwin");
     expect(mac.packagerConfig["name"]).toBe("Yam Test");
     expect(mac.packagerConfig).not.toHaveProperty("executableName");
@@ -356,8 +360,8 @@ describe("Yam's icon on Linux (W5-1058)", () => {
       const template = readFileSync(String(deb["desktopTemplate"]), "utf8");
       // The class Electron gives the windows, the package's name (W5-1074: apps/desktop/build/packaged-name.ts `linuxWindowClass`).
       expect(template).toMatch(/StartupWMClass=<%= name %>$/m);
-      // Everything the maker's own entry said is still said.
-      for (const line of ["Name=<%= productName %>", "Exec=<%= name %> %U", "Icon=<%= name %>", "Type=Application", "MimeType=<%= mimeType.join(';') %>;"]) expect(template).toContain(line);
+      // Everything the maker's own entry said is still said, but Exec runs the app itself: /usr/bin/<name> is the yam command (N7, 0.2.5).
+      for (const line of ["Name=<%= productName %>", "Exec=/usr/lib/<%= name %>/<%= appExecutable %> %U", "Icon=<%= name %>", "Type=Application", "MimeType=<%= mimeType.join(';') %>;"]) expect(template).toContain(line);
     }
   });
 });

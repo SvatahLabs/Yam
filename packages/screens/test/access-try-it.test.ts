@@ -32,7 +32,7 @@ function service(answers: { display?: unknown; ax?: unknown; screenshot?: unknow
         if (answer instanceof Error) throw answer;
         return answer ?? succeeded({ sessionId: `s${(n += 1)}` });
       },
-      async postSessionsBySessionScreenshot(session, body) {
+      async postSessionsBySessionScreenshot(session) {
         calls.push(["screenshot", session]);
         return answers.screenshot ?? succeeded({ path: "" });
       },
