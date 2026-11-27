@@ -22,6 +22,7 @@
  * or stdin — are read here, where that file and that stdin exist.
  */
 import { macReleaseLeftPressed, releaseLeftPressed } from "@svatah/yam-adapter-display";
+import { atspiWillLaunch } from "@svatah/yam-adapter-atspi";
 import { COMMIT, VERSION } from "../version.js";
 import { catalogueFingerprint } from "@svatah/yam-contract";
 import { copyFileSync, readFileSync, rmSync } from "node:fs";
@@ -64,7 +65,7 @@ import {
 import { createSurface, listAdapters } from "@svatah/yam-surface";
 import { registerAllAdapters } from "../adapters.js";
 import { yamBin } from "./ui.js";
-import { appOwnerLive, findYamApp, processCommand } from "../app-owner-live.js";
+import { appOwnerLive, findYamApp, linuxOpenArgv, openOnLinux, processCommand } from "../app-owner-live.js";
 import { brokerOsHooks } from "./surface-doctor.js";
 
 /**
@@ -308,7 +309,11 @@ export interface BrokerOwnerSeams {
    * CLI runs from, the record's path, or `/Applications/Yam.app`.
    */
   readonly findApp?: (owner: AppOwner | undefined) => string | undefined;
-  /** Runs `open <app path>`; given the whole argv so a test sees it is never `-b` or a bundle id. */
+  /**
+   * Runs `open <app path>` on macOS, `systemd-run --user … -- <executable>` on
+   * Linux (YB-50); given the whole argv so a test sees it is never `-b` or a
+   * bundle id, and never a child the client holds.
+   */
   readonly open?: (argv: readonly string[]) => void;
   /** Starts the broker process; a test records it instead. */
   readonly spawnBroker?: (command: string, args: readonly string[], env: Record<string, string | undefined>) => { readonly exitCode: number | null; unref(): void };
@@ -356,21 +361,43 @@ export function forgetAdoptionLooked(): void {
   adoptionLooked = false;
 }
 
-/** Opens the app by its path, never by bundle id (D3, YB-07). */
+/**
+ * Opens the app by its path, never by bundle id (D3, YB-07); on Linux as the
+ * person's own app, through their systemd user manager, or detached where
+ * there is none (YB-50).
+ */
 function openByPath(argv: readonly string[]): void {
+  if (argv[0] === "systemd-run") {
+    openOnLinux(argv);
+    return;
+  }
   const child = spawn(argv[0]!, argv.slice(1), { detached: true, stdio: "ignore" });
   child.on("error", () => undefined);
   child.unref();
 }
 
-/** The installed app (YB-14), looked for from the `bin.js` this process runs, then the record, then `/Applications`. */
-function installedApp(owner: AppOwner | undefined): string | undefined {
-  return findYamApp({ ...(owner === undefined ? {} : { owner }), bins: [yamBin(), process.argv[1]] });
+/** The systems a client opens the installed app on (D3, YB-50); Windows is not one yet. */
+function opensTheApp(platform: NodeJS.Platform): boolean {
+  return platform === "darwin" || platform === "linux";
 }
 
-/** What a client tells macOS to open: `open <path>`, nothing else (D3). */
-export function openAppArgv(appPath: string): readonly string[] {
-  return ["open", appPath];
+/** The installed app (YB-14, YB-50), looked for from the `bin.js` this process runs, then the record, then where it installs. */
+function installedApp(owner: AppOwner | undefined, platform: NodeJS.Platform = process.platform): string | undefined {
+  return findYamApp({ ...(owner === undefined ? {} : { owner }), bins: [yamBin(), process.argv[1]], platform });
+}
+
+/**
+ * What a client runs to open the app (D3): on macOS `open <path>`, nothing
+ * else; on Linux the executable, through the person's systemd user manager
+ * (YB-50).
+ */
+export function openAppArgv(appPath: string, platform: NodeJS.Platform = "darwin", env: Readonly<Record<string, string | undefined>> = process.env): readonly string[] {
+  return platform === "linux" ? linuxOpenArgv(appPath, env) : ["open", appPath];
+}
+
+/** Why the app starts the background service, in this system's words (D3, YB-50). */
+function whyTheApp(platform: NodeJS.Platform): string {
+  return platform === "darwin" ? "macOS then holds Yam, not this program, to the permissions" : "you can answer requests in its window";
 }
 
 async function sessionsFromHealth(broker: BrokerDescriptor): Promise<number | undefined> {
@@ -447,8 +474,14 @@ async function throughTheApp(io: CommandIo, seams: BrokerOwnerSeams): Promise<Br
   const owner = (seams.readOwner ?? readAppOwner)();
   let where = owner?.appPath === undefined ? "" : ` (${owner.appPath})`;
   let waitMs: number;
+  /** The system the app was opened on, when this client opened it. */
+  let opened: NodeJS.Platform | undefined;
   if (owner !== undefined && (seams.ownerLive ?? appOwnerLive)(owner)) {
-    io.err(`Yam${where} is running; waiting for its background service, which it starts under itself so that macOS holds Yam to the permissions.`);
+    io.err(
+      (seams.platform ?? process.platform) === "darwin"
+        ? `Yam${where} is running; waiting for its background service, which it starts under itself so that macOS holds Yam to the permissions.`
+        : `Yam${where} is running; waiting for its background service.`,
+    );
     waitMs = seams.appWaitMs ?? APP_WAIT_MS;
   } else {
     /*
@@ -458,13 +491,19 @@ async function throughTheApp(io: CommandIo, seams: BrokerOwnerSeams): Promise<Br
      * and macOS held the terminal to the permissions.
      */
     const platform = seams.platform ?? process.platform;
-    if (platform !== "darwin") return undefined;
-    const appPath = (seams.findApp ?? installedApp)(owner);
+    /*
+     * And on Linux (YB-50): a client there never looked, so a closed Yam
+     * never opened and the agent's own server started the broker under
+     * itself. Windows still does, as before.
+     */
+    if (!opensTheApp(platform)) return undefined;
+    const appPath = seams.findApp === undefined ? installedApp(owner, platform) : seams.findApp(owner);
     if (appPath === undefined) return undefined;
     where = ` (${appPath})`;
-    io.err(`Opening Yam (${appPath}) so that it starts its background service; macOS then holds Yam, not this program, to the permissions.`);
-    (seams.open ?? openByPath)(openAppArgv(appPath));
+    io.err(`Opening Yam (${appPath}) so that it starts its background service; ${whyTheApp(platform)}.`);
+    (seams.open ?? openByPath)(openAppArgv(appPath, platform));
     waitMs = seams.openWaitMs ?? OPEN_WAIT_MS;
+    opened = platform;
   }
   const waited = await awaitAppBroker(waitMs);
   if (waited.found !== undefined) return waited.found;
@@ -473,7 +512,9 @@ async function throughTheApp(io: CommandIo, seams: BrokerOwnerSeams): Promise<Br
   }
   throw new SaidToPerson(
     `Yam${where} did not start its background service within ${String(Math.round(waitMs / 1000))} s, so nothing was done. ` +
-      "Look at Yam's window: it says what stopped it. Then run this again.",
+      "Look at Yam's window: it says what stopped it. Then run this again." +
+      // Opened on Linux from a client that may not be in the person's session (YB-50): the window may never have come.
+      (opened === "linux" ? " If no Yam window opened, open Yam from your applications, then run this again." : ""),
   );
 }
 
@@ -512,19 +553,22 @@ export async function adoptBroker(io: CommandIo, json: boolean, seams: BrokerOwn
   const gone = moved ? "The background service that was running here is going. " : "No background service was running here. ";
   if (live) {
     const waited = await awaitAppBroker(seams.appWaitMs ?? APP_WAIT_MS);
-    return say(200, `${gone}${app} is running and ${waited.found === undefined ? "starts" : "has started"} the next one under itself, so macOS holds Yam to the permissions.`, { moved, opened: false });
+    const why = (seams.platform ?? process.platform) === "darwin" ? ", so macOS holds Yam to the permissions" : "";
+    return say(200, `${gone}${app} is running and ${waited.found === undefined ? "starts" : "has started"} the next one under itself${why}.`, { moved, opened: false });
   }
   const platform = seams.platform ?? process.platform;
-  const appPath = platform === "darwin" ? (seams.findApp ?? installedApp)(owner) : undefined;
+  const appPath = !opensTheApp(platform) ? undefined : seams.findApp === undefined ? installedApp(owner, platform) : seams.findApp(owner);
   if (appPath !== undefined) {
-    (seams.open ?? openByPath)(openAppArgv(appPath));
+    (seams.open ?? openByPath)(openAppArgv(appPath, platform));
     const waited = await awaitAppBroker(seams.openWaitMs ?? OPEN_WAIT_MS);
     return say(
       200,
       `${gone}Opened Yam (${appPath}); ` +
         (waited.found === undefined
           ? "it has not started its background service yet. Look at Yam's window: it says what is in the way."
-          : "it started the next one under itself, so macOS holds Yam to the permissions."),
+          : platform === "darwin"
+            ? "it started the next one under itself, so macOS holds Yam to the permissions."
+            : "it started the next one under itself."),
       { moved, opened: true },
     );
   }
@@ -846,6 +890,8 @@ async function runBroker(io: CommandIo, registry?: string): Promise<ExitCode> {
     ...(Number(process.env["YAM_BROKER_ASK_WAIT_MS"]) > 0 ? { askWaitMs: Number(process.env["YAM_BROKER_ASK_WAIT_MS"]) } : {}),
     // The doctor's own checks, in this process: the one that injects (PA-12, CA-U06).
     ...brokerOsHooks(),
+    // "start …" is asked only when a connect will start the program (YB-52): AT-SPI attaches to one that has a window.
+    willLaunch: async (adapter, app) => (adapter === "atspi" ? await atspiWillLaunch(app) : true),
     /*
      * What a display name names, as the display adapter answers (W5-174,
      * W5-176): a connect is decided on the screen it names, by every name it

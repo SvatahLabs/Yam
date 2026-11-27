@@ -441,7 +441,7 @@ describe("one place (D1)", () => {
     try {
       const { answer, held } = await connectDisplay(harnessAgent(), () => undefined);
       expect(answer.status).toBe("refused");
-      expect(answer.error?.message).toMatch(new RegExp(`^Nobody answered the prompt in claude-code within 3 seconds, so it was taken back\\. Nothing was done, and request ${held[0]!.request} still waits in Yam until \\d\\d:\\d\\d\\.$`));
+      expect(answer.error?.message).toMatch(new RegExp(`^Nobody answered the prompt in claude-code within 3 seconds, so it was taken back\\. Nothing was done, and request ${held[0]!.request} still waits in Yam until \\d\\d:\\d\\d\\. Once the person has answered \\(access_status shows it\\), make this call again: their answer is kept for it, so they are not asked again\\.$`));
       expect(answer.error?.next).toMatchObject({ kind: "wait-for-person", request: held[0]!.request });
       expect((await pending()).map((one) => one.id)).toContain(held[0]!.request);
     } finally {

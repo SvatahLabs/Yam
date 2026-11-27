@@ -3434,7 +3434,8 @@ describe("the screen asked for, said one way (W3B-55, L22)", () => {
         asked.push(id);
         await accessBroker(me(), "POST", `/access/requests/${id}/deny`, {});
       }
-      return (answer.error?.message ?? "").replace(/ \(request ar_[0-9a-f]+\)/, "");
+      // The words that say to call again, with the request's time (YB-56), are another test's.
+      return (answer.error?.message ?? "").replace(/ \(request ar_[0-9a-f]+\)/, "").replace(/ Once the person has answered .*$/, "");
     };
     try {
       expect(await messageOf("an agent nobody can ask 1", ":99")).toBe("This needs a person's permission: see everything on your screen.");
@@ -3497,4 +3498,77 @@ describe("the references a display snapshot hands out (W3B-90)", () => {
       screenText = "display";
     }
   });
+});
+
+/*
+ * An answer given after the call stopped waiting is kept for the agent's next
+ * call it covers (YB-56). The UAT (Linux T8): `computer_screenshot` asked,
+ * its call stopped waiting, the person allowed it once 26 s after; the call
+ * again opened the screen session with that answer, and the screenshot
+ * itself asked again. The person was asked twice for one screenshot.
+ */
+describe("a late answer is kept for the agent's next call (YB-56)", () => {
+  const pending = async (): Promise<string[]> =>
+    ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ id: string; status: string }> }).requests.filter((one) => one.status === "pending").map((one) => one.id);
+  const lapsed = async (agent: ReturnType<(typeof PRINCIPALS)["an agent"]>): Promise<string> => {
+    const answer = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+    expect(answer.status, JSON.stringify(answer)).toBe("refused");
+    expect(answer.error?.next?.kind).toBe("wait-for-person");
+    expect(answer.error?.message).toMatch(/Once the person has answered \(access_status shows it\), make this call again: their answer is kept for it until \d\d:\d\d, so they are not asked again\.$/);
+    return answer.error!.details!.accessRequest!.id;
+  };
+
+  it("an Allow once given after the hold opens the screen session and takes one screenshot, with no new request", async () => {
+    clock += 11 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      const id = await lapsed(agent);
+      expect((await accessBroker(me(), "POST", `/access/requests/${id}/approve`, { until: "once" })).status).toBe(200);
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      const shot = (await callBroker(agent, "screenshot", { session: opened.sessionId })) as Answer;
+      expect(shot.status, JSON.stringify(shot)).toBe("succeeded");
+      expect(reached("screenshotFrame")).toHaveLength(1);
+      expect(await pending()).toEqual([]);
+      // One answer, one screenshot: the next is asked about.
+      const again = (await callBroker(agent, "screenshot", { session: opened.sessionId })) as Answer;
+      expect(again.status).toBe("refused");
+      expect(again.error?.next?.kind).toBe("wait-for-person");
+      expect(reached("screenshotFrame")).toHaveLength(1);
+    } finally {
+      for (const one of await pending()) await accessBroker(me(), "POST", `/access/requests/${one}/deny`, {});
+      done();
+      await revokeAll();
+      clock += 11 * 60_000;
+    }
+  }, 20_000);
+
+  it("a no given after the hold refuses the agent's next call it covers, with do-not-retry, and asks nobody", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      const id = await lapsed(agent);
+      expect((await accessBroker(me(), "POST", `/access/requests/${id}/deny`, {})).status).toBe(200);
+      reset();
+      const refused = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(refused.status).toBe("refused");
+      expect(refused.error?.next?.kind).toBe("do-not-retry");
+      expect(refused.error?.message).toBe("The person said no. Nothing was done.");
+      expect(refused.error?.details?.accessRequest?.id).toBe(id);
+      expect(await pending()).toEqual([]);
+      expect(made).toEqual([]);
+      // Used by one call: the one after is asked about again.
+      const asked = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(asked.error?.next?.kind).toBe("wait-for-person");
+    } finally {
+      for (const one of await pending()) await accessBroker(me(), "POST", `/access/requests/${one}/deny`, {});
+      done();
+      await revokeAll();
+      clock += 11 * 60_000;
+    }
+  }, 20_000);
 });

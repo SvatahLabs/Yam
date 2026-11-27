@@ -177,7 +177,8 @@ export interface PrincipalsOptions {
   /** Told when an agent's own connection leaves, so what it held until it disconnected goes (design §5.1). */
   readonly onAgentGone?: (agent: string) => void;
   /** Told when an agent introduces itself (design §16.4, `agent.connected`). */
-  readonly onAgentConnected?: (agent: Principal) => void;
+  /** An agent introduced itself; with its MCP server's process, which outlives a broker (YB-51). */
+  readonly onAgentConnected?: (agent: Principal, seen: { readonly process?: string }) => void;
   /** The paired agent a credential names (PA-16): the person's policy, read when an agent introduces itself. */
   readonly paired?: (credential: string | undefined) => { readonly id: string; readonly name: string } | undefined;
   /** A paired agent's name by its record's id (a_…), from the person's policy: what a grant to it is named by (W5-1341). */
@@ -242,7 +243,7 @@ export class Principals {
   private readonly brokerPid: number;
   private readonly isYamApp: (executable: string) => Promise<boolean>;
   private readonly onAgentGone: ((agent: string) => void) | undefined;
-  private readonly onAgentConnected: ((agent: Principal) => void) | undefined;
+  private readonly onAgentConnected: PrincipalsOptions["onAgentConnected"];
   private readonly paired: PrincipalsOptions["paired"];
   private readonly pairedName: PrincipalsOptions["pairedName"];
   /** Programs just started for an agent, still being read (W1A-03). */
@@ -338,6 +339,19 @@ export class Principals {
       : `server:${String(record.server.pid)}:${record.server.start}`;
   }
 
+  /**
+   * An agent's MCP server process, by pid and start, for a server over stdio
+   * (YB-51): the one thing about an agent a broker that starts again, or the
+   * app's broker after a handover, can know it by when it introduces itself
+   * under a new id. Paired or not. Over HTTP one server serves many agents,
+   * so it names none of them.
+   */
+  private processOf(record: AgentRecord | undefined): string | undefined {
+    return record === undefined || record.server === undefined || record.principal.transport === "http"
+      ? undefined
+      : `process:${String(record.server.pid)}:${record.server.start}`;
+  }
+
   /** The agent a connection is or acts for, when it is one this broker knows. */
   agentOf(connection: Connection):
     | {
@@ -348,6 +362,8 @@ export class Principals {
         readonly live: boolean;
         readonly paired?: string;
         readonly server?: string;
+        /** Its MCP server process over stdio (YB-51): what a request it makes remembers it by. */
+        readonly process?: string;
         /** The program that started its MCP server, read from the operating system: what a known program names (D12). */
         readonly host?: string;
       }
@@ -363,6 +379,7 @@ export class Principals {
     // any other's, the name its client gave.
     const name = pairedNameOf(record.principal) ?? record.principal.client?.name ?? "an agent";
     const server = this.serverOf(record);
+    const process_ = this.processOf(record);
     return {
       id,
       label: record.principal.label,
@@ -371,6 +388,7 @@ export class Principals {
       live: record.live,
       ...(record.principal.agent === undefined ? {} : { paired: record.principal.agent }),
       ...(server === undefined ? {} : { server }),
+      ...(process_ === undefined ? {} : { process: process_ }),
       ...(record.principal.host === undefined ? {} : { host: record.principal.host.executable }),
     };
   }
@@ -717,7 +735,8 @@ export class Principals {
         since: new Date().toISOString(),
         live: true,
       });
-      this.onAgentConnected?.(principal);
+      const seen = this.processOf(this.agents.get(id));
+      this.onAgentConnected?.(principal, seen === undefined ? {} : { process: seen });
       /*
        * Its harness can ask its person (D1; I1) only when the broker read the
        * process that holds this socket, and it is no server nested inside

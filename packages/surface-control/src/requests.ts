@@ -39,7 +39,7 @@ import {
   type Grant,
   type Permission,
 } from "@svatah/yam-contract";
-import { sensitiveCategoryOf } from "./decide.js";
+import { KEPT_ONCE, keptOnce, sensitiveCategoryOf } from "./decide.js";
 import { cleanName } from "./principals.js";
 import { isStopped, readStop, type StopState } from "./stop.js";
 
@@ -127,6 +127,13 @@ export interface Asker {
    * (W2U-07) — the one thing about it a new name does not change.
    */
   readonly server?: string;
+  /**
+   * The MCP server process that asked, by pid and start, for a server over
+   * stdio (YB-51): what a broker that started again, or the app's broker
+   * after a handover, knows the agent by when it introduces itself again
+   * under a new id. Over HTTP one server serves many agents, so none.
+   */
+  readonly process?: string;
 }
 
 /**
@@ -331,7 +338,8 @@ export interface RequestsOptions {
 
 interface Kept {
   request: AccessRequest;
-  readonly asker: Asker;
+  /** Who asked: the connection that made it, or the one its agent has now (YB-51). */
+  asker: Asker;
   readonly waiters: Set<(request: AccessRequest) => void>;
   readonly secrets?: readonly string[];
   readonly forAsker?: AskerSees;
@@ -380,6 +388,21 @@ export class AccessRequests {
   private readonly denials = new Map<string, Array<{ at: number; label: string }>>();
   /** Approvals that live in memory: once, until disconnect, for a time. */
   private approvals: Grant[] = [];
+  /**
+   * Answers given for an agent with no connection here (YB-51): its request
+   * was loaded from a broker that has gone, or it left before the person
+   * answered. Granted to its old id they allowed nothing and, "until it
+   * disconnects", never ended: nothing hears an id this broker never knew
+   * disconnect. Held here instead, never listed and never in force, for its
+   * MCP server's next introduction, and dropped when the request expires.
+   */
+  private parked: Array<{ readonly grants: Grant[]; readonly process?: string; readonly configuration: string; readonly until: number }> = [];
+  /**
+   * Denials given after the call stopped waiting (YB-56), each for the
+   * agent's next call it covers: refused with the person's no, not asked
+   * again. One call each, until the request expires.
+   */
+  private refusals: Array<{ principal: string; readonly process?: string; readonly configuration: string; readonly request: AccessRequest; readonly exact: boolean; readonly until: number }> = [];
   /*
    * What calls spent of an *Allow once* as they were decided, until each call
    * has ended (W5-420). No decision reads them: they are there to be taken
@@ -414,9 +437,11 @@ export class AccessRequests {
         this.kept.set(request.id, {
           request,
           asker: saved.asker,
+          // Its connection was the broker's before this one (YB-51): none here is it until its server introduces itself again.
+          askerLeft: true,
           waiters: new Set(),
-      harnessHolders: new Map(),
-      harnessHeld: new Set(),
+          harnessHolders: new Map(),
+          harnessHeld: new Set(),
           ...(saved.forAsker === undefined ? {} : { forAsker: saved.forAsker }),
           ...(saved.bundled === true ? { bundled: true as const } : {}),
         });
@@ -463,6 +488,17 @@ export class AccessRequests {
       for (const kept of waiting) if (stopsAsker(stop, kept.asker)) this.settle(kept, "cancelled", WITHDRAWN_BY_STOP);
     }
     this.approvals = this.approvals.filter((one) => one.lifetime.kind !== "until" || Date.parse(one.lifetime.until) > at);
+    // What was kept for an agent's next call, or for an agent that is away, lasts as long as its request (YB-51, YB-56).
+    this.approvals = this.approvals.filter((one) => !keptOnce(one) || this.requestLive(one, at));
+    this.parked = this.parked.filter((one) => one.until > at);
+    this.refusals = this.refusals.filter((one) => one.until > at);
+  }
+
+  /** Whether the request a kept *once* was given on has not expired (YB-56). */
+  private requestLive(grant: Grant, at: number): boolean {
+    if (grant.lifetime.kind !== "once") return true;
+    const request = this.kept.get(grant.lifetime.batch.slice(KEPT_ONCE.length))?.request;
+    return request !== undefined && Date.parse(request.expiresAt) > at;
   }
 
   private settle(kept: Kept, status: AccessRequest["status"], by?: string, lifetime?: Grant["lifetime"]["kind"], harness?: { readonly reason?: string }, handover = false): void {
@@ -535,6 +571,14 @@ export class AccessRequests {
     const same = waiting.find((one) => sameAsks(one.asks, input.asks) && (one.batch ?? "") === (input.batch ?? ""));
     if (same !== undefined) {
       const held = this.kept.get(same.id)!;
+      /*
+       * Its asker has left (YB-51): the request is this connection's now, under
+       * its id and its name, and not a request of "an agent that has gone".
+       */
+      if (held.askerLeft === true && asker.agent !== held.asker.agent) {
+        this.refile(held, asker);
+        return { request: held.request, created: false };
+      }
       if (asker.agent !== held.asker.agent && !(held.also ?? []).includes(asker.agent)) held.also = [...(held.also ?? []), asker.agent];
       return { request: same, created: false };
     }
@@ -820,11 +864,19 @@ export class AccessRequests {
       return { refused: "Always is only for a paired agent, and this one is not paired. Allow it until it disconnects, or for a time." };
     }
     const at = new Date(this.now()).toISOString();
+    /*
+     * Late (YB-56): no call is held on it as the person answers — the hold
+     * ended, or nobody was at Yam when it was asked. A late *once* is kept
+     * for the agent's next call it covers, whatever that call's batch, until
+     * the request expires; where what the person read is the exact content
+     * of the call, it stays bound to that call.
+     */
+    const late = kept.waiters.size === 0;
     const lifetime: Grant["lifetime"] =
       until === "always"
         ? { kind: "always" }
         : until === "once"
-          ? { kind: "once", batch: kept.request.batch! }
+          ? { kind: "once", batch: late && !exactContent(kept.request) ? `${KEPT_ONCE}${kept.request.id}` : kept.request.batch! }
           : until === "disconnect"
             ? { kind: "disconnect" }
             : { kind: "until", until: until.until };
@@ -873,8 +925,20 @@ export class AccessRequests {
       createdAt: at,
       ...(handing !== undefined && handed.has(key) ? { handover: { via: handing } } : {}),
     })));
-    // Always is the person's policy, which the caller writes; everything else lives here.
-    if (lifetime.kind !== "always") this.approvals.push(...grants);
+    /*
+     * Always is the person's policy, which the caller writes; everything else
+     * lives here. Once, or until it disconnects, for an agent with no
+     * connection here, is held for its server's next introduction (YB-51):
+     * granted to an id no connection is, it allowed nothing and never ended.
+     */
+    if (here.length === 0 && (lifetime.kind === "once" || lifetime.kind === "disconnect")) {
+      this.parked.push({
+        grants,
+        ...(kept.asker.process === undefined ? {} : { process: kept.asker.process }),
+        configuration: kept.asker.configuration,
+        until: Date.parse(kept.request.expiresAt),
+      });
+    } else if (lifetime.kind !== "always") this.approvals.push(...grants);
     // The decided line says how long the answer gave the act for: Recent says "once" from it (W5-992).
     this.settle(kept, "approved", by, lifetime.kind, harnessAnswer(harness), handing !== undefined);
     return { request: kept.request, grants };
@@ -889,7 +953,27 @@ export class AccessRequests {
     const denied = this.denials.get(kept.asker.configuration) ?? [];
     denied.push({ at: this.now(), label: kept.asker.label });
     this.denials.set(kept.asker.configuration, denied);
+    /*
+     * Late (YB-56): no call is held on it to be told. The agent's next call it
+     * covers is refused with the person's no, as a call held on it would have
+     * been, and the person is not asked again.
+     */
+    const late = kept.waiters.size === 0;
     this.settle(kept, "denied", by, undefined, harnessAnswer(harness));
+    if (late) {
+      const here = [...(kept.askerLeft === true ? [] : [kept.asker.agent]), ...(kept.also ?? [])];
+      for (const principal of here.length === 0 ? [kept.asker.agent] : here) {
+        this.refusals.push({
+          principal,
+          ...(kept.asker.process === undefined ? {} : { process: kept.asker.process }),
+          configuration: kept.asker.configuration,
+          // As settled: saying where the person said no, in Yam or in the harness.
+          request: kept.request,
+          exact: exactContent(kept.request),
+          until: Date.parse(kept.request.expiresAt),
+        });
+      }
+    }
     return { request: kept.request, asker: kept.asker };
   }
 
@@ -971,6 +1055,71 @@ export class AccessRequests {
     }
   }
 
+  /**
+   * The person's no, given after the call stopped waiting, for this call
+   * (YB-56): the denied request, taken so it refuses one call; nothing when
+   * none covers it. It covers a call by the same agent asking the same
+   * permissions on the same scopes, and, for what was read as exact content
+   * (typing, keys, clicks, the clipboard), only the same call.
+   */
+  takeRefusal(principal: string, asks: ReadonlyArray<{ readonly permission: Permission; readonly scope: readonly string[] }>, batch?: string): AccessRequest | undefined {
+    this.expire();
+    const at = this.refusals.findIndex(
+      (one) =>
+        one.principal === principal &&
+        (!one.exact || (batch !== undefined && one.request.batch === batch)) &&
+        // What the call asks now is what the person refused: a call that asks for more (a switch turned back on) is asked about.
+        asks.length > 0 &&
+        asks.every((ask) => one.request.asks.some((denied) => denied.permission === ask.permission && sameScope(denied.scope, ask.scope))),
+    );
+    if (at < 0) return undefined;
+    const [taken] = this.refusals.splice(at, 1);
+    return taken!.request;
+  }
+
+  /**
+   * An agent introduced itself (YB-51): from the MCP server process a request
+   * remembers, with the same configuration. What that process asked, and
+   * what the person answered it, is this connection's: the requests whose
+   * asker has no connection here, the answers held for it, and the late
+   * denials kept for it. Over HTTP, or with no process read, nothing moves.
+   * Answers what moved, from which ids.
+   */
+  rebind(agent: { readonly id: string; readonly configuration?: string; readonly process?: string; readonly label?: string }): { readonly from: string[]; readonly requests: string[]; readonly grants: number } {
+    const moved = { from: new Set<string>(), requests: [] as string[], grants: 0 };
+    if (agent.process === undefined || agent.configuration === undefined) return { from: [], requests: [], grants: 0 };
+    this.expire();
+    const ours = (one: { readonly process?: string; readonly configuration: string }): boolean => one.process === agent.process && one.configuration === agent.configuration;
+    for (const kept of this.kept.values()) {
+      if (kept.request.status !== "pending" || kept.askerLeft !== true || kept.asker.agent === agent.id || !ours(kept.asker)) continue;
+      moved.from.add(kept.asker.agent);
+      this.refile(kept, { ...kept.asker, agent: agent.id, ...(agent.label === undefined ? {} : { label: agent.label }) });
+      moved.requests.push(kept.request.id);
+    }
+    const parked = this.parked.filter(ours);
+    this.parked = this.parked.filter((one) => !ours(one));
+    for (const one of parked) {
+      for (const grant of one.grants) moved.from.add(grant.principal);
+      this.approvals.push(...one.grants.map((grant) => ({ ...grant, principal: agent.id })));
+      moved.grants += one.grants.length;
+    }
+    for (const one of this.refusals) {
+      if (one.principal === agent.id || !ours(one)) continue;
+      moved.from.add(one.principal);
+      one.principal = agent.id;
+    }
+    return { from: [...moved.from], requests: moved.requests, grants: moved.grants };
+  }
+
+  /** A waiting request is this asker's from here on (YB-51): its id, and so its name in the views. */
+  private refile(kept: Kept, asker: Asker): void {
+    delete kept.askerLeft;
+    if (kept.also !== undefined) kept.also = kept.also.filter((one) => one !== asker.agent);
+    kept.asker = asker;
+    kept.request = { ...kept.request, principal: asker.agent };
+    this.save(kept);
+  }
+
   /** A grant a person made directly that lives in memory (`yam access grant --until disconnect`). */
   addGrant(grant: Grant): void {
     this.approvals.push(grant);
@@ -1009,8 +1158,24 @@ export class AccessRequests {
     this.expire();
     const gone = this.approvals.filter((one) => principals === undefined || principals.includes(one.principal));
     this.approvals = this.approvals.filter((one) => !gone.includes(one));
+    // And what was held for an agent that was away (YB-51): a stop takes that back too.
+    this.parked = this.parked.filter((one) => principals !== undefined && !principals.includes(one.configuration) && !one.grants.some((grant) => principals.includes(grant.principal)));
     return gone;
   }
+}
+
+/**
+ * Whether what the person read of a request is the exact content of the call
+ * (YB-56): typing, keys, clicks, the clipboard. A late answer to one stays
+ * bound to that call; any other covers the agent's next call like it.
+ */
+function exactContent(request: AccessRequest): boolean {
+  return request.asks.some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard."));
+}
+
+/** The same scope, entry for entry, in any order. */
+function sameScope(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((one) => b.includes(one));
 }
 
 /** How many spent *Allow once* grants are kept to be taken back while their calls wait (W5-420). */

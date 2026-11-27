@@ -313,7 +313,7 @@ describe.runIf(posix)("with no app, a broker starts under the caller as before (
     expect(fake.opened).toEqual([]);
   });
 
-  it("on Linux an app's record that is not running is not opened", async () => {
+  it("on Linux an app's record that names no executable is not opened (YB-50 opens one that does)", async () => {
     const started = await fakeBroker();
     const fake = seams({
       readOwner: () => ({ pid: 999_999, startedAt: "", appPath: root }),
@@ -426,7 +426,7 @@ describe.runIf(posix)("adopt-broker says what happens (D3, YB-06)", () => {
   });
 
   it("with the app running: says the app starts the next one", async () => {
-    const answer = await adoptBroker(io, true, seams({ readOwner: () => ({ pid: process.pid, startedAt: "", appPath: "/Applications/Yam.app" }), ownerLive: () => true, appWaitMs: 300 }));
+    const answer = await adoptBroker(io, true, seams({ readOwner: () => ({ pid: process.pid, startedAt: "", appPath: "/Applications/Yam.app" }), ownerLive: () => true, appWaitMs: 300, platform: "darwin" }));
     expect(answer.body["note"]).toBe("No background service was running here. Yam (/Applications/Yam.app) is running and starts the next one under itself, so macOS holds Yam to the permissions.");
   });
 });

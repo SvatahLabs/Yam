@@ -314,6 +314,8 @@ export interface BrokerOptions {
    * terminal can give the keyboard back. Without it, it is not given back.
    */
   readonly keyboardWindowOn?: (name: string, options: { readonly stateDir: string }) => Promise<string | undefined>;
+  /** Whether a connect would start its program (YB-52): AT-SPI attaches to an application that has a window. Without it, a connect with `launch` asks to start one. */
+  readonly willLaunch?: (adapter: string, app: string) => Promise<boolean>;
 }
 
 export interface RunningBroker {
@@ -695,10 +697,21 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         void DISPATCH.close(context, { session: row.sessionId }).catch(() => undefined);
       }
     },
-    onAgentConnected: (agent) => {
+    onAgentConnected: (agent, seen) => {
       // The paired agent it is, by its record, as the agents list says it: a view tells it from a client giving its name by this (W2-13).
       views.broadcast("agent.connected", { agent: { id: agent.id, label: agent.label, transport: agent.transport, ...(agent.agent === undefined ? {} : { agent: agent.agent }) } });
       record("access", { event: "agent.connected", agent: agent.id, label: agent.label, transport: agent.transport, ...(agent.agent === undefined ? {} : { paired: agent.agent }) });
+      /*
+       * The same MCP server, introduced again under a new id (YB-51): after a
+       * broker restart or the app's handover, or once it had left. What it
+       * asked, and what the person answered it meanwhile, is this
+       * connection's; the views read the requests again under its name.
+       */
+      const moved = requests.rebind({ id: agent.id, ...(agent.configuration === undefined ? {} : { configuration: agent.configuration }), ...seen, label: agent.label });
+      if (moved.from.length > 0) {
+        record("access", { event: "agent.rebound", agent: agent.id, from: moved.from, requests: moved.requests, grants: moved.grants });
+        if (moved.requests.length > 0 || moved.grants > 0) views.broadcast("access.decided", { rebound: { agent: agent.id, from: moved.from, requests: moved.requests } });
+      }
     },
     // A paired agent's credential, against the person's policy (PA-16, CA-U07).
     paired: (credential) => {
@@ -800,6 +813,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     ...(options.waitOutNotification === undefined ? {} : { waitOutNotification: options.waitOutNotification }),
     ...(options.nameDisplay === undefined ? {} : { nameDisplay: async (name: string) => await options.nameDisplay!(name, { stateDir: options.stateDir ?? brokerStateDir() }) }),
     ...(options.keyboardWindowOn === undefined ? {} : { keyboardWindowOn: async (name: string) => await options.keyboardWindowOn!(name, { stateDir: options.stateDir ?? brokerStateDir() }) }),
+    ...(options.willLaunch === undefined ? {} : { willLaunch: options.willLaunch }),
     stateDir: options.stateDir ?? brokerStateDir(),
     sessions,
     coordination,
@@ -1698,6 +1712,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           ...(agent.paired === undefined ? {} : { paired: agent.paired }),
           // An unpaired agent's server, which a new name does not change (W2U-07).
           ...(agent.server === undefined ? {} : { server: agent.server }),
+          // Its MCP server process (YB-51): what its request follows it by to a new connection.
+          ...(agent.process === undefined ? {} : { process: agent.process }),
         },
         {
           /*

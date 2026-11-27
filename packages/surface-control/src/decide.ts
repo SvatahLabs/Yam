@@ -728,14 +728,35 @@ function denied(
 }
 
 /**
+ * What an *Allow once* given late is bound to, in place of a batch (YB-56):
+ * `kept:<request id>`. A person who answered after the call had stopped
+ * waiting — or with nobody at Yam when it was asked — is answering the
+ * agent's next call like it, and that call is another batch: MCP's
+ * `computer_screenshot` opens the screen session, then takes the screenshot,
+ * two calls each needing `screen.view`, and the batch names the connection,
+ * which a broker handed over gives a new id (YB-51). Bound so, the answer
+ * covers the agent's next call with the same permission on a target its
+ * scope covers, whatever its batch, until its request expires; it is spent by
+ * one call, as any *once* is. Never for what the person read as exact content
+ * — typing, keys, clicks, the clipboard — which stays bound to its call.
+ */
+export const KEPT_ONCE = "kept:";
+
+/** Whether an *Allow once* is one kept for the agent's next call (YB-56), and not bound to one batch. */
+export function keptOnce(grant: Grant): boolean {
+  return grant.lifetime.kind === "once" && grant.lifetime.batch.startsWith(KEPT_ONCE);
+}
+
+/**
  * Whether a grant is in force for a call now (design §5.1, §5.2): *once*
- * approves exactly the batch it was asked for; a grant for a time ends on
+ * approves exactly the batch it was asked for, or, kept for the agent's next
+ * call (YB-56), any call of its principal's; a grant for a time ends on
  * time (PA-17); and an unattended grant covers only its display, until its
  * time (§5.3; D6) — on another display, or after it, it is no grant at all,
  * and the call is decided as if it had never been made.
  */
 export function grantLive(grant: Grant, at: { readonly batch?: string; readonly display?: string; readonly displayNames?: readonly string[]; readonly now?: number }): boolean {
-  if (grant.lifetime.kind === "once" && (at.batch === undefined || grant.lifetime.batch !== at.batch)) return false;
+  if (grant.lifetime.kind === "once" && (at.batch === undefined || (grant.lifetime.batch !== at.batch && !keptOnce(grant)))) return false;
   if (grant.lifetime.kind === "until" && at.now !== undefined && !(Date.parse(grant.lifetime.until) > at.now)) return false;
   if (grant.attendance === "attended") return true;
   const { display, until } = grant.attendance.unattended;

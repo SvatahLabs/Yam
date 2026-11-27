@@ -164,7 +164,11 @@ async function watching(): Promise<{ output: () => string; press: (key: string) 
     }
   };
   await seen("Watching for requests");
-  return { output: () => out, press: (key) => child.stdin.write(key), seen };
+  return { output: () => out, press: (key) => {
+      child.stdin.write(key);
+      // An answer that allows waits for Return, at least 500 ms after its key (YB-57); `n` answers alone.
+      if (/^[otAhN]$/.test(key)) setTimeout(() => child.stdin.write("\r"), 700);
+    }, seen };
 }
 
 /* Who would answer, not which flag to set (W6H-D4): with nobody to ask, the person's permission is what is missing. */
@@ -224,7 +228,8 @@ describe.skipIf(!posix)("asking a person (PA-07)", () => {
     expect(lapsed.status).toBe("refused");
     expect(lapsed.error?.retryable).toBe(true);
     expect(lapsed.error?.next).toMatchObject({ kind: "wait-for-person", checkWith: "access_status" });
-    expect(lapsed.error?.message).toBe(`Yam asked the person to let watched start sh (request ${lapsed.error!.next!.request!}). Nothing was done.`);
+    expect(lapsed.error?.message?.startsWith(`Yam asked the person to let watched start sh (request ${lapsed.error!.next!.request!}). Nothing was done. `)).toBe(true);
+    expect(lapsed.error?.message).toMatch(/Nothing was done\. Once the person has answered \(access_status shows it\), make this call again: their answer is kept for it until \d\d:\d\d, so they are not asked again\.$/);
     view.press("o");
     await view.seen("Allowed once: watched may start sh.");
     const once = await asker.tool("surface_connect", start("sh"));

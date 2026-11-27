@@ -61,7 +61,7 @@ import {
   type JudgedApplication,
   type NotificationInTheWay,
 } from "./display-access.js";
-import { CONFIRMED_ONLY, UNCONFIRMED, decide, displayWords, heldUntilConfirmed, knownGrants, normalizeScope, primaryDisplay, YAM_NAMES, type Check, type Decision } from "./decide.js";
+import { CONFIRMED_ONLY, UNCONFIRMED, decide, displayWords, heldUntilConfirmed, keptOnce, knownGrants, normalizeScope, primaryDisplay, YAM_NAMES, type Check, type Decision } from "./decide.js";
 import { CAPABILITY_PERMISSIONS, linuxApplication, macApplication, windowsApplication, type Capability, type KnownProgram, type SwitchState } from "@svatah/yam-contract";
 import { codeSigner, knownFor, type SignerOf } from "./known-programs.js";
 import { CLOSE_HELD_REFUSAL, HELD_TARGET_REFUSAL, programsStarted, urlsIn } from "./launch-rules.js";
@@ -78,6 +78,12 @@ import type { CoordinationStore } from "./coordination.js";
 
 export interface AccessPointContext {
   readonly principals: Principals;
+  /**
+   * Whether a connect would start its program (YB-52): an AT-SPI connect
+   * attaches to an application that already has a window, and starts one only
+   * when none has. Without it, a connect with `launch` is taken to start one.
+   */
+  readonly willLaunch?: (adapter: string, app: string) => Promise<boolean>;
   readonly stateDir: string;
   readonly sessions: SessionStore;
   readonly coordination?: CoordinationStore;
@@ -899,7 +905,7 @@ export function harnessUnanswered(
   }
   const until = Number.isFinite(expires) ? ` until ${new Date(expires).toTimeString().slice(0, 5)}` : "";
   const message = `${what} Nothing was done, and request ${request.id} still waits in Yam${until}.`;
-  if (viewLive) return { message, next: { kind: "wait-for-person", request: request.id, checkWith: "access_status" } };
+  if (viewLive) return { message: `${message} ${callAgainWords(request, false)}`, next: { kind: "wait-for-person", request: request.id, checkWith: "access_status" } };
   const told = held.dismissed ? "You closed the prompt without answering" : "Nobody answered the prompt";
   return {
     message,
@@ -916,6 +922,19 @@ function harnessNo(agentName: string, request: AccessRequest): string {
 /** What an agent is told when a person said no: in Yam, or in its harness (D4). */
 export function saidNo(agentName: string, request: AccessRequest): string {
   return request.answer?.via === "harness" ? harnessNo(agentName, request) : "The person said no. Nothing was done.";
+}
+
+/**
+ * What a `wait-for-person` refusal ends with (YB-56): that calling again,
+ * once the person has answered, is what to do, and that the answer is kept
+ * for that call. An answer given after the hold ended was lost: the agent's
+ * next call was another batch, and the person was asked again.
+ */
+export function callAgainWords(request: AccessRequest, timed = true): string {
+  const expires = Date.parse(request.expiresAt);
+  // Without the time where the sentence before already says until when the request waits.
+  const until = timed && Number.isFinite(expires) ? ` until ${new Date(expires).toTimeString().slice(0, 5)}` : "";
+  return `Once the person has answered (access_status shows it), make this call again: their answer is kept for it${until}, so they are not asked again.`;
 }
 
 export async function decideCheck(ctx: AccessPointContext, connection: Connection, check: Check, quietly = false): Promise<Decision> {
@@ -1239,6 +1258,13 @@ export async function decideAsking(
   args: Record<string, unknown>,
   /** The check as the agent may read it (design §7.3): an application it may not see is "a window not shared with you" (W4-24). */
   shown: Check = check,
+  /**
+   * The call only opens a session on what the check is for — a display's
+   * `connect` (YB-56) — and is not the act a kept *Allow once* was given for:
+   * allowed by one, it does not spend it, so the screenshot that follows in
+   * the same tool call does. One answer, one screenshot.
+   */
+  opening = false,
 ): Promise<Asked> {
   const session = sessionOf(args);
   // Today's words for what was asked, as the agent may read them.
@@ -1259,12 +1285,13 @@ export async function decideAsking(
    */
   const spent = (grant: Grant | undefined): { spent?: Grant } | undefined => {
     if (grant === undefined) return {};
+    if (opening && keptOnce(grant)) return {};
     if (ctx.requests?.consume(grant) === false) return undefined;
     return grant.lifetime.kind === "once" ? { spent: grant } : {};
   };
   if (decision.effect === "allow") {
     const used = spent(decision.grant);
-    if (used === undefined) return await decideAsking(ctx, connection, check, operation, args, shown);
+    if (used === undefined) return await decideAsking(ctx, connection, check, operation, args, shown, opening);
     return { allowed: true, ...used };
   }
   const waitable = decision.effect === "ask" || decision.asked === true;
@@ -1284,6 +1311,13 @@ export async function decideAsking(
    */
   const hidden = hiddenPart(preview, scope, check.secrets ?? []);
   if (hidden !== undefined) return { refused: hiddenRefusal(session, check.permission, hidden) };
+  /*
+   * The person said no after the call that asked had stopped waiting (YB-56):
+   * this call, which that answer covers, is refused with it, and the person
+   * is not asked again. A call held on the request would have been told so.
+   */
+  const refusedLate = ctx.requests.takeRefusal(agent.id, [{ permission: check.permission, scope: [scope] }], batch);
+  if (refusedLate !== undefined) return { refused: askRefusal(session, saidNo(agent.name, refusedLate), check, { kind: "do-not-retry" }, refusedLate, false) };
   await letGoBeforeAsking(ctx, session);
   const made = ctx.requests.ask(
     {
@@ -1293,6 +1327,8 @@ export async function decideAsking(
       ...(agent.paired === undefined ? {} : { paired: agent.paired }),
       // An unpaired agent's server, which a new name does not change (W2U-07).
       ...(agent.server === undefined ? {} : { server: agent.server }),
+      // Its MCP server process (YB-51): what its request follows it by to a new connection.
+      ...(agent.process === undefined ? {} : { process: agent.process }),
     },
     {
       // With what a person calls its place, where the scope is a program they do not know (W5-481).
@@ -1327,7 +1363,7 @@ export async function decideAsking(
     const again = await decideCheck(ctx, connection, asked);
     if (again.effect === "allow") {
       const used = spent(again.grant);
-      if (used === undefined) return await decideAsking(ctx, connection, check, operation, args, shown);
+      if (used === undefined) return await decideAsking(ctx, connection, check, operation, args, shown, opening);
       return { allowed: true, access: { request: answered, decision: "approved" }, ...used };
     }
     return { refused: refusal(tell(asDeny(again)), check, session) };
@@ -1346,7 +1382,7 @@ export async function decideAsking(
   return {
     refused: askRefusal(
       session,
-      `Yam asked the person to let ${agent.name} ${previewOf(shown)} (request ${answered.id}). Nothing was done.`,
+      `Yam asked the person to let ${agent.name} ${previewOf(shown)} (request ${answered.id}). Nothing was done. ${callAgainWords(answered)}`,
       check,
       { kind: "wait-for-person", request: answered.id, checkWith: "access_status" },
       answered,
@@ -1743,6 +1779,19 @@ async function decideBatch(
   const waiting = checks.filter((_, at) => waitingAt(at));
   const settled = await bundleSettled(ctx, connection, waiting);
   const seen = await forAsker?.(waiting, settled);
+  // Refused late for this very batch (YB-56; see decideAsking): told so, and the person is not asked again.
+  const refusedLate = ctx.requests.takeRefusal(agent.id, batchAsks(waiting, settled), batch);
+  if (refusedLate !== undefined) {
+    const at = checks.findIndex((_, index) => waitingAt(index));
+    return {
+      refused: batchRefusal(batchArgs.session, batchArgs.events, "PERMISSION_REQUIRED", saidNo(agent.name, refusedLate), {
+        next: { kind: "do-not-retry" },
+        retryable: false,
+        details: { kind: "grant", permissions: [checks[at]!.permission], ...requestDetails(refusedLate) },
+      }),
+      decisions: kept(),
+    };
+  }
   await letGoBeforeAsking(ctx, batchArgs.session);
   const made = ctx.requests.ask(
     {
@@ -1751,6 +1800,8 @@ async function decideBatch(
       label: agent.label,
       ...(agent.paired === undefined ? {} : { paired: agent.paired }),
       ...(agent.server === undefined ? {} : { server: agent.server }),
+      // Its MCP server process (YB-51): what its request follows it by to a new connection.
+      ...(agent.process === undefined ? {} : { process: agent.process }),
     },
     {
       asks: batchAsks(waiting, settled),
@@ -1811,7 +1862,7 @@ async function decideBatch(
   // The harness's prompt closed, or ran out and was taken back (HX-03, YB-08; see decideAsking).
   const unanswered = answered.status === "pending" ? harnessUnanswered(agent.name, answered, held, ctx.personViewLive()) : undefined;
   if (unanswered !== undefined) return waitRefusal(unanswered.message, unanswered.next, true, answered);
-  return waitRefusal(asked, { kind: "wait-for-person", request: answered.id, checkWith: "access_status" }, true, answered);
+  return waitRefusal(`${asked} ${callAgainWords(answered)}`, { kind: "wait-for-person", request: answered.id, checkWith: "access_status" }, true, answered);
 }
 
 /**
@@ -1971,7 +2022,8 @@ async function admitDisplay(
     keyboards.delete(connection.token);
     const before =
       ctx.keyboardWindowOn === undefined || (await decideCheck(ctx, connection, viewing, true)).effect === "allow" ? undefined : await ctx.keyboardWindowOn(opens).catch(() => undefined);
-    const answered = await decideAsking(ctx, connection, viewing, operation, args);
+    // Opening the screen session is not seeing it (YB-56): a kept Allow once is left for the screenshot that follows.
+    const answered = await decideAsking(ctx, connection, viewing, operation, args, viewing, true);
     if ("refused" in answered) return { refused: answered.refused };
     if (before !== undefined && answered.access !== undefined) {
       keyboards.set(connection.token, { window: before, request: answered.access.request.id });
@@ -2617,6 +2669,25 @@ export async function admit(
    * word as before D10, and nothing is asked about the held one. Looked at
    * first and not recorded; the loop below records what it decides.
    */
+  /*
+   * "start …" only for a connect that will start the program (YB-52): an
+   * AT-SPI connect whose application already has a window attaches, so its
+   * `launch` is taken off and nothing is asked about starting. Taken off, the
+   * adapter cannot start anything unasked if the application quits meanwhile.
+   */
+  if (
+    display === undefined &&
+    operation === "connect" &&
+    args["adapter"] === "atspi" &&
+    typeof args["launch"] === "object" &&
+    args["launch"] !== null &&
+    typeof args["app"] === "string" &&
+    ctx.willLaunch !== undefined &&
+    !(await ctx.willLaunch("atspi", args["app"]))
+  ) {
+    const { launch: _started, ...attach } = args;
+    args = attach;
+  }
   const asked = display === undefined ? checksFor(operation, args) : [];
   const held = new Set<Check>();
   for (const check of asked.length > 1 ? asked : []) {
@@ -2685,22 +2756,27 @@ async function admitAgent(
      * holds a model credential or a service token. And none of the variables
      * that make an allowed program another one (design §4).
      */
-    if (args["adapter"] === "process") {
-      const launch = (args["launch"] ?? {}) as Record<string, unknown>;
-      const refused = refusedEnvironment(launch["env"] as Record<string, unknown> | undefined);
-      if (refused.length > 0) {
-        return {
-          refused: refusedEnvelope(
-            makeRequestId(),
-            undefined,
-            "PERMISSION_REQUIRED",
-            `An agent may not set ${refused.join(", ")} for a program it starts: each can make an allowed program run another one. Nothing was started.`,
-            { kind: "grant", permissions: ["program.start"] },
-          ),
-        };
-      }
-      return { args: { ...args, launch: { ...launch, inheritEnv: false } } };
+    /*
+     * The variables every adapter that starts a program is refused (YB-52):
+     * AT-SPI hands `launch.env` to the person's session too.
+     */
+    const launch = (typeof args["launch"] === "object" && args["launch"] !== null ? args["launch"] : {}) as Record<string, unknown>;
+    const refused = refusedEnvironment(launch["env"] as Record<string, unknown> | undefined);
+    if (refused.length > 0) {
+      const windowed = refused.some((name) => name === "DISPLAY" || name === "XAUTHORITY") && args["adapter"] !== "atspi";
+      return {
+        refused: refusedEnvelope(
+          makeRequestId(),
+          undefined,
+          "PERMISSION_REQUIRED",
+          `An agent may not set ${refused.join(", ")} for a program it starts: each can make an allowed program run another one. Nothing was started.${
+            windowed ? ' To start a program with windows on Linux, connect with adapter "atspi", app and launch.path: Yam starts it on the person\'s screen.' : ""
+          }`,
+          { kind: "grant", permissions: ["program.start"] },
+        ),
+      };
     }
+    if (args["adapter"] === "process") return { args: { ...args, launch: { ...launch, inheritEnv: false } } };
   }
 
   /*
