@@ -7,6 +7,31 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.2.6] — 2026-11-27
+
+Six fixes to Set up, from the 0.2.5 Mac and Ubuntu guests, before the owner's sitting
+(`docs/spec/computer-control/release-0.2.6.md`).
+
+### Changed
+
+- **Try it asks one question at a time.** It now reaches System Events first, then takes the picture, so macOS's two
+  questions come one after the other instead of stacked. The note says which comes first.
+- **Set up says it is done once, and only when it is.** On a Mac, until Try it has worked, Set up says "One step is
+  left: press Try it, below." After it works, one line says "Set up is done: nothing else is in the way of an agent
+  using this computer." Yam remembers that Try it worked across a restart, and forgets it if a permission goes missing
+  again.
+- **Back to Set up after macOS's Quit & Reopen.** Granting Screen Recording makes macOS quit and reopen Yam. While Set
+  up is not finished, Yam now opens on Access with Set up in view, not on Session.
+
+### Fixed
+
+- **"Install the yam command" is a button**, like "Connect Claude Code" beside it. It was drawn as plain text.
+- **Set up names macOS only on a Mac (N6).** On Linux it said "the macOS permissions it needs are Yam's"; it now says
+  "Computer control runs inside Yam."
+- **Recent says who moved computer control.** When a reopened Yam takes computer control over as it opens, Recent
+  says "Yam took over computer control as it opened". It used to say "You moved this copy of Yam under the app", for
+  something nobody pressed. Your own press reads "You moved computer control into the Yam app".
+
 ## [0.2.5] — 2026-11-27
 
 The owner's four decisions of 2026-11-27 on the 0.2.3 guest rerun's findings

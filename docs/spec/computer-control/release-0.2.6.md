@@ -42,10 +42,11 @@ Session, its default first screen, and the person had to find Access, then Set u
 - The window still says nothing on Linux, where Set up has no "Open the setting".
 
 **Tests:**
-- `apps/desktop/test/preferences-setup.test.ts`: `normalise` keeps `setup`, and defaults it when absent or malformed.
-- `apps/desktop/test/setup-panel.test.tsx`: "Open the setting" stores `underway: true`.
-- `apps/desktop/test/setup-reopen.test.tsx`: the shell opens on Access when the stored `underway` is true, and on
-  Session when it is false.
+- `apps/desktop/test/service-lifecycle.test.ts`: `normalise` keeps `setup`, and defaults it when absent or malformed.
+- `apps/desktop/test/setup-panel.test.tsx`: "Open the setting" stores `underway: true`, and Set up done stores
+  `underway: false`.
+- `apps/desktop/test/setup-reopen.test.tsx`: the shell opens on Access, with Set up scrolled into view, when the stored
+  `underway` is true. It opens on Session when `underway` is false or absent, and a visit by the rail does not scroll.
 
 ## 3. Try it's two prompts, one after the other
 
@@ -118,16 +119,17 @@ named the person, and the words "this copy of Yam" and "under the app" said noth
   The broker records it in the audit's `broker.adopted` detail. The contract, OpenAPI document, clients and the
   generated reference are regenerated from it.
 - Recent's line for `broker.adopted`:
-  - with `startup`: **Yam** "took over computer control as it opened", outcome "agents connected before connect again";
+  - with `startup`: **Yam** "took over computer control as it opened";
   - without it (the person's button, or `yam access adopt-broker`): **You** "moved computer control into the Yam app".
 - Older audit lines without `startup` read as the person's, as before; only the words change.
 
 **Tests:**
 - `packages/screens/test/access.test.ts`: both lines' words, and who each names.
-- `packages/surface-control/test/…`: an adopt with `startup: true` records `startup: true`, and one without records
-  none.
-- `packages/cli/test/broker-owner.test.ts` (or the nearest test of `adoptAsTheApp`): the app's takeover sends
-  `startup: true`.
+- `packages/surface-control/test/adopt-startup.test.ts`, against a real broker: an adopt with `startup: true` records
+  `startup: true`, and one without records none.
+- The app's takeover (`adoptAsTheApp` in `packages/cli/src/commands/surface-control.ts`, used only at the app
+  service's start) sends `startup: true`. Its seam-driven tests do not reach the request body, so the Mac guest's
+  Recent line after the reopen is the proof.
 
 ## Proof in guests (`~/setup-logs/guest-rebuild/uat-026/REPORT.md`)
 

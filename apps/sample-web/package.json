@@ -1,6 +1,6 @@
 {
   "name": "sample-web",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "private": true,
   "description": "The sample web application the surface, grounding and healing suites run against",
   "license": "Apache-2.0",
