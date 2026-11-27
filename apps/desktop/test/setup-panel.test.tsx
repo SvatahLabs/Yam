@@ -271,6 +271,19 @@ describe("Set up's one line on where it stands (0.2.6 fix 5; uat-025 m-37)", () 
     expect(container.querySelector("#access-setup-missing")).not.toBeNull();
   });
 
+  it("marks Set up underway on Open the setting, and not underway once it is done (0.2.6 fix 2)", async () => {
+    const writes = withPreferences("darwin");
+    const { container } = render(await drawn([row("Accessibility", "granted"), row("Screen Recording", "denied")]));
+    await waitFor(() => expect(container.querySelector("#access-setup-missing button")).not.toBeNull());
+    fireEvent.click(container.querySelector("#access-setup-missing button")!);
+    expect(writes).toContainEqual({ setup: { underway: true, tried: false } });
+    cleanup();
+    const after = withPreferences("darwin", { underway: true, tried: true });
+    const done = render(await drawn(GRANTED));
+    await waitFor(() => expect(done.container.querySelector("#access-setup-ready")?.textContent).toBe(DONE));
+    await waitFor(() => expect(after).toContainEqual({ setup: { underway: false, tried: true } }));
+  });
+
   it("says done off a Mac, where there is no Try it", async () => {
     withPreferences("linux");
     const { container } = render(await drawn([]));

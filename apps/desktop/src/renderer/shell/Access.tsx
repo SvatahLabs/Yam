@@ -1659,7 +1659,14 @@ const TRY_AFTER = ["Accessibility", "Screen Recording"] as const;
 type SetupKept = { readonly underway: boolean; readonly tried: boolean };
 const NOTHING_KEPT: SetupKept = { underway: false, tried: false };
 
-function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: ScreenProps<AccessState>["onAction"]; readonly recheck: boolean; readonly lastOutcome?: ScreenProps<AccessState>["lastOutcome"] }): React.JSX.Element {
+function SetupPanel(props: {
+  readonly os: AccessState["os"];
+  readonly onAction: ScreenProps<AccessState>["onAction"];
+  readonly recheck: boolean;
+  readonly lastOutcome?: ScreenProps<AccessState>["lastOutcome"];
+  /** Scroll Set up into view as it opens: the window opened while Set up was underway (0.2.6 fix 2). */
+  readonly inView?: boolean;
+}): React.JSX.Element {
   const [under, setUnder] = useState<BrokerUnder | undefined>(undefined);
   const [connecting, setConnecting] = useState(false);
   const [connected, setConnected] = useState<{ readonly connected: boolean; readonly said: string; readonly copy?: string } | undefined>(undefined);
@@ -1790,6 +1797,19 @@ function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: 
   const triedOk = tried !== undefined ? tried.ok : kept.tried;
   const done = status !== undefined && status.underYam && status.missing.length === 0 && (under?.platform !== "darwin" || triedOk);
   const onlyTryLeft = !done && canTry && status !== undefined && status.missing.length === 0;
+  /*
+   * Underway from the person's first "Open the setting" until Set up is done
+   * (0.2.6 fix 2), so that a window opened in between, as after macOS's Quit &
+   * Reopen for Screen Recording, opens here and not on Session.
+   */
+  useEffect(() => {
+    if (done && kept.underway) keep({ underway: false });
+  }, [done, kept.underway]);
+  const inView = props.inView === true;
+  useEffect(() => {
+    // Where the element can be scrolled to: a renderer that lays nothing out (jsdom) has no `scrollIntoView`.
+    if (inView) document.getElementById("access-setup-section")?.scrollIntoView?.({ block: "start" });
+  }, [inView]);
   const tryIt = (): void => {
     setTrial({ before: props.lastOutcome });
     onAction("access.try-it");
@@ -1843,7 +1863,11 @@ function SetupPanel(props: { readonly os: AccessState["os"]; readonly onAction: 
                 {status.missing.map((one) => (
                   <li key={one.permission}>
                     {`Yam needs ${one.permission} ${one.use}. `}
-                    <Button id={rowId("access-setup-settings", one.permission)} label="Open the setting" title={`Open System Settings at ${one.permission}`} onPress={() => onAction("access.os-settings", { permission: one.permission })} />
+                    <Button id={rowId("access-setup-settings", one.permission)} label="Open the setting" title={`Open System Settings at ${one.permission}`} onPress={() => {
+                        keep({ underway: true });
+                        onAction("access.os-settings", { permission: one.permission });
+                      }}
+                    />
                   </li>
                 ))}
               </ul>
@@ -2203,7 +2227,13 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
           />
         </Section>
 
-        <SetupPanel os={state.os} onAction={props.onAction} recheck={action("access.os-recheck")?.availableWhen(state) === true} {...(props.lastOutcome === undefined ? {} : { lastOutcome: props.lastOutcome })} />
+        <SetupPanel
+          os={state.os}
+          onAction={props.onAction}
+          recheck={action("access.os-recheck")?.availableWhen(state) === true}
+          inView={props.params.setup === true}
+          {...(props.lastOutcome === undefined ? {} : { lastOutcome: props.lastOutcome })}
+        />
 
         {/* A list of agents that could not be read is no count and no "No agent is connected" (W3A-56): the model's sentence says so. */}
         <Section id="access-agents-section" title="Agents" note={props.serviceGone !== undefined ? "not known" : state.agentsNote === undefined ? `${state.agents.filter((one) => one.connected).length} connected` : "not checked"}>

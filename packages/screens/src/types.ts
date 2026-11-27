@@ -131,6 +131,12 @@ export interface ScreenParams {
    */
   readonly linked?: boolean;
   /**
+   * `access`: Set up scrolled into view, because the window opened while Set
+   * up was underway (0.2.6 fix 2): macOS's Quit & Reopen, after the Screen
+   * Recording grant, brought Yam back on Session, away from Try it.
+   */
+  readonly setup?: boolean;
+  /**
    * `access`: the copy of Yam the selected request waits on, for one on
    * another copy (W2U-10, W3A-53). Two copies may give one id, and each is a
    * request of its own: its id alone does not say which is chosen, nor where

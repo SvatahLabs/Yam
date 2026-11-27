@@ -309,6 +309,36 @@ export function Shell(props: ShellProps): React.JSX.Element {
     setShowing("access");
   }, [linkedCount, linkedRequest]);
   /*
+   * Back to Set up while it is underway (0.2.6 fix 2): granting Screen
+   * Recording ends in macOS's Quit & Reopen, and the new window opened on
+   * Session, away from Try it (uat-025 m-16). Yam's preferences say Set up is
+   * underway from the person's first "Open the setting" until it is done. Only
+   * while nothing else was chosen: an approval link, or a click made before
+   * the answer came, wins.
+   */
+  const firstChoice = useRef(true);
+  useEffect(() => {
+    let current = true;
+    try {
+      void bridge()
+        .preferences()
+        .then((preferences) => {
+          if (!current || !firstChoice.current || preferences.setup?.underway !== true) return;
+          setParams({ setup: true });
+          setShowing("access");
+        })
+        .catch(() => undefined);
+    } catch {
+      // No bridge here: the first screen stays Session.
+    }
+    return () => {
+      current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (showing !== "session" || linkedRequest !== undefined) firstChoice.current = false;
+  }, [showing, linkedRequest]);
+  /*
    * The preview on unless a person turned it off (owner's UAT, 2026-10-18): Do
    * connects without a window, so the picture is how a person sees what they
    * act on. A default here, not in the screen, because the cockpit has no

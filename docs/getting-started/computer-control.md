@@ -89,8 +89,11 @@ into your own terminal instead. From a terminal, without the app's window,
 entry, so choose it again after you move Yam.app. The panel also says
 whether computer control runs inside Yam, and what to do when it does not;
 lists each macOS permission still missing and what it is for, with **Open the
-setting** for its pane; and says **You are set** when nothing is in the way. It
-checks again when you come back to Yam.
+setting** for its pane. On a Mac, its last step is **Try it**, which brings
+macOS's two first-use questions now, one at a time; choose **Allow** for each.
+It says **Set up is done** when nothing is in the way, and on a Mac once Try it
+has worked. It checks again when you come back to Yam, and if macOS quits and
+reopens Yam while you grant a permission, Yam opens on Set up again.
 
 Or register the server Yam ships by hand, in one line:
 

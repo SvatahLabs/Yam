@@ -104,7 +104,7 @@ export function resumedOnDisk(said: string): void {
   });
 }
 
-function installBridge(stopWithoutService: StopWithoutService): void {
+function installBridge(stopWithoutService: StopWithoutService, setup?: { readonly underway: boolean; readonly tried: boolean }): void {
   Object.defineProperty(window, "yam", {
     configurable: true,
     value: {
@@ -112,7 +112,7 @@ function installBridge(stopWithoutService: StopWithoutService): void {
       openProject: async () => ({ url: "http://127.0.0.1:1", token: "t", project: "/tmp/yam-shell-harness", adopted: false }),
       serviceInfo: async () => null,
       pickFile: async () => null,
-      preferences: async () => ({ theme: "system", window: { width: 1280, height: 800 }, recentProjects: [], notifications: "unknown" }),
+      preferences: async () => ({ theme: "system", window: { width: 1280, height: 800 }, recentProjects: [], notifications: "unknown", ...(setup === undefined ? {} : { setup }) }),
       onServiceLog: () => () => undefined,
       onStoppedOnDisk: (listener: (said: string) => void) => {
         onDisk.add(listener);
@@ -175,6 +175,8 @@ interface MountOptions {
   readonly onOpenProject?: (directory: string) => void;
   /** The main process's stop with the service gone (W5-1000). */
   readonly stopWithoutService?: StopWithoutService;
+  /** Set up's progress as Yam's preferences keep it (0.2.6). */
+  readonly setup?: { readonly underway: boolean; readonly tried: boolean };
 }
 
 /**
@@ -185,7 +187,7 @@ interface MountOptions {
 export async function mountShell(answers: AccessAnswers, options: MountOptions = {}): Promise<Mounted> {
   const responses = { ...FIXTURES, ...(options.surface === undefined ? {} : { surface: options.surface }), access: answers } as FakeResponses & { access: AccessAnswers };
   const fake = fakeService(responses);
-  installBridge(options.stopWithoutService ?? thenTheService(fake as unknown as { postAccessStop: (body?: unknown) => Promise<unknown> }));
+  installBridge(options.stopWithoutService ?? thenTheService(fake as unknown as { postAccessStop: (body?: unknown) => Promise<unknown> }), options.setup);
   const view = render(
     <Shell
       client={fake as unknown as ServiceClient}
