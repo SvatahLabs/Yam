@@ -16,8 +16,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { OS_RESERVED_CHORDS_BY_PLATFORM } from "@svatah/yam-contract";
-import type { AgentSurface, DisplayGuardSet, InputPlan } from "@svatah/yam-surface";
+import { linuxScriptName, OS_RESERVED_CHORDS_BY_PLATFORM } from "@svatah/yam-contract";
+import type { AgentSurface, DisplayGuardSet, InputPlan, PlannedApplication } from "@svatah/yam-surface";
 import {
   accessBroker,
   callBroker,
@@ -38,6 +38,13 @@ export const ITERM = { pid: 300, start: "t300", executable: "/Applications/iTerm
 export const DOCK = { pid: 400, start: "t400", executable: "/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock", name: "Dock", bundle: "com.apple.dock", ancestors: ["400@t400", "1@t1"] };
 export const SPOTLIGHT = { pid: 500, start: "t500", executable: "/System/Library/CoreServices/Spotlight.app/Contents/MacOS/Spotlight", name: "Spotlight", bundle: "com.apple.Spotlight", ancestors: ["500@t500", "1@t1"] };
 const APPLICATIONS = [TEXTEDIT, ITERM, DOCK, SPOTLIGHT];
+
+/**
+ * The platform the broker judges on and what is on its screen, 300 points
+ * each, left to right: a Mac's four unless a test's broker says otherwise
+ * (YB-35: a GNOME desktop).
+ */
+export const scene: { platform: "darwin" | "linux"; applications: readonly PlannedApplication[] } = { platform: "darwin", applications: APPLICATIONS };
 /** Where each is: 300 points wide each, left to right. */
 export const AT = { textEdit: { x: 100, y: 100 }, iTerm: { x: 400, y: 100 }, dock: { x: 700, y: 100 }, spotlight: { x: 1000, y: 100 } } as const;
 
@@ -55,7 +62,7 @@ export const nextInput: { answer?: (events: ReadonlyArray<{ type: string }>) => 
  * (Command-Space) needs `input.system`; Command-R and Control-Option-T are an
  * application's keys there, and need nothing more.
  */
-const needsOf = (keys: string): Array<"input.system"> => (keys.split(" ").some((one) => (OS_RESERVED_CHORDS_BY_PLATFORM.darwin as readonly string[]).includes(one)) ? ["input.system"] : []);
+const needsOf = (keys: string): Array<"input.system"> => (keys.split(" ").some((one) => (OS_RESERVED_CHORDS_BY_PLATFORM[scene.platform] as readonly string[]).includes(one)) ? ["input.system"] : []);
 
 function displaySurface(): AgentSurface {
   let display = "primary";
@@ -87,14 +94,14 @@ function displaySurface(): AgentSurface {
       let at = keyboard.at;
       const events = request.events.map((event, index) => {
         if (event.type === "click") {
-          const pointer = Math.min(3, Math.floor((event.at?.x ?? 0) / 300));
+          const pointer = Math.min(scene.applications.length - 1, Math.floor((event.at?.x ?? 0) / 300));
           at = pointer;
           return { index, type: event.type, pointer, needs: [], ...(event.at === undefined ? {} : { at: event.at }) };
         }
         if (event.type === "key") return { index, type: event.type, keyboard: at, needs: needsOf(event.keys ?? ""), keys: event.keys ?? "" };
         return { index, type: event.type, keyboard: at, needs: [], text: event.text ?? "" };
       });
-      return { frame: "f_1", display, applications: APPLICATIONS, events };
+      return { frame: "f_1", display, applications: scene.applications, events };
     },
     input: async (request: { events: unknown }, options: { guard?: DisplayGuardSet }) => {
       note("input", { events: request.events, ...(options.guard === undefined ? {} : { guard: options.guard }) });
@@ -138,8 +145,10 @@ const clock = { now: Date.parse("2026-11-12T20:00:00Z") };
 
 export type Answer = { status: string; sessionId?: string; result?: Record<string, unknown>; error?: { code: string; message: string; details?: Record<string, unknown> } };
 
-/** A broker of the test's own, on macOS's tables, and what a test does with it. */
-export async function handoverBroker(name: string) {
+/** A broker of the test's own, on macOS's tables unless `platform` says, and what a test does with it. */
+export async function handoverBroker(name: string, on: { platform?: "darwin" | "linux"; applications?: readonly PlannedApplication[] } = {}) {
+  scene.platform = on.platform ?? "darwin";
+  scene.applications = on.applications ?? APPLICATIONS;
   const state = mkdtempSync(join(tmpdir(), `yam-${name}-`));
   const token = generateToken();
   const broker: RunningBroker = await startBroker({
@@ -149,7 +158,7 @@ export async function handoverBroker(name: string) {
     now: () => clock.now,
     askWaitMs: 1_500,
     waitOutHands: async () => undefined,
-    platform: "darwin",
+    platform: scene.platform,
     registeredAdapters: ["display"],
     factory: createAdapterFactory(async () => displaySurface(), () => ["display"]),
   });
@@ -210,8 +219,10 @@ export async function handoverBroker(name: string) {
  * and `*` only outside the sensitive set. Here so a test reads what the
  * display would make of the set without importing an adapter (LLD §1).
  */
-export function reaches(guard: DisplayGuardSet, matcher: "view" | "pointer" | "keyboard", owner: { readonly executable: string; readonly name: string; readonly bundle?: string }): boolean {
-  const names = [owner.executable.slice(owner.executable.lastIndexOf("/") + 1).toLowerCase(), owner.name.toLowerCase(), ...(owner.bundle === undefined ? [] : [owner.bundle.toLowerCase()])];
+export function reaches(guard: DisplayGuardSet, matcher: "view" | "pointer" | "keyboard", owner: { readonly executable: string; readonly name: string; readonly bundle?: string; readonly script?: string }): boolean {
+  // And on Linux the name the script an interpreter runs gives it (YB-35), as the driver's `namesOf` adds it.
+  const byScript = owner.script === undefined ? undefined : linuxScriptName(owner);
+  const names = [owner.executable.slice(owner.executable.lastIndexOf("/") + 1).toLowerCase(), owner.name.toLowerCase(), ...(owner.bundle === undefined ? [] : [owner.bundle.toLowerCase()]), ...(byScript === undefined ? [] : [byScript])];
   const named = (list?: { readonly names?: readonly string[]; readonly executables?: readonly string[] }): boolean => list !== undefined && (list.executables?.includes(owner.executable) === true || names.some((one) => list.names?.includes(one) === true));
   if (named(guard.excluded)) return false;
   const one = guard[matcher];

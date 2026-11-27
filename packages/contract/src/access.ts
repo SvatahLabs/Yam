@@ -398,6 +398,14 @@ export interface LinuxApplication {
   readonly category?: (typeof SENSITIVE_APPLICATIONS)[number]["category"];
   /** A hard exclusion: never driven, whatever is granted. */
   readonly never?: true;
+  /**
+   * A program known by the script an interpreter runs (YB-35): the
+   * interpreters, by executable file name or process name, and the end of the
+   * script's absolute path, as `/proc/<pid>/cmdline` gives it. A row with
+   * these names no executable, so the interpreter's other scripts stay what
+   * the interpreter is (a program that runs code).
+   */
+  readonly script?: { readonly interpreters: readonly string[]; readonly endsWith: string };
 }
 
 export const LINUX_APPLICATIONS: readonly LinuxApplication[] = [
@@ -473,6 +481,17 @@ export const LINUX_APPLICATIONS: readonly LinuxApplication[] = [
   { name: "Settings", executables: ["gnome-control-center", "systemsettings", "systemsettings5", "xfce4-settings-manager", "mate-control-center"], category: "system settings" },
   // The operating system's shell.
   { name: "GNOME Shell", executables: ["gnome-shell"], category: "operating system shell" },
+  /*
+   * Ubuntu's desktop (YB-35; the owner, 2026-11-26, option A): the Desktop
+   * Icons extension's full-screen window, drawn by `gjs` running its script.
+   * By that script alone, never by `gjs`, which runs whatever it is handed.
+   */
+  {
+    name: "Desktop Icons",
+    executables: [],
+    script: { interpreters: ["gjs", "gjs-console"], endsWith: "/gnome-shell/extensions/ding@rastersoft.com/app/ding.js" },
+    category: "operating system shell",
+  },
   { name: "KRunner", executables: ["krunner"], category: "operating system shell" },
   { name: "Plasma", executables: ["plasmashell"], category: "operating system shell" },
   { name: "rofi", executables: ["rofi"], category: "operating system shell" },
@@ -543,7 +562,7 @@ export function sameExecutable(a: string, b: string): boolean {
  * sensitive set or never driven. By the executable and the process name the
  * operating system gives — never by what a window calls itself.
  */
-export function linuxApplication(owner: { readonly executable?: string; readonly name?: string }): {
+export function linuxApplication(owner: { readonly executable?: string; readonly name?: string; readonly script?: string }): {
   readonly name: string;
   readonly names: readonly string[];
   readonly category?: LinuxApplication["category"];
@@ -551,7 +570,7 @@ export function linuxApplication(owner: { readonly executable?: string; readonly
 } {
   const file = owner.executable === undefined ? "" : fileName(owner.executable).toLowerCase();
   const comm = (owner.name ?? "").toLowerCase();
-  const row = LINUX_APPLICATIONS.find((one) => one.executables.includes(file) || (comm !== "" && one.executables.includes(comm)));
+  const row = linuxScriptRow(owner) ?? LINUX_APPLICATIONS.find((one) => one.executables.includes(file) || (comm !== "" && one.executables.includes(comm)));
   const names = [...new Set([file, comm, ...(row === undefined ? [] : [row.name.toLowerCase()])].filter((one) => one !== ""))];
   return {
     name: row?.name ?? (file !== "" ? fileName(owner.executable!) : owner.name ?? "an application"),
@@ -559,6 +578,31 @@ export function linuxApplication(owner: { readonly executable?: string; readonly
     ...(row?.category === undefined ? {} : { category: row.category }),
     ...(row?.never === true ? { never: true as const } : {}),
   };
+}
+
+/**
+ * The row a process is by the script it runs (YB-35): its interpreter, by
+ * executable file name or process name, is one the row names, and its script
+ * is an absolute path that ends as the row says. Nothing for any other.
+ */
+export function linuxScriptRow(owner: { readonly executable?: string; readonly name?: string; readonly script?: string }): LinuxApplication | undefined {
+  const script = owner.script;
+  if (script === undefined || !script.startsWith("/")) return undefined;
+  const file = owner.executable === undefined ? "" : fileName(owner.executable).toLowerCase();
+  const comm = (owner.name ?? "").toLowerCase();
+  return LINUX_APPLICATIONS.find(
+    (one) => one.script !== undefined && script.endsWith(one.script.endsWith) && (one.script.interpreters.includes(file) || (comm !== "" && one.script.interpreters.includes(comm))),
+  );
+}
+
+/**
+ * The name a process is known by beside its executable's and its process's,
+ * lower case, by the script it runs (YB-35): `desktop icons` for GNOME's
+ * desktop. What the driver's guard matches a scope against, as the X11
+ * helper's `names_of` does (`LINUX_SCRIPT_NAMES` there).
+ */
+export function linuxScriptName(owner: { readonly executable?: string; readonly name?: string; readonly script?: string }): string | undefined {
+  return linuxScriptRow(owner)?.name.toLowerCase();
 }
 
 /** Every executable name a person's name for an application stands for on Linux, lower case: what a scope entry matches. */
@@ -570,6 +614,17 @@ export function linuxNamesFor(entry: string): string[] {
 
 /** The executable names of the sensitive set on Linux, lower case: what `*` does not cover there. */
 export const LINUX_SENSITIVE_EXECUTABLES: readonly string[] = LINUX_APPLICATIONS.filter((one) => one.category !== undefined).flatMap((one) => one.executables);
+
+/**
+ * The names of the sensitive set on Linux, lower case, as a guard set's
+ * `sensitive` names them: the executables', and the name of each program
+ * known by the script it runs (YB-35: `desktop icons`, which the driver gives
+ * GNOME's desktop beside `gjs`), so that `*` never covers it by any name.
+ */
+export const LINUX_SENSITIVE_NAMES: readonly string[] = [
+  ...LINUX_SENSITIVE_EXECUTABLES,
+  ...LINUX_APPLICATIONS.filter((one) => one.category !== undefined && one.script !== undefined).map((one) => one.name.toLowerCase()),
+];
 
 /** The executable names never driven on Linux, lower case (§10.2's hard exclusions). */
 export const LINUX_NEVER_EXECUTABLES: readonly string[] = LINUX_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => one.executables);

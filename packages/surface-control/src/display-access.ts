@@ -34,7 +34,7 @@ import { mkdirSync, readdirSync, readlinkSync, realpathSync, renameSync, writeFi
 import { dirname, join } from "node:path";
 import {
   LINUX_NEVER_EXECUTABLES,
-  LINUX_SENSITIVE_EXECUTABLES,
+  LINUX_SENSITIVE_NAMES,
   MACOS_NEVER_NAMES,
   MACOS_SENSITIVE_NAMES,
   WINDOWS_NEVER_EXECUTABLES,
@@ -110,7 +110,7 @@ const tag = (one: { readonly pid: number; readonly start?: string }): string => 
 function applicationsOn(platform: NodeJS.Platform) {
   if (platform === "darwin") return { application: macApplication, namesFor: macNamesFor, never: MACOS_NEVER_NAMES, sensitive: MACOS_SENSITIVE_NAMES };
   if (platform === "win32") return { application: windowsApplication, namesFor: windowsNamesFor, never: WINDOWS_NEVER_EXECUTABLES, sensitive: WINDOWS_SENSITIVE_EXECUTABLES };
-  return { application: linuxApplication, namesFor: linuxNamesFor, never: LINUX_NEVER_EXECUTABLES, sensitive: LINUX_SENSITIVE_EXECUTABLES };
+  return { application: linuxApplication, namesFor: linuxNamesFor, never: LINUX_NEVER_EXECUTABLES, sensitive: LINUX_SENSITIVE_NAMES };
 }
 
 /**
@@ -365,12 +365,20 @@ export function judgeApplications(
   return plan.applications.map((app) => {
     // macOS gives a process's outermost bundle identifier too, one more name it is known by.
     const bundle = app.bundle;
-    const owner = { ...(app.executable === undefined ? {} : { executable: app.executable }), ...(app.name === undefined ? {} : { name: app.name }), ...(bundle === undefined ? {} : { bundle }) };
+    // And on Linux the script an interpreter runs: GNOME's desktop is `gjs` running the Desktop Icons extension (YB-35).
+    const script = platform === "darwin" || platform === "win32" ? undefined : app.script;
+    const owner = {
+      ...(app.executable === undefined ? {} : { executable: app.executable }),
+      ...(app.name === undefined ? {} : { name: app.name }),
+      ...(bundle === undefined ? {} : { bundle }),
+      ...(script === undefined ? {} : { script }),
+    };
     const known = application(owner);
     const excluded = yam.isYam(app, except) ? "yam" : known.never === true ? "never" : undefined;
     const category = known.category ?? (app.executable === undefined ? undefined : classify({ executable: app.executable }, platform));
-    // The desktop, by its window's type (W5-412) — never for one excluded or in the sensitive set, whose own name says what it is.
-    const desktop = app.desktop === true && excluded === undefined && category === undefined;
+    // The desktop, by its window's type (W5-412) — never for one excluded or in the sensitive set, whose own name says what it is,
+    // but for the shell's: GNOME's Desktop Icons is the desktop a person sees (YB-35).
+    const desktop = app.desktop === true && excluded === undefined && (category === undefined || category === "operating system shell");
     // A notification, by the process that draws it (W5-565), likewise for the words alone.
     // In the sensitive set since W5-571, as an operating system shell: still said as a person sees it.
     const notification = platform === "darwin" && isNotificationCenter(app) && excluded === undefined;
@@ -441,6 +449,12 @@ export function applicationCheck(permission: Permission, app: JudgedApplication,
  * category of the sensitive set, its names, or its executable.
  */
 function judgedTerminal(app: JudgedApplication): boolean {
+  /*
+   * Never the operating system's shell, which is so by its identity (YB-35):
+   * GNOME's desktop is `gjs`, a name that runs code, but by the script it
+   * runs it is the Desktop Icons window, and a terminal cannot be that.
+   */
+  if (app.sensitive === "operating system shell") return false;
   return app.sensitive === "terminals" || app.sensitive === "runs code" || app.names.some(terminalName) || (app.executable !== undefined && terminalName(app.executable));
 }
 

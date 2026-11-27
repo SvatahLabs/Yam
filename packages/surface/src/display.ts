@@ -87,6 +87,8 @@ export interface PlannedApplication {
   readonly name?: string;
   /** Its bundle identifier, on macOS. */
   readonly bundle?: string;
+  /** On Linux, the script its interpreter runs, for `gjs` (YB-35): how GNOME's desktop is known. */
+  readonly script?: string;
   /** Its executable's fingerprint (`executableFingerprint`). */
   readonly fingerprint?: string;
   /** Every process it descends from, as `pid@start`, itself first. */

@@ -40,6 +40,13 @@ export interface ProcessIdentity {
   readonly fingerprint?: string;
   /** macOS: the bundle identifier of the outermost application it is inside (`com.apple.TextEdit`), one more name a scope may name it by. */
   readonly bundle?: string;
+  /**
+   * Linux: the script an interpreter runs, its absolute path as
+   * `/proc/<pid>/cmdline` gives it — read for `gjs` alone (YB-35), so that
+   * GNOME's desktop, `gjs` running the Desktop Icons extension's script, is
+   * known as that and no other `gjs` is.
+   */
+  readonly script?: string;
   /** Every process it descends from, as `pid@start`, itself first: how what Yam started is Yam's (CA-K05). */
   readonly ancestors?: readonly string[];
 }
@@ -76,6 +83,13 @@ export interface WindowInfo {
    * it, so it is never evidence of whose the window is or what may reach it.
    */
   readonly desktop?: true;
+  /**
+   * For the window with the keyboard (`focused`): GNOME Shell's overview
+   * holds the keyboard (YB-35), so keys go to the Shell, and this is the
+   * Shell's window, which X's input focus does not name. Never a window the
+   * keyboard is given back to.
+   */
+  readonly shellHolds?: true;
   /**
    * The application's window, its border included: what it draws and where
    * it is hit. On X11 a window's border is its own, outside its inside box;

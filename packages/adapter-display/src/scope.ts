@@ -17,7 +17,7 @@
  * or when it descends from a process of Yam's other than one the broker
  * started for a session (`trees`).
  */
-import { executableKey } from "@svatah/yam-contract";
+import { executableKey, linuxScriptName } from "@svatah/yam-contract";
 import type { AppMatcher, DisplayGuardSet, Exclusions } from "@svatah/yam-surface";
 import type { ProcessIdentity, WindowInfo } from "./types.js";
 
@@ -34,9 +34,19 @@ const WINDOWS_PATH = /^(?:[A-Za-z]:\\|\\\\)/;
 
 const fileName = (path: string): string => path.slice(Math.max(path.lastIndexOf("/"), WINDOWS_PATH.test(path) ? path.lastIndexOf("\\") : -1) + 1);
 
-/** The names a scope may name a process by: its executable's file name, its process name and, on macOS, its bundle identifier, lower case. */
+/**
+ * The names a scope may name a process by: its executable's file name, its
+ * process name, on macOS its bundle identifier, and on Linux the name the
+ * script it runs gives it (YB-35: `desktop icons`, for `gjs` running GNOME's
+ * desktop), lower case.
+ */
 export function namesOf(owner: ProcessIdentity): string[] {
-  return [owner.executable === undefined ? "" : fileName(owner.executable).toLowerCase(), (owner.name ?? "").toLowerCase(), (owner.bundle ?? "").toLowerCase()].filter((one) => one !== "");
+  return [
+    owner.executable === undefined ? "" : fileName(owner.executable).toLowerCase(),
+    (owner.name ?? "").toLowerCase(),
+    (owner.bundle ?? "").toLowerCase(),
+    (owner.script === undefined ? undefined : linuxScriptName(owner)) ?? "",
+  ].filter((one) => one !== "");
 }
 
 /** Each list's executables by `executableKey`, made once per list: a guard set's lists are the same arrays for every window and event of a batch. */

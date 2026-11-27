@@ -218,6 +218,8 @@ def check_claimed_keys(codes, at=None, carrying=None, typed=None):
     raise Refused("HELD_BY_ANOTHER_PROGRAM", "Another program has claimed it for itself.")
 def grab_held(kind):
     return ${keyboardGrabbed ? "True" : "False"}
+def shell_holding():
+    return None  # no shell's overview holds it (YB-35): yb35-overview-keys.test.ts has the one that does
 def fake_key(kc, down):
     SENT.append(kc if down else -kc)
 ${definition("def check_system_keys")}

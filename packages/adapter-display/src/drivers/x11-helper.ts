@@ -692,6 +692,55 @@ def ancestry_of(pid):
             break
     return chain
 
+# The programs known by the script an interpreter runs (YB-35), as the contract's LINUX_APPLICATIONS rows with a script
+# say them: the interpreters, by executable file name or process name; the end of the script's absolute path; the name a
+# scope names it by. GNOME's desktop is gjs running the Desktop Icons extension; every other gjs stays what gjs is.
+LINUX_SCRIPT_NAMES = [(("gjs", "gjs-console"), "/gnome-shell/extensions/ding@rastersoft.com/app/ding.js", "desktop icons")]
+SCRIPT_INTERPRETERS = set(one for row in LINUX_SCRIPT_NAMES for one in row[0])
+# gjs's options that take the next argument as theirs, and the one that runs a command instead of a script.
+GJS_VALUED = ("-I", "--include-path", "--coverage-prefix", "--coverage-output")
+GJS_COMMAND = ("-c", "--command")
+
+def script_of(pid):
+    """The script an interpreter runs (YB-35): its first argument that is not an option or an option's value, made
+    absolute against the process's own folder, as /proc/<pid>/cmdline says. None for a command or no script."""
+    try:
+        with open("/proc/%d/cmdline" % pid, "rb") as f:
+            raw = f.read(16384)
+    except OSError:
+        return None
+    args = [one.decode("utf-8", "replace") for one in raw.split(b"\0")]
+    skip = False
+    for arg in args[1:]:
+        if skip:
+            skip = False
+            continue
+        if arg in GJS_COMMAND:
+            return None
+        if arg in GJS_VALUED:
+            skip = True
+            continue
+        if arg.startswith("-") or arg == "":
+            continue
+        if not arg.startswith("/"):
+            try:
+                arg = os.path.join(os.readlink("/proc/%d/cwd" % pid), arg)
+            except OSError:
+                return None
+        return os.path.normpath(arg)
+    return None
+
+def script_name(owner):
+    """The name the script a process runs gives it, lower case, or None (YB-35): the contract's linuxScriptName."""
+    script = owner.get("script")
+    if not script or not script.startswith("/"):
+        return None
+    runs = (os.path.basename(owner.get("executable") or "").lower(), (owner.get("name") or "").lower())
+    for interpreters, ends, name in LINUX_SCRIPT_NAMES:
+        if script.endswith(ends) and any(one in interpreters for one in runs if one):
+            return name
+    return None
+
 def identity(pid):
     if pid is None:
         return None
@@ -708,6 +757,10 @@ def identity(pid):
             one["name"] = f.read().strip()
     except OSError:
         pass
+    if os.path.basename(one.get("executable") or "").lower() in SCRIPT_INTERPRETERS or (one.get("name") or "").lower() in SCRIPT_INTERPRETERS:
+        script = script_of(pid)
+        if script is not None:
+            one["script"] = script
     print_ = fingerprint(pid)
     if print_ is not None:
         one["fingerprint"] = print_
@@ -1269,12 +1322,16 @@ WHY = {
 }
 
 def names_of(owner):
-    """The names a scope may name a process by: its executable's file name and its process name, lower case."""
+    """The names a scope may name a process by: its executable's file name, its process name, and the name the script it
+    runs gives it (YB-35), lower case."""
     out = []
     if owner.get("executable"):
         out.append(os.path.basename(owner["executable"]).lower())
     if owner.get("name"):
         out.append(owner["name"].lower())
+    by_script = script_name(owner)
+    if by_script is not None:
+        out.append(by_script)
     return out
 
 def named(owner, matcher):
@@ -1466,11 +1523,39 @@ def key_target(at=None):
         return windows + inside, (inside[-1] if inside else focus.value)
     return windows, focus.value
 
+# The shell's process the request says holds the keyboard (YB-35): GNOME Shell while its overview is open, as the Shell
+# says on the session bus, which the driver reads before it asks. {"pid", "start"}, or None.
+SHELL_HOLDS = [None]
+
+class OneOwner:
+    """Owners for one process: what judge() asks of every window it is given."""
+    def __init__(self, owner):
+        self.owner = owner
+    def of(self, window):
+        return self.owner
+
+def shell_holding():
+    """The shell's process, as identity() reads it, when the request named one and it is still that process (its pid
+    and its start, YB-35); None otherwise. Only asked while another program holds the keyboard."""
+    named = SHELL_HOLDS[0]
+    if not isinstance(named, dict) or not isinstance(named.get("pid"), int) or named.get("start") is None:
+        return None
+    owner = identity(named["pid"])
+    if owner is None or owner.get("start") != named.get("start"):
+        return None
+    return owner
+
 def check_keys(guard, typed=None, at=None, carrying=None):
     """Where a key would go, judged (design §12.4). For the keys held for a pointer event (carrying names it), with the
-    pointer where that event is about to put it, and refusals that say it is the keyboard that is in the way (W3A-44)."""
+    pointer where that event is about to put it, and refusals that say it is the keyboard that is in the way (W3A-44).
+    While the shell's overview holds the keyboard (YB-35), the key goes to the shell, and is judged by the shell's
+    process, whatever window X's input focus names."""
     extra = {} if typed is None else {"typed": typed}
     if grab_held("keyboard"):
+        shell = shell_holding()
+        if shell is not None:
+            judge([None], OneOwner(shell), guard.get("keyboard") or {}, guard.get("excluded") or {}, typed, carrying, guard.get("sensitive"))
+            return None
         if carrying is not None:
             raise Refused("HELD_BY_ANOTHER_PROGRAM", "Another program is holding the keyboard, so Yam cannot tell where the keys held for that %s would go. Nothing was sent." % carrying)
         raise Refused("HELD_BY_ANOTHER_PROGRAM", "Another program is holding the keyboard, so Yam cannot tell where a key would go.", **extra)
@@ -1586,8 +1671,11 @@ def mod_bit(kc):
 
 def check_claimed_keys(codes, at=None, carrying=None, typed=None):
     """Refuses before anything is sent when another program has claimed one of these key presses, made in order, with
-    the modifiers held at each (W3A-37)."""
+    the modifiers held at each (W3A-37). Not while the shell's overview holds the keyboard (YB-35): its active grab takes
+    every key, so no passive claim can."""
     extra = {} if typed is None else {"typed": typed}
+    if grab_held("keyboard") and shell_holding() is not None:
+        return
     path = path_to_keys(at)
     state = pointer_now()[2] & 0xff
     for kc in codes:
@@ -2929,6 +3017,22 @@ def server_time():
         time.sleep(0.01)
     return 0
 
+def shell_window():
+    """The window the keys go to while the shell's overview holds the keyboard (YB-35): the window manager's own, which
+    _NET_SUPPORTING_WM_CHECK names, when its process is the shell's the request named. Marked so, since it is never a
+    window the keyboard is given back to. None otherwise."""
+    shell = shell_holding()
+    named = prop(root, A_SUPPORTING)
+    if shell is None or not named:
+        return None
+    owners = Owners()
+    owner = owners.of(named[0])
+    if owner is None or owner.get("pid") != shell.get("pid") or owner.get("start") != shell.get("start"):
+        return None
+    one = brief(named[0], owners)
+    one["shellHolds"] = True
+    return one
+
 def focused_row(window):
     """The window the server gives a key to, as a WindowInfo, and, where it is one inside an application's window (GTK's
     1x1 focus window inside gedit's), that application's window as the window list names it (W5-1132): the window the
@@ -3384,7 +3488,8 @@ def check_system_keys():
     so the server gives the press to whoever claimed it, the window manager, as it would a person's: neither the window
     with the keyboard nor that claim, which is the system acting on it, refuses it. A keyboard another program holds
     would get it in the system's place, and that refuses it."""
-    if grab_held("keyboard"):
+    # The shell's own overview holding it (YB-35) is the system: a second super closes the overview.
+    if grab_held("keyboard") and shell_holding() is None:
         raise Refused("HELD_BY_ANOTHER_PROGRAM", "Another program is holding the keyboard, so it would get keys the system keeps for itself, and the system would not. Nothing was sent.")
 
 def press_chord(chord, guard, system):
@@ -3542,6 +3647,7 @@ def run_batch(request):
         return {"ok": False, "error": "invalid", "message": "A batch is one to %d events." % MAX_EVENTS}
     CONTROL["cancel"] = False  # an unnamed cancel is for the batch it lands in; a named one waits for its run
     RUNNING[0] = request.get("id")
+    SHELL_HOLDS[0] = request.get("shell")  # the shell's process holding the keyboard as the batch was sent (YB-35)
     PHYSICAL["seen"] = False  # a person's hand from now on stops this batch; before it, the grace period judges (CC-16)
     BATCH_PERSON[0] = request.get("person") is True
     if STOP["why"] is not None and not stopped_by_file():
@@ -3893,8 +3999,17 @@ def answer(request):
             x11.XSync(dpy, 0)
             result = {"ok": True, "held": (HELD_POINTER_AFTER if time.time() - LAST_BUTTON[0] < SETTLE_S + 0.5 else HELD_POINTER) if held else None}
         elif op == "focused":
-            target = key_target()
-            result = {"ok": True, "window": focused_row(target[1]) if target else None}
+            SHELL_HOLDS[0] = request.get("shell")
+            shell = shell_window() if grab_held("keyboard") else None
+            if shell is not None:
+                result = {"ok": True, "window": shell}
+            else:
+                target = key_target()
+                result = {"ok": True, "window": focused_row(target[1]) if target else None}
+        elif op == "keyboardHeld":
+            result = {"ok": True, "held": bool(grab_held("keyboard"))}
+        elif op == "identity":
+            result = {"ok": True, "owner": identity(int(request["pid"]))}
         elif op == "hitTest":
             chain = under(int(request["x"]), int(request["y"]))
             if not chain:

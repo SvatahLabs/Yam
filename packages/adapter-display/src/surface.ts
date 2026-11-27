@@ -674,7 +674,8 @@ export class DisplaySurface implements AgentSurface {
     // And every monitor, so the mark's corner keeps its input pixel and its border off each (W5-67).
     // And the window with the keyboard now, where the driver can give it back to it (W5-1106): X11's and macOS's, not Windows'.
     // The application's window the list names, where X gives the keys to a window inside it (W5-1132: GTK's focus window).
-    const back = focused === undefined || driver.giveKeyboard === undefined ? {} : { keyboardWindow: focused.application ?? focused.id };
+    // Not the Shell's window while its overview holds the keyboard (YB-35): the overview closes; nothing gives it back.
+    const back = focused === undefined || focused.shellHolds === true || driver.giveKeyboard === undefined ? {} : { keyboardWindow: focused.application ?? focused.id };
     return { ...plan, events, display: this.displayName()!, monitors: monitors.map(({ bounds }) => ({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height })), ...back };
   }
 
@@ -987,6 +988,7 @@ export class DisplaySurface implements AgentSurface {
               ...(owner.executable === undefined ? {} : { executable: owner.executable }),
               ...(owner.name === undefined ? {} : { name: owner.name }),
               ...(owner.bundle === undefined ? {} : { bundle: owner.bundle }),
+              ...(owner.script === undefined ? {} : { script: owner.script }),
               ...(owner.fingerprint === undefined ? {} : { fingerprint: owner.fingerprint }),
               ...(owner.ancestors === undefined ? {} : { ancestors: owner.ancestors }),
             },

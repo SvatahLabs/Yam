@@ -509,6 +509,7 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
       ...(owner.start === undefined ? {} : { start: owner.start }),
       ...(owner.executable === undefined ? {} : { executable: owner.executable }),
       ...(owner.name === undefined ? {} : { name: owner.name }),
+      ...(owner.script === undefined ? {} : { script: owner.script }),
       ...(owner.fingerprint === undefined ? {} : { fingerprint: owner.fingerprint }),
       ...(owner.ancestors === undefined ? {} : { ancestors: owner.ancestors }),
       ...(window?.desktop === true ? { desktop: true as const } : {}),

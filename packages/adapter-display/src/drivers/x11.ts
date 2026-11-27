@@ -30,6 +30,7 @@ import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync
 import { join } from "node:path";
 import type { AdapterCheck, AdapterProbeAnswer } from "@svatah/yam-surface";
 import type { HitElement } from "@svatah/yam-surface";
+import { linuxApplication } from "@svatah/yam-contract";
 import { OUTCOME_CODES, type ClipboardOp, type ClipboardState, type DisplayDriver, type DriverBatch, type DriverOutcome, type Held, type HitTest, type PhysicalInput, type PhysicalWatch, type PointerButtonName, type Released, type StopChord, type WindowChange, type WindowChanged, type WindowStatus } from "../driver.js";
 import type { GuardSet } from "../scope.js";
 import type { DisplayPoint, Monitor, ProcessIdentity, RawImage, WindowInfo } from "../types.js";
@@ -82,6 +83,12 @@ export interface X11DriverOptions {
   readonly lingerMs?: number;
   /** Tests: the helper's program, changed to show a rule failing without it. */
   readonly script?: string;
+  /**
+   * The process of GNOME Shell while its overview is open, as the Shell says
+   * on the session bus (YB-35); `gnomeOverviewOwner` unless a test says.
+   * Asked only while another program holds the keyboard.
+   */
+  readonly overviewOwner?: () => Promise<number | undefined>;
   /**
    * Told when what a helper held may still be down (design §8): a release-only
    * replacement that was itself stopped is killed after five seconds without
@@ -358,7 +365,30 @@ export class X11Driver implements DisplayDriver {
   }
 
   async focused(): Promise<WindowInfo | undefined> {
-    return ((await this.ask({ op: "focused" }))["window"] ?? undefined) as WindowInfo | undefined;
+    const shell = await this.shellHolding();
+    return ((await this.ask({ op: "focused", ...(shell === undefined ? {} : { shell }) }))["window"] ?? undefined) as WindowInfo | undefined;
+  }
+
+  /**
+   * GNOME Shell's process, by pid and start, while its overview holds the
+   * keyboard (YB-35; the owner, 2026-11-26, option A): asked only while
+   * another program holds it, then of the Shell itself — `OverviewActive` and
+   * the owner of the name `org.gnome.Shell` on the session bus, never X's
+   * input focus, which mutter leaves on the old window — and only a process
+   * that is GNOME Shell by its executable counts. Anything else, a failure
+   * included, is nothing: a held keyboard is then refused as before.
+   */
+  private async shellHolding(): Promise<{ pid: number; start: string } | undefined> {
+    try {
+      if ((await this.ask({ op: "keyboardHeld" }))["held"] !== true) return undefined;
+      const pid = await (this.options.overviewOwner ?? gnomeOverviewOwner)();
+      if (pid === undefined || !Number.isSafeInteger(pid) || pid <= 0) return undefined;
+      const owner = (await this.ask({ op: "identity", pid }))["owner"] as ProcessIdentity | null | undefined;
+      if (owner?.start === undefined || linuxApplication(owner).name !== "GNOME Shell") return undefined;
+      return { pid, start: owner.start };
+    } catch {
+      return undefined;
+    }
   }
 
   async hitTest(point: DisplayPoint): Promise<HitTest> {
@@ -449,12 +479,15 @@ export class X11Driver implements DisplayDriver {
      * before (a capture) had been cleared by the very batch it cancelled,
      * which then ran whole (W3A-86).
      */
+    // The shell's process, while its overview holds the keyboard (YB-35): the helper judges a held keyboard's keys by it.
+    const shell = await this.shellHolding();
+    if (aborted()) return cancelled();
     const run = helper.reserve();
     const cancel = (): void => void helper.send({ op: "cancel", run }).catch(() => undefined);
     signal?.addEventListener("abort", cancel, { once: true });
     helper.current = 0;
     try {
-      const answer = await helper.send({ op: "run", events: batch.events, guard: batch.guard, typingDelayMs: batch.typingDelayMs ?? 8, ...(batch.hold === undefined ? {} : { hold: batch.hold }), ...(batch.person === true ? { person: true } : {}) }, run);
+      const answer = await helper.send({ op: "run", events: batch.events, guard: batch.guard, typingDelayMs: batch.typingDelayMs ?? 8, ...(batch.hold === undefined ? {} : { hold: batch.hold }), ...(batch.person === true ? { person: true } : {}), ...(shell === undefined ? {} : { shell }) }, run);
       if (answer["ok"] !== true) return gone(String(answer["message"] ?? "The display helper refused the batch."));
       /*
        * A batch that runs settles what is held: the helper says, as it
@@ -787,6 +820,28 @@ export async function x11Readiness(options: { readonly display?: string; readonl
 
 /** Where `gdbus` may be: a program GLib ships, by absolute path, as the AT-SPI adapter reaches the bus. */
 export const GDBUS_CANDIDATES = ["/usr/bin/gdbus", "/bin/gdbus"] as const;
+
+/** The longest reading GNOME Shell's overview may take, both questions together (YB-35). */
+const OVERVIEW_READ_MS = 800;
+
+/**
+ * GNOME Shell's process while its overview is open, by the Shell's own word
+ * on the session bus (YB-35): `org.gnome.Shell`'s `OverviewActive` property
+ * on `/org/gnome/Shell`, then the process that owns the name, as the bus
+ * says it (`GetConnectionUnixProcessID`), never as anything the Shell says of
+ * itself. Nothing when the overview is closed, the Shell is not on the bus,
+ * `gdbus` is not there, or either question takes too long.
+ */
+export async function gnomeOverviewOwner(candidates: readonly string[] = GDBUS_CANDIDATES): Promise<number | undefined> {
+  const program = findPython(candidates);
+  if (program === undefined) return undefined;
+  const until = Date.now() + OVERVIEW_READ_MS;
+  const active = await gdbus(program, ["call", "--session", "--dest", "org.gnome.Shell", "--object-path", "/org/gnome/Shell", "--method", "org.freedesktop.DBus.Properties.Get", "org.gnome.Shell", "OverviewActive"], until);
+  if (active === undefined || !/^\(<true>,?\)$/.test(active.trim())) return undefined;
+  const owner = await gdbus(program, ["call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.GetConnectionUnixProcessID", "org.gnome.Shell"], until);
+  const pid = /^\(uint32 (\d+),?\)$/.exec(owner?.trim() ?? "")?.[1];
+  return pid === undefined ? undefined : Number(pid);
+}
 
 /** The longest one question to the accessibility bus may take, and the whole look at a point. */
 const ATSPI_CALL_MS = 1_000;
