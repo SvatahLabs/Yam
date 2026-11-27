@@ -377,6 +377,11 @@ async function askedOf(agent, watch, name, args, key) {
   if (raised !== undefined && key !== undefined) {
     await new Promise((done) => setTimeout(done, 1_500));
     watch.press(key);
+    // An answer that allows waits for Return, at least 500 ms after its key (YB-57); `n` answers alone.
+    if (key !== "n") {
+      await new Promise((done) => setTimeout(done, 700));
+      watch.press("\r");
+    }
   }
   return { ...(await answer), raised, said: watch.said().slice(mark) };
 }

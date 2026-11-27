@@ -244,7 +244,7 @@ Exit codes: 0 ok · 1 failed
 ```text
 yam access watch [--json]
 
-The smallest person view: requests as they arrive, answered with a key — o once (only for a request a waiting call made), t until it disconnects, A always (only for an agent you paired), n deny, N deny for good — and ^x to stop every agent. It runs only in a terminal of your own: a script, or a terminal a script opened, is refused. A script reads its own calls' answers, and yam access status --json, instead.
+The smallest person view: requests as they arrive, answered with a key — o once (only for a request a waiting call made), t until it disconnects, h hand over until it disconnects, A always (only for an agent you paired), n deny, N deny for good — and ^x to stop every agent. Every answer but n asks you to press Return before it is sent, and any other key cancels it; q leaves and answers nothing. It runs only in a terminal of your own: a script, or a terminal a script opened, is refused. A script reads its own calls' answers, and yam access status --json, instead.
 
   --json  each event as one JSON line on stdout, in place of the words; the keys still answer
 

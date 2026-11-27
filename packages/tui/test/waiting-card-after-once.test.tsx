@@ -28,6 +28,9 @@ async function afterOnce(size: { columns: number; rows: number }): Promise<{ wai
   await settle(900);
   requests.splice(1, 1);
   await one.press("o");
+  // Confirmed with Return, a moment after the key (YB-57).
+  await settle(600);
+  await one.press("\r");
   one.service.emit({ kind: "access.decided", request: { ...asked("ar_two", 1000), status: "approved" } } as never);
   await settle(600);
   const frame = one.frame();

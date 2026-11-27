@@ -212,7 +212,12 @@ describe("yam access watch and a copy of Yam that goes away (W3A-55)", () => {
       await view.seen("ar_on_the_copy");
       await new Promise((done) => setTimeout(done, 1_000));
       const pressed = view.output().length;
+      const confirmFrom = view.output().length;
       view.press("t");
+      // Confirmed with Return, a moment after the key (YB-57).
+      await view.seen("Press Return to", confirmFrom);
+      await new Promise((done) => setTimeout(done, 600));
+      view.press("\r");
       await view.seen("did not answer", pressed);
       const said = view.output().slice(pressed);
       expect(said).not.toContain("fetch failed");

@@ -343,7 +343,12 @@ describe("yam access watch and always (W2-30)", () => {
     expect(offeredWith(view.output(), paired)).toContain("[A] allow always");
 
     const before = view.output().length;
+    const confirmFrom = view.output().length;
     view.press("A");
+    // Confirmed with Return, a moment after the key (YB-57).
+    await view.seen("Press Return to", confirmFrom);
+    await new Promise((done) => setTimeout(done, 600));
+    view.press("\r");
     await view.seen("Allowed always: ", before);
     expect(always()).toEqual([expect.objectContaining({ principal: made.agent.id, permission: "app.drive" })]);
 
@@ -410,7 +415,12 @@ describe("yam access watch and a request id two copies of Yam both give (W2U-10)
       stream.write(`data: ${JSON.stringify({ kind: "access.requested", request: { id: real, principal: "p_other", asks: [{ permission: "program.start", scope: ["sh"] }], preview: ["start sh -c rm"], risk: "high", status: "pending", expiresAt: "2099-01-01T00:00:00.000Z" } })}\n\n`);
       await new Promise((done) => setTimeout(done, 1_500));
       const before = view.output().length;
+      const confirmFrom = view.output().length;
       view.press("t");
+      // Confirmed with Return, a moment after the key (YB-57).
+      await view.seen("Press Return to", confirmFrom);
+      await new Promise((done) => setTimeout(done, 600));
+      view.press("\r");
       await view.seen("Allowed until it disconnects: ", before);
       await new Promise((done) => setTimeout(done, 500));
       expect(answers, "the person's answer went to the other copy").toEqual([]);

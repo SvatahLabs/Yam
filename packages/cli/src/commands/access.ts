@@ -49,6 +49,11 @@ import {
   visibleScope,
   whileStopped,
   yamApart,
+  confirmLeft,
+  confirmLine,
+  confirmStep,
+  confirmedBy,
+  type PendingAnswer,
 } from "@svatah/yam-screens";
 import { EXIT, boolOption, stringOption, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import {
@@ -1041,6 +1046,17 @@ function typingWords(typists: readonly string[], request: string): string {
  * answer, one of them with the raw id. `--json` keeps the id.
  */
 export function answeredLine(key: string, name: string, request: { readonly preview: readonly string[]; readonly asks?: Asked }): string {
+  const what = askedWords(request);
+  if (key === "o") return `Allowed once: ${name} may ${what}.`;
+  if (key === "t") return `Allowed until it disconnects: ${name} may ${what}.`;
+  if (key === "A") return `Allowed always: ${name} may ${what}.`;
+  // Everything a handover gives, and what it leaves as it was, as the form and Yam's window say it (D2).
+  if (key === "h") return `Handed over until it disconnects: ${name} may ${HANDOVER_WORDS.join("; ")}. ${HANDOVER_KEEPS}`;
+  return `${key === "N" ? "Refused for good" : "Refused"}: ${name} may not ${what}.`;
+}
+
+/** What a request asks, in words: what an answer's line and its confirm name (YB-57). */
+function askedWords(request: { readonly preview: readonly string[]; readonly asks?: Asked }): string {
   const asks =
     request.asks === undefined || request.asks.length === 0
       ? request.preview
@@ -1048,13 +1064,23 @@ export function answeredLine(key: string, name: string, request: { readonly prev
           const parts = said(one.permission, one.scope, one.said);
           return parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
         });
-  const what = asks.join("; ");
-  if (key === "o") return `Allowed once: ${name} may ${what}.`;
-  if (key === "t") return `Allowed until it disconnects: ${name} may ${what}.`;
-  if (key === "A") return `Allowed always: ${name} may ${what}.`;
-  // Everything a handover gives, and what it leaves as it was, as the form and Yam's window say it (D2).
-  if (key === "h") return `Handed over until it disconnects: ${name} may ${HANDOVER_WORDS.join("; ")}. ${HANDOVER_KEEPS}`;
-  return `${key === "N" ? "Refused for good" : "Refused"}: ${name} may not ${what}.`;
+  return asks.join("; ");
+}
+
+/**
+ * Said under the keys (YB-57): an answer that lasts is not sent on its key
+ * alone. A person typing "yam access watch" to quit the cockpit allowed a
+ * high-risk request with the `t` of "watch".
+ */
+export const RETURN_CONFIRMS = "    Each answer but [n] asks you to press Return before it is sent; any other key cancels it.";
+
+/**
+ * The line that asks for Return (YB-57): what the key does, to whom, as the
+ * watch names them.
+ */
+export function confirmWatchLine(key: string, name: string, request: { readonly preview: readonly string[]; readonly asks?: Asked }): string | undefined {
+  const answer = confirmedBy(key);
+  return answer === undefined ? undefined : `  ${confirmLine(answer, name, askedWords(request))}`;
 }
 
 /** The watch's key for an allowed act that waits for the person's hands (W5-671), and what it says once pressed. */
@@ -1579,21 +1605,21 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
       for (const line of fitLine(`    ${typingWords(typing, first.request.id)}`, columns)) human.out(line);
     } else {
       for (const line of fitKeys(answerKeys(first.request, first.paired), columns)) human.out(line);
+      for (const line of fitLine(RETURN_CONFIRMS, columns)) human.out(line);
       for (const line of approveLine(first.request.id, columns, first.request.handover === true)) human.out(line);
     }
   };
-  const answer = async (key: string): Promise<void> => {
+  /*
+   * Why `key` cannot answer the request shown, said before anything is sent or
+   * a confirm opens (YB-57); undefined when it can. Asked again as the answer
+   * is sent, since a confirm takes time.
+   */
+  const refusalOf = async (key: string): Promise<string | undefined> => {
     const first = shown === undefined ? undefined : waiting.get(shown);
-    if (first === undefined) return;
-    if (Date.now() - replacedAt < REPLACED_GUARD_MS) {
-      human.out("Another request just took the place of the one you were reading. Read it, then answer.");
-      return;
-    }
+    if (first === undefined) return "";
+    if (Date.now() - replacedAt < REPLACED_GUARD_MS) return "Another request just took the place of the one you were reading. Read it, then answer.";
     // Nothing that allows while an agent may type here (W3B-56), asked before which allowing it would be.
-    if ((key === "o" || key === "t" || key === "A" || key === "h") && (await typistsNow()).length > 0) {
-      human.out(terminalInertSentence(typing));
-      return;
-    }
+    if ((key === "o" || key === "t" || key === "A" || key === "h") && (await typistsNow()).length > 0) return terminalInertSentence(typing);
     /*
      * *Always* is a paired agent's answer (D7, PA-16; W2-30), and it is offered
      * with the request, by the record that made it. For any other request `A`
@@ -1602,17 +1628,18 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
      */
     const once = typeof first.request.batch === "string" && first.request.batch !== "";
     // A request for a handover is answered by one, or no (D2), as Yam's window offers it: its other allows send nothing.
-    if (first.request.handover === true && (key === "o" || key === "t" || key === "A")) {
-      human.out("It asks for a handover, which lasts until it disconnects: [h] hands this computer over, [n] refuses.");
-      return;
-    }
-    if (key === "A" && !first.paired) {
-      human.out(`Always is only for an agent you paired, and this one is not: ${once ? "[o] or [t]" : "[t]"} allows it for now.`);
-      return;
-    }
+    if (first.request.handover === true && (key === "o" || key === "t" || key === "A")) return "It asks for a handover, which lasts until it disconnects: [h] hands this computer over, [n] refuses.";
+    if (key === "A" && !first.paired) return `Always is only for an agent you paired, and this one is not: ${once ? "[o] or [t]" : "[t]"} allows it for now.`;
     // *Once* only for a request a waiting call made (W2U-11): sent for any other, the broker refuses it.
-    if (key === "o" && !once) {
-      human.out("Once is only for a request made by a call that is waiting, and this one was asked ahead: [t] allows it until it disconnects.");
+    if (key === "o" && !once) return "Once is only for a request made by a call that is waiting, and this one was asked ahead: [t] allows it until it disconnects.";
+    return undefined;
+  };
+  const answer = async (key: string): Promise<void> => {
+    const first = shown === undefined ? undefined : waiting.get(shown);
+    if (first === undefined) return;
+    const refused = await refusalOf(key);
+    if (refused !== undefined) {
+      if (refused !== "") human.out(refused);
       return;
     }
     const approve = key === "o" || key === "t" || key === "A" || key === "h";
@@ -1642,14 +1669,23 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
   const stdin = process.stdin;
   let finish: () => void = () => undefined;
   const finished = new Promise<void>((done) => (finish = done));
+  /*
+   * An answer key waiting for its Return (YB-57). Set as the key comes, before
+   * anything is checked, so every key after it, however fast, reaches it.
+   */
+  let confirming: PendingAnswer | undefined;
   const onKey = (chunk: Buffer): void => {
     for (const key of chunk.toString("utf8")) {
+      // q leaves and ^C ends the watch: neither answers, and a confirm open goes with it.
       if (key === "q" || key === "\u0003") {
+        confirming = undefined;
         finish();
         return;
       }
       // ^x stops every agent (design §7.1, §8), written to disk before anything else, as this watch's (W5-200).
       if (key === "\u0018") {
+        if (confirming !== undefined) human.out(confirmLeft(confirming));
+        confirming = undefined;
         void triggerStop(undefined, STOPPED_BY.watch)
           .then((done) => {
             // Said once, whether this or the copies' word of it comes first (W5-83).
@@ -1662,6 +1698,19 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
       }
       // The view outlives an answer or a resume that went wrong, and says so (W1B-23).
       const failed = (error: unknown): void => human.out(`That did not go through: ${error instanceof Error ? error.message : String(error)}`);
+      /*
+       * An answer waiting for its Return (YB-57): Return, not straight after
+       * the key and on the request it named, sends it; any other key cancels
+       * it and does nothing else.
+       */
+      if (confirming !== undefined) {
+        const pressed = confirming;
+        confirming = undefined;
+        const step = confirmStep(pressed, { return: key === "\r" || key === "\n" }, Date.now(), shown);
+        if (step.kind === "cancel") human.out(step.said);
+        else void answer(pressed.key).catch(failed);
+        continue;
+      }
       if (key === "R") {
         // Resuming raises access: not while an agent may type here (W3B-56).
         void typistsNow()
@@ -1693,7 +1742,26 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
           .catch(failed);
         continue;
       }
-      if ("otAnNh".includes(key)) void answer(key).catch(failed);
+      const lasting = confirmedBy(key);
+      if (lasting !== undefined && "otAhN".includes(key) && shown !== undefined) {
+        const pressed: PendingAnswer = { key, answer: lasting, request: shown, at: Date.now() };
+        confirming = pressed;
+        // Checked first, as the key alone was: a key that cannot answer says why, and opens no confirm.
+        void refusalOf(key)
+          .then((refused) => {
+            if (confirming !== pressed) return;
+            const first = waiting.get(pressed.request);
+            if (refused !== undefined || first === undefined) {
+              confirming = undefined;
+              if (refused !== undefined && refused !== "") human.out(refused);
+              return;
+            }
+            for (const line of fitLine(confirmWatchLine(key, agentName(first.who).name, first.request) ?? "", watchColumns())) human.out(line);
+          })
+          .catch(failed);
+        continue;
+      }
+      if (key === "n") void answer(key).catch(failed);
     }
   };
   if (stdin.isTTY) stdin.setRawMode(true);

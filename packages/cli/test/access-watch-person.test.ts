@@ -268,7 +268,12 @@ describe("yam access watch takes back an allowed act that waits, with b (W5-671)
     try {
       const view = await watching();
       await view.seen("[o]");
+      const confirmFrom = view.output().length;
       view.press("o");
+      // Confirmed with Return, a moment after the key (YB-57).
+      await view.seen("Press Return to", confirmFrom);
+      await new Promise((done) => setTimeout(done, 600));
+      view.press("\r");
       await view.seen("Allowed once:");
       await view.seen("[b] takes it back.");
       const said = view.output();
@@ -306,7 +311,12 @@ describe("yam access watch names one agent one way, from its request to its take
     try {
       const view = await watching();
       await view.seen("[o]");
+      const confirmFrom = view.output().length;
       view.press("o");
+      // Confirmed with Return, a moment after the key (YB-57).
+      await view.seen("Press Return to", confirmFrom);
+      await new Promise((done) => setTimeout(done, 600));
+      view.press("\r");
       await view.seen("[b] takes it back.");
       const said = view.output();
       expect(said, said).toContain("Claude Code (not paired — this is the name it gives itself) wants to: move and click your pointer in gedit");

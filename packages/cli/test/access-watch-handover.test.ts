@@ -157,7 +157,12 @@ describe("yam access watch hands the computer over (D2)", () => {
     // Past the guard on a request just shown (W1B-09).
     await new Promise((done) => setTimeout(done, 1_000));
     const at = view.output().length;
+    const confirmFrom = view.output().length;
     view.press("h");
+    // Confirmed with Return, a moment after the key (YB-57).
+    await view.seen("Press Return to", confirmFrom);
+    await new Promise((done) => setTimeout(done, 600));
+    view.press("\r");
     await view.seen("Handed over until it disconnects: plain may see everything on your screen", at);
     const handed = grantsOf().filter((one) => one.handover?.via === "yam");
     expect(handed.map((one) => one.permission).sort()).toEqual([...HANDOVER_PERMISSIONS].sort());
@@ -178,7 +183,12 @@ describe("yam access watch hands the computer over (D2)", () => {
     await view.seen("It asks for a handover", at);
     const waiting = JSON.parse(asPerson("requests")) as { requests: Array<{ id: string }> };
     expect(waiting.requests.map((one) => one.id), "t sent nothing").toContain(asked);
+    const confirmFrom = view.output().length;
     view.press("h");
+    // Confirmed with Return, a moment after the key (YB-57).
+    await view.seen("Press Return to", confirmFrom);
+    await new Promise((done) => setTimeout(done, 600));
+    view.press("\r");
     await view.seen("Handed over until it disconnects: asks-handover may", at);
     // Its grants beside the first case's: the whole set again, for this agent, given in Yam.
     const handed = grantsOf().filter((one) => one.handover?.via === "yam");

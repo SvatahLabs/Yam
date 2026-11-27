@@ -29,6 +29,9 @@ export type {
 export type { ScreenService, ServiceEventLike, ServiceConnectionInfo, StreamCallbacks } from "./service.js";
 
 export { ACTIONS, actionById, actionsForScreen, argsFor, stateFor } from "./registry.js";
+// An answer that gives access, confirmed with Return in the cockpit and `yam access watch` (YB-57).
+export { CONFIRM_SETTLE_MS, confirmLeft, confirmLine, confirmStep, confirmedBy } from "./confirm-answer.js";
+export type { ConfirmStep, ConfirmedAnswer, PendingAnswer } from "./confirm-answer.js";
 
 export { flowsScreen } from "./screens/flows.js";
 export type { FlowsState, FlowRow, FlowLine, StepInspector } from "./screens/flows.js";

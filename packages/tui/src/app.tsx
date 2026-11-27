@@ -40,6 +40,11 @@ import {
   visibleScope,
   withSessionsReadAgain,
   PERSON_PAUSED,
+  confirmLeft,
+  confirmLine,
+  confirmStep,
+  confirmedBy,
+  type PendingAnswer,
   type SessionState,
   type AccessRequestRow,
   type AccessState,
@@ -202,6 +207,11 @@ interface OverlayRow {
  * three. `yam access watch` and the app's panel showed every ask; this was the
  * one view that did not.
  */
+/** What a request asks, each ask in words with its scope as asked (CA-X04): what the box draws and a confirm names (YB-57). */
+function askWords(request: AccessRequestRow): string[] {
+  return request.said.length > 0 ? request.said.map((one) => (one.scope === "" ? one.verb : `${one.verb} ${visibleScope(one.scope)}`)) : request.asks.map(visibleScope);
+}
+
 function requestRows(request: AccessRequestRow, width: number, why: string | undefined): OverlayRow[] {
   const risk = request.risk === "high" ? "high risk" : request.risk === "medium" ? "some risk" : "low risk";
   const who = request.folder === undefined ? request.name : `${request.name} in ${request.folder}`;
@@ -216,7 +226,7 @@ function requestRows(request: AccessRequestRow, width: number, why: string | und
    * (W2U-35): a terminal that reorders drew a direction override's command as
    * another, and one that does not drew nothing where a zero-width space was.
    */
-  const asks = request.said.length > 0 ? request.said.map((one) => (one.scope === "" ? one.verb : `${one.verb} ${visibleScope(one.scope)}`)) : request.asks.map(visibleScope);
+  const asks = askWords(request);
   // The verb panel 2 and Recent use for an ask (W5-990): "wants to" here was a second one.
   const lead = "asks to ";
   const mark = asks.length > 1 ? "· " : "";
@@ -390,6 +400,24 @@ export function App(props: AppProps): React.JSX.Element {
   /* Whether the request box is open, for the mouse, which is read off stdin once (W5-421). */
   const overlayOpen = useRef(false);
   overlayOpen.current = overlay !== undefined;
+  /*
+   * An allow key pressed in the box, waiting for its Return (YB-57): a person
+   * typing "yam access watch" to quit allowed a high-risk request with the
+   * `t` of "watch". Held in a ref as well, read by the next key whether or not
+   * the frame was drawn between them, as a run of typing comes.
+   */
+  const [confirming, setConfirmingNow] = useState<PendingAnswer | undefined>(undefined);
+  const confirmingRef = useRef<PendingAnswer | undefined>(undefined);
+  const setConfirming = (next: PendingAnswer | undefined): void => {
+    confirmingRef.current = next;
+    setConfirmingNow(next);
+  };
+  // A confirm goes with its box.
+  useEffect(() => {
+    if (overlay !== undefined) return;
+    confirmingRef.current = undefined;
+    setConfirmingNow(undefined);
+  }, [overlay]);
   /*
    * A request that arrived while a line was being typed or the palette was
    * open (W3A-18): its overlay took the keyboard from them while they stayed
@@ -1062,6 +1090,7 @@ export function App(props: AppProps): React.JSX.Element {
      * key (PA-08, design §16.3): the palette, a sentence, an overlay.
      */
     if (key.ctrl && input === "x") {
+      setConfirming(undefined);
       setOverlay(undefined);
       void accessKey("access.stop", {});
       return;
@@ -1117,8 +1146,38 @@ export function App(props: AppProps): React.JSX.Element {
     }
     if (overlay !== undefined) {
       const request = access?.requests.find((one) => isThe(one, overlay));
-      if (key.escape || request === undefined) {
+      const waitingAnswer = confirmingRef.current;
+      /*
+       * `q` quits here as everywhere in the cockpit, and answers nothing
+       * (YB-57): it said only "The request box is open…", and the letters a
+       * person typed next, meaning to quit, were read as answers.
+       */
+      if (input === "q" && !key.ctrl && !key.meta) {
+        setConfirming(undefined);
         setOverlay(undefined);
+        exit();
+        return;
+      }
+      if (key.escape || request === undefined) {
+        setConfirming(undefined);
+        setOverlay(undefined);
+        if (waitingAnswer !== undefined) setUi({ ...ui, message: confirmLeft(waitingAnswer), messageTone: "skip" });
+        return;
+      }
+      /*
+       * An allow waits for its Return (YB-57): Return, not straight after the
+       * key, sends it; any other key cancels it and does nothing else.
+       */
+      if (waitingAnswer !== undefined) {
+        setConfirming(undefined);
+        const step = confirmStep(waitingAnswer, { return: key.return }, Date.now(), requestKey(request));
+        if (step.kind === "cancel") {
+          setUi({ ...ui, message: step.said, messageTone: "skip" });
+          return;
+        }
+        setOverlay(undefined);
+        const where = request.broker === undefined ? {} : { broker: request.broker };
+        void accessKey("access.approve", { request: request.id, ...where, until: waitingAnswer.answer === "once" ? "once" : waitingAnswer.answer === "always" ? "always" : "disconnect" });
         return;
       }
       if (input === "v") {
@@ -1175,11 +1234,19 @@ export function App(props: AppProps): React.JSX.Element {
           setUi({ ...ui, message: `Read the whole request before allowing it: ${more}, j reads on.`, messageTone: "skip" });
           return;
         }
+        /*
+         * No, this once, is one key: it gives nothing away. An allow opens its
+         * confirm line, and Return sends it (YB-57).
+         */
+        if (pressed !== "n") {
+          const answer = confirmedBy(pressed);
+          if (answer !== undefined) setConfirming({ key: pressed, answer, request: requestKey(request), at: Date.now() });
+          return;
+        }
         setOverlay(undefined);
         // A request on another copy of Yam is answered there, by that copy and its id (W2U-10).
         const where = request.broker === undefined ? {} : { broker: request.broker };
-        if (pressed === "n") void accessKey("access.deny", { request: request.id, ...where, for: "once" });
-        else void accessKey("access.approve", { request: request.id, ...where, until: pressed === "o" ? "once" : pressed === "A" ? "always" : "disconnect" });
+        void accessKey("access.deny", { request: request.id, ...where, for: "once" });
       } else if (pressed.length === 1 && !key.ctrl && !key.meta) {
         // Any other key says why it does nothing, and what does (W5-421): r and d said nothing.
         setUi({ ...ui, message: OVERLAY_HOLDS, messageTone: "skip" });
@@ -1627,6 +1694,12 @@ export function App(props: AppProps): React.JSX.Element {
     if (last !== undefined && last.length + 2 + group.length <= overlayWidth) keyRows[keyRows.length - 1] = `${last}  ${group}`;
     else keyRows.push(group);
   }
+  /* An allow waiting for its Return: the line that says what it allows, to whom, in the keys' place (YB-57). */
+  const confirmShown = request !== undefined && confirming !== undefined && confirming.request === requestKey(request);
+  if (request !== undefined && confirming !== undefined && confirmShown) {
+    const who = request.folder === undefined ? request.name : `${request.name} in ${request.folder}`;
+    keyRows.splice(0, keyRows.length, ...wrap(confirmLine(confirming.answer, who, askWords(request).join("; ")), overlayWidth));
+  }
   // Two borders and the keys' rows, and when the request is longer than that leaves, the rows that say so — whole, wrapped (W3A-58).
   const fits = asked.length + 2 + Math.max(1, keyRows.length) <= overlayCap;
   // An ask's rows are numbered from 0, and the lines of what a batch would do after them.
@@ -1889,7 +1962,7 @@ export function App(props: AppProps): React.JSX.Element {
                 </Text>
               ))}
           {keyRows.map((line, at) => (
-            <Text key={`keys-${String(at)}`} wrap="truncate-end" {...ink(CHROME.dim)}>
+            <Text key={`keys-${String(at)}`} wrap="truncate-end" {...(confirmShown ? { color: "yellow", bold: true } : ink(CHROME.dim))}>
               {line}
             </Text>
           ))}

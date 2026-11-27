@@ -13,7 +13,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { render } from "ink";
-import { fakeService, type FakeResponses, type FakeService } from "@svatah/yam-screens";
+import { CONFIRM_SETTLE_MS, fakeService, type FakeResponses, type FakeService } from "@svatah/yam-screens";
 import { App } from "../src/app.js";
 import { twoOfOneName } from "./pty/in-pty.js";
 
@@ -58,6 +58,11 @@ class FakeStdin extends EventEmitter {
 }
 
 const settle = (ms = 60): Promise<void> => new Promise((done) => setTimeout(done, ms));
+/** Return, a moment after an allow key, as a person confirms what the line under the request names (YB-57). */
+const confirm = async (one: { press: (bytes: string) => Promise<void> }): Promise<void> => {
+  await settle(CONFIRM_SETTLE_MS);
+  await one.press("\r");
+};
 let mounted: Array<() => void> = [];
 afterEach(() => {
   for (const one of mounted) one();
@@ -132,6 +137,7 @@ describe("the cockpit's access (CA-U05)", () => {
     expect(one.frame()).toContain("press it again to answer");
     await settle(800);
     await one.press("o");
+    await confirm(one);
     expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_new", { until: "once" }]]);
   });
 
@@ -404,6 +410,7 @@ describe("the overlay draws every ask, whole (W2-14)", () => {
     for (let row = 0; row < 16; row += 1) await one.press("j");
     expect(squash(overlayOf(one.frame()).join(" "))).toContain(squash("use the app Books"));
     await one.press("o");
+    await confirm(one);
     expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_twelve", { until: "once" }]]);
   });
 
@@ -1076,6 +1083,7 @@ describe("the overlay offers always to a paired agent, and to nobody else (W2-30
     await settle(900);
     expect(overlayOf(one.frame()).at(-1)).toContain("A always");
     await one.press("A");
+    await confirm(one);
     expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_paired", { until: "always" }]]);
   });
 
@@ -1243,6 +1251,7 @@ describe("the overlay's answer to a request on another copy of Yam (W2U-10)", ()
     one.service.emit({ kind: "access.requested", elsewhere: true, broker: copy, request: { ...REQUEST, elsewhere: true, broker: copy } });
     await settle(800);
     await one.press("t");
+    await confirm(one);
     expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_new", { until: "disconnect", broker: copy }]]);
   });
 });
@@ -1535,6 +1544,7 @@ describe("o allows once only a request a waiting call made (W2U-11)", () => {
     expect(decisions(one.service)).toEqual([]);
     expect(squash(plain(one.frame()))).toContain(squash("Once is only for a request made by a call that is waiting"));
     await one.press("t");
+    await confirm(one);
     expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_ahead", { until: "disconnect" }]]);
   });
 
@@ -1544,6 +1554,7 @@ describe("o allows once only a request a waiting call made (W2U-11)", () => {
     await settle(900);
     expect(overlayOf(one.frame()).at(-1)).toContain("o once");
     await one.press("o");
+    await confirm(one);
     expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_new", { until: "once" }]]);
   });
 });
@@ -1562,6 +1573,7 @@ describe("the overlay while every agent is stopped (W2U-12)", () => {
     await settle(900);
     expect(squash(overlayOf(one.frame()).join(" "))).toContain(squash("Every agent is stopped. An answer now applies when you let agents act again."));
     await one.press("t");
+    await confirm(one);
     await settle(150);
     expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_new", { until: "disconnect" }]]);
     const said = squash(plain(one.frame()));
@@ -1950,6 +1962,7 @@ describe("a request does not take the keys of a line being typed (W3A-18)", () =
     expect(decisions(one.service)).toEqual([]);
     await settle(800);
     await one.press("t");
+    await confirm(one);
     expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_new", { until: "disconnect" }]]);
   });
 
@@ -1995,6 +2008,7 @@ describe("a request does not take the keys of a line being typed (W3A-18)", () =
     expect(decisions(one.service)).toEqual([]);
     await settle(800);
     await one.press("t");
+    await confirm(one);
     expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_new", { until: "disconnect" }]]);
   });
 
@@ -2079,6 +2093,7 @@ describe("what was read is kept by the copy of Yam and the id (W3A-28)", () => {
     // Answered here: this copy lists it no more, and the other copy's takes its place.
     status.requests = [other];
     await one.press("t");
+    await confirm(one);
     await settle(200);
     one.service.emit({ kind: "access.decided", request: { id: "ar_same", principal: "p_cursor", status: "approved" }, by: "You (terminal)" });
     await settle(200);

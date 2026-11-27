@@ -154,7 +154,11 @@ async function watching(): Promise<{ press: (key: string) => void; seen: (text: 
     }
   };
   await seen("Watching for requests");
-  return { press: (key) => child.stdin.write(key), seen };
+  return { press: (key) => {
+      child.stdin.write(key);
+      // An answer that allows waits for Return, at least 500 ms after its key (YB-57); `n` answers alone.
+      if (/^[otAhN]$/.test(key)) setTimeout(() => child.stdin.write("\r"), 700);
+    }, seen };
 }
 
 /* ── what the server says and reads, without a broker ─────────────────────── */
