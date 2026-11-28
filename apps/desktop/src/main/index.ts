@@ -41,6 +41,7 @@ import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
 import { linkInArguments, oneCopy, requestOfLink } from "./links.js";
 import { trayIcon } from "./tray-icon.js";
+import { isQuitKeys } from "./quit-keys.js";
 import { windowIcon } from "./app-icon.js";
 import { stopOnDisk, stopSaid, type RunYam, type StopFrom } from "./stop-direct.js";
 import { oneOpenPerDirectory } from "./one-open.js";
@@ -517,6 +518,21 @@ function busNameOwned(name: string): Promise<boolean | undefined> {
   });
 }
 
+/**
+ * Ctrl+Q quits Yam completely on Linux, by the tray's Quit Yam (0.2.8,
+ * `quit-keys.ts`): `before-quit` stops the service and writes the preferences.
+ * Not the window's close, which keeps Yam in the tray while an attended grant
+ * is open. The press goes no further than this.
+ */
+function quitOnQuitKeys(win: BrowserWindow): void {
+  win.webContents.on("before-input-event", (event, input) => {
+    if (!isQuitKeys(process.platform, input)) return;
+    event.preventDefault();
+    debug("app.quit-keys");
+    app.quit();
+  });
+}
+
 /** Where the desktop has no tray, Yam stays as a small window (design §8). */
 function openSmallWindow(): void {
   if (small !== undefined && !small.isDestroyed()) {
@@ -533,6 +549,7 @@ function openSmallWindow(): void {
     webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
   });
   if (process.platform !== "darwin" && app.isPackaged) small.removeMenu();
+  quitOnQuitKeys(small);
   small.on("closed", () => {
     small = undefined;
     afterAWindowClosed();
@@ -835,6 +852,11 @@ function createWindow(): void {
    * where the View menu's shortcuts are how a developer opens the tools.
    */
   if (process.platform !== "darwin" && app.isPackaged) window_.removeMenu();
+  /*
+   * Ctrl+Q went with that menu on Linux: its File → Quit was the only thing
+   * that bound it (0.2.8). The window answers it itself instead.
+   */
+  quitOnQuitKeys(window_);
 
   /*
    * The renderer's requests to its service carry this launch's secret
