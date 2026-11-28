@@ -5,7 +5,8 @@
  * task: the picker bypass on the first window listing, and "control System
  * Events" on the first ax connect. "Try it" brings both while Set up is on
  * screen: one ax connect on Finder, then one display screenshot (0.2.6: in
- * that order, so the prompts come one at a time), as the person, and every
+ * that order, so the prompts come one at a time; and the ax step acts, so it
+ * waits for macOS's answer), as the person, and every
  * session it opened is closed whatever happened.
  */
 import { describe, expect, it } from "vitest";
@@ -18,7 +19,7 @@ const failed = (message: string) => ({ status: "failed", result: {}, error: { co
 const STATUS = (you: Record<string, unknown>) => ({ access: { status: { you, stopped: false, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [] } } });
 
 /** The service as the person's app sees it, with each adapter's connect and the screenshot answered as given. */
-function service(answers: { display?: unknown; ax?: unknown; screenshot?: unknown }): { service: ScreenService; calls: Array<[string, unknown]> } {
+function service(answers: { display?: unknown; ax?: unknown; reach?: unknown; screenshot?: unknown }): { service: ScreenService; calls: Array<[string, unknown]> } {
   const base = fakeService(STATUS({ kind: "person", label: "You", channel: "app" }));
   const calls: Array<[string, unknown]> = [];
   let n = 0;
@@ -32,6 +33,11 @@ function service(answers: { display?: unknown; ax?: unknown; screenshot?: unknow
         const answer = adapter === "display" ? answers.display : answers.ax;
         if (answer instanceof Error) throw answer;
         return answer ?? succeeded({ sessionId: `s${(n += 1)}` });
+      },
+      async postSessionsBySessionAct(session, body) {
+        calls.push(["act", { session, ...(body as Record<string, unknown>) }]);
+        if (answers.reach instanceof Error) throw answers.reach;
+        return answers.reach ?? succeeded({});
       },
       async postSessionsBySessionScreenshot(session) {
         calls.push(["screenshot", session]);
@@ -54,6 +60,7 @@ describe("Set up's Try it (YB-63, N3)", () => {
     // System Events first: macOS holds that connect until its prompt is answered, so the picture's prompt comes after (0.2.6 fix 3).
     expect(one.calls).toEqual([
       ["connect", { adapter: "ax", app: "Finder" }],
+      ["act", { session: "s1", action: "switchWindow" }],
       ["close", "s1"],
       ["connect", { adapter: "display" }],
       ["screenshot", "s2"],
@@ -68,6 +75,7 @@ describe("Set up's Try it (YB-63, N3)", () => {
     expect(done.message).toBe("Yam could not see the screen: Screen Recording is not granted to Yam.");
     expect(one.calls).toEqual([
       ["connect", { adapter: "ax", app: "Finder" }],
+      ["act", { session: "s1", action: "switchWindow" }],
       ["close", "s1"],
       ["connect", { adapter: "display" }],
       ["screenshot", "s2"],
@@ -81,6 +89,18 @@ describe("Set up's Try it (YB-63, N3)", () => {
     expect(done.ok).toBe(false);
     expect(done.message).toBe("Yam could not reach System Events: Yam may not control System Events.");
     expect(one.calls).toEqual([["connect", { adapter: "ax", app: "Finder" }]]);
+  });
+
+  it("says System Events could not be reached when macOS's question is not answered in time, and takes no picture (0.2.6, uat-026 m-17)", async () => {
+    const one = service({ reach: failed("The accessibility call did not answer within 10000 ms.") });
+    const done = await tryIt.run(one.service, {});
+    expect(done.ok).toBe(false);
+    expect(done.message).toBe("Yam could not reach System Events: The accessibility call did not answer within 10000 ms.");
+    expect(one.calls).toEqual([
+      ["connect", { adapter: "ax", app: "Finder" }],
+      ["act", { session: "s1", action: "switchWindow" }],
+      ["close", "s1"],
+    ]);
   });
 
   it("closes the session even when a step throws", async () => {

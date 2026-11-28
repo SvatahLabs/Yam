@@ -15,7 +15,9 @@ Six fixes to Set up, from the 0.2.5 Mac and Ubuntu guests, before the owner's si
 ### Changed
 
 - **Try it asks one question at a time.** It now reaches System Events first, then takes the picture, so macOS's two
-  questions come one after the other instead of stacked. The note says which comes first.
+  questions come one after the other instead of stacked. The note says which comes first. It waits for the answer
+  to the first: if System Events does not answer, or is refused, Try it says it could not reach System Events and
+  takes no picture.
 - **Set up says it is done once, and only when it is.** On a Mac, until Try it has worked, Set up says "One step is
   left: press Try it, below." After it works, one line says "Set up is done: nothing else is in the way of an agent
   using this computer." Yam remembers that Try it worked across a restart, and forgets it if a permission goes missing

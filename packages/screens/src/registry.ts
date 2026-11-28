@@ -2237,8 +2237,17 @@ const ACCESS_ACTIONS: readonly Action[] = [
          * capture. Taken the other way round, the connect ran at once and its
          * prompt came over the first (uat-025 m-18). A failed reach stops here,
          * so the second prompt never comes over an unanswered first.
+         *
+         * The connect alone does not wait for that answer: it brings Finder
+         * forward on a best-effort basis and goes on when System Events is silent or refuses
+         * (YB-28), so on the 0.2.6 guest Try it said it had reached System
+         * Events with macOS's question still on screen (uat-026 m-17).
+         * `switchWindow` sends the same Apple event and fails when it is not
+         * answered, or answered Don't Allow, so the reach is checked, not assumed.
          */
-        const reached = await step("Yam could not reach System Events", { adapter: "ax", app: "Finder" });
+        const reached = await step("Yam could not reach System Events", { adapter: "ax", app: "Finder" }, (session) =>
+          service.postSessionsBySessionAct(session, { action: "switchWindow" }),
+        );
         if (reached !== undefined) return refused(reached);
         const saw = await step("Yam could not see the screen", { adapter: "display" }, (session) => service.postSessionsBySessionScreenshot(session, {}));
         if (saw !== undefined) return refused(saw);

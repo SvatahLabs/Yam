@@ -57,6 +57,10 @@ not hold up the capture, so the System Events connect ran at once, while the fir
 **0.2.6:** Try it reaches System Events **first**, then takes the picture.
 - macOS holds an Apple event to System Events until the person answers its prompt. So the connect waits for that
   answer, and only then does the picture bring the picker-bypass prompt.
+- The `ax` connect alone does not wait for that answer. It brings the application forward on a best-effort basis, and
+  goes on when System Events is silent or refuses (YB-28). On the first 0.2.6 guest, Try it said "Yam reached System
+  Events and saw the screen." with macOS's question still on screen (`uat-026/mac/m-17`). So Try it's `ax` step also
+  acts: `switchWindow` sends the same Apple event, and fails when it is not answered in time or answered Don't Allow.
 - If the System Events step fails, including when its wait runs out with the prompt still up, Try it stops there. It
   says why and offers "Try it again", and it never brings the second prompt over the first.
 - The note above the button: "macOS may ask twice, one question at a time: first to let Yam control System Events,
@@ -66,8 +70,9 @@ not hold up the capture, so the System Events connect ran at once, while the fir
 - Failure messages keep their 0.2.5 words: "Yam could not reach System Events: …" and "Yam could not see the screen: …".
 
 **Test:** `packages/screens/test/access-try-it.test.ts`:
-- the order is the `ax` connect, its close, then the `display` connect, the screenshot and its close;
-- a failed `ax` connect means no `display` connect;
+- the order is the `ax` connect, its `switchWindow` act, its close, then the `display` connect, the screenshot and its
+  close;
+- a failed `ax` connect, or a failed or unanswered `switchWindow`, means no `display` connect;
 - a failed screenshot still closes its session.
 
 ## 4. Set up names macOS only on a Mac (N6)
