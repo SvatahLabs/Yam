@@ -188,6 +188,9 @@ export function accessRoutes(
   const open = seams.open ?? ((url: unknown) => openSetting(url));
   const within = seams.within ?? ACCESS_READ_WAIT_MS;
   const running = seams.running ?? runningBroker;
+  /* The person's app's last chord report, and the broker that took it (0.2.7, N10). */
+  let chord: { readonly body: Record<string, unknown>; readonly told: string | undefined } | undefined;
+  const brokerKey = (broker: { url: string; token: string }): string => `${broker.url} ${broker.token}`;
   /*
    * A resume reaches every broker the stop reached (W5-334; PA-08, PA-21).
    * The service's stop is a trigger like `yam stop`, written into every
@@ -323,6 +326,26 @@ export function accessRoutes(
         delete rest[key];
       }
       const address: BrokerAddress = { ...broker, hello: caller.person ? AS_APP : AS_SERVICE };
+      /*
+       * The app's stop keys outlive the broker it reported them to (0.2.7,
+       * N10). The app reports its chord once, as it opens; the service then
+       * takes the broker over for the app, and the broker that heard the report
+       * exits. The new one keeps no report, so Access said the window "has no
+       * key for it" while the keys still stopped every agent. The service finds
+       * the broker for every call, so it keeps the person's app's last report
+       * and tells it, first, to a broker that has not taken it. A broker that
+       * does not take it is told again on the next call.
+       */
+      if (operation.name === "chord") {
+        const answer = await call(address, "POST", path, rest);
+        if (caller.person) chord = { body: rest, told: answer.status === 200 ? brokerKey(broker) : undefined };
+        return answer;
+      }
+      if (chord !== undefined && chord.told !== brokerKey(broker)) {
+        const report = chord;
+        const told = await call({ ...broker, hello: AS_APP }, "POST", "/access/chord", report.body, { within }).catch(() => undefined);
+        if (told?.status === 200 && chord === report) chord = { ...report, told: brokerKey(broker) };
+      }
       /*
        * Every broker on the account, for the person (W2-15): a request raised
        * on another reached neither the app's panel nor the cockpit, which both
