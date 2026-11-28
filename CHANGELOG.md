@@ -7,6 +7,18 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.2.8] — 2026-11-28
+
+Ctrl+Q on Linux, from the 0.2.7 Ubuntu guest, before the owner's sitting
+(`docs/spec/computer-control/release-0.2.8.md`).
+
+### Fixed
+
+- **Ctrl+Q quits Yam on Linux.** In Yam's window on Ubuntu, Ctrl+Q did nothing: the installed app has no menu bar
+  there, and the menu bar was what answered Ctrl+Q. Yam's windows now answer it themselves, and quit Yam completely,
+  as the tray's Quit Yam does: computer control stops, and the next open starts clean. Windows keeps Alt+F4, and macOS
+  keeps Cmd+Q.
+
 ## [0.2.7] — 2026-11-27
 
 The stop keys after Yam takes over a running broker (N10), from the 0.2.6 Mac guest, before the owner's sitting

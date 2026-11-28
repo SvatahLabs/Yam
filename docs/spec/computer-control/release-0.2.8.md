@@ -71,6 +71,18 @@ same `app.quit()`, `index.ts`'s signal handlers), against the unit's stop, which
 unit at once (Electron's helpers, the service and the broker). It is fixed in 0.2.8 only if the cause is this quit
 path and the fix is small; otherwise the report says what was found.
 
+**Measured 2026-11-28, on 0.2.7 (`uat-028/linux/s-*.txt`): not this quit path, not fixed.**
+- `SIGTERM` to the main process alone: a clean quit. Every Yam process gone, no crash file, the unit ended normally.
+- The unit's stop (`KillMode=control-group`: `SIGTERM` to every process): the main process ended with SIGTRAP and
+  `/var/crash/_usr_lib_yam_Yam.1000.crash` (`ProcCmdline: /usr/lib/yam/Yam`, the main process). With
+  `YAM_APP_DEBUG=1`, Yam's own route ran to the end first: `before-quit`, the service stopped, the preferences written,
+  `will-quit`. The trap came 2.4 s later, in Chromium's teardown.
+- It needs Electron's helpers (zygote, GPU, network, renderer) killed together before the main process quits: so
+  killed, then `SIGTERM` to the main, it traps every time. Any one helper killed alone, or the service, the broker or
+  `chrome-sandbox`, and the quit is clean.
+- So the cause is Chromium shutting down after its helpers were killed from outside, not Yam's quit route. GNOME stops
+  an app's scope the same way at logout, so a logout with Yam open may leave the same crash report (not measured).
+
 ## Proof in guests (`~/setup-logs/guest-rebuild/uat-028/REPORT.md`)
 
 - Ubuntu, a clone of `yam-w5l-ready` with the 0.2.8 `.deb`: with Yam's window in front, Ctrl+Q quits. Afterwards no

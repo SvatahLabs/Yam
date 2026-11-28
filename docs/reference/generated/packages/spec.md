@@ -6,7 +6,7 @@ Flow reader, grammar, target dictionary, signatures
 
 - Source: [`packages/spec`](../../../../packages/spec) · README: [`packages/spec/README.md`](../../../../packages/spec/README.md)
 - Install: `npm install @svatah/yam-spec`
-- Version 0.2.7 · Apache-2.0
+- Version 0.2.8 · Apache-2.0
 
 ## Exports
 
