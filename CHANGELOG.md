@@ -23,7 +23,8 @@ Six fixes to Set up, from the 0.2.5 Mac and Ubuntu guests, before the owner's si
   using this computer." Yam remembers that Try it worked across a restart, and forgets it if a permission goes missing
   again.
 - **Back to Set up after macOS's Quit & Reopen.** Granting Screen Recording makes macOS quit and reopen Yam. While Set
-  up is not finished, Yam now opens on Access with Set up in view, not on Session.
+  up is not finished, Yam now opens on Access with Set up in view, not on Session. Set up looks at computer control
+  again every two seconds until Yam runs it, so it no longer says "not running yet" after Yam has taken it over.
 
 ### Fixed
 

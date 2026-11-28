@@ -1658,6 +1658,8 @@ const TRY_AFTER = ["Accessibility", "Screen Recording"] as const;
 /** Set up's progress as Yam's preferences keep it (0.2.6): underway since an "Open the setting", and whether Try it has worked. */
 type SetupKept = { readonly underway: boolean; readonly tried: boolean };
 const NOTHING_KEPT: SetupKept = { underway: false, tried: false };
+/** How often Set up looks at the broker again while it does not run under Yam. */
+export const SETUP_LOOK_MS = 2_000;
 
 function SetupPanel(props: {
   readonly os: AccessState["os"];
@@ -1692,6 +1694,27 @@ function SetupPanel(props: {
       return undefined;
     }
   }, []);
+  /*
+   * Looked at again every two seconds until the broker runs under Yam (0.2.6;
+   * uat-026 m-13). Coming to the front was the only other moment, and the
+   * window that opens on Set up after macOS's Quit & Reopen (fix 2) mounts
+   * before its service has taken the broker over: Set up said "not running yet"
+   * under Recent's "Yam took over computer control as it opened", and gave no
+   * done line after Try it worked. The same holds once an agent's first connect
+   * starts the broker. Under Yam it stops: the front still re-reads it.
+   */
+  const settled = under?.under === "yam";
+  useEffect(() => {
+    if (settled) return undefined;
+    const timer = setInterval(() => {
+      try {
+        void bridge().setupStatus?.().then(setUnder, () => undefined);
+      } catch {
+        // No bridge here: nothing to say of the broker.
+      }
+    }, SETUP_LOOK_MS);
+    return () => clearInterval(timer);
+  }, [settled]);
   const status = under === undefined ? undefined : setupStatus(props.os, under);
   // "Install the yam command" (N7, Yam 0.2.5): offered only where the window can run it.
   const [installing, setInstalling] = useState(false);

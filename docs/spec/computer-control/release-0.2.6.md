@@ -40,6 +40,11 @@ Session, its default first screen, and the person had to find Access, then Set u
 - This covers Quit & Reopen and any other way Yam is quit and opened mid-Set up. It changes nothing for a person who
   never pressed "Open the setting", and nothing on a computer where Set up is done.
 - The window still says nothing on Linux, where Set up has no "Open the setting".
+- Set up looks at where the broker runs as it opens, when Yam comes to the front, and, until the broker runs under
+  Yam, again every two seconds. The reopened window opens before its service has taken the broker over: on the first
+  0.2.6 guest (`uat-026/mac/m-11`, `m-13`), Set up said "Computer control is not running yet" under Recent's "Yam
+  took over computer control as it opened", and gave no done line after Try it worked, until Yam came to the front
+  again. The same holds once an agent's first connect starts the broker.
 
 **Tests:**
 - `apps/desktop/test/service-lifecycle.test.ts`: `normalise` keeps `setup`, and defaults it when absent or malformed.
@@ -47,6 +52,8 @@ Session, its default first screen, and the person had to find Access, then Set u
   `underway: false`.
 - `apps/desktop/test/setup-reopen.test.tsx`: the shell opens on Access, with Set up scrolled into view, when the stored
   `underway` is true. It opens on Session when `underway` is false or absent, and a visit by the rail does not scroll.
+- `apps/desktop/test/setup-panel.test.tsx`: Set up mounted before the broker runs under Yam says so as soon as it does,
+  gives the done line, and then stops looking.
 
 ## 3. Try it's two prompts, one after the other
 

@@ -6,10 +6,10 @@
  * which makes a terminal or an agent wait for the app's broker, or open the
  * app by its path.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { actionsForScreen, fakeService, screenById, type AccessState } from "@svatah/yam-screens";
-import { AccessScreen } from "../src/renderer/shell/Access.js";
+import { AccessScreen, SETUP_LOOK_MS } from "../src/renderer/shell/Access.js";
 import { MAC_PANES, MAC_USES, setupStatus } from "../src/renderer/shell/setup-status.js";
 import { brokerUnder, recordAppOwner } from "../src/main/service.js";
 import { access } from "./shell-harness.js";
@@ -282,6 +282,35 @@ describe("Set up's one line on where it stands (0.2.6 fix 5; uat-025 m-37)", () 
     const done = render(await drawn(GRANTED));
     await waitFor(() => expect(done.container.querySelector("#access-setup-ready")?.textContent).toBe(DONE));
     await waitFor(() => expect(after).toContainEqual({ setup: { underway: false, tried: true } }));
+  });
+
+  it("looks at the broker again until Yam has taken it over, as after macOS's Quit & Reopen (0.2.6; uat-026 m-13)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      withPreferences("darwin", { underway: true, tried: true });
+      const yam = (window as unknown as { yam: { setupStatus: () => Promise<unknown> } }).yam;
+      // The window mounts before its service has taken the broker over.
+      let under = "none";
+      let asked = 0;
+      yam.setupStatus = async () => {
+        asked += 1;
+        return { under, platform: "darwin" };
+      };
+      const { container } = render(await drawn(GRANTED));
+      await waitFor(() => expect(panelText(container)).toContain("Computer control is not running yet."));
+      expect(container.querySelector("#access-setup-ready")?.textContent).not.toBe(DONE);
+      under = "yam";
+      await vi.advanceTimersByTimeAsync(SETUP_LOOK_MS);
+      await waitFor(() => expect(panelText(container)).toContain("Computer control runs inside Yam"));
+      expect(panelText(container)).not.toContain("not running");
+      await waitFor(() => expect(container.querySelector("#access-setup-ready")?.textContent).toBe(DONE));
+      // Under Yam it stops looking: the front still re-reads it.
+      const then = asked;
+      await vi.advanceTimersByTimeAsync(SETUP_LOOK_MS * 3);
+      expect(asked).toBe(then);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says done off a Mac, where there is no Try it", async () => {
