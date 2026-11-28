@@ -75,11 +75,20 @@ not hold up the capture, so the System Events connect ran at once, while the fir
 - When both work, the answer is "Yam reached System Events and saw the screen." The sentence that Set up is done is
   §5's, said once.
 - Failure messages keep their 0.2.5 words: "Yam could not reach System Events: …" and "Yam could not see the screen: …".
+- What follows "could not reach System Events:" is in a person's words (`uat-026/mac/m-32`). The bridge said an
+  unanswered question as "did not answer within 10000 ms … an unanswered Accessibility permission prompt … run `yam
+  surface doctor`": milliseconds, the wrong permission, and a command nobody in Set up has a terminal for.
+  - Not answered in time: "macOS's question was not answered in time. Choose Allow on it, then press Try it again."
+  - Answered Don't Allow (`-1743`): "macOS was told not to allow it. Switch on System Events for Yam in System
+    Settings → Privacy & Security → Automation, then press Try it again."
+  - Anything else keeps the bridge's words.
 
 **Test:** `packages/screens/test/access-try-it.test.ts`:
 - the order is the `ax` connect, its `switchWindow` act, its close, then the `display` connect, the screenshot and its
   close;
 - a failed `ax` connect, or a failed or unanswered `switchWindow`, means no `display` connect;
+- an unanswered or refused `switchWindow` is said in the words above, with no "ms", "Accessibility" or `yam surface
+  doctor`;
 - a failed screenshot still closes its session.
 
 ## 4. Set up names macOS only on a Mac (N6)
@@ -106,6 +115,8 @@ twice, and the first time before it was.
 - **Done**: the broker runs under Yam, nothing is missing, and on a Mac Try it has worked (now, or before, as kept in
   `setup.tried`). The line says "Set up is done: nothing else is in the way of an agent using this computer."
 - **Only Try it is left** (a Mac, nothing missing, Try it not yet worked): "One step is left: press Try it, below."
+  After a failed try the button reads "Try it again", and so does the line: "One step is left: press Try it again,
+  below." (`uat-026/mac/m-32`).
 - **Permissions are still missing**: no line. The missing rows say what is left, as before.
 - `#access-setup-try-said` keeps Try it's own answer ("Yam reached System Events and saw the screen.", or what failed).
 - `setup.tried` becomes true when Try it works, and false whenever Set up shows a permission missing again, as after a
@@ -117,7 +128,8 @@ twice, and the first time before it was.
 - on darwin with nothing missing and no Try, the line says one step is left, and "done" is said nowhere;
 - after Try it works, the line says done, and "done" is said exactly once in the panel;
 - a stored `tried: true` gives the done line at once;
-- a missing permission stores `tried: false`.
+- a missing permission stores `tried: false`;
+- after a failed Try the line says "press Try it again", as the button does.
 
 ## 6. Recent says who moved computer control, and where
 

@@ -1880,7 +1880,8 @@ function SetupPanel(props: {
           <>
             <p id="access-setup-broker">{status.broker}</p>
             {done ? <p id="access-setup-ready">Set up is done: nothing else is in the way of an agent using this computer.</p> : null}
-            {onlyTryLeft ? <p id="access-setup-ready">One step is left: press Try it, below.</p> : null}
+            {/* Named as the button is (uat-026 m-32): after a failed try it reads "Try it again". */}
+            {onlyTryLeft ? <p id="access-setup-ready">{`One step is left: press ${tried !== undefined && !tried.ok ? "Try it again" : "Try it"}, below.`}</p> : null}
             {status.missing.length === 0 ? null : (
               <ul id="access-setup-missing">
                 {status.missing.map((one) => (

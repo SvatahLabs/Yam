@@ -95,12 +95,22 @@ describe("Set up's Try it (YB-63, N3)", () => {
     const one = service({ reach: failed("The accessibility call did not answer within 10000 ms.") });
     const done = await tryIt.run(one.service, {});
     expect(done.ok).toBe(false);
-    expect(done.message).toBe("Yam could not reach System Events: The accessibility call did not answer within 10000 ms.");
+    expect(done.message).toBe("Yam could not reach System Events: macOS's question was not answered in time. Choose Allow on it, then press Try it again.");
+    expect(done.message).not.toMatch(/ms\b|Accessibility|yam surface doctor/);
     expect(one.calls).toEqual([
       ["connect", { adapter: "ax", app: "Finder" }],
       ["act", { session: "s1", action: "switchWindow" }],
       ["close", "s1"],
     ]);
+  });
+
+  it("says Don't Allow in a person's words, naming where to switch it on (uat-026 m-32)", async () => {
+    const one = service({ reach: failed("macOS refused Yam the Apple events it sent to System Events (-1743). That is the Automation permission, not Accessibility: …") });
+    const done = await tryIt.run(one.service, {});
+    expect(done.message).toBe(
+      "Yam could not reach System Events: macOS was told not to allow it. Switch on System Events for Yam in System Settings → Privacy & Security → Automation, then press Try it again.",
+    );
+    expect(one.calls.map(([what]) => what)).toEqual(["connect", "act", "close"]);
   });
 
   it("closes the session even when a step throws", async () => {

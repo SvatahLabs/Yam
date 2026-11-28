@@ -211,6 +211,22 @@ const isAlreadyRecording = (cause: unknown): boolean => {
 
 const refused = (message: string, code?: string): ActionOutcome => ({ ok: false, message, ...(code === undefined ? {} : { code }) });
 
+/*
+ * Try it's failed reach to System Events in a person's words (0.2.6 fix 3;
+ * uat-026 m-32). The ax bridge says an unanswered question as "did not answer
+ * within 10000 ms … an unanswered Accessibility permission prompt … run
+ * `yam surface doctor`": milliseconds, the wrong permission, and a command a
+ * person in Set up has no terminal for. Its refusal (-1743) names Automation
+ * with a codesign check. Set up says what macOS asked and what to press.
+ */
+export function reachWords(said: string): string {
+  if (said.includes("did not answer within"))
+    return "Yam could not reach System Events: macOS's question was not answered in time. Choose Allow on it, then press Try it again.";
+  if (said.includes("(-1743)"))
+    return "Yam could not reach System Events: macOS was told not to allow it. Switch on System Events for Yam in System Settings → Privacy & Security → Automation, then press Try it again.";
+  return said;
+}
+
 /**
  * Why Run, Run story or Bind targets cannot run the open flow from Yam's
  * window (YB-24, option C): its stories need inputs the window cannot give
@@ -2248,7 +2264,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
         const reached = await step("Yam could not reach System Events", { adapter: "ax", app: "Finder" }, (session) =>
           service.postSessionsBySessionAct(session, { action: "switchWindow" }),
         );
-        if (reached !== undefined) return refused(reached);
+        if (reached !== undefined) return refused(reachWords(reached));
         const saw = await step("Yam could not see the screen", { adapter: "display" }, (session) => service.postSessionsBySessionScreenshot(session, {}));
         if (saw !== undefined) return refused(saw);
         // Set up's own line says it is done (0.2.6 fix 5), so this says only what Try it did.

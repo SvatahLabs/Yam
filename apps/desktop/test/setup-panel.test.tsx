@@ -166,12 +166,15 @@ describe("Set up's Try it (YB-63, N3)", () => {
     await waitFor(() => expect(container.querySelector("#access-setup-try")).not.toBeNull());
     expect(container.querySelector("#access-setup-try-note")?.textContent).toContain("choose Allow");
     expect(container.querySelector("#access-setup-try-said")).toBeNull();
+    await waitFor(() => expect(container.querySelector("#access-setup-ready")?.textContent).toBe("One step is left: press Try it, below."));
     fireEvent.click(container.querySelector("#access-setup-try")!);
     expect(asked).toEqual(["access.try-it"]);
     expect(container.querySelector("#access-setup-try-said")).toBeNull();
     rerender(draw({ id: "access.try-it", ok: false, value: undefined, message: "Yam could not see the screen: Screen Recording is not granted to Yam." }));
     expect(container.querySelector("#access-setup-try-said")?.textContent).toBe("Yam could not see the screen: Screen Recording is not granted to Yam.");
     expect(container.querySelector("#access-setup-try")?.textContent).toBe("Try it again");
+    // The line above names the button as it reads now (uat-026 m-32).
+    expect(container.querySelector("#access-setup-ready")?.textContent).toBe("One step is left: press Try it again, below.");
     fireEvent.click(container.querySelector("#access-setup-try")!);
     rerender(draw({ id: "access.try-it", ok: true, value: undefined, message: "Yam reached System Events and saw the screen." }));
     expect(container.querySelector("#access-setup-try-said")?.textContent).toBe("Yam reached System Events and saw the screen.");
@@ -248,13 +251,14 @@ describe("Set up's one line on where it stands (0.2.6 fix 5; uat-025 m-37)", () 
     expect(writes).toContainEqual({ setup: { underway: false, tried: true } });
   });
 
-  it("keeps saying Try it is left after a failed Try", async () => {
+  it("keeps saying Try it is left after a failed Try, named as its button now reads (uat-026 m-32)", async () => {
     withPreferences("darwin");
     const { container, rerender } = render(await drawn(GRANTED));
     await waitFor(() => expect(container.querySelector("#access-setup-try")).not.toBeNull());
     fireEvent.click(container.querySelector("#access-setup-try")!);
     rerender(await drawn(GRANTED, { id: "access.try-it", ok: false, value: undefined, message: "Yam could not reach System Events: no." }));
-    expect(container.querySelector("#access-setup-ready")?.textContent).toBe(LEFT);
+    expect(container.querySelector("#access-setup-ready")?.textContent).toBe("One step is left: press Try it again, below.");
+    expect(container.querySelector("#access-setup-try")?.textContent).toBe("Try it again");
   });
 
   it("knows after a restart that Try it worked", async () => {
