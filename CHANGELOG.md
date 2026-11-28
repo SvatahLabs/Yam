@@ -7,6 +7,19 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.2.7] — 2026-11-27
+
+The stop keys after Yam takes over a running broker (N10), from the 0.2.6 Mac guest, before the owner's sitting
+(`docs/spec/computer-control/release-0.2.7.md`).
+
+### Fixed
+
+- **Access says the stop keys again after a reopen.** After macOS's Quit & Reopen, or a quit and open while
+  computer control kept running, Access → You said Stop every agent works "with Stop every agent at the top of Access,
+  or Stop on the chip while an agent works; this window has no key for it". The keys still stopped every agent; only
+  the words were wrong. Yam told its keys only to the computer control it found as it opened, which then made way for
+  a new one. Yam now tells the new one too, so You says "with Control-Option-Shift-Escape, from anywhere".
+
 ## [0.2.6] — 2026-11-27
 
 Six fixes to Set up, from the 0.2.5 Mac and Ubuntu guests, before the owner's sitting

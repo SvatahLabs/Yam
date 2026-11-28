@@ -1,7 +1,7 @@
 {
   "name": "@svatah/yam-desktop",
   "productName": "Yam",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "The Yam desktop app: the reference client for the local service",
   "license": "Apache-2.0",
   "homepage": "https://yam.svatah.com",
