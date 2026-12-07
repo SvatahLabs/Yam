@@ -7,6 +7,21 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.2.10] — 2026-12-07
+
+From the check of Yam's prompt in the real Claude Code on a Mac (finding F1)
+(`docs/spec/computer-control/release-0.2.10.md`).
+
+### Fixed
+
+- **A declined prompt is no longer recorded as the person's no.** Claude Code in auto mode sometimes declined Yam's
+  prompt by itself, in under 80 ms, without showing it; Yam took that as the person's Deny, wrote it to the audit and
+  told the agent not to ask again. Now only the prompt's own *Deny* is a no. A decline, like a cancel, answers
+  nothing: the call returns at once with nothing done, and the request waits in Yam's window for the person.
+- **The unanswered wording no longer says the person closed the prompt**, since Yam cannot tell who did: "The prompt
+  in <agent> closed without an answer.", and for the person, "My request's prompt closed without an answer, so
+  nothing was done."
+
 ## [0.2.9] — 2026-12-07
 
 Installing a GitHub release, without an Apple Developer ID
