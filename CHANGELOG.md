@@ -7,6 +7,27 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.2.9] — 2026-12-07
+
+Installing a GitHub release, without an Apple Developer ID
+(`docs/spec/computer-control/release-0.2.9.md`).
+
+### Added
+
+- **One Terminal command installs Yam on a Mac from a release.**
+  `curl -fsSL https://github.com/SvatahLabs/Yam/releases/latest/download/install-yam-macos.sh | bash` downloads the
+  app for the Mac's chip, checks it against the release's `SHA256SUMS`, signs it with "Yam Local Signing", a
+  certificate it makes once in the login keychain (macOS asks for the password to trust it), removes the download's
+  quarantine mark and installs it in /Applications, with the Yam that was there moved to the Trash. Running it again
+  for a newer release signs with the same certificate, so macOS keeps Yam's Accessibility and Screen Recording
+  permissions. A zip downloaded by a browser works too, checked against the `SHA256SUMS` beside it.
+
+### Changed
+
+- **What a release ships.** The macOS app zips (Apple silicon and Intel), the install script, the Ubuntu `.deb` and
+  `SHA256SUMS` over them. The DMG and the Windows installer are built but not attached: the DMG of an app with no
+  Developer ID is one Gatekeeper refuses, and Windows comes later, once it has been run on a real Windows computer.
+
 ## [0.2.8] — 2026-11-28
 
 Ctrl+Q on Linux, from the 0.2.7 Ubuntu guest, before the owner's sitting

@@ -1,6 +1,6 @@
 {
   "name": "@svatah/yam-screens",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "The headless screen model: one set of screens, actions and keys behind the app, `yam ui`, the SDK and the CLI",
   "license": "Apache-2.0",
   "homepage": "https://yam.svatah.com",
