@@ -386,7 +386,8 @@ Yam has no Apple Developer ID, so the script checks the app against the
 release's `SHA256SUMS` and signs it with a certificate it makes once in your
 login keychain (macOS asks for your password to trust it). Running it again
 updates Yam and keeps the permissions macOS gave it. On Ubuntu, install the
-`.deb` after `sha256sum --check --ignore-missing SHA256SUMS`. Windows comes
+`.deb` for your machine (amd64 or arm64) after
+`sha256sum --check --ignore-missing SHA256SUMS`. Windows comes
 later: it has not been run on a real Windows computer yet.
 [Install the Yam app](docs/getting-started/computer-control.md#install-the-yam-app)
 says more. The Python

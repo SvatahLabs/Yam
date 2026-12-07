@@ -164,6 +164,13 @@ jobs:
   # in December 2025; GitHub has said this one is the last x86_64 image and
   # lasts until August 2027, and when it goes the Intel build goes with it.
   #
+  # ## Two Linux machines
+  #
+  # The same holds for Linux (0.2.11, docs/spec/computer-control/release-0.2.11.md):
+  # an arm64 `.deb` is made on `ubuntu-24.04-arm`, GitHub's hosted arm64 runner,
+  # rather than cross-built on the x64 one. Ubuntu on Apple silicon or on an ARM
+  # server needs it, and until 0.2.11 every guest check built its own.
+  #
   # ## Signing
   #
   # Every leg makes installers with or without the signing secrets, and says
@@ -185,6 +192,8 @@ jobs:
         include:
           - os: ubuntu-latest
             arch: x64
+          - os: ubuntu-24.04-arm
+            arch: arm64
           - os: macos-latest
             arch: arm64
           - os: macos-15-intel
@@ -351,7 +360,8 @@ jobs:
   # a real Windows computer (owner, 2026-12-07).
   #
   # Each file must be exactly one, or the job fails: a release with two
-  # arm64 zips, or none, would leave the script nothing it can choose.
+  # arm64 zips, or none, would leave the script nothing it can choose. Linux
+  # gets two .debs, amd64 and arm64 (0.2.11).
   release-assets:
     name: release assets and SHA256SUMS
     needs: [app-installers]
@@ -381,9 +391,10 @@ jobs:
           one 'Yam-darwin-arm64-*.zip'
           one 'Yam-darwin-x64-*.zip'
           one 'yam_*_amd64.deb'
+          one 'yam_*_arm64.deb'
           cp scripts/install-yam-macos.sh release-assets/
           cd release-assets
-          sha256sum Yam-darwin-arm64-*.zip Yam-darwin-x64-*.zip yam_*_amd64.deb install-yam-macos.sh > SHA256SUMS
+          sha256sum Yam-darwin-arm64-*.zip Yam-darwin-x64-*.zip yam_*_amd64.deb yam_*_arm64.deb install-yam-macos.sh > SHA256SUMS
           sha256sum --check SHA256SUMS
           { echo '```'; cat SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 

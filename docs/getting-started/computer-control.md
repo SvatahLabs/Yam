@@ -52,12 +52,15 @@ The checksum catches a broken or swapped download. It does not prove who made
 the release, since `SHA256SUMS` comes from the same place as the zip. The app
 signed this way opens on the Mac that signed it, and nowhere else.
 
-**On Ubuntu**, download `yam_<version>_amd64.deb` and `SHA256SUMS` from the
-release into one folder, check and install:
+**On Ubuntu**, download `SHA256SUMS` and the `.deb` for your machine from the
+release into one folder: `yam_<version>_amd64.deb` on an Intel or AMD
+computer, `yam_<version>_arm64.deb` on an ARM one (Ubuntu on Apple silicon, or
+an ARM server). Then check and install; `dpkg --print-architecture` picks the
+right one:
 
 ```bash
 sha256sum --check --ignore-missing SHA256SUMS
-sudo apt install ./yam_*_amd64.deb
+sudo apt install ./yam_*_$(dpkg --print-architecture).deb
 ```
 
 ## What computer control is

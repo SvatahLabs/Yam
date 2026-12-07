@@ -14,7 +14,7 @@ combination of variables and checks the result.
 
 ## What a release builds
 
-The `app-installers` job in `.github/workflows/release.yml` runs on four
+The `app-installers` job in `.github/workflows/release.yml` runs on five
 machines:
 
 | Runner | Makes |
@@ -22,7 +22,8 @@ machines:
 | `macos-latest` (Apple silicon) | `Yam-<version>-arm64.dmg`, `Yam-darwin-arm64-<version>.zip` |
 | `macos-15-intel` | `Yam-<version>-x64.dmg`, `Yam-darwin-x64-<version>.zip` |
 | `windows-latest` | `Yam-<version> Setup.exe`, the Squirrel `.nupkg` and `RELEASES`, a `.zip` |
-| `ubuntu-latest` | a `.deb` and a `.zip` |
+| `ubuntu-latest` | `yam_<version>_amd64.deb` and a `.zip` |
+| `ubuntu-24.04-arm` | `yam_<version>_arm64.deb` and a `.zip` |
 
 The Intel build runs on an Intel machine rather than being cross-built. `make`
 stages the bundled CLI with `pnpm deploy`, which installs the prebuilt native

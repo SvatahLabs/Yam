@@ -418,6 +418,19 @@ describe("the release workflow's installers", () => {
     expect(String(upload?.with?.["name"])).toContain("${{ matrix.arch }}");
   });
 
+  it("builds Linux on x64 and on a native arm64 runner, so a release has a .deb for each (0.2.11)", () => {
+    const legs = installers.strategy?.matrix?.include ?? [];
+    const linux = legs.filter((leg) => leg["os"]!.startsWith("ubuntu"));
+    expect(linux).toEqual([
+      { os: "ubuntu-latest", arch: "x64" },
+      { os: "ubuntu-24.04-arm", arch: "arm64" },
+    ]);
+    // The packaging tools are installed by OS, not by arch, so the arm64 leg gets them too.
+    const tools = installers.steps.find((step) => step.name === "Linux packaging tools");
+    expect(tools?.if).toBe("runner.os == 'Linux'");
+    expect(tools?.run).toContain("fakeroot");
+  });
+
   it("hands the signing secrets to Make, and the certificates only to the steps that install them", () => {
     const make = installers.steps.find((step) => step.name === "Make");
     expect(make?.run).toContain("pnpm --filter @svatah/yam-desktop make");
@@ -497,9 +510,14 @@ describe("what a release ships (docs/spec/computer-control/release-0.2.9.md)", (
     expect(release.jobs["publish"]?.needs).toContain("release-assets");
   });
 
-  it("collects exactly one arm64 zip, one Intel zip, one amd64 .deb, and the install script, and nothing for Windows", () => {
+  it("collects exactly one arm64 zip, one Intel zip, one amd64 .deb, one arm64 .deb, and the install script, and nothing for Windows", () => {
     const run = collect?.run ?? "";
-    for (const one of ["one 'Yam-darwin-arm64-*.zip'", "one 'Yam-darwin-x64-*.zip'", "one 'yam_*_amd64.deb'"]) {
+    for (const one of [
+      "one 'Yam-darwin-arm64-*.zip'",
+      "one 'Yam-darwin-x64-*.zip'",
+      "one 'yam_*_amd64.deb'",
+      "one 'yam_*_arm64.deb'",
+    ]) {
       expect(run).toContain(one);
     }
     expect(run).toContain("cp scripts/install-yam-macos.sh release-assets/");
