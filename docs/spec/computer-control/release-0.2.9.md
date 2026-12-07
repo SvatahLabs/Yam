@@ -79,8 +79,8 @@ Each step says what it is doing in one plain line; a failure says what failed an
    `Contents`, and every `.framework` and `.app` bundle, deepest first, then the app, each with
    `codesign --force --sign <SHA-1> --options runtime --timestamp=none --entitlements <set>`. The sets are the local
    ones, written into the script, and a test holds them to the repository's files:
-   - `Yam Helper (Plugin).app` and what is inside it: @electron/osx-sign's plugin default (`allow-jit`,
-     `allow-unsigned-executable-memory`, `disable-library-validation`), as Forge leaves it;
+   - `Yam Helper (Plugin).app` and what is inside it: @electron/osx-sign's plugin default
+     (`allow-unsigned-executable-memory`, `disable-library-validation`), as Forge leaves it;
    - `Yam Helper (GPU).app`, `Yam Helper (Renderer).app` and what is inside them: `entitlements.mac.local-helper.plist`;
    - everything else, the app included: `entitlements.mac.local.plist`.
    No timestamp: a self-signed signature gains nothing from Apple's timestamp server, and the install should not

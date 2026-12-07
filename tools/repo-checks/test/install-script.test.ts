@@ -1,0 +1,306 @@
+/**
+ * `scripts/install-yam-macos.sh`, the release asset that installs Yam on a Mac
+ * signed by the person's own identity (docs/spec/computer-control/release-0.2.9.md).
+ *
+ * The parts that need a Mac and a person (the keychain, macOS's password
+ * prompt, codesign, /Applications) are proved in a guest. What is checked here
+ * is everything that decides what those parts are given: which zip, whether it
+ * matches, which entitlements each file gets, the order it is signed in, where
+ * the old copy goes, and that `curl … | bash` cannot run half a script or read
+ * the person's answers from the pipe.
+ *
+ * The script is sourced with `YAM_INSTALL_SOURCE_ONLY=1`, which defines its
+ * functions and runs nothing, and each case calls one of them in `bash`.
+ */
+import { describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fromRoot } from "../src/repo.js";
+
+const SCRIPT = fromRoot("scripts", "install-yam-macos.sh");
+const source = readFileSync(SCRIPT, "utf8");
+
+/** Runs `body` in bash with the script's functions defined. */
+function bash(body: string, env: Record<string, string> = {}): { status: number | null; stdout: string; stderr: string } {
+  const ran = spawnSync("bash", ["-c", `YAM_INSTALL_SOURCE_ONLY=1 . "$0"; ${body}`, SCRIPT], {
+    encoding: "utf8",
+    env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: process.env["HOME"] ?? "/tmp", LC_ALL: "C", ...env },
+  });
+  return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr };
+}
+
+const out = (body: string, env?: Record<string, string>): string => {
+  const ran = bash(body, env);
+  expect(ran.stderr).toBe("");
+  expect(ran.status).toBe(0);
+  return ran.stdout.trim();
+};
+
+const HASH_A = "a".repeat(64);
+const HASH_B = "b".repeat(64);
+const HASH_C = "c".repeat(64);
+
+describe("the script as `curl … | bash` runs it", () => {
+  it("parses", () => {
+    expect(spawnSync("bash", ["-n", SCRIPT]).status).toBe(0);
+  });
+
+  it("does nothing until its last line: every command is in a function, and the last line runs main", () => {
+    const lines = source.split("\n");
+    const last = lines.filter((line) => line.trim() !== "").at(-1);
+    expect(last).toBe('if [ "${YAM_INSTALL_SOURCE_ONLY:-}" != "1" ]; then main "$@"; fi');
+
+    // What is at the top level, outside functions and heredocs.
+    let depth = 0;
+    let heredoc: string | undefined;
+    const topLevel: string[] = [];
+    for (const line of lines.slice(0, -2)) {
+      if (heredoc !== undefined) {
+        if (line.trim() === heredoc) heredoc = undefined;
+        continue;
+      }
+      const opens = /<<-?'?([A-Z]+)'?/.exec(line);
+      if (depth === 0 && line.trim() !== "" && !line.startsWith("#")) topLevel.push(line);
+      if (/^[a-z_]+\(\) \{/.test(line)) depth += 1;
+      else if (line === "}") depth -= 1;
+      if (opens) heredoc = opens[1];
+    }
+    for (const line of topLevel) {
+      expect(line, `runs at the top level: ${line}`).toMatch(/^([A-Z_]+="[^"$`]*"|[a-z_]+\(\) \{.*|\})$/);
+    }
+  });
+
+  it("asks only through /dev/tty, never the pipe the script arrives on", () => {
+    const reads = source.split("\n").filter((line) => /(^|\s)read -r /.test(line) && !line.trim().startsWith("#"));
+    const ttyReads = reads.filter((line) => !line.includes("IFS= read -r path"));
+    expect(ttyReads.length).toBeGreaterThan(0);
+    for (const line of ttyReads) expect(line, line).toContain("</dev/tty");
+    // The one other read is of a file the script wrote.
+    expect(source).toContain('done <"$YAM_WORK/signing-order"');
+  });
+
+  it("gives the tools it runs no standard input to read the rest of the script from", () => {
+    for (const tool of ["security find-identity", "security import", "security add-trusted-cert", "codesign --force", "/usr/bin/openssl req"]) {
+      const lines = source.split("\n").filter((one) => one.includes(tool) && !one.trim().startsWith("#"));
+      expect(lines.length, tool).toBeGreaterThan(0);
+      for (const line of lines) {
+        const statement = source.slice(source.indexOf(line)).split(/\n(?!\s+-)/)[0]!;
+        expect(statement, tool).toContain("</dev/null");
+      }
+    }
+  });
+
+  it("uses macOS's own openssl, not one a person installed", () => {
+    expect(source).not.toMatch(/(^|\s)openssl\s/m);
+  });
+});
+
+describe("this Mac's architecture", () => {
+  it("is arm64 on Apple silicon, also in a Terminal under Rosetta, and x64 on Intel", () => {
+    expect(out("yam_arch arm64 0")).toBe("arm64");
+    expect(out("yam_arch x86_64 1")).toBe("arm64");
+    expect(out("yam_arch x86_64 0")).toBe("x64");
+    expect(out("yam_arch x86_64")).toBe("x64");
+  });
+
+  it("has no build for anything else", () => {
+    expect(bash("yam_arch i386 0").status).toBe(1);
+  });
+});
+
+describe("where the release's files are", () => {
+  it("is the latest release unless told otherwise", () => {
+    expect(out("release_base")).toBe("https://github.com/SvatahLabs/Yam/releases/latest/download");
+  });
+
+  it("is a tagged release for YAM_VERSION, with or without its v", () => {
+    expect(out("release_base", { YAM_VERSION: "0.2.9" })).toBe("https://github.com/SvatahLabs/Yam/releases/download/v0.2.9");
+    expect(out("release_base", { YAM_VERSION: "v0.2.9" })).toBe("https://github.com/SvatahLabs/Yam/releases/download/v0.2.9");
+  });
+
+  it("is YAM_RELEASE_URL when it is set, whatever the version", () => {
+    expect(out("release_base", { YAM_RELEASE_URL: "http://127.0.0.1:8000/0.2.9/", YAM_VERSION: "0.2.8" })).toBe(
+      "http://127.0.0.1:8000/0.2.9",
+    );
+  });
+});
+
+describe("SHA256SUMS", () => {
+  const dir = mkdtempSync(join(tmpdir(), "yam-sums-"));
+  const sums = (name: string, text: string): string => {
+    const file = join(dir, name);
+    writeFileSync(file, text);
+    return file;
+  };
+  const release = sums(
+    "release",
+    [
+      `${HASH_A}  Yam-darwin-arm64-0.2.9.zip`,
+      `${HASH_B}  Yam-darwin-x64-0.2.9.zip`,
+      `${HASH_C}  yam_0.2.9_amd64.deb`,
+      `${"d".repeat(64)}  install-yam-macos.sh`,
+      "",
+    ].join("\n"),
+  );
+
+  it("names the arch's zip among the other files", () => {
+    expect(out(`zip_line "${release}" arm64`)).toBe(`${HASH_A} Yam-darwin-arm64-0.2.9.zip`);
+    expect(out(`zip_line "${release}" x64`)).toBe(`${HASH_B} Yam-darwin-x64-0.2.9.zip`);
+  });
+
+  it("reads shasum's binary marker, Windows line ends and upper-case hashes", () => {
+    const odd = sums("odd", `${HASH_A.toUpperCase()} *Yam-darwin-arm64-0.2.9.zip\r\n`);
+    expect(out(`zip_line "${odd}" arm64`)).toBe(`${HASH_A} Yam-darwin-arm64-0.2.9.zip`);
+  });
+
+  it("refuses none, and refuses two, rather than pick one", () => {
+    const none = bash(`zip_line "${sums("none", `${HASH_C}  yam_0.2.9_amd64.deb\n`)}" arm64`);
+    expect(none.status).toBe(1);
+    expect(none.stderr).toContain("names 0 Yam zips for arm64");
+    const two = bash(
+      `zip_line "${sums("two", `${HASH_A}  Yam-darwin-arm64-0.2.9.zip\n${HASH_B}  Yam-darwin-arm64-0.2.10.zip\n`)}" arm64`,
+    );
+    expect(two.status).toBe(1);
+    expect(two.stderr).toContain("names 2 Yam zips for arm64");
+  });
+
+  it("does not take a name with a path or a different product for the zip", () => {
+    const tricky = sums("tricky", `${HASH_A}  ../Yam-darwin-arm64-0.2.9.zip\n${HASH_B}  Yam-darwin-arm64-0.2.9.zip.sig\n`);
+    expect(bash(`zip_line "${tricky}" arm64`).status).toBe(1);
+  });
+
+  it("reads the version and the arch from a zip's name", () => {
+    expect(out("zip_version /x/Yam-darwin-arm64-0.2.9.zip")).toBe("0.2.9");
+    expect(out("zip_arch /x/Yam-darwin-x64-0.2.10.zip")).toBe("x64");
+  });
+
+  describe("a zip given on the command line", () => {
+    const zipDir = mkdtempSync(join(tmpdir(), "yam-zip-"));
+    const zip = join(zipDir, "Yam-darwin-arm64-0.2.9.zip");
+    writeFileSync(zip, "not really a zip");
+    const sha = createHash("sha256").update("not really a zip").digest("hex");
+    const check = (sumsText: string, arch = "arm64") => {
+      writeFileSync(join(zipDir, "SHA256SUMS"), sumsText);
+      const work = mkdtempSync(join(tmpdir(), "yam-work-"));
+      try {
+        return bash(`YAM_WORK="${work}"; get_checked_zip "${zip}" ${arch}; echo "ZIP=$ZIP VERSION=$VERSION"`);
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
+    };
+
+    it("is checked against the SHA256SUMS beside it, and used when it matches", () => {
+      const ran = check(`${sha}  Yam-darwin-arm64-0.2.9.zip\n`);
+      expect(ran.status).toBe(0);
+      expect(ran.stdout).toContain(`matches SHA256SUMS (${sha})`);
+      expect(ran.stdout).toContain(`ZIP=${zip} VERSION=0.2.9`);
+    });
+
+    it("stops when it does not match, before anything is unpacked or signed", () => {
+      const ran = check(`${HASH_A}  Yam-darwin-arm64-0.2.9.zip\n`);
+      expect(ran.status).toBe(1);
+      expect(ran.stderr).toContain("does not match the release's checksum");
+      expect(ran.stderr).toContain("nothing was changed");
+      expect(ran.stdout).not.toContain("ZIP=");
+    });
+
+    it("stops when it is the other arch's zip", () => {
+      const ran = check(`${sha}  Yam-darwin-arm64-0.2.9.zip\n`, "x64");
+      expect(ran.status).toBe(1);
+      expect(ran.stderr).toContain("is for arm64, and this Mac is x64");
+    });
+  });
+});
+
+describe("signing, as Forge signs a build with a local identity", () => {
+  it("gives the plugin helper its default, the GPU and renderer helpers the helper set, and everything else the app's", () => {
+    const kinds = out(
+      [
+        "/Contents/Frameworks/Yam Helper (Plugin).app",
+        "/Contents/Frameworks/Yam Helper (Plugin).app/Contents/MacOS/Yam Helper (Plugin)",
+        "/Contents/Frameworks/Yam Helper (GPU).app",
+        "/Contents/Frameworks/Yam Helper (Renderer).app/Contents/MacOS/Yam Helper (Renderer)",
+        "/Contents/Frameworks/Yam Helper.app",
+        "/Contents/Frameworks/Electron Framework.framework",
+        "/Contents/Resources/yam/node",
+        "/Contents/MacOS/Yam",
+        "",
+      ]
+        .map((path) => `entitlements_kind "${path}"`)
+        .join("; "),
+    ).split("\n");
+    expect(kinds).toEqual(["plugin", "plugin", "helper", "helper", "app", "app", "app", "app", "app"]);
+  });
+
+  it("signs deeper paths first, so nested code is signed before what holds it", () => {
+    const sorted = out(
+      `printf '%s\\n' "/A/Contents/MacOS/Yam" "/A/Contents/Frameworks/E.framework" "/A/Contents/Frameworks/E.framework/Versions/A/Libraries/x.dylib" "/A/Contents/Frameworks/H.app" "/A/Contents/Frameworks/H.app/Contents/MacOS/H" | by_depth`,
+    ).split("\n");
+    expect(sorted).toEqual([
+      "/A/Contents/Frameworks/E.framework/Versions/A/Libraries/x.dylib",
+      "/A/Contents/Frameworks/H.app/Contents/MacOS/H",
+      "/A/Contents/Frameworks/E.framework",
+      "/A/Contents/Frameworks/H.app",
+      "/A/Contents/MacOS/Yam",
+    ]);
+  });
+
+  /** The keys of a plist, in order. */
+  const keys = (plist: string): string[] => [...plist.matchAll(/<key>([^<]+)<\/key>/g)].map((match) => match[1]!).sort();
+
+  it("carries the repository's local entitlements, key for key", () => {
+    expect(keys(out("plist_for app"))).toEqual(keys(readFileSync(fromRoot("apps/desktop/build/entitlements.mac.local.plist"), "utf8")));
+    expect(keys(out("plist_for helper"))).toEqual(
+      keys(readFileSync(fromRoot("apps/desktop/build/entitlements.mac.local-helper.plist"), "utf8")),
+    );
+  });
+
+  it("carries @electron/osx-sign's plugin default, which Forge leaves the plugin helper", () => {
+    const store = fromRoot("node_modules", ".pnpm");
+    const versions = readdirSync(store).filter((name) => name.startsWith("@electron+osx-sign@"));
+    expect(versions.length).toBeGreaterThan(0);
+    for (const version of versions) {
+      const plugin = join(store, version, "node_modules", "@electron", "osx-sign", "entitlements", "default.darwin.plugin.plist");
+      expect(keys(out("plist_for plugin")), version).toEqual(keys(readFileSync(plugin, "utf8")));
+    }
+  });
+
+  it("finds the one valid identity by its exact name, and no other", () => {
+    const listing = [
+      '  1) 98815C3FF776656DBD231D22BBE658C4739F5908 "Yam Local Signing"',
+      '  2) 1111111111111111111111111111111111111111 "Yam Local Signing 2"',
+      '  3) 2222222222222222222222222222222222222222 "Developer ID Application: Someone (TEAM)"',
+      "     3 valid identities found",
+      "",
+    ].join("\n");
+    expect(out(`printf '%s' '${listing}' | identities_named "Yam Local Signing"`)).toBe("98815C3FF776656DBD231D22BBE658C4739F5908");
+    expect(out(`printf '%s' '     0 valid identities found' | identities_named "Yam Local Signing"`)).toBe("");
+  });
+
+  it("signs with the hardened runtime and the person's identity, verifies, and checks the requirement names the certificate", () => {
+    expect(source).toMatch(/codesign --force --sign "\$identity" --options runtime --timestamp=none/);
+    expect(source).toContain("codesign --verify --deep --strict");
+    expect(source).toContain('certificate root = H\\"');
+  });
+
+  it("makes the identity's key unexportable, lets codesign use it, and trusts it for code signing only", () => {
+    expect(source).toMatch(/security import "\$dir\/identity\.p12" -k "\$KEYCHAIN" -f pkcs12 -P "\$pass" -x -T \/usr\/bin\/codesign/);
+    expect(source).toContain('security add-trusted-cert -p codeSign -k "$KEYCHAIN"');
+    expect(source).toContain("extendedKeyUsage = critical, codeSigning");
+  });
+});
+
+describe("the copy that was there", () => {
+  it("goes to the Trash under its version, and the next free name when that is taken", () => {
+    const trash = mkdtempSync(join(tmpdir(), "yam-trash-"));
+    expect(out(`aside_name "${trash}" 0.2.8`)).toBe("Yam 0.2.8.app");
+    writeFileSync(join(trash, "Yam 0.2.8.app"), "");
+    expect(out(`aside_name "${trash}" 0.2.8`)).toBe("Yam 0.2.8 2.app");
+    writeFileSync(join(trash, "Yam 0.2.8 2.app"), "");
+    expect(out(`aside_name "${trash}" 0.2.8`)).toBe("Yam 0.2.8 3.app");
+    rmSync(trash, { recursive: true, force: true });
+  });
+});
