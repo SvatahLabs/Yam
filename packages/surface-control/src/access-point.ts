@@ -883,7 +883,8 @@ function holdWords(ms: number): string {
 
 /**
  * What an agent is told when the prompt in its harness ended unanswered
- * (HX-03): closed by the person, or left until its time ran out. Nothing was
+ * (HX-03): closed without an answer (by the person, or by the client itself:
+ * a decline, 0.2.10), or left until its time ran out. Nothing was
  * done. A prompt that ran out was taken back, and the agent is told so
  * whether or not Yam is open (YB-08): it was told "Yam asked the person",
  * wrote that no prompt had appeared, and the person never learnt one had been
@@ -904,7 +905,7 @@ export function harnessUnanswered(
   // Held as long as the request lives (D1): when the hold ran out, so did the request.
   const live = !Number.isFinite(expires) || expires - now > 1_000;
   const what = held.dismissed
-    ? `The person closed the prompt in ${agentName} without answering.`
+    ? `The prompt in ${agentName} closed without an answer.`
     : `Nobody answered the prompt in ${agentName}${held.ms === undefined ? " in time" : ` within ${holdWords(held.ms)}`}, so it was taken back.`;
   if (!live) {
     return {
@@ -915,7 +916,8 @@ export function harnessUnanswered(
   const until = Number.isFinite(expires) ? ` until ${new Date(expires).toTimeString().slice(0, 5)}` : "";
   const message = `${what} Nothing was done, and request ${request.id} still waits in Yam${until}.`;
   if (viewLive) return { message: `${message} ${callAgainWords(request, false)}`, next: { kind: "wait-for-person", request: request.id, checkWith: "access_status" } };
-  const told = held.dismissed ? "You closed the prompt without answering" : "Nobody answered the prompt";
+  // Who closed it is not known (0.2.10): the person, or the client by itself, as a decline from auto mode.
+  const told = held.dismissed ? "My request's prompt closed without an answer" : "Nobody answered the prompt";
   return {
     message,
     next: { kind: "tell-person", sentence: `${told}, so nothing was done. You can still answer it in Yam's window, or with yam access watch in your own terminal, and then I can try again.` },

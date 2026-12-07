@@ -333,10 +333,10 @@ describe("a prompt the person closed unanswered (HX-03)", () => {
     const id = held[0]!.request;
     expect(dismissed).toEqual([{ request: id, state: "pending" }]);
     expect(answer.status).toBe("refused");
-    expect(answer.error?.message).toMatch(new RegExp(`^The person closed the prompt in claude-code without answering\\. Nothing was done, and request ${id} still waits in Yam until \\d\\d:\\d\\d\\.$`));
+    expect(answer.error?.message).toMatch(new RegExp(`^The prompt in claude-code closed without an answer\\. Nothing was done, and request ${id} still waits in Yam until \\d\\d:\\d\\d\\.$`));
     expect(answer.error?.next).toEqual({
       kind: "tell-person",
-      sentence: "You closed the prompt without answering, so nothing was done. You can still answer it in Yam's window, or with yam access watch in your own terminal, and then I can try again.",
+      sentence: "My request's prompt closed without an answer, so nothing was done. You can still answer it in Yam's window, or with yam access watch in your own terminal, and then I can try again.",
     });
     const pending = (await accessBroker(person(), "GET", "/access/requests")) as { body: { requests?: Array<{ id: string }> } };
     expect((pending.body.requests ?? []).map((one) => one.id)).toContain(id);

@@ -653,12 +653,13 @@ export function foldHandovers(body: Record<string, unknown>): Record<string, unk
 /**
  * What the harness's answer sends to the broker (D1, D2; I3), or `undefined`
  * for no answer. Accept with a valid answer is that answer, with the reason
- * if one was given; decline is no. Cancel, or content that is not a valid
- * answer, answers nothing: the server then dismisses the hold (HX-03), so the
- * call returns now and the request stays for Yam's window.
+ * if one was given: the form's own Deny is the person's no. Decline, cancel,
+ * or content that is not a valid answer, answers nothing: the server then
+ * dismisses the hold (HX-03), so the call returns now and the request stays
+ * for Yam's window. A client may decline without showing its person the form
+ * at all (Claude Code's auto mode did, 0.2.10), so a decline is not their no.
  */
 export function harnessAnswerOf(result: { readonly action?: unknown; readonly content?: unknown } | undefined): { answer: HarnessAnswer; reason?: string } | undefined {
-  if (result?.action === "decline") return { answer: "deny" };
   if (result?.action !== "accept" || result.content === null || typeof result.content !== "object") return undefined;
   const { answer, reason } = result.content as { answer?: unknown; reason?: unknown };
   if (!HARNESS_ANSWER_NAMES.includes(answer as HarnessAnswer)) return undefined;

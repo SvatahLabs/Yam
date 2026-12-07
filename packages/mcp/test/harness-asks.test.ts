@@ -461,12 +461,13 @@ describe("the harness's form (D1, D2)", () => {
     expect(HARNESS_REQUEST_FORM.properties.reason).toEqual(HARNESS_FORM.properties.reason);
   });
 
-  it("sends accept's answer and reason, no for a decline, and nothing for a cancel or an answer it did not offer", () => {
+  it("sends accept's answer and reason, and nothing for a decline, a cancel or an answer it did not offer (0.2.10: a decline is not the form's Deny)", () => {
     expect(harnessAnswerOf({ action: "accept", content: { answer: "once" } })).toEqual({ answer: "once" });
     expect(harnessAnswerOf({ action: "accept", content: { answer: "handover" } })).toEqual({ answer: "handover" });
     expect(harnessAnswerOf({ action: "accept", content: { answer: "session", reason: "  " } })).toEqual({ answer: "session" });
     expect(harnessAnswerOf({ action: "accept", content: { answer: "deny", reason: "not now" } })).toEqual({ answer: "deny", reason: "not now" });
-    expect(harnessAnswerOf({ action: "decline" })).toEqual({ answer: "deny" });
+    expect(harnessAnswerOf({ action: "decline" })).toBeUndefined();
+    expect(harnessAnswerOf({ action: "decline", content: { answer: "deny" } })).toBeUndefined();
     expect(harnessAnswerOf({ action: "cancel" })).toBeUndefined();
     expect(harnessAnswerOf(undefined)).toBeUndefined();
     for (const content of [{ answer: "always" }, { answer: "until 2030" }, { approve: true }, { answer: "once", reason: "x".repeat(201) }, { answer: "once", reason: 3 }]) {
@@ -573,16 +574,22 @@ describe.skipIf(!posix)("asking the person in the harness (D1–D5)", () => {
     expect(asker.shown).toHaveLength(1);
   }, 60_000);
 
-  it("refuses on decline, as the person's no, not to be retried", async () => {
+  it("on a decline, which a client may send without showing the form, answers nothing: no do-not-retry, and the request stays for Yam (0.2.10)", async () => {
     await freshBroker();
     const asker = await agent("declined", () => ({ action: "decline" }));
     const began = Date.now();
     const refused = await asker.tool("surface_connect", start("bash"));
-    expect(Date.now() - began, "refused on the answer, not at the hold's end").toBeLessThan(HARNESS_WAIT_MS - 500);
+    expect(Date.now() - began, "returned at once, not at the hold's end").toBeLessThan(2_500);
     expect(refused.status).toBe("refused");
-    expect(refused.error?.message).toBe("The person said no in declined's prompt. Nothing was done.");
-    expect(refused.error?.next?.kind).toBe("do-not-retry");
-    expect(await statusOf(asker, refused.error!.details?.accessRequest?.id ?? refused.access?.request ?? "")).not.toBe("pending");
+    const id = refused.error?.details?.accessRequest?.id;
+    expect(id).toMatch(/^ar_/);
+    expect(refused.error?.message).toMatch(new RegExp(`^The prompt in declined closed without an answer\\. Nothing was done, and request ${id!} still waits in Yam until \\d\\d:\\d\\d\\.$`));
+    expect(refused.error?.message).not.toMatch(/said no/);
+    expect(refused.error?.next).toEqual({
+      kind: "tell-person",
+      sentence: "My request's prompt closed without an answer, so nothing was done. You can still answer it in Yam's window, or with yam access watch in your own terminal, and then I can try again.",
+    });
+    expect(await statusOf(asker, id!)).toBe("pending");
   }, 60_000);
 
   it("refuses on deny with the person's reason, in their words", async () => {
@@ -603,11 +610,11 @@ describe.skipIf(!posix)("asking the person in the harness (D1–D5)", () => {
     expect(refused.status).toBe("refused");
     const id = refused.error?.details?.accessRequest?.id;
     expect(id).toMatch(/^ar_/);
-    expect(refused.error?.message).toMatch(new RegExp(`^The person closed the prompt in cancels without answering\\. Nothing was done, and request ${id!} still waits in Yam until \\d\\d:\\d\\d\\.$`));
+    expect(refused.error?.message).toMatch(new RegExp(`^The prompt in cancels closed without an answer\\. Nothing was done, and request ${id!} still waits in Yam until \\d\\d:\\d\\d\\.$`));
     // Nobody at Yam: no wait that nobody can end.
     expect(refused.error?.next).toEqual({
       kind: "tell-person",
-      sentence: "You closed the prompt without answering, so nothing was done. You can still answer it in Yam's window, or with yam access watch in your own terminal, and then I can try again.",
+      sentence: "My request's prompt closed without an answer, so nothing was done. You can still answer it in Yam's window, or with yam access watch in your own terminal, and then I can try again.",
     });
     expect(await statusOf(asker, id!)).toBe("pending");
   }, 60_000);
@@ -756,7 +763,7 @@ describe.skipIf(!posix)("asking for access in the harness (HX-01)", () => {
     const made = await ask(asker);
     expect(Date.now() - began).toBeLessThan(2_500);
     expect(made.request?.status).toBe("pending");
-    expect(made.message).toMatch(new RegExp(`^The person closed the prompt in request-cancels without answering\\. Nothing was done, and request ${made.request!.id} still waits in Yam until \\d\\d:\\d\\d\\.$`));
+    expect(made.message).toMatch(new RegExp(`^The prompt in request-cancels closed without an answer\\. Nothing was done, and request ${made.request!.id} still waits in Yam until \\d\\d:\\d\\d\\.$`));
     expect(made.next?.kind).toBe("tell-person");
     expect(await statusOf(asker, made.request!.id)).toBe("pending");
   }, 60_000);

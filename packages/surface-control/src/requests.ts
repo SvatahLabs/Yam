@@ -804,7 +804,7 @@ export class AccessRequests {
   answerFromHarness(
     id: string,
     token: string,
-    // Or *dismiss* (HX-03): the person closed the prompt unanswered, so the held call ends now and the request waits on in Yam.
+    // Or *dismiss* (HX-03): the prompt closed unanswered (by the person, or a client's decline), so the held call ends now and the request waits on in Yam.
     answer: HarnessAnswer | "dismiss",
     by: string,
     reason?: string,

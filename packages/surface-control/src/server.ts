@@ -1904,7 +1904,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     answer: async (connection, input) => {
       const id = typeof input["id"] === "string" ? input["id"] : "";
       const choice = input["answer"];
-      // Or "dismiss" (HX-03): the person closed the prompt, so the held call ends now and the request waits on in Yam.
+      // Or "dismiss" (HX-03): the prompt closed unanswered (by the person, or a client's decline), so the held call ends now and the request waits on in Yam.
       // Or "handover" (D2), under the same checks: this connection's held request, while it is held, and once.
       if (choice !== "handover" && choice !== "once" && choice !== "session" && choice !== "deny" && choice !== "dismiss") {
         return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", 'An answer is "handover", "once", "session" or "deny".')];
