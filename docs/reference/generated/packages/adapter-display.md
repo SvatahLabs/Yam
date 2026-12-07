@@ -6,7 +6,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 
 - Source: [`packages/adapter-display`](../../../../packages/adapter-display) · README: [`packages/adapter-display/README.md`](../../../../packages/adapter-display/README.md)
 - Install: `npm install @svatah/yam-adapter-display`
-- Version 0.2.10 · Apache-2.0
+- Version 0.2.11 · Apache-2.0
 
 ## Exports
 

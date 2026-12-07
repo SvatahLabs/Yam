@@ -7,6 +7,56 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.2.11] — 2026-12-07
+
+Yam 0.2.11 is the first release on GitHub since 0.2.0. This part sums up what changed from 0.2.0 to 0.2.11; each
+version's own section below has the details.
+
+### Since 0.2.0, in short
+
+**Computer control.** An agent can now see your screen, move the pointer and type, on macOS and on Ubuntu (GNOME on
+Xorg), through Yam's MCP server (`yam mcp --profile computer`). Yam decides every one of those acts, not the agent:
+
+- **You are asked first.** The first time an agent wants an application, you answer in the agent's own app (Claude
+  Code's prompt, for one) or in Yam's window. One answer can hand over the whole task until the agent disconnects; your
+  switches, your denials and Stop still hold during a handover.
+- **One action stops every agent**: Control-Option-Shift-Escape on macOS, Ctrl+Alt+Shift+Esc on Linux, Stop every
+  agent in the menu bar or in Yam, or `yam stop`. A stop works even when Yam's service is gone, and lasts until you
+  let agents act again.
+- **You can see it.** While an agent holds a handover, the menu bar names it and the screen says how to stop it. What
+  happened is written to an audit only you can read, which outlives the broker.
+- **An agent cannot give itself access**: no tool allows, denies, stops or resumes anything, and nothing runs while
+  nobody can see it.
+
+**The Yam app.**
+
+- **Connect Claude Code** in one click.
+- **Set up** walks through the macOS permissions (Accessibility, Screen Recording, Input Monitoring), checks them with
+  **Try it**, and installs the `yam` command.
+- **Access** shows every agent, request and broker on your account, live.
+- The app ships its own Node.js, so nothing else needs installing.
+
+**Installing from GitHub.**
+
+- **Mac**: one Terminal command, `curl -fsSL https://github.com/SvatahLabs/Yam/releases/latest/download/install-yam-macos.sh | bash`.
+  Yam has no Apple Developer ID, so `install-yam-macos.sh` installs the app and self-signs it. It checks the zip
+  against `SHA256SUMS` and signs it with "Yam Local Signing", a certificate it makes once in your login keychain. It
+  then installs it in /Applications. Run it again to update: macOS keeps Yam's permissions.
+- **Ubuntu**: a `.deb` for amd64 and, new in 0.2.11, one for arm64.
+- **Windows comes later**: it has not been run on a real Windows computer yet.
+
+**Not there yet.** Windows; a notarized Mac app (no Developer ID); in the app, flows whose stories need inputs, which
+run from the command line.
+
+### Added
+
+- **A `.deb` for arm64 Linux** (Ubuntu on Apple silicon, or an ARM server), built natively on GitHub's arm64 runner,
+  beside the amd64 one. `SHA256SUMS` covers both, and the install words pick the right one with
+  `sudo apt install ./yam_*_$(dpkg --print-architecture).deb`.
+- **Release notes on the release page**, from this file: `scripts/release-notes.mjs` prints the version's section and
+  how to install. The release job refuses a tag that is not the version, or a version with no section here
+  (`docs/spec/computer-control/release-0.2.11.md`).
+
 ## [0.2.10] — 2026-12-07
 
 From the check of Yam's prompt in the real Claude Code on a Mac (finding F1)

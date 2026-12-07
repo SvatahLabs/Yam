@@ -1,6 +1,6 @@
 {
   "name": "@svatah/yam-workflow",
-  "version": "0.2.10",
+  "version": "0.2.11",
   "description": "Story-as-function runner and resume",
   "license": "Apache-2.0",
   "homepage": "https://yam.svatah.com",
