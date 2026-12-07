@@ -283,7 +283,31 @@ describe("signing, as Forge signs a build with a local identity", () => {
   it("signs with the hardened runtime and the person's identity, verifies, and checks the requirement names the certificate", () => {
     expect(source).toMatch(/codesign --force --sign "\$identity" --options runtime --timestamp=none/);
     expect(source).toContain("codesign --verify --deep --strict");
-    expect(source).toContain('certificate root = H\\"');
+    // trusted for code signing only, codesign names the leaf; also trusted as an X.509 anchor, the root
+    expect(source).toContain('*"certificate leaf = H\\"$hash\\""* | *"certificate root = H\\"$hash\\""*)');
+  });
+
+  it("accepts the requirement codesign writes for the person's certificate, as leaf or root, and nothing else", () => {
+    // codesign names the certificate as the leaf when it is trusted for code signing only (as the script trusts it;
+    // seen in uat-029's guest) and as the root when it is also trusted as an X.509 anchor (this repo's local identity).
+    const identity = "8D144B6F9D8B12C65DA382D2CA388AD34B86A61A";
+    const check = (form: string, hash: string) => {
+      const work = mkdtempSync(join(tmpdir(), "yam-verify-"));
+      try {
+        return bash(
+          `YAM_WORK="${work}"; codesign() { case "$1" in --verify) return 0;; -d) ` +
+            `echo 'designated => identifier "com.svatah.yam" and ${form} = H"${hash}"';; esac; }; ` +
+            `verify_app /nowhere/Yam.app ${identity}`,
+        );
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
+    };
+    expect(check("certificate leaf", identity.toLowerCase()).status).toBe(0);
+    expect(check("certificate root", identity.toLowerCase()).status).toBe(0);
+    const other = check("certificate leaf", "98815c3ff776656dbd231d22bbe658c4739f5908");
+    expect(other.status).not.toBe(0);
+    expect(other.stderr).toContain("does not name");
   });
 
   it("makes the identity's key unexportable, lets codesign use it, and trusts it for code signing only", () => {

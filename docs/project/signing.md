@@ -228,7 +228,9 @@ codeSign`, where macOS asks for their password), signs inside out with the
 local entitlements as Forge does (the plugin helper keeps @electron/osx-sign's
 default), verifies, clears the quarantine mark from that app, and installs it in
 /Applications. A re-run signs the next release with the same certificate, so
-macOS keeps Yam's grants. `tools/repo-checks/test/install-script.test.ts` holds
+macOS keeps Yam's grants. Trusted for code signing only, the certificate is
+named in the designated requirement as `certificate leaf = H"<SHA-1>"` rather
+than the `certificate root` above; both pin the same certificate. `tools/repo-checks/test/install-script.test.ts` holds
 the script's entitlements to the files here, and
 `docs/spec/computer-control/release-0.2.9.md` says what it does step by step.
 

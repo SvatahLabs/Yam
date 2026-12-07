@@ -17,8 +17,10 @@ build left it: signed ad hoc (YB-28), no hardened runtime. On a person's Mac tha
   person grants both again, every time.
 
 A code-signing identity made on the person's own Mac fixes the second: the requirement becomes
-`identifier "com.svatah.yam" and certificate root = H"<the certificate's SHA-1>"`, which every build signed by that
-identity meets. This is the route `docs/project/signing.md` § "Signing with a local identity" already uses for test
+`identifier "com.svatah.yam" and certificate leaf = H"<the certificate's SHA-1>"`, which every build signed by that
+identity meets. (codesign writes `certificate leaf` for a certificate trusted for code signing only, as the script
+trusts it, and `certificate root` for one also trusted as a basic X.509 anchor, as `docs/project/signing.md`'s identity
+on this Mac is. Both pin the same certificate.) This is the route `docs/project/signing.md` § "Signing with a local identity" already uses for test
 builds ("Yam Local Signing"). The script does it for the person, after checking what it downloaded, and clears the
 quarantine mark from that checked app only, because the person ran the script to install it.
 
@@ -86,7 +88,8 @@ Each step says what it is doing in one plain line; a failure says what failed an
    No timestamp: a self-signed signature gains nothing from Apple's timestamp server, and the install should not
    depend on reaching it.
 7. **Verified:** `codesign --verify --deep --strict`, and the app's designated requirement names the identity's
-   certificate (`certificate root = H"<SHA-1>"`). Either failing stops the script.
+   certificate (`certificate leaf = H"<SHA-1>"`, or `certificate root = H"<SHA-1>"` when the person's certificate is
+   also trusted as an X.509 anchor). Either check failing stops the script, before anything is installed.
 8. **Quarantine** is removed from the checked, signed app (`xattr -dr com.apple.quarantine`), and from nothing else.
 9. **Installed** at `/Applications/Yam.app`:
    - if Yam is running from there, the script asks the person to quit it (Yam → Quit Yam) and waits, checking each

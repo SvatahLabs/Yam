@@ -425,15 +425,19 @@ sign_app() {
 }
 
 verify_app() {
-  local app="$1" identity="$2" requirement
+  local app="$1" identity="$2" requirement hash
   step "Checking the signature"
   codesign --verify --deep --strict "$app" </dev/null 2>"$YAM_WORK/verify.err" || {
     cat "$YAM_WORK/verify.err" >&2
     fail "the signed app does not verify."
   }
+  # The requirement pins the certificate by its SHA-1: "certificate leaf" when the certificate is trusted for code
+  # signing only (as make_identity trusts it), "certificate root" when it is also trusted as a basic X.509 anchor (as
+  # docs/project/signing.md's identity is). Either one is met by every build signed with this certificate.
   requirement="$(codesign -d -r- "$app" 2>&1 </dev/null)"
+  hash="$(printf '%s' "$identity" | tr 'A-F' 'a-f')"
   case "$requirement" in
-    *"certificate root = H\"$(printf '%s' "$identity" | tr 'A-F' 'a-f')\""*) ;;
+    *"certificate leaf = H\"$hash\""* | *"certificate root = H\"$hash\""*) ;;
     *) fail "the signed app's requirement does not name \"$YAM_IDENTITY_NAME\": $requirement" ;;
   esac
   say "Valid, and signed by \"$YAM_IDENTITY_NAME\"."
