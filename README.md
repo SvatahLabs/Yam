@@ -373,10 +373,23 @@ only want bindings in an existing Playwright suite.
 
 ## Status
 
-Version 0.1.0 is on npm: every command above installs it. The desktop app's
-installers are attached to the
-[GitHub release](https://github.com/SvatahLabs/Yam/releases/tag/v0.1.0) and are
-not signed yet, so macOS and Windows will warn before opening them. The Python
+The packages are on npm: every command above installs them. The desktop app,
+which computer control needs, comes from the
+[GitHub releases](https://github.com/SvatahLabs/Yam/releases). On a Mac, one
+command in Terminal installs it:
+
+```bash
+curl -fsSL https://github.com/SvatahLabs/Yam/releases/latest/download/install-yam-macos.sh | bash
+```
+
+Yam has no Apple Developer ID, so the script checks the app against the
+release's `SHA256SUMS` and signs it with a certificate it makes once in your
+login keychain (macOS asks for your password to trust it). Running it again
+updates Yam and keeps the permissions macOS gave it. On Ubuntu, install the
+`.deb` after `sha256sum --check --ignore-missing SHA256SUMS`. Windows comes
+later: it has not been run on a real Windows computer yet.
+[Install the Yam app](docs/getting-started/computer-control.md#install-the-yam-app)
+says more. The Python
 and Java clients are not published to PyPI or Maven Central; build them from
 [`clients/`](clients/README.md).
 

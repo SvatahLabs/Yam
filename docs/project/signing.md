@@ -217,6 +217,21 @@ certificate, there is no `TeamIdentifier`, the entitlements include
 `disable-library-validation`, and `spctl` refuses it. Its designated requirement
 names the certificate: `certificate root = H"<SHA-1>"`.
 
+### A release, signed on the person's Mac (0.2.9)
+
+Without a Developer ID, a release ships the macOS app zip as the build left it
+(signed ad hoc) and `scripts/install-yam-macos.sh`, which does this route on the
+person's own Mac: it checks the zip against the release's `SHA256SUMS`, makes
+"Yam Local Signing" in their login keychain if it is not there (`/usr/bin/openssl`,
+`security import -x -T /usr/bin/codesign`, then `security add-trusted-cert -p
+codeSign`, where macOS asks for their password), signs inside out with the
+local entitlements as Forge does (the plugin helper keeps @electron/osx-sign's
+default), verifies, clears the quarantine mark from that app, and installs it in
+/Applications. A re-run signs the next release with the same certificate, so
+macOS keeps Yam's grants. `tools/repo-checks/test/install-script.test.ts` holds
+the script's entitlements to the files here, and
+`docs/spec/computer-control/release-0.2.9.md` says what it does step by step.
+
 ## Checking a signed build
 
 ### macOS

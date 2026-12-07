@@ -11,6 +11,53 @@ either, and Yam does not yet tell a Wayland session apart from X11: pick
 *GNOME on Xorg* at the login screen. The
 [support matrix](../reference/generated/support-matrix.md) says what has been run.
 
+## Install the Yam app
+
+Computer control needs the Yam app, from a
+[GitHub release](https://github.com/SvatahLabs/Yam/releases).
+
+**On a Mac** (macOS 13 or newer, Apple silicon or Intel), run this in Terminal:
+
+```bash
+curl -fsSL https://github.com/SvatahLabs/Yam/releases/latest/download/install-yam-macos.sh | bash
+```
+
+Yam has no Apple Developer ID, so the script signs Yam on your Mac instead:
+
+1. It downloads the app for your Mac and checks it against the release's
+   `SHA256SUMS`. A download that does not match stops it, and nothing changes.
+2. The first time, it makes **Yam Local Signing**, a code-signing certificate
+   kept in your login keychain. Its private key cannot be exported, and it is
+   trusted for code signing by you only. **macOS asks for your password** to
+   trust it, and may ask once more when the key is first used: choose
+   **Always Allow**.
+3. It signs Yam with that certificate, checks the signature, removes the
+   download's quarantine mark from Yam (and nothing else), and moves Yam to
+   /Applications. A Yam already there goes to the Trash as `Yam <version>.app`.
+
+To update, run the same command again. It signs the new Yam with the same
+certificate, so macOS keeps the Accessibility and Screen Recording permissions
+you gave Yam. If you delete Yam Local Signing from your keychain, the next
+install makes a new one, and macOS asks for both permissions again.
+
+You can download the script and the zip first, with your browser, and run
+`bash ~/Downloads/install-yam-macos.sh ~/Downloads/Yam-darwin-arm64-<version>.zip`
+(`x64` on an Intel Mac). It checks the zip against the `SHA256SUMS` beside it,
+or the release's. If your browser unpacked the zip for you, run the script
+without a zip and it downloads one itself.
+
+The checksum catches a broken or swapped download. It does not prove who made
+the release, since `SHA256SUMS` comes from the same place as the zip. The app
+signed this way opens on the Mac that signed it, and nowhere else.
+
+**On Ubuntu**, download `yam_<version>_amd64.deb` and `SHA256SUMS` from the
+release into one folder, check and install:
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS
+sudo apt install ./yam_*_amd64.deb
+```
+
 ## What computer control is
 
 An agent sees your screen, moves the pointer and types, through Yam. Yam
