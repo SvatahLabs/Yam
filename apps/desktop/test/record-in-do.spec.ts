@@ -14,10 +14,11 @@
  */
 import { chromium, expect, test, type Browser, type Page } from "@playwright/test";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { developerSettingPath } from "../src/main/debugging";
+import { NO_PACKAGED_APP, packagedApp } from "./packaged-app";
 
 const APP_DIR = resolve(process.cwd());
 const ROOT = join(APP_DIR, "..", "..");
@@ -29,20 +30,9 @@ const TRUST_STORE = join(BROKER_STATE_DIR, "trusted-projects.json");
 const DEBUG_PORT = 9417;
 const PROBE_DIR = process.env["PROBE_DIR"] ?? mkdtempSync(join(tmpdir(), "yam-probe-record-app-"));
 
-function packagedApp(): string | undefined {
-  const out = join(APP_DIR, "out");
-  if (!existsSync(out)) return undefined;
-  for (const entry of readdirSync(out)) {
-    const mac = join(out, entry, "Yam.app", "Contents", "MacOS", "Yam");
-    if (existsSync(mac)) return mac;
-    const other = join(out, entry, "yam");
-    if (existsSync(other)) return other;
-  }
-  return undefined;
-}
-
-const executable = packagedApp();
-test.skip(executable === undefined, "No packaged app under apps/desktop/out: run `node scripts/package-app.mjs` first.");
+// The same build shell.spec.ts drives: out-test (Yam Test) first, then out (Yam).
+const executable = packagedApp(APP_DIR);
+test.skip(executable === undefined, NO_PACKAGED_APP);
 test.setTimeout(300_000);
 // A control that never appears fails in seconds, with a picture, rather than at the test's end.
 test.use({ actionTimeout: 20_000 });

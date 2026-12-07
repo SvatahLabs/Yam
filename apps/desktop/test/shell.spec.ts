@@ -58,6 +58,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { developerSettingPath } from "../src/main/debugging";
+import { NO_PACKAGED_APP, packagedApp } from "./packaged-app";
 import { findingsOf } from "./see/findings";
 
 /*
@@ -147,40 +148,7 @@ async function connectWhenReady(): Promise<Browser> {
   }
 }
 
-/** The packaged application, whatever the platform called its directory. */
-/**
- * The build this suite drives (P10-F7).
- *
- * `out-test` first — the suite's own build, product name "Yam Test",
- * bundle id `com.electron.yam-test`, made by
- * `node scripts/package-app.mjs --test`. It exists so these cases and the
- * desktop gate can run at the same time: both stop leftovers by executable path
- * and both used to package into `out/`, so each stopped the other's application
- * mid-case, and a person's own app was in the line of fire as well.
- *
- * `out/` is still accepted, because a checkout that has only packaged the
- * product should still be able to run the suite — it simply cannot then run it
- * *beside* a gate, which the contract in `apps/desktop/README.md` says.
- */
-function packagedApp(): string | undefined {
-  for (const [directory, product] of [
-    ["out-test", "Yam Test"],
-    ["out", "Yam"],
-  ] as const) {
-    const out = join(APP_DIR, directory);
-    if (!existsSync(out)) continue;
-    for (const entry of readdirSync(out)) {
-      const mac = join(out, entry, `${product}.app`, "Contents", "MacOS", product);
-      if (existsSync(mac)) return mac;
-      for (const name of [`${product}.exe`, product.toLowerCase().replace(/ /g, "-"), product]) {
-        const other = join(out, entry, name);
-        if (existsSync(other)) return other;
-      }
-    }
-  }
-  return undefined;
-}
-
+/** The packaged application: `packaged-app.ts` says where it is looked for. */
 let app: { origin: string; child: ChildProcess };
 let project: string;
 let desktopApp: ChildProcess;
@@ -211,11 +179,11 @@ let page: Page;
  */
 const DEBUG_PORT = 9411;
 
-const executable = packagedApp();
+const executable = packagedApp(APP_DIR);
 
 test.skip(
   executable === undefined,
-  "No packaged app under apps/desktop/out. Run `pnpm --filter @svatah/yam-desktop package` first: " +
+  `${NO_PACKAGED_APP} ` +
     "REQ-ADE-6's conformance target is the packaged application, and a development " +
     "Electron cannot fail the way the product failed in Phase 8.",
 );
