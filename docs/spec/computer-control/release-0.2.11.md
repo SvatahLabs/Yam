@@ -74,6 +74,18 @@ not for someone arriving at the release page.
 - The 0.2.11 Mac zip (made as the release makes it, ad hoc) installed by the script in a throwaway Mac guest; the arm64
   `.deb` checked against `SHA256SUMS` and installed in a throwaway Ubuntu guest; both guests deleted afterwards.
 
+### Found by the checks, and fixed in 0.2.11
+
+- **`record-in-do.spec.ts` never ran against Yam Test.** It looked for `apps/desktop/out/*/Yam.app` alone, while
+  `shell.spec.ts` looks in `out-test` (Yam Test) first. The guest run packaged only `out-test`, as the suites intend, and
+  reported "59 passed, 1 failed, 3 skipped"; the three skipped were all of `record-in-do.spec.ts`. Both specs now take
+  the build from `apps/desktop/test/packaged-app.ts`; `packaged-app.test.ts` holds the order (`out-test`, then `out`)
+  and that neither spec searches on its own. Run again in the guest: 62 passed, 0 skipped.
+- **CA-U06 fails in a guest launched over ssh**, as it did on 2026-11-11, and is not changed: macOS holds the root
+  `sshd-session` responsible for Yam Test, which the app cannot name, so it shows its own screen helper; the case's
+  oracle, without the developer tools' Python, walks `ps` and expects "Yam Test". It passed on this Mac on 2026-11-11
+  (`.local/reports/2026-11-11-agent-mcp-triage-2/triage.md`).
+
 ## Out of scope
 
 - Running `release.yml` itself: it runs on the first tag.

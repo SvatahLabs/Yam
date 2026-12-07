@@ -57,6 +57,12 @@ run from the command line.
   how to install. The release job refuses a tag that is not the version, or a version with no section here
   (`docs/spec/computer-control/release-0.2.11.md`).
 
+### Fixed
+
+- **The packaged app's Record-in-Do cases run against the suites' own build.** `record-in-do.spec.ts` looked only for
+  the product build in `apps/desktop/out`, so with Yam Test packaged in `out-test`, as the suites expect, its three
+  cases were skipped without saying why. Both Playwright suites now look in the same place, `out-test` first.
+
 ## [0.2.10] — 2026-12-07
 
 From the check of Yam's prompt in the real Claude Code on a Mac (finding F1)
