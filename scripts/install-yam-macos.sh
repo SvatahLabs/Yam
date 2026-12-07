@@ -536,6 +536,8 @@ main() {
   if [ -n "$ASIDE" ]; then
     say "The Yam that was there is in the Trash, as $(basename "$ASIDE")."
     say "Open Yam. macOS keeps the Accessibility and Screen Recording permissions you gave it."
+    say "macOS may ask once to let Yam use \"Yam Safe Storage\" in your keychain: type your login password"
+    say "and choose Always Allow. It asks after each update, because the keychain knows each build apart."
   else
     say "Open Yam from Applications. When it asks, turn on Accessibility and Screen Recording for Yam."
   fi

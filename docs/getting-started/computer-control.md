@@ -37,7 +37,9 @@ Yam has no Apple Developer ID, so the script signs Yam on your Mac instead:
 
 To update, run the same command again. It signs the new Yam with the same
 certificate, so macOS keeps the Accessibility and Screen Recording permissions
-you gave Yam. If you delete Yam Local Signing from your keychain, the next
+you gave Yam. When the updated Yam first opens, macOS asks once to let it use
+"Yam Safe Storage" in your keychain: type your login password and choose
+Always Allow. If you delete Yam Local Signing from your keychain, the next
 install makes a new one, and macOS asks for both permissions again.
 
 You can download the script and the zip first, with your browser, and run

@@ -101,7 +101,9 @@ Each step says what it is doing in one plain line; a failure says what failed an
      `~/Applications` instead. The grants follow the signature, not the folder.
 10. **Said at the end:** the version installed, "signed by Yam Local Signing on this Mac", where the previous copy
     went, and what comes next: open Yam; on a first install, grant Accessibility and Screen Recording when Yam asks;
-    on an update, the grants carry over.
+    on an update, the grants carry over, and macOS asks once for the login password to let the new build use "Yam
+    Safe Storage" (Always Allow). The keychain item's access list names each build by its own code hash when the
+    signature has no Team ID, so this question comes with every update; only a Developer ID build avoids it.
 
 Re-running the script with a newer release re-signs the new app with the same identity, so the requirement is the
 same and macOS keeps the grants.
