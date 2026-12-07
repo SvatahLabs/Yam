@@ -419,6 +419,11 @@ sign_app() {
     codesign --force --sign "$identity" --options runtime --timestamp=none \
       --entitlements "$YAM_WORK/entitlements.$kind.plist" "$path" </dev/null 2>"$YAM_WORK/codesign.err" || {
       cat "$YAM_WORK/codesign.err" >&2
+      # macOS lets codesign use the key only where it can ask: from a Terminal window on the Mac, with the login
+      # keychain unlocked. Over ssh, or from a job with no window, it refuses with this and asks nothing (uat-031).
+      if grep -q errSecInternalComponent "$YAM_WORK/codesign.err"; then
+        fail "codesign could not use the key of \"$YAM_IDENTITY_NAME\" (errSecInternalComponent). macOS lets it use the key only from a Terminal window on this Mac, with your login keychain unlocked. If you ran this over ssh or from a job with no window, run it in Terminal on the Mac itself."
+      fi
       fail "codesign could not sign $path. If macOS asked to use the key and it was denied, run this again and choose Always Allow."
     }
   done <"$YAM_WORK/signing-order"

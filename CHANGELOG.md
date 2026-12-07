@@ -62,6 +62,9 @@ run from the command line.
 - **The packaged app's Record-in-Do cases run against the suites' own build.** `record-in-do.spec.ts` looked only for
   the product build in `apps/desktop/out`, so with Yam Test packaged in `out-test`, as the suites expect, its three
   cases were skipped without saying why. Both Playwright suites now look in the same place, `out-test` first.
+- **`install-yam-macos.sh` says what to do when macOS will not let codesign use the key.** Run over ssh, or anywhere
+  macOS cannot ask, codesign fails with `errSecInternalComponent` and nothing is asked; the script told the person to
+  choose Always Allow. It now says to run it in Terminal on the Mac itself, with the login keychain unlocked.
 
 ## [0.2.10] — 2026-12-07
 

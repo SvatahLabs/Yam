@@ -81,6 +81,12 @@ not for someone arriving at the release page.
   reported "59 passed, 1 failed, 3 skipped"; the three skipped were all of `record-in-do.spec.ts`. Both specs now take
   the build from `apps/desktop/test/packaged-app.ts`; `packaged-app.test.ts` holds the order (`out-test`, then `out`)
   and that neither spec searches on its own. Run again in the guest: 62 passed, 0 skipped.
+- **`install-yam-macos.sh` over ssh.** The quick Mac check first ran the script over ssh: the existing identity was
+  found, and codesign failed on the first file with `errSecInternalComponent`, because macOS lets codesign use the key
+  only where it can ask (a Terminal window on the Mac, the login keychain unlocked). The script said "If macOS asked to
+  use the key and it was denied, run this again and choose Always Allow", but nothing had asked. It now names the error
+  and says to run it in Terminal on the Mac itself; a behavioural case in `install-script.test.ts` holds both messages.
+  The same command typed in Terminal in the guest updated 0.2.10 to 0.2.11 with nothing asked.
 - **CA-U06 fails in a guest launched over ssh**, as it did on 2026-11-11, and is not changed: macOS holds the root
   `sshd-session` responsible for Yam Test, which the app cannot name, so it shows its own screen helper; the case's
   oracle, without the developer tools' Python, walks `ps` and expects "Yam Test". It passed on this Mac on 2026-11-11

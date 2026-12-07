@@ -310,6 +310,31 @@ describe("signing, as Forge signs a build with a local identity", () => {
     expect(other.stderr).toContain("does not name");
   });
 
+  it("says to run it in Terminal on the Mac when codesign cannot use the key there (errSecInternalComponent, uat-031)", () => {
+    // Over ssh, macOS refused codesign the key with errSecInternalComponent and asked nothing; the same command in a
+    // Terminal window on the Mac signed and installed. The message used to say to choose Always Allow, which nothing asked.
+    const sign = (error: string) => {
+      const work = mkdtempSync(join(tmpdir(), "yam-sign-"));
+      try {
+        return bash(
+          `YAM_WORK="${work}"; VERSION=0.2.11; signing_order() { printf '%s\\n' "$1/Contents/MacOS/Yam"; }; ` +
+            `codesign() { echo '/nowhere/Yam.app/Contents/MacOS/Yam: ${error}' >&2; return 1; }; ` +
+            `sign_app /nowhere/Yam.app 7923EF6F18FC92420AC74814675D4678853FD4C0`,
+        );
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
+    };
+    const noWindow = sign("errSecInternalComponent");
+    expect(noWindow.status).not.toBe(0);
+    expect(noWindow.stderr).toContain('codesign could not use the key of "Yam Local Signing" (errSecInternalComponent)');
+    expect(noWindow.stderr).toContain("run it in Terminal on the Mac itself");
+    expect(noWindow.stderr).not.toContain("choose Always Allow");
+    const denied = sign("The user canceled the operation.");
+    expect(denied.status).not.toBe(0);
+    expect(denied.stderr).toContain("run this again and choose Always Allow");
+  });
+
   it("makes the identity's key unexportable, lets codesign use it, and trusts it for code signing only", () => {
     expect(source).toMatch(/security import "\$dir\/identity\.p12" -k "\$KEYCHAIN" -f pkcs12 -P "\$pass" -x -T \/usr\/bin\/codesign/);
     expect(source).toContain('security add-trusted-cert -p codeSign -k "$KEYCHAIN"');
