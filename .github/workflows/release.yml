@@ -369,6 +369,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # For scripts/release-notes.mjs, which needs Node and nothing installed.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - uses: actions/download-artifact@v4
         with:
           pattern: app-installers-*
@@ -404,6 +409,21 @@ jobs:
           path: release-assets/
           if-no-files-found: error
 
+      # The release page's text (0.2.11): the version's CHANGELOG section, then
+      # how to install. On every run, so a dispatch proves the notes exist
+      # before anyone tags; on a tag, the tag must be v<version>. Written
+      # outside release-assets/, so it is the page's text, not an attached file.
+      - name: Release notes from the CHANGELOG
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            node scripts/release-notes.mjs --tag "$GITHUB_REF_NAME" > release-notes.md
+          else
+            node scripts/release-notes.mjs > release-notes.md
+          fi
+          cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
+
       - name: Attach the release assets
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
@@ -411,24 +431,7 @@ jobs:
           files: release-assets/*
           fail_on_unmatched_files: true
           append_body: true
-          body: |
-            ## Install
-
-            **macOS** (Apple silicon or Intel, macOS 13 or newer), in Terminal:
-
-            ```bash
-            curl -fsSL https://github.com/SvatahLabs/Yam/releases/latest/download/install-yam-macos.sh | bash
-            ```
-
-            It checks the app against `SHA256SUMS`, signs it with "Yam Local Signing", an identity it makes once
-            in your login keychain (macOS asks for your password to trust it), and installs it in /Applications.
-            Yam has no Developer ID; signing on your own Mac is what lets macOS keep Yam's permissions across
-            updates. See docs/getting-started/computer-control.md.
-
-            **Ubuntu** (GNOME on Xorg): download the `.deb` and `SHA256SUMS`, then
-            `sha256sum --check --ignore-missing SHA256SUMS` and `sudo apt install ./yam_*_amd64.deb`.
-
-            **Windows** comes later: it has not been run on a real Windows computer yet.
+          body_path: release-notes.md
 
   # T8.5: publish 0.1.0 — or say exactly what publishing would do.
   #

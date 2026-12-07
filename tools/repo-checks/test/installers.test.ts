@@ -528,19 +528,26 @@ describe("what a release ships (docs/spec/computer-control/release-0.2.9.md)", (
     expect(download?.with?.["pattern"]).toBe("app-installers-*");
   });
 
-  it("writes SHA256SUMS over the four files, in the format the script and `sha256sum --check` read, and checks it", () => {
+  it("writes SHA256SUMS over the five files, in the format the script and `sha256sum --check` read, and checks it", () => {
     const run = collect?.run ?? "";
     expect(run).toContain(
-      "sha256sum Yam-darwin-arm64-*.zip Yam-darwin-x64-*.zip yam_*_amd64.deb install-yam-macos.sh > SHA256SUMS",
+      "sha256sum Yam-darwin-arm64-*.zip Yam-darwin-x64-*.zip yam_*_amd64.deb yam_*_arm64.deb install-yam-macos.sh > SHA256SUMS",
     );
     expect(run).toContain("sha256sum --check SHA256SUMS");
   });
 
-  it("says in the release notes how to install, and that Windows comes later", () => {
-    const body = String(attaches(assets)[0]!.with?.["body"] ?? "");
-    expect(body).toContain("releases/latest/download/install-yam-macos.sh | bash");
-    expect(body).toContain("sha256sum --check --ignore-missing SHA256SUMS");
-    expect(body).toMatch(/Windows\*\* comes later/);
+  it("gives the release page the notes scripts/release-notes.mjs writes, checked against the tag, and no fixed body (0.2.11)", () => {
+    const notes = assets?.steps.find((step) => step.name === "Release notes from the CHANGELOG");
+    expect(notes?.if, "the notes are written on every run, so a dispatch proves they exist").toBeUndefined();
+    expect(notes?.run).toContain('node scripts/release-notes.mjs --tag "$GITHUB_REF_NAME" > release-notes.md');
+    expect(notes?.run).toContain("set -euo pipefail");
+    const attach = attaches(assets)[0]!;
+    expect(attach.with?.["body_path"]).toBe("release-notes.md");
+    expect(attach.with?.["body"]).toBeUndefined();
+    expect(attach.with?.["append_body"]).toBe(true);
+    // Before the attach, and not inside what it attaches.
+    expect(assets!.steps.indexOf(notes!)).toBeLessThan(assets!.steps.indexOf(attach));
+    expect(String(attach.with?.["files"])).not.toContain("release-notes");
   });
 
   it("ships the zip the install script looks for: Forge's zip maker names it Yam-darwin-<arch>-<version>.zip", async () => {
