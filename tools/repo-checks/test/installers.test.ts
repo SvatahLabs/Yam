@@ -385,10 +385,12 @@ interface Step {
   name?: string;
   uses?: string;
   run?: string;
+  if?: string;
   env?: Record<string, string>;
-  with?: Record<string, string>;
+  with?: Record<string, string | boolean>;
 }
 interface Job {
+  needs?: string[];
   env?: Record<string, string>;
   strategy?: { matrix?: { include?: Array<Record<string, string>>; os?: string[] } };
   steps: Step[];
@@ -413,7 +415,7 @@ describe("the release workflow's installers", () => {
     expect(intel[0]!["os"]).toMatch(/intel/);
     expect(legs.map((leg) => leg["os"])).toEqual(expect.arrayContaining(["ubuntu-latest", "windows-latest"]));
     const upload = installers.steps.find((step) => step.uses?.startsWith("actions/upload-artifact"));
-    expect(upload?.with?.["name"]).toContain("${{ matrix.arch }}");
+    expect(String(upload?.with?.["name"])).toContain("${{ matrix.arch }}");
   });
 
   it("hands the signing secrets to Make, and the certificates only to the steps that install them", () => {
@@ -470,5 +472,63 @@ describe("the release workflow's installers", () => {
     expect(verdict?.run).toContain("codesign");
     expect(verdict?.run).toContain("Get-AuthenticodeSignature");
     expect(verdict?.run).toContain("UNSIGNED");
+  });
+});
+
+/* ── what a release ships (0.2.9) ─────────────────────────────────────────── */
+
+describe("what a release ships (docs/spec/computer-control/release-0.2.9.md)", () => {
+  const assets = release.jobs["release-assets"]!;
+  const collect = assets?.steps.find((step) => step.name === "Collect what the release ships, and SHA256SUMS");
+  const attaches = (job: Job): Step[] => job.steps.filter((step) => step.uses?.startsWith("softprops/action-gh-release"));
+
+  it("builds Windows, as a workflow artifact, and attaches no installer from the matrix itself", () => {
+    expect((installers.strategy?.matrix?.include ?? []).map((leg) => leg["os"])).toContain("windows-latest");
+    expect(attaches(installers)).toEqual([]);
+  });
+
+  it("attaches the installers from one job, after every leg, and only on a tag", () => {
+    expect(assets?.needs).toEqual(["app-installers"]);
+    const attach = attaches(assets);
+    expect(attach).toHaveLength(1);
+    expect(attach[0]!.if).toBe("startsWith(github.ref, 'refs/tags/')");
+    expect(attach[0]!.with?.["files"]).toBe("release-assets/*");
+    expect(attach[0]!.with?.["fail_on_unmatched_files"]).toBe(true);
+    expect(release.jobs["publish"]?.needs).toContain("release-assets");
+  });
+
+  it("collects exactly one arm64 zip, one Intel zip, one amd64 .deb, and the install script, and nothing for Windows", () => {
+    const run = collect?.run ?? "";
+    for (const one of ["one 'Yam-darwin-arm64-*.zip'", "one 'Yam-darwin-x64-*.zip'", "one 'yam_*_amd64.deb'"]) {
+      expect(run).toContain(one);
+    }
+    expect(run).toContain("cp scripts/install-yam-macos.sh release-assets/");
+    // `one` fails unless it finds exactly one file.
+    expect(run).toMatch(/grep -c \.\)" != "1" \]/);
+    expect(run).not.toMatch(/\.dmg|Setup\.exe|nupkg|squirrel|win32|\.rpm/i);
+    const download = assets?.steps.find((step) => step.uses?.startsWith("actions/download-artifact"));
+    expect(download?.with?.["pattern"]).toBe("app-installers-*");
+  });
+
+  it("writes SHA256SUMS over the four files, in the format the script and `sha256sum --check` read, and checks it", () => {
+    const run = collect?.run ?? "";
+    expect(run).toContain(
+      "sha256sum Yam-darwin-arm64-*.zip Yam-darwin-x64-*.zip yam_*_amd64.deb install-yam-macos.sh > SHA256SUMS",
+    );
+    expect(run).toContain("sha256sum --check SHA256SUMS");
+  });
+
+  it("says in the release notes how to install, and that Windows comes later", () => {
+    const body = String(attaches(assets)[0]!.with?.["body"] ?? "");
+    expect(body).toContain("releases/latest/download/install-yam-macos.sh | bash");
+    expect(body).toContain("sha256sum --check --ignore-missing SHA256SUMS");
+    expect(body).toMatch(/Windows\*\* comes later/);
+  });
+
+  it("ships the zip the install script looks for: Forge's zip maker names it Yam-darwin-<arch>-<version>.zip", async () => {
+    const script = readFileSync(fromRoot("scripts", "install-yam-macos.sh"), "utf8");
+    expect(script).toContain("Yam-darwin-${arch}-");
+    const config = await configWith({}, "darwin");
+    expect(config.makers.some((maker) => maker.name === "zip" && maker.platforms?.includes("darwin"))).toBe(true);
   });
 });

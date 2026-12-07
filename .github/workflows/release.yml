@@ -150,7 +150,8 @@ jobs:
 
   # T7.6: "a release workflow that builds the app installers on the three-OS
   # matrix". `ci.yml` builds them on every push to prove they *can* be built;
-  # this one builds the ones a release ships and attaches them.
+  # this one builds the ones a release ships, and `release-assets` below picks
+  # what is attached (0.2.9: no Windows yet, and no DMG without a Developer ID).
   #
   # ## Two Macs
   #
@@ -330,18 +331,93 @@ jobs:
           if [ -n "${APPLE_KEYCHAIN:-}" ]; then security delete-keychain "$APPLE_KEYCHAIN" || true; fi
           rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/windows-certificate.pfx" "$RUNNER_TEMP/developer-id.p12"
 
+      # Every leg's installers are a workflow artifact. Which of them a release
+      # ships, `release-assets` decides, in one place, with their checksums.
       - uses: actions/upload-artifact@v4
         with:
           name: app-installers-${{ matrix.os }}-${{ matrix.arch }}
           path: apps/desktop/out/make/**
           if-no-files-found: error
 
-      - name: Attach the installers to the release
+  # 0.2.9: what a release ships, and SHA256SUMS over it
+  # (docs/spec/computer-control/release-0.2.9.md).
+  #
+  # There is no Developer ID, so macOS gets the app zip as the build signed it
+  # (ad hoc) and `install-yam-macos.sh`, which checks the zip against
+  # SHA256SUMS, signs it with an identity made on the person's own Mac, and
+  # installs it. The DMG stays a workflow artifact: a DMG of an ad-hoc app is
+  # the Gatekeeper refusal the script avoids. Linux gets the .deb, which needs
+  # no signing. Windows is built above but not shipped until it has been run on
+  # a real Windows computer (owner, 2026-12-07).
+  #
+  # Each file must be exactly one, or the job fails: a release with two
+  # arm64 zips, or none, would leave the script nothing it can choose.
+  release-assets:
+    name: release assets and SHA256SUMS
+    needs: [app-installers]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: app-installers-*
+          path: installers
+
+      - name: Collect what the release ships, and SHA256SUMS
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          one() {
+            local found
+            found="$(find installers -type f -name "$1")"
+            if [ "$(printf '%s' "$found" | grep -c .)" != "1" ]; then
+              echo "::error::Expected exactly one $1 among the installers, found: ${found:-none}"
+              exit 1
+            fi
+            cp "$found" release-assets/
+          }
+          one 'Yam-darwin-arm64-*.zip'
+          one 'Yam-darwin-x64-*.zip'
+          one 'yam_*_amd64.deb'
+          cp scripts/install-yam-macos.sh release-assets/
+          cd release-assets
+          sha256sum Yam-darwin-arm64-*.zip Yam-darwin-x64-*.zip yam_*_amd64.deb install-yam-macos.sh > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          { echo '```'; cat SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets/
+          if-no-files-found: error
+
+      - name: Attach the release assets
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: apps/desktop/out/make/**/*
-          fail_on_unmatched_files: false
+          files: release-assets/*
+          fail_on_unmatched_files: true
+          append_body: true
+          body: |
+            ## Install
+
+            **macOS** (Apple silicon or Intel, macOS 13 or newer), in Terminal:
+
+            ```bash
+            curl -fsSL https://github.com/SvatahLabs/Yam/releases/latest/download/install-yam-macos.sh | bash
+            ```
+
+            It checks the app against `SHA256SUMS`, signs it with "Yam Local Signing", an identity it makes once
+            in your login keychain (macOS asks for your password to trust it), and installs it in /Applications.
+            Yam has no Developer ID; signing on your own Mac is what lets macOS keep Yam's permissions across
+            updates. See docs/getting-started/computer-control.md.
+
+            **Ubuntu** (GNOME on Xorg): download the `.deb` and `SHA256SUMS`, then
+            `sha256sum --check --ignore-missing SHA256SUMS` and `sudo apt install ./yam_*_amd64.deb`.
+
+            **Windows** comes later: it has not been run on a real Windows computer yet.
 
   # T8.5: publish 0.1.0 — or say exactly what publishing would do.
   #
@@ -358,7 +434,7 @@ jobs:
   # from the same commit.
   publish:
     name: publish to npm (dry run unless asked)
-    needs: [tarballs, eval-reports, app-installers]
+    needs: [tarballs, eval-reports, app-installers, release-assets]
     runs-on: ubuntu-latest
     environment: release
     # Trusted publishing (T13.1): the job's OIDC token is the publish identity,
@@ -424,7 +500,7 @@ jobs:
         run: pnpm quick-start:registry
 
       # The installers and the reports are attached by the jobs that produce
-      # them — `app-installers` on its three-OS matrix, `eval-reports` and
-      # `tarballs` on theirs — and this job waits for all three. Attaching them
+      # them — `release-assets` for the installers, `eval-reports` and
+      # `tarballs` for theirs — and this job waits for all of them. Attaching them
       # again here would upload the same files twice from a job that does not
       # have them.
