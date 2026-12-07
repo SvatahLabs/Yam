@@ -181,16 +181,18 @@ are reached like any application); Yam's own windows and the applications Yam
 never hands over stay out of reach; `yam stop` still stops it and ends the handover; the on-screen mark and
 the wait for your hands still apply, and Yam records each action as covered by
 the handover (`handover: true`, `via: "harness"`). It is never *always*: it
-ends when the agent disconnects. Denied, or declined, the call is
+ends when the agent disconnects. Denied in the form, the call is
 refused with `next.kind: "do-not-retry"` and the reason: `The person said no
 in claude-code's prompt: "not the terminal". Nothing was done.` The name is
 the agent's: the one you paired it under, or else the one its client
-introduces itself by (Claude Code's is `claude-code`). Cancelled, or
-closed without an answer, nothing is answered and the call returns at once:
-nothing was done, and the request still waits in Yam. With nobody at Yam the
-refusal says `next.kind: "tell-person"`: `You closed the prompt without
-answering, so nothing was done. You can still answer it in Yam's window, or
-with yam access watch in your own terminal, and then I can try again.` With Yam open it says
+introduces itself by (Claude Code's is `claude-code`). Declined, cancelled
+or closed without an answer, nothing is answered and the call returns at
+once: a client may decline without showing you the form (Claude Code's auto
+mode has), so only the form's own Deny counts as your no. Nothing was done,
+and the request still waits in Yam. With nobody at Yam the refusal says
+`next.kind: "tell-person"`: `My request's prompt closed without an answer,
+so nothing was done. You can still answer it in Yam's window, or with yam
+access watch in your own terminal, and then I can try again.` With Yam open it says
 `wait-for-person`. An unanswered form waits as long as the request lives, ten
 minutes (`YAM_BROKER_HARNESS_WAIT_MS` overrides it), then is taken back, and
 the agent is told so whether or not Yam is open: `Nobody answered the prompt
