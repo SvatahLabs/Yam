@@ -63,6 +63,7 @@ ENDPOINTS = [
     {"id": "postAccessChord", "verb": "post", "path": "/access/chord"},
     {"id": "postAccessConfirmations", "verb": "post", "path": "/access/confirmations"},
     {"id": "postAccessControlsKnown", "verb": "post", "path": "/access/controls/known"},
+    {"id": "postAccessControlsNever", "verb": "post", "path": "/access/controls/never"},
     {"id": "postAccessControlsSwitches", "verb": "post", "path": "/access/controls/switches"},
     {"id": "postAccessGrants", "verb": "post", "path": "/access/grants"},
     {"id": "postAccessOsByPermission", "verb": "post", "path": "/access/os/{permission}"},
@@ -107,7 +108,7 @@ ENDPOINTS = [
     {"id": "putFlowsByFile", "verb": "put", "path": "/flows/{file}"},
 ]
 
-EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log", "access.requested", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed", "access.view-refused", "access.web-reached", "agent.connected", "agent.left", "control.changed", "input.starting", "input.dispatched", "screenshot.taken", "display.held", "display.person"]
+EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log", "access.requested", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed", "access.view-refused", "access.web-reached", "access.app-used", "access.program-started", "agent.connected", "agent.left", "control.changed", "input.starting", "input.dispatched", "screenshot.taken", "display.held", "display.person"]
 
 
 class ServiceError(RuntimeError):
@@ -333,6 +334,10 @@ class GeneratedClient:
     def post_access_controls_known(self, body: Any = None) -> Any:
         """`POST /access/controls/known` — Allow, ask about or deny a known program; a name an agent gives itself is never Allow (person)"""
         return self._call("post", f"/access/controls/known", body=body)
+
+    def post_access_controls_never(self, body: Any = None) -> Any:
+        """`POST /access/controls/never` — Add to or take off the never-allowed list, or switch one of its defaults off or on (person)"""
+        return self._call("post", f"/access/controls/never", body=body)
 
     def post_access_controls_switches(self, body: Any = None) -> Any:
         """`POST /access/controls/switches` — Turn one capability Off, to Ask, or Allowed (person)"""

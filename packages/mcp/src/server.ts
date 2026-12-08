@@ -455,9 +455,10 @@ export function stopLine(platform: string = process.platform): string {
  * its line names nothing a handover leaves out (`them` is left out).
  */
 const SENSITIVE_WORDS: Readonly<Record<string, { readonly what: string; readonly them?: string }>> = {
-  terminals: { what: "a terminal, where what is typed runs as commands", them: "terminals" },
-  "runs code": { what: "an application that can run code or change any file, such as a code editor or the file manager", them: "these applications" },
-  browsers: { what: "a web browser, where you may be signed in to your accounts", them: "browsers" },
+  // A handover covers these since 0.2.13 (the owner: "Narrow: settings + passwords"): what they are is still said.
+  terminals: { what: "a terminal, where what is typed runs as commands" },
+  "runs code": { what: "an application that can run code or change any file, such as a code editor or the file manager" },
+  browsers: { what: "a web browser, where you may be signed in to your accounts" },
   credentials: { what: "a password manager, which holds your passwords", them: "password managers" },
   "system settings": { what: "the system settings, which control how this computer works and who can use it", them: "the system settings" },
   "operating system shell": { what: "the system's own controls, such as Spotlight, the Dock or the Start menu, which can open any application" },

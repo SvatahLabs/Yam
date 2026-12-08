@@ -85,6 +85,8 @@ const COMMANDS: Record<string, readonly string[]> = {
   "access controls": ["access", "controls"],
   "access switch": ["access", "switch", "windows", "ask"],
   "access known": ["access", "known", "deny", "--name", "nobody in particular"],
+  // The never-allowed list (0.2.13): switching a default back on changes nothing a later command reads.
+  "access never": ["access", "never", "--default", "metadata", "--on"],
   "access adopt-broker": ["access", "adopt-broker"],
 };
 

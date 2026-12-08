@@ -6,7 +6,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 
 - Source: [`packages/surface`](../../../../packages/surface) · README: [`packages/surface/README.md`](../../../../packages/surface/README.md)
 - Install: `npm install @svatah/yam-surface`
-- Version 0.2.12 · Apache-2.0
+- Version 0.2.13 · Apache-2.0
 
 ## Exports
 
@@ -25,6 +25,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `adapterProbe` | function | `export function adapterProbe(name: string): (() => Promise<AdapterProbeAnswer>) \| undefined` | How `name` answers readiness, when it registered a way to. |
 | `AdapterProbeAnswer` | interface | `export interface AdapterProbeAnswer` | What an adapter says of this host when it is asked. |
 | `AgentSurface` | interface | `export interface AgentSurface` | The agent surface. |
+| `allowLinkLocalWhen` | function | `export function allowLinkLocalWhen(reader: () => boolean): void` | Install the reader of the person's switch (the broker, from its policy). |
 | `ApiRequest` | typealias | `type ApiRequest = z.infer<typeof apiRequestSchema>;` |  |
 | `ApiResponse` | typealias | `type ApiResponse = z.infer<typeof apiResponseSchema>;` |  |
 | `APPIUM_ANDROID_ROLE_MAP` | variable | `APPIUM_ANDROID_ROLE_MAP: Readonly<Record<string, string>> ` | Appium native Android class → ARIA role. |
@@ -78,6 +79,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `LaunchConfig` | interface | `export interface LaunchConfig` | Where the application is and how to start it (`config.app.launch`). |
 | `lengthBucket` | function | `export function lengthBucket(value: string \| undefined): string` | Names collapse to a length bucket: `0`, `1-8`, `9-32`, `33+`. |
 | `LifecycleStep` | interface | `export interface LifecycleStep` | What ran, so a caller can say what it did and a test can see it. |
+| `linkLocalAllowedByPerson` | function | `export function linkLocalAllowedByPerson(): boolean` | What the person's switch says now. |
 | `listAdapters` | function | `export function listAdapters(): string[]` | Every registered adapter name, sorted. |
 | `LOCATE_RETURN_MARGIN_MS` | variable | `LOCATE_RETURN_MARGIN_MS = 250` | How long an adapter's `locate` may keep asking. |
 | `locateDeadline` | function | `export function locateDeadline(candidateTimeoutMs: number \| undefined, now = Date.now()): number` | The instant an adapter's retrying `locate` must answer by, given the resolver's per-candidate budget. |
@@ -101,6 +103,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `QuitConfig` | interface | `export interface QuitConfig` | How to stop it (`config.app.quit`). |
 | `ReadKind` | typealias | `type ReadKind = z.infer<typeof readKindSchema>;` |  |
 | `Ref` | typealias | `type Ref = z.infer<typeof refSchema>;` |  |
+| `refusedDestination` | function | `export function refusedDestination(hostname: string): string \| undefined` | Why a hostname or address is refused, or `undefined` when it is not. |
 | `registerAdapter` | function | `export function registerAdapter(name: string, factory: AdapterFactory, driver?: AdapterDriver): void` | Register an adapter under a name. |
 | `registerAdapterProbe` | function | `export function registerAdapterProbe(name: string, probe: () => Promise<AdapterProbeAnswer>): void` | Register how an adapter answers readiness. |
 | `renderForHash` | function | `export function renderForHash(nodes: readonly SnapshotNode[]): string` | The canonical rendering the hash is taken over: one line per node, indented by depth, carrying the role, the name's length bucket and the sorted states. |

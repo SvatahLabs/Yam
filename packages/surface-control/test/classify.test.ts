@@ -50,6 +50,12 @@ const copied = join(root, "copied");
 mkdirSync(copied);
 copyFileSync(join(bin, "xterm"), join(copied, "calculator"));
 const calculator = join(copied, "calculator");
+// The ask set by identity (Yam 0.2.13): a settings panel no list names, by its desktop entry, and a copy of the floor's KeePassXC under another name.
+const panel = file(join(bin, "tweak-panel"), elf("panel"));
+file(join(desktop, "tweak-panel.desktop"), "[Desktop Entry]\nExec=tweak-panel\nCategories=GTK;Settings;\n", 0o644);
+file(join(bin, "keepassxc"), elf("the real keepassxc"));
+copyFileSync(join(bin, "keepassxc"), join(copied, "vault"));
+const vault = join(copied, "vault");
 // A script that runs Python, and one whose interpreter runs nothing it is handed.
 const script = file(join(root, "tool"), "#!/usr/bin/python3\nprint('hi')\n");
 const awkish = file(join(root, "report"), "#!/usr/bin/true\n");
@@ -190,17 +196,37 @@ describe("the decision point and the guard set judge by identity, over the floor
   });
 
   it("keeps the floor whatever identity says", () => {
-    const [gnome] = judgeApplications(plan("/usr/bin/gnome-terminal-server"), new YamIdentity(join(root, "state"), () => []), [], "linux", none);
+    const [gnome, keepass] = judgeApplications(plan("/usr/bin/gnome-terminal-server", "/usr/bin/keepassxc"), new YamIdentity(join(root, "state"), () => []), [], "linux", none);
     expect(gnome?.sensitive).toBe("terminals");
-    expect(guardFor({ ...context(() => []), classify: none }).sensitive?.names).toContain("gnome-terminal");
+    expect(keepass?.sensitive).toBe("credentials");
+    // Yam 0.2.13: the guard's sensitive list is the ask set (settings and passwords), from the floor alone.
+    const names = guardFor({ ...context(() => []), classify: none }).sensitive?.names;
+    expect(names).toContain("keepassxc");
+    expect(names).toContain("gnome-control-center");
   });
 
-  it("keeps `*` off a running renamed terminal in the driver's guard set, by its real path", () => {
+  // Yam 0.2.13 ("Narrow: settings + passwords"): `*` covers terminals, so the floor's terminals are not in the guard's sensitive list, though still judged terminals.
+  it("leaves the floor's terminals out of the guard's sensitive list since 0.2.13", () => {
+    expect(guardFor({ ...context(() => []), classify: none }).sensitive?.names).not.toContain("gnome-terminal");
+    expect(guardFor({ ...context(() => []), classify: none }).sensitive?.names).not.toContain("xterm");
+  });
+
+  it("keeps `*` off a running renamed settings panel or password manager in the driver's guard set, by its real path", () => {
+    expect(classifier.categoryOf({ executable: panel }, "linux")).toBe("system settings");
+    expect(classifier.categoryOf({ executable: vault }, "linux")).toBe("credentials");
+    const set = guardFor({ ...context(() => [panel, plain, vault]), classify });
+    expect(set.view.all).toBe(true);
+    expect(set.sensitive?.executables).toEqual(expect.arrayContaining([panel, vault]));
+    expect(set.sensitive?.executables).not.toContain(plain);
+    expect(guardFor({ ...context(() => [panel]), classify: none }).sensitive?.executables).toBeUndefined();
+  });
+
+  // Yam 0.2.13 ("Narrow: settings + passwords"): a running renamed terminal is covered by `*` now, so the guard set names it nowhere.
+  it("lets `*` reach a running renamed terminal since 0.2.13: not in the driver's sensitive set", () => {
     const set = guardFor({ ...context(() => [myterm, plain, calculator]), classify });
     expect(set.view.all).toBe(true);
-    expect(set.sensitive?.executables).toEqual(expect.arrayContaining([myterm, calculator]));
-    expect(set.sensitive?.executables).not.toContain(plain);
-    expect(guardFor({ ...context(() => [myterm]), classify: none }).sensitive?.executables).toBeUndefined();
+    expect(set.sensitive?.executables ?? []).not.toContain(myterm);
+    expect(set.sensitive?.executables ?? []).not.toContain(calculator);
   });
 });
 

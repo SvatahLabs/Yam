@@ -345,9 +345,9 @@ function unreadWords(unread: Unread, short = false): string {
   return [asks, lines].filter((one) => one !== undefined).join(" and ");
 }
 
-/** What Hand over covers and keeps, said on its button (D2): what is still asked about too, the sensitive set but the shell (YB-31). */
+/** What Hand over covers and keeps, said on its button (D2): what is still asked about too, the ask set (0.2.13: System Settings and password managers). */
 const HAND_OVER_TITLE =
-  "Let this agent see, click, type, use applications and start programs until it disconnects, without asking again. Terminals, browsers, password managers, System Settings and programs that run code are still asked about. Your switches, your denials and Stop still apply.";
+  "Let this agent see, click, type, use applications and start programs until it disconnects, without asking again. System Settings and password managers are still asked about. Your switches, your never-allowed list and Stop still apply.";
 
 function Decisions(props: {
   readonly prefix: string;
@@ -1499,6 +1499,178 @@ const KNOWN_TONE: Record<KnownRow["effect"], "fail" | "neutral" | "pass"> = { de
  * sentence that says why is drawn; an Allow the settings hold for one anyway
  * is drawn as the Ask Yam reads it, and says so.
  */
+/**
+ * Programs on the command line (0.2.13, the spec's §5.2): each run of a
+ * program that used `yam` since Yam's service started, by the program it runs
+ * under — "Codex (command line)" — with Stop for that run and Deny for its
+ * program. A run whose process ended stays listed, not live.
+ */
+function CommandLinePrograms(props: { readonly state: AccessState; readonly onAction: ScreenProps<AccessState>["onAction"] }): React.JSX.Element | null {
+  const programs = props.state.programs ?? [];
+  if (programs.length === 0) return null;
+  type Program = NonNullable<AccessState["programs"]>[number];
+  return (
+    <>
+      <h3 className="sv-access-subhead" id="access-programs-title">
+        Programs on the command line
+      </h3>
+      <Table<Program>
+        id="access-programs"
+        stack
+        label="Programs on the command line"
+        rows={[...programs]}
+        rowKey={(row) => row.id}
+        empty=""
+        columns={[
+          {
+            key: "who",
+            header: "Program",
+            floor: 160,
+            cell: (row) => (
+              <span title={row.executable}>
+                {row.label} <span className="sv-muted">· {row.live ? "running" : "ended"}</span>
+              </span>
+            ),
+          },
+          { key: "last", header: "Last used", cell: (row) => <When at={row.last} /> },
+          {
+            key: "change",
+            header: "",
+            floor: 160,
+            cell: (row) => (
+              <>
+                {row.live ? (
+                  <>
+                    <Button id={rowId("access-program-stop", row.id)} label="Stop" title={`Stop ${row.label}: Yam refuses what it asks until you let it act again`} onPress={() => props.onAction("access.stop-agent", { agent: row.id })} />{" "}
+                  </>
+                ) : null}
+                {row.executable === "" ? null : (
+                  <Button
+                    id={rowId("access-program-deny", row.id)}
+                    label="Deny"
+                    variant="danger"
+                    title={`${row.name} may not use this computer, from the command line or as an agent`}
+                    onPress={() => props.onAction("access.known", { effect: "deny", program: row.executable })}
+                  />
+                )}
+              </>
+            ),
+          },
+        ]}
+      />
+    </>
+  );
+}
+
+/**
+ * The never-allowed list (0.2.13, the spec's §6): its defaults, each the
+ * person can switch off; their own entries, each they can take off; and what
+ * no one can change, read-only. Deny is rare: only what is truly dangerous.
+ */
+function NeverAllowed(props: { readonly state: AccessState; readonly onAction: ScreenProps<AccessState>["onAction"] }): React.JSX.Element | null {
+  const [adding, setAdding] = useState("");
+  const never = props.state.never;
+  if (never === undefined) return null;
+  const inert = props.state.you.decides ? undefined : props.state.you.reason;
+  const add = (): void => {
+    const value = adding.trim();
+    if (value === "") return;
+    const kind = /^[\\/]|^[A-Za-z]:[\\/]/.test(value) ? "program" : /\.[a-z]{2,}$/i.test(value) && !/\.(app|exe)$/i.test(value) && !/\s/.test(value) ? "host" : "app";
+    props.onAction("access.never", { [kind]: value });
+    setAdding("");
+  };
+  type Default = (typeof never.defaults)[number];
+  type Mine = (typeof never.mine)[number];
+  return (
+    <Section id="access-never-section" title="Never allowed" note={String(never.defaults.filter((one) => one.on).length + never.mine.length)}>
+      <p className="sv-access-note" id="access-never-note">
+        No agent or command-line program may use these, whatever it was given. Keep this list short: only what is truly dangerous.
+      </p>
+      <Table<Default>
+        id="access-never-defaults"
+        stack
+        label="Never allowed, by default"
+        rows={[...never.defaults]}
+        rowKey={(row) => row.id}
+        empty=""
+        columns={[
+          {
+            key: "what",
+            header: "What",
+            floor: 180,
+            cell: (row) => (
+              <span title={row.why}>
+                <strong>{row.name}</strong> <span className="sv-muted">{row.covers}</span>
+              </span>
+            ),
+          },
+          { key: "now", header: "Now", cell: (row) => <Pill tone={row.on ? "fail" : "neutral"} label={row.on ? "Refused" : "Off"} /> },
+          {
+            key: "change",
+            header: "",
+            floor: 120,
+            cell: (row) => (
+              <Button
+                id={rowId(`access-never-default-${row.on ? "off" : "on"}`, row.id)}
+                label={row.on ? "Switch off" : "Refuse again"}
+                title={row.on ? (inert ?? `${row.name}: no longer refused by default. ${row.why}`) : `${row.name}: refused for every agent and program`}
+                disabled={row.on && inert !== undefined}
+                onPress={() => props.onAction("access.never", { default: row.id, ...(row.on ? { off: true } : { on: true }) })}
+              />
+            ),
+          },
+        ]}
+      />
+      {never.mine.length === 0 ? null : (
+        <Table<Mine>
+          id="access-never-mine"
+          stack
+          label="Never allowed, by you"
+          rows={[...never.mine]}
+          rowKey={(row) => row.id}
+          empty=""
+          columns={[
+            { key: "what", header: "Yours", floor: 180, cell: (row) => <span>{row.what} <span className="sv-muted">· {row.kind}</span></span> },
+            { key: "when", header: "Since", cell: (row) => <When at={row.at} /> },
+            {
+              key: "change",
+              header: "",
+              floor: 120,
+              cell: (row) => (
+                <Button
+                  id={rowId("access-never-remove", row.id)}
+                  label="Take off"
+                  title={inert ?? `${row.what}: agents may use it again, as anything not on this list`}
+                  disabled={inert !== undefined}
+                  onPress={() => props.onAction("access.never", { remove: row.id })}
+                />
+              ),
+            },
+          ]}
+        />
+      )}
+      <div className="sv-access-never-add" id="access-never-add">
+        <input
+          id="access-never-input"
+          aria-label="An application, a website or a program's path to never allow"
+          placeholder="An application, a website (example.com) or a program's path"
+          value={adding}
+          onChange={(event) => setAdding(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") add();
+          }}
+        />{" "}
+        <Button id="access-never-add-button" label="Never allow" variant="danger" title="No agent or command-line program may use it" disabled={adding.trim() === ""} onPress={add} />
+      </div>
+      {never.always.length === 0 ? null : (
+        <p className="sv-access-note" id="access-never-always">
+          Always out of reach, and not yours to change here: {never.always.join(", ")}.
+        </p>
+      )}
+    </Section>
+  );
+}
+
 function ControlsSections(props: { readonly state: AccessState; readonly onAction: ScreenProps<AccessState>["onAction"] }): React.JSX.Element | null {
   const { state } = props;
   if (state.switches.length === 0 && state.known.length === 0) return null;
@@ -1557,6 +1729,13 @@ function ControlsSections(props: { readonly state: AccessState; readonly onActio
           ]}
         />
       </Section>
+
+      {state.askSet === undefined ? null : (
+        <p className="sv-access-note" id="access-ask-set">
+          {state.askSet}
+        </p>
+      )}
+      <NeverAllowed state={state} onAction={props.onAction} />
 
       <Section id="access-known-section" title="Known programs" note={String(state.known.length)}>
         <p className="sv-access-note" id="access-known-unlisted">
@@ -2302,6 +2481,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
               />
             </details>
           )}
+          <CommandLinePrograms state={state} onAction={props.onAction} />
         </Section>
 
         <ControlsSections state={state} onAction={props.onAction} />

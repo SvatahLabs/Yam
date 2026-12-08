@@ -30,10 +30,12 @@ const reached = (method: string): typeof called => called.filter((one) => one.me
 const EDITOR = { pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "gedit", ancestors: ["200@t200", "1@t1"] };
 const TERMINAL = { pid: 300, start: "t300", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["300@t300", "1@t1"] };
 const BROWSER = { pid: 400, start: "t400", executable: "/usr/bin/firefox", name: "firefox", ancestors: ["400@t400", "1@t1"] };
+/** A password manager, in the ask set (Yam 0.2.13): what `*` still does not cover. */
+const PASSWORDS = { pid: 500, start: "t500", executable: "/usr/bin/keepassxc", name: "keepassxc", ancestors: ["500@t500", "1@t1"] };
 let yamCopy: PlannedApplication;
 
-/** The windows on the fake display, by id: an editor's, a terminal's, one of a copy of Yam's, one nobody can attribute, and a browser's. */
-const owners = (): Record<string, PlannedApplication | undefined> => ({ "0x1": EDITOR, "0x2": TERMINAL, "0x3": yamCopy, "0x4": undefined, "0x5": BROWSER });
+/** The windows on the fake display, by id: an editor's, a terminal's, one of a copy of Yam's, one nobody can attribute, a browser's, and a password manager's. */
+const owners = (): Record<string, PlannedApplication | undefined> => ({ "0x1": EDITOR, "0x2": TERMINAL, "0x3": yamCopy, "0x4": undefined, "0x5": BROWSER, "0x6": PASSWORDS });
 
 function displaySurface(): AgentSurface {
   let display = "primary";
@@ -255,16 +257,30 @@ describe("a window: window.manage on the application that owns it (CA-D06)", () 
     }
   });
 
-  it("does not let * reach a terminal's window, Yam's own, or one nobody can attribute", async () => {
+  it("does not let * reach a password manager's window, Yam's own, or one nobody can attribute", async () => {
     const { who, session, done } = await opened();
     try {
       await grant({ permission: "window.manage", scope: ["*"] });
-      for (const window of ["0x2", "0x3", "0x4"]) {
+      // Yam 0.2.13: the ask set (settings and passwords) is what `*` leaves out; a terminal's window is covered now (twin below).
+      for (const window of ["0x6", "0x3", "0x4"]) {
         const answer = (await callBroker(who, "window", { session, action: "close", window })) as Answer;
         expect(answer.status, `${window}: ${JSON.stringify(answer)}`).toBe("refused");
         expect(answer.error?.code).toBe("PERMISSION_REQUIRED");
       }
       expect(reached("manageWindow")).toEqual([]);
+    } finally {
+      done();
+    }
+  });
+
+  // Yam 0.2.13 ("Narrow: settings + passwords"): `*` covers a terminal's window now.
+  it("lets * reach a terminal's window since 0.2.13", async () => {
+    const { who, session, done } = await opened();
+    try {
+      await grant({ permission: "window.manage", scope: ["*"] });
+      const answer = (await callBroker(who, "window", { session, action: "close", window: "0x2" })) as Answer;
+      expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+      expect(reached("manageWindow")).toHaveLength(1);
     } finally {
       done();
     }
@@ -337,13 +353,16 @@ describe("a window: window.manage on the application that owns it (CA-D06)", () 
         done();
       }
     }
-    // Excluded, whatever the grant: the refusal does not say what it is either.
+    // Outside `*`, whatever the grant: the refusal does not say what it is either.
+    // Yam 0.2.13: that is the ask set now, a password manager; `*` covers the terminal.
     const { who, session, done } = await opened();
     try {
       await grant({ permission: "window.manage", scope: ["*"] });
-      const answer = (await callBroker(who, "window", { session, action: "close", window: "0x2" })) as Answer;
+      const answer = (await callBroker(who, "window", { session, action: "close", window: "0x6" })) as Answer;
       expect(answer.status, JSON.stringify(answer)).toBe("refused");
-      expect(JSON.stringify(answer)).not.toMatch(/xterm/i);
+      expect(JSON.stringify(answer)).not.toMatch(/keepassxc/i);
+      const onTerminal = (await callBroker(who, "window", { session, action: "close", window: "0x2" })) as Answer;
+      expect(onTerminal.status, JSON.stringify(onTerminal)).toBe("succeeded");
     } finally {
       done();
     }

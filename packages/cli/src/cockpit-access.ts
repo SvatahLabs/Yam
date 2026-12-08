@@ -221,6 +221,7 @@ export async function withPersonAccess<S extends Subscribable>(
     postAccessAgents: (body?: unknown) => call("POST", "/access/agents", body),
     postAccessControlsSwitches: (body?: unknown) => call("POST", "/access/controls/switches", body),
     postAccessControlsKnown: (body?: unknown) => call("POST", "/access/controls/known", body),
+    postAccessControlsNever: (body?: unknown) => call("POST", "/access/controls/never", body),
     deleteAccessControlsKnownById: (known: string) => call("DELETE", `/access/controls/known/${id(known)}`),
     /*
      * `^x` is a trigger like `yam stop` (design §8): the stop is written into

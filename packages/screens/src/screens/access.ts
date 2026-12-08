@@ -48,7 +48,7 @@ import {
   said,
   stillHeldSentence,
   stopWords,
-  viewRefusedWords, webReachedWords, webViaWords,
+  viewRefusedWords, webReachedWords, webViaWords, appUsedWords, programStartedWords, neverDefaultWords,
   visibleScope,
   whileStopped,
   whyOf,
@@ -411,6 +411,24 @@ export interface AccessState extends ScreenStateBase {
   readonly knownNote?: string;
   /** The policy could not be read: every switch is read as Ask and no program as Allow until it is fixed. */
   readonly controlsNote?: string;
+  /** What the person is asked about, whoever asks, in a sentence (0.2.13): System Settings and password managers. */
+  readonly askSet?: string;
+  /**
+   * The never-allowed list (0.2.13): its defaults, each the person can switch
+   * off; the person's own entries, each they can take off; and what no one can
+   * change, read-only.
+   */
+  readonly never?: {
+    readonly defaults: ReadonlyArray<{ readonly id: string; readonly name: string; readonly covers: string; readonly why: string; readonly on: boolean }>;
+    readonly mine: ReadonlyArray<{ readonly id: string; readonly what: string; readonly kind: string; readonly at: string }>;
+    readonly always: readonly string[];
+  };
+  /**
+   * Programs on the command line (0.2.13): each run of a program that used
+   * `yam` since the broker started, by the program it runs under. A run whose
+   * process ended stays, not live, until the broker restarts.
+   */
+  readonly programs?: ReadonlyArray<{ readonly id: string; readonly name: string; readonly label: string; readonly executable: string; readonly last: string; readonly live: boolean }>;
   /** The request in focus, the first one by default. */
   readonly selected?: string;
 }
@@ -482,7 +500,7 @@ function controlsOf(
   raw: unknown,
   agents: AccessState["agents"],
   agentsUnread = false,
-): Pick<AccessState, "switches" | "switchStates" | "known" | "unlisted" | "knownNote" | "controlsNote"> {
+): Pick<AccessState, "switches" | "switchStates" | "known" | "unlisted" | "knownNote" | "controlsNote" | "askSet" | "never"> {
   const controls = (raw ?? {}) as Raw;
   const states = (controls["states"] ?? {}) as Record<string, Raw>;
   const stateWords = (state: SwitchState): { label: string; sentence: string } => ({
@@ -534,7 +552,24 @@ function controlsOf(
     // Both, when both are so: neither is the other's to hide.
     ...(allowing || agentsUnread ? { knownNote: [...(agentsUnread ? [KNOWN_AGENTS_UNREAD] : []), ...(allowing ? [NOTHING_ALLOWED] : [])].join(" ") } : {}),
     ...(typeof controls["problem"] === "string" ? { controlsNote: CONTROLS_UNREAD } : {}),
+    ...(text((controls["asked"] as Raw | undefined)?.["sentence"]) === "" ? {} : { askSet: text((controls["asked"] as Raw)["sentence"]) }),
+    ...(controls["never"] === undefined ? {} : { never: neverOf(controls["never"]) }),
   };
+}
+
+/** The never-allowed list, as the broker gives it (0.2.13). */
+function neverOf(raw: unknown): NonNullable<AccessState["never"]> {
+  const never = (raw ?? {}) as Raw;
+  return {
+    defaults: list(never["defaults"]).map((one) => ({ id: text(one["id"]), name: text(one["name"]), covers: text(one["covers"]), why: text(one["why"]), on: one["on"] !== false })),
+    mine: list(never["mine"]).map((one) => ({ id: text(one["id"]), what: text(one["what"]), kind: text(one["kind"]), at: text(one["at"]) })),
+    always: strings(never["always"]),
+  };
+}
+
+/** Programs on the command line, as the person's status gives them (0.2.13). */
+function programsOf(raw: unknown): NonNullable<AccessState["programs"]> {
+  return list(raw).map((one) => ({ id: text(one["id"]), name: text(one["name"]), label: text(one["label"]), executable: text(one["executable"]), last: text(one["last"]), live: one["live"] !== false }));
 }
 
 type Raw = Record<string, unknown>;
@@ -1150,6 +1185,18 @@ function recentWords(raw: Raw, label: (id: string) => string, platform?: string,
     // A web host an agent reached, though nobody was asked (YB-60): each host once.
     case "access.web-reached":
       return { at, agent, summary: webReachedWords(text(detail["host"])), outcome: webViaWords(text(detail["via"])) };
+    // Each application and program an agent or a command-line program first used (0.2.13), as a web host is.
+    case "access.app-used":
+      return { at, agent, summary: appUsedWords(text(detail["name"])), outcome: webViaWords(text(detail["via"])) };
+    case "access.program-started":
+      return { at, agent, summary: programStartedWords(text(detail["name"])), outcome: webViaWords(text(detail["via"])) };
+    // The never-allowed list, as the person changed it (0.2.13).
+    case "access.never-added":
+      return { at, agent: short(who || "a person"), summary: `put ${text(detail["what"]) || "something"} on the never-allowed list`, outcome: "" };
+    case "access.never-removed":
+      return { at, agent: short(who || "a person"), summary: "took an entry off the never-allowed list", outcome: "" };
+    case "access.never-default":
+      return { at, agent: short(who || "a person"), summary: neverDefaultWords(text(detail["name"]) || "a default", detail["on"] === true), outcome: "" };
     /* What Yam may control and with whom (D12): a switch, and a known program, in the words Access draws them in. */
     case "access.switched": {
       const name = text(detail["name"]) || "a switch";
@@ -1457,6 +1504,8 @@ const accessScreen: Screen<AccessState> = {
       // A paired agent's record too: Recent names one renamed by it (W2U-61).
       if (typeof one["agent"] === "string" && one["agent"] !== "") labels.set(one["agent"], as);
     }
+    // A command-line program's run, by the program it runs under (0.2.13): "Codex (command line)" in Waiting, Recent and what it may do.
+    for (const one of list(status["programs"])) if (!labels.has(text(one["id"]))) labels.set(text(one["id"]), text(one["label"]));
     // A principal nobody listed is said in words, never by its id (EX-04): the id is the log's.
     const unknown = agentsNote === undefined ? UNKNOWN_AGENT : UNLISTED_AGENT;
     const label = (id: string): string => (id === "unattributed" ? NOT_AGENTS : id === "agent:*" ? "every agent" : (labels.get(id) ?? (id === "" ? "someone" : unknown)));
@@ -1734,6 +1783,7 @@ const accessScreen: Screen<AccessState> = {
       // What Yam may control and with whom (D12): a person's only, from the status a person is given.
       // A broker that sent none (one older than D12) has none to draw.
       ...(person && !failed && status["controls"] !== undefined ? controlsOf(status["controls"], agents, agentsNote !== undefined) : { switches: [], switchStates: [], known: [], unlisted: UNLISTED }),
+      ...(person && !failed && list(status["programs"]).length > 0 ? { programs: programsOf(status["programs"]) } : {}),
       ...(selected === undefined ? {} : { selected }),
     };
   },
@@ -2212,6 +2262,20 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
       // An act taken back while it waits is said so at once, in every view (W5-708).
       const taken = text(event["grant"]) === "" ? state : takenBackIn(state, text(event["grant"]), Date.now());
       return { ...taken, grants: taken.grants.filter((one) => !gone.has(one.id)) };
+    }
+    case "access.app-used":
+    case "access.program-started": {
+      // An application or a program an agent or a command-line program first used (0.2.13): a line of its own, once a run.
+      const principal = text(event["agent"]);
+      if (principal === "" || text(event["name"]) === "") return state;
+      const told = typeof event["label"] === "string" && event["label"] !== "" ? event["label"] : undefined;
+      const name = agentName(agentOf(principal)?.label ?? told ?? labelOf(principal)).name;
+      const mark = markIn(state.agents)(principal);
+      const summary = event.kind === "access.app-used" ? appUsedWords(text(event["name"])) : programStartedWords(text(event["name"]));
+      return {
+        ...state,
+        recent: [...state.recent, { at: text(event["at"]), agent: name, summary, outcome: webViaWords(text(event["via"])), ...(mark === undefined ? {} : { unpaired: mark }) }].slice(-30),
+      };
     }
     case "access.web-reached": {
       // A web host an agent reached, though nobody was asked (YB-60): a line of its own, each host once a broker run.

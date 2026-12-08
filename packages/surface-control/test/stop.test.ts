@@ -974,6 +974,13 @@ describe("what a stop does in the broker (design §8)", () => {
     };
     // Before the stop, a script has an application, a browser that was already running, and a page in Yam's own browser.
     const app = (await open(unattributed(), { app: "Notes", adapter: DESKTOP })).result!.sessionId!;
+    /*
+     * Yam 0.2.13 (spec §3.2): a loopback browser the script did not start is the
+     * person's own and is asked about, so the person names this one for scripts
+     * first; the twin case below has the script's join of it without a grant.
+     */
+    const named = await accessBroker(person(), "POST", "/access/grants", { permission: "web.attach", scope: ["http://127.0.0.1:9222"], agent: "unattributed", until: "15m" });
+    expect(named.status, JSON.stringify(named.body)).toBe(200);
     const joined = (await open(unattributed(), { attach: "http://127.0.0.1:9222" })).result!.sessionId!;
     const page = (await open(unattributed(), { url: "https://example.com/" })).result!.sessionId!;
     try {
@@ -1003,6 +1010,16 @@ describe("what a stop does in the broker (design §8)", () => {
     // And after the resume the script drives its application again.
     expect((await op(unattributed(), "act", { session: app, action: "press", args: { key: "Enter" } })).status).toBe("succeeded");
     for (const session of opened) await op(person(), "close", { session });
+    await accessBroker(person(), "DELETE", `/access/grants/${(named.body as { grant: { id: string } }).grant.id}`);
+  });
+
+  // Yam 0.2.13 (spec §3.2, §7: "web.attach's allowed on loopback"): a script's join of a loopback browser it did not start, with no grant naming it, is asked about, not done; with nobody to answer, refused.
+  it("does not join a script to the person's own loopback browser unasked (0.2.13)", async () => {
+    const before = reached.length;
+    const answer = await op(unattributed(), "connect", { attach: "http://127.0.0.1:9222" });
+    expect(answer.status, JSON.stringify(answer)).toBe("refused");
+    expect(answer.error?.code).not.toBe("ACCESS_STOPPED");
+    expect(reached.slice(before)).toEqual([]);
   });
 
   /*

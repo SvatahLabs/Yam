@@ -137,6 +137,11 @@ const notPython = write(join(user, "tool.exe"), portableExecutable(versionInfo({
 write(join(system32, "cmd.exe"), portableExecutable(undefined, "the real cmd"));
 const calc = join(user, "calc.exe");
 copyFileSync(join(system32, "cmd.exe"), calc);
+// The ask set by identity (Yam 0.2.13): a renamed KeePassXC that says what it was built as, and a copy of the floor's control.exe under another name.
+const notVault = write(join(user, "vault.exe"), portableExecutable(versionInfo({ InternalName: "KeePassXC", OriginalFilename: "KeePassXC.exe" }), "keepassxc"));
+write(join(system32, "control.exe"), portableExecutable(undefined, "the real control"));
+const panel = join(user, "panel.exe");
+copyFileSync(join(system32, "control.exe"), panel);
 // An ordinary program that says so, a file that is no executable, and executables cut short or pointing past their end.
 const notes = write(join(user, "notes.exe"), portableExecutable(versionInfo({ InternalName: "notes", OriginalFilename: "notes.exe" }), "notes"));
 const text = write(join(user, "readme.exe"), Buffer.from("MZ is not enough\n".repeat(64)));
@@ -255,12 +260,26 @@ describe("the decision point and the guard set on Windows judge by identity, ove
     expect(apps[1]?.sensitive).toBeUndefined();
   });
 
-  it("keeps `*` off a running renamed copy in the driver's guard set, by its path", () => {
+  it("keeps `*` off a running renamed copy of a password manager or settings in the driver's guard set, by its path", () => {
+    expect(classifier.categoryOf({ executable: notVault }, "win32")).toBe("credentials");
+    expect(classifier.categoryOf({ executable: panel }, "win32")).toBe("system settings");
+    const set = guardFor(context(() => [notVault, panel, notes], classify));
+    expect(set.view.all).toBe(true);
+    // Yam 0.2.13: the guard's sensitive list is the ask set (settings and passwords).
+    expect(set.sensitive?.names).toContain("keepassxc.exe");
+    expect(set.sensitive?.names).toContain("control.exe");
+    expect(set.sensitive?.executables).toEqual(expect.arrayContaining([notVault, panel]));
+    expect(set.sensitive?.executables).not.toContain(notes);
+  });
+
+  // Yam 0.2.13 ("Narrow: settings + passwords"): `*` covers terminals, so cmd.exe and its renamed copies are not in the guard's sensitive set, though still judged terminals.
+  it("lets `*` reach cmd.exe and a running renamed copy of it since 0.2.13", () => {
     const set = guardFor(context(() => [notCmd, calc, notes], classify));
     expect(set.view.all).toBe(true);
-    expect(set.sensitive?.names).toContain("cmd.exe");
-    expect(set.sensitive?.executables).toEqual(expect.arrayContaining([notCmd, calc]));
-    expect(set.sensitive?.executables).not.toContain(notes);
+    expect(set.sensitive?.names ?? []).not.toContain("cmd.exe");
+    expect(set.sensitive?.executables ?? []).not.toContain(notCmd);
+    expect(set.sensitive?.executables ?? []).not.toContain(calc);
+    expect(classifier.categoryOf({ executable: notCmd }, "win32")).toBe("terminals");
   });
 });
 

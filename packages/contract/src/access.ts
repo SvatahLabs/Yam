@@ -110,7 +110,8 @@ export const PERMISSIONS = [
   {
     name: "session.observe",
     scope: "principal",
-    defaultForAgents: "deny",
+    // Ask, not deny, since 0.2.13 (the owner, 2026-12-08: "Deny should be rare"): the harness answers.
+    defaultForAgents: "ask",
     risk: "medium",
     sentence: "See sessions another agent or you opened.",
     computerControl: false,
@@ -236,7 +237,7 @@ export const HANDOVER_WORDS: readonly string[] = [
   "drive applications through their accessibility interface",
   "start programs as you",
   "run its own script in web pages",
-  "open any web page and join running browsers, signed-in sessions included",
+  "open any web page and join browsers it started",
   "put your files into pages and send web requests to any host",
   "see the sessions other agents and you opened",
 ];
@@ -245,10 +246,11 @@ export const HANDOVER_WORDS: readonly string[] = [
  * What a handover leaves as it was, and what it does not cover (D2, HM-06), in
  * words a person and an agent both read: the form, Yam's window and the answer.
  * It reaches the operating system's shell like any application (YB-31), and
- * the rest of the sensitive set (§10.2) is still asked about, each by name.
+ * since 0.2.13 terminals, browsers and programs that run code too: only the
+ * ask set (System Settings and password managers) is still asked about.
  */
 export const HANDOVER_KEEPS =
-  "Terminals, browsers, password managers, System Settings and programs that run code are still asked about; Yam's own windows and anything switched off or denied stay out of reach; Stop ends the handover at once, and Yam records everything done under it.";
+  "System Settings, password managers and joining your own browser are still asked about, one by one; Yam's own windows, the terminal Yam's views run in and anything switched off or on the never-allowed list stay out of reach; Stop ends the handover at once, and Yam records everything done under it.";
 
 /**
  * A terminal as an agent and its harness read it (YB-25; the owner,
@@ -264,9 +266,11 @@ export function yourTerminal(name: string): string {
  * What acting in a terminal means, said in the harness's first three lines and
  * in the request the agent reads (YB-25): why the terminal comes into it at
  * all, which the owner could not tell when a cmd+space meant for Spotlight
- * would have landed in iTerm2 (YB-30), and that a handover does not cover it.
+ * would have landed in iTerm2 (YB-30). Since 0.2.13 a handover covers a
+ * terminal (the owner: "Narrow: settings + passwords"), so it no longer says
+ * a handover does not.
  */
-export const TERMINAL_NOTE = "Your terminal has the keyboard, so it would land there and run as commands. A handover does not cover it.";
+export const TERMINAL_NOTE = "Your terminal has the keyboard, so it would land there and run as commands, as you.";
 
 /** What a refusal says in place of an application it may not name (design §7.3). */
 export const WINDOW_YOU_MAY_NOT_USE = "a window you may not use";
@@ -311,8 +315,8 @@ export function applicationSentence(name: string, application: string | undefine
  * (design §4). The sensitive categories are named, and so is what remains.
  */
 export const WILDCARD_APPLICATION_SENTENCE =
-  "Every application except terminals, programs that run code, browsers, password managers, " +
-  "system settings and your operating system's own shell, which need to be named one by one. " +
+  "Every application except System Settings and password managers, which need to be named one by one. " +
+  "It includes terminals, where what is typed runs as commands, and browsers, where you may be signed in. " +
   "Any application that can save files or open addresses can still be used to change what runs on your computer.";
 
 /* ── what no grant reaches, and what only a named grant reaches ────────────── */
@@ -368,6 +372,88 @@ export const SENSITIVE_APPLICATIONS = [
     examples: ["Spotlight", "Alfred", "Raycast", "Dock", "Notification Center", "Start menu", "taskbar", "Windows Search", "Run", "GNOME Shell", "KRunner"],
   },
 ] as const;
+
+/**
+ * The ask set (Yam 0.2.13; the owner, 2026-12-08: "ask user for System
+ * Settings/Passwords or anything which should user approved", and for the
+ * set, "Narrow: settings + passwords"). These two categories of the table
+ * above are what no `*`, no handover and no command-line program's default
+ * covers: the person is asked, whoever asks, unless a grant names the
+ * application. The other categories still name a window's kind and decide
+ * which permission an act needs, but `*` covers them.
+ */
+export const ASKED_CATEGORIES = ["system settings", "credentials"] as const satisfies ReadonlyArray<(typeof SENSITIVE_APPLICATIONS)[number]["category"]>;
+
+/**
+ * The ask set in one sentence, as Access and `yam access controls` show it
+ * (0.2.13): what the person is asked about, whoever asks.
+ */
+export const ASK_SET_SENTENCE =
+  "Yam asks you before any agent or command-line program uses System Settings or a password manager. Everything else is left to the agent's own approvals, recorded here, and can be stopped at once.";
+
+/** Whether a category of the table above is one the person is asked about (the ask set, 0.2.13). */
+export function askedCategory(category: string | undefined): boolean {
+  return category !== undefined && (ASKED_CATEGORIES as readonly string[]).includes(category);
+}
+
+/**
+ * Applications outside `*` by name beside the two categories (0.2.13):
+ * Notification Center, whose banners carry one-time codes and whose wait
+ * keeps an act from landing on a banner that just appeared (W5-571; the
+ * owner, 2026-11-03: "B and C"). A handover still names it (YB-31).
+ */
+export const ASKED_BY_NAME: readonly string[] = ["notification center", "com.apple.notificationcenterui", "notificationcenter"];
+
+/** Whether an application, by any of its names, is one the ask set keeps outside `*` by name (0.2.13). */
+export function askedByName(names: readonly string[]): boolean {
+  return names.some((one) => ASKED_BY_NAME.includes(one.trim().toLowerCase().replace(/\.app$/, "")));
+}
+
+/**
+ * The deny list's defaults (Yam 0.2.13; the owner: "Deny should be rare and
+ * only for absolutely dangerous command - configurable by the user in Yam").
+ * Each is refused for every agent and program until the person switches it
+ * off on Access (`settings.denyDefaults.<id>: false` in the policy).
+ */
+export const DENY_DEFAULTS = [
+  {
+    id: "metadata",
+    name: "Cloud metadata and link-local addresses",
+    covers: "Web requests and pages to 169.254.0.0/16, fe80::/10, fd00:ec2::/64, metadata.google.internal and other cloud platform services.",
+    why: "They hand this machine's cloud credentials to whoever asks, and no task on your computer needs them.",
+  },
+  {
+    id: "schemes",
+    name: "Pages that are not web pages",
+    covers: "Opening anything but http, https and about: pages, such as file:, javascript: and data: addresses.",
+    why: "A file: page reads any of your files into a page the program reads back; the others run outside any site's rules.",
+  },
+  {
+    id: "remote-browsers",
+    name: "Browsers on other machines",
+    covers: "Joining a browser's debugging port anywhere but this computer.",
+    why: "A debugging port has no password: joining one across the network is control of someone else's browser.",
+  },
+] as const;
+export type DenyDefaultId = (typeof DENY_DEFAULTS)[number]["id"];
+export const DENY_DEFAULT_IDS: readonly DenyDefaultId[] = DENY_DEFAULTS.map((one) => one.id);
+
+/**
+ * Programs known to be agents, by executable file name (Yam 0.2.13): what a
+ * command-line program is named by when one of these is in its process
+ * chain ("Codex (command line)"). A name shown, never an identity trusted.
+ */
+export const AGENT_PROGRAMS: ReadonlyArray<{ readonly name: string; readonly executables: readonly string[]; readonly bundles?: readonly string[] }> = [
+  { name: "Codex", executables: ["codex", "codex-cli"], bundles: ["com.openai.codex"] },
+  { name: "Claude Code", executables: ["claude"], bundles: ["com.anthropic.claudefordesktop"] },
+  { name: "Cursor Agent", executables: ["cursor-agent"] },
+  { name: "Gemini CLI", executables: ["gemini"] },
+  { name: "Aider", executables: ["aider"] },
+  { name: "Goose", executables: ["goose"] },
+  { name: "OpenCode", executables: ["opencode"] },
+  { name: "Amp", executables: ["amp"] },
+  { name: "GitHub Copilot CLI", executables: ["copilot"] },
+];
 
 /* ── applications on Linux X11, by what the X server says owns a window ───── */
 
@@ -626,6 +712,12 @@ export const LINUX_SENSITIVE_NAMES: readonly string[] = [
   ...LINUX_APPLICATIONS.filter((one) => one.category !== undefined && one.script !== undefined).map((one) => one.name.toLowerCase()),
 ];
 
+/** The ask set's names on Linux, lower case (0.2.13): what `*` does not cover there. */
+export const LINUX_ASKED_NAMES: readonly string[] = [
+  ...LINUX_APPLICATIONS.filter((one) => askedCategory(one.category)).flatMap((one) => one.executables),
+  ...LINUX_APPLICATIONS.filter((one) => askedCategory(one.category) && one.script !== undefined).map((one) => one.name.toLowerCase()),
+];
+
 /** The executable names never driven on Linux, lower case (§10.2's hard exclusions). */
 export const LINUX_NEVER_EXECUTABLES: readonly string[] = LINUX_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => one.executables);
 
@@ -794,6 +886,8 @@ export function macNamesFor(entry: string): string[] {
 
 /** The bundle identifiers and executable names of the sensitive set on macOS, lower case: what `*` does not cover there. */
 export const MACOS_SENSITIVE_NAMES: readonly string[] = MACOS_APPLICATIONS.filter((one) => one.category !== undefined).flatMap((one) => [...one.bundles, ...one.executables]);
+/** The ask set's names on macOS (0.2.13): what `*` does not cover there, by bundle and executable. */
+export const MACOS_ASKED_NAMES: readonly string[] = MACOS_APPLICATIONS.filter((one) => askedCategory(one.category) || askedByName([one.name])).flatMap((one) => [...one.bundles, ...one.executables]);
 
 /** The bundle identifiers and executable names never driven on macOS, lower case (§10.2's hard exclusions). */
 export const MACOS_NEVER_NAMES: readonly string[] = MACOS_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => [...one.bundles, ...one.executables]);
@@ -939,6 +1033,8 @@ export function windowsNamesFor(entry: string): string[] {
 
 /** The executable names of the sensitive set on Windows, lower case: what `*` does not cover there. */
 export const WINDOWS_SENSITIVE_EXECUTABLES: readonly string[] = WINDOWS_APPLICATIONS.filter((one) => one.category !== undefined).flatMap((one) => one.executables);
+/** The ask set's executables on Windows (0.2.13): what `*` does not cover there. */
+export const WINDOWS_ASKED_EXECUTABLES: readonly string[] = WINDOWS_APPLICATIONS.filter((one) => askedCategory(one.category)).flatMap((one) => one.executables);
 
 /** The executable names never driven on Windows, lower case (§10.2's hard exclusions). */
 export const WINDOWS_NEVER_EXECUTABLES: readonly string[] = WINDOWS_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => one.executables);
@@ -1009,6 +1105,12 @@ export const principalSchema = z.object({
     })
     .optional(),
   host: z.object({ pid: z.number().int(), executable: z.string(), signer: z.string().optional() }).optional(),
+  /**
+   * A command-line program's run (Yam 0.2.13): the program it runs under, by
+   * name, and that process's start time, which with `host` is the run. Its
+   * commands share the run's principal id.
+   */
+  program: z.object({ name: z.string(), start: z.string() }).optional(),
   agent: z.string().optional(),
   attributedFrom: z.string().optional(),
   /** For an attributed connection: the agent connection whose grants it acts under. */
@@ -1046,7 +1148,7 @@ export const grantSchema = z.object({
   createdAt: z.string(),
   reason: z.string().optional(),
   /** Made by a handover (D2): where the person handed over, which the audit records with every decision it makes. */
-  handover: z.object({ via: z.enum(["harness", "yam"]) }).optional(),
+  handover: z.object({ via: z.enum(["harness", "yam", "command-line"]) }).optional(),
 });
 export type Grant = z.infer<typeof grantSchema>;
 

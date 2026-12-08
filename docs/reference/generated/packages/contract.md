@@ -6,7 +6,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 
 - Source: [`packages/contract`](../../../../packages/contract) · README: [`packages/contract/README.md`](../../../../packages/contract/README.md)
 - Install: `npm install @svatah/yam-contract`
-- Version 0.2.12 · Apache-2.0
+- Version 0.2.13 · Apache-2.0
 
 ## Exports
 
@@ -20,7 +20,13 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `accessRequestSchema` | variable | `accessRequestSchema = z.object(` |  |
 | `actInputSchema` | variable | `actInputSchema = z.object(` |  |
 | `actOutputSchema` | variable | `actOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `AGENT_PROGRAMS` | variable | `AGENT_PROGRAMS: ReadonlyArray<{ readonly name: string; readonly executables: readonly string[]; readonly bundles?: readonly string[] }> = [` | Programs known to be agents, by executable file name (Yam 0.2.13): what a command-line program is named by when one of these is in its process chain ("Codex (command line)"). |
 | `applicationSentence` | function | `export function applicationSentence(name: string, application: string \| undefined): string \| undefined` | A permission's sentence about one application, where the catalogue's says "these applications" or "these windows" of the list a request shows beside it. |
+| `ASK_SET_SENTENCE` | variable | `ASK_SET_SENTENCE ` | The ask set in one sentence, as Access and `yam access controls` show it (0.2.13): what the person is asked about, whoever asks. |
+| `ASKED_BY_NAME` | variable | `ASKED_BY_NAME: readonly string[] = ["notification center", "com.apple.notificationcenterui", "notificationcenter"]` | Applications outside `*` by name beside the two categories (0.2.13): Notification Center, whose banners carry one-time codes and whose wait keeps an act from landing on a banner that just appeared (the owner, 2026-11-03: "B and C"). |
+| `ASKED_CATEGORIES` | variable | `ASKED_CATEGORIES = ["system settings", "credentials"] as const satisfies ReadonlyArray<(typeof SENSITIVE_APPLICATIONS)[number]["category"]>` | The ask set (Yam 0.2.13; the owner, 2026-12-08: "ask user for System Settings/Passwords or anything which should user approved", and for the set, "Narrow: settings + passwords"). |
+| `askedByName` | function | `export function askedByName(names: readonly string[]): boolean` | Whether an application, by any of its names, is one the ask set keeps outside `*` by name (0.2.13). |
+| `askedCategory` | function | `export function askedCategory(category: string \| undefined): boolean` | Whether a category of the table above is one the person is asked about (the ask set, 0.2.13). |
 | `CAPABILITIES` | variable | `CAPABILITIES = ["screen", "pointer", "keyboard", "clipboard", "windows", "programs", "apps"] as const` | The capabilities Access has a switch for (the owner's decision of 2026-10-14). |
 | `capabilitiesInputSchema` | variable | `capabilitiesInputSchema = z.object(` |  |
 | `capabilitiesOutputSchema` | variable | `capabilitiesOutputSchema = resultEnvelopeSchema.extend(` |  |
@@ -47,6 +53,9 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `controlOutputSchema` | variable | `controlOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `DECIDED_ELSEWHERE` | variable | `DECIDED_ELSEWHERE: readonly DecidedElsewhere[] = [` | Every service route and MCP tool that runs a project's code or changes it, or starts a program, without going through the broker's dispatcher. |
 | `DecidedElsewhere` | interface | `export interface DecidedElsewhere` |  |
+| `DENY_DEFAULT_IDS` | variable | `DENY_DEFAULT_IDS: readonly DenyDefaultId[] = DENY_DEFAULTS.map((one) => one.id)` |  |
+| `DENY_DEFAULTS` | variable | `DENY_DEFAULTS = [` | The deny list's defaults (Yam 0.2.13; the owner: "Deny should be rare and only for absolutely dangerous command - configurable by the user in Yam"). |
+| `DenyDefaultId` | typealias | `export type DenyDefaultId = (typeof DENY_DEFAULTS)[number]["id"];` |  |
 | `describeInputSchema` | variable | `describeInputSchema = z.object(` |  |
 | `describeOutputSchema` | variable | `describeOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `DisplayPlatform` | typealias | `export type DisplayPlatform = "darwin" \| "linux" \| "win32";` | The platforms a display session runs on, as Node names them. |
@@ -77,6 +86,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `KnownProgram` | typealias | `export type KnownProgram = z.infer<typeof knownProgramSchema>;` |  |
 | `knownProgramSchema` | variable | `knownProgramSchema = z.object(` |  |
 | `LINUX_APPLICATIONS` | variable | `LINUX_APPLICATIONS: readonly LinuxApplication[] = [` |  |
+| `LINUX_ASKED_NAMES` | variable | `LINUX_ASKED_NAMES: readonly string[] = [` | The ask set's names on Linux, lower case (0.2.13): what `*` does not cover there. |
 | `LINUX_NEVER_EXECUTABLES` | variable | `LINUX_NEVER_EXECUTABLES: readonly string[] = LINUX_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => one.executables)` | The executable names never driven on Linux, lower case. |
 | `LINUX_SENSITIVE_EXECUTABLES` | variable | `LINUX_SENSITIVE_EXECUTABLES: readonly string[] = LINUX_APPLICATIONS.filter((one) => one.category !== undefined).flatMap((one) => one.executables)` | The executable names of the sensitive set on Linux, lower case: what `*` does not cover there. |
 | `LINUX_SENSITIVE_NAMES` | variable | `LINUX_SENSITIVE_NAMES: readonly string[] = [` | The names of the sensitive set on Linux, lower case, as a guard set's `sensitive` names them: the executables', and the name of each program known by the script it runs (: `desktop icons`, which the driver gives GNOME's desktop beside `gjs`), so that `*` never covers it by any name. |
@@ -90,6 +100,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `MacApplication` | interface | `export interface MacApplication` | How an application is known on macOS. |
 | `macNamesFor` | function | `export function macNamesFor(entry: string): string[]` | Every name a person's name, a bundle identifier or an executable name stands for on macOS, lower case: what a scope entry matches. |
 | `MACOS_APPLICATIONS` | variable | `MACOS_APPLICATIONS: readonly MacApplication[] = [` |  |
+| `MACOS_ASKED_NAMES` | variable | `MACOS_ASKED_NAMES: readonly string[] = MACOS_APPLICATIONS.filter((one) => askedCategory(one.category) \|\| askedByName([one.name])).flatMap((one) => [...one.bundl` | The ask set's names on macOS (0.2.13): what `*` does not cover there, by bundle and executable. |
 | `MACOS_HELPER_INTERPRETER` | variable | `MACOS_HELPER_INTERPRETER = "/usr/bin/osascript"` | The one interpreter Yam's macOS screen helper runs on. macOS holds it to the permissions itself where no app holds the broker above it: a broker a yam command started in a login with no app, such as over ssh. |
 | `MACOS_HELPER_WORDS` | variable | `MACOS_HELPER_WORDS = "Yam's own screen helper (osascript)"` | Yam's macOS screen helper, as a person reads it where macOS holds it to the permissions. |
 | `MACOS_NEVER_NAMES` | variable | `MACOS_NEVER_NAMES: readonly string[] = MACOS_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => [...one.bundles,...one.executables])` | The bundle identifiers and executable names never driven on macOS, lower case. |
@@ -148,12 +159,13 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `switchStateSchema` | variable | `switchStateSchema = z.enum(SWITCH_STATES)` |  |
 | `targetsInputSchema` | variable | `targetsInputSchema = z.object(` |  |
 | `targetsOutputSchema` | variable | `targetsOutputSchema = resultEnvelopeSchema.extend(` |  |
-| `TERMINAL_NOTE` | variable | `TERMINAL_NOTE = "Your terminal has the keyboard, so it would land there and run as commands. A handover does not cover it."` | What acting in a terminal means, said in the harness's first three lines and in the request the agent reads: why the terminal comes into it at all, which the owner could not tell when a cmd+space meant for Spotlight would have landed in iTerm2, and that a handover does not cover it. |
+| `TERMINAL_NOTE` | variable | `TERMINAL_NOTE = "Your terminal has the keyboard, so it would land there and run as commands, as you."` | What acting in a terminal means, said in the harness's first three lines and in the request the agent reads: why the terminal comes into it at all, which the owner could not tell when a cmd+space meant for Spotlight would have landed in iTerm2. |
 | `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE ` | What `*` means in an application scope, said in full wherever `*` is offered. |
 | `WINDOW_YOU_MAY_NOT_USE` | variable | `WINDOW_YOU_MAY_NOT_USE = "a window you may not use"` | What a refusal says in place of an application it may not name. |
 | `windowInputSchema` | variable | `windowInputSchema = z.object(` | A window of a display session: focused, moved, resized, minimised, maximised, restored or closed, and read back. |
 | `windowOutputSchema` | variable | `windowOutputSchema = resultEnvelopeSchema.extend({ result: windowResultSchema })` |  |
 | `WINDOWS_APPLICATIONS` | variable | `WINDOWS_APPLICATIONS: readonly WindowsApplication[] = [` |  |
+| `WINDOWS_ASKED_EXECUTABLES` | variable | `WINDOWS_ASKED_EXECUTABLES: readonly string[] = WINDOWS_APPLICATIONS.filter((one) => askedCategory(one.category)).flatMap((one) => one.executables)` | The ask set's executables on Windows (0.2.13): what `*` does not cover there. |
 | `WINDOWS_NEVER_EXECUTABLES` | variable | `WINDOWS_NEVER_EXECUTABLES: readonly string[] = WINDOWS_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => one.executables)` | The executable names never driven on Windows, lower case. |
 | `WINDOWS_SENSITIVE_EXECUTABLES` | variable | `WINDOWS_SENSITIVE_EXECUTABLES: readonly string[] = WINDOWS_APPLICATIONS.filter((one) => one.category !== undefined).flatMap((one) => one.executables)` | The executable names of the sensitive set on Windows, lower case: what `*` does not cover there. |
 | `windowsApplication` | function | `export function windowsApplication(owner: { readonly executable?: string; readonly name?: string }):` | What a process is as an application on Windows: the names a scope may name it by (its executable's file name, with and without `.exe`, and a person's name for it), the name a person reads, and whether it is in the sensitive set or never driven. |

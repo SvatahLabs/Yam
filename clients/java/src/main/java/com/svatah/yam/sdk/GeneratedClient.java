@@ -69,6 +69,7 @@ public class GeneratedClient {
       "POST /access/chord",
       "POST /access/confirmations",
       "POST /access/controls/known",
+      "POST /access/controls/never",
       "POST /access/controls/switches",
       "POST /access/grants",
       "POST /access/os/{permission}",
@@ -143,6 +144,8 @@ public class GeneratedClient {
       "access.confirmed",
       "access.view-refused",
       "access.web-reached",
+      "access.app-used",
+      "access.program-started",
       "agent.connected",
       "agent.left",
       "control.changed",
@@ -425,6 +428,11 @@ public class GeneratedClient {
   /** {@code POST /access/controls/known} — Allow, ask about or deny a known program; a name an agent gives itself is never Allow (person) */
   public String postAccessControlsKnown(String body) {
     return call("post", "/access/controls/known", body, "application/json");
+  }
+
+  /** {@code POST /access/controls/never} — Add to or take off the never-allowed list, or switch one of its defaults off or on (person) */
+  public String postAccessControlsNever(String body) {
+    return call("post", "/access/controls/never", body, "application/json");
   }
 
   /** {@code POST /access/controls/switches} — Turn one capability Off, to Ask, or Allowed (person) */

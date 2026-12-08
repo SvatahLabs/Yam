@@ -81,9 +81,11 @@ const TREE = [
   proc(100, 90, { session: 90, ...off }),
   proc(110, 100, { executable: "/bin/bash", session: 90, ...off }),
   proc(120, 110, { session: 90, ...off }),
+  // Yam 0.2.13: a browser the agent's host started, listening on 9222 (spec §3.2); 9229 is the person's own, which nobody here started.
+  proc(130, 90, { executable: "/usr/bin/chromium", session: 90, ...off }),
 ];
 const byPid = new Map(TREE.map((one) => [one.pid, one]));
-const table: ProcessTable = { verifies: true, read: async (pid) => byPid.get(pid), ownsConnection: async (pid) => byPid.has(pid) };
+const table: ProcessTable = { verifies: true, read: async (pid) => byPid.get(pid), ownsConnection: async (pid) => byPid.has(pid), listenerOf: async (port) => (port === 9222 ? 130 : undefined) };
 
 const ASK_MS = 1_500;
 const HARNESS_MS = 2_500;
@@ -235,7 +237,8 @@ describe("a handover (D2)", () => {
     try {
       for (const [permission, target] of [
         ["web.open", "https://example.com/report"],
-        ["web.attach", "http://192.168.1.20:9222"],
+        // Yam 0.2.13: a browser the agent started; one on another machine is on the deny list, and the person's own is asked about (twin below).
+        ["web.attach", "http://127.0.0.1:9222"],
         ["file.upload", "/Users/someone/Documents/report.pdf"],
         ["http.request", "api.example.com"],
         ["session.observe", "agent:another"],
@@ -246,6 +249,22 @@ describe("a handover (D2)", () => {
       expect(await pending(), "no request was made").toEqual([]);
       // `*` still never covers what no grant can: Yam's own windows.
       expect((await decideAs(agent, "app.drive", "Yam")).effect).not.toBe("allow");
+    } finally {
+      stop.abort();
+    }
+  });
+
+  // Yam 0.2.13 (spec §3.2, §6.1, §7): a handover does not cover a browser on another machine (the deny list) or the person's own browser on loopback (asked).
+  it("does not cover a browser on another machine, nor join the person's own browser unasked (0.2.13)", async () => {
+    const agent = harnessAgent();
+    await handOver(agent);
+    const stop = await watching();
+    try {
+      const remote = await decideAs(agent, "web.attach", "http://192.168.1.20:9222");
+      expect(remote.effect, remote.reason).toBe("deny");
+      expect(remote.reason).toContain("deny list");
+      const theirs = await decideAs(agent, "web.attach", "http://127.0.0.1:9229");
+      expect(theirs.effect, theirs.reason).not.toBe("allow");
     } finally {
       stop.abort();
     }
@@ -281,12 +300,15 @@ describe("a handover (D2)", () => {
     await handOver(agent);
     const stop = await watching();
     try {
-      const decided = await decideAs(agent, "input.keyboard", `exe:/${"x".repeat(600)}/Terminal`);
-      expect(decided.effect).toBe("deny");
+      // Yam 0.2.13: a password manager, in the ask set; the terminal this case named is covered by a handover now (asserted after).
+      const decided = await decideAs(agent, "input.keyboard", `exe:/${"x".repeat(600)}/1Password`);
+      expect(decided.effect, decided.reason).toBe("deny");
       expect(decided.reason).toContain("What you were allowed does not cover this");
       expect(decided.reason).toContain("bring it to the front");
       expect(decided.reason).not.toContain("Ask for fewer things");
       expect(await pending(), "nobody was asked").toEqual([]);
+      // Yam 0.2.13 (spec §3.1, §7): a handover covers typing into a terminal now, however long its name.
+      expect((await decideAs(agent, "input.keyboard", `exe:/${"x".repeat(600)}/Terminal`)).effect).toBe("allow");
     } finally {
       stop.abort();
     }

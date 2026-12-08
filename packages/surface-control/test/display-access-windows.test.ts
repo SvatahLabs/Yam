@@ -64,16 +64,21 @@ const keepass = owner("C:\\Program Files\\KeePassXC\\KeePassXC.exe");
 const yam = new YamIdentity(join(root, "state-judge"), () => []);
 
 describe("the guard set on Windows (CA-D03, W5-41)", () => {
-  it("keeps Windows' sensitive set outside `*`, and never drives Windows' hard exclusions", () => {
+  it("keeps Windows' ask set outside `*`, and never drives Windows' hard exclusions", () => {
     const set = guardFor(context([grant(["*"])]));
     expect(set.view.all).toBe(true);
-    expect(set.sensitive?.names).toEqual(
-      expect.arrayContaining(["windowsterminal.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "conhost.exe", "explorer.exe", "chrome.exe", "msedge.exe", "1password.exe", "keepassxc.exe", "systemsettings.exe"]),
-    );
+    // Yam 0.2.13: the guard's sensitive list is the ask set only: settings and passwords.
+    expect(set.sensitive?.names).toEqual(expect.arrayContaining(["1password.exe", "keepassxc.exe", "bitwarden.exe", "systemsettings.exe", "control.exe"]));
     expect(set.excluded.names).toEqual(expect.arrayContaining(["consent.exe", "credentialuibroker.exe", "logonui.exe", "lockapp.exe"]));
     // Not Linux's: there is no gnome-terminal on Windows, and a Linux name excludes nothing there.
     expect(set.sensitive?.names).not.toContain("gnome-terminal");
     expect(set.excluded.names).not.toContain("gcr-prompter");
+  });
+
+  // Yam 0.2.13 ("Narrow: settings + passwords"): `*` covers Windows' terminals, shells, Explorer and browsers, so the guard's sensitive list no longer holds them.
+  it("leaves terminals, shells, Explorer and browsers out of the sensitive list since 0.2.13", () => {
+    const set = guardFor(context([grant(["*"])]));
+    for (const name of ["windowsterminal.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "conhost.exe", "explorer.exe", "chrome.exe", "msedge.exe"]) expect(set.sensitive?.names ?? []).not.toContain(name);
   });
 
   it("judges a batch's applications by Windows' catalogue", () => {

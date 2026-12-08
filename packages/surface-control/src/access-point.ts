@@ -20,7 +20,7 @@
 import { isRemoteLoginReason, REMOTE_LOGIN_INSTEAD } from "./remote-login.js";
 import { notATerminalInstead } from "./windows-console.js";
 import { basename, resolve } from "node:path";
-import { ACCESS_OPERATIONS, TERMINAL_NOTE, permissionByName, yourTerminal, type AccessOperationDescriptor, type AccessRequest, type ErrorNext, type Grant, type Permission, type Principal } from "@svatah/yam-contract";
+import { ACCESS_OPERATIONS, HANDOVER_PERMISSIONS, TERMINAL_NOTE, permissionByName, yourTerminal, type AccessOperationDescriptor, type AccessRequest, type ErrorNext, type Grant, type Permission, type Principal } from "@svatah/yam-contract";
 import type { AgentSurface } from "@svatah/yam-surface";
 import type { BrokerOperation } from "./server.js";
 import { makeRequestId, refusedEnvelope } from "./envelope.js";
@@ -66,9 +66,9 @@ import { CAPABILITY_PERMISSIONS, linuxApplication, macApplication, windowsApplic
 import { codeSigner, knownFor, type SignerOf } from "./known-programs.js";
 import { CLOSE_HELD_REFUSAL, HELD_TARGET_REFUSAL, programsStarted, urlsIn } from "./launch-rules.js";
 import type { Connection, Principals } from "./principals.js";
-import type { ProcessFacts, ProcessTable } from "./process-table.js";
+import { ancestry, type ProcessFacts, type ProcessTable } from "./process-table.js";
 import { checkoutOf, looksLikeYamApp } from "./yam-app.js";
-import { confirmedConfigurations, readPolicy } from "./policy.js";
+import { confirmedConfigurations, denyDefaultsOff, readPolicy } from "./policy.js";
 import { withheldAt, withoutSecrets } from "./redaction.js";
 import { ASK_WAIT_MS, askingHarness, batchOf, grantAsMade, HARNESS_WAIT_MS, PREVIEW_CAP, withHandedShell, type AccessRequests, type AskerSees } from "./requests.js";
 import { isStopped, type StopState } from "./stop.js";
@@ -96,6 +96,8 @@ export interface AccessPointContext {
   readonly requests?: AccessRequests;
   /** How long a call waits for a person while a view is live (design §7.3). */
   readonly askWaitMs?: number;
+  /** A command-line program's wait for the person, unless it gave its own (0.2.13; `CLI_ASK_WAIT_MS`). Tests shorten it. */
+  readonly cliAskWaitMs?: number;
   /** How long a call waits for the person in its harness (I4). */
   readonly harnessWaitMs?: number;
   /** The clock grants that end at a time are read against. */
@@ -112,6 +114,15 @@ export interface AccessPointContext {
   readonly webHosts?: {
     readonly seen: (connection: Connection, host: string) => boolean;
     readonly said: (connection: Connection, reached: { readonly host: string; readonly permission: string; readonly via: WebVia }) => void;
+  };
+  /**
+   * The applications and programs an agent or a command-line program first
+   * used this broker run (Yam 0.2.13, YB-60 extended): `seen` whether it used
+   * this one already, and `said` to record a new one, which Recent lists.
+   */
+  readonly firstUses?: {
+    readonly seen: (connection: Connection, key: string) => boolean;
+    readonly said: (connection: Connection, used: { readonly kind: "app" | "program"; readonly name: string; readonly permission: string; readonly via: WebVia }) => void;
   };
   /** Yam, by identity (W3A-10): what the guard set excludes as Yam's, whatever a grant says. */
   readonly yam?: YamIdentity;
@@ -162,7 +173,13 @@ export interface Controls {
  */
 export async function controlsFor(ctx: AccessPointContext, connection: Connection): Promise<Controls> {
   const policy = readPolicy(ctx.stateDir);
-  if (connection.principal.kind !== "agent" || policy.known.length === 0) return { switches: policy.switches };
+  if (connection.principal.kind === "person" || policy.known.length === 0) return { switches: policy.switches };
+  // A command-line program is a known program by the program it runs under (0.2.13), by that program's executable.
+  if (connection.principal.kind === "unattributed") {
+    const host = connection.principal.program === undefined ? undefined : connection.principal.host?.executable;
+    const known = host === undefined ? undefined : await knownFor(policy.known, { host }, ctx.signerOf ?? codeSigner);
+    return { switches: policy.switches, ...(known === undefined ? {} : { known }) };
+  }
   const agent = ctx.principals.agentOf(connection);
   const known = await knownFor(
     policy.known,
@@ -821,9 +838,63 @@ export function grantsFor(ctx: AccessPointContext, connection: Connection, contr
     launch = launch.filter((one) => !(one.reason === UNCONFIRMED && allowed.has(one.permission)));
   }
   return {
-    grants: [...policy.grants, ...launch, ...withHandedShell(ctx.requests?.grants() ?? []), ...known],
+    grants: [...policy.grants, ...launch, ...withHandedShell([...(ctx.requests?.grants() ?? []), ...commandLineGrants(connection)]), ...known],
     ...(policy.ok ? {} : { policyProblem: policy.reason }),
   };
+}
+
+/** Why a command-line program's grants exist, as the audit and Access say it (0.2.13). */
+export const COMMAND_LINE_GRANT = "a command-line program, which its own harness approved";
+
+/**
+ * A command-line program's grants (Yam 0.2.13; the owner, 2026-12-08: "Yes,
+ * like a handover"): a handover's, `*` on every permission a handover gives,
+ * attended, for its run. Its harness approved the command — Codex's shell
+ * escalation, Claude Code's tool permission — and that approval stands in
+ * for the handover, so everything a handover covers is decided the same way:
+ * the ask set (settings and password managers) and the person's own browser
+ * are asked about, the deny list refuses, and the rest is allowed, recorded
+ * and shown on Access. Made at each call and never written to the policy.
+ */
+export function commandLineGrants(connection: Connection, at: string = new Date().toISOString()): Grant[] {
+  const principal = connection.principal;
+  if (principal.kind !== "unattributed") return [];
+  return HANDOVER_PERMISSIONS.map((permission) => ({
+    id: `cl_${permission}`,
+    principal: principal.id,
+    permission,
+    scope: ["*"],
+    effect: "allow" as const,
+    lifetime: { kind: "disconnect" as const },
+    attendance: "attended" as const,
+    origin: "default" as const,
+    createdBy: "yam",
+    createdAt: at,
+    reason: COMMAND_LINE_GRANT,
+    handover: { via: "command-line" as const },
+  }));
+}
+
+/**
+ * Whether the browser listening at a `web.attach` endpoint was started by the
+ * asking agent or program (0.2.13): its process descends from the agent's
+ * host or the program's run. `false` where it cannot be read: the person's
+ * own browser is asked about, and a browser nobody can place is treated so.
+ */
+export async function startedByCaller(ctx: AccessPointContext, connection: Connection, target: string): Promise<boolean> {
+  const root = connection.principal.kind === "unattributed" ? connection.principal.host?.pid : ctx.principals.agentOf(connection)?.hostPid;
+  if (root === undefined || ctx.table.listenerOf === undefined) return false;
+  let port: number;
+  try {
+    const url = new URL(target);
+    port = Number(url.port !== "" ? url.port : url.protocol === "https:" || url.protocol === "wss:" ? 443 : 80);
+  } catch {
+    return false;
+  }
+  const pid = await ctx.table.listenerOf(port);
+  if (pid === undefined) return false;
+  const chain = await ancestry(ctx.table, pid);
+  return chain.some((facts) => facts.pid === root);
 }
 
 /** One question to the decision point, as `POST /decide` asks it (design §4). */
@@ -847,8 +918,16 @@ export function harnessAsks(connection: Connection): boolean {
   return askingHarness.getStore() === true && connection.asks === "harness";
 }
 
-/** How long a call holds for its answer (I4): for the harness, when it asks one; otherwise Yam's window's budget. */
+/** How long a command-line program's call waits for the person in Yam's window, unless it said otherwise (0.2.13). */
+export const CLI_ASK_WAIT_MS = 60_000;
+
+/** How long a call holds for its answer (I4): for the harness, when it asks one; otherwise Yam's window's budget, a command-line program's its own. */
 function holdFor(ctx: AccessPointContext, connection: Connection, expiresAt: string): { readonly ms: number; readonly harness?: string } {
+  if (connection.principal.kind === "unattributed") {
+    const left = Date.parse(expiresAt) - (ctx.now ?? Date.now)();
+    const wanted = connection.askWaitMs ?? Math.max(ctx.askWaitMs ?? ASK_WAIT_MS, ctx.cliAskWaitMs ?? CLI_ASK_WAIT_MS);
+    return { ms: Math.max(0, Math.min(wanted, Number.isFinite(left) ? left : wanted)) };
+  }
   if (!harnessAsks(connection)) return { ms: ctx.askWaitMs ?? ASK_WAIT_MS };
   const left = Date.parse(expiresAt) - (ctx.now ?? Date.now)();
   return { ms: Math.max(0, Math.min(ctx.harnessWaitMs ?? HARNESS_WAIT_MS, Number.isFinite(left) ? left : 0)), harness: connection.token };
@@ -967,6 +1046,9 @@ export async function decideCheck(ctx: AccessPointContext, connection: Connectio
 async function judge(ctx: AccessPointContext, connection: Connection, check: Check, spent: readonly Grant[] = []): Promise<{ decision: Decision; record: Record<string, unknown> }> {
   const excluded = await exclusionOf(check, ctx.table);
   const controls = await controlsFor(ctx, connection);
+  // Whose browser a loopback `web.attach` joins (0.2.13): one the caller started, or the person's own.
+  if (check.permission === "web.attach" && check.startedByCaller === undefined) check = { ...check, startedByCaller: await startedByCaller(ctx, connection, check.target) };
+  const off = denyDefaultsOff(readPolicy(ctx.stateDir).settings);
   // With what a batch was allowed once and has spent, when it is decided again after a wait (W5-566).
   const grants = [...grantsFor(ctx, connection, controls).grants, ...spent];
   const agent = ctx.principals.agentOf(connection);
@@ -978,6 +1060,7 @@ async function judge(ctx: AccessPointContext, connection: Connection, check: Che
     harnessAsks: harnessAsks(connection),
     now: (ctx.now ?? Date.now)(),
     switches: controls.switches,
+    ...(off.length === 0 ? {} : { denyDefaultsOff: off }),
     ...(controls.known === undefined ? {} : { known: { id: controls.known.id, effect: controls.known.effect, label: controls.known.label } }),
     ...(stop === undefined ? {} : { stopped: { global: stop.global, agents: stop.agents } }),
     ...(connection.principal.actingFor === undefined ? {} : { actingFor: connection.principal.actingFor }),
@@ -1005,7 +1088,7 @@ async function judge(ctx: AccessPointContext, connection: Connection, check: Che
 }
 
 /** Under what an agent's web request went unasked (YB-60): a handover, a grant, or the catalogue's default. */
-export type WebVia = "handover" | "grant" | "default";
+export type WebVia = "handover" | "command-line" | "grant" | "default";
 
 /** A web address's host, as Recent names it: lowercase, no port, no brackets; `undefined` for anything not http(s) or ws(s). */
 export function webHostOf(address: string, base?: string): string | undefined {
@@ -1051,13 +1134,44 @@ export function webReachOf(ctx: AccessPointContext, operation: BrokerOperation, 
  */
 async function sayWebReached(ctx: AccessPointContext, connection: Connection, operation: BrokerOperation, args: Record<string, unknown>, checks: readonly Check[]): Promise<void> {
   const hosts = ctx.webHosts;
-  if (hosts === undefined || connection.principal.kind !== "agent") return;
+  // Every agent and every command-line program (0.2.13): only the person's own reach is not listed.
+  if (hosts === undefined || connection.principal.kind === "person") return;
   for (const { host, check } of webReachOf(ctx, operation, args, checks)) {
     if (hosts.seen(connection, host)) continue;
     const { decision } = await judge(ctx, connection, check);
     if (decision.effect !== "allow") continue;
-    const via: WebVia = decision.grant === undefined ? "default" : decision.grant.handover !== undefined ? "handover" : "grant";
-    hosts.said(connection, { host, permission: check.permission, via });
+    hosts.said(connection, { host, permission: check.permission, via: viaOf(decision) });
+  }
+}
+
+/** Under what an allowed call went: a handover, a command-line program's run, the person's grant or answer, or the catalogue's default. */
+function viaOf(decision: Decision): WebVia {
+  const grant = decision.grant;
+  if (grant === undefined) return "default";
+  if (grant.handover !== undefined) return grant.handover.via === "command-line" ? "command-line" : "handover";
+  return "grant";
+}
+
+/**
+ * Each application and program a call first uses, said once a caller and
+ * name a broker run (Yam 0.2.13; YB-60's "allow, but show it", extended to
+ * applications, programs and the command line): an application driven
+ * through its accessibility interface, or on the display, and a program
+ * started. Only what the decision allows is said; a refusal is its own record.
+ */
+async function sayFirstUse(ctx: AccessPointContext, connection: Connection, checks: readonly Check[]): Promise<void> {
+  const uses = ctx.firstUses;
+  if (uses === undefined || connection.principal.kind === "person") return;
+  for (const check of checks) {
+    const kind = check.permission === "program.start" ? "program" : check.permission === "app.drive" || (check.application !== undefined && check.permission !== "window.manage") ? "app" : undefined;
+    if (kind === undefined) continue;
+    const name = kind === "app" ? (check.application?.said ?? check.application?.names[0] ?? check.target).trim() : basename(check.target.trim().replace(/^exe:/, ""));
+    if (name === "" || name.startsWith("display:")) continue;
+    const key = `${kind}\u0000${name.toLowerCase()}`;
+    if (uses.seen(connection, key)) continue;
+    const { decision } = await judge(ctx, connection, check);
+    if (decision.effect !== "allow") continue;
+    uses.said(connection, { kind, name, permission: check.permission, via: viaOf(decision) });
   }
 }
 
@@ -1338,7 +1452,7 @@ export async function decideAsking(
   // Today's words for what was asked, as the agent may read them.
   const told = (message: string): string => (shown === check ? message : message.split(previewOf(check)).join(previewOf(shown)));
   const tell = (decision: Extract<Decision, { effect: "deny" }>): Extract<Decision, { effect: "deny" }> => ({ ...decision, message: told(decision.message) });
-  const agent = ctx.principals.agentOf(connection);
+  const agent = askerOf(ctx, connection);
   const batch = agent === undefined ? undefined : batchOf(agent.id, operation, args);
   const asked = { ...check, ...(batch === undefined ? {} : { batch }) };
   const decision = await decideCheck(ctx, connection, asked);
@@ -1447,6 +1561,24 @@ export async function decideAsking(
   // The harness's prompt closed, or ran out and was taken back (HX-03, YB-08): said so, and never a wait nobody can end.
   const unanswered = answered.status === "pending" ? harnessUnanswered(agent.name, answered, held, ctx.personViewLive()) : undefined;
   if (unanswered !== undefined) return { refused: askRefusal(session, unanswered.message, check, unanswered.next, answered, true) };
+  /*
+   * A command-line program nobody answered (0.2.13): it does not wait on, and
+   * does not loop. The request stays in Yam for the person, and a late
+   * *Allow once* covers its next call like this one (YB-56).
+   */
+  if (connection.principal.kind === "unattributed") {
+    const waited = Math.round(held.ms / 1000);
+    return {
+      refused: askRefusal(
+        session,
+        `Yam asked the person to let ${agent.name} ${previewOf(shown)}, and nobody answered in Yam${waited > 0 ? ` within ${String(waited)} s` : ""}. Nothing was done. The request stays in Yam for 10 minutes: ask the person to answer it there, then run this again once. Do not retry on your own.`,
+        check,
+        { kind: "do-not-retry" },
+        answered,
+        false,
+      ),
+    };
+  }
   return {
     refused: askRefusal(
       session,
@@ -1457,6 +1589,19 @@ export async function decideAsking(
       true,
     ),
   };
+}
+
+/**
+ * Who asks, for a request (0.2.13): an agent, or a command-line program by
+ * its run — its name, and the run's id as the request's and its answer's
+ * principal, so *Allow while it runs* ends when the program does.
+ */
+function askerOf(ctx: AccessPointContext, connection: Connection): ReturnType<Principals["agentOf"]> {
+  const agent = ctx.principals.agentOf(connection);
+  if (agent !== undefined || connection.principal.kind !== "unattributed") return agent;
+  const principal = connection.principal;
+  const name = principal.program === undefined ? "an unnamed program" : principal.label;
+  return { id: principal.id, label: principal.label, name, configuration: principal.id, live: true };
 }
 
 /**
@@ -1474,7 +1619,7 @@ export async function decideAsking(
 function tooLongToAsk(where: readonly string[]): string {
   const named = where.length === 0 ? "what this would touch" : where.join(", ");
   return [
-    `What you were allowed does not cover this: it would act in ${named}, which needs a person's answer (a handover never covers a terminal or a window not shared with you).`,
+    `What you were allowed does not cover this: it would act in ${named}, which needs a person's answer (a handover never covers System Settings, a password manager or a window not shared with you).`,
     `A person reads all of a request before answering it, and a line of this one is longer than ${String(PREVIEW_CAP)} characters, so nobody was asked. Nothing was done.`,
     `If you meant another application, bring it to the front and send this again. Otherwise send the text in steps of at most ${String(PREVIEW_CAP)} characters: the person is then asked once.`,
   ].join(" ");
@@ -2374,6 +2519,8 @@ async function admitDisplay(
     const host = apps.find((one) => one.excluded === "view");
     return { refused: decided.refused, audit, ...(host !== undefined && refusedAsViewHost(decided.refused) ? { viewRefused: { operation: "input" as const, application: host.name } } : {}) };
   }
+  // Each application the batch first acts in, in Recent (0.2.13): what a handover or a command-line program uses unasked is still shown.
+  await sayFirstUse(ctx, connection, checks);
   // What the person allowed once is spent already: the guard set is handed it, and covers it for this batch alone.
   const guarded = async (): Promise<DisplayGuardSet> =>
     await guardOf(ctx, connection, display, {
@@ -2777,6 +2924,7 @@ export async function admit(
    */
   // Each new web host the call reaches, in Recent and the audit (YB-60).
   await sayWebReached(ctx, connection, operation, args, checks);
+  await sayFirstUse(ctx, connection, checks);
   if (operation === "act" || operation === "request") {
     const asker = ctx.principals.agentOf(connection);
     const batch = asker === undefined ? undefined : batchOf(asker.id, operation, args);

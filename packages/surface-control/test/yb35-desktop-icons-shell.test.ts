@@ -15,13 +15,20 @@
  * asked about by name; and every other `gjs` script stays a program that runs
  * code, outside `*` and the handover alike.
  *
+ * Yam 0.2.13 ("Narrow: settings + passwords"): `*` and a handover cover
+ * terminals, programs that run code and the shell now, so xterm, another
+ * `gjs` script and the desktop are shown and driven under either. What stays
+ * outside both is the ask set (settings and passwords): the cases that held
+ * the terminal or another script out hold a password manager out instead,
+ * each with a twin for what changed.
+ *
  * Shown failing on b9dfa979: the screenshot's guard reached no Desktop Icons
  * window, and a click on the desktop was asked about as "runs code".
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { InputPlan } from "@svatah/yam-surface";
 import { batchChecks, judgeApplications, THE_DESKTOP } from "../src/display-access.js";
-import { called, handoverBroker, keyboard, reached, reaches } from "./fixtures/handover-display.js";
+import { called, handoverBroker, keyboard, reached, reaches, scene } from "./fixtures/handover-display.js";
 
 const GEDIT = { pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "gedit", ancestors: ["200@t200", "1@t1"] };
 const XTERM = { pid: 300, start: "t300", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["300@t300", "1@t1"] };
@@ -36,16 +43,19 @@ const DING = { pid: 400, start: "t400", executable: "/usr/bin/gjs-console", name
  */
 const OTHER_GJS = { pid: 500, start: "t500", executable: "/usr/bin/gjs", name: "gjs", script: "/home/person/tools/ding.js", ancestors: ["500@t500", "1@t1"] };
 const GNOME_SHELL = { pid: 600, start: "t600", executable: "/usr/bin/gnome-shell", name: "gnome-shell", ancestors: ["600@t600", "1@t1"] };
+/** A password manager, in the ask set (Yam 0.2.13): what `*` and a handover still leave out. */
+const KEEPASSXC = { pid: 700, start: "t700", executable: "/usr/bin/keepassxc", name: "keepassxc", ancestors: ["700@t700", "1@t1"] };
+const DESKTOP = [GEDIT, XTERM, DING, OTHER_GJS, GNOME_SHELL];
 const AT = { gedit: { x: 100, y: 100 }, xterm: { x: 400, y: 100 }, desktop: { x: 700, y: 100 }, otherGjs: { x: 1000, y: 100 } } as const;
 
 let yam: Awaited<ReturnType<typeof handoverBroker>>;
 beforeAll(async () => {
-  yam = await handoverBroker("yb35", { platform: "linux", applications: [GEDIT, XTERM, DING, OTHER_GJS, GNOME_SHELL] });
+  yam = await handoverBroker("yb35", { platform: "linux", applications: DESKTOP });
 });
 afterAll(async () => await yam.close());
 
 describe("GNOME's Desktop Icons window under a handover (YB-35)", () => {
-  it("is shown in a screenshot, while the terminal and every other gjs script stay masked", async () => {
+  it("is shown in a screenshot, while a password manager stays masked", async () => {
     const done = await yam.watching();
     const agent = yam.harness();
     try {
@@ -61,10 +71,11 @@ describe("GNOME's Desktop Icons window under a handover (YB-35)", () => {
         desktop: reaches(guard!, "view", DING),
         shell: reaches(guard!, "view", GNOME_SHELL),
         gedit: reaches(guard!, "view", GEDIT),
-        xterm: reaches(guard!, "view", XTERM),
-        // No name the guard gives reaches another script; `*` is kept off it by the sensitive set, as before.
+        // Yam 0.2.13: the ask set is what the handover's `*` leaves masked.
+        passwords: reaches(guard!, "view", KEEPASSXC),
+        // No name the guard gives reaches another script: `*` alone does (twin below).
         otherGjsByName: reaches({ ...guard!, view: { ...guard!.view, all: false } }, "view", OTHER_GJS),
-      }).toEqual({ desktop: true, shell: true, gedit: true, xterm: false, otherGjsByName: false });
+      }).toEqual({ desktop: true, shell: true, gedit: true, passwords: false, otherGjsByName: false });
       // By the script's name alone: no grant names `gjs`, which would reach every script.
       expect([...(guard!.view.names ?? [])]).not.toContain("gjs");
       expect([...(guard!.view.names ?? [])]).not.toContain("gjs-console");
@@ -101,9 +112,27 @@ describe("GNOME's Desktop Icons window under a handover (YB-35)", () => {
     }
   });
 
-  it("leaves every other gjs script a program that runs code: typing into one is asked about", async () => {
+  // Yam 0.2.13 ("Narrow: settings + passwords"): the handover's `*` covers terminals and programs that run code, so xterm and another gjs script are shown.
+  it("shows the terminal and every other gjs script too, since 0.2.13", async () => {
     const done = await yam.watching();
     const agent = yam.harness();
+    try {
+      const opened = await yam.connect(agent);
+      called.length = 0;
+      await yam.call(agent, "screenshot", { session: opened.sessionId });
+      const guard = reached("screenshotFrame")[0]!.guard!;
+      expect({ xterm: reaches(guard, "view", XTERM), otherGjs: reaches(guard, "view", OTHER_GJS) }).toEqual({ xterm: true, otherGjs: true });
+    } finally {
+      await yam.goodbye(agent);
+      done();
+    }
+  });
+
+  it("leaves a password manager asked about under the handover: typing into one is asked about", async () => {
+    const done = await yam.watching();
+    const agent = yam.harness();
+    // Yam 0.2.13: the ask set is what the handover leaves asked; KeePassXC stands where the other gjs script was.
+    scene.applications = DESKTOP.map((one) => (one === OTHER_GJS ? KEEPASSXC : one));
     try {
       const opened = await yam.connect(agent);
       keyboard.at = 3;
@@ -113,6 +142,28 @@ describe("GNOME's Desktop Icons window under a handover (YB-35)", () => {
       expect(reached("input")).toEqual([]);
       expect(held).toHaveLength(1);
       expect(held[0]!.ask?.preview).toEqual(["type into a window not shared with you: “rm -rf”"]);
+      expect(held[0]!.ask?.sensitive).toEqual(["credentials"]);
+    } finally {
+      scene.applications = DESKTOP;
+      keyboard.at = 0;
+      await yam.goodbye(agent);
+      done();
+    }
+  });
+
+  // Yam 0.2.13 ("Narrow: settings + passwords"): a program that runs code is covered by a handover now; another gjs script is still not the desktop (judged "runs code" below).
+  it("types into another gjs script under the handover without asking, since 0.2.13", async () => {
+    const done = await yam.watching();
+    const agent = yam.harness();
+    try {
+      const opened = await yam.connect(agent);
+      keyboard.at = 3;
+      called.length = 0;
+      const { answer, held } = await yam.call(agent, "input", { session: opened.sessionId, events: [{ type: "type", text: "rm -rf" }] });
+      expect(held.map((one) => one.ask?.preview), "asked about").toEqual([]);
+      expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+      expect(reached("input")).toHaveLength(1);
+      expect(reaches(reached("input")[0]!.guard!, "keyboard", OTHER_GJS)).toBe(true);
     } finally {
       keyboard.at = 0;
       await yam.goodbye(agent);
@@ -122,7 +173,27 @@ describe("GNOME's Desktop Icons window under a handover (YB-35)", () => {
 });
 
 describe("GNOME's Desktop Icons window without a handover (YB-35)", () => {
-  it("is the shell, asked about by name and said as the desktop: `*` from the person does not show it", async () => {
+  // Before any `*` below: where nothing covers it, it is asked about, and said as the desktop.
+  it("is the shell, asked about by name and said as the desktop where no grant covers it", async () => {
+    const done = await yam.watching();
+    const agent = yam.harness();
+    try {
+      const opened = await yam.connect(agent, false);
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      called.length = 0;
+      const { answer, held } = await yam.call(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: AT.desktop }] });
+      expect(answer.status, JSON.stringify(answer)).toBe("refused");
+      expect(reached("input")).toEqual([]);
+      expect(held).toHaveLength(1);
+      expect(held[0]!.ask?.sensitive).toEqual(["operating system shell"]);
+      expect(JSON.stringify(held[0]!.ask?.preview)).toContain(THE_DESKTOP);
+    } finally {
+      await yam.goodbye(agent);
+      done();
+    }
+  });
+
+  it("keeps a password manager outside `*` from the person: not shown, and in the sensitive list by name", async () => {
     const done = await yam.watching();
     const agent = yam.harness();
     try {
@@ -133,14 +204,31 @@ describe("GNOME's Desktop Icons window without a handover (YB-35)", () => {
       await yam.call(agent, "screenshot", { session: opened.sessionId });
       const guard = reached("screenshotFrame")[0]!.guard!;
       expect(reaches(guard, "view", GEDIT)).toBe(true);
-      expect(reaches(guard, "view", DING)).toBe(false);
-      // By its name alone: the sensitive set names it, whatever its executable is judged.
-      expect([...(guard.sensitive?.names ?? [])]).toContain("desktop icons");
+      expect(reaches(guard, "view", KEEPASSXC)).toBe(false);
+      expect([...(guard.sensitive?.names ?? [])]).toContain("keepassxc");
+    } finally {
+      await yam.goodbye(agent);
+      done();
+    }
+  });
+
+  // Yam 0.2.13 ("Narrow: settings + passwords"): `*` from the person covers the shell, so the desktop is shown and clicked, and is not in the sensitive list.
+  it("is covered by `*` from the person since 0.2.13: shown, out of the sensitive list, and a click on it is sent", async () => {
+    const done = await yam.watching();
+    const agent = yam.harness();
+    try {
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await yam.grant({ permission, scope: ["*"], agent: "*" });
+      const opened = await yam.connect(agent, false);
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      called.length = 0;
+      await yam.call(agent, "screenshot", { session: opened.sessionId });
+      const guard = reached("screenshotFrame")[0]!.guard!;
+      expect(reaches(guard, "view", DING)).toBe(true);
+      expect([...(guard.sensitive?.names ?? [])]).not.toContain("desktop icons");
       const { answer, held } = await yam.call(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: AT.desktop }] });
-      expect(answer.status, JSON.stringify(answer)).toBe("refused");
-      expect(reached("input")).toEqual([]);
-      expect(held).toHaveLength(1);
-      expect(held[0]!.ask?.sensitive).toEqual(["operating system shell"]);
+      expect(held.map((one) => one.ask?.preview), "asked about").toEqual([]);
+      expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+      expect(reached("input")).toHaveLength(1);
     } finally {
       await yam.goodbye(agent);
       done();

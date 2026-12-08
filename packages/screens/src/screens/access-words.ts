@@ -640,7 +640,29 @@ export function webReachedWords(host: string): string {
 
 /** How it went unasked (YB-60): a handover, something the person gave it, or what agents may by default. */
 export function webViaWords(via: string): string {
-  return via === "handover" ? "allowed, under your handover" : via === "grant" ? "allowed, by what you gave it" : "allowed: agents may by default";
+  return via === "handover"
+    ? "allowed, under your handover"
+    : via === "grant"
+      ? "allowed, by what you gave it"
+      : via === "command-line"
+        ? "allowed: a command-line program"
+        : "allowed: agents may by default";
+}
+
+/** An application an agent or a command-line program first used, on Recent's line (0.2.13). */
+export function appUsedWords(name: string): string {
+  return `used ${name}`;
+}
+
+/** A program an agent or a command-line program first started, on Recent's line (0.2.13). */
+export function programStartedWords(name: string): string {
+  return `started ${name}`;
+}
+
+/** The deny list's defaults, switched, in Recent's words (0.2.13). */
+export function neverDefaultWords(name: string, on: boolean): string {
+  const what = `${name.charAt(0).toLowerCase()}${name.slice(1)}`;
+  return on ? `put ${what} back on the never-allowed list` : `took ${what} off the never-allowed list`;
 }
 
 

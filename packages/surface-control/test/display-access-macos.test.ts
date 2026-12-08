@@ -64,14 +64,25 @@ describe("the guard set on macOS (CA-D02)", () => {
     }
   });
 
-  it("keeps the sensitive set outside `*`, by bundle identifier, and never drives macOS's hard exclusions", () => {
+  it("keeps the ask set outside `*`, by bundle identifier, and never drives macOS's hard exclusions", () => {
     const set = guardFor(context([grant(["*"])], "darwin"));
     expect(set.view.all).toBe(true);
-    expect(set.sensitive?.names).toEqual(expect.arrayContaining(["com.apple.terminal", "terminal", "com.apple.dock"]));
+    // Yam 0.2.13: the guard's sensitive list is the ask set (settings, passwords, and Notification Center by name).
+    expect(set.sensitive?.names).toEqual(
+      expect.arrayContaining(["com.apple.systempreferences", "system settings", "com.1password.1password", "1password", "com.apple.keychainaccess", "com.apple.notificationcenterui"]),
+    );
     expect(set.excluded.names).toEqual(expect.arrayContaining(["securityagent", "coreautha", "usernotificationcenter", "loginwindow", "com.apple.loginwindow"]));
     const [term, lock] = judgeApplications(plan(terminal, login), new YamIdentity(join(root, "state-judge"), () => []), [], "darwin");
     expect(term).toMatchObject({ name: "Terminal", sensitive: "terminals" });
     expect(lock?.excluded).toBe("never");
+  });
+
+  // Yam 0.2.13 ("Narrow: settings + passwords"): `*` covers terminals and the shell, so the guard's sensitive list no longer holds them; a judged Terminal still carries its category.
+  it("leaves terminals and the Dock out of the sensitive list since 0.2.13, while Terminal is still judged a terminal", () => {
+    const set = guardFor(context([grant(["*"])], "darwin"));
+    for (const name of ["com.apple.terminal", "terminal", "com.apple.dock", "com.googlecode.iterm2", "com.apple.finder"]) expect(set.sensitive?.names ?? []).not.toContain(name);
+    const [term] = judgeApplications(plan(terminal), new YamIdentity(join(root, "state-judge"), () => []), [], "darwin");
+    expect(term).toMatchObject({ name: "Terminal", sensitive: "terminals" });
   });
 
   it("names Terminal by its bundle identifier, and a deny by it reaches every name it stands for", () => {
@@ -82,8 +93,11 @@ describe("the guard set on macOS (CA-D02)", () => {
 
   it("keeps Linux's tables on Linux", () => {
     const linux = guardFor(context([grant(["*"])], "linux"));
-    expect(linux.sensitive?.names).toContain("gnome-terminal");
-    expect(linux.sensitive?.names).not.toContain("com.apple.terminal");
+    expect(linux.sensitive?.names).toContain("keepassxc");
+    expect(linux.sensitive?.names).toContain("gnome-control-center");
+    expect(linux.sensitive?.names).not.toContain("com.apple.systempreferences");
+    // Yam 0.2.13: Linux's terminals are covered by `*` now, so they are not in the sensitive list either.
+    expect(linux.sensitive?.names).not.toContain("gnome-terminal");
     expect(linux.excluded.names).toContain("gcr-prompter");
     expect(linux.excluded.names).not.toContain("loginwindow");
     expect(guardFor(context([grant(["Chrome"])], "linux")).view.names).toContain("google-chrome");

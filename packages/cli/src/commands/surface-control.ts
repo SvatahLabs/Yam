@@ -141,12 +141,20 @@ export async function surfaceControlCommand(args: ParsedArgs, io: CommandIo): Pr
       );
       return EXIT.usage;
     }
+    const wait = waitOf(args);
+    if (typeof wait === "object") {
+      io.err(wait.invalid);
+      return EXIT.usage;
+    }
     const request = operationFor(sub, args);
     const broker = await connectToBroker(io);
-    const answered = (await callBroker(broker, request.operation, request.args)) as Record<
-      string,
-      unknown
-    >;
+    // How long the person may take to answer, as this command was told (0.2.13); said on stderr as the hold begins.
+    const address = wait === undefined ? broker : { ...broker, hello: { transport: "cli" as const, askWaitMs: wait } };
+    const answered = (await callBroker(address, request.operation, request.args, undefined, {
+      onHeld: (_request, ask) => {
+        if (wait !== 0) io.err(heldWords(ask?.preview, wait));
+      },
+    })) as Record<string, unknown>;
     const result = sub === "screenshot" ? copyScreenshot(answered, stringOption(args, "path")) : answered;
     io.out(JSON.stringify(result, null, json ? 2 : 0));
     /*
@@ -1040,7 +1048,31 @@ async function superviseBroker(io: CommandIo, registry?: string): Promise<ExitCo
  * `--json` is every operation's, and `--help` is the shell's; everything else
  * has to be written down in the catalogue to be accepted.
  */
-const UNIVERSAL_FLAGS = new Set(["json", "help"]);
+const UNIVERSAL_FLAGS = new Set(["json", "help", "wait", "no-wait"]);
+
+/**
+ * How long a command waits for the person's answer in Yam's window when what
+ * it does needs one (Yam 0.2.13): `--wait 90s` (or `2m`, or seconds), up to
+ * the request's ten minutes; `--no-wait` asks and returns at once; neither,
+ * the broker's minute. A value that is not a duration is a usage error.
+ */
+export function waitOf(args: ParsedArgs): number | undefined | { readonly invalid: string } {
+  if (boolOption(args, "no-wait")) return 0;
+  const raw = args.options["wait"];
+  if (raw === undefined) return undefined;
+  const text = String(raw).trim().toLowerCase();
+  const match = /^(\d+(?:\.\d+)?)\s*(ms|s|m)?$/.exec(text);
+  if (match === null) return { invalid: `--wait takes a duration such as 30s, 2m or 90: "${text}" is not one.` };
+  const unit = match[2] === "ms" ? 1 : match[2] === "m" ? 60_000 : 1_000;
+  return Math.min(Math.round(Number(match[1]) * unit), 10 * 60_000);
+}
+
+/** What a command says on stderr as Yam's window asks the person for it (0.2.13): what, where, and for how long. */
+export function heldWords(preview: readonly string[] | undefined, waitMs: number | undefined): string {
+  const what = preview === undefined || preview.length === 0 ? "do this" : preview.join("; ");
+  const seconds = Math.round((waitMs ?? 60_000) / 1000);
+  return `Yam is asking the person to let this program ${what}. Waiting up to ${String(seconds)} s for their answer in Yam's window (or in yam access watch).`;
+}
 
 export function unknownFlags(sub: string, args: ParsedArgs): string[] {
   const operation = OPERATIONS.find((one) => one.cli.subcommand === sub);

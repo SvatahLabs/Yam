@@ -175,10 +175,10 @@ programs as you, run its own script in web pages, open any web page and join
 running browsers, put files into pages, send web requests to any host, and see
 other sessions, each everywhere (`*`); only a Yam project's own permissions
 are left out. It
-keeps everything else: your switches and denials still refuse; terminals,
-browsers, password managers, System Settings and programs that run code are
-still asked about (the system's own controls, such as Spotlight and the Dock,
-are reached like any application); Yam's own windows and the applications Yam
+keeps everything else: your switches and your never-allowed list still refuse;
+System Settings, password managers and joining your own browser are still
+asked about (terminals, code editors and the system's own controls, such as
+Spotlight and the Dock, are reached like any application); Yam's own windows and the applications Yam
 never hands over stay out of reach; `yam stop` still stops it and ends the handover; the on-screen mark and
 the wait for your hands still apply, and Yam records each action as covered by
 the handover (`handover: true`, `via: "harness"`). It is never *always*: it

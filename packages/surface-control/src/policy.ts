@@ -16,7 +16,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { capabilitySchema, grantSchema, knownProgramSchema, switchStateSchema, type Capability, type Grant, type KnownProgram, type SwitchState } from "@svatah/yam-contract";
+import { DENY_DEFAULT_IDS, capabilitySchema, grantSchema, knownProgramSchema, type DenyDefaultId, switchStateSchema, type Capability, type Grant, type KnownProgram, type SwitchState } from "@svatah/yam-contract";
 import { z } from "zod";
 
 export const POLICY_SCHEMA_VERSION = 1;
@@ -36,8 +36,32 @@ export const policySettingsSchema = z.object({
   /** The days the size limit never cuts (W1B-26); 0 turns the floor off. */
   auditFloorDays: z.number().nonnegative().optional(),
   auditTypedText: z.boolean().optional(),
+  /**
+   * The deny list's defaults (Yam 0.2.13): `false` is an entry the person
+   * switched off on Access, which then refuses nothing. Absent or `true`, it
+   * refuses, for every agent and program.
+   */
+  denyDefaults: z.object({ metadata: z.boolean().optional(), schemes: z.boolean().optional(), "remote-browsers": z.boolean().optional() }).optional(),
 });
 export type PolicySettings = z.infer<typeof policySettingsSchema>;
+
+/** The deny list's defaults the person switched off (Yam 0.2.13). */
+export function denyDefaultsOff(settings: PolicySettings): DenyDefaultId[] {
+  const set = settings.denyDefaults ?? {};
+  return DENY_DEFAULT_IDS.filter((id) => set[id] === false);
+}
+
+/** Switch one of the deny list's defaults on or off (Yam 0.2.13): the person's, from Access or `yam access deny --default`. */
+export function setDenyDefault(stateDir: string, id: DenyDefaultId, on: boolean): PolicySettings {
+  const policy = readPolicy(stateDir);
+  const denyDefaults = { ...(policy.settings.denyDefaults ?? {}) };
+  if (on) delete denyDefaults[id];
+  else denyDefaults[id] = false;
+  const { denyDefaults: _before, ...rest } = policy.settings;
+  const settings: PolicySettings = { ...rest, ...(Object.keys(denyDefaults).length === 0 ? {} : { denyDefaults }) };
+  writePolicy(stateDir, policy.grants, settings, policy.agents, { switches: policy.switches, known: policy.known });
+  return settings;
+}
 
 /**
  * A paired agent (PA-16, design §3.1, §6; CA-U07): a name the person gave it

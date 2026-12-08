@@ -4,7 +4,7 @@
 
 The local integration point for the Yam app and any other client. Bound to 127.0.0.1, behind a bearer token printed on stdout. Every handler calls the same function the CLI calls; no logic lives here.
 
-OpenAPI 3.1.0, service version 0.2.12. The document itself is `openApiDocument()` in `@svatah/yam-service`; the Python and Java clients under `clients/` and `@svatah/yam-sdk` are generated from it.
+OpenAPI 3.1.0, service version 0.2.13. The document itself is `openApiDocument()` in `@svatah/yam-service`; the Python and Java clients under `clients/` and `@svatah/yam-sdk` are generated from it.
 
 | Method | Path | Summary |
 |---|---|---|
@@ -87,6 +87,7 @@ OpenAPI 3.1.0, service version 0.2.12. The document itself is `openApiDocument()
 | `GET` | `/access/controls` | What Yam may control and which programs it knows: each switch, and each known program (person) |
 | `POST` | `/access/controls/switches` | Turn one capability Off, to Ask, or Allowed (person) |
 | `POST` | `/access/controls/known` | Allow, ask about or deny a known program; a name an agent gives itself is never Allow (person) |
+| `POST` | `/access/controls/never` | Add to or take off the never-allowed list, or switch one of its defaults off or on (person) |
 | `DELETE` | `/access/controls/known/{id}` | Take a program off the known programs (person) |
 | `POST` | `/access/broker/adopt` | Move the broker under the app (person) |
 | `POST` | `/decide` | Ask the decision point about an operation that runs outside the broker |

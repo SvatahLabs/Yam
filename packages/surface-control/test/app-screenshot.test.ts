@@ -315,7 +315,9 @@ describe("an agent's screenshot of an application's session (W4-146)", () => {
       expect(frames[0]!.guard!.view).toEqual({ pids: [TEXTEDIT_PID] });
       // Yam's own and the sensitive set travel with it, as for a display screenshot.
       expect(frames[0]!.guard!.excluded.trees?.some((one) => one.pid === process.pid)).toBe(true);
-      expect(frames[0]!.guard!.sensitive?.names).toEqual(expect.arrayContaining(["terminal"]));
+      expect(frames[0]!.guard!.sensitive?.names).toEqual(expect.arrayContaining(["system settings", "1password"]));
+      // Yam 0.2.13 ("Narrow: settings + passwords"): the sensitive set the guard carries is the ask set; `*` covers Terminal now.
+      expect(frames[0]!.guard!.sensitive?.names).not.toContain("terminal");
       expect(reached("display.close")).toHaveLength(1);
       expect(shot.result?.["frame"]).toMatchObject({ id: "f_1" });
     } finally {

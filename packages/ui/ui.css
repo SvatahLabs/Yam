@@ -1495,6 +1495,10 @@
 .sv-access-section .sv-empty { padding: 10px 12px; }
 /* A line a section says beside its table (D12): set in from the section's edge, as its rows are. */
 .sv-access-note { margin: 0; padding: 10px 14px; color: var(--fg2); font-size: 12px; }
+/* Programs on the command line, under Agents, and the never-allowed list's own entry (0.2.13). */
+.sv-access-subhead { margin: 0; padding: 10px 14px 4px; font-size: 12px; font-weight: 600; color: var(--fg2); }
+.sv-access-never-add { display: flex; gap: 8px; align-items: center; padding: 8px 14px; }
+.sv-access-never-add input { flex: 1; min-width: 0; font: inherit; font-size: 12px; padding: 4px 8px; border: 1px solid var(--line, var(--fg3)); border-radius: 4px; background: transparent; color: inherit; }
 .sv-access-quote { margin: 4px 16px 0; padding: 6px 10px; border-left: 2px solid var(--line2); color: var(--fg2); font-size: 12px; }
 .sv-access-warn { margin: 8px 16px 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--abort) 40%, transparent); background: var(--abort-soft); border-radius: var(--r2); font-size: 12px; }
 .sv-access-decide { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 0; }

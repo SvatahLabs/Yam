@@ -551,7 +551,16 @@ describe.skipIf(!posix || chromium() === undefined)("a second session on a targe
 
         const dir = scratch();
         await hostRun({}, `${q(process.execPath)} ${q(CLI)} surface connect --attach ${q(endpoint)} --json > ${q(join(dir, "held.json"))} 2>/dev/null`);
-        expect(shapeOf(JSON.parse(readFileSync(join(dir, "held.json"), "utf8")) as Answer)).toEqual(held);
+        /*
+         * Yam 0.2.13 (the owner: "Ask for my browser"): the attributed command
+         * line is the host's agent, and this browser is not one its host
+         * started, so joining it is asked before the hold is reached; with
+         * nobody watching, refused as the person's browser.
+         */
+        const asked = JSON.parse(readFileSync(join(dir, "held.json"), "utf8")) as Answer;
+        expect(asked.status, JSON.stringify(asked)).toBe("refused");
+        expect(asked.error?.code).toBe("PERMISSION_REQUIRED");
+        expect(asked.error?.message).toContain(`join your browser at ${endpoint}`);
       } finally {
         await callBroker(broker, "control", { session, action: "release", holder: "the person" });
         await callBroker(broker, "close", { session });

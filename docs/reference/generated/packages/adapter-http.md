@@ -6,7 +6,7 @@ HTTP/API adapter
 
 - Source: [`packages/adapter-http`](../../../../packages/adapter-http) · README: [`packages/adapter-http/README.md`](../../../../packages/adapter-http/README.md)
 - Install: `npm install @svatah/yam-adapter-http`
-- Version 0.2.12 · Apache-2.0
+- Version 0.2.13 · Apache-2.0
 
 ## Exports
 
@@ -27,7 +27,7 @@ HTTP/API adapter
 | `parseJsonPath` | function | `export function parseJsonPath(path: string): Segment[]` | Parse `$.a.b[0]` into segments. |
 | `parseSetCookie` | function | `export function parseSetCookie(line: string, url: string): ResponseCookie \| undefined` | One `Set-Cookie` line, as a browser would store it for the response from `url` (RFC 6265) — or `undefined` for a cookie a browser would ignore. |
 | `readJsonPath` | function | `export function readJsonPath(body: unknown, path: string): unknown` | Read a path out of a parsed body. |
-| `refusedDestination` | function | `export function refusedDestination(hostname: string): string \| undefined` | Why a hostname or address is refused, or `undefined` when it is not. |
+| `refusedDestination` | function | `declare function refusedDestination(hostname: string): string \| undefined;` | Why a hostname or address is refused, or `undefined` when it is not. |
 | `registerHttpAdapter` | function | `export function registerHttpAdapter(): void` |  |
 | `RequestOptions` | interface | `export interface RequestOptions` |  |
 | `ResponseCookie` | interface | `export interface ResponseCookie extends StoredCookie` | A cookie a response set: what a jar stores, and whether it was a deletion. |

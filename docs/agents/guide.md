@@ -125,16 +125,36 @@ A server started on a project directory adds the project's tools.
   answer, up to ten minutes. Otherwise it returns at once with the request, and
   the person answers in Yam: check with `access_status`.
 
-**A handover still has limits.** Terminals, browsers, password managers,
-System Settings and programs that run code are still asked about one by one.
-Yam's own windows, and anything the person switched off or denied, stay out of
-reach. A stop ends the handover, and letting agents act again after a stop does
+**A handover still has limits.** System Settings, password managers and
+joining the person's own browser are still asked about one by one. Terminals,
+code editors and browsers you started are covered. Yam's own windows, the
+terminal where the person watches Yam, and anything the person switched off or
+put on the never-allowed list stay out of reach. A stop ends the handover, and letting agents act again after a stop does
 not bring it back: ask again only if the person asks you to go on.
 
 **`access_status`** answers what you may do now. A handover shows as one grant:
 `{handover: {via, since, lifetime, permissions, scope: "*"}}`. It also lists
 the requests you are waiting on, whether agents are stopped, and whether a
 person is watching who could answer now.
+
+## Using yam from your shell
+
+The same rules hold when you run `yam` in a shell instead of through MCP. Yam
+names you by the program you run under ("Codex (command line)"), and every
+command of one run of that program is one caller: one name in Access, one stop.
+
+- What you do is allowed without asking, recorded and shown to the person in
+  Access, except System Settings, password managers and joining the person's
+  own browser.
+- For those, the command waits up to 60 seconds for the person's answer in Yam,
+  and says so on stderr. `--wait <seconds>` changes the wait, `--no-wait`
+  returns at once. Unanswered, it exits 22 with `do-not-retry`: the request
+  stays in Yam for ten minutes. Tell the person, and run the command again once
+  they have answered. Do not retry on your own.
+- With nobody watching Yam, it is refused at once with `tell-person`: repeat
+  its sentence to the person.
+- What the person never allows (Access, **Never allowed**) is refused for
+  every caller and says which entry refused it.
 
 ## Reading a refusal
 

@@ -34,11 +34,12 @@ import { mkdirSync, readdirSync, readlinkSync, realpathSync, renameSync, writeFi
 import { dirname, join } from "node:path";
 import {
   LINUX_NEVER_EXECUTABLES,
-  LINUX_SENSITIVE_NAMES,
+  LINUX_ASKED_NAMES,
   MACOS_NEVER_NAMES,
-  MACOS_SENSITIVE_NAMES,
+  MACOS_ASKED_NAMES,
   WINDOWS_NEVER_EXECUTABLES,
-  WINDOWS_SENSITIVE_EXECUTABLES,
+  WINDOWS_ASKED_EXECUTABLES,
+  askedCategory,
   linuxApplication,
   linuxNamesFor,
   macApplication,
@@ -108,9 +109,9 @@ const tag = (one: { readonly pid: number; readonly start?: string }): string => 
  * `*` reached its terminals, and nothing excluded `consent.exe` by name.
  */
 function applicationsOn(platform: NodeJS.Platform) {
-  if (platform === "darwin") return { application: macApplication, namesFor: macNamesFor, never: MACOS_NEVER_NAMES, sensitive: MACOS_SENSITIVE_NAMES };
-  if (platform === "win32") return { application: windowsApplication, namesFor: windowsNamesFor, never: WINDOWS_NEVER_EXECUTABLES, sensitive: WINDOWS_SENSITIVE_EXECUTABLES };
-  return { application: linuxApplication, namesFor: linuxNamesFor, never: LINUX_NEVER_EXECUTABLES, sensitive: LINUX_SENSITIVE_NAMES };
+  if (platform === "darwin") return { application: macApplication, namesFor: macNamesFor, never: MACOS_NEVER_NAMES, sensitive: MACOS_ASKED_NAMES };
+  if (platform === "win32") return { application: windowsApplication, namesFor: windowsNamesFor, never: WINDOWS_NEVER_EXECUTABLES, sensitive: WINDOWS_ASKED_EXECUTABLES };
+  return { application: linuxApplication, namesFor: linuxNamesFor, never: LINUX_NEVER_EXECUTABLES, sensitive: LINUX_ASKED_NAMES };
 }
 
 /**
@@ -834,7 +835,8 @@ function identified(ctx: GuardContext, platform: NodeJS.Platform): { executables
   const out = new Set<string>();
   for (const executable of ctx.yam.runningNow()) {
     if (out.size >= 4_096) break;
-    if (application({ executable }).category !== undefined || classify({ executable }, platform) === undefined) continue;
+    // The ask set only (0.2.13): a program the tables do not know, classified as a password manager or settings.
+    if (application({ executable }).category !== undefined || !askedCategory(classify({ executable }, platform))) continue;
     out.add(executable);
     /*
      * The driver names an owner by its executable's real path as the system

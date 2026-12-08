@@ -57,6 +57,8 @@ const called: Array<{ method: string; guard?: DisplayGuardSet; events?: unknown;
 
 const EDITOR = { pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "gedit", ancestors: ["200@t200", "1@t1"] };
 const TERMINAL = { pid: 300, start: "t300", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["300@t300", "1@t1"] };
+/** A password manager, in the ask set (Yam 0.2.13): what `*` still does not cover. */
+const PASSWORDS = { pid: 310, start: "t310", executable: "/usr/bin/keepassxc", name: "keepassxc", ancestors: ["310@t310", "1@t1"] };
 /** How long the display takes over a batch, set per test; and the batches it finished, in order. */
 let slowInput = 0;
 const finished: string[] = [];
@@ -417,7 +419,10 @@ describe("what a display call needs, and nothing reaches the display without it 
       expect(guard.pointer.all).toBeUndefined();
       expect(guard.keyboard.names).toContain("gedit");
       // The sensitive set travels with it, and Yam's identity: its fingerprint, and the broker as a root.
-      expect(guard.sensitive?.names).toContain("xterm");
+      expect(guard.sensitive?.names).toContain("keepassxc");
+      expect(guard.sensitive?.names).toContain("gnome-control-center");
+      // Yam 0.2.13: the guard's sensitive list is the ask set only (settings and passwords); `*` covers a terminal now.
+      expect(guard.sensitive?.names).not.toContain("xterm");
       expect(guard.excluded.trees?.some((one) => one.pid === process.pid)).toBe(true);
       expect(guard.system).toBeUndefined();
       // A screenshot shows what the grants of screen.view cover, and needs one.
@@ -576,9 +581,11 @@ describe("what a display call needs, and nothing reaches the display without it 
     }
   });
 
-  it("* does not cover a terminal: a click on it is asked about, and nothing is sent (design §10.2)", async () => {
+  it("* does not cover a password manager: a click on it is asked about, and nothing is sent (design §10.2)", async () => {
     await revokeAll();
     const done = await watching();
+    // Yam 0.2.13: the ask set (settings and passwords) is what `*` does not cover; a terminal no longer is (twin below).
+    right = PASSWORDS;
     try {
       const agent = PRINCIPALS["an agent"]();
       for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await grant({ permission, scope: ["*"], agent: "*" });
@@ -588,17 +595,39 @@ describe("what a display call needs, and nothing reaches the display without it 
       expect(onEditor.status, JSON.stringify(onEditor)).toBe("succeeded");
       expect(reached("input")[0]?.guard?.pointer.all).toBe(true);
       reset();
-      const onTerminal = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] })) as Answer;
-      expect(onTerminal.status).toBe("refused");
+      const onPasswords = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] })) as Answer;
+      expect(onPasswords.status).toBe("refused");
       expect(reached("input")).toEqual([]);
       // What the agent is told names no sensitive application (§7.3).
-      expect(onTerminal.error?.message).not.toMatch(/xterm|terminal/i);
+      expect(onPasswords.error?.message).not.toMatch(/keepassxc|password/i);
       // Naming it covers it.
-      for (const permission of ["input.pointer"]) await grant({ permission, scope: ["xterm"], agent: "*" });
+      for (const permission of ["input.pointer"]) await grant({ permission, scope: ["keepassxc"], agent: "*" });
       reset();
       const named = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] })) as Answer;
       expect(named.status, JSON.stringify(named)).toBe("succeeded");
-      expect(reached("input")[0]?.guard?.pointer.names).toContain("xterm");
+      expect(reached("input")[0]?.guard?.pointer.names).toContain("keepassxc");
+    } finally {
+      right = TERMINAL;
+      done();
+      await revokeAll();
+    }
+  });
+
+  // Yam 0.2.13 ("Narrow: settings + passwords"): `*` now covers a terminal; only the ask set stays outside it.
+  it("* covers a terminal since 0.2.13: a click on it is sent, with no ask", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await grant({ permission, scope: ["*"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      reset();
+      const onTerminal = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] })) as Answer;
+      expect(onTerminal.status, JSON.stringify(onTerminal)).toBe("succeeded");
+      expect(onTerminal.error?.details?.accessRequest).toBeUndefined();
+      expect(reached("input")).toHaveLength(1);
+      expect(reached("input")[0]?.guard?.pointer.all).toBe(true);
+      expect(reached("input")[0]?.guard?.sensitive?.names).not.toContain("xterm");
     } finally {
       done();
       await revokeAll();
@@ -1539,7 +1568,7 @@ describe("what an agent reads of its own request", () => {
    * `access_status` says and what the record keeps now name the terminal by
    * what is in front, and say what typing there means.
    */
-  it("names the terminal in front for a harness under a handover, in its held ask, its access_status and the record (YB-25)", async () => {
+  it("still asks a harness under a handover about the password manager in front, in its held ask, its access_status and the record (YB-25)", async () => {
     clock += 5 * 60_000;
     await revokeAll();
     const done = await watching();
@@ -1554,7 +1583,8 @@ describe("what an agent reads of its own request", () => {
       await Promise.all(answers.splice(0));
       expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
       reset();
-      // The terminal is in front, with the keyboard; the agent types, naming no application.
+      // Yam 0.2.13: a handover covers a terminal now; what it leaves asked is the ask set, so a password manager is in front, with the keyboard.
+      right = PASSWORDS;
       keyboardAt = 1;
       const held: Array<{ request: string; ask?: AskerView }> = [];
       const typed = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "type", text: "echo hi" }] }, undefined, {
@@ -1568,12 +1598,12 @@ describe("what an agent reads of its own request", () => {
       expect(reached("input")).toEqual([]);
       expect(held).toHaveLength(1);
       const ask = held[0]!.ask!;
-      // What the harness's form is made from: the terminal, named, and what typing there means.
-      expect(ask.preview[0]).toBe("type into your terminal (xterm): “echo hi”");
-      expect(ask.preview).toContain(TERMINAL_NOTE);
-      expect(JSON.stringify(ask)).not.toContain("not shared with you");
-      expect(ask.asks.find((one) => one.permission === "input.keyboard")?.scope).toEqual(["your terminal (xterm)"]);
-      expect(ask.sensitive).toEqual(["terminals"]);
+      // What the harness's form is made from: a window it may not see, as W3B-34 says one (YB-25 names terminals only), and its category.
+      expect(ask.preview[0]).toBe("type into a window not shared with you: “echo hi”");
+      expect(ask.preview).not.toContain(TERMINAL_NOTE);
+      expect(JSON.stringify(ask)).not.toMatch(/keepassxc/i);
+      expect(ask.asks.find((one) => one.permission === "input.keyboard")?.scope).toEqual(["a window not shared with you"]);
+      expect(ask.sensitive).toEqual(["credentials"]);
       expect(ask.handover).toBeUndefined();
 
       // access_status reads the same words.
@@ -1586,10 +1616,46 @@ describe("what an agent reads of its own request", () => {
       const entries = ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Entry[] }).entries.filter((one) => one.kind === "access" && one.detail?.request === request);
       expect(entries.map((one) => one.detail?.event)).toEqual(["access.requested", "access.decided"]);
       for (const one of entries) {
-        expect(one.detail?.asks?.find((asked) => asked.permission === "input.keyboard")?.scope).toEqual(["xterm"]);
-        expect(one.detail?.told?.find((asked) => asked.permission === "input.keyboard")?.scope).toEqual(["your terminal (xterm)"]);
-        expect(one.detail?.sensitive).toEqual(["terminals"]);
+        expect(one.detail?.asks?.find((asked) => asked.permission === "input.keyboard")?.scope).toEqual(["KeePassXC"]);
+        expect(one.detail?.told?.find((asked) => asked.permission === "input.keyboard")?.scope).toEqual(["a window not shared with you"]);
+        expect(one.detail?.sensitive).toEqual(["credentials"]);
       }
+    } finally {
+      right = TERMINAL;
+      keyboardAt = 0;
+      await goodbyeBroker(agent);
+      done();
+      await revokeAll();
+    }
+  });
+
+  // Yam 0.2.13 ("Narrow: settings + passwords"): a handover covers a terminal now, so typing into the one in front is sent with no ask.
+  it("types into the terminal in front for a harness under a handover, asking nothing (0.2.13; was YB-25's ask)", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    const agent = { url: broker.url, token, instance: `harness-${(n += 1)}`, hello: { kind: "agent" as const, transport: "stdio" as const, client: { name: "claude-code" }, pid: 100, harness: { form: true } } };
+    const answers: Array<Promise<unknown>> = [];
+    const answer = (request: string, body: Record<string, unknown>): void => {
+      answers.push(new Promise((settled) => setTimeout(() => void accessBroker(agent, "POST", `/access/requests/${request}/answer`, body).then(settled, settled), 20)));
+    };
+    try {
+      const opened = (await callBroker(agent, "connect", { display: ":99" }, undefined, { onHeld: (request: string) => answer(request, { answer: "handover" }) })) as Answer;
+      await Promise.all(answers.splice(0));
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      keyboardAt = 1;
+      const held: string[] = [];
+      const typed = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "type", text: "echo hi" }] }, undefined, {
+        onHeld: (request: string) => {
+          held.push(request);
+          answer(request, { answer: "deny" });
+        },
+      })) as Answer;
+      await Promise.all(answers.splice(0));
+      expect(typed.status, JSON.stringify(typed)).toBe("succeeded");
+      expect(held).toEqual([]);
+      expect(reached("input")).toHaveLength(1);
     } finally {
       keyboardAt = 0;
       await goodbyeBroker(agent);
@@ -3129,7 +3195,7 @@ describe("what an agent reads of its own request", () => {
  * keeping the caller's frame: `decisions` undefined, the frame undefined.
  */
 describe("a batch in the audit, in design §9's shape (W3B-38)", () => {
-  type Entry = { seq: number; kind: string; decision?: Record<string, unknown>; decisions?: Array<Record<string, unknown>>; operation?: { name?: string; session?: string; frame?: string; requestId?: string }; outcome?: string };
+  type Entry = { seq: number; kind: string; detail?: { event?: string; name?: string }; decision?: Record<string, unknown>; decisions?: Array<Record<string, unknown>>; operation?: { name?: string; session?: string; frame?: string; requestId?: string }; outcome?: string };
   const entries = async (): Promise<Entry[]> => ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Entry[] }).entries;
   /** An agent of a configuration of its own, so what the cases above asked counts against theirs. */
   const audited = (name: string) => {
@@ -3160,7 +3226,10 @@ describe("a batch in the audit, in design §9's shape (W3B-38)", () => {
       const before = (await entries()).length;
       const ran = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "hello" }] })) as Answer;
       expect(ran.status, JSON.stringify(ran)).toBe("succeeded");
-      const added = (await entries()).slice(before);
+      const all = (await entries()).slice(before);
+      // Yam 0.2.13 (§5.1): the first use of an application by an agent is an `access.app-used` record, once per agent and application.
+      expect(all.filter((one) => one.kind === "access").map((one) => [one.detail?.event, one.detail?.name])).toEqual([["access.app-used", "gedit"]]);
+      const added = all.filter((one) => !(one.kind === "access" && one.detail?.event === "access.app-used"));
       // One entry for the batch, and none beside it.
       expect(added.map((one) => one.kind)).toEqual(["input"]);
       const entry = added[0]!;

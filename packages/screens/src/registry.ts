@@ -2396,6 +2396,25 @@ const ACCESS_ACTIONS: readonly Action[] = [
   ),
   accessAction(
     {
+      id: "access.never",
+      label: "Never allow an application, a website or a program",
+      cli: "yam access never --app <name> | --host <host> | --program <path>",
+      needs: [{ name: "app", label: "Which application, website (--host) or program (--program)", satisfiedBy: ["host", "program", "remove", "default"] }],
+      async run(service, args) {
+        // An application, a website or a program to add; an entry to take off; or a default switched (0.2.13).
+        const asked = Object.fromEntries((["app", "host", "program", "remove", "default"] as const).flatMap((one) => (argText(args, one) === undefined ? [] : [[one, argText(args, one)!]])));
+        if (Object.keys(asked).length !== 1) return refused("Choose one application, website or program, an entry to take off, or a default.");
+        const on = args["on"] === true ? { on: true } : args["off"] === true ? { off: true } : {};
+        if (asked["default"] !== undefined && Object.keys(on).length === 0) return refused("Say whether that default is on or off.");
+        const words = asked["remove"] !== undefined ? "Taken off the never-allowed list." : asked["default"] !== undefined ? (args["on"] === true ? "Refused again, for every agent and program." : "Off: Yam no longer refuses these by default.") : "On the never-allowed list: no agent or program may use it.";
+        return await accessCall(() => service.postAccessControlsNever({ ...asked, ...on }), words);
+      },
+    },
+    // Taking one off, or switching a default off, lets agents reach it: an agent that can click must not.
+    raising,
+  ),
+  accessAction(
+    {
       id: "access.export-log",
       label: "Export the access log",
       cli: "yam access log --export <file>",

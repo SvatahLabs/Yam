@@ -12,8 +12,15 @@ secret, and the agent's reason, labelled as the agent's words.
 
 **One answer can hand over a task.** Choose **Hand over** and the agent uses
 the computer until it disconnects, with no more questions. Your switches, your
-denials and **Stop** still hold. Terminals, browsers, password managers,
-System Settings and programs that run code are still asked about one by one.
+never-allowed list and **Stop** still hold. System Settings, password managers
+and joining your own browser are still asked about one by one.
+
+**The same rules for programs on the command line.** A program that runs `yam`
+in a shell, such as Codex, is named by the program it runs under ("Codex
+(command line)"). It is asked about System Settings and password managers like
+an agent, and everything else it does is allowed, recorded and shown in Access:
+each application it used, each website it reached, and a Stop and a Deny for
+it under **Programs on the command line**.
 
 **One stop, for every agent.** Control-Option-Shift-Escape on macOS,
 Ctrl+Alt+Shift+Esc on Linux, **Stop every agent** in the menu bar or in Yam, or

@@ -14,8 +14,11 @@ Yam decides every one of those acts, not the agent. Yam is from
 
 - **You are asked first**, in your agent's own prompt or in Yam's window, with
   every character it would type and its reason in its own words.
-- **One answer hands over a task** until the agent disconnects; terminals,
-  browsers and password managers are still asked about one by one.
+- **One answer hands over a task** until the agent disconnects; System
+  Settings and password managers are still asked about one by one.
+- **The same rules for the command line**: a program that runs `yam` is named
+  by the program it runs under ("Codex (command line)"), asked about System
+  Settings and password managers, and shown in Access with what it used.
 - **One stop for every agent**: Control-Option-Shift-Escape (Ctrl+Alt+Shift+Esc
   on Linux), Stop in the menu bar, or `yam stop`. An audit only you can read
   records what was asked, answered and done.

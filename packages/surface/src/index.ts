@@ -61,6 +61,7 @@ export {
 } from "./errors.js";
 
 export { structuralHash, renderForHash, lengthBucket } from "./hash.js";
+export { allowLinkLocalWhen, linkLocalAllowedByPerson, refusedDestination } from "./destinations.js";
 
 export {
   renderNode,

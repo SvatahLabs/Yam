@@ -887,15 +887,17 @@ describe("the terminal views' answers while an agent may type into a terminal (W
         expect(await typists(), scope).toEqual([]);
         expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${id}`)).status).toBe(200);
       }
-      // A terminal by a person's name, its executable or its bundle: each counts.
+      // Yam 0.2.13 (the spec's §3.1.1, W3B-56 narrowed): a grant naming a terminal for typing no longer counts.
+      // `*` and every handover cover a terminal now; the terminal hosting the view stays out of input by its process.
       for (const scope of ["Terminal", "exe:/usr/bin/xterm", "bundle:com.apple.Terminal"]) {
         const id = await keyboard(scope);
-        expect(await typists(), scope).toEqual(["every agent"]);
+        expect(await typists(), scope).toEqual([]);
         expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${id}`)).status).toBe(200);
       }
 
       // Through a terminal's accessibility interface: `app.drive` naming one; not another application.
-      for (const [scope, who] of [["Terminal", ["every agent"]], ["exe:/usr/bin/xterm", ["every agent"]], ["gedit", []]] as const) {
+      // Yam 0.2.13: nor does `app.drive` naming one, until a session on it is open.
+      for (const [scope, who] of [["Terminal", []], ["exe:/usr/bin/xterm", []], ["gedit", []]] as const) {
         const id = await grantFor("app.drive", scope);
         expect(await typists(), `app.drive ${scope}`).toEqual(who);
         expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${id}`)).status).toBe(200);
@@ -909,9 +911,11 @@ describe("the terminal views' answers while an agent may type into a terminal (W
       await op(asker, "close", { session: opened.result!.sessionId! });
       expect(await typists(), "closed").toEqual([]);
 
-      // An agent may type into xterm: every call that raises access is refused to the watch, saying where to answer.
-      const typing = await keyboard("xterm");
-      expect(await typists()).toEqual(["every agent"]);
+      // An agent's session on a terminal is open: every call that raises access is refused to the watch, saying where to answer.
+      const driving = await grantFor("app.drive", "Terminal");
+      const typing = await op(asker, "connect", { app: "Terminal", adapter: DESKTOP });
+      expect(typing.status, JSON.stringify(typing)).toBe("succeeded");
+      expect(await typists()).toEqual(["types-in-a-terminal (MCP)"]);
       const waiting = await ask("uptime");
       for (const [method, path, body] of [
         ["POST", `/access/requests/${waiting}/approve`, { until: "disconnect" }],
@@ -922,7 +926,7 @@ describe("the terminal views' answers while an agent may type into a terminal (W
         const refused = await accessBroker(person(), method, path, body);
         expect(refused.status, `${method} ${path}`).toBe(403);
         const message = (refused.body as { error?: { message?: string } }).error?.message ?? "";
-        expect(message, `${method} ${path}`).toContain("Every agent may type into a terminal");
+        expect(message, `${method} ${path}`).toMatch(/types-in-a-terminal \(MCP\) may type into a terminal/i);
         expect(message, `${method} ${path}`).toContain("yam access approve");
       }
       // The request is still waiting: nothing was allowed.
@@ -932,8 +936,9 @@ describe("the terminal views' answers while an agent may type into a terminal (W
       expect((await accessBroker(person(), "POST", `/access/requests/${waiting}/deny`, {})).status).toBe(200);
       // The person's own command line answers as before.
       expect((await accessBroker(commandLine(), "POST", `/access/requests/${await ask("whoami")}/approve`, { until: "disconnect" })).status).toBe(200);
-      // Taken back, and the watch's answers are its own again.
-      expect((await accessBroker(person(), "DELETE", `/access/grants/${typing}`)).status).toBe(200);
+      // Closed, and the watch's answers are its own again.
+      await op(asker, "close", { session: typing.result!.sessionId! });
+      expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${driving}`)).status).toBe(200);
       expect((await accessBroker(person(), "POST", `/access/requests/${await ask("hostname")}/approve`, { until: "disconnect" })).status).toBe(200);
     } finally {
       watch.abort();
@@ -969,8 +974,8 @@ describe("the terminal views' answers while an agent may type into a terminal (W
       const waiting = asked.request!.id;
       for (const scope of ["python3.12", "exe:/usr/bin/python3.12", "code", "Visual Studio Code"]) {
         const granted = (await accessBroker(commandLine(), "POST", "/access/grants", { permission: "input.keyboard", scope: [scope], agent: "*", until: "15m" })).body as { grant: { id: string } };
-        expect(await typists(), scope).toEqual(["every agent"]);
-        expect((await accessBroker(person(), "POST", `/access/requests/${waiting}/approve`, { until: "disconnect" })).status, scope).toBe(403);
+        // Yam 0.2.13 (W3B-56 narrowed): a grant no longer counts; only a session on a terminal does.
+        expect(await typists(), scope).toEqual([]);
         expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${granted.grant.id}`)).status).toBe(200);
       }
       // Nothing was allowed; no is still the watch's.
@@ -1009,8 +1014,8 @@ describe("the terminal views' answers while an agent may type into a terminal (W
       const waiting = asked.request!.id;
       for (const scope of ["dev.warp.warp-stable", "org.alacritty", "com.microsoft.vscode", "code - insiders", "com.todesktop.230313mzl4w4u92", "com.apple.scripteditor2"]) {
         const granted = (await accessBroker(commandLine(), "POST", "/access/grants", { permission: "input.keyboard", scope: [scope], agent: "*", until: "15m" })).body as { grant: { id: string } };
-        expect(await typists(), scope).toEqual(["every agent"]);
-        expect((await accessBroker(person(), "POST", `/access/requests/${waiting}/approve`, { until: "disconnect" })).status, scope).toBe(403);
+        // Yam 0.2.13 (W3B-56 narrowed): a grant no longer counts; only a session on a terminal does.
+        expect(await typists(), scope).toEqual([]);
         expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${granted.grant.id}`)).status).toBe(200);
       }
       expect((await accessBroker(person(), "POST", `/access/requests/${waiting}/deny`, {})).status).toBe(200);
@@ -1054,8 +1059,8 @@ describe("the terminal views' answers while an agent may type into a terminal (W
         expect(await typists(), terminal).toEqual([]);
         for (const clipboard of ["clipboard.write", "clipboard.read"]) {
           const copies = await grant(clipboard, ["*"]);
-          expect(await typists(), `${terminal} with ${clipboard}`).toEqual(["every agent"]);
-          expect((await accessBroker(person(), "POST", `/access/requests/${waiting}/approve`, { until: "disconnect" })).status, `${terminal} with ${clipboard}`).toBe(403);
+          // Yam 0.2.13 (W3B-56 narrowed): grants no longer count.
+          expect(await typists(), `${terminal} with ${clipboard}`).toEqual([]);
           expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${copies}`)).status).toBe(200);
         }
         expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${pointer}`)).status).toBe(200);
@@ -1075,8 +1080,8 @@ describe("the terminal views' answers while an agent may type into a terminal (W
       expect(await typists(), "Allowed, with no program set to Allow").toEqual([]);
       const known = (await accessBroker(commandLine(), "POST", "/access/controls/known", { agent: pairAgent(state, { name: "pastes-paired", by: "test" }).agent.id, effect: "allow" })) as { status: number; body: { known?: { id: string } } };
       expect(known.status, JSON.stringify(known.body)).toBe(200);
-      expect(await typists(), "a known program allowed the clipboard").toEqual(["every agent"]);
-      expect((await accessBroker(person(), "POST", `/access/requests/${waiting}/approve`, { until: "disconnect" })).status).toBe(403);
+      // Yam 0.2.13: nor what a known program's Allow makes.
+      expect(await typists(), "a known program allowed the clipboard").toEqual([]);
       expect((await accessBroker(commandLine(), "POST", "/access/controls/switches", { capability: "clipboard", state: "ask" })).status).toBe(200);
       expect(await typists(), "Clipboard back to Ask").toEqual([]);
       expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${pointer}`)).status).toBe(200);
@@ -1116,14 +1121,14 @@ describe("the terminal views' answers while an agent may type into a terminal (W
       expect(connection).toMatch(/^p_/);
       const paired = pairAgent(state, { name: "Types Paired", by: "test" }).agent.id;
       made.push(await grant(paired));
-      expect(await typists(), "a paired agent, by the name the person gave it").toEqual(["Types Paired (MCP)"]);
+      // Yam 0.2.13 (W3B-56 narrowed): a grant no longer makes anyone a typist; a session on a terminal is named as the session's owner.
+      expect(await typists(), "a paired agent's grant").toEqual([]);
       made.push(await grant(connection));
       await goodbyeBroker(typer);
-      const named = (await typists()) as string[];
-      expect(named, "a connection that has left, by the name it had").toEqual(["Types Paired (MCP)", expect.stringContaining("types-and-leaves (MCP)")]);
+      expect(await typists(), "a connection that has left").toEqual([]);
       made.push(await grant("cfg_0123456789abcdef0123"), await grant("p_nobodyHeldThis"));
       const all = (await typists()) as string[];
-      expect(all.slice(2), "ones the broker never held, in words").toEqual(["an agent that is not connected", "an agent that has gone"]);
+      expect(all, "ones the broker never held").toEqual([]);
       for (const one of all) expect(one, "never an id").not.toMatch(/\b(a|p)_[A-Za-z0-9_-]{6,}|cfg_[0-9a-f]+/);
     } finally {
       for (const id of made) await accessBroker(commandLine(), "DELETE", `/access/grants/${id}`);

@@ -263,7 +263,8 @@ describe("the harness's form (D1, D2)", () => {
     expect(message).toContain(HANDOVER_KEEPS);
     // What a handover still asks about, in plain words (YB-31): it reaches the shell, and the rest of the sensitive set is asked.
     expect(message).toContain(
-      "Terminals, browsers, password managers, System Settings and programs that run code are still asked about; Yam's own windows and anything switched off or denied stay out of reach; Stop ends the handover at once, and Yam records everything done under it.",
+      // Yam 0.2.13 ("Narrow: settings + passwords"): only the ask set and the person's own browser are still asked.
+      "System Settings, password managers and joining your own browser are still asked about, one by one; Yam's own windows, the terminal Yam's views run in and anything switched off or on the never-allowed list stay out of reach; Stop ends the handover at once, and Yam records everything done under it.",
     );
     expect(message).toContain("The agent's reason, in its own words: “fix the build in Xcode”");
     expect(message).toMatch(/Hand it over until the agent disconnects, or deny it\.$/);
@@ -310,7 +311,8 @@ describe("the harness's form (D1, D2)", () => {
     // The broker's field, whichever build of its types this compiles against.
     const kinds = (sensitive: string[]) => ({ ...ask, sensitive });
     const lines = harnessQuestion(ask, "claude-code").split("\n");
-    const terminal = "It would act in a terminal, where what is typed runs as commands. A handover does not cover terminals; every answer here except Deny lets it act there.";
+    // Yam 0.2.13: a handover covers a terminal now, so the line says what it is and no longer that a handover leaves it out.
+    const terminal = "It would act in a terminal, where what is typed runs as commands; every answer here except Deny lets it act there.";
     expect(lines).toContain(terminal);
     expect(lines[lines.indexOf(terminal) + 1]).toMatch(/^Risk: high/);
     // One line per kind, each said once; every kind in the sensitive set has words, and one Yam does not know gets the plain line.
@@ -363,7 +365,7 @@ describe("the harness's form (D1, D2)", () => {
     const message = harnessQuestion(ask, "claude-code");
     expect(message.split("\n").slice(0, 3)).toEqual([
       'The agent "claude-code" asks to type into your terminal (iTerm2): “echo hi”',
-      "Your terminal has the keyboard, so it would land there and run as commands. A handover does not cover it.",
+      "Your terminal has the keyboard, so it would land there and run as commands, as you.",
       stopLine(),
     ]);
     expect(message).not.toContain("not shared with you");
@@ -426,7 +428,7 @@ describe("the harness's form (D1, D2)", () => {
     };
     expect(harnessQuestion(ask, "claude-code").split("\n").slice(0, 3)).toEqual([
       'The agent "claude-code" asks to press cmd+space in your terminal (iTerm2)',
-      "Your terminal has the keyboard, so it would land there and run as commands. A handover does not cover it.",
+      "Your terminal has the keyboard, so it would land there and run as commands, as you.",
       stopLine(),
     ]);
     const lasting = "Allow until it disconnects: it may see, click and type in your terminal (iTerm2) without asking";

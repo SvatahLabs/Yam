@@ -65,7 +65,9 @@ const ROWS: Row[] = [
   { when: "a person may use the screen with no grant", principal: PERSON, check: check("input.pointer", "TextEdit"), context: ctx(), expect: "allow" },
   { when: "unattributed keeps today's start (D4)", principal: NOBODY, check: check("program.start", "python3"), context: ctx(), expect: "allow" },
   { when: "unattributed keeps today's drive (D4)", principal: NOBODY, check: check("app.drive", "gedit"), context: ctx(), expect: "allow" },
-  { when: "unattributed keeps file: pages (D4)", principal: NOBODY, check: check("web.open", "file:///etc/passwd"), context: ctx(), expect: "allow" },
+  // Yam 0.2.13: D4 is replaced and `file:` is on the deny list's defaults (spec §6.1), for a command-line program as for an agent; a grant the person wrote naming it still opens it.
+  { when: "a command-line program opens no file: page, on the deny list (0.2.13, replacing D4)", principal: NOBODY, check: check("web.open", "file:///etc/passwd"), context: ctx(), expect: "deny:grant" },
+  { when: "a command-line program opens a file: page a person's grant names (0.2.13)", principal: NOBODY, check: check("web.open", "file:///etc/passwd"), context: ctx([grant("unattributed", "web.open", ["file:"])]), expect: "allow" },
   { when: "unattributed gets no screen without a grant naming it", principal: NOBODY, check: check("screen.view", "TextEdit"), context: ctx(), expect: "deny:grant" },
   { when: "unattributed gets the screen when a grant names unattributed", principal: NOBODY, check: check("screen.view", "TextEdit"), context: ctx([grant("unattributed", "screen.view", ["TextEdit"])], { personViewLive: true }), expect: "allow" },
 
@@ -75,7 +77,10 @@ const ROWS: Row[] = [
   { when: "an agent opens a relative path by default", principal: AGENT, check: check("web.open", "/next"), context: ctx(), expect: "allow" },
   { when: "an agent opens no file: page by default", principal: AGENT, check: check("web.open", "file:///etc/passwd"), context: ctx(), expect: "deny:grant" },
   { when: "an agent opens no data: page by default", principal: AGENT, check: check("web.open", "data:text/html,x"), context: ctx(), expect: "deny:grant" },
-  { when: "an agent joins a loopback browser by default", principal: AGENT, check: check("web.attach", "http://127.0.0.1:9222"), context: ctx(), expect: "allow" },
+  { when: "an agent joins a loopback browser it started by default", principal: AGENT, check: check("web.attach", "http://127.0.0.1:9222", { startedByCaller: true }), context: ctx(), expect: "allow" },
+  // Yam 0.2.13 (spec §3.2): a loopback browser the caller did not start is the person's own, and is asked about; with nobody to ask, refused.
+  { when: "an agent is asked before joining the person's own loopback browser (0.2.13)", principal: AGENT, check: check("web.attach", "http://127.0.0.1:9222"), context: ctx([], { personViewLive: true }), expect: "ask" },
+  { when: "an agent joins no person's loopback browser with nobody to ask (0.2.13)", principal: AGENT, check: check("web.attach", "http://127.0.0.1:9222"), context: ctx(), expect: "deny:grant" },
   { when: "an agent joins no remote browser", principal: AGENT, check: check("web.attach", "http://10.0.0.5:9222"), context: ctx(), expect: "deny:grant" },
   { when: "an agent starts nothing by default", principal: AGENT, check: check("program.start", "bash"), context: ctx(), expect: "deny:grant" },
   { when: "an agent drives nothing by default", principal: AGENT, check: check("app.drive", "gedit"), context: ctx(), expect: "deny:grant" },
@@ -131,8 +136,11 @@ const ROWS: Row[] = [
   { when: "an unattended grant does not cover a call that names no display", principal: AGENT, check: check("input.pointer", "TextEdit"), context: ctx([grant("p_agent", "input.pointer", ["TextEdit"], { attendance: { unattended: { display: ":99", until: "2026-10-05T02:00:00Z" } } })], { now: Date.parse("2026-10-05T01:00:00Z") }), expect: "deny:grant" },
   { when: "an unattended grant ends at its time", principal: AGENT, check: check("input.pointer", "TextEdit", { display: ":99" }), context: ctx([grant("p_agent", "input.pointer", ["TextEdit"], { attendance: { unattended: { display: ":99", until: "2026-10-05T02:00:00Z" } } })], { now: Date.parse("2026-10-05T02:00:01Z") }), expect: "deny:grant" },
   // §10.2 (CA-K05): `*` and a whole display never cover the sensitive set; naming it does, and a deny always does.
-  { when: "* does not cover a sensitive application", principal: AGENT, check: check("input.pointer", "xterm", { application: { names: ["xterm"], sensitive: "terminals" } }), context: ctx([grant("p_agent", "input.pointer", ["*"])], { personViewLive: true }), expect: "ask" },
-  { when: "a whole display does not cover a sensitive application", principal: AGENT, check: check("input.pointer", "xterm", { display: ":99", application: { names: ["xterm"], sensitive: "terminals" } }), context: ctx([grant("p_agent", "input.pointer", ["display::99"])], { personViewLive: true }), expect: "ask" },
+  { when: "* does not cover a sensitive application", principal: AGENT, check: check("input.pointer", "KeePassXC", { application: { names: ["keepassxc"], sensitive: "credentials" } }), context: ctx([grant("p_agent", "input.pointer", ["*"])], { personViewLive: true }), expect: "ask" },
+  { when: "a whole display does not cover a sensitive application", principal: AGENT, check: check("input.pointer", "Settings", { display: ":99", application: { names: ["gnome-control-center"], sensitive: "system settings" } }), context: ctx([grant("p_agent", "input.pointer", ["display::99"])], { personViewLive: true }), expect: "ask" },
+  // Yam 0.2.13 (spec §3.1, "Narrow: settings + passwords"): only the ask set stays outside `*` and a whole display; a terminal is covered now.
+  { when: "* covers a terminal (0.2.13)", principal: AGENT, check: check("input.pointer", "xterm", { application: { names: ["xterm"], sensitive: "terminals" } }), context: ctx([grant("p_agent", "input.pointer", ["*"])], { personViewLive: true }), expect: "allow" },
+  { when: "a whole display covers a terminal (0.2.13)", principal: AGENT, check: check("input.pointer", "xterm", { display: ":99", application: { names: ["xterm"], sensitive: "terminals" } }), context: ctx([grant("p_agent", "input.pointer", ["display::99"])], { personViewLive: true }), expect: "allow" },
   { when: "naming a sensitive application covers it", principal: AGENT, check: check("input.pointer", "xterm", { application: { names: ["xterm"], sensitive: "terminals" } }), context: ctx([grant("p_agent", "input.pointer", ["xterm"])], { personViewLive: true }), expect: "allow" },
   { when: "an application is named by its executable's file name, or by exe: and its real path", principal: AGENT, check: check("input.pointer", "GNOME Terminal", { application: { names: ["gnome-terminal-server", "gnome terminal"], executable: "/usr/libexec/gnome-terminal-server" } }), context: ctx([grant("p_agent", "input.pointer", ["exe:/usr/libexec/gnome-terminal-server"])], { personViewLive: true }), expect: "allow" },
   { when: "a never-driven application is excluded even when named", principal: AGENT, check: check("input.pointer", "a password prompt", { application: { names: ["gcr-prompter"] }, excluded: "That would reach a window no agent may use.", hard: true }), context: ctx([grant("p_agent", "input.pointer", ["gcr-prompter"])], { personViewLive: true }), expect: "deny:excluded" },
@@ -187,7 +195,9 @@ describe("what a refusal says (design §4, §7.3)", () => {
       return decision.effect === "deny" ? decision.message : "";
     };
     expect(said("gedit")).toBe("This needs a person's permission: drive gedit.");
-    expect(said("Terminal")).toBe("This needs a person's permission: drive a window you may not use.");
+    expect(said("1Password")).toBe("This needs a person's permission: drive a window you may not use.");
+    // Yam 0.2.13: only the ask set is hidden now (sensitiveCheck reads the ask set); a terminal is named like any application.
+    expect(said("Terminal")).toBe("This needs a person's permission: drive Terminal.");
     expect(said("gedit", { excluded: "That would reach a window no agent may use." })).not.toContain("gedit");
   });
 
@@ -238,16 +248,28 @@ describe("launch grants and nested servers (design §3.5, §5.3)", () => {
  * them, with nothing asked. Only a known program's *Allow* was held back.
  */
 describe("`*` never covers the sensitive set, whatever the permission (W3B-95)", () => {
-  const SENSITIVE = ["Terminal", "iTerm2", "xterm", "bundle:com.apple.Terminal", "exe:/usr/bin/xterm", "Safari", "1Password", "System Settings"];
+  // Yam 0.2.13 (spec §3.1, §7, "Narrow: settings + passwords"): the set `*` never covers is the ask set, System Settings and the password managers.
+  const SENSITIVE = ["1Password", "KeePassXC", "Keychain Access", "System Settings", "bundle:com.apple.systempreferences", "bundle:com.1password.1password", "exe:/usr/bin/keepassxc", "Passwords"];
+  // Yam 0.2.13: what W3B-95 kept out and `*` now covers — terminals, programs that run code, browsers.
+  const NOW_COVERED = ["Terminal", "iTerm2", "xterm", "bundle:com.apple.Terminal", "exe:/usr/bin/xterm", "Safari", "Visual Studio Code", "Finder"];
   const star = (permission: Permission, extra: Partial<Grant> = {}): Grant => grant("p_agent", permission, ["*"], extra);
   it("drives no terminal, browser, password manager or settings through `app.drive *`, from a person, a configuration or a grant to every agent", () => {
     for (const target of SENSITIVE) {
-      for (const one of [star("app.drive"), star("app.drive", { origin: "launch" }), grant("agent:*", "app.drive", ["*"]), grant("p_agent", "app.drive", ["Term*"])]) {
+      for (const one of [star("app.drive"), star("app.drive", { origin: "launch" }), grant("agent:*", "app.drive", ["*"]), grant("p_agent", "app.drive", ["Sys*"])]) {
         expect(effect(AGENT, check("app.drive", target), ctx([one])), `${target} under ${one.principal} ${one.scope.join(",")} (${one.origin})`).not.toBe("allow");
       }
     }
     // What `--allow-app '*'` makes is `app.drive *`, and it is held to the same.
-    for (const one of launchGrants("p_agent", { allowApps: ["*"] })) expect(effect(AGENT, check("app.drive", "Terminal"), ctx([one]))).not.toBe("allow");
+    for (const one of launchGrants("p_agent", { allowApps: ["*"] })) expect(effect(AGENT, check("app.drive", "System Settings"), ctx([one]))).not.toBe("allow");
+  });
+  // Yam 0.2.13 (spec §3.1, §7: W3B-95 narrowed): `app.drive *` now drives a terminal, an editor, Finder and a browser, from a person, a configuration or a grant to every agent.
+  it("drives a terminal, a program that runs code or a browser through `app.drive *` now (0.2.13)", () => {
+    for (const target of NOW_COVERED) {
+      for (const one of [star("app.drive"), star("app.drive", { origin: "launch" }), grant("agent:*", "app.drive", ["*"])]) {
+        expect(effect(AGENT, check("app.drive", target), ctx([one])), `${target} under ${one.principal} ${one.scope.join(",")} (${one.origin})`).toBe("allow");
+      }
+    }
+    for (const one of launchGrants("p_agent", { allowApps: ["*"] })) expect(effect(AGENT, check("app.drive", "Terminal"), ctx([one]))).toBe("allow");
   });
   it("still lets `*` drive an ordinary application, and a grant that names a terminal drive it", () => {
     expect(effect(AGENT, check("app.drive", "TextEdit"), ctx([star("app.drive")]))).toBe("allow");
@@ -258,28 +280,41 @@ describe("`*` never covers the sensitive set, whatever the permission (W3B-95)",
   });
   it("covers no application of the sensitive set on the screen by `*` though its check carries no category, by the name it is known by", () => {
     for (const permission of ["screen.view", "input.pointer", "input.keyboard", "window.manage"] as const) {
-      const xterm = check(permission, "xterm", { display: ":99", application: { names: ["xterm"] } });
+      const keepass = check(permission, "keepassxc", { display: ":99", application: { names: ["keepassxc"] } });
       // Watched, so only the scope decides.
       const watched = (grants: Grant[]): DecisionContext => ctx(grants, { personViewLive: true });
-      expect(effect(AGENT, xterm, watched([star(permission)])), permission).not.toBe("allow");
-      expect(effect(AGENT, xterm, watched([grant("p_agent", permission, ["xterm"])])), permission).toBe("allow");
+      expect(effect(AGENT, keepass, watched([star(permission)])), permission).not.toBe("allow");
+      expect(effect(AGENT, keepass, watched([grant("p_agent", permission, ["keepassxc"])])), permission).toBe("allow");
       expect(effect(AGENT, check(permission, "gedit", { display: ":99", application: { names: ["gedit"] } }), watched([star(permission)])), permission).toBe("allow");
+      // Yam 0.2.13: a terminal known only by its name is covered by `*` now.
+      expect(effect(AGENT, check(permission, "xterm", { display: ":99", application: { names: ["xterm"] } }), watched([star(permission)])), permission).toBe("allow");
     }
   });
-  it("drives no browser through `app.drive *` by the name macOS gives it, which the accessibility adapter connects by", () => {
-    // The ax adapter finds an application by its exact localizedName: Chrome is "Google Chrome" there, Edge "Microsoft Edge", Brave "Brave Browser".
-    for (const target of ["Google Chrome", "Microsoft Edge", "Brave Browser"]) {
+  it("drives no password manager or settings through `app.drive *` by the name macOS gives it, which the accessibility adapter connects by", () => {
+    // Yam 0.2.13: the browsers this case named are covered now (twin below); the ask set's macOS names take their place.
+    for (const target of ["Keychain Access", "Passwords", "System Settings"]) {
       for (const one of [star("app.drive"), grant("agent:*", "app.drive", ["*"]), ...knownGrants("p_agent", { id: "k_any" }, { apps: "allowed" }, "2026-10-17T00:00:00Z")]) {
         expect(effect(AGENT, check("app.drive", target), ctx([one])), `${target} under ${one.principal} ${one.scope.join(",")} (${one.reason ?? one.origin})`).not.toBe("allow");
       }
       expect(effect(AGENT, check("app.drive", target), ctx([grant("p_agent", "app.drive", [target])]))).toBe("allow");
     }
-    expect(capPolicy({ allowApps: ["Google Chrome", "Microsoft Edge", "Brave Browser", "gedit"] }, { allowApps: ["*"] }).allowApps).toEqual(["gedit"]);
+    expect(capPolicy({ allowApps: ["Keychain Access", "Passwords", "System Settings", "gedit"] }, { allowApps: ["*"] }).allowApps).toEqual(["gedit"]);
+  });
+  // Yam 0.2.13 (spec §3.1, §7: W3B-95 and D12 narrowed): a browser by its macOS name is driven under `*`, a grant to every agent, and a known program's *Allow*, and a parent's `*` hands it on.
+  it("drives a browser through `app.drive *` by the name macOS gives it now (0.2.13)", () => {
+    for (const target of ["Google Chrome", "Microsoft Edge", "Brave Browser"]) {
+      for (const one of [star("app.drive"), grant("agent:*", "app.drive", ["*"])]) {
+        expect(effect(AGENT, check("app.drive", target), ctx([one])), `${target} under ${one.principal} ${one.scope.join(",")}`).toBe("allow");
+      }
+      expect(effect(AGENT, check("app.drive", target), ctx(knownGrants("p_agent", { id: "k_any" }, { apps: "allowed" }, "2026-10-17T00:00:00Z"))), target).toBe("allow");
+    }
+    expect(capPolicy({ allowApps: ["Google Chrome", "Microsoft Edge", "Brave Browser", "gedit"] }, { allowApps: ["*"] }).allowApps).toEqual(["Google Chrome", "Microsoft Edge", "Brave Browser", "gedit"]);
   });
 
   // And the other browsers a Mac runs, each by its own name there (the wave 3b verification's third re-check of W3B-95): `app.drive *` drove them all.
-  it("drives none of the other browsers through `app.drive *` by the names macOS gives them", () => {
-    const more = ["Google Chrome Canary", "Google Chrome Beta", "Google Chrome Dev", "Microsoft Edge Beta", "Microsoft Edge Dev", "Microsoft Edge Canary", "Brave Browser Beta", "Brave Browser Nightly", "Firefox Developer Edition", "Firefox Nightly", "Safari Technology Preview", "Opera", "Opera GX", "Vivaldi", "Zen", "Zen Browser", "Orion", "DuckDuckGo", "Dia", "Comet", "ChatGPT Atlas", "LibreWolf", "Waterfox", "Tor Browser", "Floorp", "Thorium", "SigmaOS"];
+  it("drives none of the other password managers through `app.drive *` by the names macOS gives them", () => {
+    // Yam 0.2.13: the browsers this case named are covered now (twin below); the rest of the credentials category takes their place.
+    const more = ["Bitwarden", "Dashlane", "LastPass", "bundle:com.agilebits.onepassword7", "bundle:com.apple.keychainaccess", "bundle:com.apple.passwords", "bundle:org.keepassxc.keepassxc"];
     for (const target of more) {
       for (const one of [star("app.drive"), grant("agent:*", "app.drive", ["*"])]) {
         expect(effect(AGENT, check("app.drive", target), ctx([one])), `${target} under ${one.principal} ${one.scope.join(",")}`).not.toBe("allow");
@@ -287,9 +322,21 @@ describe("`*` never covers the sensitive set, whatever the permission (W3B-95)",
     }
     expect(capPolicy({ allowApps: [...more, "gedit"] }, { allowApps: ["*"] }).allowApps).toEqual(["gedit"]);
   });
+  // Yam 0.2.13 (spec §3.1): every other browser by its macOS name is covered by `*` now, and handed on under a parent's `*`.
+  it("drives the other browsers through `app.drive *` by the names macOS gives them now (0.2.13)", () => {
+    const more = ["Google Chrome Canary", "Google Chrome Beta", "Google Chrome Dev", "Microsoft Edge Beta", "Microsoft Edge Dev", "Microsoft Edge Canary", "Brave Browser Beta", "Brave Browser Nightly", "Firefox Developer Edition", "Firefox Nightly", "Safari Technology Preview", "Opera", "Opera GX", "Vivaldi", "Zen", "Zen Browser", "Orion", "DuckDuckGo", "Dia", "Comet", "ChatGPT Atlas", "LibreWolf", "Waterfox", "Tor Browser", "Floorp", "Thorium", "SigmaOS"];
+    for (const target of more) {
+      for (const one of [star("app.drive"), grant("agent:*", "app.drive", ["*"])]) {
+        expect(effect(AGENT, check("app.drive", target), ctx([one])), `${target} under ${one.principal} ${one.scope.join(",")}`).toBe("allow");
+      }
+    }
+    expect(capPolicy({ allowApps: [...more, "gedit"] }, { allowApps: ["*"] }).allowApps).toEqual([...more, "gedit"]);
+  });
   it("hands a nested server no sensitive application under its parent's `*`, only one its parent names", () => {
-    expect(capPolicy({ allowApps: ["Terminal", "xterm", "Safari", "gedit"] }, { allowApps: ["*"] }).allowApps).toEqual(["gedit"]);
-    expect(capPolicy({ allowApps: ["Terminal"] }, { allowApps: ["Terminal"] }).allowApps).toEqual(["Terminal"]);
+    expect(capPolicy({ allowApps: ["System Settings", "1Password", "KeePassXC", "gedit"] }, { allowApps: ["*"] }).allowApps).toEqual(["gedit"]);
+    expect(capPolicy({ allowApps: ["System Settings"] }, { allowApps: ["System Settings"] }).allowApps).toEqual(["System Settings"]);
+    // Yam 0.2.13 (spec §7: W3B-95's nested-server re-check narrowed): a parent's `*` hands on a terminal and a browser now.
+    expect(capPolicy({ allowApps: ["Terminal", "xterm", "Safari", "gedit"] }, { allowApps: ["*"] }).allowApps).toEqual(["Terminal", "xterm", "Safari", "gedit"]);
   });
 });
 
@@ -366,10 +413,14 @@ describe("an upload is judged by its real path (W1B-33)", () => {
  */
 describe("what an agent is told when a person refused it (W3B-06)", () => {
   it("says a person refused it, for a permission whose default sentence asks for one", () => {
-    const refused = decide(AGENT, check("input.pointer", "xterm", { application: { names: ["xterm"], sensitive: "terminals" }, display: ":99" }), ctx([grant("p_agent", "input.pointer", ["xterm"], { effect: "deny" })]));
+    const refused = decide(AGENT, check("input.pointer", "keepassxc", { application: { names: ["keepassxc"], sensitive: "credentials" }, display: ":99" }), ctx([grant("p_agent", "input.pointer", ["keepassxc"], { effect: "deny" })]));
     expect(refused).toMatchObject({ effect: "deny", kind: "grant" });
-    // xterm is a terminal, so the refusal says it as a window the agent may not use (W4-20, design §7.3).
+    // KeePassXC is a password manager, in the ask set, so the refusal says it as a window the agent may not use (W4-20, design §7.3).
     expect(refused.effect === "deny" ? refused.message : "").toBe("A person refused this: move and click your pointer in a window you may not use. Nothing was done, and asking again will not change it.");
+    // Yam 0.2.13: a terminal is outside the ask set now, so a person's refusal of xterm names it.
+    const terminal = decide(AGENT, check("input.pointer", "xterm", { application: { names: ["xterm"], sensitive: "terminals" }, display: ":99" }), ctx([grant("p_agent", "input.pointer", ["xterm"], { effect: "deny" })]));
+    expect(terminal).toMatchObject({ effect: "deny", kind: "grant" });
+    expect(terminal.effect === "deny" ? terminal.message : "").toBe("A person refused this: move and click your pointer in xterm. Nothing was done, and asking again will not change it.");
   });
 
   it("says a person refused a program, now that starting one needs a person's permission (D4)", () => {
@@ -444,6 +495,8 @@ describe("a refusal names the application it refused, or says it is one the agen
   const TEXTEDIT = { names: ["textedit", "com.apple.textedit"] };
   const TERMINAL = { names: ["terminal", "com.apple.terminal"], sensitive: "terminals" };
   const SAFARI = { names: ["safari", "com.apple.safari"], sensitive: "browsers" };
+  const SETTINGS = { names: ["system settings", "com.apple.systempreferences"], sensitive: "system settings" };
+  const ONEPASSWORD = { names: ["1password", "com.1password.1password"], sensitive: "credentials" };
 
   it("names an application outside the sensitive set, in each permission's words", () => {
     const on = (permission: Permission) => message(decide(AGENT, check(permission, "TextEdit", { application: TEXTEDIT, display: "primary" }), ctx()));
@@ -453,8 +506,9 @@ describe("a refusal names the application it refused, or says it is one the agen
     expect(on("window.manage")).toBe("This needs a person's permission: move, resize, minimise and close the windows of TextEdit.");
   });
 
-  it("says a window you may not use for Terminal and Safari under `*`, as the design has it, and never 'these applications'", () => {
-    for (const [target, application] of [["Terminal", TERMINAL], ["Safari", SAFARI]] as const) {
+  it("says a window you may not use for System Settings and 1Password under `*`, as the design has it, and never 'these applications'", () => {
+    // Yam 0.2.13: Terminal and Safari were this case's; `*` covers them now (twin below), so the ask set takes their place.
+    for (const [target, application] of [["System Settings", SETTINGS], ["1Password", ONEPASSWORD]] as const) {
       const said = message(decide(AGENT, check("input.pointer", target, { application, display: "primary" }), ctx([grant("p_agent", "input.pointer", ["*"])])));
       expect(said, target).toBe("This needs a person's permission: move and click your pointer in a window you may not use.");
       expect(said).not.toMatch(/these applications/);
@@ -462,8 +516,18 @@ describe("a refusal names the application it refused, or says it is one the agen
     }
   });
 
-  it("says the same of a terminal known only by its name, with no category from the window system", () => {
-    expect(message(decide(AGENT, check("input.keyboard", "xterm"), ctx()))).toBe("This needs a person's permission: type and press keys in a window you may not use.");
+  // Yam 0.2.13 (spec §3.1): `*` covers Terminal and Safari, so nothing is refused about them for the scope; with nobody watching, the refusal is the attendance one.
+  it("covers Terminal and Safari under `*` now, refused only for want of a person watching (0.2.13)", () => {
+    for (const [target, application] of [["Terminal", TERMINAL], ["Safari", SAFARI]] as const) {
+      expect(effect(AGENT, check("input.pointer", target, { application, display: "primary" }), ctx([grant("p_agent", "input.pointer", ["*"])], { personViewLive: true })), target).toBe("allow");
+      expect(message(decide(AGENT, check("input.pointer", target, { application, display: "primary" }), ctx([grant("p_agent", "input.pointer", ["*"])]))), target).toBe("This needs a person watching, and nobody is. Nothing was done.");
+    }
+  });
+
+  it("says the same of a password manager known only by its name, with no category from the window system", () => {
+    expect(message(decide(AGENT, check("input.keyboard", "keepassxc"), ctx()))).toBe("This needs a person's permission: type and press keys in a window you may not use.");
+    // Yam 0.2.13: a terminal known only by its name is outside the ask set, and named.
+    expect(message(decide(AGENT, check("input.keyboard", "xterm"), ctx()))).toBe("This needs a person's permission: type and press keys in xterm.");
   });
 
   /*
@@ -471,17 +535,27 @@ describe("a refusal names the application it refused, or says it is one the agen
    * "type and press keys in dev.warp.warp-stable." (the wave 4 verification's
    * revert round of W4-20, by the same miss as W4-40's).
    */
-  it("says the same of a macOS terminal or program that runs code known only by its bundle identifier or executable", () => {
-    const names = ["dev.warp.warp-stable", "bundle:org.alacritty", "com.microsoft.vscode", "code - insiders", "com.todesktop.230313mzl4w4u92", "com.jetbrains.pycharm", "com.apple.scripteditor2", "exe:/Applications/Warp.app/Contents/MacOS/warp"];
+  it("says the same of a macOS password manager or settings known only by its bundle identifier or executable", () => {
+    // Yam 0.2.13: the terminals and programs that run code this case named are outside the ask set now (twin below).
+    const names = ["com.1password.1password", "bundle:com.agilebits.onepassword7", "com.apple.keychainaccess", "keychain access", "com.apple.systempreferences", "system preferences", "bundle:org.keepassxc.keepassxc", "exe:/Applications/1Password.app/Contents/MacOS/1Password"];
     const said = names.map((name) => [name, message(decide(AGENT, check("input.keyboard", name), ctx()))]);
     expect(said.filter(([, sentence]) => sentence !== "This needs a person's permission: type and press keys in a window you may not use.")).toEqual([]);
+  });
+
+  // Yam 0.2.13 (spec §3.1): a macOS terminal or program that runs code is outside the ask set, so a refusal names it as it was asked for.
+  it("names a macOS terminal or program that runs code known only by its bundle identifier or executable now (0.2.13)", () => {
+    const names = ["dev.warp.warp-stable", "com.microsoft.vscode", "code - insiders", "com.jetbrains.pycharm", "com.apple.scripteditor2"];
+    const said = names.map((name) => [name, message(decide(AGENT, check("input.keyboard", name), ctx()))]);
+    expect(said.filter(([name, sentence]) => sentence !== `This needs a person's permission: type and press keys in ${name}.`)).toEqual([]);
   });
 
   it("names it when a person refused it, and still hides one in the sensitive set", () => {
     const denied = (target: string, application: Check["application"]) =>
       message(decide(AGENT, check("input.pointer", target, { application, display: "primary" }), ctx([grant("p_agent", "input.pointer", [target], { effect: "deny" })])));
     expect(denied("TextEdit", TEXTEDIT)).toBe("A person refused this: move and click your pointer in TextEdit. Nothing was done, and asking again will not change it.");
-    expect(denied("Terminal", TERMINAL)).toBe("A person refused this: move and click your pointer in a window you may not use. Nothing was done, and asking again will not change it.");
+    expect(denied("1Password", ONEPASSWORD)).toBe("A person refused this: move and click your pointer in a window you may not use. Nothing was done, and asking again will not change it.");
+    // Yam 0.2.13: a terminal is outside the ask set now, so a person's refusal names it.
+    expect(denied("Terminal", TERMINAL)).toBe("A person refused this: move and click your pointer in Terminal. Nothing was done, and asking again will not change it.");
   });
 });
 
@@ -567,5 +641,32 @@ describe("a person's denial by a pattern of names (W4-27)", () => {
       decided: effect(AGENT, check("input.pointer", "TextEdit", { application: TEXTEDIT, display: "secondary" }), live(grants)),
       guard: guard("secondary"),
     }).toEqual({ decided: "deny:grant", guard: {} });
+  });
+});
+
+/*
+ * Yam 0.2.13 (the spec's §6.1): a default of the deny list the person switched
+ * off refuses nothing, and what it refused is then asked about, as anything
+ * no grant covers; and watching another agent's session is asked, not refused.
+ */
+describe("the deny list's defaults switched off, and session.observe (0.2.13)", () => {
+  it("refuses a file: page by default, and asks once the person switched non-web schemes off", () => {
+    const page = check("web.open", "file:///etc/hosts");
+    expect(effect(AGENT, page, ctx([], { personViewLive: true }))).toMatch(/^deny/);
+    expect(effect(NOBODY, page, ctx([], { personViewLive: true }))).toMatch(/^deny/);
+    expect(effect(AGENT, page, ctx([], { personViewLive: true, denyDefaultsOff: ["schemes"] }))).toBe("ask");
+    expect(effect(NOBODY, page, ctx([], { personViewLive: true, denyDefaultsOff: ["schemes"] }))).toBe("ask");
+  });
+
+  it("refuses another machine's browser by default, and asks once the person switched it off", () => {
+    const remote = check("web.attach", "ws://10.0.0.5:9222/devtools/browser/x");
+    expect(effect(AGENT, remote, ctx([], { personViewLive: true }))).toMatch(/^deny/);
+    expect(effect(AGENT, remote, ctx([], { personViewLive: true, denyDefaultsOff: ["remote-browsers"] }))).toBe("ask");
+  });
+
+  it("asks an MCP agent about watching another agent's session, and lets a command-line program", () => {
+    const watch = check("session.observe", "s_other");
+    expect(effect(AGENT, watch, ctx([], { personViewLive: true }))).toBe("ask");
+    expect(effect(NOBODY, watch, ctx([], { personViewLive: true }))).toBe("allow");
   });
 });

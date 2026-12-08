@@ -138,7 +138,7 @@ that host a view (`view-hosts.ts`).
 | terminals | Terminal, iTerm2, Warp, Ghostty, kitty, Alacritty, WezTerm, GNOME Terminal, Konsole, xterm, Windows Terminal, cmd.exe, PowerShell |
 | runs code | Visual Studio Code, Cursor, JetBrains IDEs, Xcode, Zed, Script Editor, Automator, Shortcuts, Finder, File Explorer, Files, Dolphin; interpreters and shells by executable |
 | browsers driven as applications | Safari, Chrome, Edge, Firefox, Arc, Brave, … |
-| the operating system's shell | Spotlight, Alfred, Raycast, the Dock, Notification Center, Start menu, the taskbar, GNOME Shell, KRunner (YB-31 already handed these over; now `*` covers them too) |
+| the operating system's shell | Spotlight, Alfred, Raycast, the Dock, Notification Center, Start menu, the taskbar, GNOME Shell, KRunner (YB-31 already handed these over; now `*` covers them too, but Notification Center, which stays outside `*` by name: §3.1.1) |
 
 An MCP agent with no handover is still asked about each of these in its harness, as about any application: its
 grants decide, and a `*` it was granted now covers them.
@@ -165,9 +165,10 @@ grants decide, and a `*` it was granted now covers them.
   managers, browsers and the shell, with these still painted over: password fields wherever the platform marks them
   (secure text fields), Yam's windows, the terminal hosting a view, the OS's authentication windows, windows Yam cannot
   attribute or that are translucent over others, another principal's session, and every window of the ask set unless
-  a grant names it. **Notification Center's banners** (W5-571: masked under `*` and reached only by name) are now
-  covered by `*`, as a handover already covered them (YB-31). A person who wants them kept out adds Notification
-  Center to the deny list (§6.3).
+  a grant names it. **Notification Center** stays outside `*` by name (`ASKED_BY_NAME`), as W5-571 made it: its
+  banners carry one-time codes, and its wait keeps an act from landing on a banner that just appeared. A handover
+  still names it (YB-31). *(Corrected during the build, 2026-12-08: the spec first said `*` would cover it, which
+  broke the banner wait's eleven cases; keeping it outside `*` keeps them.)*
 - A screenshot of an application's session (`ax`, `uia`) still shows that application alone, whoever takes it
   (W4-147).
 
@@ -206,17 +207,18 @@ At `hello`, for an `unattributed` connection, the broker walks the process chain
    and `timeout` (the contract's lists);
 2. the first ancestor that is a **known agent program** is the program. A small table in the contract, matched by
    executable file name, and on macOS also by bundle id: `codex`, `claude`, `cursor-agent`, `gemini`, `aider`,
-   `goose`, `opencode`, `amp`, `copilot`. Its name is its bundle display name if it is inside an app bundle,
-   otherwise the table's name ("Codex", "Claude Code");
-3. otherwise, on macOS, the outermost application bundle on the chain (its `CFBundleDisplayName`, else
-   `CFBundleName`): "Terminal", "iTerm2", "Visual Studio Code";
+   `goose`, `opencode`, `amp`, `copilot`, or the script an interpreter runs (`node …/codex.js`). Its name is the
+   table's name ("Codex", "Claude Code");
+3. otherwise, on macOS, the outermost application bundle on the chain, by its folder's name (`…/Visual Studio
+   Code.app/…` is "Visual Studio Code"): "Terminal", "iTerm2". *(Built so, 2026-12-08: reading `Info.plist` on each
+   command was not needed for a name that is shown and never trusted.)*
 4. otherwise the nearest ancestor that is not skipped, by its executable's file name (Linux, Windows; `cron`,
    `systemd`, `sshd` included);
 5. otherwise "an unnamed program", as today.
 
 The **run** is that ancestor process, identified by its pid and start time (as `live()` does for MCP servers). Its
 label is **"Codex (command line)"**, or "Terminal (command line)", and so on. Every command whose chain reaches the
-same run is the same program: one principal id (`u_` and a hash of the executable's real path, pid and start time), one
+same run is the same program: one principal id, shared by every connection of the run (`u_` and a hash of the executable's real path, pid and start time), one
 Recent name, one budget (it replaces the shared `unattributed` budget for programs that can be grouped), one stop. The
 run ends when that process ends (the broker's `prune` sweep). Its grants and its per-run denials end with it.
 
@@ -313,15 +315,18 @@ answer its own asks, and then no ask in this table would mean anything. Access l
 A new **"Never allowed"** card on Access (beside Rules and Known programs):
 
 - the three default entries, each with an *On/Off* switch and its one-line reason. Turning one Off writes a person
-  rule to the policy file (`settings.denyDefaults: {metadata: false}`), recorded as `access.deny-default` in Recent;
+  rule to the policy file (`settings.denyDefaults: {metadata: false}`), recorded as `access.never-default` in Recent.
+  What a default refused is then **asked about**, as anything no grant covers (a `file:` page, another machine's
+  browser), not allowed outright;
 - the person's own denials, which are today's deny grants. Their principal can now be **everyone** (`*`: agents and
   command-line programs alike; `namesPrincipal` learns `*`) as well as one agent or program;
 - **Add**: *an application* (picked from the running and installed applications, as the Known programs form picks), *a
   website* (a host, with its subdomains), or *a program* (an executable, by its real path, as a known program set to
   Deny). Each adds a deny grant for everyone, origin `policy`, lifetime `always`;
 - **Remove** on each of the person's own rows (today's Take back).
-- The command line has the same: `yam access deny --app "1Password"`, `--host example.com`, `--program <path>`;
-  `yam access deny --list`; `yam access deny --remove <id>`; `yam access deny --default metadata --off`. These are
+- The command line has the same: `yam access never --app "1Password"`, `--host example.com`, `--program <path>`;
+  `yam access controls` lists it; `yam access never --remove <id>`; `yam access never --default metadata --off`.
+  *(Named `never` during the build: `yam access deny` already answers a request.)* These are
   person-only, as every rule-changing command is (no agent or program can call them; refused with `CANNOT_CHANGE_ACCESS`
   as today).
 
@@ -339,8 +344,8 @@ handover is asked), and *Allow* is as today: the switches' *Allowed* capabilitie
 | **The sensitive set outside `*`** (design §4, §10.2): terminals, programs that run code and browsers "covered only by a grant that names them" | Narrowed to the ask set. `*`, a handover and the command-line default now cover terminals, editors, Finder and file managers, interpreters and shells, and browsers driven as applications. The asks MCP agents got for them under a handover stop |
 | **W3B-95** (`app.drive *` covered Terminal) and the wave 3b/4 verifications' re-checks (W3B-56, W4-40): a parent's `*` hands a nested server no terminal | Narrowed the same way: a parent's `*` hands on everything but the ask set and Yam |
 | **Typing into a terminal needed a grant naming it** (design §4; the keyboard, a drop and a paste: W4-43, W5-10, W5-111) | `input.keyboard` `*` now covers a terminal. A drop or a paste into one still needs `input.keyboard`, which a handover holds |
-| **W3B-56**: while anyone may type into a terminal, the cockpit's and the watch's answers that allow are off | Narrowed: only while an application session on a terminal or a program that runs code is open (§3.1.1). A grant that covers typing into a terminal no longer counts |
-| **W5-571** (2026-11-03, "B and C"): Notification Center outside `*` | `*` covers it, as YB-31 already did for a handover; the person can deny it (§3.1.1, §6.3) |
+| **W3B-56**: while anyone may type into a terminal, the cockpit's and the watch's answers that allow are off | Narrowed: only while an application session on a terminal is open (§3.1.1). A grant that covers typing into a terminal no longer counts |
+| **W5-571** (2026-11-03, "B and C"): Notification Center outside `*` | Unchanged: it stays outside `*` by name (§3.1.1). *(Corrected during the build.)* |
 | D12 known programs set to *Allow* never covered the sensitive set through `app.drive` | Never covers the ask set; covers the rest |
 | `session.observe`'s **deny** default for agents (`access.ts`, `defaultForAgents: "deny"`) | Becomes ask (§6.1) |
 | `web.attach`'s "allowed on loopback" | Loopback stays allowed only for a browser the program started; the person's own browser is asked (§3.2) |
@@ -421,7 +426,7 @@ exit codes.
   asked about one by one"), the Agent guide, `docs/computer-use/*`, `docs/mcp.md`, the MCP server's instructions and
   the handover's words (`HANDOVER_WORDS`, the form). A grep for `terminals, browsers` and `one by one` across `docs/`,
   `README.md` and `packages/*/src` finds none left.
-- `docs/mcp.md` and the generated MCP and CLI references, for `--wait`, `--no-wait` and `yam access deny`.
+- `docs/mcp.md` and the generated MCP and CLI references, for `--wait`, `--no-wait` and `yam access never`.
 - No spec ids in user pages (0.2.12's rule).
 
 ## 10. Decisions for the owner (answered 2026-12-08)

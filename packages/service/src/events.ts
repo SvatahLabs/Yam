@@ -96,6 +96,8 @@ export const ACCESS_EVENT_KINDS = [
   "access.view-refused",
   /** The first time an agent reaches a web host, this broker run (YB-60, Yam 0.2.5): shown in Recent, though nobody was asked. */
   "access.web-reached",
+  "access.app-used",
+  "access.program-started",
   "agent.connected",
   "agent.left",
   "control.changed",

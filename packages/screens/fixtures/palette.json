@@ -429,6 +429,13 @@
       "cli": "yam access known --forget <id>"
     },
     {
+      "id": "access.never",
+      "label": "Never allow an application, a website or a program",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access never --app <name> | --host <host> | --program <path>"
+    },
+    {
       "id": "access.export-log",
       "label": "Export the access log",
       "group": "Actions",

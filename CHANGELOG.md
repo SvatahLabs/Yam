@@ -7,25 +7,32 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
-## [0.2.12] — 2026-12-08
+## [0.2.13] — 2026-12-08
 
-Yam 0.2.12 is the first release on GitHub since 0.2.0, and Yam is now in **Beta**. This part sums up what changed from
-0.2.0 to 0.2.12; each version's own section below has the details. 0.2.12 itself changes only the documentation: it
-now leads with computer use, and has pages written for the agent as well as the person.
+Yam 0.2.13 is the first release on GitHub since 0.2.0, and Yam is now in **Beta**. This part sums up what changed from
+0.2.0 to 0.2.13; each version's own section below has the details. 0.2.13 itself makes one access policy for MCP agents
+and programs that run `yam` on the command line (docs/spec/computer-control/release-0.2.13.md).
 
 ### Since 0.2.0, in short
 
 **Computer control.** An agent can now see your screen, move the pointer and type, on macOS and on Ubuntu (GNOME on
 Xorg), through Yam's MCP server (`yam mcp --profile computer`). Yam decides every one of those acts, not the agent:
 
-- **You are asked first.** The first time an agent wants an application, you answer in the agent's own app (Claude
-  Code's prompt, for one) or in Yam's window. One answer can hand over the whole task until the agent disconnects; your
-  switches, your denials and Stop still hold during a handover.
+- **One policy for agents and the command line.** You are asked before any agent, or any program running `yam` in a
+  shell, uses System Settings or a password manager, or joins your own browser: in the agent's own app (Claude Code's
+  prompt, for one) or in Yam's window. Everything else is left to the agent's own approvals, and Yam records it and
+  shows it in Access. Without a handover an MCP agent is asked as before; one answer hands over the whole task until
+  the agent disconnects. A program on the command line is named by the program it runs under ("Codex (command
+  line)").
+- **Refusing is rare, and yours to change.** Cloud metadata addresses, pages that are not web pages and browsers on
+  other computers are never allowed by default; you can switch each off, and add your own, under **Never allowed** in
+  Access or with `yam access never`. Your switches and Stop still hold during a handover.
 - **One action stops every agent**: Control-Option-Shift-Escape on macOS, Ctrl+Alt+Shift+Esc on Linux, Stop every
   agent in the menu bar or in Yam, or `yam stop`. A stop works even when Yam's service is gone, and lasts until you
   let agents act again.
-- **You can see it.** While an agent holds a handover, the menu bar names it and the screen says how to stop it. What
-  happened is written to an audit only you can read, which outlives the broker.
+- **You can see it.** While an agent holds a handover, the menu bar names it and the screen says how to stop it.
+  Access lists each application, website and program every agent and command-line program first used. What happened
+  is written to an audit only you can read, which outlives the broker.
 - **An agent cannot give itself access**: no tool allows, denies, stops or resumes anything, and nothing runs while
   nobody can see it.
 
@@ -48,6 +55,38 @@ Xorg), through Yam's MCP server (`yam mcp --profile computer`). Yam decides ever
 
 **Not there yet.** Windows; a notarized Mac app (no Developer ID); in the app, flows whose stories need inputs, which
 run from the command line.
+
+### Changed
+
+- **One access policy for MCP agents and the command line** (the owner, 2026-12-08: "ask user for System
+  Settings/Passwords or anything which should user approved. Rest could be resolved by the harness/approval system").
+  What Yam asks about by itself is now **System Settings and password managers** (and Notification Center, by name),
+  for an MCP agent under a handover and a command-line program alike. Terminals, code editors, browsers and the OS shell
+  are covered by `*` and a handover, and each one used is shown in Access.
+- **A command-line program is named and asked.** Every `yam` command used to be its own "An unnamed program · command
+  line · pid N", allowed System Settings by default and refused computer control. It is now named by the program it runs
+  under ("Codex (command line)", "Terminal (command line)"), one caller for all the commands of that program's run. It
+  is asked about the ask set and the person's own browser, and waits up to 60 seconds for the answer in Yam
+  (`--wait <seconds>`, `--no-wait`); unanswered, it exits 22 with `do-not-retry` and the request stays in Yam.
+- **Joining your own browser is asked about**, for agents and programs alike, unless the caller started that browser.
+- **Watching another agent's session** (`session.observe`) is asked about for an MCP agent instead of refused.
+- **Words**: the Hand over button, the handover's question in the agent's app, the agent guide, the README and the
+  computer-use pages say the narrower ask set.
+
+### Added
+
+- **Never allowed**, on Access and as `yam access never`: cloud metadata and link-local addresses, non-web page schemes
+  and browsers on other machines by default, each of which the person can switch off (what it refused is then asked
+  about), and the person's own applications, websites and programs, refused for every agent and program.
+- **Programs on the command line**, under Agents on Access, in `yam access status` and in the status's JSON: each run,
+  with Stop for that run and Deny for its program.
+- **Recent** lists each application an agent or a command-line program first used (`access.app-used`), each program it
+  started (`access.program-started`) and each website a command-line program reached, once a run.
+
+## [0.2.12] — 2026-12-08
+
+0.2.12 changes only the documentation: it now leads with computer use, and has pages written for the agent as well as
+the person. Its summary of everything since 0.2.0 moved to 0.2.13, the first release on GitHub since 0.2.0.
 
 ### Changed
 

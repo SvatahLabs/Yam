@@ -6,11 +6,15 @@ in the agent's app (with your reason), or nobody to ask ("This needs a
 person's permission: drive gedit", and how to answer). The agent is told in the
 same words, and told not to ask again when the answer was yours.
 
-- **Terminals and other sensitive applications**, unless you allow them by
-  name. A grant for every application does not cover them. Their request says
-  first what allowing means: "Terminal runs commands as you: allowing it
-  allows everything you can do." The same goes for programs that run code,
-  browsers, password managers, system settings and the OS shell.
+- **System Settings and password managers**, unless you allow them by name.
+  A grant for every application, a handover and a program on the command line
+  do not cover them. (Since 0.2.13 terminals, browsers, code editors and the
+  OS shell are covered by a grant for every application and by a handover;
+  each one an agent uses is shown in Access.)
+- **What you never allow**: cloud metadata addresses, pages that are not web
+  pages (`file:`, `javascript:` …) and browsers on other computers, by default,
+  and whatever you add under **Never allowed** in Access or with
+  `yam access never`. Each default can be switched off there.
 - **Yam's own windows**: "That would reach a window no agent may use." And
   the program where you answer: "That would reach the program where a person
   answers Yam's requests."

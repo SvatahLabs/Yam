@@ -30,6 +30,7 @@
  * an agent writing such a program on purpose through a shell it was given;
  * granting a shell grants that.
  */
+import { programRunOf, type ProgramRun } from "./program-runs.js";
 import { createHash, randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { basename } from "node:path";
@@ -75,6 +76,12 @@ export interface HelloDeclaration {
    * introduction that is not nested inside another agent's tree.
    */
   readonly harness?: { readonly form: true };
+  /**
+   * For a command-line program (Yam 0.2.13): how long a call it makes waits
+   * for the person's answer in Yam's window, in milliseconds — `yam … --wait`
+   * or `--no-wait` (0). The broker caps it at a request's lifetime.
+   */
+  readonly askWaitMs?: number;
 }
 
 /** The environment variable every program Yam starts for an agent carries. */
@@ -118,6 +125,8 @@ export interface Connection {
    * server whose client can show a form, introduced verified and not nested.
    */
   readonly asks?: "harness";
+  /** A command-line program's wait for an answer (0.2.13), as its introduction gave it. */
+  readonly askWaitMs?: number;
 }
 
 interface AgentRecord {
@@ -366,6 +375,8 @@ export class Principals {
         readonly process?: string;
         /** The program that started its MCP server, read from the operating system: what a known program names (D12). */
         readonly host?: string;
+        /** That program's pid (0.2.13): what a browser it started descends from. */
+        readonly hostPid?: number;
       }
     | undefined {
     if (connection.principal.kind !== "agent") return undefined;
@@ -389,7 +400,7 @@ export class Principals {
       ...(record.principal.agent === undefined ? {} : { paired: record.principal.agent }),
       ...(server === undefined ? {} : { server }),
       ...(process_ === undefined ? {} : { process: process_ }),
-      ...(record.principal.host === undefined ? {} : { host: record.principal.host.executable }),
+      ...(record.principal.host === undefined ? {} : { host: record.principal.host.executable, hostPid: record.principal.host.pid }),
     };
   }
 
@@ -784,14 +795,29 @@ export class Principals {
       // The person's terminal holds as the person, never as "yam cli", which every script sends too (W2-38).
       return this.issue({ token, principal, holder: channel === "app" ? "Yam desktop" : "You (terminal)" });
     }
-    const principal: Principal = {
-      ...base,
-      kind: "unattributed",
-      label: unnamedProgram(declared.transport, self?.pid),
-    };
+    /*
+     * Named by the program it runs under, and one principal for that
+     * program's run (Yam 0.2.13): Codex's commands are "Codex (command line)",
+     * one id, until Codex's process ends. Where the chain names nothing, as
+     * before: an unnamed program, its own principal.
+     */
+    const run = declared.transport === "cli" || declared.transport === "service" ? programRunOf(chain) : undefined;
+    const principal: Principal =
+      run === undefined
+        ? { ...base, kind: "unattributed", label: unnamedProgram(declared.transport, self?.pid) }
+        : {
+            ...base,
+            id: run.id,
+            kind: "unattributed",
+            label: run.label,
+            host: { pid: run.root.pid, executable: run.root.executable },
+            program: { name: run.name, start: run.root.start },
+          };
+    if (run !== undefined) this.runs.set(run.id, { run, last: new Date().toISOString() });
     return this.issue({
       token,
       principal,
+      ...(typeof declared.askWaitMs === "number" && Number.isFinite(declared.askWaitMs) && declared.askWaitMs >= 0 ? { askWaitMs: Math.floor(declared.askWaitMs) } : {}),
       holder: "",
       ...(declared.kind === "person" && failed !== undefined ? { notAPerson: failed } : {}),
     });
@@ -808,6 +834,30 @@ export class Principals {
 
   private issued = 0;
 
+  /** The command-line programs' runs seen since the broker started (Yam 0.2.13): Access lists them. */
+  private readonly runs = new Map<string, { readonly run: ProgramRun; last: string; gone?: true }>();
+
+  /** The command-line programs seen, newest first: whether each run's process is still the same one. */
+  async programRuns(): Promise<Array<{ readonly id: string; readonly name: string; readonly label: string; readonly executable: string; readonly pid: number; readonly last: string; readonly live: boolean }>> {
+    const out: Array<{ id: string; name: string; label: string; executable: string; pid: number; last: string; live: boolean }> = [];
+    for (const [id, entry] of this.runs) {
+      if (entry.gone !== true) {
+        const now = await this.table.read(entry.run.root.pid);
+        if (now === undefined || now.start !== entry.run.root.start) {
+          entry.gone = true;
+          this.onAgentGone?.(id);
+        }
+      }
+      out.push({ id, name: entry.run.name, label: entry.run.label, executable: entry.run.root.executable, pid: entry.run.root.pid, last: entry.last, live: entry.gone !== true });
+    }
+    return out.sort((a, b) => b.last.localeCompare(a.last));
+  }
+
+  /** A command-line program's run by its id, while it is known: what a stop or a known-program setting names. */
+  programRun(id: string): ProgramRun | undefined {
+    return this.runs.get(id)?.run;
+  }
+
   /** Forget connections whose process has gone, and stop lending a gone agent's host its name. */
   async prune(): Promise<void> {
     for (const [token, connection] of [...this.byToken]) {
@@ -816,6 +866,8 @@ export class Principals {
       if ((await this.table.read(pid)) === undefined) this.forget(token);
     }
     for (const record of this.agents.values()) await this.live(record);
+    // A command-line program's run that ended (0.2.13): what it was allowed while it ran goes with it.
+    await this.programRuns();
   }
 
   /** A holder name nobody else live is using, so two agents named alike never pass each other's hold. */

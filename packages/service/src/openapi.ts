@@ -1124,6 +1124,14 @@ export function openApiDocument(version: string): Record<string, unknown> {
           responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
         },
       },
+      "/access/controls/never": {
+        post: {
+          summary: "Add to or take off the never-allowed list, or switch one of its defaults off or on (person)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
       "/access/controls/known/{id}": {
         delete: {
           summary: "Take a program off the known programs (person)",

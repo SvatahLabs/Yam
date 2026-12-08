@@ -88,8 +88,16 @@ describe("a denial by exe:, by its real path (W5-121)", () => {
 
 describe("the identity index's executables in the driver's sensitive set (W5-121)", () => {
   it.runIf(caseInsensitive)("are real paths as the volume spells them, whatever the running list spelt", () => {
-    const guard = guardFor(context([grant("input.pointer", ["*"])], { yam: new YamIdentity(join(root, "state-index"), () => [lower]), classify: () => "terminals", platform: "darwin" }));
+    // Yam 0.2.13: the identity index adds only the ask set (settings and passwords), so the renamed program here is a password manager.
+    const guard = guardFor(context([grant("input.pointer", ["*"])], { yam: new YamIdentity(join(root, "state-index"), () => [lower]), classify: () => "credentials", platform: "darwin" }));
     expect(guard.sensitive?.executables).toContain(tool);
+  });
+
+  // Yam 0.2.13 ("Narrow: settings + passwords"): `*` covers terminals, so a renamed terminal the index identifies is not added to the driver's sensitive set.
+  it("leave a renamed terminal out since 0.2.13, whatever the running list spelt", () => {
+    const guard = guardFor(context([grant("input.pointer", ["*"])], { yam: new YamIdentity(join(root, "state-index-terminal"), () => [lower, tool]), classify: () => "terminals", platform: "darwin" }));
+    expect(guard.sensitive?.executables ?? []).not.toContain(tool);
+    expect(guard.sensitive?.executables ?? []).not.toContain(lower);
   });
 });
 

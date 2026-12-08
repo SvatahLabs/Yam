@@ -409,6 +409,19 @@ function drawn(line: string): string {
 }
 
 /** A label that starts a line elsewhere, put after "You are": "An unnamed program" mid-sentence (W5-1022). */
+/** The never-allowed list as `yam access controls` prints it (0.2.13): its defaults, the person's own entries, and what no one can change. */
+function neverLines(raw: unknown): string[] {
+  if (typeof raw !== "object" || raw === null) return [];
+  const never = raw as { defaults?: Array<{ id: string; name: string; on: boolean }>; mine?: Array<{ id: string; what: string; kind: string }>; always?: string[] };
+  return [
+    "",
+    "Never allowed, for every agent and command-line program:",
+    ...(never.defaults ?? []).map((one) => drawn(`  ${one.on ? "Refused" : "Off    "}  ${one.name}  (yam access never --default ${one.id} --${one.on ? "off" : "on"})`)),
+    ...(never.mine ?? []).map((one) => drawn(`  Refused  ${one.what} (${one.kind}; yours: yam access never --remove ${one.id})`)),
+    ...((never.always ?? []).length === 0 ? [] : [drawn(`  Always out of reach: ${(never.always ?? []).join(", ")}.`)]),
+  ];
+}
+
 const unnamedMidSentence = (label: string): string => label.replace(/^(An?) /, (_, article: string) => `${article.toLowerCase()} `);
 
 /** A sentence for a person, for the commands a person reads most. */
@@ -563,7 +576,14 @@ export function accessSentence(name: string, status: number, body: unknown): str
                 (one.written === "allow" && one.effect !== "allow" ? `\n    ${drawn(`Your settings say Allow for it, and Yam reads it as Ask: ${one.notAllowed ?? ""}`)}` : ""),
             )),
         "  Anything not listed: Ask.",
+        // What the person is asked about, whoever asks, and the never-allowed list (0.2.13).
+        ...(typeof (answer["asked"] as { sentence?: unknown } | undefined)?.sentence === "string" ? ["", drawn((answer["asked"] as { sentence: string }).sentence)] : []),
+        ...neverLines(answer["never"]),
       ].join("\n");
+    }
+    case "never": {
+      const sentence = answer["sentence"];
+      return typeof sentence === "string" ? drawn(sentence) : "Changed.";
     }
     case "switch": {
       const sentence = answer["sentence"];
@@ -610,7 +630,10 @@ export function accessSentence(name: string, status: number, body: unknown): str
               : notATerminalInstead(you.notAPerson) !== undefined
                 ? // Its output piped, in the person's own Terminal: why, and what to do (W5-1434).
                   `You are ${unnamedMidSentence(you.label)}. ${you.notAPerson!.charAt(0).toUpperCase()}${you.notAPerson!.slice(1)}, so Yam does not take it for you. ${notATerminalInstead(you.notAPerson)!}`
-                : `You are ${unnamedMidSentence(you.label)}: Yam cannot tell which agent or person this is.`
+                : you.label.endsWith(" (command line)")
+                  ? // A command-line program named by the program it runs under (0.2.13): one name for every command of that run.
+                    `You are ${you.label}: a program on the command line, named by the program it runs under. Yam asks the person before it uses System Settings or a password manager.`
+                  : `You are ${unnamedMidSentence(you.label)}: Yam cannot tell which agent or person this is.`
             : `You are ${you.label} (${you.kind}).`,
         ),
         answer["stopped"] === true ? "Agents are stopped." : "Agents are not stopped.",
@@ -624,6 +647,8 @@ export function accessSentence(name: string, status: number, body: unknown): str
                 (one.canonical ? "" : " — warning: its state is not in the usual place, so an agent's configuration may have started it"),
             ),
         ),
+        // Programs on the command line (0.2.13): each run, by the program it runs under, and its id for yam stop --agent.
+        ...((answer["programs"] ?? []) as Array<{ id: string; label: string; live?: boolean }>).map((one) => drawn(`Program ${one.label}: ${one.live === false ? "ended" : "running"} (yam stop --agent ${one.id})`)),
       ].join("\n");
     }
     default:

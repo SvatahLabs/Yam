@@ -456,7 +456,7 @@ Exit codes: 0 ok · 10 refused
 ```text
 yam access switch <screen|pointer|keyboard|clipboard|windows|programs|apps> <off|ask|allowed> [--json]
 
-Turn one capability Off (no agent may, whatever it was allowed), to Ask (agents ask you first), or Allowed (programs you set to Allow may, without asking). Allowed never covers Yam, terminals, browsers and the rest of the sensitive set, or anything while agents are stopped; and an agent may use it only while Yam or yam access watch is open.
+Turn one capability Off (no agent may, whatever it was allowed), to Ask (agents ask you first), or Allowed (programs you set to Allow may, without asking). Allowed never covers Yam, System Settings, password managers, or anything while agents are stopped; and an agent may use it only while Yam or yam access watch is open.
 
   --json  one JSON document on stdout, nothing else
 
@@ -475,6 +475,27 @@ Allow, ask about or deny a known program. --agent names a paired agent, or a con
   --program <path>  a program by its path
   --name <name>     a name an agent gives itself: ask or deny only
   --forget <id>     take a known program off the list
+  --json            one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused · 64 usage
+```
+
+### `yam access never`
+
+```text
+yam access never (--app <name> | --host <host> | --program <path>) [--json]
+       yam access never --remove <id> [--json]
+       yam access never --default <metadata|schemes|remote-browsers> (--off | --on) [--json]
+
+The never-allowed list: what no agent or command-line program may use, whatever it was given. Keep it short, for what is truly dangerous. Its defaults (cloud metadata addresses, file: and other local schemes, other computers' browsers) can each be switched off; yam access controls shows the list.
+
+  --app <name>      an application, by its name
+  --host <host>     a website, by its host
+  --program <path>  a program, by its path
+  --remove <id>     take one of your entries off the list
+  --default <id>    one of the list's defaults
+  --off             switch that default off
+  --on              switch it back on
   --json            one JSON document on stdout, nothing else
 
 Exit codes: 0 ok · 10 refused · 64 usage

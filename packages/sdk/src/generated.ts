@@ -62,6 +62,7 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
   { id: "postAccessChord", verb: "post", path: "/access/chord", summary: "Say whether the app's global stop chord is registered (person, the app)" },
   { id: "postAccessConfirmations", verb: "post", path: "/access/confirmations", summary: "Confirm an agent configuration's launch grants, once (person)" },
   { id: "postAccessControlsKnown", verb: "post", path: "/access/controls/known", summary: "Allow, ask about or deny a known program; a name an agent gives itself is never Allow (person)" },
+  { id: "postAccessControlsNever", verb: "post", path: "/access/controls/never", summary: "Add to or take off the never-allowed list, or switch one of its defaults off or on (person)" },
   { id: "postAccessControlsSwitches", verb: "post", path: "/access/controls/switches", summary: "Turn one capability Off, to Ask, or Allowed (person)" },
   { id: "postAccessGrants", verb: "post", path: "/access/grants", summary: "Grant a permission to an agent (person)" },
   { id: "postAccessOsByPermission", verb: "post", path: "/access/os/{permission}", summary: "Ask the operating system for a permission (person)" },
@@ -107,7 +108,7 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
 ];
 
 /** Every event kind the stream carries (LLD §13.5). */
-export const EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log", "access.requested", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed", "access.view-refused", "access.web-reached", "agent.connected", "agent.left", "control.changed", "input.starting", "input.dispatched", "screenshot.taken", "display.held", "display.person"] as const;
+export const EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log", "access.requested", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed", "access.view-refused", "access.web-reached", "access.app-used", "access.program-started", "agent.connected", "agent.left", "control.changed", "input.starting", "input.dispatched", "screenshot.taken", "display.held", "display.person"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 export interface ServiceConnection {
@@ -366,6 +367,11 @@ export class GeneratedClient {
   /** `POST /access/controls/known` — Allow, ask about or deny a known program; a name an agent gives itself is never Allow (person) */
   async postAccessControlsKnown(body?: unknown): Promise<unknown> {
     return await this.call("post", `/access/controls/known`, { body, });
+  }
+
+  /** `POST /access/controls/never` — Add to or take off the never-allowed list, or switch one of its defaults off or on (person) */
+  async postAccessControlsNever(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/controls/never`, { body, });
   }
 
   /** `POST /access/controls/switches` — Turn one capability Off, to Ask, or Allowed (person) */

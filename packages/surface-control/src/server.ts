@@ -54,7 +54,7 @@ import {
   WAIT_ENDED,
   type WaitEnded,
 } from "./dispatcher.js";
-import type { DisplayNamed } from "@svatah/yam-surface";
+import { allowLinkLocalWhen, type DisplayNamed } from "@svatah/yam-surface";
 import type { AdapterFactoryFn } from "./adapter-factory.js";
 import { createSessionStore, type SessionStore } from "./sessions.js";
 import { createReferenceStore } from "./references.js";
@@ -96,9 +96,9 @@ import {
 } from "./access-point.js";
 import { isRemoteLoginReason } from "./remote-login.js";
 import { notATerminalInstead } from "./windows-console.js";
-import { exeNamesNoProgram, heldUntilConfirmed, launchPolicyRefusal, namesPrincipal, normalizeScope, rulesStoppingNothing, scopeNeverHolds, terminalName, wildcardEntry } from "./decide.js";
+import { exeNamesNoProgram, heldUntilConfirmed, launchPolicyRefusal, namesPrincipal, normalizeScope, rulesStoppingNothing, scopeNeverHolds, terminalName } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
-import { confirmedConfigurations, forgetKnown, forgetPaired, pairAgent, pairedByCredential, policyPath, policyWrittenHere, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
+import { confirmedConfigurations, denyDefaultsOff, setDenyDefault, forgetKnown, forgetPaired, pairAgent, pairedByCredential, policyPath, policyWrittenHere, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
 import { allowRefusedFor, asRead, codeSigner, executableLabel, realPathOf } from "./known-programs.js";
 import { ASK_WAIT_MS, AccessRequests, REQUEST_LIFETIME_MS, askingHarness, harnessWaitMs, parseUntil, whileHeld, type AskerView, type HarnessAnswer } from "./requests.js";
 import { PersonViews, presenceRow, VIEW_REFUSED_HOLD_MS } from "./views.js";
@@ -108,8 +108,8 @@ import { ViewHosts } from "./view-hosts.js";
 import { registerBroker, registeredBrokers, registryDir } from "./registry.js";
 import { isStopped, NOT_STOPPED, readStop, signalHelpers, stopPath, writeResume, writeStop, type StopState } from "./stop.js";
 import { randomBytes } from "node:crypto";
-import type { Capability, Grant, KnownIdentity, KnownProgram, Permission } from "@svatah/yam-contract";
-import { CAPABILITIES, CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, HANDOVER_KEEPS, HANDOVER_PERMISSIONS, HANDOVER_WORDS, NAME_NOT_ALLOWED, OPERATIONS, PERMISSION_NAMES, RUNS_CODE_NOT_ALLOWED, SWITCH_WORDS, accessOperationByName, permissionByName, runsAnyCode } from "@svatah/yam-contract";
+import type { Capability, DenyDefaultId, Grant, KnownIdentity, KnownProgram, Permission } from "@svatah/yam-contract";
+import { ASKED_CATEGORIES, ASK_SET_SENTENCE, CAPABILITIES, CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, DENY_DEFAULTS, HARD_EXCLUSIONS, HANDOVER_KEEPS, HANDOVER_PERMISSIONS, HANDOVER_WORDS, NAME_NOT_ALLOWED, OPERATIONS, PERMISSION_NAMES, RUNS_CODE_NOT_ALLOWED, SWITCH_WORDS, accessOperationByName, permissionByName, runsAnyCode } from "@svatah/yam-contract";
 import type { Socket } from "node:net";
 import { createRedactionPolicy, type RedactionPolicy } from "./redaction.js";
 import { failedEnvelope, makeRequestId, refusedEnvelope } from "./envelope.js";
@@ -847,6 +847,25 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       views.broadcast("access.web-reached", { ...said, label: connection.principal.label });
     },
   };
+  /*
+   * Each application and program an agent or a command-line program first
+   * uses, once a caller and name a broker run (Yam 0.2.13): an access record,
+   * which Recent lists, and an event for the views, as a web host is.
+   */
+  const usedSeen = new Set<string>();
+  const firstUses: NonNullable<AccessPointContext["firstUses"]> = {
+    seen: (connection, key) => usedSeen.has(`${principals.agentOf(connection)?.id ?? connection.principal.id}\u0000${key}`),
+    said: (connection, used) => {
+      const agent = principals.agentOf(connection)?.id ?? connection.principal.id;
+      usedSeen.add(`${agent}\u0000${used.kind}\u0000${used.name.toLowerCase()}`);
+      const event = used.kind === "app" ? "access.app-used" : "access.program-started";
+      const said = { agent, name: used.name, permission: used.permission, via: used.via };
+      record("access", { event, ...said }, connection);
+      views.broadcast(event, { ...said, label: connection.principal.label });
+    },
+  };
+  // The deny list's first entry, as the HTTP adapter enforces it too (0.2.13): the person's switch, read at each request.
+  allowLinkLocalWhen(() => denyDefaultsOff(readPolicy(options.stateDir ?? brokerStateDir()).settings).includes("metadata"));
   const access: AccessPointContext = {
     principals,
     yam,
@@ -874,6 +893,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     stop: () => stopOnDisk(),
     audit,
     webHosts,
+    firstUses,
   };
 
   /*
@@ -1278,30 +1298,23 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    *   so whoever may drop there is counted by that grant, above.
    */
   const terminalTypistsNow = (): string[] => {
-    const now = (options.now ?? Date.now)();
-    const live = (grant: Grant): boolean => grant.lifetime.kind !== "until" || Date.parse(grant.lifetime.until) > now;
-    const policy = readPolicy(stateDir);
-    const allowed = [...policy.grants, ...requests.grants(), ...heldLaunchGrants()].filter((grant) => grant.effect === "allow" && live(grant));
     /*
-     * And the clipboard a known program set to Allow gets while Clipboard is
-     * Allowed (W5-1284): `knownGrants` makes those at its next call and keeps
-     * them nowhere, so they were never read here, and a pointer grant on a
-     * terminal left the watch's approve live. Any such program counts, whether
-     * or not it is connected: the next one to connect has them.
+     * Since 0.2.13 (the owner: "Narrow: settings + passwords") `*`, a handover
+     * and every command-line program cover typing into a terminal, so a grant
+     * that lets someone type there no longer counts: it would have turned the
+     * views' answers off for as long as any handover or program ran. The
+     * terminal that shows a view stays out of every agent's input by process
+     * identity (`view-hosts.ts`, failing safe to every terminal where a
+     * multiplexer cannot say), which no grant lifts. What still counts is an
+     * application session on a terminal: it drives the whole application,
+     * and the exclusion is per window.
      */
-    const knownCopies = policy.switches.clipboard === "allowed" && policy.known.some((entry) => entry.effect === "allow");
-    const pastes = knownCopies || allowed.some((grant) => grant.permission === "clipboard.write" || grant.permission === "clipboard.read");
-    const onATerminal = (grant: Grant): boolean => grant.scope.some((entry) => !wildcardEntry(entry) && terminalName(entry));
-    const types = (grant: Grant): boolean =>
-      (grant.permission === "input.keyboard" || grant.permission === "app.drive" || (grant.permission === "input.pointer" && pastes)) && onATerminal(grant);
-    const typing = allowed.filter(types);
     const onTerminal = sessions.list().filter((row) => {
       const target = sessions.get(row.sessionId)?.targetId ?? "";
       return target.startsWith("app:") && terminalName(target.slice("app:".length));
     });
     const open = new Set(onTerminal.map((row) => row.sessionId));
     return [...new Set([
-      ...typing.map((grant) => principals.labelFor(grant.principal)),
       ...onTerminal.flatMap((row) => {
         const owner = sessions.get(row.sessionId)?.owner;
         if (owner === undefined || owner.kind === "person") return [];
@@ -1367,6 +1380,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       ...(lastInput !== undefined && (options.now ?? Date.now)() - Date.parse(lastInput.at) < 10_000 ? { input: lastInput } : {}),
       // What Yam may control, and which programs it knows (D12): drawn on Access.
       controls: controlsNow(),
+      // The command-line programs seen this broker run (0.2.13): Access lists them beside the agents.
+      programs: await principals.programRuns(),
       recent: audit
         .tail(30, (entry) => entry.kind === "retention-cut" || (entry.kind === "access" && !quiet.has(String(entry.detail?.["event"] ?? "")) && newestOfStretch(entry.detail)))
         .map((entry) => ({ at: entry.at, kind: entry.kind, ...(entry.principal === undefined ? {} : { who: entry.principal.label }), ...(entry.detail === undefined ? {} : { detail: entry.detail }) })),
@@ -1403,6 +1418,20 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * it anyway is Ask, with what the policy says beside it. A policy that
    * cannot be read is said, never shown as everything allowed.
    */
+  /** The person's own deny-list entries (0.2.13), one per entry however many grants it made: its id, what, and when. */
+  const neverEntries = (grants: readonly Grant[]): Array<{ id: string; what: string; kind: string; at: string }> => {
+    const out = new Map<string, { id: string; what: string; kind: string; at: string }>();
+    for (const grant of grants) {
+      if (grant.principal !== "*" || grant.effect !== "deny") continue;
+      const id = grant.reason?.startsWith("never:") === true ? grant.reason.slice("never:".length) : grant.id;
+      if (out.has(id)) continue;
+      const scope = grant.scope[0] ?? "";
+      const kind = grant.permission === "http.request" || grant.permission === "web.open" ? "website" : scope.startsWith("exe:") || grant.permission === "program.start" ? "program" : "application";
+      const what = kind === "website" ? scope.replace(/^https?:\/\//, "").replace(/\/$/, "") : kind === "program" ? executableLabel(scope.replace(/^exe:/, "")) : scope;
+      out.set(id, { id, what, kind, at: grant.createdAt });
+    }
+    return [...out.values()];
+  };
   const controlsNow = (): Record<string, unknown> => {
     const policy = readPolicy(stateDir);
     return {
@@ -1417,6 +1446,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       states: SWITCH_WORDS,
       known: policy.known.map(asRead),
       unlisted: "ask",
+      // The deny list (0.2.13): its defaults and whether each is on, the person's own entries, and what no one can change.
+      never: {
+        defaults: DENY_DEFAULTS.map((one) => ({ ...one, on: !denyDefaultsOff(policy.settings).includes(one.id) })),
+        mine: neverEntries(policy.grants),
+        always: [...(HARD_EXCLUSIONS.find((one) => one.platform === "all")?.never ?? []), ...(HARD_EXCLUSIONS.find((one) => one.platform === process.platform)?.never ?? [])],
+      },
+      asked: { categories: [...ASKED_CATEGORIES], sentence: ASK_SET_SENTENCE },
       nameNotAllowed: NAME_NOT_ALLOWED,
       ...(policy.ok ? {} : { problem: policy.reason }),
     };
@@ -1466,6 +1502,78 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       views.broadcast("access.decided", { switch: asked, by: connection.principal.label });
       record("access", { event: "access.switched", capability: asked.capability, state: asked.state, name: CAPABILITY_WORDS[asked.capability].name }, connection);
       return [200, { ok: true, capability: asked.capability, state: asked.state, sentence: `${CAPABILITY_WORDS[asked.capability].name}: ${SWITCH_WORDS[asked.state].label}. ${SWITCH_WORDS[asked.state].sentence}` }];
+    },
+
+    /*
+     * The deny list (Yam 0.2.13; the owner: "Deny should be rare and only for
+     * absolutely dangerous command - configurable by the user in Yam"): one
+     * of its defaults switched on or off, or an entry of the person's own —
+     * an application, a website by its host, a program by its path — refused
+     * to every agent and command-line program, or one taken off. The
+     * person's alone: no agent or program reaches this route.
+     */
+    never: async (connection, input) => {
+      const parsed = accessOperationByName("never")!.inputSchema.safeParse(input);
+      const bad = (message: string): [number, unknown] => [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", message)];
+      if (!parsed.success) return bad("Name an application (--app), a website (--host), a program (--program), a default (--default with --on or --off), or an entry to remove (--remove).");
+      const asked = parsed.data as { app?: string; host?: string; program?: string; default?: DenyDefaultId; off?: boolean; on?: boolean; remove?: string };
+      const named = [asked.app, asked.host, asked.program, asked.default, asked.remove].filter((one) => one !== undefined).length;
+      if (named !== 1) return bad("Name one thing: an application, a website, a program, a default or an entry to remove.");
+      const by = connection.principal.label;
+      if (asked.default !== undefined) {
+        if (asked.on === asked.off) return bad("Say --on or --off for a default of the deny list.");
+        const entry = DENY_DEFAULTS.find((one) => one.id === asked.default)!;
+        setDenyDefault(stateDir, entry.id, asked.on === true);
+        views.broadcast("access.decided", { never: { default: entry.id, on: asked.on === true }, by });
+        record("access", { event: "access.never-default", id: entry.id, name: entry.name, on: asked.on === true }, connection);
+        return [200, { ok: true, sentence: asked.on === true ? `${entry.name}: refused again, for every agent and program.` : `${entry.name}: off. Yam no longer refuses these by default; ${entry.why.charAt(0).toLowerCase()}${entry.why.slice(1)}` }];
+      }
+      const policy = readPolicy(stateDir);
+      if (asked.remove !== undefined) {
+        const group = policy.grants.find((one) => one.id === asked.remove)?.reason ?? `never:${asked.remove}`;
+        const kept = policy.grants.filter((one) => !(one.principal === "*" && one.effect === "deny" && (one.id === asked.remove || one.reason === group)));
+        if (kept.length === policy.grants.length) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no entry ${asked.remove} on your deny list; yam access controls lists them.`)];
+        writePolicy(stateDir, kept);
+        views.broadcast("access.decided", { never: { removed: asked.remove }, by });
+        record("access", { event: "access.never-removed", id: asked.remove }, connection);
+        return [200, { ok: true, sentence: "Taken off your deny list." }];
+      }
+      const group = `n_${randomBytes(6).toString("base64url")}`;
+      const at = new Date().toISOString();
+      const deny = (permission: Permission, scope: string[]): Grant => ({
+        id: `${group}_${permission.replace(".", "-")}`,
+        principal: "*",
+        permission,
+        scope,
+        effect: "deny",
+        lifetime: { kind: "always" },
+        attendance: "attended",
+        origin: "policy",
+        createdBy: by,
+        createdAt: at,
+        reason: `never:${group}`,
+      });
+      let made: Grant[];
+      let what: string;
+      if (asked.app !== undefined) {
+        const app = asked.app.trim();
+        made = ["app.drive", "screen.view", "input.pointer", "input.keyboard", "window.manage"].map((permission) => deny(permission as Permission, [app]));
+        what = app;
+      } else if (asked.host !== undefined) {
+        const host = asked.host.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/\/.*$/, "");
+        if (host === "" || host.includes("*")) return bad("Name a website by its host, such as example.com.");
+        made = [deny("web.open", [`https://${host}/`, `http://${host}/`]), deny("http.request", [host])];
+        what = host;
+      } else {
+        const path = realPathOf(asked.program!);
+        if (!existsSync(path)) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no program at ${asked.program!}.`)];
+        made = [deny("program.start", [path]), ...["app.drive", "screen.view", "input.pointer", "input.keyboard", "window.manage"].map((permission) => deny(permission as Permission, [`exe:${path}`]))];
+        what = executableLabel(path);
+      }
+      writePolicy(stateDir, [...policy.grants, ...made]);
+      views.broadcast("access.decided", { never: { id: group, what }, by });
+      record("access", { event: "access.never-added", id: group, what }, connection);
+      return [200, { ok: true, id: group, sentence: `${what} is on your deny list: no agent or program may use it. yam access never --remove ${group} takes it off.` }];
     },
 
     /*

@@ -21,7 +21,8 @@ import { readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, normalize, sep } from "node:path";
 import type { Capability, ErrorNext, Grant, KnownEffect, Permission, Principal, SwitchState } from "@svatah/yam-contract";
-import { CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, LINUX_APPLICATIONS, PERMISSION_NAMES, SENSITIVE_APPLICATIONS, WINDOW_YOU_MAY_NOT_USE, applicationSentence, capabilityOf, macApplication, permissionByName, runsAnyCode, sameExecutable } from "@svatah/yam-contract";
+import { CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, DENY_DEFAULTS, LINUX_APPLICATIONS, askedByName, askedCategory, type DenyDefaultId, PERMISSION_NAMES, SENSITIVE_APPLICATIONS, WINDOW_YOU_MAY_NOT_USE, applicationSentence, capabilityOf, macApplication, permissionByName, runsAnyCode, sameExecutable } from "@svatah/yam-contract";
+import { refusedDestination } from "@svatah/yam-surface";
 import {
   APP_REFUSAL,
   ATTACH_REFUSAL,
@@ -62,6 +63,13 @@ export interface Check {
   };
   /** A hard exclusion no grant lifts, not even one that names it (Linux's authentication prompts and screen locks). */
   readonly hard?: true;
+  /**
+   * For `web.attach` on loopback (Yam 0.2.13): whether the browser listening
+   * there was started by the asking agent or program (its process descends
+   * from the agent's host or the program's run). Anything else is the
+   * person's own browser, with their signed-in sessions, and is asked about.
+   */
+  readonly startedByCaller?: boolean;
   /** The display a computer-control check is on, as the window system names it (`:99`): an unattended grant covers only its own (§5.2). */
   readonly display?: string;
   /**
@@ -103,6 +111,8 @@ export interface DecisionContext {
    * makes for the capabilities that are *Allowed*, which `grants` carries.
    */
   readonly known?: { readonly id: string; readonly effect: KnownEffect; readonly label: string };
+  /** The deny list's defaults the person switched off on Access (Yam 0.2.13): each one listed no longer refuses. */
+  readonly denyDefaultsOff?: readonly DenyDefaultId[];
 }
 
 export type Decision =
@@ -170,6 +180,8 @@ export function namesPrincipal(grant: Grant, principal: Principal, actingFor: st
   if (principal.agent !== undefined && grant.principal === principal.agent) return true;
   if (principal.kind === "unattributed" && grant.principal === "unattributed") return true;
   if (principal.kind === "agent" && grant.principal === "agent:*") return true;
+  // Everyone but the person (0.2.13): what the deny list a person writes names, agents and command-line programs alike.
+  if (principal.kind !== "person" && grant.principal === "*") return true;
   return false;
 }
 
@@ -603,6 +615,15 @@ export function rulesStoppingNothing(grants: readonly Grant[], places: ProgramPl
 /** How narrow a grant is: a named target beats a pattern, a pattern beats `*`. */
 function specificity(grant: Grant): number {
   if (grant.scope.length === 0) return 0;
+  /*
+   * A handover's grant is `*`, and so is the copy of it that names the
+   * operating system's shell (YB-31, `withHandedShell`): the copy ranked as a
+   * grant naming applications, and outranked a person's own unattended `*` on
+   * the whole display (0.2.13, where every command-line program holds a
+   * handover's grants: "This needs a person watching" with the person's
+   * unattended grant live).
+   */
+  if (grant.handover !== undefined) return 1;
   if (grant.scope.every((one) => one === "*" || one.trim().startsWith("display:"))) return 1;
   if (grant.scope.some(wildcardEntry)) return 2;
   return 3;
@@ -622,6 +643,12 @@ function todaysRefusal(check: Check): string {
     case "web.open":
       return urlRefusal(check.target, {}) ?? `An agent may not open "${check.target}".`;
     case "web.attach":
+      // The person's own browser on loopback (0.2.13): asked about, and said as theirs; elsewhere, today's rule.
+      try {
+        if (isLoopback(new URL(check.target).hostname)) return `This needs a person's permission: join your browser at ${check.target}, where you may be signed in to your accounts.`;
+      } catch {
+        // Not an address: today's sentence.
+      }
       return ATTACH_REFUSAL(check.target);
     case "program.start":
       return PROGRAM_REFUSAL(check.target);
@@ -659,7 +686,9 @@ function oneApplication(check: Check): string | undefined {
 
 /** Whether a check is about an application of the sensitive set (design §4, §10.2): by its category on the display, or by its name. */
 function sensitiveCheck(check: Check): boolean {
-  return check.application?.sensitive !== undefined || (APPLICATION_SCOPED.has(check.permission) && !check.target.trim().startsWith("display:") && sensitiveName(check.target));
+  // The ask set only (0.2.13, "Narrow: settings + passwords"): a terminal, an editor or a browser is covered by `*` now.
+  if (check.application?.sensitive !== undefined) return askedCategory(check.application.sensitive) || askedByName([...check.application.names, check.target]);
+  return APPLICATION_SCOPED.has(check.permission) && !check.target.trim().startsWith("display:") && askedName(check.target);
 }
 
 /**
@@ -690,24 +719,96 @@ function refusedByAPattern(check: Check): string {
 }
 
 /** The catalogue's default for an agent, made concrete for this target (design §4). */
-function agentDefault(check: Check): "allow" | "ask" | "deny" {
+function agentDefault(check: Check, off: readonly DenyDefaultId[] = []): "allow" | "ask" | "deny" {
+  /*
+   * What the deny list refused by default and the person switched off (0.2.13,
+   * the spec's §6.1) is no longer refused: like anything else no grant covers,
+   * the person is asked.
+   */
   switch (check.permission) {
     case "web.open":
-      return urlRefusal(check.target, {}) === undefined ? "allow" : "deny";
+      return urlRefusal(check.target, {}) === undefined ? "allow" : off.includes("schemes") ? "ask" : "deny";
     case "web.attach": {
       try {
-        return isLoopback(new URL(check.target).hostname) ? "allow" : "deny";
+        // On loopback, a browser the caller started is allowed; the person's own, with its signed-in sessions, is asked about (0.2.13).
+        return isLoopback(new URL(check.target).hostname) ? (check.startedByCaller === true ? "allow" : "ask") : off.includes("remote-browsers") ? "ask" : "deny";
       } catch {
         return "deny";
       }
     }
     case "http.request":
       return "allow";
+    // Watching another agent's session is a question between agents, not a danger (0.2.13, the spec's §6.1): asked.
     case "session.observe":
-      return "deny";
+      return "ask";
     default:
       return permissionByName(check.permission)?.defaultForAgents ?? "deny";
   }
+}
+
+/**
+ * What a command-line program gets where no grant decides (Yam 0.2.13): it
+ * holds a handover's grants for its run, so what is left here is the ask set
+ * (`*` never covers it), the person's browser, and computer control where it
+ * was given no grants at all.
+ */
+function commandLineDefault(check: Check, sensitive: boolean, off: readonly DenyDefaultId[] = []): "allow" | "ask" | "deny" {
+  if (sensitive) return "ask";
+  if (check.permission === "web.attach" || check.permission === "web.open") return agentDefault(check, off);
+  return COMPUTER_CONTROL.has(check.permission) ? "deny" : "allow";
+}
+
+/** The host a check reaches, for the deny list: a URL's, or the target itself where it is a host. */
+function hostOfTarget(target: string): string | undefined {
+  if (target.includes("://")) {
+    try {
+      return new URL(target).hostname;
+    } catch {
+      return undefined;
+    }
+  }
+  // A host, perhaps with a port; an IPv6 address in brackets keeps its colons.
+  const bare = target.trim().replace(/^\[([^\]]*)\](?::\d+)?$/, "$1").replace(/^([^:]*):\d+$/, "$1");
+  return bare === "" ? undefined : bare;
+}
+
+/**
+ * Which entry of the deny list's defaults refuses this check, if any (Yam
+ * 0.2.13; `DENY_DEFAULTS`): cloud metadata and link-local addresses, pages
+ * that are not web pages, and browsers on other machines. One the person
+ * switched off refuses nothing.
+ */
+export function denyListed(check: Check, off: readonly DenyDefaultId[] = []): (typeof DENY_DEFAULTS)[number] | undefined {
+  const entry = (id: DenyDefaultId): (typeof DENY_DEFAULTS)[number] | undefined => (off.includes(id) ? undefined : DENY_DEFAULTS.find((one) => one.id === id));
+  if (check.permission === "web.open") {
+    let parsed: URL | undefined;
+    try {
+      parsed = new URL(check.target);
+    } catch {
+      // A path, resolved against the session's address by the adapter.
+      return undefined;
+    }
+    if (!["http:", "https:", "about:"].includes(parsed.protocol)) return entry("schemes");
+    if (refusedDestination(parsed.hostname) !== undefined) return entry("metadata");
+    return undefined;
+  }
+  if (check.permission === "http.request") {
+    const host = hostOfTarget(check.target);
+    return host !== undefined && refusedDestination(host) !== undefined ? entry("metadata") : undefined;
+  }
+  if (check.permission === "web.attach") {
+    try {
+      return isLoopback(new URL(check.target).hostname) ? undefined : entry("remote-browsers");
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+/** What a refusal by the deny list says: which entry, why, and where the person changes it. */
+export function denyListSentence(entry: (typeof DENY_DEFAULTS)[number]): string {
+  return `${entry.name} are on Yam's never-allowed list. ${entry.why} Nothing was done. Only the person can change this, on Access under Never allowed.`;
 }
 
 function denied(
@@ -791,7 +892,8 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
    */
   const actsAnywhere =
     control || TOUCHES_THE_DISPLAY.has(check.permission) || check.permission === "program.start" || check.permission === "project.run";
-  const agentActs = principal.kind === "agent" && check.permission !== "session.observe";
+  // And a command-line program's run a person stopped by name (0.2.13), as an agent is.
+  const agentActs = (principal.kind === "agent" || (principal.kind === "unattributed" && principal.program !== undefined)) && check.permission !== "session.observe";
   if (stopped && (actsAnywhere || agentActs) && !(principal.kind === "person" && principal.channel === "app")) {
     return denied(check, "stopped", "Agents were stopped by a person. Nothing was done.", { kind: "do-not-retry" });
   }
@@ -809,8 +911,32 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
   if (capability !== undefined && context.switches?.[capability] === "off") {
     return denied(check, "off", switchedOff(capability), { kind: "do-not-retry" });
   }
-  if (capability !== undefined && principal.kind === "agent" && context.known?.effect === "deny") {
+  if (capability !== undefined && (principal.kind === "agent" || principal.kind === "unattributed") && context.known?.effect === "deny") {
     return denied(check, "grant", KNOWN_DENIED, { kind: "do-not-retry" });
+  }
+  /*
+   * The deny list's defaults (Yam 0.2.13): refused to every agent and
+   * program, whatever `*` or a handover says, unless the person switched the
+   * entry off — or wrote a rule of their own that names this target.
+   */
+  const listed = denyListed(check, context.denyDefaultsOff);
+  if (listed !== undefined) {
+    const named = context.grants.some(
+      (grant) =>
+        grant.effect === "allow" &&
+        grant.origin !== "default" &&
+        grant.handover === undefined &&
+        grant.permission === check.permission &&
+        namesPrincipal(grant, principal, context.actingFor, context.configuration ?? principal.configuration) &&
+        grant.scope.some((entry) => !wildcardEntry(entry) && scopeCovers(check.permission, entry, check)),
+    );
+    /*
+     * Non-web pages and other machines' browsers were refused before the
+     * list (the catalogue's rule), and say it in today's words, which the
+     * launch fixture holds byte for byte (W5-1456): a launch flag such as
+     * `--allow-file-urls` still names them. Only the new entry says the list.
+     */
+    if (!named) return denied(check, "grant", listed.id === "metadata" ? denyListSentence(listed) : todaysRefusal(check), { kind: "do-not-retry" });
   }
 
   /*
@@ -823,7 +949,8 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
    * accessibility interface (`app.drive`), and on the display where a check
    * carries no category. `app.drive *` covered Terminal (W3B-95).
    */
-  const sensitive = sensitiveCheck(check);
+  // And the person's own browser, joined by `web.attach` (0.2.13): only a grant that names its endpoint covers it.
+  const sensitive = sensitiveCheck(check) || (check.permission === "web.attach" && check.startedByCaller !== true && agentDefault(check) === "ask");
   const live = (grant: Grant): boolean =>
     grantLive(grant, {
       ...(check.batch === undefined ? {} : { batch: check.batch }),
@@ -849,7 +976,7 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
        * application of the sensitive set driven through its accessibility
        * interface, which `app.drive` names by the name it was asked for.
        */
-      !(grant.reason === KNOWN_ALLOWED && check.permission === "app.drive" && sensitiveName(check.target)),
+      !(grant.reason === KNOWN_ALLOWED && check.permission === "app.drive" && askedName(check.target)),
   );
   if (check.excluded !== undefined) {
     const named = check.hard === true
@@ -912,9 +1039,13 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
   );
   const grant = ranked[0];
 
-  // Unattributed keeps today's behaviour for every permission that existed (D4).
+  /*
+   * A command-line program is decided as an agent under a handover (Yam
+   * 0.2.13, replacing D4): its run's grants are a handover's, and what they
+   * leave is decided here — the ask set is asked about.
+   */
   const effect =
-    grant?.effect ?? (principal.kind === "unattributed" ? (control ? "deny" : "allow") : agentDefault(check));
+    grant?.effect ?? (principal.kind === "unattributed" ? commandLineDefault(check, sensitive, context.denyDefaultsOff) : agentDefault(check, context.denyDefaultsOff));
 
   if (effect === "allow") {
     // An unattended grant that is live here covers its display without a person watching (§5.2); every other needs one.
@@ -990,6 +1121,11 @@ export function sensitiveCategoryOf(target: string): (typeof SENSITIVE_APPLICATI
    * W4-40).
    */
   return macApplication({ bundle: wanted.replace(/^bundle:/, ""), executable: wanted, name: wanted }).category;
+}
+
+/** Whether an application, by the name it is asked for, is in the ask set: System Settings or a password manager (Yam 0.2.13). */
+export function askedName(target: string): boolean {
+  return askedCategory(sensitiveCategoryOf(target)) || askedByName([target, target.replace(/^bundle:/, "")]);
 }
 
 /** Whether an application, by the name it is asked for, is in the sensitive set (design §10.2). */
@@ -1203,7 +1339,7 @@ export function capPolicy(child: LaunchPolicy, parent: LaunchPolicy): LaunchPoli
     allowPrograms: cap(child.allowPrograms, parent.allowPrograms, (one) => programAllowed(one, parentPrograms)),
     // A parent's '*' does not cover Yam, so it cannot hand Yam on either (design §10.2).
     // Nor the sensitive set (design §4; W3B-95): a terminal is handed on only where the parent names it.
-    allowApps: cap(child.allowApps, parent.allowApps, (one) => (parentApps.includes("*") && !YAM_NAMES.test(one.trim()) && !sensitiveName(one)) || parentApps.includes(one.toLowerCase())),
+    allowApps: cap(child.allowApps, parent.allowApps, (one) => (parentApps.includes("*") && !YAM_NAMES.test(one.trim()) && !askedName(one)) || parentApps.includes(one.toLowerCase())),
     allowFileUrls: child.allowFileUrls === true && parent.allowFileUrls === true,
     allowUpload: child.allowUpload === true && parent.allowUpload === true,
     /*
@@ -1216,7 +1352,7 @@ export function capPolicy(child: LaunchPolicy, parent: LaunchPolicy): LaunchPoli
      */
     grants: parseGrantFlags(child.grants ?? []).flatMap((mine) => {
       const theirs = parseGrantFlags(parent.grants ?? []).filter((one) => one.permission === mine.permission);
-      const starCovers = (entry: string): boolean => !YAM_NAMES.test(entry.trim()) && !sensitiveName(entry);
+      const starCovers = (entry: string): boolean => !YAM_NAMES.test(entry.trim()) && !askedName(entry);
       const scope = mine.scope.filter((entry) => theirs.some((one) => one.scope.includes(entry) || (one.scope.includes("*") && starCovers(entry))));
       return scope.length === 0 ? [] : [`${mine.permission}=${scope.join(",")}`];
     }),

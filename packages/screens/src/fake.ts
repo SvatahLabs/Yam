@@ -223,6 +223,7 @@ export function fakeService(responses: FakeResponses = {}): FakeService {
     postAccessAgents: (body) => wrote("postAccessAgents", body),
     postAccessControlsSwitches: (body) => wrote("postAccessControlsSwitches", body),
     postAccessControlsKnown: (body) => wrote("postAccessControlsKnown", body),
+    postAccessControlsNever: (body) => wrote("postAccessControlsNever", body),
     deleteAccessControlsKnownById: (id) => wrote("deleteAccessControlsKnownById", id),
     getProject: () => answer("getProject", responses.project, "GET /project"),
     getPlan: () => answer("getPlan", responses.plan, "GET /plan"),

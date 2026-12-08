@@ -786,7 +786,8 @@ describe("what a principal changes about an operation (design §3.5)", () => {
  */
 describe("a program Yam cannot attribute is an unnamed program, on every view (W4-108)", () => {
   it("is labelled so, with how it reached Yam and its pid after it, never by the kind's name", async () => {
-    const principals = new Principals({ table: table([...DESK, proc(30, 10)]), brokerPid: 7 });
+    // Yam 0.2.13 (spec §4.1 rule 5, §7: W4-108's label): "an unnamed program" is kept only where the chain names nothing, so this one is started by init alone.
+    const principals = new Principals({ table: table([...DESK, proc(30, 1)]), brokerPid: 7 });
     const labels: string[] = [];
     for (const transport of ["cli", "stdio", "http"] as const) {
       const made = await principals.hello({ kind: "unattributed", transport, pid: 30 }, SOCKET);
@@ -795,6 +796,20 @@ describe("a program Yam cannot attribute is an unnamed program, on every view (W
       labels.push(made.connection.principal.label);
     }
     expect(labels).toEqual(["An unnamed program · command line · pid 30", "An unnamed program · MCP over standard input · pid 30", "An unnamed program · MCP over HTTP · pid 30"]);
+    for (const label of labels) expect(label).not.toMatch(/unattributed/i);
+  });
+
+  // Yam 0.2.13 (spec §4.1, §7): a command-line program is labelled by the run it is part of, the nearest program its chain names (here the person's terminal); MCP transports keep W4-108's label.
+  it("is labelled by its run on the command line when its chain names one, and still never by the kind's name (0.2.13)", async () => {
+    const principals = new Principals({ table: table([...DESK, proc(30, 10)]), brokerPid: 7 });
+    const labels: string[] = [];
+    for (const transport of ["cli", "stdio", "http"] as const) {
+      const made = await principals.hello({ kind: "unattributed", transport, pid: 30 }, SOCKET);
+      if ("refused" in made) throw new Error(made.refused);
+      expect(made.connection.principal.kind).toBe("unattributed");
+      labels.push(made.connection.principal.label);
+    }
+    expect(labels).toEqual(["gnome-terminal (command line)", "An unnamed program · MCP over standard input · pid 30", "An unnamed program · MCP over HTTP · pid 30"]);
     for (const label of labels) expect(label).not.toMatch(/unattributed/i);
   });
 });

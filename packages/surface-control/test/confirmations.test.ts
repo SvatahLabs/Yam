@@ -24,7 +24,7 @@ import { holdView } from "./fixtures/hold-view.js";
 import { LINUX_APPLICATIONS, MACOS_APPLICATIONS, SENSITIVE_APPLICATIONS, linuxApplication } from "@svatah/yam-contract";
 import type { AgentSurface, InputPlan } from "@svatah/yam-surface";
 import { accessBroker, callBroker, capPolicy, createAdapterFactory, generateToken, goodbyeBroker, openAccessEvents, startBroker, type ProcessFacts, type ProcessTable, type RunningBroker } from "../src/index.js";
-import { sensitiveName, terminalName } from "../src/decide.js";
+import { askedName, sensitiveName, terminalName } from "../src/decide.js";
 
 const reached: string[] = [];
 
@@ -53,8 +53,11 @@ function surface(kind: "display" | "native"): AgentSurface {
         { pid: 301, start: "t301", executable: "/usr/libexec/gnome-terminal-server", name: "gnome-terminal-", ancestors: ["301@t301"] },
         // And at the very edge a terminal started as Debian's `x-terminal-emulator`: its process is named for the link it was started by, cut to 15 characters.
         { pid: 302, start: "t302", executable: "/usr/bin/xterm", name: "x-terminal-emul", ancestors: ["302@t302"] },
+        // Yam 0.2.13: past the edge, the ask set — GNOME's Settings by its process's cut name, and a password manager — which `*` still does not cover.
+        { pid: 303, start: "t303", executable: "/usr/bin/gnome-control-center", name: "gnome-control-c", ancestors: ["303@t303"] },
+        { pid: 304, start: "t304", executable: "/usr/bin/keepassxc", name: "keepassxc", ancestors: ["304@t304"] },
       ],
-      events: [{ index: 0, type: "click", pointer: ((x) => (x < 640 ? 0 : x < 1100 ? 1 : x < 1250 ? 2 : 3))(request.events[0]?.at?.x ?? 0), needs: [] }],
+      events: [{ index: 0, type: "click", pointer: ((x) => (x < 640 ? 0 : x < 1100 ? 1 : x < 1250 ? 2 : x < 1300 ? 3 : x < 1400 ? 4 : 5))(request.events[0]?.at?.x ?? 0), needs: [] }],
     }),
     input: async () => {
       reached.push("input");
@@ -238,9 +241,17 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
    */
   it("lets a nested server name nothing of the sensitive set its parent's '*' does not cover", () => {
     const star = { grants: ["input.pointer=*", "input.keyboard=*", "screen.view=*"] };
-    expect(capPolicy({ grants: ["input.pointer=xterm", "input.keyboard=Terminal", "screen.view=exe:/usr/bin/xterm", "input.keyboard=Chromium", "input.pointer=gedit"] }, star).grants).toEqual(["input.pointer=gedit"]);
-    // A parent that names the terminal itself may hand that on.
-    expect(capPolicy({ grants: ["input.pointer=xterm"] }, { grants: ["input.pointer=xterm"] }).grants).toEqual(["input.pointer=xterm"]);
+    // Yam 0.2.13 (spec §3.1, §7): the set a parent's `*` keeps back is the ask set — settings and password managers.
+    expect(capPolicy({ grants: ["input.pointer=keepassxc", "input.keyboard=1Password", "screen.view=exe:/usr/bin/keepassxc", "input.keyboard=System Settings", "input.pointer=gedit"] }, star).grants).toEqual(["input.pointer=gedit"]);
+    // A parent that names the password manager itself may hand that on.
+    expect(capPolicy({ grants: ["input.pointer=keepassxc"] }, { grants: ["input.pointer=keepassxc"] }).grants).toEqual(["input.pointer=keepassxc"]);
+  });
+
+  // Yam 0.2.13 (spec §7: W3B-95's nested-server re-check narrowed): a parent's `*` hands on a terminal and a browser now.
+  it("hands a nested server a terminal and a browser under its parent's '*' now (0.2.13)", () => {
+    const star = { grants: ["input.pointer=*", "input.keyboard=*", "screen.view=*"] };
+    const nested = ["input.pointer=xterm", "input.keyboard=Terminal", "screen.view=exe:/usr/bin/xterm", "input.keyboard=Chromium", "input.pointer=gedit"];
+    expect(capPolicy({ grants: nested }, star).grants).toEqual(nested);
   });
 
   /*
@@ -255,10 +266,16 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
    */
   it("lets a nested server name no application of the sensitive set by its process's cut name under its parent's '*'", () => {
     const star = { grants: ["input.pointer=*", "input.keyboard=*", "screen.view=*"] };
-    expect(capPolicy({ grants: ["input.pointer=gnome-terminal-", "input.keyboard=google-chrome-s", "screen.view=gnome-control-c", "input.pointer=gedit"] }, star).grants).toEqual(["input.pointer=gedit"]);
-    // A terminal an interpreter runs — Terminator is python3.12 running a script, its process named terminator — is covered by the interpreter's name and path too.
-    expect(capPolicy({ grants: ["input.pointer=python3.12", "input.keyboard=exe:/usr/bin/python3.12", "screen.view=perl"] }, star).grants).toEqual([]);
-    expect(capPolicy({ grants: ["input.pointer=gnome-terminal-"] }, { grants: ["input.pointer=gnome-terminal-"] }).grants).toEqual(["input.pointer=gnome-terminal-"]);
+    // Yam 0.2.13: Settings by its cut name (and the other desktops' settings) stays outside `*`; the terminal and the browser this case named are its twin below.
+    expect(capPolicy({ grants: ["input.pointer=gnome-control-c", "input.keyboard=xfce4-settings-", "screen.view=gnome-control-c", "input.pointer=gedit"] }, star).grants).toEqual(["input.pointer=gedit"]);
+    expect(capPolicy({ grants: ["screen.view=gnome-control-c"] }, { grants: ["screen.view=gnome-control-c"] }).grants).toEqual(["screen.view=gnome-control-c"]);
+  });
+
+  // Yam 0.2.13 (spec §3.1): a terminal and a browser by their cut names, and an interpreter by its name and path, are covered by `*` now, and handed on.
+  it("hands a nested server a terminal, a browser and an interpreter by its process's cut name under its parent's '*' now (0.2.13)", () => {
+    const star = { grants: ["input.pointer=*", "input.keyboard=*", "screen.view=*"] };
+    expect(capPolicy({ grants: ["input.pointer=gnome-terminal-", "input.keyboard=google-chrome-s", "input.pointer=gedit"] }, star).grants).toEqual(["input.pointer=gnome-terminal-", "input.keyboard=google-chrome-s", "input.pointer=gedit"]);
+    expect(capPolicy({ grants: ["input.pointer=python3.12", "input.keyboard=exe:/usr/bin/python3.12", "screen.view=perl"] }, star).grants).toEqual(["input.pointer=python3.12", "input.keyboard=exe:/usr/bin/python3.12", "screen.view=perl"]);
   });
 
   /*
@@ -269,7 +286,7 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
    * `*` covered them, a nested server's `input.keyboard=ptyxis` was handed on
    * under it, and a confirmed `*` typed into them.
    */
-  it("knows the terminals the distributions ship, and a parent's '*' hands none of them on", () => {
+  it("knows the terminals the distributions ship, and a parent's '*' hands them on (0.2.13)", () => {
     const shipped: Array<[string, string]> = [
       ["/usr/bin/ptyxis", "ptyxis"],
       ["/usr/libexec/ptyxis-agent", "ptyxis-agent"],
@@ -293,7 +310,12 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
     ];
     for (const [executable, name] of shipped) expect(linuxApplication({ executable, name }).category, name).toBe("terminals");
     const star = { grants: ["input.keyboard=*"] };
-    expect(capPolicy({ grants: shipped.map(([, name]) => `input.keyboard=${name}`) }, star).grants).toEqual([]);
+    // Yam 0.2.13 (spec §3.1, §7): a terminal is outside the ask set, so a parent's `*` hands each on now.
+    expect(capPolicy({ grants: shipped.map(([, name]) => `input.keyboard=${name}`) }, star).grants).toEqual(shipped.map(([, name]) => `input.keyboard=${name}`));
+    // What it still keeps back on Linux: settings and password managers, by their executables (the ask set).
+    const asked = ["gnome-control-center", "systemsettings", "xfce4-settings-manager", "mate-control-center", "seahorse", "keepassxc", "bitwarden", "1password"];
+    for (const name of asked) expect(askedName(name), name).toBe(true);
+    expect(capPolicy({ grants: asked.map((name) => `input.keyboard=${name}`) }, star).grants).toEqual([]);
   });
 
   /*
@@ -306,12 +328,13 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
    * parent's `*` handed on a nested server's grant naming it, and the grant
    * named the terminal: live on X11, xterm by that link answered to it.
    */
-  it("knows a terminal and a browser by the names Debian's alternatives start them by, and a parent's '*' hands neither on", () => {
+  it("knows a terminal and a browser by the names Debian's alternatives start them by, and a parent's '*' hands both on (0.2.13)", () => {
     for (const name of ["x-terminal-emul", "x-terminal-emulator"]) expect(linuxApplication({ executable: "/usr/bin/zutty", name }).category, name).toBe("terminals");
     for (const name of ["x-www-browser", "gnome-www-brows"]) expect(linuxApplication({ executable: "/usr/lib/an-unlisted-browser", name }).category, name).toBe("browsers");
     const star = { grants: ["input.pointer=*", "input.keyboard=*", "screen.view=*"] };
     const nested = ["input.pointer=x-terminal-emul", "input.keyboard=x-terminal-emulator", "screen.view=x-www-browser", "input.pointer=gnome-www-browser", "input.pointer=gnome-www-brows", "input.pointer=gedit"];
-    expect(capPolicy({ grants: nested }, star).grants).toEqual(["input.pointer=gedit"]);
+    // Yam 0.2.13 (spec §3.1, §7): terminals and browsers are outside the ask set, so a parent's `*` hands them on now; the ask set is held back above and below.
+    expect(capPolicy({ grants: nested }, star).grants).toEqual(nested);
   });
 
   /*
@@ -326,7 +349,7 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
    * (the wave 4 verification's revert round of W4-40: W3B-35's class on
    * macOS). Every name either knows is held to both, and to `*`.
    */
-  it("knows every terminal and program that runs code by each name a grant may give it, as it knows the sensitive set, and a parent's '*' hands none of them on", () => {
+  it("knows every terminal and program that runs code by each name a grant may give it, as it knows the sensitive set, and a parent's '*' hands on none of the ask set", () => {
     const named = (row: { readonly name: string; readonly bundles?: readonly string[]; readonly executables: readonly string[] }, home: (executable: string) => string): string[] => [
       row.name,
       ...(row.bundles ?? []).flatMap((bundle) => [bundle, `bundle:${bundle}`]),
@@ -338,18 +361,32 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
     const every = [...mac, ...linux, ...examples];
     const terminals = every.filter((row) => row.category === "terminals" || row.category === "runs code").flatMap((row) => row.names);
     const sensitive = every.flatMap((row) => row.names);
+    // Yam 0.2.13 (spec §3.1): what a parent's `*` keeps back is the ask set — settings and password managers — by every name a grant may give them.
+    const asked = every.filter((row) => row.category === "system settings" || row.category === "credentials").flatMap((row) => row.names);
     const star = { grants: ["input.pointer=*", "input.keyboard=*", "screen.view=*"] };
     expect({
       notTerminals: terminals.filter((name) => !terminalName(name)),
       notSensitive: sensitive.filter((name) => !sensitiveName(name)),
-      handedOn: capPolicy({ grants: sensitive.flatMap((name) => [`input.keyboard=${name}`, `input.pointer=${name}`]) }, star).grants,
-      appsHandedOn: capPolicy({ allowApps: sensitive }, { allowApps: ["*"] }).allowApps,
-    }).toEqual({ notTerminals: [], notSensitive: [], handedOn: [], appsHandedOn: [] });
+      notAsked: asked.filter((name) => !askedName(name)),
+      handedOn: capPolicy({ grants: asked.flatMap((name) => [`input.keyboard=${name}`, `input.pointer=${name}`]) }, star).grants,
+      appsHandedOn: capPolicy({ allowApps: asked }, { allowApps: ["*"] }).allowApps,
+    }).toEqual({ notTerminals: [], notSensitive: [], notAsked: [], handedOn: [], appsHandedOn: [] });
+    // Yam 0.2.13 (spec §7: W3B-95, W4-40 narrowed): every terminal and program that runs code, by each of its names, is handed on under a parent's `*` now.
+    const coding = terminals.filter((name) => !askedName(name));
+    expect(coding).toEqual(terminals);
+    expect(capPolicy({ grants: coding.map((name) => `input.keyboard=${name}`) }, star).grants).toEqual(coding.map((name) => `input.keyboard=${name}`));
+    expect(capPolicy({ allowApps: coding }, { allowApps: ["*"] }).allowApps).toEqual(coding);
     // What `*` does cover is still handed on.
     expect(capPolicy({ grants: ["input.keyboard=com.apple.textedit", "input.keyboard=bundle:com.apple.textedit", "input.keyboard=TextEdit"] }, star).grants).toEqual(["input.keyboard=com.apple.textedit", "input.keyboard=bundle:com.apple.textedit", "input.keyboard=TextEdit"]);
   });
 
-  it("refuses a nested server's click on a terminal named by the alternative it was started by, under its parent's confirmed '*'", async () => {
+  /*
+   * A nested server's click under its parent's confirmed `*`, through the
+   * broker. Yam 0.2.13 (spec §3.1, §7): `*` keeps back only the ask set, so
+   * each refusal below is on Settings or a password manager, and each of the
+   * terminals these cases refused before is clicked now (the twins after).
+   */
+  const nestedClick = async (named: string, pid: number, x: number): Promise<Answer> => {
     const star = { grants: ["input.pointer=*", "input.keyboard=*", "screen.view=*"] };
     const watch = new AbortController();
     holdView(await openAccessEvents(person(), watch.signal, "watch"));
@@ -357,62 +394,48 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
       const parent = agent(star);
       const id = (((await accessBroker(parent, "GET", "/access")).body as { you: { id: string } }).you.id);
       await accessBroker(person(), "POST", "/access/confirmations", { configuration: await configurationOf(id) });
-      const nested = agent({ grants: ["input.pointer=x-terminal-emul", "screen.view=*"] }, 104);
-      const opened = (await callBroker(nested, "connect", { display: ":99" })) as Answer;
-      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
-      reached.length = 0;
-      const clicked = (await callBroker(nested, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 1260, y: 100 } }] })) as Answer;
-      expect(clicked.status, JSON.stringify(clicked)).not.toBe("succeeded");
-      expect(reached).not.toContain("input");
-      await goodbyeBroker(nested);
-      await goodbyeBroker(parent);
+      const nested = agent({ grants: [`input.pointer=${named}`, "screen.view=*"] }, pid);
+      try {
+        const opened = (await callBroker(nested, "connect", { display: ":99" })) as Answer;
+        expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+        reached.length = 0;
+        return (await callBroker(nested, "input", { session: opened.sessionId, events: [{ type: "click", at: { x, y: 100 } }] })) as Answer;
+      } finally {
+        await goodbyeBroker(nested);
+        await goodbyeBroker(parent);
+      }
     } finally {
       watch.abort();
     }
+  };
+
+  it("refuses a nested server's click on a password manager named by its executable's path, under its parent's confirmed '*'", async () => {
+    // Yam 0.2.13: this case named a terminal by the Debian alternative it was started by (`x-terminal-emul`); `*` covers that now (twin below).
+    const clicked = await nestedClick("exe:/usr/bin/keepassxc", 104, 1450);
+    expect(clicked.status, JSON.stringify(clicked)).not.toBe("succeeded");
+    expect(reached).not.toContain("input");
   });
 
-  it("refuses a nested server's click on GNOME Terminal named by its process's cut name, under its parent's confirmed '*'", async () => {
-    const star = { grants: ["input.pointer=*", "input.keyboard=*", "screen.view=*"] };
-    const watch = new AbortController();
-    holdView(await openAccessEvents(person(), watch.signal, "watch"));
-    try {
-      const parent = agent(star);
-      const id = (((await accessBroker(parent, "GET", "/access")).body as { you: { id: string } }).you.id);
-      await accessBroker(person(), "POST", "/access/confirmations", { configuration: await configurationOf(id) });
-      const nested = agent({ grants: ["input.pointer=gnome-terminal-", "screen.view=*"] }, 101);
-      const opened = (await callBroker(nested, "connect", { display: ":99" })) as Answer;
-      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
-      reached.length = 0;
-      const clicked = (await callBroker(nested, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 1200, y: 100 } }] })) as Answer;
-      expect(clicked.status, JSON.stringify(clicked)).not.toBe("succeeded");
-      expect(reached).not.toContain("input");
-      await goodbyeBroker(nested);
-      await goodbyeBroker(parent);
-    } finally {
-      watch.abort();
-    }
+  it("refuses a nested server's click on Settings named by its process's cut name, under its parent's confirmed '*'", async () => {
+    // Yam 0.2.13: this case was GNOME Terminal's `gnome-terminal-`; GNOME's Settings, `gnome-control-c`, is the ask set's cut name.
+    const clicked = await nestedClick("gnome-control-c", 101, 1350);
+    expect(clicked.status, JSON.stringify(clicked)).not.toBe("succeeded");
+    expect(reached).not.toContain("input");
   });
 
-  it("refuses a nested server's click on a terminal its parent's confirmed '*' does not cover, before anything reaches the display", async () => {
-    const star = { grants: ["input.pointer=*", "input.keyboard=*", "screen.view=*"] };
-    const watch = new AbortController();
-    holdView(await openAccessEvents(person(), watch.signal, "watch"));
-    try {
-      const parent = agent(star);
-      const id = (((await accessBroker(parent, "GET", "/access")).body as { you: { id: string } }).you.id);
-      await accessBroker(person(), "POST", "/access/confirmations", { configuration: await configurationOf(id) });
-      // Started inside the parent's host (101 is beside the parent's server 100, under host 90): that agent, capped.
-      const nested = agent({ grants: ["input.pointer=xterm", "screen.view=*"] }, 101);
-      const opened = (await callBroker(nested, "connect", { display: ":99" })) as Answer;
-      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
-      reached.length = 0;
-      const clicked = (await callBroker(nested, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] })) as Answer;
-      expect(clicked.status, JSON.stringify(clicked)).not.toBe("succeeded");
-      expect(reached).not.toContain("input");
-      await goodbyeBroker(nested);
-      await goodbyeBroker(parent);
-    } finally {
-      watch.abort();
+  it("refuses a nested server's click on a password manager its parent's confirmed '*' does not cover, before anything reaches the display", async () => {
+    // Started inside the parent's host (101 is beside the parent's server 100, under host 90): that agent, capped. Yam 0.2.13: xterm was this case's.
+    const clicked = await nestedClick("keepassxc", 101, 1450);
+    expect(clicked.status, JSON.stringify(clicked)).not.toBe("succeeded");
+    expect(reached).not.toContain("input");
+  });
+
+  // Yam 0.2.13 (spec §3.1, §7: W3B-95 narrowed): a parent's confirmed `*` hands on a terminal, by its alternative's name, its cut name or its own, and the click lands.
+  it("clicks a terminal named by its alternative, its cut name or its own, under its parent's confirmed '*' now (0.2.13)", async () => {
+    for (const [named, pid, x] of [["x-terminal-emul", 104, 1260], ["gnome-terminal-", 101, 1200], ["xterm", 101, 900]] as const) {
+      const clicked = await nestedClick(named, pid, x);
+      expect(clicked.status, `${named}: ${JSON.stringify(clicked)}`).toBe("succeeded");
+      expect(reached, named).toContain("input");
     }
   });
 });

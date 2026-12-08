@@ -46,6 +46,8 @@ const called: Array<{ method: string; guard?: DisplayGuardSet; events?: unknown 
 
 const EDITOR = { pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "gedit", ancestors: ["200@t200", "1@t1"] };
 const TERMINAL = { pid: 300, start: "t300", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["300@t300", "1@t1"] };
+// Yam 0.2.13: a password manager, in the ask set, which an *Allowed* capability still does not reach.
+const KEEPASSXC = { pid: 310, start: "t310", executable: "/usr/bin/keepassxc", name: "keepassxc", ancestors: ["310@t310", "1@t1"] };
 let right: InputPlan["applications"][number] = TERMINAL;
 
 function displaySurface(kind = "display"): AgentSurface {
@@ -504,15 +506,17 @@ describe("known programs (D12)", () => {
       const caller = pairedAgent();
       const opened = await call(caller, "connect", { display: ":99" });
       expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
-      // A terminal is in the sensitive set: asked, never run.
+      // A password manager is in the ask set: asked, never run. Yam 0.2.13: this was a terminal, which Allowed reaches now (twin below).
+      right = KEEPASSXC;
       reset();
-      const terminal = await call(caller, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] });
-      expect(terminal.status).toBe("refused");
+      const asked = await call(caller, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] });
+      expect(asked.status).toBe("refused");
       expect(reached("input")).toEqual([]);
       expect(reached("resolveInput")).toHaveLength(1);
+      right = TERMINAL;
       // And by name through its accessibility interface: asked, the application not opened.
       reset();
-      const app = await call(caller, "connect", { app: "Terminal", adapter: APP_ADAPTER });
+      const app = await call(caller, "connect", { app: "1Password", adapter: APP_ADAPTER });
       expect(app.status).toBe("refused");
       expect(made).toEqual([]);
       // Yam, by identity: a copy of its executable elsewhere is refused outright, and nothing is asked.
@@ -534,6 +538,33 @@ describe("known programs (D12)", () => {
     } finally {
       right = TERMINAL;
       await accessBroker(me() as never, "POST", "/access/resume", { at: readStop(state).at });
+      done();
+      await clean();
+    }
+  });
+
+  // Yam 0.2.13 (spec §3.1, §7: "D12 known programs set to Allow … never covers the ask set; covers the rest"): Allowed reaches a terminal now, on the display and through its accessibility interface.
+  it("Allowed reaches a terminal now, on the display and by name (0.2.13)", async () => {
+    await clean();
+    for (const capability of ["screen", "pointer", "keyboard", "apps"] as const) await turn(capability, "allowed");
+    await known({ agent: paired.id, effect: "allow" });
+    const done = await watching();
+    try {
+      const caller = pairedAgent();
+      const opened = await call(caller, "connect", { display: ":99" });
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      right = TERMINAL;
+      reset();
+      const terminal = await call(caller, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] });
+      expect(terminal.status, JSON.stringify(terminal)).toBe("succeeded");
+      expect(reached("input")).toHaveLength(1);
+      reset();
+      const app = await call(caller, "connect", { app: "Terminal", adapter: APP_ADAPTER });
+      expect(app.status, JSON.stringify(app)).toBe("succeeded");
+      // An application session on a terminal turns the watch's answers that allow off (W3B-56, kept in 0.2.13): closed, so the next case's person can answer.
+      expect((await call(caller, "close", { session: app.sessionId })).status).toBe("succeeded");
+    } finally {
+      right = TERMINAL;
       done();
       await clean();
     }

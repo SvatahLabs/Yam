@@ -209,6 +209,7 @@ export interface ScreenService {
   postAccessControlsSwitches(body?: unknown): Promise<unknown>;
   /** `POST /access/controls/known` — allow, ask about or deny a known program (D12). */
   postAccessControlsKnown(body?: unknown): Promise<unknown>;
+  postAccessControlsNever(body?: unknown): Promise<unknown>;
   /** `DELETE /access/controls/known/:id` — take a program off the known programs (D12). */
   deleteAccessControlsKnownById(id: string): Promise<unknown>;
 
