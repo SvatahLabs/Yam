@@ -7,10 +7,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
-## [0.2.11] — 2026-12-07
+## [0.2.12] — 2026-12-08
 
-Yam 0.2.11 is the first release on GitHub since 0.2.0. This part sums up what changed from 0.2.0 to 0.2.11; each
-version's own section below has the details.
+Yam 0.2.12 is the first release on GitHub since 0.2.0, and Yam is now in **Beta**. This part sums up what changed from
+0.2.0 to 0.2.12; each version's own section below has the details. 0.2.12 itself changes only the documentation: it
+now leads with computer use, and has pages written for the agent as well as the person.
 
 ### Since 0.2.0, in short
 
@@ -42,11 +43,40 @@ Xorg), through Yam's MCP server (`yam mcp --profile computer`). Yam decides ever
   Yam has no Apple Developer ID, so `install-yam-macos.sh` installs the app and self-signs it. It checks the zip
   against `SHA256SUMS` and signs it with "Yam Local Signing", a certificate it makes once in your login keychain. It
   then installs it in /Applications. Run it again to update: macOS keeps Yam's permissions.
-- **Ubuntu**: a `.deb` for amd64 and, new in 0.2.11, one for arm64.
+- **Ubuntu**: a `.deb` for amd64 and one for arm64.
 - **Windows comes later**: it has not been run on a real Windows computer yet.
 
 **Not there yet.** Windows; a notarized Mac app (no Developer ID); in the app, flows whose stories need inputs, which
 run from the command line.
+
+### Changed
+
+- **The documentation leads with computer use.** The README's first screen says what Yam is for now, "let your agent
+  use your computer, and stay in charge": how Yam keeps you in charge, in four lines, then the two steps to start
+  (install the app, Connect Claude Code). Driving and replaying a browser, an app, an API or a terminal follows, as
+  before.
+- **The docs index is organised by reader**: for people (computer use first), for agents, then surfaces, flows and
+  replay, concepts, reference and the project.
+- **Computer use in short pages**, in the order you meet them: How Yam keeps you in charge, Install the Yam app,
+  Connect your agent, What you'll be asked (in order, from macOS's questions to Claude Code's prompt), Watching and
+  stopping, What's refused and why, Troubleshooting (`docs/computer-use/`). The long getting-started page is now their
+  entry, and its "Install the Yam app" link still works.
+- **No specification ids in the user pages.** Requirement, design and finding ids (`REQ-…`, `LLD §…`, `W5-…`) are gone
+  from `docs/` outside the specification, including the generated reference, and a check keeps them out.
+
+### Added
+
+- **The Agent guide** (`docs/agents/guide.md`): what an agent does before and while it uses Yam: the profiles and their
+  tools, asking once with `access_request` and `handover: true`, every `next` and error code and what to do with it,
+  the stop, and what never to do. It is checked against the code, and Yam MCP's instructions now point to it.
+- **The MCP tool reference, by profile** (`docs/reference/generated/mcp-tools.md`), generated from the server's own tool
+  list.
+- **`llms.txt` and `llms-full.txt`** at the repository root, generated from the docs: an index, and the Agent guide, the
+  tool reference and the computer-use pages in one file. `pnpm docs:check` keeps them current.
+
+## [0.2.11] — 2026-12-07
+
+0.2.11 was not published on its own: what changed since 0.2.0 is summed up under 0.2.12.
 
 ### Added
 
