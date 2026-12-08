@@ -91,7 +91,8 @@ reads the pages that now hold the quoted words.
 
 - `scripts/llms.mjs` writes `llms.txt` and `llms-full.txt` at the repository root, from the docs, in the
   [llms.txt](https://llmstxt.org) shape: `llms.txt` is the title, a one-paragraph summary, and the sections of
-  `docs/README.md` as link lists (each link to the page on GitHub, at `main`); `llms-full.txt` is the Agent guide, then
+  `docs/README.md` as link lists (each link to the file on GitHub at `main`: a Markdown or text file raw, so an agent
+  reads it as written; a folder on GitHub), the Project section as `## Optional`; `llms-full.txt` is the Agent guide, then
   the MCP tool reference, then the computer-use pages, each under its own heading with its source path.
 - They are committed, so the portal can serve them as they are. `node scripts/llms.mjs --check` exits 1 when either is
   stale; `pnpm llms:build` and `pnpm llms:check` run it; the gate's `docs` step runs it after `docs:check`
@@ -118,7 +119,9 @@ reads the pages that now hold the quoted words.
   lines).
 - `CHANGELOG.md` gets a `## [0.2.12] — 2026-12-08` section: documentation only; what moved where; Beta; the Agent guide
   and `llms*.txt`; the checks. The release notes are read from it (`scripts/release-notes.mjs`), so it is written for a
-  reader of the release page.
+  reader of the release page. v0.2.12 is the first tag published since 0.2.0 (v0.2.11 was never pushed), and the
+  release page shows only its own section, so the "Since 0.2.0, in short" summary moves from 0.2.11's section to
+  0.2.12's, which opens with it; 0.2.11's section keeps its own lists and says where the summary went.
 - The gate once on the head (`gate.sh`, output under `~/setup-logs/release-0.2.12-docs/gate/`). Never
   `shell.spec.ts` or `record-in-do.spec.ts` on this Mac's display.
 
