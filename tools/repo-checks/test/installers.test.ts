@@ -501,13 +501,34 @@ describe("what a release ships (docs/spec/computer-control/release-0.2.9.md)", (
   });
 
   it("attaches the installers from one job, after every leg, and only on a tag", () => {
-    expect(assets?.needs).toEqual(["app-installers"]);
+    expect(assets?.needs).toEqual(["app-installers", "eval-reports", "tarballs"]);
     const attach = attaches(assets);
     expect(attach).toHaveLength(1);
     expect(attach[0]!.if).toBe("startsWith(github.ref, 'refs/tags/')");
-    expect(attach[0]!.with?.["files"]).toBe("release-assets/*");
+    expect(String(attach[0]!.with?.["files"]).split("\n").map((line) => line.trim()).filter(Boolean)).toEqual([
+      "release-assets/*",
+      "reports/*.md",
+      "tarballs/*.tgz",
+    ]);
     expect(attach[0]!.with?.["fail_on_unmatched_files"]).toBe(true);
     expect(release.jobs["publish"]?.needs).toContain("release-assets");
+  });
+
+  it("makes a draft, from the one job that attaches anything (0.2.11 §3)", () => {
+    const attachingJobs = Object.entries(release.jobs)
+      .filter(([, job]) => attaches(job).length > 0)
+      .map(([name]) => name);
+    expect(attachingJobs, "a second job attaching would make the release before the rest is ready").toEqual([
+      "release-assets",
+    ]);
+    expect(attaches(assets)[0]!.with?.["draft"]).toBe(true);
+    const downloads = assets!.steps.filter((step) => step.uses?.startsWith("actions/download-artifact"));
+    expect(downloads.map((step) => step.with?.["name"] ?? step.with?.["pattern"])).toEqual([
+      "app-installers-*",
+      "eval-reports",
+      "tarballs-node-22",
+    ]);
+    expect(downloads.map((step) => step.with?.["path"])).toEqual(["installers", "reports", "tarballs"]);
   });
 
   it("collects exactly one arm64 zip, one Intel zip, one amd64 .deb, one arm64 .deb, and the install script, and nothing for Windows", () => {
@@ -544,7 +565,8 @@ describe("what a release ships (docs/spec/computer-control/release-0.2.9.md)", (
     const attach = attaches(assets)[0]!;
     expect(attach.with?.["body_path"]).toBe("release-notes.md");
     expect(attach.with?.["body"]).toBeUndefined();
-    expect(attach.with?.["append_body"]).toBe(true);
+    // The one call that makes the draft writes its text: nothing to append to (0.2.11 §3).
+    expect(attach.with?.["append_body"]).toBeUndefined();
     // Before the attach, and not inside what it attaches.
     expect(assets!.steps.indexOf(notes!)).toBeLessThan(assets!.steps.indexOf(attach));
     expect(String(attach.with?.["files"])).not.toContain("release-notes");

@@ -90,14 +90,26 @@ describe("reports/eval-healing.md (REQ-HEAL-5, REQ-PKG-4)", () => {
 describe("the release workflow attaches it (REQ-PKG-4)", () => {
   const workflow = parse(
     readFileSync(fromRoot(".github", "workflows", "release.yml"), "utf8"),
-  ) as { jobs: Record<string, { steps: Array<{ name?: string; run?: string; with?: { files?: string } }> }> };
+  ) as {
+    jobs: Record<
+      string,
+      { steps: Array<{ name?: string; run?: string; uses?: string; with?: { files?: string; name?: string } }> }
+    >;
+  };
 
   const steps = workflow.jobs["eval-reports"]!.steps;
 
   it("generates the reports and attaches the Markdown", () => {
     const commands = steps.filter((s) => s.run !== undefined).map((s) => s.run!);
     expect(commands.join("\n")).toContain("node scripts/eval-reports.mjs --out reports");
-    expect(steps.some((s) => s.with?.files === "reports/*.md")).toBe(true);
+    // Uploaded here, attached by `release-assets` to the tag's draft release (release-0.2.11.md §3).
+    expect(steps.some((s) => s.uses?.startsWith("actions/upload-artifact") && s.with?.name === "eval-reports")).toBe(true);
+    const assets = workflow.jobs["release-assets"]!.steps;
+    expect(assets.some((s) => s.uses?.startsWith("actions/download-artifact") && s.with?.name === "eval-reports")).toBe(
+      true,
+    );
+    const attach = assets.find((s) => s.uses?.startsWith("softprops/action-gh-release"));
+    expect(String(attach?.with?.files).split("\n").map((line) => line.trim())).toContain("reports/*.md");
   });
 
   it("installs a browser, because the healing suite drives one", () => {

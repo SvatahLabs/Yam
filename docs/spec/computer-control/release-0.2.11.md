@@ -52,20 +52,48 @@ not for someone arriving at the release page.
   when the CHANGELOG has no section for the version, so a tag pushed without its notes fails the job instead of
   publishing an empty page.
 - `release-assets` runs it on every run (a dispatch proves the notes exist before anyone tags) and, on a tag, passes
-  the file to the release as `body_path`, still with `append_body: true` so text the owner wrote on a draft is kept.
+  the file to the release as `body_path` (§3: in the one call that makes the draft).
   The notes file is written outside `release-assets/`, so it is not attached as a file.
 
-## 3. Tests
+## 3. The tag makes a draft release, and one job attaches everything to it
+
+**Now.** Three jobs each attach their files to the tag's release, the first one to finish creating it, and the release
+is public from that moment: `eval-reports` (the reports), `tarballs` (the npm tarballs) and `release-assets` (the
+installers, the script, `SHA256SUMS` and the notes). This is the first time any of them runs on GitHub. If one of them
+fails, a public release is left with only some of its files, and the README's
+`releases/latest/download/install-yam-macos.sh` leads nowhere.
+
+**0.2.11.** The owner, 2026-12-08: "Yes, draft first".
+
+- **Only `release-assets` attaches**, and only on a tag. It waits for `app-installers`, `eval-reports` and `tarballs`,
+  downloads their artifacts (`eval-reports` into `reports/`, `tarballs-node-22` into `tarballs/`), and makes one
+  `softprops/action-gh-release` call with `release-assets/*`, `reports/*.md` and `tarballs/*.tgz`, with
+  `fail_on_unmatched_files: true`. `eval-reports` and `tarballs` upload their artifacts as before and attach nothing.
+- **The release is a draft** (`draft: true`): nobody but the repository's writers sees it, and
+  `releases/latest` still points at the last published release. The owner checks the files and the notes, then
+  presses **Publish release** on GitHub. If any job fails, there is no draft with missing files: the failure is fixed
+  and the tag's run repeated.
+- `body_path` stays the notes from `scripts/release-notes.mjs`; `append_body` is dropped, because the one call that
+  makes the draft also writes its text.
+- `SHA256SUMS` still covers the five installer files and the script; the reports and tarballs are not in it.
+- `publish` (npm) still needs all four jobs, and still publishes only on a dispatch with `publish: true`.
+
+## 4. Tests
 
 - `tools/repo-checks/test/installers.test.ts`: the matrix has the `ubuntu-24.04-arm` arm64 leg beside `ubuntu-latest`
   x64; `release-assets` collects one of each `.deb` and writes `SHA256SUMS` over the six names; the attach step takes
-  `body_path` from the notes and no fixed body.
+  `body_path` from the notes and no fixed body. §3: across the whole workflow only `release-assets` has an attach
+  step; it needs `app-installers`, `eval-reports` and `tarballs`, downloads the reports and the Node 22 tarballs,
+  attaches `release-assets/*`, `reports/*.md` and `tarballs/*.tgz` with `fail_on_unmatched_files: true`, and makes a
+  draft (`draft: true`, no `append_body`).
+- `tools/repo-checks/test/reports.test.ts`: `eval-reports` uploads the reports as the `eval-reports` artifact, and the
+  release's one attach step includes `reports/*.md` (REQ-PKG-4).
 - `tools/repo-checks/test/release-notes.test.ts`: run against the repository's CHANGELOG, the notes for the current
   version start with the summary, carry no `## [` heading, and say the install script line, "Yam Local Signing", both
   `.deb` names and `dpkg --print-architecture`, and that Windows comes later; a wrong `--tag`, and a version with no
   section, are refused with a non-zero exit.
 
-## 4. Checked before the push (`~/setup-logs/guest-rebuild/uat-031/`)
+## 5. Checked before the push (`~/setup-logs/guest-rebuild/uat-031/`)
 
 - The gate on the head.
 - **The packaged app's own Playwright suite** (`apps/desktop/test/*.spec.ts`) on the 0.2.11 Yam Test build, in a macOS

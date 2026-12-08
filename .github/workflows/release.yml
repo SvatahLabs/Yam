@@ -73,18 +73,13 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
+      # `release-assets` attaches them to the tag's draft release (0.2.11).
       - name: Upload eval reports as build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: eval-reports
           path: reports/
-
-      - name: Attach eval reports to the release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: reports/*.md
-          fail_on_unmatched_files: false
+          if-no-files-found: error
 
   # T7.6: the 0.1.0 release candidate's tarballs, and the promise they carry.
   #
@@ -135,18 +130,12 @@ jobs:
       - name: The quick start, from the tarballs
         run: pnpm quick-start:packed --reuse
 
+      # `release-assets` attaches Node 22's to the tag's draft release (0.2.11).
       - uses: actions/upload-artifact@v4
         with:
           name: tarballs-node-${{ matrix.node }}
           path: release/*.tgz
           if-no-files-found: error
-
-      - name: Attach the tarballs to the release
-        if: startsWith(github.ref, 'refs/tags/') && matrix.node == '22'
-        uses: softprops/action-gh-release@v2
-        with:
-          files: release/*.tgz
-          fail_on_unmatched_files: false
 
   # T7.6: "a release workflow that builds the app installers on the three-OS
   # matrix". `ci.yml` builds them on every push to prove they *can* be built;
@@ -362,9 +351,15 @@ jobs:
   # Each file must be exactly one, or the job fails: a release with two
   # arm64 zips, or none, would leave the script nothing it can choose. Linux
   # gets two .debs, amd64 and arm64 (0.2.11).
+  #
+  # 0.2.11 (docs/spec/computer-control/release-0.2.11.md §3, owner 2026-12-08
+  # "Yes, draft first"): this is the only job that attaches anything, and what
+  # it makes is a draft. It waits for the reports and the tarballs too, so a
+  # failure anywhere leaves no release at all rather than a public one with
+  # some of its files; the owner checks the draft and publishes it by hand.
   release-assets:
     name: release assets and SHA256SUMS
-    needs: [app-installers]
+    needs: [app-installers, eval-reports, tarballs]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -378,6 +373,16 @@ jobs:
         with:
           pattern: app-installers-*
           path: installers
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: eval-reports
+          path: reports
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: tarballs-node-22
+          path: tarballs
 
       - name: Collect what the release ships, and SHA256SUMS
         shell: bash
@@ -428,9 +433,12 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: release-assets/*
+          draft: true
+          files: |
+            release-assets/*
+            reports/*.md
+            tarballs/*.tgz
           fail_on_unmatched_files: true
-          append_body: true
           body_path: release-notes.md
 
   # T8.5: publish 0.1.0 — or say exactly what publishing would do.
@@ -513,8 +521,7 @@ jobs:
       - name: The quick start, from the registry
         run: pnpm quick-start:registry
 
-      # The installers and the reports are attached by the jobs that produce
-      # them — `release-assets` for the installers, `eval-reports` and
-      # `tarballs` for theirs — and this job waits for all of them. Attaching them
-      # again here would upload the same files twice from a job that does not
-      # have them.
+      # The installers, the reports and the tarballs are attached to the draft
+      # release by `release-assets` alone (0.2.11), and this job waits for it.
+      # Attaching them again here would upload the same files twice from a job
+      # that does not have them.

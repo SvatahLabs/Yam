@@ -56,6 +56,9 @@ run from the command line.
 - **Release notes on the release page**, from this file: `scripts/release-notes.mjs` prints the version's section and
   how to install. The release job refuses a tag that is not the version, or a version with no section here
   (`docs/spec/computer-control/release-0.2.11.md`).
+- **A tag makes a draft release.** One job attaches the installers, `SHA256SUMS`, the eval reports and the npm
+  tarballs, after all of them are built, so a failed job leaves no half-filled public release. The release goes public
+  when a maintainer checks the draft and publishes it.
 
 ### Fixed
 
